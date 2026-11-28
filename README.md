@@ -1,44 +1,37 @@
 # Linkpoint Viewer for Apple platforms
 
-Linkpoint — a viewer for Second Life and OpenSimulator — for **iOS and
-macOS** first, with **visionOS in view** (the broader "Apple" scope is
+Linkpoint — a viewer for Second Life and OpenSimulator — for **iOS**
+first, with **visionOS in view** (the broader "Apple" scope is
 deliberate: the project's VR direction is OpenXR/XR, and Apple's headset
-platform is part of that future).
+platform is part of that future). The macOS desktop app lives in
+`Kaleaon/linkpoint-mac` (split out 2026-11-28); this repo is the
+iOS app.
 
 This is a **founding repo** (created 2026-11-25). It contains no app code
 yet, on purpose: the first task here is a design decision, not code.
 
-## Status: founding — platform stack decision is OPEN
+## Stack — settled Nov 28, 2026
 
-The first design task for this repo is choosing the platform stack.
-Neither option is decided; both are real candidates:
+At Joe's direction the shared-core question is settled family-wide by
+`Kaleaon/linkpoint-base`:
 
-**Option A — native Swift.** SwiftUI app, rendering via Metal directly or
-via Filament's iOS builds (Filament ships iOS binaries, and the Android
-app's materials are compiled `.filamat` — the same material set could be
-shared). Maximum platform fidelity (Apple XR frameworks on visionOS are
-Swift-first), at the cost of re-implementing the protocol core in Swift.
-
-**Option B — Kotlin Multiplatform.** The Android app's protocol core
-(`core/` in `Kaleaon/Linkpoint-Android`) is pure JVM Kotlin with no
-Android dependencies — it was kept that way deliberately — so sharing it
-via Kotlin Multiplatform, with a native Swift/SwiftUI shell and renderer,
-is a genuine candidate. One protocol core to maintain across both apps;
-the cost is KMP/native toolchain complexity and a less-trodden path for
-the rendering layer.
-
-Considerations on the table (from the new-version design study,
-2026-11-25, and the Android/Lumiya programmes):
-
-- Filament ships iOS builds and is the renderer on Android; material
-  sharing argues for keeping it in the frame on either option.
-- Voice is WebRTC on the modern grid (caps signalling); vendor WebRTC
-  builds exist for iOS/macOS either way.
-- visionOS has no OpenXR runtime — Apple's own frameworks (ARKit,
-  RealityKit) are the XR path there, which favours a native shell
-  whichever core is chosen.
-- Linden Lab's Third-Party Viewer policy applies on every platform:
-  honest viewer identity/channel strings, encrypted credential storage.
+- **Core:** linkpoint-base (Kotlin Multiplatform), consumed as native
+  iOS frameworks (`iosArm64`, `iosSimulatorArm64`). The protocol core
+  is shared with every other platform instead of re-implemented in
+  Swift — it is the only Linkpoint code verified against a real grid,
+  and sharing it is what keeps behaviour identical across platforms.
+- **Shell:** native **Swift + SwiftUI** — Apple's own fastest stack,
+  compiled to native machine code. The shell is where platform
+  fidelity and feel live, and it stays fully native.
+- **Renderer:** Filament on Metal — the same renderer and the same
+  compiled `.filamat` material set as Android.
+- **Performance:** the base is called at network rate, never per
+  frame; see linkpoint-base `docs/PERFORMANCE.md`. Voice is WebRTC
+  (caps signalling). visionOS remains in view, where Apple's own
+  frameworks (ARKit, RealityKit) are the XR path and favour this
+  native shell.
+- Linden Lab's Third-Party Viewer policy applies: honest viewer
+  identity/channel strings, encrypted credential storage.
 
 ## Shared assets this repo builds on
 
@@ -57,7 +50,11 @@ Considerations on the table (from the new-version design study,
 
 ## Sibling projects
 
+- `Kaleaon/linkpoint-base` — the shared core every platform builds on
 - `Kaleaon/Linkpoint-Android` — Linkpoint Viewer for Android (the trunk)
+- `Kaleaon/linkpoint-mac` — Linkpoint Viewer for macOS
+- `Kaleaon/linkpoint-pc` — Linkpoint Viewer for Windows
+- `Kaleaon/linkpoint-linux` — Linkpoint Viewer for Linux
 - `Kaleaon/linkpoint-design` — design authority
 - `Kaleaon/React-Linkpoint` — React/TypeScript web companion
 - `Kaleaon/Linkpoint` — the earlier umbrella repo
