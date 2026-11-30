@@ -7,8 +7,11 @@ platform is part of that future). The macOS desktop app lives in
 `Kaleaon/linkpoint-mac` (split out 2026-11-28); this repo is the
 iOS app.
 
-This is a **founding repo** (created 2026-11-25). It contains no app code
-yet, on purpose: the first task here is a design decision, not code.
+This is a **founding repo** (created 2026-11-25). The first app code
+landed Nov 30, 2026 (mirror cycle 1): the SwiftUI login screen
+over linkpoint-base — see `docs/LOGIN-IOS.md`. It is a scaffold:
+it has never been compiled (no Xcode exists on the Linux VM), and
+the world view is still to come.
 
 ## Stack — settled Nov 28, 2026
 

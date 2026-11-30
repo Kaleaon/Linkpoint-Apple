@@ -1,0 +1,228 @@
+// Linkpoint for iOS — login screen.
+//
+// Mirrors the login milestone shipped on Windows (linkpoint-pc
+// 6.0.0: the app's login path ran end-to-end over HTTP against the
+// local OpenSim, full login response incl. the 19-char password
+// case) and live on Android (Linkpoint-Android LoginScreen.kt),
+// re-expressed in iOS parameters — never copied from either shell.
+//
+// iOS parameters honoured:
+// - Touch-first: 44pt minimum touch targets (controlSize .large,
+//   borderedProminent Log in button), no hover/focus affordances,
+//   no keyboard shortcuts.
+// - Single-window phone/tablet form factor: one scrolling column,
+//   centred, safe-area aware. Content scrolls under the keyboard
+//   (ScrollView + .scrollDismissesKeyboard(.interactively)) instead
+//   of assuming a resizable desktop window.
+// - Safe areas / notch: the form sits inside the safe area; only
+//   the background extends under it. No content is placed where
+//   the Dynamic Island, notch or Home indicator lives.
+// - Keyboard: name field is .autocapitalization(.none) +
+//   .disableAutocorrection(true); password uses .password
+//   content type with secure entry; MFA code uses the numeric
+//   keypad (.numberPad) with one-time-code content type.
+// - Errors: the base LoginFailure message is shown verbatim in
+//   the failure state; the MFA branch shows the message plus the
+//   authenticator-code field, exactly as Android's NeedsMfa does.
+// - Passwords are never stored and never leave the login call
+//   except to the grid's login service (same footer as Android).
+//
+// UNVERIFIED-ON-APPLE: no Xcode exists on this VM. Layout and
+// wiring were checked by careful review against SwiftUI
+// documentation only.
+
+import SwiftUI
+
+struct LoginView: View {
+    @EnvironmentObject private var bridge: SessionBridge
+
+    @State private var grid: Grid
+    @State private var name: String
+    @State private var password = ""
+    @State private var mfaCode = ""
+    @State private var start = "last"
+    @State private var remember: Bool
+    @State private var gridMenuOpen = false
+    @State private var startMenuOpen = false
+
+    @FocusState private var focusedField: Field?
+
+    private enum Field {
+        case name, password, mfa
+    }
+
+    init() {
+        // Seeded from the same persisted preferences the bridge
+        // owns (SessionBridge.Prefs keys); the bridge stays the
+        // source of truth for the stored values.
+        let defaults = UserDefaults.standard
+        let gridKey = defaults.string(forKey: SessionBridge.Prefs.gridKey) ?? "agni"
+        _grid = State(initialValue: SessionBridge.grid(forKey: gridKey))
+        _name = State(initialValue: defaults.string(forKey: SessionBridge.Prefs.rememberedName) ?? "")
+        _remember = State(initialValue: defaults.bool(forKey: SessionBridge.Prefs.rememberName))
+        _start = State(initialValue: defaults.string(forKey: SessionBridge.Prefs.startLocation) ?? "last")
+    }
+
+    private var working: Bool {
+        if case .working = bridge.state { return true }
+        return false
+    }
+
+    private var failureMessage: String? {
+        if case .failed(let message) = bridge.state { return message }
+        return nil
+    }
+
+    private var mfaMessage: String? {
+        if case .needsMfa(let message) = bridge.state { return message }
+        return nil
+    }
+
+    private var startLabel: String {
+        switch start {
+        case "home": return "Home"
+        case let value where value.hasPrefix("uri:"): return "Region: \(value.dropFirst(4).split(separator: "&").first ?? "")"
+        default: return "Last location"
+        }
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("LINKPOINT")
+                        .font(.largeTitle)
+                        .fontWeight(.bold)
+                    Text("Linkpoint Viewer 2.0.0")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.top, 24)
+
+                // Grid picker — Menu is the iOS-native picker for a
+                // short list; no custom dropdown is invented.
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Grid")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Menu {
+                        ForEach(SessionBridge.grids, id: \.key) { candidate in
+                            Button(candidate.label) { grid = candidate }
+                        }
+                    } label: {
+                        HStack {
+                            Text(grid.label)
+                            Spacer()
+                            Image(systemName: "chevron.up.chevron.down")
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 44)
+                        .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
+                    }
+                    .disabled(working)
+                }
+
+                TextField("Avatar name", text: $name)
+                    .textInputAutocapitalization(.never)
+                    .disableAutocorrection(true)
+                    .textContentType(.username)
+                    .focused($focusedField, equals: .name)
+                    .disabled(working)
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 44)
+                    .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
+                    .submitLabel(.next)
+                    .onSubmit { focusedField = .password }
+
+                SecureField("Password", text: $password)
+                    .textContentType(.password)
+                    .focused($focusedField, equals: .password)
+                    .disabled(working)
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 44)
+                    .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
+                    .submitLabel(.go)
+                    .onSubmit { attemptLogin() }
+
+                if let mfaMessage {
+                    Text(mfaMessage)
+                        .font(.subheadline)
+                        .foregroundStyle(.orange)
+                    TextField("Authenticator code", text: $mfaCode)
+                        .keyboardType(.numberPad)
+                        .textContentType(.oneTimeCode)
+                        .focused($focusedField, equals: .mfa)
+                        .disabled(working)
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 44)
+                        .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
+                }
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Start at")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Menu {
+                        Button("Last location") { start = "last" }
+                        Button("Home") { start = "home" }
+                    } label: {
+                        HStack {
+                            Text(startLabel)
+                            Spacer()
+                            Image(systemName: "chevron.up.chevron.down")
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 44)
+                        .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
+                    }
+                    .disabled(working)
+                }
+
+                Toggle("Remember my name on this device", isOn: $remember)
+                    .disabled(working)
+
+                if let failureMessage {
+                    Text(failureMessage)
+                        .font(.subheadline)
+                        .foregroundStyle(.red)
+                        .accessibilityIdentifier("login-error")
+                }
+
+                Button {
+                    attemptLogin()
+                } label: {
+                    if working {
+                        ProgressView()
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    } else {
+                        Text("Log in")
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .disabled(working || name.trimmingCharacters(in: .whitespaces).isEmpty || password.isEmpty)
+
+                Text("Passwords are sent only to the grid's login service and are never stored.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 24)
+            .padding(.bottom, 24)
+        }
+        .scrollDismissesKeyboard(.interactively)
+    }
+
+    private func attemptLogin() {
+        focusedField = nil
+        bridge.login(
+            grid: grid,
+            name: name,
+            password: password,
+            start: start,
+            mfaToken: mfaCode
+        )
+    }
+}

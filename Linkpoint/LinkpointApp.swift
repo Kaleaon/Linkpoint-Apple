@@ -1,0 +1,94 @@
+// Linkpoint for iOS — app entry point.
+//
+// iOS parameters honoured here (see docs/LOGIN-IOS.md for the full list):
+// - Single-window: one WindowGroup only. iOS is a single-window,
+//   phone/tablet form factor; there is no multi-window scene support
+//   in this shell (contrast macOS, which gets its own multi-window
+//   shell in Kaleaon/linkpoint-mac — never copied here).
+// - Lifecycle: scenePhase is observed and handed to the session
+//   bridge. The viewer session is NOT torn down on backgrounding in
+//   this milestone — no UIBackgroundModes are declared, so iOS may
+//   suspend the app; on return the bridge re-reads session state and
+//   the login screen re-appears if the session died. Background
+//   keepalive is an open follow-up, not silently assumed.
+// - Safe areas: the root view lets the login screen lay out inside
+//   the safe area (notch / Dynamic Island / Home indicator); only the
+//   background colour extends under it.
+//
+// UNVERIFIED-ON-APPLE: no Xcode, macOS SDK or iOS simulator exists
+// on the Linux VM where this was written. This file compiles under
+// Xcode when the linkpoint-base XCFramework is linked — it has never
+// been compiled here. Do not present a Linux-side check as an
+// Apple build.
+
+import SwiftUI
+
+@main
+struct LinkpointApp: App {
+    @StateObject private var bridge = SessionBridge()
+    @Environment(\.scenePhase) private var scenePhase
+
+    var body: some Scene {
+        WindowGroup {
+            ContentView()
+                .environmentObject(bridge)
+        }
+        .onChange(of: scenePhase) { phase in
+            bridge.scenePhaseChanged(phase)
+        }
+    }
+}
+
+/// Root view: login screen until a session is connected, then the
+/// connected placeholder (the Filament world view lands in a later
+/// milestone; this cycle is the login milestone only).
+struct ContentView: View {
+    @EnvironmentObject private var bridge: SessionBridge
+
+    var body: some View {
+        Group {
+            switch bridge.state {
+            case .connected(let session):
+                ConnectedView(session: session)
+            default:
+                LoginView()
+            }
+        }
+    }
+}
+
+/// Placeholder for the connected state: agent name, region and a
+/// logout button. The world view replaces this in a later milestone.
+struct ConnectedView: View {
+    let session: ConnectedSession
+    @EnvironmentObject private var bridge: SessionBridge
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Logged in as \(session.displayName)")
+                    .font(.title2)
+                if let region = session.regionName {
+                    Text("Region: \(region)")
+                        .font(.body)
+                        .foregroundStyle(.secondary)
+                }
+                Text("Session \(session.sessionId.prefix(8))…")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Text("The 3D world view lands in a later milestone — this cycle is the login milestone.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button("Log out", role: .destructive) {
+                    bridge.logout()
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .frame(maxWidth: .infinity)
+            }
+            .padding()
+            .navigationTitle("Linkpoint")
+        }
+    }
+}
