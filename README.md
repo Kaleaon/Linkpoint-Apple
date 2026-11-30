@@ -9,9 +9,14 @@ iOS app.
 
 This is a **founding repo** (created 2026-11-25). The first app code
 landed Nov 30, 2026 (mirror cycle 1): the SwiftUI login screen
-over linkpoint-base — see `docs/LOGIN-IOS.md`. It is a scaffold:
-it has never been compiled (no Xcode exists on the Linux VM), and
-the world view is still to come.
+over linkpoint-base — see `docs/LOGIN-IOS.md`. Since then: the U-58
+animesh shell-side piece (mirror cycle 2, `docs/ANIMESH-IOS.md`),
+the E-1 sun/moon light piece (mirror cycle 3, `docs/E1-SUN-MOON-LIGHT-IOS.md`),
+and the U-59 macro automation piece (mirror cycle 4,
+`docs/MACRO-IOS.md` — automation-script file store + `/lua` console
+UI over the base macro DSL). It is a scaffold: it has never been
+compiled (no Xcode exists on the Linux VM), and the world view is
+still to come.
 
 ## Stack — settled Nov 28, 2026
 

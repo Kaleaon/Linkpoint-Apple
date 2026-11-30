@@ -62,6 +62,7 @@ struct ContentView: View {
 struct ConnectedView: View {
     let session: ConnectedSession
     @EnvironmentObject private var bridge: SessionBridge
+    @State private var showingMacroConsole = false
 
     var body: some View {
         NavigationStack {
@@ -79,6 +80,11 @@ struct ConnectedView: View {
                 Text("The 3D world view lands in a later milestone — this cycle is the login milestone.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
+                Button("Automation (/lua)") {
+                    showingMacroConsole = true
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
                 Spacer()
                 Button("Log out", role: .destructive) {
                     bridge.logout()
@@ -89,6 +95,9 @@ struct ConnectedView: View {
             }
             .padding()
             .navigationTitle("Linkpoint")
+            .sheet(isPresented: $showingMacroConsole) {
+                MacroConsoleView()
+            }
         }
     }
 }

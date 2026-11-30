@@ -52,6 +52,20 @@
 //   only-myself filter exempts them. The shell-side remainder
 //   (control-avatar draw, bounds culling, settings enforcement,
 //   animesh UI, U-57 warning bar's animesh line) is the next chunk.
+// - U-59 macros (base-seed local HEAD d28393d, remote e951b6f7,
+//   LANDED — see docs/MACRO-IOS.md for the full table):
+//   ViewerSession.macros (MacroEngine), macroSettings
+//   (StateFlow), updateMacroSettings, runMacro / runMacroCommand,
+//   MacroSettings / MacroSource / MacroRunResult / MacroError.
+//   The DSL is one command per line (`say` / `whisper` / `shout`,
+//   `im`, `teleport`, `home`, `sit`, `stand`, `moveitem`, `wait`,
+//   `print`, `stop`) plus `on chat` / `on im` callbacks with an
+//   optional `from` filter; no variables, conditionals, or loops.
+//   The LSL channel is OFF by default (opt-in + prefix-gated).
+//   The shell-side remainder this bridge carries: the
+//   automation-script file store, the `/lua` console, and the
+//   per-account settings — the macro actions themselves stay in
+//   the core, reached only through runMacro / runMacroCommand.
 //
 // KOTLIN/NATIVE INTEROP — CONFIRM AT FIRST XCODE BUILD
 // (UNVERIFIED-ON-APPLE): Kotlin suspend functions are exported to
@@ -124,6 +138,44 @@ struct AnimeshControlAvatar: Identifiable {
     let rigResolved: Bool
 }
 
+/// One macro run's result as the SwiftUI layer sees it (U-59):
+/// the outcome in words, the steps the watchdog counted, the
+/// `print` log in order, and the first error — if any — as plain
+/// text carrying its line number. The base `MacroRunResult` stays
+/// behind the bridge; the console consumes this shape and never
+/// touches `MacroError` directly.
+struct MacroRunSummary {
+    /// "completed", "stopped", or "failed".
+    let outcomeText: String
+    /// Steps spent against the run's budget (D59.4).
+    let stepsUsed: Int
+    /// The run log (`print` lines + engine diagnostics), in order.
+    let logLines: [String]
+    /// The first error as human-readable text with its line number
+    /// (e.g. "line 3: unknown command 'dance'"), or nil when the
+    /// run had no error.
+    let errorText: String?
+}
+
+/// One registered `on chat` / `on im` callback as the console shows
+/// it (U-59): the kind, who it listens to, the command word it
+/// runs, and which source registered it. The base `MacroCallback`
+/// stays behind the bridge.
+struct MacroCallbackSummary: Identifiable {
+    /// "chat" or "im".
+    let kind: String
+    /// "from <uuid>" or "from anyone".
+    let fromText: String
+    /// The command word (`say`, `teleport`, …) — the first word of
+    /// the callback's command, taken from its description.
+    let commandWord: String
+    /// The registering source in words ("console", "automation
+    /// script", "chat line", "UI", "LSL", "D-Bus").
+    let sourceText: String
+    /// Stable row identity: kind + from + command word.
+    var id: String { "\(kind)|\(fromText)|\(commandWord)" }
+}
+
 @MainActor
 final class SessionBridge: ObservableObject {
     @Published private(set) var state: LoginState = .idle
@@ -135,6 +187,10 @@ final class SessionBridge: ObservableObject {
     /// viewer defaults until a session loads the account's stored
     /// values. The settings UI that edits these is a later chunk.
     @Published private(set) var animeshPreferences: AnimeshPreferences = .default
+    /// The macro preferences for the logged-in account (U-59):
+    /// viewer defaults until a session loads the account's stored
+    /// values. The `/lua` console edits these (see MacroConsoleView).
+    @Published private(set) var macroPreferences: MacroPreferences = .default
 
     private var session: ViewerSession?
     private let http = createHttp()
@@ -148,6 +204,11 @@ final class SessionBridge: ObservableObject {
     /// The account the stored animesh preferences belong to, so an
     /// edit while connected persists under the right key.
     private var animeshAccount: (gridKey: String, name: String)?
+    /// The account the stored macro preferences and automation
+    /// script belong to (U-59), so an edit while connected persists
+    /// under the right key. Nil while logged out — the console can
+    /// still edit the script text, but it cannot save or run it.
+    private var macroAccount: (gridKey: String, name: String)?
 
     /// Preference keys. Internal (not private) so LoginView can
     /// seed its fields from the same stored values without owning
@@ -269,12 +330,25 @@ final class SessionBridge: ObservableObject {
                     self.animeshPreferences = AnimeshPreferences.load(gridKey: grid.key, name: name)
                     self.animeshAccount = (gridKey: grid.key, name: name)
                     self.applyAnimeshSettings()
+                    // U-59: load this account's macro preferences and
+                    // push them into the core BEFORE the automation
+                    // script runs — the script's step budget and LSL
+                    // gate come from these settings.
+                    self.macroPreferences = MacroPreferences.load(gridKey: grid.key, name: name)
+                    self.macroAccount = (gridKey: grid.key, name: name)
+                    self.applyMacroSettings()
                     self.state = .connected(ConnectedSession(
                         agentId: result.agentId,
                         sessionId: result.sessionId,
                         displayName: result.fullName,
                         regionName: nil
                     ))
+                    // The automation script runs once per login, as
+                    // LOCAL_FILE. A missing or empty file is not an
+                    // error — the run simply does not happen. The
+                    // result is left for the console to show; a
+                    // failure here never blocks the login.
+                    self.runAutomationScript()
                 }
             }
         }
@@ -292,6 +366,12 @@ final class SessionBridge: ObservableObject {
             Task { @MainActor in
                 self.session = nil
                 self.sessionCreatedAt = nil
+                // The stored preferences survive logout (per-account,
+                // NOT cleared on connect/disconnect) — only the live
+                // account binding is dropped. The core forgets the
+                // registered callbacks on its own (`macros.clear()`).
+                self.macroAccount = nil
+                self.animeshAccount = nil
                 self.state = .idle
             }
         }
@@ -442,6 +522,242 @@ final class SessionBridge: ObservableObject {
     private var animationNow: Double {
         guard let createdAt = sessionCreatedAt else { return 0 }
         return Date().timeIntervalSince(createdAt)
+    }
+
+    // MARK: - Macros (U-59)
+
+    /// The last automation-script run at login, waiting for the
+    /// console to show it (see `consumeAutomationScriptResult`). A
+    /// login-time script failure must not be silent — but it must
+    /// also never block the login, so the result waits here instead
+    /// of surfacing as an alert.
+    private(set) var automationScriptResult: MacroRunSummary?
+
+    /// Push the current macro preferences into the core. Called
+    /// once per successful login (see `finishLogin`) and on every
+    /// preference edit while connected. No-op while disconnected —
+    /// the stored values are re-applied at the next login.
+    func applyMacroSettings() {
+        session?.updateMacroSettings(settings: macroPreferences.toBase())
+    }
+
+    /// Replace the macro preferences for the logged-in account:
+    /// persist under the account's key and push into the core when
+    /// a session is live. The console calls this; until it lands,
+    /// the viewer defaults stand.
+    func updateMacroPreferences(_ preferences: MacroPreferences) {
+        let clamped = preferences.clamped()
+        macroPreferences = clamped
+        if let account = macroAccount {
+            clamped.save(gridKey: account.gridKey, name: account.name)
+        }
+        applyMacroSettings()
+    }
+
+    /// The logged-in account's saved automation script, or nil when
+    /// there is no account, no file, or the file cannot be read.
+    /// The console offers the starter script when this is nil.
+    func loadAutomationScriptText() -> String? {
+        guard let account = macroAccount else { return nil }
+        return MacroScriptStore.load(
+            gridKey: account.gridKey, name: account.name,
+            scriptName: macroPreferences.automationScriptName
+        )
+    }
+
+    /// Save script text as the logged-in account's automation
+    /// script. False when there is no account or the write failed —
+    /// the console reports it instead of pretending the save landed.
+    @discardableResult
+    func saveAutomationScriptText(_ text: String) -> Bool {
+        guard let account = macroAccount else { return false }
+        return MacroScriptStore.save(
+            text, gridKey: account.gridKey, name: account.name,
+            scriptName: macroPreferences.automationScriptName
+        )
+    }
+
+    /// Runs the logged-in account's automation script once, as
+    /// LOCAL_FILE. A missing or empty file is not an error — nothing
+    /// runs. Called once per login (see `finishLogin`); the result
+    /// waits in `automationScriptResult` for the console.
+    private func runAutomationScript() {
+        guard let session, let account = macroAccount else { return }
+        guard
+            let text = MacroScriptStore.load(
+                gridKey: account.gridKey, name: account.name,
+                scriptName: macroPreferences.automationScriptName
+            ),
+            !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        else {
+            return
+        }
+        runMacro(text: text, source: .localFile, session: session) { [weak self] summary in
+            guard let self else { return }
+            Task { @MainActor in
+                self.automationScriptResult = summary
+            }
+        }
+    }
+
+    /// Take the waiting login-time script result, if any, and clear
+    /// it — the console consumes it once when it opens, so a second
+    /// opening never shows the same run twice. A run that finishes
+    /// while the console is already open waits here until the next
+    /// opening; re-running from the console shows a fresh result.
+    func consumeAutomationScriptResult() -> MacroRunSummary? {
+        let result = automationScriptResult
+        automationScriptResult = nil
+        return result
+    }
+
+    /// Run script text from the console as the automation-script
+    /// file's source (LOCAL_FILE). The console saves the text
+    /// separately; this call only runs what it is given.
+    func runAutomationScriptText(_ text: String, completion: @escaping (MacroRunSummary) -> Void) {
+        guard let session else {
+            completion(MacroRunSummary(
+                outcomeText: "failed", stepsUsed: 0, logLines: [],
+                errorText: "Not connected — log in to run a macro."
+            ))
+            return
+        }
+        runMacro(text: text, source: .localFile, session: session, completion: completion)
+    }
+
+    /// Run one `/lua …` line from the console. The core strips the
+    /// configured command prefix when present; the rest is one
+    /// command or one `on` registration. An LSL line never reaches
+    /// here — LSL is a grid source, not a console one.
+    func runConsoleCommand(line: String, completion: @escaping (MacroRunSummary) -> Void) {
+        guard let session else {
+            completion(MacroRunSummary(
+                outcomeText: "failed", stepsUsed: 0, logLines: [],
+                errorText: "Not connected — log in to run a macro."
+            ))
+            return
+        }
+        session.runMacroCommand(line: line, source: .console) { [weak self] result, error in
+            guard let self else { return }
+            Task { @MainActor in
+                completion(self.summarizeRun(result, error: error))
+            }
+        }
+    }
+
+    /// The callbacks the engine currently holds, in registration
+    /// order — what the console's callback status shows. Empty
+    /// until a script or command line registers an `on` line; the
+    /// core forgets them all on the next connect (`macros.clear()`).
+    func registeredMacroCallbacks() -> [MacroCallbackSummary] {
+        guard let session else { return [] }
+        return session.macros.registeredCallbacks.map { callback in
+            let kind: String
+            switch callback.kind {
+            case .chat: kind = "chat"
+            case .im: kind = "im"
+            default: kind = "?"
+            }
+            let from = callback.fromId.map { "from \($0.description)" } ?? "from anyone"
+            // The command word is the type name before the `(` in
+            // the command's description (e.g. `Say(text=..., ...)`).
+            let commandWord = String(describing: callback.command)
+                .split(separator: "(", maxSplits: 1).first.map(String.init) ?? "?"
+            return MacroCallbackSummary(
+                kind: kind,
+                fromText: from,
+                commandWord: commandWord,
+                sourceText: macroSourceText(callback.source)
+            )
+        }
+    }
+
+    /// One `runMacro` call through the Kotlin/Native completion
+    /// handler, mapped to the console's summary shape. Kotlin
+    /// suspend functions export with a completion handler carrying
+    /// the result and the error (see the login call above); a
+    /// transport-level error arrives as `error`, a macro-level
+    /// failure arrives inside the result.
+    private func runMacro(
+        text: String, source: MacroSource, session: ViewerSession,
+        completion: @escaping (MacroRunSummary) -> Void
+    ) {
+        session.runMacro(text: text, source: source) { [weak self] result, error in
+            guard let self else { return }
+            Task { @MainActor in
+                completion(self.summarizeRun(result, error: error))
+            }
+        }
+    }
+
+    /// Map a core run result to the console's summary. A missing
+    /// result with no error means the core answered with nothing —
+    /// reported as a failure, never as a success.
+    private func summarizeRun(_ result: MacroRunResult?, error: Error?) -> MacroRunSummary {
+        if let error {
+            return MacroRunSummary(
+                outcomeText: "failed", stepsUsed: 0, logLines: [],
+                errorText: "Could not run the macro: \(error.localizedDescription)"
+            )
+        }
+        guard let result else {
+            return MacroRunSummary(
+                outcomeText: "failed", stepsUsed: 0, logLines: [],
+                errorText: "The core answered with no result."
+            )
+        }
+        let outcome: String
+        switch result.outcome {
+        case .completed: outcome = "completed"
+        case .stopped: outcome = "stopped"
+        case .failed: outcome = "failed"
+        default: outcome = "unknown"
+        }
+        return MacroRunSummary(
+            outcomeText: outcome,
+            stepsUsed: Int(result.stepsUsed),
+            logLines: result.log,
+            errorText: result.error.map { macroErrorText($0) }
+        )
+    }
+
+    /// One macro error as human-readable text, with its line
+    /// number where the core carries one. The flattened nested
+    /// names (`MacroErrorParseError`, …) are the Kotlin/Native
+    /// spelling of the core's nested `MacroError` data classes —
+    /// TODO(first-Xcode-build): pin them against the built
+    /// framework's generated header. Anything unrecognized falls
+    /// back to the Kotlin `toString`, which for the data classes
+    /// still carries the line number (e.g.
+    /// `ParseError(line=3, message=…)`), and for the
+    /// `BudgetExceeded` object reads exactly that.
+    private func macroErrorText(_ error: MacroError) -> String {
+        if let parse = error as? MacroErrorParseError {
+            return "line \(parse.line): \(parse.message)"
+        }
+        if let unknown = error as? MacroErrorUnknownCommand {
+            return "line \(unknown.line): unknown command '\(unknown.command)'"
+        }
+        if let denied = error as? MacroErrorDenied {
+            return "denied: \(denied.action) — \(denied.reason)"
+        }
+        if let failed = error as? MacroErrorActionFailed {
+            return "\(failed.action) failed: \(failed.cause)"
+        }
+        return String(describing: error)
+    }
+
+    /// A macro source in words, for the callback status list.
+    private func macroSourceText(_ source: MacroSource) -> String {
+        switch source {
+        case .localFile: return "automation script"
+        case .console: return "console"
+        case .chatLine: return "chat line"
+        case .uiCallback: return "UI"
+        case .lsl: return "LSL"
+        case .dbus: return "D-Bus"
+        default: return "?"
+        }
     }
 
     // MARK: - Lifecycle
