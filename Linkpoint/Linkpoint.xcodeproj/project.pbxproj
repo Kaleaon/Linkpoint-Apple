@@ -10,12 +10,14 @@
 		A1B2C3D4E5F60001 /* LinkpointApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60011 /* LinkpointApp.swift */; };
 		A1B2C3D4E5F60002 /* SessionBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60012 /* SessionBridge.swift */; };
 		A1B2C3D4E5F60003 /* LoginView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60013 /* LoginView.swift */; };
+		A1B2C3D4E5F60004 /* AnimeshPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60015 /* AnimeshPreferences.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		A1B2C3D4E5F60011 /* LinkpointApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkpointApp.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60012 /* SessionBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionBridge.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60013 /* LoginView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60015 /* AnimeshPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnimeshPreferences.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60014 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A1B2C3D4E5F60021 /* Linkpoint.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Linkpoint.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -37,6 +39,7 @@
 				A1B2C3D4E5F60011 /* LinkpointApp.swift */,
 				A1B2C3D4E5F60012 /* SessionBridge.swift */,
 				A1B2C3D4E5F60013 /* LoginView.swift */,
+				A1B2C3D4E5F60015 /* AnimeshPreferences.swift */,
 				A1B2C3D4E5F60014 /* Info.plist */,
 			);
 			path = Linkpoint;
@@ -123,6 +126,7 @@
 				A1B2C3D4E5F60001 /* LinkpointApp.swift in Sources */,
 				A1B2C3D4E5F60002 /* SessionBridge.swift in Sources */,
 				A1B2C3D4E5F60003 /* LoginView.swift in Sources */,
+				A1B2C3D4E5F60004 /* AnimeshPreferences.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

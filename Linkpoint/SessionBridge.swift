@@ -40,6 +40,18 @@
 // - createHttp() — the Apple actual is NSURLSession-backed
 //   (appleMain HttpNSURLSession.kt:140); ephemeral session, no
 //   cookies, no background sessions.
+// - U-58 animesh (base-seed local HEAD 9942442, remote 2fe32317,
+//   LANDED — see docs/ANIMESH-IOS.md for the full table):
+//   ViewerSession.animesh (AnimeshStore), animeshSettings
+//   (StateFlow), setAnimeshSettings, requestAnimeshRig,
+//   animeshPose / animeshBounds, complexityFor /
+//   controlAvatarComplexityFor, renderDecisionFor. The detection
+//   rule is the linkset root's 0x70 extended-mesh flag (single LE
+//   U32); attached animesh roots cost as control avatars (ARC
+//   +1250 base term + 1000 surcharge, goldens 2770) and the U-57
+//   only-myself filter exempts them. The shell-side remainder
+//   (control-avatar draw, bounds culling, settings enforcement,
+//   animesh UI, U-57 warning bar's animesh line) is the next chunk.
 //
 // KOTLIN/NATIVE INTEROP — CONFIRM AT FIRST XCODE BUILD
 // (UNVERIFIED-ON-APPLE): Kotlin suspend functions are exported to
@@ -97,6 +109,21 @@ struct ConnectedSession {
     let regionName: String?
 }
 
+/// One known animesh root as the SwiftUI layer sees it (U-58): the
+/// control avatar's identity is the root's full id as a string, plus
+/// the linkset root's local id and whether its rig fetch has settled.
+/// The base `AnimeshObject` stays behind the bridge; the renderer
+/// chunk consumes this shape and never touches `Uuid` directly.
+struct AnimeshControlAvatar: Identifiable {
+    /// The animesh root's full id (canonical UUID string).
+    let id: String
+    /// The linkset root's local id in this region.
+    let rootLocalId: Int64
+    /// True once the rig fetch has settled (with or without a
+    /// binding) — the shell must not ask for the rig again.
+    let rigResolved: Bool
+}
+
 @MainActor
 final class SessionBridge: ObservableObject {
     @Published private(set) var state: LoginState = .idle
@@ -104,9 +131,23 @@ final class SessionBridge: ObservableObject {
     @Published private(set) var rememberedName: String
     @Published private(set) var rememberName: Bool
     @Published private(set) var startLocation: String
+    /// The animesh preferences for the logged-in account (U-58):
+    /// viewer defaults until a session loads the account's stored
+    /// values. The settings UI that edits these is a later chunk.
+    @Published private(set) var animeshPreferences: AnimeshPreferences = .default
 
     private var session: ViewerSession?
     private let http = createHttp()
+    /// Wall-clock time the current ViewerSession was constructed
+    /// (U-58): the core's animation clock (`animationNow()`) is
+    /// private and starts at session construction, so the shell
+    /// approximates "now" as the interval since this timestamp.
+    /// See `animationNow` — the offset is a first-Xcode-build pin,
+    /// and the honest fix is a public core clock accessor.
+    private var sessionCreatedAt: Date?
+    /// The account the stored animesh preferences belong to, so an
+    /// edit while connected persists under the right key.
+    private var animeshAccount: (gridKey: String, name: String)?
 
     /// Preference keys. Internal (not private) so LoginView can
     /// seed its fields from the same stored values without owning
@@ -206,8 +247,12 @@ final class SessionBridge: ObservableObject {
         self.rememberedName = rememberName ? name : ""
         self.startLocation = start
 
+        // Capture the construction time BEFORE the session exists:
+        // the core animation clock starts at ViewerSession init.
+        let createdAt = Date()
         let session = ViewerSession(http: http, scope: MainScope())
         self.session = session
+        self.sessionCreatedAt = createdAt
         // connect/logout return Unit, so their exported completion
         // handlers carry only the error (no result parameter).
         session.connect(result: result) { [weak self] error in
@@ -215,8 +260,15 @@ final class SessionBridge: ObservableObject {
             Task { @MainActor in
                 if let error {
                     self.session = nil
+                    self.sessionCreatedAt = nil
                     self.state = .failed(message: "Could not connect: \(error.localizedDescription)")
                 } else {
+                    // U-58: load this account's animesh preferences
+                    // and push them into the core before the world
+                    // view can meet an animesh.
+                    self.animeshPreferences = AnimeshPreferences.load(gridKey: grid.key, name: name)
+                    self.animeshAccount = (gridKey: grid.key, name: name)
+                    self.applyAnimeshSettings()
                     self.state = .connected(ConnectedSession(
                         agentId: result.agentId,
                         sessionId: result.sessionId,
@@ -239,9 +291,157 @@ final class SessionBridge: ObservableObject {
             guard let self else { return }
             Task { @MainActor in
                 self.session = nil
+                self.sessionCreatedAt = nil
                 self.state = .idle
             }
         }
+    }
+
+    // MARK: - Animesh (U-58)
+
+    /// Push the current animesh preferences into the core. Called
+    /// once per successful login (see `finishLogin`) and on every
+    /// preference edit while connected. No-op while disconnected —
+    /// the stored values are re-applied at the next login.
+    func applyAnimeshSettings() {
+        session?.setAnimeshSettings(settings: animeshPreferences.toBase())
+    }
+
+    /// Replace the animesh preferences for the logged-in account:
+    /// persist under the account's key and push into the core when
+    /// a session is live. The settings UI calls this; until it
+    /// lands, the viewer defaults stand.
+    func updateAnimeshPreferences(_ preferences: AnimeshPreferences) {
+        animeshPreferences = preferences
+        if let account = animeshAccount {
+            preferences.save(gridKey: account.gridKey, name: account.name)
+        }
+        applyAnimeshSettings()
+    }
+
+    /// The animesh roots the core knows in this region, as the
+    /// SwiftUI layer consumes them. Empty until ObjectUpdate
+    /// traffic reports a linkset root carrying the 0x70 flag; the
+    /// local OpenSim sends no 0x70, so this stays empty there.
+    func animeshSnapshot() -> [AnimeshControlAvatar] {
+        guard let session else { return [] }
+        return session.animesh.snapshot().map { record in
+            AnimeshControlAvatar(
+                id: record.objectId.description,
+                rootLocalId: record.rootLocalId,
+                rigResolved: record.rigResolved
+            )
+        }
+    }
+
+    /// True when this full id is a known animesh root — the control
+    /// avatar's identity (`AnimeshStore.isAnimesh`, U-57's
+    /// `isControlAvatar`). The string must be a canonical UUID;
+    /// anything else is not an animesh.
+    func isAnimesh(rootId: String) -> Bool {
+        guard let session, let id = Uuid.parse(text: rootId) else { return false }
+        return session.animesh.isAnimesh(id: id)
+    }
+
+    /// Resolve one animesh root's rig (U-58): fetch the root mesh
+    /// asset and resolve its skin against the avatar skeleton.
+    /// `localId` may name the root or any of its children — the
+    /// core resolves the linkset root first. Returns false when the
+    /// object is unknown, not part of a known animesh, not a mesh,
+    /// or its rig is already resolved. Call only while
+    /// `rigResolved` is false; a skinless mesh or a failed fetch
+    /// settles the record without a binding.
+    func requestAnimeshRig(localId: Int64) -> Bool {
+        guard let session else { return false }
+        return session.requestAnimeshRig(localId: localId)
+    }
+
+    /// Ask for the rig of every known animesh root whose rig has
+    /// not settled yet — the one call the renderer loop needs per
+    /// region change. Returns how many fetches actually started.
+    @discardableResult
+    func requestAnimeshRigsForUnresolved() -> Int {
+        guard let session else { return 0 }
+        var started = 0
+        for record in session.animesh.snapshot() where !record.rigResolved {
+            if session.requestAnimeshRig(localId: record.rootLocalId) {
+                started += 1
+            }
+        }
+        return started
+    }
+
+    /// The blended joint pose of one animesh root (U-58): the
+    /// subject-generic pose with the root's full id as the subject —
+    /// the ObjectAnimation feed drives it, the poser overrides
+    /// apply to it like any avatar's. Empty while no animation is
+    /// running for the root. The renderer samples this per frame;
+    /// `now` is the shell-side animation clock (see
+    /// `animationNow`).
+    func animeshPose(rootId: String) -> [String: JointPose] {
+        guard let session, let id = Uuid.parse(text: rootId) else { return [:] }
+        return session.animeshPose(rootId: id, now: animationNow)
+    }
+
+    /// The exact pose-aware bound of an animesh root's rigged mesh
+    /// (U-58), in the animesh's local space — the U-31
+    /// `riggedAttachmentBounds` shape with the animesh record in
+    /// place of the attachment record. Nil while the mesh has not
+    /// arrived or the rig is unresolved: the renderer draws the
+    /// animesh unculled until then.
+    func animeshBounds(rootId: String) -> Aabb? {
+        guard let session, let id = Uuid.parse(text: rootId) else { return nil }
+        return session.animeshBounds(rootId: id, now: animationNow)
+    }
+
+    /// This animesh root's own ARC total (U-58), or nil when it has
+    /// not been computed yet — the control-avatar cost the
+    /// renderer's budget reads (goldens 2770: +1250 base term +
+    /// 1000 surcharge over the volume cost). Attached roots also
+    /// join their owner's total; in-world roots live only here.
+    func controlAvatarComplexity(rootId: String) -> Int64? {
+        guard let session, let id = Uuid.parse(text: rootId) else { return nil }
+        return session.controlAvatarComplexityFor(id: id)?.int64Value
+    }
+
+    /// This avatar's ARC total, or nil when it has not been
+    /// computed yet. An animesh root's own total answers here too
+    /// (the control-avatar map is the fallback) — the single call
+    /// the U-57 render decision reads per id.
+    func avatarComplexity(id: String) -> Int64? {
+        guard let session, let uuid = Uuid.parse(text: id) else { return nil }
+        return session.complexityFor(id: uuid)?.int64Value
+    }
+
+    /// The pure render decision for one id at a shell-supplied
+    /// visibility rank (self = 1) — the U-57 decision the renderer
+    /// applies to avatars and control avatars alike. Control
+    /// avatars are exempt from the only-myself / friends-only
+    /// hiding modes by construction (`RenderAvatarFriendsOnly`
+    /// "does not affect inworld control avatars (animeshes), nor
+    /// self").
+    func renderDecisionFor(id: String, visibilityRank: Int) -> RenderDecision? {
+        guard let session, let uuid = Uuid.parse(text: id) else { return nil }
+        return session.renderDecisionFor(id: uuid, visibilityRank: Int32(visibilityRank))
+    }
+
+    /// Seconds since this session was constructed, approximating
+    /// the core's animation clock. The core's `animationNow()` is
+    /// private and counts from `TimeSource.Monotonic` at
+    /// `ViewerSession` construction (`ViewerSession.kt:402,2861`);
+    /// Kotlin default arguments do not cross into Swift, so
+    /// `animeshPose` / `animeshBounds` must be passed `now`
+    /// explicitly. This value tracks the same origin to within the
+    /// sub-millisecond construction gap, plus any wall-vs-monotonic
+    /// drift over a long session (system clock steps). A pose sampled
+    /// with it is phase-correct to that drift — good enough to draw
+    /// with, and the first Xcode build must pin it against a pose
+    /// sampled at a known core time. The honest fix is a public
+    /// core clock accessor; the shell cannot manufacture the core's
+    /// monotonic origin from outside.
+    private var animationNow: Double {
+        guard let createdAt = sessionCreatedAt else { return 0 }
+        return Date().timeIntervalSince(createdAt)
     }
 
     // MARK: - Lifecycle
