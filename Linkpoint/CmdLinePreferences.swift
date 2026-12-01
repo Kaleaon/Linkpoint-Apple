@@ -148,7 +148,7 @@ enum CmdLineCommandValue: String, CaseIterable, Codable {
 
     /// The core enum value. TODO(first-Xcode-build): pin the
     /// lowerCamelCase spellings against the generated header.
-    var baseValue: linkpoint_base.CmdLineCommand {
+    var baseValue: linkpoint_base.CmdLine.Command {
         switch self {
         case .teleportPosition: return .teleportPosition
         case .teleportHeight: return .teleportHeight
@@ -173,7 +173,7 @@ enum CmdLineCommandValue: String, CaseIterable, Codable {
         }
     }
 
-    init?(base: linkpoint_base.CmdLineCommand) {
+    init?(base: linkpoint_base.CmdLine.Command) {
         switch base {
         case .teleportPosition: self = .teleportPosition
         case .teleportHeight: self = .teleportHeight
