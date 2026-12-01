@@ -182,7 +182,19 @@ material pass; the material-side `postLighting` term + bound-
 projector selection + spot-entity suppression are NOT this
 piece — the trunk's session 246, in flight there; the s238/s241
 pipeline / llvovolume pins are struck, no line numbers cited;
-see `docs/SPOT-PROJECTOR-IOS.md`). It is a scaffold: it has never been
+see `docs/SPOT-PROJECTOR-IOS.md`), and the U-65 Omnifilter +
+CmdLine shell-side piece (mirror cycle 30 —
+`OmnifilterPreferences` + `CmdLinePreferences` model mirrors
+with per-account UserDefaults stores and `toBase()` /
+`init(base:)` mappings, the `OmnifilterSettingsView` editor
+sheet (rule list + one-rule editor + rule-set manager +
+filter log + notecard import/export) with the Chat Commands
+tab (CmdLine master toggle + the 20 shipped words), the
+`ChatComposerView` bar (trim → `/lua` macro first → the core's
+`sendChatLine`, channel 0) wired through the bridge, over
+linkpoint-base `679aebeb`; the core runs all matching and all
+dispatch — the shell never re-implements either; see
+`docs/OMNIFILTER-IOS.md`). It is a scaffold: it has never been
 compiled (no Xcode exists on the Linux VM), and the world view is
 still to come.
 

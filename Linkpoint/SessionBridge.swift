@@ -619,6 +619,29 @@ final class SessionBridge: ObservableObject {
     /// LanguageSettingsView); the stored value is the core's v1
     /// text, not JSON — see LanguagePreferenceStore for why.
     @Published private(set) var languagePreference: LanguagePreferenceValue = .default
+    /// The Omnifilter preferences for the logged-in account (U-65):
+    /// viewer defaults (OFF, "Default" set, zero rules) until a
+    /// session loads the account's stored values. The Message Rules
+    /// sheet edits these (see OmnifilterSettingsView); the stored
+    /// value is the Swift model's JSON, per account — see
+    /// OmnifilterPreferences.swift for why the core's LLSD text is
+    /// export/inspection only.
+    @Published private(set) var omnifilterPreferences: OmnifilterPreferences = .default
+    /// The CmdLine preferences for the logged-in account (U-65):
+    /// viewer defaults (ON, Firestorm's 20 shipped words) until a
+    /// session loads the account's stored values. The Chat Commands
+    /// tab edits these (see OmnifilterSettingsView); the stored
+    /// value is the Swift model's JSON, per account — see
+    /// CmdLinePreferences.swift.
+    @Published private(set) var cmdLinePreferences: CmdLinePreferences = .default
+    /// The visible filter log for the live session (U-65): one row
+    /// per rule action (drop / replace / auto-answer), newest last,
+    /// capped at 200 rows by the core. Session-scoped — the core
+    /// clears it on disconnect, and the shell clears its mirror on
+    /// logout. Read by polling `session.filterLog.value` (the
+    /// WinUI spec §4 pattern — no 1 Hz event flood, no new event
+    /// kind); a live StateFlow collector is the follow-up.
+    @Published private(set) var filterLogEntries: [FilterLogEntryRow] = []
     /// The last agent-language push attempt (U-63): the result
     /// of posting `{language, language_is_public}` to the
     /// UpdateAgentLanguage cap. `.noCap` on OpenSim (it does not
@@ -774,6 +797,14 @@ final class SessionBridge: ObservableObject {
     /// to (U-63), so a picker change while connected persists
     /// under the right key. Nil while logged out.
     private var languageAccount: (gridKey: String, name: String)?
+    /// The account the stored Omnifilter preferences belong to
+    /// (U-65), so an edit while connected persists under the
+    /// right key. Nil while logged out.
+    private var omnifilterAccount: (gridKey: String, name: String)?
+    /// The account the stored CmdLine preferences belong to
+    /// (U-65), so an edit while connected persists under the
+    /// right key. Nil while logged out.
+    private var cmdLineAccount: (gridKey: String, name: String)?
     /// A language preference staged by a pre-login Apply with
     /// no remembered account (D-LANG-5, mirror cycle 27): the
     /// next login applies it to the account that logs in and
@@ -1023,6 +1054,20 @@ final class SessionBridge: ObservableObject {
                     // gets the language on every login.
                     self.languageAccount = (gridKey: grid.key, name: name)
                     self.loadLanguagePreference()
+                    // U-65: load this account's Omnifilter + CmdLine
+                    // preferences and push them into the core BEFORE
+                    // the first inbound message can meet a rule — a
+                    // stored master-ON must be in place from the
+                    // first ChatFromSimulator, not applied after the
+                    // unfiltered lines have already been delivered.
+                    // A missing file is not an error — the viewer
+                    // defaults stand (Omnifilter OFF, CmdLine ON).
+                    self.omnifilterAccount = (gridKey: grid.key, name: name)
+                    self.cmdLineAccount = (gridKey: grid.key, name: name)
+                    self.omnifilterPreferences = OmnifilterPreferences.load(gridKey: grid.key, name: name)
+                    self.cmdLinePreferences = CmdLinePreferences.load(gridKey: grid.key, name: name)
+                    self.applyOmnifilterSettings()
+                    self.applyCmdLineSettings()
                     self.state = .connected(ConnectedSession(
                         agentId: result.agentId,
                         sessionId: result.sessionId,
@@ -1139,6 +1184,16 @@ final class SessionBridge: ObservableObject {
                 self.languageAccount = nil
                 self.languagePreference = self.rememberedLanguagePreference()
                 self.languagePush = .noSession
+                // U-65: the stored Omnifilter + CmdLine files survive
+                // logout (per-account, NOT cleared on
+                // connect/disconnect) — only the live account
+                // bindings are dropped, and the next login re-pushes
+                // the stored values. The filter log is session state:
+                // the core clears it on disconnect, and the mirror
+                // is cleared here with it.
+                self.omnifilterAccount = nil
+                self.cmdLineAccount = nil
+                self.filterLogEntries = []
                 self.state = .idle
             }
         }
@@ -1319,6 +1374,199 @@ final class SessionBridge: ObservableObject {
             clamped.save(gridKey: account.gridKey, name: account.name)
         }
         applyMacroSettings()
+    }
+
+    // MARK: - Omnifilter + CmdLine (U-65, base 679aebeb)
+
+    /// Push the current Omnifilter preferences into the core. Called
+    /// once per successful login (see `finishLogin`) and on every
+    /// preference edit while connected. No-op while disconnected —
+    /// the stored values are re-applied at the next login.
+    ///
+    /// TODO(first-Xcode-build): pin the
+    /// `updateOmnifilterSettings(settings:)` call shape against the
+    /// built framework's generated header.
+    func applyOmnifilterSettings() {
+        session?.updateOmnifilterSettings(settings: omnifilterPreferences.toBase())
+    }
+
+    /// Replace the Omnifilter preferences for the logged-in account:
+    /// persist under the account's key and push into the core when
+    /// a session is live. The Message Rules sheet calls this; until
+    /// it lands, the viewer defaults stand (OFF).
+    func updateOmnifilterPreferences(_ preferences: OmnifilterPreferences) {
+        omnifilterPreferences = preferences
+        if let account = omnifilterAccount {
+            preferences.save(gridKey: account.gridKey, name: account.name)
+        }
+        applyOmnifilterSettings()
+    }
+
+    /// Push the current CmdLine preferences into the core. Called
+    /// once per successful login (see `finishLogin`) and on every
+    /// preference edit while connected. No-op while disconnected.
+    ///
+    /// TODO(first-Xcode-build): pin the
+    /// `updateCmdLineSettings(settings:)` call shape against the
+    /// built framework's generated header.
+    func applyCmdLineSettings() {
+        session?.updateCmdLineSettings(settings: cmdLinePreferences.toBase())
+    }
+
+    /// Replace the CmdLine preferences for the logged-in account:
+    /// persist under the account's key and push into the core when
+    /// a session is live. The Chat Commands tab calls this; until
+    /// it lands, the viewer defaults stand (ON).
+    func updateCmdLinePreferences(_ preferences: CmdLinePreferences) {
+        cmdLinePreferences = preferences
+        if let account = cmdLineAccount {
+            preferences.save(gridKey: account.gridKey, name: account.name)
+        }
+        applyCmdLineSettings()
+    }
+
+    /// Re-read the core's visible filter log and publish it for the
+    /// filter-log tab. The core caps the log at 200 rows, newest
+    /// last. Called when the Message Rules sheet appears and on the
+    /// tab's Refresh — the log is polled, not pushed (WinUI spec §4:
+    /// no 1 Hz event flood, no new event kind); a live StateFlow
+    /// collector is the follow-up.
+    ///
+    /// TODO(first-Xcode-build): pin the `filterLog` `.value` read
+    /// and the `FilterLogEntry` field spellings (`timestampMs`,
+    /// `ruleName`, `action`) against the built framework's generated
+    /// header.
+    func refreshFilterLog() {
+        guard let session else {
+            filterLogEntries = []
+            return
+        }
+        filterLogEntries = session.filterLog.value.map { FilterLogEntryRow(base: $0) }
+    }
+
+    /// Clear the visible filter log (the view only — the stored
+    /// rules are untouched; the log is not persisted).
+    func clearFilterLog() {
+        session?.clearFilterLog()
+        filterLogEntries = []
+    }
+
+    /// Import one Firestorm notecard body as a rule set named
+    /// `name` (D65.12): the body is parsed by the core's
+    /// `OmnifilterNotecard`, the set is stored under the name given
+    /// here (the body's own name is ignored), and a duplicate name
+    /// is rejected. The inventory read itself (fetching the
+    /// notecard asset) is the caller's — this takes the body text.
+    /// On success the stored preferences are refreshed from the
+    /// core's answer and persisted.
+    ///
+    /// TODO(first-Xcode-build): pin the
+    /// `OmnifilterImportResultImported` /
+    /// `OmnifilterImportResultRejected` subclass spellings and
+    /// their `ruleSet` / `reason` fields against the built
+    /// framework's generated header.
+    func importOmnifilterRuleSet(
+        name: String, body: String,
+        completion: @escaping (OmnifilterImportOutcome) -> Void
+    ) {
+        guard let session else {
+            completion(.rejected(reason: "Not connected — log in to import a rule set."))
+            return
+        }
+        let result = session.importOmnifilterRuleSet(name: name, body: body)
+        if result is OmnifilterImportResultImported {
+            // The core stored the set — re-read the live document
+            // so the sheet shows the imported rules, then persist.
+            omnifilterPreferences = OmnifilterPreferences(base: session.omnifilterSettings.value)
+            if let account = omnifilterAccount {
+                omnifilterPreferences.save(gridKey: account.gridKey, name: account.name)
+            }
+            completion(.imported)
+        } else if let rejected = result as? OmnifilterImportResultRejected {
+            completion(.rejected(reason: rejected.reason))
+        } else {
+            completion(.rejected(reason: "The import did not return a known result."))
+        }
+    }
+
+    /// Export one rule set as a Firestorm notecard body
+    /// (`omnifilter_rule_set` v4), or nil when no set has that name.
+    /// The inventory write itself (creating the notecard item) is a
+    /// follow-up — no notecard-create verb exists in the core yet —
+    /// so the sheet shows this body text to copy.
+    func exportOmnifilterRuleSet(name: String) -> String? {
+        session?.exportOmnifilterRuleSet(name: name)
+    }
+
+    /// The Omnifilter settings as the core's LLSD v1 file text
+    /// (inspection/export only — the shell never parses it back).
+    func omnifilterSettingsText() -> String? {
+        session?.omnifilterSettingsText()
+    }
+
+    /// The CmdLine settings as the core's `# linkpoint-cmdline v1`
+    /// text (inspection/export only).
+    func cmdLineSettingsText() -> String? {
+        session?.cmdLineSettingsText()
+    }
+
+    /// Run one composer line through the chat pipeline (U-65 §6.1):
+    /// trim → `/lua` prefix first (U-59, never chat, never a CmdLine
+    /// word) → the core's `sendChatLine` (channel 0; the core runs
+    /// the CmdLine word match and consumes the line when a word
+    /// matches, reporting as a local system line) → ordinary chat.
+    /// A malformed command is consumed with a usage report — it is
+    /// never sent as chat. The composer is channel-0 only (D65.15);
+    /// the core enforces the channel rule.
+    ///
+    /// TODO(first-Xcode-build): pin the `sendChatLine(text:chatType:channel:)`
+    /// completion-handler spelling (a suspend fun returning Bool)
+    /// against the built framework's generated header.
+    func sendChatLine(_ line: String, completion: @escaping (ChatComposerOutcome) -> Void) {
+        guard let session else {
+            completion(.notConnected)
+            return
+        }
+        // The pipeline classification is the tested pure function
+        // (ChatComposer.classify) — the bridge performs only the
+        // side effects it names. The `.cmdLineCandidate` and `.chat`
+        // routes both go through the core's `sendChatLine`: the core
+        // runs the word match and consumes the line when a word
+        // matches, or sends it as chat otherwise.
+        switch ChatComposer.classify(
+            line: line, luaPrefix: macroPreferences.commandPrefix, cmdLine: cmdLinePreferences
+        ) {
+        case .empty:
+            completion(.empty)
+        case .macro:
+            // A chat-line macro, not a console line: the source is
+            // CHAT_LINE (U-59), so the engine's source-gated
+            // commands (e.g. LSL-only rejections) apply as they do
+            // for a line typed in the composer — the console's
+            // `.console` source would be the wrong trust level.
+            session.runMacroCommand(
+                line: line.trimmingCharacters(in: .whitespaces), source: .chatLine
+            ) { _, _ in
+                Task { @MainActor in
+                    completion(.macro)
+                }
+            }
+        case .cmdLineCandidate, .chat:
+            session.sendChatLine(
+                text: line.trimmingCharacters(in: .whitespaces), chatType: 1, channel: 0
+            ) { [weak self] consumed, error in
+                guard self != nil else { return }
+                Task { @MainActor in
+                    if error != nil {
+                        completion(.notConnected)
+                    } else if consumed == true {
+                        completion(.consumed)
+                    } else {
+                        completion(.sent)
+                    }
+                }
+            }
+        }
     }
 
     /// The logged-in account's saved automation script, or nil when

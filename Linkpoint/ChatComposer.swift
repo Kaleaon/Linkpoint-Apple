@@ -1,0 +1,171 @@
+// Linkpoint for iOS — chat composer pipeline (U-65, design §14).
+//
+// The local composer's dispatch order (WinUI spec §6.1 — the
+// Firestorm order, with the Linkpoint `/lua` check first). The iOS
+// shell has no chat composer yet — this is its first one, a
+// single-line bar with a Send button, touch-first, safe-area aware,
+// Dynamic Type honest — and the pipeline it runs:
+//
+// 1. Trim. Empty after trim → nothing happens (existing `sendChat`
+//    behaviour, `ViewerSession.kt:2896–2900`).
+// 2. `/lua` prefix (U-59). A line starting with the configured prefix
+//    (default `/lua`, from `MacroPreferences.commandPrefix`) is a
+//    macro line, never chat, never a CmdLine word — it runs through
+//    `runMacroCommand(text, MacroSource.CHAT_LINE)` and never goes on
+//    the wire.
+// 3. Chat-type triggers (`/me`, `/shout`, `/1` gestures). Triggers
+//    run BEFORE CmdLine (the survey: `cmd_line_chat` runs after
+//    gesture expansion, trim, and chat-type triggers). The trigger set
+//    is still gapped on iOS — the pipeline reserves the step and does
+//    not reorder around its absence (G-U65-13); until the triggers
+//    land, a `/me` line is sent as chat verbatim, never consumed.
+// 4. Gesture expansion (when it exists). CmdLine sees the expanded
+//    line. No gesture expansion exists in the composer today (U-60 is
+//    playback, not expansion) — the pipeline reserves the step.
+// 5. CmdLine word match. The first word (up to the first space) is
+//    looked up in the command-word table. A match consumes the line
+//    (Firestorm: returns false = consumed, line never sent). The
+//    result reports as a local chat line (§6.3). A word that is not
+//    in the table falls through to chat (D-U65-4). The dispatch itself
+//    runs in the core (`ViewerSession.sendChatLine` /
+//    `runChatCommand`) — the shell classifies only far enough to
+//    route `/lua` first, then hands the line to the core.
+// 6. Send as chat. `sendChat(text)` — Say on channel 0.
+//
+// The composer is channel-0 only: commands only intercept channel-0
+// lines (D65.15) — a command typed on another channel is sent as
+// chat — and this composer has no channel selector (the
+// whisper/shout/channel selector is out, recorded gap). The core's
+// `sendChatLine` enforces the channel rule; the shell never
+// re-checks it.
+//
+// iOS parameters: the bar is a SwiftUI `TextField` + Send button
+// (no WinUI `TextBox` + SAY button copy — the WinUI form is
+// translated, never copied); the keyboard's return key submits; the
+// field clears only after the line is accepted (macro / consumed /
+// sent — a transport failure leaves the text in place for retry).
+
+import SwiftUI
+
+/// The outcome of one `SessionBridge.sendChatLine` call — what the
+/// composer bar reports and whether the typed text clears.
+enum ChatComposerOutcome {
+    /// The line went on the wire as chat — clear the field.
+    case sent
+    /// A CmdLine word consumed the line; the report is a local
+    /// system line in chat — clear the field.
+    case consumed
+    /// A `/lua` macro line ran — clear the field.
+    case macro
+    /// No live session (or a transport error) — the text stays for
+    /// retry.
+    case notConnected
+    /// Blank after trim — nothing happened.
+    case empty
+}
+
+/// The outcome of one `SessionBridge.importOmnifilterRuleSet` call.
+enum OmnifilterImportOutcome {
+    case imported
+    case rejected(reason: String)
+}
+
+/// What the composer pipeline does with one submitted line — the
+/// pure classification, testable without a session. The bridge
+/// performs the side effects (macro run / core `sendChatLine`).
+enum ChatComposerRoute: Equatable {
+    /// Blank after trim — nothing happens.
+    case empty
+    /// A `/lua` macro line — runs through `runMacroCommand`, never chat.
+    case macro
+    /// A CmdLine candidate — the first word is a configured command
+    /// word; the core decides consumption (the shell never consumes
+    /// a line on its own word-table read).
+    case cmdLineCandidate(command: CmdLineCommandValue)
+    /// Ordinary chat — sent as Say on channel 0.
+    case chat
+}
+
+enum ChatComposer {
+    /// Classify one composer line. `luaPrefix` is the configured
+    /// `/lua` prefix (default `/lua`); `cmdLine` is the account's
+    /// CmdLine preferences (disabled → no step 5, every line goes
+    /// to chat — the `/lua` check still runs, U-59 is independent
+    /// of the toggle).
+    static func classify(
+        line: String, luaPrefix: String, cmdLine: CmdLinePreferences
+    ) -> ChatComposerRoute {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        if trimmed.isEmpty { return .empty }
+        if trimmed.hasPrefix(luaPrefix) { return .macro }
+        guard cmdLine.enabled else { return .chat }
+        let word = CmdLineParsing.firstWord(trimmed)
+        if let command = cmdLine.commandForWord(word) {
+            return .cmdLineCandidate(command: command)
+        }
+        return .chat
+    }
+}
+
+/// The chat composer bar: a single-line field + Send button. The
+/// bridge owns the send (`SessionBridge.sendChatLine`); this view
+/// owns only the text and the submit gesture. Presented inline in
+/// `ConnectedView` until the iOS shell grows a CHAT · 2010 screen —
+/// the same placeholder pattern as the other sheets.
+struct ChatComposerView: View {
+    @EnvironmentObject private var bridge: SessionBridge
+    @State private var text = ""
+    @State private var lastOutcome: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                TextField("Say something…", text: $text, onCommit: submit)
+                    .textFieldStyle(.roundedBorder)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.sentences)
+                    .accessibilityLabel("Chat message")
+                    .accessibilityHint("Type a message, a /lua macro line, or a chat command such as gtp or calc.")
+                Button("Send") { submit() }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(text.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .accessibilityLabel("Send chat message")
+            }
+            if let lastOutcome {
+                Text(lastOutcome)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                // The honest line while the composer has sent nothing
+                // yet: commands are listed, not hidden, and the
+                // `/lua` precedence is stated where the user types.
+                Text("Chat commands: gtp, gth, flr, tph, mapto, dd, key2name, offertp, calc, cpcampos, pstcampos, rolld, bw, cao, clrchat, tp2cam, tp2, /touch, /siton, /standup. Lines starting with /lua run as macros, never as chat.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func submit() {
+        let line = text
+        bridge.sendChatLine(line) { outcome in
+            switch outcome {
+            case .sent:
+                text = ""
+                lastOutcome = nil
+            case .consumed:
+                text = ""
+                lastOutcome = "Command ran — the result is in chat."
+            case .macro:
+                text = ""
+                lastOutcome = "Macro ran — see the Automation console for the result."
+            case .notConnected:
+                // The text stays: a transport failure leaves the
+                // line in place for retry.
+                lastOutcome = "Not connected to Second Life."
+            case .empty:
+                break
+            }
+        }
+    }
+}

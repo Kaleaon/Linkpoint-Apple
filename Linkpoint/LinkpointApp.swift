@@ -81,6 +81,7 @@ struct ConnectedView: View {
     @State private var showingLanguage = false
     @State private var showingShadowDetail = false
     @State private var showingAssetStreaming = false
+    @State private var showingOmnifilter = false
 
     /// Whether the bridge reports a connected session (for the
     /// teleport progress sheet's disconnected hint).
@@ -269,6 +270,25 @@ struct ConnectedView: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.large)
+                // Message rules (U-65, mirror cycle 30): the
+                // Omnifilter editor sheet (rule list + one-rule
+                // editor + rule-set manager + filter log +
+                // import/export) and the Chat Commands tab (CmdLine
+                // master toggle + the 20 shipped words). The sheet
+                // lives here until the iOS shell grows a unified
+                // Settings screen and a CHAT · 2010 screen — the
+                // same pattern as Camera and Text Mode.
+                Button("Message rules") {
+                    showingOmnifilter = true
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
+                // Chat composer (U-65): the first iOS chat bar —
+                // trim → `/lua` macro first → the core's CmdLine
+                // word match (`sendChatLine`, channel 0) → Say.
+                // The bar lives here until the iOS shell grows a
+                // CHAT · 2010 screen. See ChatComposer.swift.
+                ChatComposerView()
                 Spacer()
                 Button("Log out", role: .destructive) {
                     bridge.logout()
@@ -327,6 +347,9 @@ struct ConnectedView: View {
             }
             .sheet(isPresented: $showingAssetStreaming) {
                 AssetStreamingView()
+            }
+            .sheet(isPresented: $showingOmnifilter) {
+                OmnifilterSettingsView()
             }
             // Teleport progress (mirror cycle 17): the sheet
             // presents whenever the bridge publishes a teleport

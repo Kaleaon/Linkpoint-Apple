@@ -1,0 +1,664 @@
+// Linkpoint for iOS — Omnifilter editor + filter log + CmdLine
+// settings (U-65, design §14).
+//
+// The SwiftUI translation of the WinUI 3 shell spec
+// (u65-omnifilter-spec.md §§1–2, 4, 7) — translated to iOS
+// parameters, never copied from the WinUI form: a sheet (not a child
+// window — iOS has no child windows), a segmented Rules / Filter Log
+// picker (not a `TabView` floater tab), touch-first rows, Dynamic
+// Type, safe areas. No LCARS screen code — a sheet, not a screen
+// (D-U65-3, the K-U64-5 precedent: no canonical code exists for
+// account creation either; none is invented here).
+//
+// Milestone scope — NOT M2 (D-U65-1): in M2 nothing
+// Omnifilter/CmdLine exists anywhere in the shell — no editor, no
+// filter log, no CmdLine words; typed words are sent as chat
+// (D-U65-4). The two Settings toggles are the only M2-visible pieces,
+// visible-but-disabled with honest lines, on the voice-processing
+// precedent. This sheet ships with the U-65 core (base 679aebeb), so
+// its toggles are live here; the M2 lines live in docs/OMNIFILTER-IOS.md
+// for the milestone that precedes this one.
+//
+// The §14 flag, with teeth (survey): automatic script-dialog replies
+// touch U-24 and the RLVa enforcement duty — scope it to the user's
+// own explicit rules, never silent automation; bulk/rate limits apply.
+// The shell enforces its half: rules ship OFF (D-U65-2), auto-replies
+// fire only on the user's own explicit rules (D-U65-5), every
+// auto-reply is logged in the visible filter log (§4), one reply per
+// incoming message, first match only, delay caps at 3 s (D-U65-6),
+// and the RLVa gate sits beside the match in the core, never in the
+// UI (D-U65-7).
+
+import SwiftUI
+
+/// The Omnifilter editor sheet. Presented from `ConnectedView`
+/// ("Message rules"). The sheet lives here until the iOS shell grows
+/// a unified Settings screen and a CHAT · 2010 screen — the same
+/// placeholder pattern as Camera and Text Mode.
+struct OmnifilterSettingsView: View {
+    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var tab: Tab = .rules
+    @State private var draft: OmnifilterPreferences?
+    @State private var selectedRuleName: String?
+    @State private var ruleDraft: OmnifilterRuleValue?
+    @State private var ruleAction: RuleAction = .chatReplace
+    @State private var delaySeconds: Double = 0
+    @State private var newSetName = ""
+    @State private var errorText: String?
+    @State private var importName = ""
+    @State private var importBody = ""
+    @State private var exportBody: String?
+    @State private var cmdLineDraft: CmdLinePreferences?
+
+    private enum Tab: String, CaseIterable {
+        case rules = "Rules"
+        case filterLog = "Filter log"
+        case chatCommands = "Chat commands"
+    }
+
+    /// The editor's action choice. The core model has no single
+    /// `action` field — it stores the three reply fields and derives
+    /// the action from the hook path — so the editor tracks the
+    /// chosen action in view state and writes the matching field
+    /// (clearing the other two) on save.
+    private enum RuleAction: String, CaseIterable {
+        case chatReplace = "Chat Replace"
+        case buttonReply = "Button Reply"
+        case textReply = "Text Box Reply"
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                Picker("Section", selection: $tab) {
+                    ForEach(Tab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .padding()
+                switch tab {
+                case .rules: rulesTab
+                case .filterLog: filterLogTab
+                case .chatCommands: chatCommandsTab
+                }
+            }
+            .navigationTitle("Message Rules")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { dismiss() }
+                }
+            }
+            .onAppear {
+                if draft == nil { draft = bridge.omnifilterPreferences }
+                if cmdLineDraft == nil { cmdLineDraft = bridge.cmdLinePreferences }
+                bridge.refreshFilterLog()
+            }
+        }
+    }
+
+    // MARK: - Rules tab
+
+    private var rulesTab: some View {
+        Form {
+            masterToggleSection
+            ruleSetSection
+            ruleListSection
+            if ruleDraft != nil {
+                ruleEditorSection()
+            }
+            importExportSection
+            if let errorText {
+                Section {
+                    Text(errorText)
+                        .font(.footnote)
+                        .foregroundStyle(.red)
+                }
+            }
+        }
+    }
+
+    private var masterToggleSection: some View {
+        Section {
+            if let draft {
+                Toggle("Message rules (Omnifilter)", isOn: Binding(
+                    get: { draft.enabled },
+                    set: { newValue in
+                        var copy = draft
+                        copy.enabled = newValue
+                        self.draft = copy
+                        bridge.updateOmnifilterPreferences(copy)
+                    }
+                ))
+                if draft.enabled {
+                    Text("Rules run on incoming chat, IMs, dialogs and offers. First enabled rule in user order wins; one reply per message.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text("Off: every message is delivered unfiltered and no rule fires.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        } header: {
+            Text("Omnifilter")
+        } footer: {
+            Text("Rules ship OFF. An auto-reply fires only on a rule you wrote or imported by hand — there is no suggested rule, no built-in rule, no rule imported silently.")
+        }
+    }
+
+    private var ruleSetSection: some View {
+        Section("Rule set") {
+            if let draft {
+                Picker("Rule set", selection: Binding(
+                    get: { draft.selectedRuleSet },
+                    set: { newValue in
+                        var copy = draft
+                        copy.selectedRuleSet = newValue
+                        self.draft = copy
+                        selectedRuleName = nil
+                        ruleDraft = nil
+                        bridge.updateOmnifilterPreferences(copy)
+                    }
+                )) {
+                    ForEach(draft.ruleSets) { set in
+                        Text(set.name).tag(set.name)
+                    }
+                }
+                HStack {
+                    TextField("New set name", text: $newSetName)
+                    Button("Add set") {
+                        let name = newSetName.trimmingCharacters(in: .whitespaces)
+                        guard !name.isEmpty else {
+                            errorText = "A rule set needs a name."
+                            return
+                        }
+                        guard !draft.ruleSets.contains(where: { $0.name == name }) else {
+                            errorText = "A rule set named '\(name)' already exists."
+                            return
+                        }
+                        var copy = draft
+                        copy = copy.withRuleSet(OmnifilterRuleSetValue(name: name, rules: []))
+                        copy.selectedRuleSet = name
+                        draft = copy
+                        newSetName = ""
+                        errorText = nil
+                        bridge.updateOmnifilterPreferences(copy)
+                    }
+                    .disabled(newSetName.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+                if draft.selectedRuleSet != OmnifilterPreferences.defaultSetName {
+                    Button("Delete set '\(draft.selectedRuleSet)'", role: .destructive) {
+                        var copy = draft
+                        copy = copy.withoutRuleSet(draft.selectedRuleSet)
+                        draft = copy
+                        selectedRuleName = nil
+                        ruleDraft = nil
+                        bridge.updateOmnifilterPreferences(copy)
+                    }
+                } else {
+                    Text("\"Default\" always exists and cannot be removed.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private var ruleListSection: some View {
+        Section("Rules") {
+            if let draft {
+                let rules = draft.selectedRules()
+                if rules.isEmpty {
+                    Text("No rules in this set yet — add one.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                ForEach(rules) { rule in
+                    HStack {
+                        Toggle("", isOn: Binding(
+                            get: { rule.enabled },
+                            set: { newValue in
+                                var copy = draft
+                                copy = copyByReplacingRule(in: copy, rule, enabled: newValue)
+                                draft = copy
+                                bridge.updateOmnifilterPreferences(copy)
+                            }
+                        ))
+                        .labelsHidden()
+                        Button {
+                            selectedRuleName = rule.name
+                            ruleDraft = rule
+                            ruleAction = actionFor(rule)
+                            delaySeconds = rule.replyDelaySeconds
+                        } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(rule.displayName).font(.body)
+                                Text(rule.summary)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                Text(ruleActionLabel(for: rule))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        Spacer()
+                        if rule.order > 0 {
+                            Button("Up") { moveRule(rule, by: -1) }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                        }
+                        if rule.order < rules.count - 1 {
+                            Button("Down") { moveRule(rule, by: 1) }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                        }
+                    }
+                }
+                Button("Add rule") {
+                    guard let draft else { return }
+                    let order = (draft.selectedRules().map { $0.order }.max() ?? -1) + 1
+                    let fresh = OmnifilterRuleValue.fresh(order: order)
+                    ruleDraft = fresh
+                    selectedRuleName = fresh.name
+                    ruleAction = .chatReplace
+                    delaySeconds = 0
+                }
+                if let selected = selectedRuleName, !selected.isEmpty {
+                    Button("Delete rule '\(selected)'", role: .destructive) {
+                        guard var draft else { return }
+                        var set = draft.selected()
+                        set.rules.removeAll { $0.name == selected }
+                        draft = draft.withRuleSet(set)
+                        self.draft = draft
+                        selectedRuleName = nil
+                        ruleDraft = nil
+                        bridge.updateOmnifilterPreferences(draft)
+                    }
+                }
+            }
+        } footer: {
+            Text("The list IS the priority order — first enabled rule in user order wins. Reorder with Up / Down; drag-and-drop is a follow-up.")
+        }
+    }
+
+    private func copyByReplacingRule(
+        in prefs: OmnifilterPreferences, _ rule: OmnifilterRuleValue, enabled: Bool
+    ) -> OmnifilterPreferences {
+        var set = prefs.selected()
+        set.rules = set.rules.map { $0.name == rule.name ? withEnabled($0, enabled) : $0 }
+        return prefs.withRuleSet(set)
+    }
+
+    private func withEnabled(_ rule: OmnifilterRuleValue, _ enabled: Bool) -> OmnifilterRuleValue {
+        var copy = rule
+        copy.enabled = enabled
+        return copy
+    }
+
+    private func moveRule(_ rule: OmnifilterRuleValue, by delta: Int) {
+        guard var draft else { return }
+        var set = draft.selected()
+        var rules = set.orderedRules
+        guard let index = rules.firstIndex(where: { $0.name == rule.name }) else { return }
+        let target = index + delta
+        guard rules.indices.contains(target) else { return }
+        rules.swapAt(index, target)
+        for (i, _) in rules.enumerated() { rules[i].order = i }
+        set.rules = rules
+        draft = draft.withRuleSet(set)
+        self.draft = draft
+        bridge.updateOmnifilterPreferences(draft)
+    }
+
+    private func actionFor(_ rule: OmnifilterRuleValue) -> RuleAction {
+        if !rule.buttonReply.isEmpty { return .buttonReply }
+        if !rule.textBoxReply.isEmpty { return .textReply }
+        // An empty textbox reply is a real action (submit blank) —
+        // the editor cannot tell it from "no action" by value, so a
+        // rule with no reply field set defaults to Chat Replace here
+        // and the save writes the chosen action explicitly.
+        return .chatReplace
+    }
+
+    private func ruleActionLabel(for rule: OmnifilterRuleValue) -> String {
+        switch actionFor(rule) {
+        case .chatReplace:
+            return rule.chatReplace.isEmpty ? "DROP" : "REPLACE"
+        case .buttonReply:
+            return "REPLY \"\(rule.buttonReply)\""
+        case .textReply:
+            return rule.textBoxReply.isEmpty ? "TEXT REPLY (blank)" : "TEXT REPLY"
+        }
+    }
+
+    // MARK: - Rule editor pane (one rule)
+
+    private func ruleEditorSection() -> some View {
+        Section("Edit rule") {
+            TextField("Name", text: Binding(
+                get: { ruleDraft?.name ?? "" },
+                set: { ruleDraft?.name = $0 }
+            ))
+            Toggle("Enabled", isOn: Binding(
+                get: { ruleDraft?.enabled ?? false },
+                set: { ruleDraft?.enabled = $0 }
+            ))
+            // Sender — the "Aa" checkbox means CASE SENSITIVE when
+            // checked (K-U65-3): the stored flag is case_insensitive,
+            // so the checkbox is its negation. Sender regex is a FULL
+            // match (K-U65-4).
+            TextField("Sender", text: Binding(
+                get: { ruleDraft?.sender ?? "" },
+                set: { ruleDraft?.sender = $0 }
+            ))
+            Picker("Sender match", selection: Binding(
+                get: { ruleDraft?.senderMatch ?? .substring },
+                set: { ruleDraft?.senderMatch = $0 }
+            )) {
+                ForEach(OmnifilterMatchKind.allCases, id: \.self) { Text($0.displayName).tag($0) }
+            }
+            Toggle("Aa — case sensitive", isOn: Binding(
+                get: { !(ruleDraft?.senderCaseInsensitive ?? true) },
+                set: { ruleDraft?.senderCaseInsensitive = !$0 }
+            ))
+            Text("Regex matches the whole sender name.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            // Content — content regex is a partial/search match (K-U65-4).
+            TextField("Content", text: Binding(
+                get: { ruleDraft?.content ?? "" },
+                set: { ruleDraft?.content = $0 }
+            ))
+            Picker("Content match", selection: Binding(
+                get: { ruleDraft?.contentMatch ?? .substring },
+                set: { ruleDraft?.contentMatch = $0 }
+            )) {
+                ForEach(OmnifilterMatchKind.allCases, id: \.self) { Text($0.displayName).tag($0) }
+            }
+            Toggle("Aa — case sensitive", isOn: Binding(
+                get: { !(ruleDraft?.contentCaseInsensitive ?? true) },
+                set: { ruleDraft?.contentCaseInsensitive = !$0 }
+            ))
+            Text("Regex matches anywhere in the message. Empty content matches anything.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            TextField("Region (exact, empty = any)", text: Binding(
+                get: { ruleDraft?.region ?? "" },
+                set: { ruleDraft?.region = $0 }
+            ))
+            TextField("Owner UUID (empty = any)", text: Binding(
+                get: { ruleDraft?.ownerId ?? "" },
+                set: { ruleDraft?.ownerId = $0 }
+            ))
+            .autocorrectionDisabled()
+            .textInputAutocapitalization(.never)
+            if !(ruleDraft?.isOwnerValid ?? true) {
+                Text("Owner must be a UUID or empty.")
+                    .font(.footnote)
+                    .foregroundStyle(.red)
+            }
+            Text("The owner needle matches the dialog/offer's ownerId, never fromId (K-U65-7).")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            // Source types — the 13 live types, in Firestorm's order.
+            // Error is NOT rendered: ScriptError has an enum value +
+            // UI toggle in Firestorm but NO hook assigns it (D65.2).
+            ForEach(OmnifilterSourceType.allCases, id: \.self) { type in
+                Toggle(type.displayName, isOn: Binding(
+                    get: { ruleDraft?.types.contains(type) ?? false },
+                    set: { newValue in
+                        guard var draft = ruleDraft else { return }
+                        if newValue {
+                            if !draft.types.contains(type) { draft.types.append(type) }
+                        } else {
+                            draft.types.removeAll { $0 == type }
+                        }
+                        ruleDraft = draft
+                    }
+                ))
+            }
+            Text("No type checked means any type. At least one should be checked for a rule that means anything — saving with none checked is allowed but matches everything of every type; the warning below says so.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            Picker("Action", selection: $ruleAction) {
+                ForEach(RuleAction.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            }
+            switch ruleAction {
+            case .chatReplace:
+                TextField("Replacement text (empty drops the message)", text: Binding(
+                    get: { ruleDraft?.chatReplace ?? "" },
+                    set: { ruleDraft?.chatReplace = $0 }
+                ))
+                Text("Empty replacement drops the message. A non-empty replacement rewrites the delivered line as “Omnifilter Replacement: [text]”.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            case .buttonReply:
+                TextField("Button label (e.g. Ignore)", text: Binding(
+                    get: { ruleDraft?.buttonReply ?? "" },
+                    set: { ruleDraft?.buttonReply = $0 }
+                ))
+                Text("Answers the dialog button with this label, by label — never by assuming button 0 (K-U65-8). A label that matches no button answers nothing and the dialog surfaces normally.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            case .textReply:
+                TextField("Reply text (empty submits blank)", text: Binding(
+                    get: { ruleDraft?.textBoxReply ?? "" },
+                    set: { ruleDraft?.textBoxReply = $0 }
+                ), axis: .vertical)
+                Text("Empty submits blank (not Ignore) — the wire carries it as boolean true, so submitted-blank differs from ignored.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            if ruleAction != .chatReplace {
+                HStack {
+                    Text("Reply delay")
+                    Slider(value: $delaySeconds, in: 0...3, step: 0.1)
+                    Text(String(format: "%.1f s", delaySeconds))
+                        .font(.footnote)
+                        .monospacedDigit()
+                }
+                Text("A Chat Replace has no delay — the rewrite is synchronous with delivery.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            if let draft = ruleDraft, draft.matchesEverything {
+                Text("This rule matches everything.")
+                    .font(.footnote)
+                    .foregroundStyle(.red)
+            }
+            if let draft = ruleDraft,
+               draft.types.contains(.tpLure) && ruleAction == .buttonReply {
+                Text("This rule can teleport you.")
+                    .font(.footnote)
+                    .foregroundStyle(.red)
+            }
+            Button("Save rule") {
+                saveRuleDraft()
+            }
+            .disabled(!(ruleDraft?.isOwnerValid ?? false))
+        }
+    }
+
+    private func saveRuleDraft() {
+        guard var draft, var rule = ruleDraft else { return }
+        guard rule.isOwnerValid else {
+            errorText = "Owner must be a UUID or empty."
+            return
+        }
+        // The chosen action owns its field; the other two are
+        // cleared so the rule never carries two actions.
+        switch ruleAction {
+        case .chatReplace:
+            rule.buttonReply = ""
+            rule.textBoxReply = ""
+        case .buttonReply:
+            rule.chatReplace = ""
+            rule.textBoxReply = ""
+        case .textReply:
+            rule.chatReplace = ""
+            rule.buttonReply = ""
+        }
+        rule.replyDelayMs = ruleAction == .chatReplace ? 0 : Int((delaySeconds * 1000).rounded())
+        // A new rule is created enabled (the editor was open on it);
+        // an existing rule keeps its own flag.
+        if selectedRuleName == nil || selectedRuleName?.isEmpty == true {
+            rule.enabled = true
+        }
+        var set = draft.selected()
+        if let index = set.rules.firstIndex(where: { $0.name == rule.name && $0.name != "" }) {
+            set.rules[index] = rule
+        } else if let index = set.rules.firstIndex(where: { $0.order == rule.order }) {
+            set.rules[index] = rule
+        } else {
+            set.rules.append(rule)
+        }
+        draft = draft.withRuleSet(set)
+        self.draft = draft
+        selectedRuleName = rule.name
+        errorText = nil
+        bridge.updateOmnifilterPreferences(draft)
+    }
+
+    // MARK: - Import / export (notecards)
+
+    private var importExportSection: some View {
+        Section("Import / export") {
+            Text("Rule sets travel as inventory notecards named “[Omnifilter] <name>” (header + version ≤ 4 validated on import; duplicate names rejected). The inventory write itself is a follow-up — no notecard-create verb exists in the core yet — so export shows the notecard body text to copy, and import pastes a body.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            if let draft {
+                Button("Export '\(draft.selectedRuleSet)' as notecard text") {
+                    exportBody = bridge.exportOmnifilterRuleSet(name: draft.selectedRuleSet)
+                    if exportBody == nil {
+                        errorText = "No rule set named '\(draft.selectedRuleSet)'."
+                    }
+                }
+                if let exportBody {
+                    TextEditor(text: .constant(exportBody))
+                        .frame(minHeight: 120)
+                        .font(.caption)
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                    ShareLink("Share notecard text", item: exportBody)
+                }
+            }
+            TextField("Import as rule set named", text: $importName)
+            TextEditor(text: $importBody)
+                .frame(minHeight: 120)
+                .font(.caption)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+            Button("Import notecard") {
+                let name = importName.trimmingCharacters(in: .whitespaces)
+                guard !name.isEmpty else {
+                    errorText = "Name the rule set to import as."
+                    return
+                }
+                bridge.importOmnifilterRuleSet(name: name, body: importBody) { result in
+                    switch result {
+                    case .imported:
+                        draft = bridge.omnifilterPreferences
+                        importName = ""
+                        importBody = ""
+                        errorText = nil
+                    case .rejected(let reason):
+                        errorText = reason
+                    }
+                }
+            }
+            .disabled(importName.trimmingCharacters(in: .whitespaces).isEmpty || importBody.isEmpty)
+        }
+    }
+
+    // MARK: - Filter log tab
+
+    private var filterLogTab: some View {
+        Form {
+            Section {
+                Text("Every rule action is logged here, visibly: drop, replace, button reply, text-box reply. A dropped line appears here even though it never reaches chat history — the log is the audit trail for drops. A replaced line's original text is NOT logged.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                Button("Refresh") { bridge.refreshFilterLog() }
+                Button("Clear log", role: .destructive) { bridge.clearFilterLog() }
+            }
+            Section("Entries (newest last, 200 max)") {
+                if bridge.filterLogEntries.isEmpty {
+                    Text("No filter actions yet this session.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                ForEach(bridge.filterLogEntries) { entry in
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack {
+                            Text(entry.timeText).font(.caption).monospacedDigit()
+                            Text(entry.displayRuleName).font(.body)
+                        }
+                        Text(entry.action)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: - Chat commands tab (Settings rows)
+
+    private var chatCommandsTab: some View {
+        Form {
+            Section {
+                if let cmdLineDraft {
+                    Toggle("Chat commands (CmdLine)", isOn: Binding(
+                        get: { cmdLineDraft.enabled },
+                        set: { newValue in
+                            var copy = cmdLineDraft
+                            copy.enabled = newValue
+                            cmdLineDraft = copy
+                            bridge.updateCmdLinePreferences(copy)
+                        }
+                    ))
+                    if cmdLineDraft.enabled {
+                        Text("The chat bar is a command line: the first word of a line is looked up in the word table below. A match consumes the line and reports as a local chat line; an unknown word is sent as chat.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text("Off: the composer skips the command step entirely — every line goes to chat. The /lua check still runs (U-59 is independent of this toggle).")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            } header: {
+                Text("CmdLine")
+            } footer: {
+                Text("Ships ON. In M2 this row was visible-but-disabled with the honest line “Chat commands arrive with the U-65 core.” — live since the U-65 core landed (base 679aebeb).")
+            }
+            Section("Words (shipped defaults — Firestorm 7.2.5)") {
+                ForEach(CmdLineCommandValue.allCases, id: \.self) { command in
+                    if let cmdLineDraft {
+                        HStack {
+                            Text(command.defaultWord)
+                                .font(.body)
+                                .monospaced()
+                            Spacer()
+                            Text(cmdLineDraft.word(for: command) == command.defaultWord
+                                 ? command.rawValue : "renamed: \(cmdLineDraft.word(for: command))")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                Text("Renaming a word is a follow-up — the shell renders the defaults; the words are user-configurable settings in Firestorm and the rename UI lands with them.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            Section("Not in v1") {
+                Text("rezplat, /media, /music, /zoffset*, trkpos and the take/package family are not commands in v1 (D65.14) — each waits on a core verb that does not exist yet. Typed, they are sent as chat.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+}

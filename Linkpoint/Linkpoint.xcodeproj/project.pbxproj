@@ -48,6 +48,10 @@
 		A1B2C3D4E5F600A9 /* AssetStreaming.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600AA /* AssetStreaming.swift */; };
 		A1B2C3D4E5F600AB /* AssetStreamingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600AC /* AssetStreamingView.swift */; };
 		A1B2C3D4E5F600AD /* SpotProjector.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600AE /* SpotProjector.swift */; };
+		A1B2C3D4E5F600B0 /* OmnifilterPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600B1 /* OmnifilterPreferences.swift */; };
+		A1B2C3D4E5F600B2 /* CmdLinePreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600B3 /* CmdLinePreferences.swift */; };
+		A1B2C3D4E5F600B4 /* ChatComposer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600B5 /* ChatComposer.swift */; };
+		A1B2C3D4E5F600B6 /* OmnifilterViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600B7 /* OmnifilterViews.swift */; };
 		A1B2C3D4E5F600A3 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600A4 /* Localizable.xcstrings */; };
 /* End PBXBuildFile section */
 
@@ -93,6 +97,10 @@
 		A1B2C3D4E5F600AA /* AssetStreaming.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssetStreaming.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600AC /* AssetStreamingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssetStreamingView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600AE /* SpotProjector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotProjector.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F600B1 /* OmnifilterPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OmnifilterPreferences.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F600B3 /* CmdLinePreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CmdLinePreferences.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F600B5 /* ChatComposer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatComposer.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F600B7 /* OmnifilterViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OmnifilterViews.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600A4 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		A1B2C3D4E5F60014 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A1B2C3D4E5F60021 /* Linkpoint.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Linkpoint.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -153,6 +161,10 @@
 				A1B2C3D4E5F600AA /* AssetStreaming.swift */,
 				A1B2C3D4E5F600AC /* AssetStreamingView.swift */,
 				A1B2C3D4E5F600AE /* SpotProjector.swift */,
+				A1B2C3D4E5F600B1 /* OmnifilterPreferences.swift */,
+				A1B2C3D4E5F600B3 /* CmdLinePreferences.swift */,
+				A1B2C3D4E5F600B5 /* ChatComposer.swift */,
+				A1B2C3D4E5F600B7 /* OmnifilterViews.swift */,
 				A1B2C3D4E5F600A4 /* Localizable.xcstrings */,
 				A1B2C3D4E5F60014 /* Info.plist */,
 			);
@@ -279,6 +291,10 @@
 				A1B2C3D4E5F600A9 /* AssetStreaming.swift in Sources */,
 				A1B2C3D4E5F600AB /* AssetStreamingView.swift in Sources */,
 				A1B2C3D4E5F600AD /* SpotProjector.swift in Sources */,
+				A1B2C3D4E5F600B0 /* OmnifilterPreferences.swift in Sources */,
+				A1B2C3D4E5F600B2 /* CmdLinePreferences.swift in Sources */,
+				A1B2C3D4E5F600B4 /* ChatComposer.swift in Sources */,
+				A1B2C3D4E5F600B6 /* OmnifilterViews.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
