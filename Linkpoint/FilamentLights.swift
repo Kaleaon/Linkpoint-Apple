@@ -71,13 +71,15 @@
 // Test vectors: docs/E3-FILAMENT-LIGHTS-IOS.md §Test vectors.
 //
 // NOT IN THIS CHUNK (open remainder): the material-side
-// projection-texture term (no Filament light-cookie API — a
-// spot still renders as a plain cone; the resolver landed in
-// mirror cycle 29 — `SpotProjector.swift` — with `colorA` /
-// `lightFalloff` on this spec and the prefetch seam in
-// `SessionBridge.syncFilamentLights`, but the `postLighting`
-// term + spot-entity suppression are the next chunk, the
-// trunk's session 246, IN FLIGHT there), sun shadows (the 4-split sun
+// projection-texture term lives in the shared compiled
+// `.filamat` set (the iOS renderer uses the same set as
+// Android; the `.mat` source is the Android repo's) — the
+// shell-side bind (`ProjectorMaterialBinding`) and the
+// bound-projector selection + spot-entity suppression LANDED
+// in mirror cycle 31 (`SpotProjector.swift`,
+// `SessionBridge.syncFilamentLights`, `FilamentLightSync.sync`
+// `suppressedLocalId:`), over the trunk's session 246
+// (Android remote 1840ac32); sun shadows (the 4-split sun
 // maps — the sun stays `castShadows(false)`; see
 // docs/SPOT-SHADOWS-IOS.md), per-frame fade as a separate
 // deferred-membership step (see FADE-NOTE), HUD-attachment
@@ -352,15 +354,25 @@ final class FilamentLightSync {
     /// first, then destroys for lights that left the set). The
     /// caller applies the actions and keeps the returned count
     /// as its `WorldStats.lights` analogue.
+    /// `suppressedLocalId` (design §6, E-3 material pass,
+    /// mirror cycle 31) is the bound projector's local id: its
+    /// light IS the material-side `postLighting` term, not a
+    /// Filament entity — it is skipped in the entity loop (so
+    /// it never joins `keep`, and the stale sweep below
+    /// destroys any entity it had) and excluded from the spot
+    /// shadow winners (no shadow map exists for a suppressed
+    /// entity). Nil (the default) suppresses nothing.
     func sync(
         faded: [FadedNearbyLight],
         camera: [Double],
         cameraAt: [Double],
-        shadowDetail: Int
+        shadowDetail: Int,
+        suppressedLocalId: Int64? = nil
     ) -> [FilamentLightSyncAction] {
         let specs = resolveFilamentLights(faded: faded)
         let shadowWinners = selectSpotShadowLights(
-            specs: specs, camera: camera, cameraAt: cameraAt,
+            specs: specs.filter { $0.localId != suppressedLocalId },
+            camera: camera, cameraAt: cameraAt,
             shadowDetail: shadowDetail
         )
         let visibilityById: [Int64: Double] = Dictionary(
@@ -369,6 +381,13 @@ final class FilamentLightSync {
         var actions: [FilamentLightSyncAction] = []
         var keep: Set<Int64> = []
         for spec in specs {
+            // Suppressed: the bound projector's light is the
+            // material-side `postLighting` term — keeping the
+            // entity would double-count it, and dropping the
+            // term would leave the spot dark. Skipping it here
+            // also leaves it out of `keep`, so the stale sweep
+            // below destroys any entity it had.
+            if spec.localId == suppressedLocalId { continue }
             keep.insert(spec.localId)
             let visibility = visibilityById[spec.localId] ?? 1
             let castsShadow = shadowWinners.contains(spec.localId)

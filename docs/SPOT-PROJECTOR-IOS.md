@@ -171,9 +171,13 @@ pbxproj entries for the new file.
   the width alongside the uploaded texture (the fetcher
   releases decoded pixels after upload) and serve it through
   `projectionTextureWidthProvider`.
-- O-SP-3: material-side `postLighting` term + Filament
-  spot-entity suppression for textured spots (trunk session
-  246, in flight) — the next mirror cycle once it lands.
+- O-SP-3 (LANDED mirror cycle 31 — see
+  `docs/SPOT-PROJECTOR-MATERIAL-IOS.md`): material-side
+  `postLighting` term + Filament spot-entity suppression +
+  bound-projector selection (trunk session 246, Android
+  `1840ac32`). The shell-side bind is
+  `ProjectorMaterialBinding`; the term itself is the shared
+  compiled `.filamat` set.
 - O-SP-4: texture V orientation unconfirmed on screen
   (same caveat as the moon texture); on-screen look
   unverified; live OpenSim proof unattempted.

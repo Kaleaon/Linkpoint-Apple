@@ -78,8 +78,10 @@
 //   guessed default.
 // - Touch input, single-window phone/tablet form factor: the
 //   projector has no user-facing surface — no view, no
-//   settings row. The material-side term that consumes it is
-//   the next chunk (see NOT IN THIS CHUNK).
+//   settings row. The material-side term that consumes it
+//   landed in mirror cycle 31 (`ProjectorMaterialBinding` +
+//   `selectBoundProjector` — see
+//   docs/SPOT-PROJECTOR-MATERIAL-IOS.md).
 // - Sandbox / lifecycle: pure computation, no I/O, no
 //   background execution — nothing to sandbox.
 //
@@ -90,24 +92,32 @@
 // those pins are TODO(first-Xcode-build) in the doc, not
 // guessed here.
 //
-// NOT IN THIS CHUNK (open remainder): the material-side
-// `postLighting` term (the Android trunk's session 246, IN
-// FLIGHT there at this cycle's start — do NOT build it here)
-// with the focus ramp, diffuse edge fade and ambient radial
-// falloff in the material, AND suppression of the Filament
-// spot entity for textured spots in the same chunk (keeping
-// the entity AND adding the term would double-count;
+// LANDED IN THIS CHUNK (mirror cycle 31 — the material
+// pass, Android trunk 1840ac32, session 246): the
+// bound-projector selection (`selectBoundProjector` — first
+// resident textured spot in selection order) and the
+// per-frame material bind (`ProjectorMaterialBinding` — the
+// `Materials.reproject` analogue, the 18 `postLighting`
+// parameters the Filament view pushes into its lit and
+// lit-masked instances). The term itself lives in the shared
+// compiled `.filamat` set (the iOS renderer uses the same set
+// as Android; the `.mat` source lives in the Android repo —
+// see docs/SPOT-PROJECTOR-MATERIAL-IOS.md). The Filament
+// spot entity for the bound projector is suppressed in
+// `FilamentLightSync.sync` / `SessionBridge.syncFilamentLights`
+// (keeping the entity AND adding the term would double-count;
 // suppressing without the term would make textured spots
-// dark); the bound-projector selection (first resident
-// textured spot in selection order — the trunk's
-// `selectBoundProjector`, session 246); `projLod` needing
-// the fetched texture width remembered — the prefetch seam
-// in `SessionBridge` remembers resident widths, but the
-// fetcher releases decoded pixels after upload, so the width
-// must come from the Filament view's own record (open flag,
-// O-SP-2); texture V orientation unconfirmed on screen;
+// dark) and the bound projector is excluded from the spot
+// shadow slots (no shadow map exists for it, so `uProjShadow`
+// is always 1.0 — `spotLightF:319` multiplies the diffuse by
+// shadow, `:330` leaves the ambiance unshadowed).
+//
+// STILL OPEN: texture V orientation unconfirmed on screen;
 // on-screen look unverified (no device); live OpenSim proof
-// unattempted.
+// unattempted; no specular lobe in the term (the viewer's
+// `pbrPunctual` lobe has no forward analogue here yet);
+// single projector only (other textured spots keep plain-cone
+// entities).
 //
 // Test vectors: docs/SPOT-PROJECTOR-IOS.md §Test vectors
 // (T1–T19, mirrored from the trunk's `SpotProjectorTest`
@@ -366,4 +376,135 @@ func resolveSpotProjector(
         size: size,
         center: spec.position
     )
+}
+
+/// One textured spot as a projector candidate, in selection
+/// (closest-first) order — the trunk's `ProjectorCandidate`
+/// (`SpotProjector.kt`, session 246; mirror cycle 31).
+struct ProjectorCandidate {
+    let spec: FilamentLightSpec
+    let image: LightImageParams
+    let rotation: CameraQuat
+    /// Prim scale (the viewer's `setupSpotLight` reading) —
+    /// the Filament view supplies the scene object's scale
+    /// (O-SP-1); a candidate with no scale is never built.
+    let scale: [Double]
+}
+
+/// The bound projector for the material-side `postLighting`
+/// term (design §6, E-3 material pass; mirror cycle 31): the
+/// FIRST candidate in selection order whose projection
+/// texture is resident — `textureWidth` returns its fetched
+/// width, or nil while downloading / decoding / failed. A
+/// forward material carries one projector, so only the
+/// nearest textured spot gets the texture-modulated term; the
+/// others keep their Filament spot entities (plain cone — a
+/// documented deviation, better than dark). Nil when no
+/// textured spot is resident yet. The trunk's
+/// `selectBoundProjector` (`SpotProjector.kt`, session 246),
+/// verbatim in Double — the texture check alone skips point
+/// lights and textureless spots, because `resolveFilamentLights`
+/// sets `projectionTexture` only for spots.
+func selectBoundProjector(
+    candidates: [ProjectorCandidate],
+    textureWidth: (UUID) -> Int?
+) -> SpotProjector? {
+    for c in candidates {
+        guard let texture = c.spec.projectionTexture else { continue }
+        guard let width = textureWidth(texture) else { continue }
+        return resolveSpotProjector(
+            spec: c.spec, image: c.image, rotation: c.rotation,
+            scale: c.scale, textureWidth: width
+        )
+    }
+    return nil
+}
+
+/// One material parameter the Filament view pushes into a
+/// lit material instance — the `Materials.reproject`
+/// `setParameter` call, as data. The view owns the real
+/// instances; the binding owns the values, so the bind is
+/// testable without Filament.
+enum ProjectorUniform: Equatable {
+    case float(name: String, value: Double)
+    case float3(name: String, value: [Double])
+    case texture(name: String, id: UUID)
+}
+
+/// The per-frame material bind for the bound projector
+/// (design §6, E-3 material pass; mirror cycle 31) — the
+/// Swift analogue of the trunk's `Materials.reproject`
+/// (`Materials.kt`, session 246): the parameter values the
+/// Filament view pushes into every cached lit and lit-masked
+/// material instance, for the `postLighting` term in
+/// `prim_lit.mat` / `prim_lit_mask.mat`. The iOS renderer
+/// uses the same compiled `.filamat` set as Android (README
+/// "Stack"), so the term itself is the shared material
+/// source — this struct is the shell-side bind, not a second
+/// shader. `useProjector` 0 (the default) adds nothing; a
+/// new material instance starts unbound until the next
+/// frame's bind. The view pushes the binding every frame —
+/// `.unbound` when no textured spot is resident, which
+/// clears the term. Only the bound projector's light is
+/// suppressed in `FilamentLightSync`; every other textured
+/// spot keeps its Filament entity. `shadow` is always 1.0 in
+/// this chunk: the bound projector is excluded from the spot
+/// shadow slots, so no shadow map exists for it yet.
+struct ProjectorMaterialBinding: Equatable {
+    /// The resolved bound projector, or nil when unbound.
+    let projector: SpotProjector?
+    /// The bound projector's projection texture, or nil.
+    let texture: UUID?
+    /// Shadow factor for the diffuse term only
+    /// (`spotLightF:319` multiplies the diffuse by shadow;
+    /// `:330` leaves the ambiance unshadowed). Always 1.0 in
+    /// this chunk — the bound projector is excluded from the
+    /// spot shadow slots.
+    let shadow: Double
+
+    init(projector: SpotProjector?, texture: UUID?, shadow: Double = 1.0) {
+        self.projector = projector
+        self.texture = texture
+        self.shadow = shadow
+    }
+
+    /// No projector bound — the term adds nothing.
+    static let unbound = ProjectorMaterialBinding(projector: nil, texture: nil)
+
+    /// The use flag the view pushes first (1 when bound, 0
+    /// when not — the `uUseProjector > 0.5` gate).
+    var useProjector: Double { projector != nil && texture != nil ? 1 : 0 }
+
+    /// The material parameters in the order the view pushes
+    /// them — the `Materials.reproject` assignment list (18
+    /// when bound, matching the 18 declarations the
+    /// `SpotProjectorMaterialTest` pins in both materials;
+    /// the use flag alone when unbound). The view applies
+    /// them to every cached lit and lit-masked instance each
+    /// frame, with the texture bound through the view's
+    /// sampler — instances created after this bind start
+    /// unbound (the material default) until the next frame's
+    /// call, at most one frame of lag.
+    var uniforms: [ProjectorUniform] {
+        var out: [ProjectorUniform] = [.float(name: "uUseProjector", value: useProjector)]
+        guard let p = projector, let t = texture else { return out }
+        out.append(.float3(name: "uProjOrigin", value: p.origin))
+        out.append(.float3(name: "uProjAxis", value: p.axis))
+        out.append(.float3(name: "uProjRight", value: p.right))
+        out.append(.float3(name: "uProjUp", value: p.up))
+        out.append(.float(name: "uProjTanHalfFov", value: p.tanHalfFov))
+        out.append(.float(name: "uProjAspect", value: p.aspect))
+        out.append(.float(name: "uProjNear", value: p.near))
+        out.append(.float(name: "uProjRange", value: p.range))
+        out.append(.float(name: "uProjFocus", value: p.focus))
+        out.append(.float(name: "uProjAmbiance", value: p.ambiance))
+        out.append(.float(name: "uProjLod", value: p.projLod))
+        out.append(.float3(name: "uProjColor", value: [p.colorR, p.colorG, p.colorB]))
+        out.append(.float(name: "uProjFalloff", value: p.falloff))
+        out.append(.float(name: "uProjSize", value: p.size))
+        out.append(.float3(name: "uProjCenter", value: p.center))
+        out.append(.float(name: "uProjShadow", value: shadow))
+        out.append(.texture(name: "uProjMap", id: t))
+        return out
+    }
 }

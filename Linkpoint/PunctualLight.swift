@@ -275,6 +275,16 @@ struct LightCandidate {
     /// spec (`FilamentLights.resolveFilamentLights`, mirror
     /// cycle 19; Android `LightParams.kt` added it in s238).
     let rotation: CameraQuat
+    /// Prim scale (world space), when the Filament view has
+    /// supplied the scene object's scale — the viewer's
+    /// `setupSpotLight` reading (O-SP-1, mirror cycle 31).
+    /// Nil until the view wires it; a candidate with no scale
+    /// is ineligible for the bound-projector selection (like a
+    /// non-resident texture), never resolved against a guessed
+    /// default — a zero scale is degenerate in the viewer and
+    /// the resolver coerces components to ≥ 1e-6 only once a
+    /// real scale is supplied.
+    let scale: [Double]?
 
     init(
         localId: Int64,
@@ -283,7 +293,8 @@ struct LightCandidate {
         image: LightImageParams? = nil,
         isMoving: Bool = false,
         isSelected: Bool = false,
-        rotation: CameraQuat = .identity
+        rotation: CameraQuat = .identity,
+        scale: [Double]? = nil
     ) {
         precondition(position.count == 3, "position must be a 3-vector")
         self.localId = localId
@@ -293,6 +304,7 @@ struct LightCandidate {
         self.isMoving = isMoving
         self.isSelected = isSelected
         self.rotation = rotation
+        self.scale = scale
     }
 
     /// True when the light has a projection texture (design §6, E-3).

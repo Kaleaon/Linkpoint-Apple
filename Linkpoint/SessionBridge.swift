@@ -3307,6 +3307,19 @@ final class SessionBridge: ObservableObject {
     /// region change.
     private(set) var residentProjectorTextureWidths: [UUID: Int] = [:]
 
+    /// The bound projector's per-frame material bind (design
+    /// §6, E-3 material pass, mirror cycle 31): the
+    /// `ProjectorMaterialBinding` the Filament view pushes into
+    /// every cached lit and lit-masked material instance each
+    /// frame (the trunk's `Materials.reproject`). Refreshed
+    /// after every `syncFilamentLights` — `.unbound` when no
+    /// textured spot is resident, which clears the term.
+    /// Cleared with the lights on logout / region change.
+    /// Published so the Filament view reads it per frame; the
+    /// bound projector's light is NOT among the entities (its
+    /// local id is suppressed in the sync below).
+    @Published private(set) var projectorMaterialBinding: ProjectorMaterialBinding = .unbound
+
     /// Set the shadow detail (Settings → Shadow detail): clamped
     /// to 0...2, persisted to UserDefaults at once, published so
     /// the sheet and the next light sync see it. Takes effect on
@@ -3335,7 +3348,11 @@ final class SessionBridge: ObservableObject {
     /// `rotation` is the object's render rotation (world space),
     /// from the base `worldTransform` — the spot direction is
     /// rotation × (0,0,−1) (mirror cycle 19; the base exposes it
-    /// as the second element of `worldTransform`).
+    /// as the second element of `worldTransform`). `scale` is
+    /// the object's prim scale, when the Filament view has
+    /// supplied it (O-SP-1, mirror cycle 31) — nil until the
+    /// view wires it; a light with no scale is ineligible for
+    /// the bound-projector selection.
     func updateLight(
         localId: Int64,
         position: [Double],
@@ -3343,7 +3360,8 @@ final class SessionBridge: ObservableObject {
         image: LightImageParams? = nil,
         isMoving: Bool = false,
         isSelected: Bool = false,
-        rotation: CameraQuat = .identity
+        rotation: CameraQuat = .identity,
+        scale: [Double]? = nil
     ) {
         lightRegistry[localId] = LightCandidate(
             localId: localId,
@@ -3352,7 +3370,8 @@ final class SessionBridge: ObservableObject {
             image: image,
             isMoving: isMoving,
             isSelected: isSelected,
-            rotation: rotation
+            rotation: rotation,
+            scale: scale
         )
     }
 
@@ -3379,6 +3398,7 @@ final class SessionBridge: ObservableObject {
         filamentLightCount = 0
         spotShadowWinners = []
         residentProjectorTextureWidths = [:]
+        projectorMaterialBinding = .unbound
     }
 
     /// How many objects in the session's scene carry a light block
@@ -3455,18 +3475,23 @@ final class SessionBridge: ObservableObject {
 
     /// The Filament light entities for this frame (E-3 renderer
     /// remainder, mirror cycle 19; spot shadows mirror cycle 25;
-    /// projector prefetch mirror cycle 29): the trunk's
-    /// `WorldRenderer.syncLights`, as the shell-side decision.
-    /// Ticks the fader every frame (lights tick every frame,
-    /// not on the 500 ms object cadence), resolves the faded set
-    /// to Filament specs, prefetches each textured spot's
-    /// projection texture through
+    /// projector prefetch mirror cycle 29; material pass mirror
+    /// cycle 31): the trunk's `WorldRenderer.syncLights`, as the
+    /// shell-side decision. Ticks the fader every frame (lights
+    /// tick every frame, not on the 500 ms object cadence),
+    /// resolves the faded set to Filament specs, prefetches each
+    /// textured spot's projection texture through
     /// `projectionTextureWidthProvider` (residency only — a
     /// resident width is remembered in
     /// `residentProjectorTextureWidths` and the texture marked
-    /// used-this-frame; nil retries next sync), selects the ≤ 2
-    /// spot shadow winners per frame (`selectSpotShadowLights`,
-    /// gated on `shadowDetail` ≥ 2 — `spotShadowWinners` is
+    /// used-this-frame; nil retries next sync), selects the
+    /// bound projector (the first resident textured spot in
+    /// selection order — `selectBoundProjector`), suppresses
+    /// its Filament entity (its light IS the material-side
+    /// `postLighting` term — see `projectorMaterialBinding`),
+    /// selects the ≤ 2 spot shadow winners per frame
+    /// (`selectSpotShadowLights`, gated on `shadowDetail` ≥ 2,
+    /// the bound projector excluded — `spotShadowWinners` is
     /// refreshed with them), and reconciles them against the
     /// applied specs — only what moved is re-issued, and a
     /// shadow-slot flip rebuilds the entity (Filament 1.53.4 has
@@ -3474,15 +3499,16 @@ final class SessionBridge: ObservableObject {
     /// returned actions in order (create with
     /// `intensityCandela × visibility` and
     /// `castShadows(castsShadow)`; reissue; intensity-only on a
-    /// fade tick; destroy). `cameraAt` is the view's lookAt
-    /// direction (target − camera position, normalised — the
-    /// Android trunk computes it the same way); the `[0, 0, -1]`
-    /// default (looking down −Z) is the test-vector convention
-    /// for callers with no camera yet. `deferred` is true for
-    /// the Filament forward+ path (the uncapped 256 set — the
-    /// trunk passes `deferred = true`); `farClip` is
-    /// `RenderFarClip` (256). Returns the actions;
-    /// `filamentLightCount` is refreshed as the
+    /// fade tick; destroy) and pushes `projectorMaterialBinding`
+    /// into every cached lit and lit-masked material instance.
+    /// `cameraAt` is the view's lookAt direction (target −
+    /// camera position, normalised — the Android trunk computes
+    /// it the same way); the `[0, 0, -1]` default (looking down
+    /// −Z) is the test-vector convention for callers with no
+    /// camera yet. `deferred` is true for the Filament forward+
+    /// path (the uncapped 256 set — the trunk passes `deferred
+    /// = true`); `farClip` is `RenderFarClip` (256). Returns
+    /// the actions; `filamentLightCount` is refreshed as the
     /// `WorldStats.lights` analogue. The registry is empty until
     /// the base E-3 port lands, so today this returns [] — the
     /// sync is verified by test vectors, not by a live light leg.
@@ -3502,13 +3528,6 @@ final class SessionBridge: ObservableObject {
             frameInterval: frameInterval,
             localLightCount: localLightCount
         )
-        let actions = filamentLightSync.sync(
-            faded: faded,
-            camera: cameraPosition,
-            cameraAt: cameraAt,
-            shadowDetail: shadowDetail
-        )
-        filamentLightCount = filamentLightSync.lightsCount
         let specs = resolveFilamentLights(faded: faded)
         // Projector prefetch (design §6, E-3 projector pass,
         // mirror cycle 29): the trunk's `WorldRenderer.syncLights`
@@ -3521,8 +3540,9 @@ final class SessionBridge: ObservableObject {
         // retried on the next sync — the same no-back-off policy
         // as the other binds. The provider is nil until the
         // Filament view wires it, so today this loop is a no-op.
-        // This resolves NOTHING — the bound-projector selection
-        // is the next chunk (the trunk's session 246).
+        // Residency is remembered here so the bound-projector
+        // resolve below (and the width it needs for
+        // PROJECTOR_LOD) costs no second fetch.
         for spec in specs {
             guard let tex = spec.projectionTexture else { continue }
             if let width = projectionTextureWidthProvider?(tex) {
@@ -3532,11 +3552,55 @@ final class SessionBridge: ObservableObject {
                 residentProjectorTextureWidths.removeValue(forKey: tex)
             }
         }
+        // The bound projector (design §6, E-3 material pass,
+        // mirror cycle 31): the FIRST textured spot in selection
+        // (closest-first) order whose texture is resident. A
+        // candidate needs its image + rotation + prim scale from
+        // the registry — a light with no image or no scale is
+        // not a candidate (O-SP-1: the view supplies the scale;
+        // never a guessed default). Its Filament entity is
+        // suppressed below — the light IS the material term —
+        // and it is excluded from the spot shadow slots: no
+        // shadow map exists for a suppressed entity, and the
+        // next spots still win shadows.
+        let projectorCandidates: [ProjectorCandidate] = specs.compactMap { spec in
+            guard spec.isSpot, spec.projectionTexture != nil else { return nil }
+            guard let entry = lightRegistry[spec.localId],
+                  let image = entry.image,
+                  let scale = entry.scale else { return nil }
+            return ProjectorCandidate(
+                spec: spec, image: image,
+                rotation: entry.rotation, scale: scale
+            )
+        }
+        let boundProjector = selectBoundProjector(
+            candidates: projectorCandidates
+        ) { residentProjectorTextureWidths[$0] }
+        let actions = filamentLightSync.sync(
+            faded: faded,
+            camera: cameraPosition,
+            cameraAt: cameraAt,
+            shadowDetail: shadowDetail,
+            suppressedLocalId: boundProjector?.localId
+        )
+        filamentLightCount = filamentLightSync.lightsCount
+        // Bind (or unbind) the projector into the lit materials
+        // — nil when no textured spot is resident, which clears
+        // the term. The view pushes this into every cached lit
+        // and lit-masked instance each frame.
+        if let bound = boundProjector {
+            projectorMaterialBinding = ProjectorMaterialBinding(
+                projector: bound, texture: bound.texture
+            )
+        } else {
+            projectorMaterialBinding = .unbound
+        }
         // The authoritative winner set is the selection itself —
         // the actions alone would lose winners that kept their
-        // slot (no create emitted for them).
+        // slot (no create emitted for them). The bound projector
+        // is excluded: no shadow map exists for it.
         spotShadowWinners = selectSpotShadowLights(
-            specs: specs,
+            specs: specs.filter { $0.localId != boundProjector?.localId },
             camera: cameraPosition,
             cameraAt: cameraAt,
             shadowDetail: shadowDetail

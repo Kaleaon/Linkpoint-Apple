@@ -179,9 +179,13 @@ trunk `5831c426`; `FilamentLightSpec` gains `colorA` and
 a provider closure per textured spot (residency only, nil
 retries next sync) and remembers resident widths for the
 material pass; the material-side `postLighting` term + bound-
-projector selection + spot-entity suppression are NOT this
-piece — the trunk's session 246, in flight there; the s238/s241
-pipeline / llvovolume pins are struck, no line numbers cited;
+projector selection + spot-entity suppression LANDED in mirror
+cycle 31 (`ProjectorMaterialBinding` bind +
+`selectBoundProjector` + `FilamentLightSync.sync(suppressedLocalId:)`,
+over the trunk's session 246, Android `1840ac32` — the term itself
+is the shared compiled `.filamat` set, so there is no iOS copy of
+the `.mat` source; see `docs/SPOT-PROJECTOR-MATERIAL-IOS.md`); the
+s238/s241 pipeline / llvovolume pins are struck, no line numbers cited;
 see `docs/SPOT-PROJECTOR-IOS.md`), and the U-65 Omnifilter +
 CmdLine shell-side piece (mirror cycle 30 —
 `OmnifilterPreferences` + `CmdLinePreferences` model mirrors
