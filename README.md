@@ -149,8 +149,9 @@ doubly-offset point, ties keep input order; the
 `FilamentLightSpec.radius` field + the sync's rebuild-on-flip with
 applied-shadow state; the global shadow-detail setting (default 2,
 `UserDefaults`) with the live Shadow Detail sheet (0 None / 1
-Sun/Moon / 2 Sun/Moon + Projectors, level 1 a no-op — sun shadows
-not built yet); the ≤ 2 winners ride the create action as
+Sun/Moon / 2 Sun/Moon + Projectors, level 1 enables the sun's
+4-split shadow map — mirror cycle 40, E-7, see
+`docs/E7-SUN-SHADOWS-IOS.md`); the ≤ 2 winners ride the create action as
 `castsShadow`, the prim/terrain cast flips wait for the Filament
 world view, and slot changes snap — the viewer's
 `PROJECTOR_SHADOW_FADE` cross-fade has no Filament analogue; see

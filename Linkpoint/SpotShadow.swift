@@ -11,8 +11,8 @@
 // browser-task:f45bf288 + raw-read follow-up):
 // - Allocation: 2 spot maps when `RenderShadowDetail > 1`
 //   (`allocateShadowBuffer`, `pipeline.cpp:1004–1010`); 4 sun maps
-//   when detail > 0 (`:981–990`) — the sun maps are a separate,
-//   later chunk, NOT this one.
+//   when detail > 0 (`:981–990`) — the sun maps are the E-7
+//   chunk (`SunShadow.swift`, mirror cycle 40), NOT this one.
 // - Selection: `LLVOVolume::updateSpotLightPriority`
 //   (`llvovolume.cpp:3334–3352`) scores `mSpotLightPriority =
 //   gPipeline.calcPixelArea(pos, LLVector3(r,r,r), *camera)`
@@ -65,10 +65,10 @@
 //   selection rule is ported exactly; the sampling (5-tap
 //   `pcfSpotShadow`, `shadowUtil.glsl:73–95`) has no Filament
 //   analogue — Filament does its own PCF.
-// - Level 1 is currently a no-op in the trunk (the sun stays
-//   `castShadows(false)` — sun shadows are a later gap), exactly
-//   as on Android: level 0/1 behaves like the viewer with spot
-//   maps unallocated.
+// - Level 1 enables the sun's 4-split CSM (`SunShadow.swift`,
+//   mirror cycle 40, E-7); level 0 behaves like the viewer
+//   with all maps unallocated, and level 0/1 behaves like the
+//   viewer with spot maps unallocated.
 //
 // iOS parameters honoured (translation, never a copy of the
 // Android code):
@@ -107,7 +107,9 @@
 // focus / ambiance (no Filament light-cookie API — a spot
 // renders as a plain cone; the texture id rides in the spec
 // for the future projector pass), sun shadows (the 4-split sun
-// maps — the sun stays `castShadows(false)`), prim/terrain
+// maps — LANDED in mirror cycle 40, `SunShadow.swift`; the
+// Filament Metal application is the renderer remainder),
+// prim/terrain
 // cast+receive flips (the iOS tree has no `Drawn` / `Terrain`
 // renderables yet — the Filament world view owns them when it
 // lands; see docs/SPOT-SHADOWS-IOS.md), HUD-attachment
@@ -144,8 +146,9 @@ let minShadowDistance: Double = 0.001
 
 /// One shadow-detail level, under the viewer's own UI labels
 /// (`settings.xml` / the viewer's Shadows combo): 0 None,
-/// 1 Sun/Moon, 2 Sun/Moon + Projectors. Level 1 is currently a
-/// no-op — sun shadows are a later gap — and its row says so.
+/// 1 Sun/Moon, 2 Sun/Moon + Projectors. Level 1 enables the
+/// sun's 4-split shadow map (`SunShadow.swift`) — and its row
+/// says so.
 struct ShadowDetailLevel {
     let value: Int
     let label: String
@@ -159,7 +162,7 @@ let shadowDetailLevels: [ShadowDetailLevel] = [
     ShadowDetailLevel(value: 0, label: "None", note: "No shadows"),
     ShadowDetailLevel(
         value: 1, label: "Sun/Moon",
-        note: "Reserved — sun shadows not built yet"
+        note: "The sun casts the 4-split shadow map"
     ),
     ShadowDetailLevel(
         value: 2, label: "Sun/Moon + Projectors",
@@ -221,8 +224,8 @@ func spotShadowPriority(spec: FilamentLightSpec, camera: [Double], cameraAt: [Do
 /// insertion sort in `setupSpotLight` (and Kotlin's stable sort
 /// in the trunk). Empty when the gate is off — level 0/1 behaves
 /// like the viewer with spot maps unallocated (the sun maps the
-/// level-1 half would buy are a later gap: the trunk sun stays
-/// `castShadows(false)`).
+/// level-1 half buys are the 4-split CSM — `SunShadow.swift`,
+/// mirror cycle 40).
 ///
 /// Point lights never win: the viewer's 2 maps are spot maps only
 /// (`mShadowSpotLight[2]`), and a point light has no projection

@@ -4075,12 +4075,13 @@ final class SessionBridge: ObservableObject {
     @Published private(set) var filamentLightCount: Int = 0
 
     /// Shadow detail (design §6, E-3 spot shadows, mirror cycle
-    /// 25): the viewer's `RenderShadowDetail` — 0 None, 1
-    /// Sun/Moon, 2 Sun/Moon + Projectors. Default 2 (the viewer
-    /// default); spot shadows run iff ≥ 2. Level 1 is currently
-    /// a no-op (sun shadows are a later gap). Global, stored in
-    /// UserDefaults under `Prefs.shadowDetail`; the Shadow Detail
-    /// sheet edits it (see `SpotShadowView`).
+    /// 25; E-7 sun shadows, mirror cycle 40): the viewer's
+    /// `RenderShadowDetail` — 0 None, 1 Sun/Moon, 2 Sun/Moon +
+    /// Projectors. Default 2 (the viewer default); spot shadows
+    /// run iff ≥ 2. Level 1 enables the sun's 4-split CSM
+    /// (`SunShadow.swift` + `syncSunShadow` below). Global,
+    /// stored in UserDefaults under `Prefs.shadowDetail`; the
+    /// Shadow Detail sheet edits it (see `SpotShadowView`).
     @Published private(set) var shadowDetail: Int = shadowDetailDefault
 
     /// The localIds of the spot lights casting shadows this
@@ -4090,6 +4091,41 @@ final class SessionBridge: ObservableObject {
     /// after every sync; cleared with the lights on logout /
     /// region change.
     @Published private(set) var spotShadowWinners: Set<Int64> = []
+
+    /// The sun shadow-map options the Filament view applies to
+    /// the sun light (design §6, E-7 sun shadows, mirror cycle
+    /// 40): the `SunShadowOptions` the view feeds to
+    /// `LightManager.setShadowOptions` on the sun light's
+    /// INSTANCE (never the entity int) — mapSize + the 4-cascade
+    /// split fractions. Nil until the view wires the scene light
+    /// into the sun-shadow sync (the O-WF-1 class) — the options
+    /// are computed, never guessed — and the view must apply them
+    /// ONLY when the sync says re-apply (see `syncSunShadow`).
+    /// Published so the Filament view reads it per frame;
+    /// refreshed on the ~1/s environment cadence, not per frame.
+    /// Cleared with the lights on logout / region change.
+    @Published private(set) var sunShadowOptions: SunShadowOptions?
+
+    /// Whether sun shadows are active as the sync sees them —
+    /// the `shadowDetail ≥ 1` gate. The view issues the runtime
+    /// `setShadowCaster` toggle only when this flips (see
+    /// `syncSunShadow`). Published beside `sunShadowOptions`;
+    /// cleared with the lights.
+    @Published private(set) var sunShadowsActive: Bool = false
+
+    /// The sun shadow options last applied to the sun light
+    /// instance, for the hysteresis re-apply rule
+    /// (`sunShadowNeedsReapply`): nil until the first sync
+    /// applies. The map size is part of the comparison — a
+    /// map-size change re-applies unconditionally. Cleared with
+    /// the lights.
+    private var appliedSunShadowOptions: SunShadowOptions?
+
+    /// The `setShadowCaster` state last issued to the sun light
+    /// instance: nil until the first sync issues the toggle,
+    /// which is re-issued only when the enabled state flips.
+    /// Cleared with the lights.
+    private var appliedSunShadowCaster: Bool?
 
     /// Projection-texture prefetch seam (design §6, E-3
     /// projector pass, mirror cycle 29): the trunk's
@@ -4218,6 +4254,68 @@ final class SessionBridge: ObservableObject {
         UserDefaults.standard.set(clamped, forKey: Prefs.shadowDetail)
     }
 
+    /// Sun shadow-map sync decision (design §6, E-7, mirror
+    /// cycle 40): the trunk's `WorldRenderer.syncSunShadows`
+    /// decision, translated — resolve the options for this
+    /// sync's viewport / camera basis / light direction, then
+    /// decide whether the Filament view must re-apply them
+    /// and/or re-issue the caster toggle. Runs on the ~1/s
+    /// environment cadence, not per frame (the caller is the
+    /// environment sync, same as the trunk).
+    ///
+    /// `lightDirectionTowards` is
+    /// `EnvironmentLight.lightDirection` — the direction
+    /// TOWARDS the body — and this function negates it: the
+    /// light TRAVELS the opposite way, exactly as the trunk
+    /// negates `Lighting.lightDir`. `up` / `leftAxis` are the
+    /// camera basis the view supplies (unit length); the
+    /// defaults are the trunk's camera planes. Returns the
+    /// resolved options plus the two flags the view MUST honour:
+    /// apply the options iff `reapplyOptions`, issue
+    /// `setShadowCaster(enabled)` iff `reapplyCaster`. The
+    /// applied memories advance on THIS call, so a dropped flag
+    /// loses the apply — the view must not call this speculatively.
+    /// The view applies via `LightManager.setShadowOptions`
+    /// (mapSize + `shadowCascades = 4` +
+    /// `setCascadeSplitPositions(fractions)`) on the sun light's
+    /// INSTANCE (`getInstance`, 0-guard — never the entity int),
+    /// and `LightManager.setShadowCaster(instance, enabled)`.
+    /// Until the Filament world view lands, the state is
+    /// computed and published but no shadow map exists — the
+    /// options are the contract the view consumes, not a claim
+    /// of a rendered map.
+    func syncSunShadow(
+        viewportWidth: Int,
+        viewportHeight: Int,
+        nearClip: Float = sunShadowCameraNear,
+        farClip: Float = sunShadowFarClip,
+        cameraFar: Float = sunShadowCameraFar,
+        lightDirectionTowards: CameraVec3,
+        up: CameraVec3,
+        leftAxis: CameraVec3,
+        resolutionScale: Float = shadowResolutionScaleDefault
+    ) -> (options: SunShadowOptions, reapplyOptions: Bool, reapplyCaster: Bool) {
+        let enabled = sunShadowsEnabled(shadowDetail)
+        let options = resolveSunShadowOptions(
+            viewportWidth: viewportWidth, viewportHeight: viewportHeight,
+            nearClip: nearClip, farClip: farClip, cameraFar: cameraFar,
+            splitExponent: shadowSplitExponentDefault,
+            lightDir: CameraVec3(
+                x: -lightDirectionTowards.x,
+                y: -lightDirectionTowards.y,
+                z: -lightDirectionTowards.z),
+            up: up, leftAxis: leftAxis, resolutionScale: resolutionScale)
+        let reapplyOptions = appliedSunShadowOptions.map {
+            sunShadowNeedsReapply(old: $0, new: options)
+        } ?? true
+        if reapplyOptions { appliedSunShadowOptions = options }
+        let reapplyCaster = appliedSunShadowCaster != enabled
+        if reapplyCaster { appliedSunShadowCaster = enabled }
+        sunShadowOptions = options
+        sunShadowsActive = enabled
+        return (options, reapplyOptions, reapplyCaster)
+    }
+
     /// Feed one light's parameters into the shell registry (E-3).
     /// THE FEED POINT: the base E-3 port must call this from the
     /// ObjectUpdate path when a PARAMS_LIGHT (0x20) block arrives
@@ -4285,6 +4383,10 @@ final class SessionBridge: ObservableObject {
         filamentLightSync.reset()
         filamentLightCount = 0
         spotShadowWinners = []
+        sunShadowOptions = nil
+        sunShadowsActive = false
+        appliedSunShadowOptions = nil
+        appliedSunShadowCaster = nil
         residentProjectorTextureWidths = [:]
         projectorMaterialBinding = .unbound
         waterFogBinding = WaterFogBinding(

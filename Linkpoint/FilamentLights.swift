@@ -80,8 +80,10 @@
 // `SessionBridge.syncFilamentLights`, `FilamentLightSync.sync`
 // `suppressedLocalId:`), over the trunk's session 246
 // (Android remote 1840ac32); sun shadows (the 4-split sun
-// maps — the sun stays `castShadows(false)`; see
-// docs/SPOT-SHADOWS-IOS.md), per-frame fade as a separate
+// maps — LANDED in mirror cycle 40, `SunShadow.swift` + the
+// bridge's `sunShadowOptions`; the Filament Metal application
+// is the renderer remainder — see
+// docs/E7-SUN-SHADOWS-IOS.md), per-frame fade as a separate
 // deferred-membership step (see FADE-NOTE), HUD-attachment
 // exclusion (no attach-point decode — a HUD light would
 // illuminate from the avatar's position).
@@ -96,6 +98,21 @@
 // this tree yet); the environment dome keeps
 // castShadows/receiveShadows false. See
 // docs/SPOT-SHADOWS-IOS.md.
+//
+// SUN SHADOWS (mirror cycle 40, design §6, E-7): the sun's
+// 4-split CSM — `SunShadow.swift` resolves the viewer split
+// fractions + `BlurHappySize` map size, and the bridge's
+// `syncSunShadow` decides re-apply (0.02 hysteresis, map-size
+// change, first sync) + the `setShadowCaster` toggle (gate
+// `shadowDetail ≥ 1`). The Filament Metal application —
+// `LightManager.setShadowOptions` + `setCascadeSplitPositions`
+// + `setShadowCaster` on the sun light's INSTANCE — is the
+// renderer remainder: no Filament world view exists in this
+// tree yet. Cast/receive audit AS LANDED (trunk): prims +
+// terrain cast+receive; water, sky, clouds, stars, discs
+// false/false (the viewer receives on water; the trunk does
+// not — recorded deviation); particles cast false; HUD
+// neither. See docs/E7-SUN-SHADOWS-IOS.md.
 //
 // KOTLIN/NATIVE INTEROP — CONFIRM AT FIRST XCODE BUILD
 // (UNVERIFIED-ON-APPLE): Foundation only, no bridge. The

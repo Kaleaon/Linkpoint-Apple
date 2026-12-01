@@ -187,8 +187,10 @@ Plus the sync vectors (verified the same way, against the
   is ported exactly; the 5-tap `pcfSpotShadow` sampling
   (`shadowUtil.glsl:73–95`) has no Filament analogue — Filament
   does its own PCF.
-- **Level 1 is a no-op.** The sun stays `castShadows(false)`;
-  the 4-split sun maps are a separate, later chunk.
+- **Level 1 was a no-op until mirror cycle 40.** The sun's
+  4-split shadow maps LANDED in E-7 (`SunShadow.swift` + the
+  bridge's `syncSunShadow`; see `docs/E7-SUN-SHADOWS-IOS.md`) —
+  the Filament Metal application is the renderer remainder.
 - **Ties by input index.** See "iOS parameters" — the explicit
   tie-break, not a stdlib stability claim.
 
@@ -206,9 +208,9 @@ Plus the sync vectors (verified the same way, against the
 - **Projection texture / focus / ambiance** — no Filament
   light-cookie API; a spot renders as a plain cone. The texture
   id rides in the spec for the future projector pass.
-- **Sun shadows** — the 4-split sun maps (`pipeline.cpp:981–990`,
-  `generateSunShadow`), gated on detail ≥ 1. Level 1 stays a
-  no-op until then.
+- **Sun shadows** — LANDED in mirror cycle 40 (E-7,
+  `docs/E7-SUN-SHADOWS-IOS.md`); the Filament Metal
+  application is the renderer remainder.
 - **HUD lights** — indistinguishable (no attach-point decode);
   a HUD light would cast from the avatar's position.
 

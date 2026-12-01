@@ -22,9 +22,10 @@
 // button and nothing staged: the row IS the control.
 //
 // HONEST LINES (carried verbatim from the trunk, not softened):
-// - Level 1 "Sun/Moon" is reserved — "sun shadows not built
-//   yet". The sun stays `castShadows(false)`; the 4-split sun
-//   maps are a separate, later chunk.
+// - Level 1 "Sun/Moon" enables the sun's 4-split shadow map
+//   (mirror cycle 40, E-7 — `SunShadow.swift` resolves the
+//   options and the bridge's `syncSunShadow` decides re-apply;
+//   the Filament Metal application is the renderer remainder).
 // - Spot shadows arrive with the 3D view (M3): the setting is
 //   stored now and the sync decision is computed per frame, but
 //   no Filament shadow map exists yet — there is no world view
@@ -40,8 +41,8 @@ import SwiftUI
 /// Settings → GRAPHICS → SHADOW DETAIL sub-section
 /// (SETTINGS · 4030, E-3 spot shadows). Live rows: a tap writes
 /// the global value at once (`bridge.setShadowDetail`) and the
-/// next light sync re-selects the ≤ 2 winners. Level 1 is a
-/// no-op (sun shadows not built yet) and its row says so.
+/// next light sync re-selects the ≤ 2 winners. Level 1 enables
+/// the sun's 4-split shadow map and its row says so.
 struct SpotShadowView: View {
     @EnvironmentObject private var bridge: SessionBridge
 
@@ -71,7 +72,7 @@ struct SpotShadowView: View {
                 } header: {
                     Text("SHADOW DETAIL")
                 } footer: {
-                    Text("The viewer's RenderShadowDetail — 0 None, 1 Sun/Moon, 2 Sun/Moon + Projectors. Spot shadows run at 2; level 1 is currently a no-op (sun shadows are a later gap). Takes effect on the next light sync, no restart.")
+                    Text("The viewer's RenderShadowDetail — 0 None, 1 Sun/Moon, 2 Sun/Moon + Projectors. Spot shadows run at 2; level 1 enables the sun's 4-split shadow map. Takes effect on the next environment sync, no restart.")
                 }
                 Section {
                     VStack(alignment: .leading, spacing: 4) {
@@ -87,7 +88,11 @@ struct SpotShadowView: View {
                 } header: {
                     Text("SHADOW MAPS")
                 } footer: {
-                    Text("The sun stays castShadows(false) — the 4-split sun shadow maps are a separate, later chunk. The environment dome (sky / water / clouds / stars) never casts or receives.")
+                    if let options = bridge.sunShadowOptions {
+                        Text("Sun shadows \(bridge.sunShadowsActive ? "on" : "off") — 4-split map \(options.mapSize)×\(options.mapSize), fractions \(options.splitFractions.map { String(format: "%.3f", $0) }.joined(separator: ", ")). The environment dome (sky / water / clouds / stars) never casts or receives.")
+                    } else {
+                        Text("Sun shadows apply at the next environment sync — the 4-split map is resolved there. The environment dome (sky / water / clouds / stars) never casts or receives.")
+                    }
                 }
             }
             .navigationTitle("Shadow Detail")
