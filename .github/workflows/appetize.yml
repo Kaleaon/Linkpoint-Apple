@@ -1,0 +1,62 @@
+name: Appetize package
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "Linkpoint/**"
+      - "scripts/**"
+      - ".github/workflows/appetize.yml"
+
+jobs:
+  package:
+    name: Build simulator .app and zip for Appetize
+    runs-on: macos-14
+    timeout-minutes: 60
+    steps:
+      - name: Check out Linkpoint-Apple
+        uses: actions/checkout@v4
+        with:
+          path: Linkpoint-Apple
+      - name: Check out linkpoint-base (sibling, for the XCFramework)
+        uses: actions/checkout@v4
+        with:
+          repository: Kaleaon/linkpoint-base
+          path: linkpoint-base
+      - name: Set up JDK 17 (Kotlin/Native in linkpoint-base)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Show Xcode version
+        run: xcodebuild -version
+      - name: Build linkpoint_base XCFramework (simulator arm64)
+        working-directory: Linkpoint-Apple
+        run: sh scripts/build-linkpoint-base-xcframework.sh ../linkpoint-base
+      - name: Build and zip for Appetize
+        working-directory: Linkpoint-Apple
+        run: sh scripts/package-appetize.sh ../linkpoint-base
+      - name: Verify the zip
+        working-directory: Linkpoint-Apple
+        run: sh scripts/verify-appetize-zip.sh build-appetize/Linkpoint.appetize.zip app.linkpoint.viewer
+      - name: Upload Appetize zip as artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: linkpoint-appetize
+          path: Linkpoint-Apple/build-appetize/Linkpoint.appetize.zip
+          if-no-files-found: error
+          retention-days: 30
+      - name: Upload to Appetize (only when APPETIZE_API_TOKEN is set)
+        if: ${{ secrets.APPETIZE_API_TOKEN != '' }}
+        working-directory: Linkpoint-Apple
+        env:
+          APPETIZE_API_TOKEN: ${{ secrets.APPETIZE_API_TOKEN }}
+          APPETIZE_PUBLIC_KEY: ${{ secrets.APPETIZE_PUBLIC_KEY }}
+        run: |
+          if [ -n "$APPETIZE_PUBLIC_KEY" ]; then
+            URL="https://${APPETIZE_API_TOKEN}@api.appetize.io/v1/apps/${APPETIZE_PUBLIC_KEY}"
+          else
+            URL="https://${APPETIZE_API_TOKEN}@api.appetize.io/v1/apps"
+          fi
+          curl --fail-with-body --location --request POST "$URL" --form "file=@build-appetize/Linkpoint.appetize.zip" --form "platform=ios"
