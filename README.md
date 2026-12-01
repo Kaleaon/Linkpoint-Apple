@@ -264,8 +264,9 @@ At Joe's direction the shared-core question is settled family-wide by
 - **Shell:** native **Swift + SwiftUI** — Apple's own fastest stack,
   compiled to native machine code. The shell is where platform
   fidelity and feel live, and it stays fully native.
-- **Renderer:** Filament on Metal — the same renderer and the same
-  compiled `.filamat` material set as Android.
+- **Renderer:** Filament on Metal — the same renderer as Android,
+  pinned at 1.81.0 (material version 81); see
+  docs/FILAMENT-1.81-IOS.md.
 - **Performance:** the base is called at network rate, never per
   frame; see linkpoint-base `docs/PERFORMANCE.md`. Voice is WebRTC
   (caps signalling). visionOS remains in view, where Apple's own
