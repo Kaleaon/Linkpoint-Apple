@@ -26,7 +26,7 @@
 // concatenation (cf. `MessagesGrabSurfaceInfo`, `MacroErrorParseError`);
 // an UPPER_SNAKE `const val` reads as lowerCamelCase (cf. the
 // companion's `ZERO` → `.zero`).
-//   - URLs + geometry: linkpoint_base.JoinFlow.shared.joinURL /
+//   - URLs + geometry: linkpoint_base.JoinFlow.shared.JOIN_URL /
 //     .termsOfServiceURL / .termsAndConditionsURL / .privacyPolicyURL /
 //     .forgotPasswordURL / .joinFloaterWidth / .joinFloaterHeight /
 //     .joinFloaterOverlayOpacity
@@ -86,24 +86,24 @@ import linkpoint_base
 /// owns that decision; this shell does not make it).
 enum AccountCreationURLs {
     /// The join page itself — the ONE endpoint. No signup API exists.
-    static let join = URL(string: linkpoint_base.JoinFlow.shared.joinURL)!
-    static let termsOfService = URL(string: linkpoint_base.JoinFlow.shared.termsOfServiceURL)!
-    static let termsAndConditions = URL(string: linkpoint_base.JoinFlow.shared.termsAndConditionsURL)!
-    static let privacyPolicy = URL(string: linkpoint_base.JoinFlow.shared.privacyPolicyURL)!
+    static let join = URL(string: linkpoint_base.JoinFlow.shared.JOIN_URL)!
+    static let termsOfService = URL(string: linkpoint_base.JoinFlow.shared.TERMS_OF_SERVICE_URL)!
+    static let termsAndConditions = URL(string: linkpoint_base.JoinFlow.shared.TERMS_AND_CONDITIONS_URL)!
+    static let privacyPolicy = URL(string: linkpoint_base.JoinFlow.shared.PRIVACY_POLICY_URL)!
     /// Forgot password — opened EXTERNALLY via openURL (LoginView),
     /// never in a floater, never in the WKWebView sheet.
-    static let forgotPassword = URL(string: linkpoint_base.JoinFlow.shared.forgotPasswordURL)!
+    static let forgotPassword = URL(string: linkpoint_base.JoinFlow.shared.FORGOT_PASSWORD_URL)!
 
     /// The join floater's reference size (core JOIN_FLOATER_WIDTH /
     /// HEIGHT, floater_join.xml 1024x768) — a DESKTOP reference, not
     /// forced onto a phone screen; recorded so the sheet's design
     /// value is the core's, not a second copy.
-    static let joinFloaterWidth = Int(linkpoint_base.JoinFlow.shared.joinFloaterWidth)
-    static let joinFloaterHeight = Int(linkpoint_base.JoinFlow.shared.joinFloaterHeight)
+    static let joinFloaterWidth = Int(linkpoint_base.JoinFlow.shared.JOIN_FLOATER_WIDTH)
+    static let joinFloaterHeight = Int(linkpoint_base.JoinFlow.shared.JOIN_FLOATER_HEIGHT)
     /// Screen darkening behind the modal join floater (core
     /// JOIN_FLOATER_OVERLAY_OPACITY 0.8) — recorded, not enforced:
     /// the public sheet API exposes no opacity control.
-    static let joinFloaterOverlayOpacity = Float(linkpoint_base.JoinFlow.shared.joinFloaterOverlayOpacity)
+    static let joinFloaterOverlayOpacity = Float(linkpoint_base.JoinFlow.shared.JOIN_FLOATER_OVERLAY_OPACITY)
 
     /// Hosts the join flow may navigate within. Any navigation away
     /// from these hosts that is not a SLapp bridge URL is blocked —
