@@ -152,7 +152,23 @@ not built yet); the ≤ 2 winners ride the create action as
 `castsShadow`, the prim/terrain cast flips wait for the Filament
 world view, and slot changes snap — the viewer's
 `PROJECTOR_SHADOW_FADE` cross-fade has no Filament analogue; see
-`docs/SPOT-SHADOWS-IOS.md`). It is a scaffold: it has never been
+`docs/SPOT-SHADOWS-IOS.md`), and the
+U-69 asset-streaming STREAMING-half piece (mirror cycle 28 — the
+pure-Swift priority model: virtual size as the ordering key, boost
+classes ON_DEMAND > AVATAR > UI > WORLD, discard levels, frame-budget
+pump arithmetic, on-demand cap 1 of the texture gate's 2, M3 pill
+count, 10 s staleness, the `StreamingSnapshot` shape mirroring the
+proposed `lp_streaming_json`; the Diagnostics STREAMING card
+([NET-03-STRM]) + Settings NETWORK and Cache pointer rows in one
+Asset Streaming sheet, read-only in M2 with the budget + on-demand
+rows NOT CONNECTED and no rate / ETA / percentage anywhere; the
+bridge's `requestStreamingTick()` / `fetchTextureNow(_:)` seams
+return `.pendingBase` / `.unsupported` because the core has no
+priority surface yet; the header draft now carries the U-69
+streaming section as proposed-only, landed by a sibling cycle-28
+agent mid-cycle — the spec's "0 stream hits" pin is stale; the LOD
+half is NOT this piece, it landed in cycles 13/14; see
+`docs/ASSET-STREAMING-IOS.md`). It is a scaffold: it has never been
 compiled (no Xcode exists on the Linux VM), and the world view is
 still to come.
 

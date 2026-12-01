@@ -240,6 +240,37 @@
 //   seam reports `.pendingBase` and ticks nothing — never a faked
 //   live tick. Own avatar stays server-echo-only, ever.
 //
+// - U-69 smooth asset streaming, priority + LOD, STREAMING half
+//   (mirror cycle 28, over the Windows session-180 spec — see
+//   docs/ASSET-STREAMING-IOS.md for the full table): priority IS
+//   on-screen pixel area with boost classes ON_DEMAND > AVATAR >
+//   UI > WORLD (D-U69-1, shell-side labels until the landing pins
+//   the official `EBoostLevel` enum); the Diagnostics STREAMING
+//   detail card ([NET-03-STRM], polled 1 s, 0 events) + the
+//   Settings NETWORK and Cache pointer rows in
+//   `AssetStreamingView.swift`; the frame-budget pump shares one
+//   per-frame tick with U-68 (`requestStreamingTick()` below);
+//   on-demand fetch is textures-only, capped at 1 of the
+//   texture gate's 2 slots (`fetchTextureNow(_:)` below).
+//   No U-69 surface exists in linkpoint-base yet (fetchers FIFO
+//   and priority-free, F342.6), so the snapshot stays nil, the
+//   tick reports `.pendingBase`, and on-demand returns
+//   `.unsupported` — never a faked live queue. The LOD half is
+//   NOT this piece (mirror cycles 13/14). The §8 C-ABI names
+//   (`lp_streaming_json`, `lp_streaming_capabilities_json`,
+//   `lp_streaming_fetch_now`, `lp_streaming_tick`) are proposals
+//   only — nothing frozen (freeze firm 152; proposed max 163).
+//   F-C28-6: the header draft now carries the U-69 streaming
+//   section (sibling cycle-28 agent, linux-seed working tree,
+//   `include/linkpoint_base.h:5961+`, uncommitted) — the spec's
+//   §8 "0 stream hits" pin is stale as of this cycle. The
+//   section adds seven pure-function declarations beyond §8;
+//   their arithmetic agrees with `AssetStreaming.swift`
+//   (T1–T7); the header returns -1 for invalid inputs where
+//   the Swift model clamps (convention difference, no
+//   behavioural conflict — the shell never passes invalid
+//   inputs).
+//
 // - U-63 i18n — English / French / Japanese UI (mirror cycle
 //   24, over the landed core — remote main `b72d1104`, record
 //   `765ee1ff`): the 346-key inventory (`StringKeys` /
@@ -2873,6 +2904,87 @@ final class SessionBridge: ObservableObject {
         case .pendingBase: return "Waiting for the core motion tick"
         case .ticked: return "Ticking once per rendered frame"
         }
+    }
+
+    // MARK: - Asset streaming (U-69, mirror cycle 28)
+
+    /// The streaming snapshot the Asset Streaming sheet shows
+    /// (spec §3, `lp_streaming_json` proposed-only, §8.1). Nil
+    /// before the first successful poll — the card shows "—",
+    /// never a zero that means "measured zero" (§3.2). Stays nil
+    /// while the base half is unlanded: linkpoint-base has no
+    /// priority surface in commonMain (no `updatePriority` /
+    /// `maxVirtualSize` / `BOOST_` hits, fetchers FIFO and
+    /// priority-free, F342.6), so there is nothing to poll — the
+    /// sheet says so instead of fabricating a queue. Cleared on
+    /// logout with the session.
+    @Published private(set) var streamingSnapshot: StreamingSnapshot? = nil
+
+    /// The streaming capabilities (spec §8.1
+    /// `lp_streaming_capabilities_json`, proposed-only): every
+    /// key false until its base half lands (the milestone-true
+    /// rule). All false today — the whole priority surface is
+    /// absent in commonMain.
+    var streamingCapabilities: StreamingCapabilities { .noneLive }
+
+    /// The per-frame streaming pump (spec §5.1): one
+    /// `lp_streaming_tick()` per rendered frame, from the
+    /// Filament render loop, beside `lp_motion_tick()` (U-68
+    /// §5) — one tick, shared, no second loop, no timer, no
+    /// background thread the shell starts. No `maxTimeMs`
+    /// argument from the shell — the budget lives in the base
+    /// claim, and the shell reads `budgetMs` back from the
+    /// snapshot.
+    ///
+    /// SEAM — never a faked live tick: linkpoint-base has no
+    /// U-69 surface in commonMain, so while that stands this
+    /// returns `.pendingBase` with a session and ticks nothing.
+    /// The Filament world view will call this once per rendered
+    /// frame once the call exists; until the renderer exists
+    /// (M3) there is no pump and no tick — the M2 card's budget
+    /// row stays NOT CONNECTED (§3.1). TODO(U-69 base claim):
+    /// replace the `.pendingBase` branch with the core call —
+    /// `session.streamingTick()` / `lp_streaming_tick` as the
+    /// claim spells it (proposed-only, spec §8.3) — and return
+    /// `.ticked` on `LP_OK`. TODO(first-Xcode-build): pin the
+    /// call-site shape against the landed getter.
+    func requestStreamingTick() -> StreamingTickResult {
+        guard session != nil else { return .noSession }
+        return .pendingBase
+    }
+
+    /// The tick-state line the Asset Streaming sheet shows
+    /// (spec §5.1): honest about the seam — "No session" before
+    /// login, "Waiting for the core streaming tick" while the
+    /// base half is unlanded, never "ticking" before a tick
+    /// exists.
+    var streamingTickStateLabel: String {
+        switch requestStreamingTick() {
+        case .noSession: return "No session"
+        case .pendingBase: return "Waiting for the core streaming tick"
+        case .ticked: return "Ticking once per rendered frame"
+        }
+    }
+
+    /// The on-demand fetch (spec §4, `lp_streaming_fetch_now`
+    /// proposed-only, §8.3): one-shot, idempotent, textures only
+    /// in M3 (D-U69-7), capped at 1 of the texture gate's 2
+    /// slots (D-U69-2). Contract-only in M2 — no 3D view, no prim
+    /// to drop onto — so while the base half is unlanded this
+    /// returns `.unsupported` and fetches nothing, never
+    /// pretending the request jumped a queue that does not exist.
+    /// The U-60 gate short-circuits first (T10): with
+    /// `noAssetFetch` on, fetch is suppressed, not an empty
+    /// queue. TODO(U-69 base claim): replace the
+    /// `.unsupported` branch with the core call and return
+    /// `.queued` on `LP_OK` (the idempotent repeat returns
+    /// `.queued` too — no second request is made). TODO(first-Xcode-build): pin the
+    /// texture-id validation against the landed action.
+    func fetchTextureNow(id: String) -> OnDemandFetchResult {
+        guard !id.isEmpty else { return .invalidArgument }
+        guard !textModePreferences.noAssetFetch else { return .gateOn }
+        guard session != nil else { return .unsupported }
+        return .unsupported
     }
 
     // MARK: - Punctual lights (E-3)

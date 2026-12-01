@@ -80,6 +80,7 @@ struct ConnectedView: View {
     @State private var showingMotionSmoothing = false
     @State private var showingLanguage = false
     @State private var showingShadowDetail = false
+    @State private var showingAssetStreaming = false
 
     /// Whether the bridge reports a connected session (for the
     /// teleport progress sheet's disconnected hint).
@@ -248,6 +249,26 @@ struct ConnectedView: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.large)
+                // Asset streaming (U-69 STREAMING half, mirror
+                // cycle 28): the Diagnostics STREAMING detail
+                // card ([NET-03-STRM] — queue counts, bytes,
+                // budget state, polled 1 s) + the Settings
+                // NETWORK and Cache pointer rows + the
+                // contract-only on-demand section. Read-only in
+                // M2: counts are real (mostly 0 — the texture /
+                // sculpt fetchers are unwired in the core), the
+                // budget + on-demand rows are NOT CONNECTED with
+                // their honest lines, and no rate / ETA /
+                // percentage appears anywhere. The M3 pill is
+                // spec-only until the 3D view lands. The sheet
+                // lives here until the iOS shell grows a unified
+                // Settings screen and a Diagnostics screen — the
+                // same pattern as Camera and Text Mode.
+                Button("Asset streaming") {
+                    showingAssetStreaming = true
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
                 Spacer()
                 Button("Log out", role: .destructive) {
                     bridge.logout()
@@ -303,6 +324,9 @@ struct ConnectedView: View {
             }
             .sheet(isPresented: $showingShadowDetail) {
                 SpotShadowView()
+            }
+            .sheet(isPresented: $showingAssetStreaming) {
+                AssetStreamingView()
             }
             // Teleport progress (mirror cycle 17): the sheet
             // presents whenever the bridge publishes a teleport
