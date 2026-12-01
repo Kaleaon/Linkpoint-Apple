@@ -830,7 +830,7 @@ final class SessionBridge: ObservableObject {
     private let teleportSessionStore = TeleportSessionStore()
 
     private var session: ViewerSession?
-    private let http = createHttp()
+    private let http = linkpoint_base.HttpCFNetworkKt.createHttp()
     /// Wall-clock time the current ViewerSession was constructed
     /// (U-58): the core's animation clock (`animationNow()`) is
     /// private and starts at session construction, so the shell
@@ -1981,7 +1981,7 @@ final class SessionBridge: ObservableObject {
     /// The base offers behind the mirrored dialogs, keyed by the
     /// shell dialog's id — the bridge answers/dismisses through the
     /// offer object the core already holds. Never exposed to a view.
-    private var scriptDialogOffers: [String: PendingOfferScriptDialog] = [:]
+    private var scriptDialogOffers: [String: linkpoint_base.PendingOffer.ScriptDialog] = [:]
 
     /// The queue the bridge mirrors into (cap 25, drop-oldest —
     /// React-Linkpoint's rule, the trunk's `MAX_PENDING_DIALOGS`).
@@ -2008,9 +2008,9 @@ final class SessionBridge: ObservableObject {
             return
         }
         var fresh: [ScriptDialog] = []
-        var offers: [String: PendingOfferScriptDialog] = [:]
+        var offers: [String: linkpoint_base.PendingOffer.ScriptDialog] = [:]
         for offer in session.offers.value {
-            guard let dialogOffer = offer as? PendingOfferScriptDialog,
+            guard let dialogOffer = offer as? linkpoint_base.PendingOffer.ScriptDialog,
                   let dialog = ScriptDialog(base: dialogOffer) else { continue }
             fresh.append(dialog)
             offers[dialog.id] = dialogOffer
@@ -2133,8 +2133,8 @@ final class SessionBridge: ObservableObject {
     /// header. If the export names it differently, this is the one
     /// line that changes — the four verbs below pass the surface
     /// through untouched.
-    private var zeroSurface: linkpoint_base.MessagesGrabSurfaceInfo {
-        linkpoint_base.MessagesGrabSurfaceInfo.zero
+    private var zeroSurface: linkpoint_base.Messages.GrabSurfaceInfo {
+        linkpoint_base.Messages.GrabSurfaceInfo.companion.ZERO
     }
 
     /// Build a Kotlin FloatArray from three Swift floats (an
