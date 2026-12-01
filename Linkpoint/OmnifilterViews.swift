@@ -258,7 +258,6 @@ struct OmnifilterSettingsView: View {
                     }
                 }
                 Button("Add rule") {
-                    guard let draft else { return }
                     let order = (draft.selectedRules().map { $0.order }.max() ?? -1) + 1
                     let fresh = OmnifilterRuleValue.fresh(order: order)
                     ruleDraft = fresh
@@ -268,7 +267,7 @@ struct OmnifilterSettingsView: View {
                 }
                 if let selected = selectedRuleName, !selected.isEmpty {
                     Button("Delete rule '\(selected)'", role: .destructive) {
-                        guard var draft else { return }
+                        var draft = draft
                         var set = draft.selected()
                         set.rules.removeAll { $0.name == selected }
                         draft = draft.withRuleSet(set)
