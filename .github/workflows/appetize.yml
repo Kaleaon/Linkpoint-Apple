@@ -63,6 +63,14 @@ jobs:
           echo "header: $H ($(wc -l < "$H") lines)"
           grep -nE "JoinFlow|CmdLine|GrabSurfaceInfo|createHttp|HttpCFNetworkKt|LanguagePreference|@interface.*Grid|@protocol.*Grid" "$H" | head -120 || true
 
+      - name: Upload generated framework header (diagnostics artifact)
+        uses: actions/upload-artifact@v4
+        with:
+          name: linkpoint-base-header
+          path: Linkpoint-Apple/Linkpoint/Frameworks/linkpoint_base.xcframework/ios-arm64-simulator/linkpoint_base.framework/Headers/linkpoint_base.h
+          if-no-files-found: warn
+          retention-days: 7
+
       - name: Build and zip for Appetize
         working-directory: Linkpoint-Apple
         run: sh scripts/package-appetize.sh ../linkpoint-base
