@@ -186,7 +186,22 @@ over the trunk's session 246, Android `1840ac32` — the term itself
 is the shared compiled `.filamat` set, so there is no iOS copy of
 the `.mat` source; see `docs/SPOT-PROJECTOR-MATERIAL-IOS.md`); the
 s238/s241 pipeline / llvovolume pins are struck, no line numbers cited;
-see `docs/SPOT-PROJECTOR-IOS.md`), and the U-65 Omnifilter +
+see `docs/SPOT-PROJECTOR-IOS.md`), and the E-4 water-fog piece
+(mirror cycle 32 — `WaterFog` pure-Swift resolver:
+camera-under-water detection, the modified density
+(fogMod, BUG-233797/233798), waterFogKS, and
+`getWaterFogViewNoClip` in world space, over the Android
+trunk `06997212`; the per-frame refog bind
+(`WaterFogBinding`, the `Materials.refog` analogue — the
+five fog uniforms pushed into blend + masked-lit instances
+only, opaque lit/terrain/prim get none, viewer-faithfully)
+refreshed in `syncFilamentLights` with the live eye, plus
+the `updateWaterSettings` feed point for the base EEP
+water-settings port; the fog term itself is the shared
+compiled `.filamat` set, so there is no iOS copy of the
+`.mat` source; the gUnderWaterProgram surface variant +
+PBR glint are pending, not this chunk; see
+`docs/WATER-FOG-IOS.md`), and the U-65 Omnifilter +
 CmdLine shell-side piece (mirror cycle 30 —
 `OmnifilterPreferences` + `CmdLinePreferences` model mirrors
 with per-account UserDefaults stores and `toBase()` /

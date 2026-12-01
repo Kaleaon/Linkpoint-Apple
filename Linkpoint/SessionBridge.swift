@@ -3320,6 +3320,49 @@ final class SessionBridge: ObservableObject {
     /// local id is suppressed in the sync below).
     @Published private(set) var projectorMaterialBinding: ProjectorMaterialBinding = .unbound
 
+    /// The water settings the shell knows (design §6, E-4
+    /// underwater bullet, mirror cycle 32): the `Env.Water`
+    /// fog fields, fed by `updateWaterSettings` (the base EEP
+    /// water-settings port's feed point). The defaults are
+    /// `Env.DEFAULT_WATER` until the base port lands, so the
+    /// fog is computed from the defaults, never guessed.
+    private var waterFogSettings: WaterFogSettings = .default
+
+    /// The water-fog per-frame material bind (design §6, E-4
+    /// underwater bullet, mirror cycle 32): the
+    /// `WaterFogBinding` the Filament view pushes into every
+    /// cached blend (unlit transparent) and masked-lit
+    /// material instance each frame (the trunk's
+    /// `Materials.refog`). Refreshed after every
+    /// `syncFilamentLights` — the per-sync parameters resolve
+    /// from `waterFogSettings` + the scene light direction +
+    /// the live eye, so the fog tracks the camera rather
+    /// than the ~1/s environment cadence. The eye in the
+    /// initial value is a pre-first-sync placeholder (at the
+    /// water plane); the first sync replaces it with the
+    /// live camera position. Cleared with the lights on
+    /// logout / region change (back to the defaults +
+    /// placeholder eye). Published so the Filament view reads
+    /// it per frame; opaque lit / terrain / opaque unlit
+    /// instances take NONE of these uniforms.
+    @Published private(set) var waterFogBinding: WaterFogBinding = WaterFogBinding(
+        parameters: .default, eye: [0, 0, WaterFog.defaultWaterHeight]
+    )
+
+    /// Feed the water settings into the shell (E-4). THE FEED
+    /// POINT: the base EEP water-settings port must call this
+    /// from the environment-settings path when the region's
+    /// water settings arrive (with the `blurMultiplier` the
+    /// pending PBR-glint chunk will need — carried, not used
+    /// here). Today the base exposes no water settings, so
+    /// nothing calls this yet and the defaults stand.
+    /// TODO(first-Xcode-build): pin the base `Env.Water`
+    /// export shape against the built framework before wiring
+    /// the caller — the shape is not guessed here.
+    func updateWaterSettings(_ settings: WaterFogSettings) {
+        waterFogSettings = settings
+    }
+
     /// Set the shadow detail (Settings → Shadow detail): clamped
     /// to 0...2, persisted to UserDefaults at once, published so
     /// the sheet and the next light sync see it. Takes effect on
@@ -3399,6 +3442,9 @@ final class SessionBridge: ObservableObject {
         spotShadowWinners = []
         residentProjectorTextureWidths = [:]
         projectorMaterialBinding = .unbound
+        waterFogBinding = WaterFogBinding(
+            parameters: .default, eye: [0, 0, WaterFog.defaultWaterHeight]
+        )
     }
 
     /// How many objects in the session's scene carry a light block
@@ -3476,7 +3522,7 @@ final class SessionBridge: ObservableObject {
     /// The Filament light entities for this frame (E-3 renderer
     /// remainder, mirror cycle 19; spot shadows mirror cycle 25;
     /// projector prefetch mirror cycle 29; material pass mirror
-    /// cycle 31): the trunk's `WorldRenderer.syncLights`, as the
+    /// cycle 31; water fog mirror cycle 32): the trunk's `WorldRenderer.syncLights`, as the
     /// shell-side decision. Ticks the fader every frame (lights
     /// tick every frame, not on the 500 ms object cadence),
     /// resolves the faded set to Filament specs, prefetches each
@@ -3492,7 +3538,11 @@ final class SessionBridge: ObservableObject {
     /// selects the ≤ 2 spot shadow winners per frame
     /// (`selectSpotShadowLights`, gated on `shadowDetail` ≥ 2,
     /// the bound projector excluded — `spotShadowWinners` is
-    /// refreshed with them), and reconciles them against the
+    /// refreshed with them), refreshes `waterFogBinding` (the
+    /// per-frame refog bind, E-4 mirror cycle 32 — the
+    /// per-sync fog parameters + the live eye, pushed by the
+    /// view into blend + masked-lit instances only), and
+    /// reconciles them against the
     /// applied specs — only what moved is re-issued, and a
     /// shadow-slot flip rebuilds the entity (Filament 1.53.4 has
     /// no `setCastShadows`). The Filament view carries out the
@@ -3505,7 +3555,14 @@ final class SessionBridge: ObservableObject {
     /// camera position, normalised — the Android trunk computes
     /// it the same way); the `[0, 0, -1]` default (looking down
     /// −Z) is the test-vector convention for callers with no
-    /// camera yet. `deferred` is true for the Filament forward+
+    /// camera yet. `lightDirectionZ` is the scene light
+    /// direction's z (design §6, E-4 water fog, mirror cycle
+    /// 32): it feeds `waterFogKS = 1 / max(lightDir.z, 0.3)`
+    /// for the per-frame fog bind — the Filament view passes
+    /// the scene light's z when it wires `EnvironmentLight`
+    /// (O-WF-1); the 0.85 default is the trunk's
+    /// `Materials.kt` default `fogKS = 1.0/0.85`, not a
+    /// physical constant. `deferred` is true for the Filament forward+
     /// path (the uncapped 256 set — the trunk passes `deferred
     /// = true`); `farClip` is `RenderFarClip` (256). Returns
     /// the actions; `filamentLightCount` is refreshed as the
@@ -3519,7 +3576,8 @@ final class SessionBridge: ObservableObject {
         farClip: Double = lightFarClip,
         frameInterval: Double,
         deferred: Bool = true,
-        localLightCount: Int = localLightCountDefault
+        localLightCount: Int = localLightCountDefault,
+        lightDirectionZ: Double = WaterFog.defaultLightDirectionZ
     ) -> [FilamentLightSyncAction] {
         let faded = nearbyLightsFaded(
             cameraPosition: cameraPosition,
@@ -3595,6 +3653,29 @@ final class SessionBridge: ObservableObject {
         } else {
             projectorMaterialBinding = .unbound
         }
+        // Water fog (design §6, E-4 underwater bullet, mirror
+        // cycle 32): push the per-sync fog parameters + the
+        // live eye position into every blend / masked-lit
+        // instance, every frame — the trunk's
+        // `WorldRenderer.syncLights` calls `materials.refog`
+        // here, after the projector bind. The fog's eye terms
+        // (e0, the ray–plane entry) move with the camera, so
+        // the ~1/s environment cadence would lag them. The
+        // view pushes this binding ONLY into blend +
+        // masked-lit instances — opaque lit / terrain /
+        // opaque unlit take none (the viewer fogs no opaque
+        // object directly).
+        waterFogBinding = WaterFogBinding(
+            parameters: WaterFogParameters(
+                fogColor: waterFogSettings.fogColor,
+                fogDensity: waterFogSettings.fogDensity,
+                fogMod: waterFogSettings.fogMod,
+                waterHeight: waterFogSettings.waterHeight,
+                lightDirectionZ: lightDirectionZ,
+                eyeZ: cameraPosition[2]
+            ),
+            eye: cameraPosition
+        )
         // The authoritative winner set is the selection itself —
         // the actions alone would lose winners that kept their
         // slot (no create emitted for them). The bound projector
