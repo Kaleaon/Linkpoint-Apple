@@ -62,7 +62,7 @@ struct LodSettingsView: View {
                         }
                         Slider(
                             value: $lodFactorDraft,
-                            in: Double(LodPreferences.minLodFactor)...Double(LodPreferences.maxLodFactor),
+                            in: LodPreferences.minLodFactor...LodPreferences.maxLodFactor,
                             step: 0.01,
                             onEditingChanged: { _ in bridge.setLodFactor(lodFactorDraft) }
                         )
