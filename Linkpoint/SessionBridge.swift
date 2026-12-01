@@ -80,6 +80,21 @@
 //   automation-script file store, the `/lua` console, and the
 //   per-account settings — the macro actions themselves stay in
 //   the core, reached only through runMacro / runMacroCommand.
+// - Voice gate (base remote main 5569886f, LANDED — see
+//   docs/VOICE-GATE-IOS.md for the full table): `ViewerSession.voice`
+//   (VoiceController), `voice.availability` (StateFlow, driven by
+//   `onRegionEntered` from SimulatorFeatures on every region entry),
+//   `VoiceAvailability.fromFeatures` (null → Unknown, ANY non-null
+//   map → WebRtc — explicit "webrtc", empty/absent VoiceServerType,
+//   and legacy "vivox" alike; official viewer 26.5.1 removed Vivox
+//   entirely). The strictness stays per-parcel at JOIN
+//   (`VoiceChannelSession.join`, untouched — a parcel whose
+//   ParcelVoiceInfo reports a non-WebRTC server type, or no channel,
+//   refuses the join there). The shell mirrors the gate rule in
+//   `VoiceGate.swift`, reads the live value through
+//   `refreshVoiceAvailability()`, and surfaces it in the session UI
+//   — it installs NO voice engine and joins NO channel (a join
+//   without an engine throws "No voice engine installed").
 //
 // KOTLIN/NATIVE INTEROP — CONFIRM AT FIRST XCODE BUILD
 // (UNVERIFIED-ON-APPLE): Kotlin suspend functions are exported to
@@ -205,6 +220,15 @@ final class SessionBridge: ObservableObject {
     /// viewer defaults until a session loads the account's stored
     /// values. The `/lua` console edits these (see MacroConsoleView).
     @Published private(set) var macroPreferences: MacroPreferences = .default
+    /// The region's voice gate state (voice gate, base 5569886f):
+    /// what the session UI shows — voice available (WebRTC),
+    /// status unknown, or unavailable with a reason. Starts
+    /// `.unknown` and is refreshed from the core's
+    /// `voice.availability` flow (see `refreshVoiceAvailability`).
+    /// `.webRTC` means the gate ALLOWS voice, never that a call is
+    /// up — no voice engine is installed in this shell yet, so no
+    /// live voice session can exist behind this value.
+    @Published private(set) var voiceAvailability: VoiceAvailability = .unknown
 
     private var session: ViewerSession?
     private let http = createHttp()
@@ -357,6 +381,13 @@ final class SessionBridge: ObservableObject {
                         displayName: result.fullName,
                         regionName: nil
                     ))
+                    // Voice gate: read the core's current gate state
+                    // for the session UI. The core fetches
+                    // SimulatorFeatures asynchronously on region entry,
+                    // so this first read is usually .unknown; the
+                    // session view re-reads on appear (see
+                    // ConnectedView) once the region has answered.
+                    self.refreshVoiceAvailability()
                     // The automation script runs once per login, as
                     // LOCAL_FILE. A missing or empty file is not an
                     // error — the run simply does not happen. The
@@ -389,6 +420,10 @@ final class SessionBridge: ObservableObject {
                 // E-3: a light never survives logout into the next
                 // region — the registry is per-session state.
                 self.clearLights()
+                // Voice gate: the gate state belongs to the region
+                // just left — a logged-out shell reports unknown,
+                // never the previous region's answer.
+                self.voiceAvailability = .unknown
                 self.state = .idle
             }
         }
@@ -775,6 +810,59 @@ final class SessionBridge: ObservableObject {
         case .dbus: return "D-Bus"
         default: return "?"
         }
+    }
+
+    // MARK: - Voice gate (base 5569886f)
+
+    /// Re-read the region's voice gate state from the core and
+    /// publish it for the session UI. The core drives
+    /// `voice.availability` from SimulatorFeatures on every region
+    /// entry (`VoiceController.onRegionEntered`): Unknown until the
+    /// region answers, then WebRtc for ANY answered map. The shell
+    /// never fetches SimulatorFeatures itself and never re-runs the
+    /// gate rule on its own map — this reads the core's already-
+    /// gated value. No session → `.unknown` (never faked).
+    ///
+    /// Call sites: once per successful login (see `finishLogin`),
+    /// and when the session view appears (see ConnectedView) —
+    /// the region's answer usually lands after the login returns.
+    /// A live StateFlow collector is the follow-up (the core's
+    /// `availability` flow is observable; the shell reads its
+    /// current `.value` here instead — see docs/VOICE-GATE-IOS.md).
+    /// TODO(first-Xcode-build): pin `VoiceController.availability`
+    /// (StateFlow) and its `.value` read, and the nested-case
+    /// class names in `mapCoreAvailability`, against the built
+    /// framework's generated header.
+    func refreshVoiceAvailability() {
+        guard let session else {
+            voiceAvailability = .unknown
+            return
+        }
+        voiceAvailability = mapCoreAvailability(session.voice.availability.value)
+    }
+
+    /// Map the core's `VoiceAvailability` to the Swift mirror.
+    /// The core type is qualified (`linkpoint_base.`) because the
+    /// Swift enum shadows the imported name in this module — see
+    /// `VoiceGate.swift`. The nested-case spellings
+    /// (`VoiceAvailabilityUnknown` / `VoiceAvailabilityWebRtc` /
+    /// `VoiceAvailabilityUnavailable`) are the Kotlin/Native
+    /// flattening of the core's nested `Unknown` / `WebRtc` /
+    /// `Unavailable` — TODO(first-Xcode-build): pin them against
+    /// the built framework. Anything unrecognized maps to
+    /// `.unknown`: an unknown shape must never be reported as
+    /// voice-available.
+    private func mapCoreAvailability(_ core: linkpoint_base.VoiceAvailability) -> VoiceAvailability {
+        if core is linkpoint_base.VoiceAvailabilityUnknown {
+            return .unknown
+        }
+        if core is linkpoint_base.VoiceAvailabilityWebRtc {
+            return .webRTC
+        }
+        if let unavailable = core as? linkpoint_base.VoiceAvailabilityUnavailable {
+            return .unavailable(reason: unavailable.reason)
+        }
+        return .unknown
     }
 
     // MARK: - Punctual lights (E-3)

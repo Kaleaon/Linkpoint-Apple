@@ -77,6 +77,22 @@ struct ConnectedView: View {
                 Text("Session \(session.sessionId.prefix(8))…")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                // Voice gate (base 5569886f): the region's voice
+                // availability as the core reports it — available
+                // (WebRTC), unknown, or unavailable. This is a gate
+                // status, NOT a live call: no voice engine is
+                // installed in this shell yet, so no voice session
+                // can be up behind this line. The value refreshes
+                // when the view appears (the region's
+                // SimulatorFeatures answer usually lands after the
+                // login returns); `.unknown` is the honest state
+                // until then.
+                Text(bridge.voiceAvailability.statusText)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                Text("Voice calls are not wired yet — this line reports the region's voice availability only.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
                 Text("The 3D world view lands in a later milestone — this cycle is the login milestone.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
@@ -95,6 +111,13 @@ struct ConnectedView: View {
             }
             .padding()
             .navigationTitle("Linkpoint")
+            .onAppear {
+                // Voice gate: re-read the core's gate state now that
+                // the session view is on screen — the region's
+                // SimulatorFeatures answer usually lands after the
+                // login returns, so the login-time read is stale.
+                bridge.refreshVoiceAvailability()
+            }
             .sheet(isPresented: $showingMacroConsole) {
                 MacroConsoleView()
             }

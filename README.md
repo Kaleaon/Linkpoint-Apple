@@ -20,7 +20,11 @@ model + nearby-light resolver + session-bridge registry over the
 Android E-3 decode), and the E-3 fade-hysteresis piece (mirror
 cycle 6 — `NearbyLightFader`, the viewer's `LIGHT_FADE_TIME` 0.2 s
 fade model, the first fade implementation in any Linkpoint shell;
-no Filament light entity yet). It is a scaffold: it has never been
+no Filament light entity yet), and the voice-gate piece (mirror
+cycle 6 — `VoiceAvailability.fromFeatures` mirror + session-bridge
+voice-availability state surfaced in the connected view, over base
+`5569886f`; a gate status, not a call — no voice engine installed
+yet; see `docs/VOICE-GATE-IOS.md`). It is a scaffold: it has never been
 compiled (no Xcode exists on the Linux VM), and the world view is
 still to come.
 
