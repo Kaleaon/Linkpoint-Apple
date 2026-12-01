@@ -257,7 +257,7 @@ final class TeleportSessionStore {
         // async work is launched here, so the post-call state is
         // deterministic.
         if !isConnected {
-            failTeleportSession("Not connected to Second Life")
+            failTeleportSession(reason: "Not connected to Second Life")
             return
         }
         let attempt = startTeleportSession(destination: destination).attemptId
