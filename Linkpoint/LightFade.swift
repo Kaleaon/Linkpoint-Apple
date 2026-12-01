@@ -219,7 +219,9 @@ final class NearbyLightFader {
                 localId: candidate.localId,
                 position: candidate.position,
                 params: candidate.params,
-                distance: dist
+                distance: dist,
+                rotation: candidate.rotation,
+                image: candidate.image
             ))
         }
         fresh.sort { $0.distance < $1.distance }
