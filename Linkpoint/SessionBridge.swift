@@ -164,6 +164,17 @@
 //   editors, pose readout, mode row) landed in mirror cycle 11 in
 //   `CameraView.swift`; the LEAP transport does not exist in core
 //   or here.
+// - Retry-teleport race hardening (mirror cycle 15, base/Android
+//   remote main 37e6d3af — see docs/TELEPORT-SESSION-IOS.md):
+//   the teleport-attempt epoch guard (`TeleportSession.swift` —
+//   `TeleportSessionState.attemptId`, guarded `failTeleportSession`,
+//   synchronous disconnected `retryTeleport`) as a pure-Swift
+//   shell-side mirror. The bridge stamps the mirror when
+//   `teleportHome` / `teleportToLandmark` is invoked and exposes it
+//   as `teleportSession`; the core's `teleportSession` StateFlow is
+//   NOT observed yet (TODO(first-Xcode-build)) — the mirror tracks
+//   the shell's own attempts only and never claims to know what
+//   the grid did. No teleport UI is invented here.
 //
 // KOTLIN/NATIVE INTEROP — CONFIRM AT FIRST XCODE BUILD
 // (UNVERIFIED-ON-APPLE): Kotlin suspend functions are exported to
@@ -422,6 +433,16 @@ final class SessionBridge: ObservableObject {
     @Published private(set) var meshLodCount: Int = 0
     /// Mesh LOD failures currently recorded, for diagnostics.
     @Published private(set) var meshLodFailedCount: Int = 0
+    /// The shell-side teleport session mirror (mirror cycle 15,
+    /// retry-teleport race hardening — see docs/TELEPORT-SESSION-
+    /// IOS.md and `TeleportSession.swift`). Stamped when a teleport
+    /// verb is invoked; nil when no teleport is in flight. Session
+    /// state, never persisted — the core's `teleportSession`
+    /// StateFlow is NOT observed yet (TODO(first-Xcode-build)), so
+    /// this tracks the shell's own attempts only.
+    @Published private(set) var teleportSession: TeleportSessionState?
+    /// The epoch-guarded store behind `teleportSession`.
+    private let teleportSessionStore = TeleportSessionStore()
 
     private var session: ViewerSession?
     private let http = createHttp()
@@ -698,6 +719,11 @@ final class SessionBridge: ObservableObject {
                 // at "—" until the first frame.
                 self.lodAccount = nil
                 self.clearLodDebugSnapshot()
+                // Retry-teleport race hardening (mirror cycle 15):
+                // a teleport session never survives logout into the
+                // next region — the mirror is per-session state.
+                self.teleportSessionStore.cancelTeleportSession()
+                self.teleportSession = nil
                 // Voice gate: the gate state belongs to the region
                 // just left — a logged-out shell reports unknown,
                 // never the previous region's answer.
@@ -1250,6 +1276,14 @@ final class SessionBridge: ObservableObject {
     /// No-op while disconnected.
     func teleportToLandmark(id: String) {
         guard let session, let landmarkId = Uuid.parse(text: id) else { return }
+        // Mirror cycle 15: stamp the shell-side session before the
+        // core verb runs — the base's `teleportHome()` stamps first
+        // the same way (`ViewerSession.kt:1039`), and the offer path
+        // stamps with the destination name (`ViewerSession.kt:992`).
+        // The core's own stamp (if any) replaces this mirror once
+        // its `teleportSession` flow is observed (TODO(first-Xcode-build)).
+        let name = landmarks().first { $0.id == id }?.name ?? id
+        teleportSession = teleportSessionStore.startTeleportSession(destination: name)
         session.teleportToLandmark(landmarkId: landmarkId)
     }
 
@@ -1345,7 +1379,43 @@ final class SessionBridge: ObservableObject {
     /// home"). No-op while disconnected.
     func teleportHome() {
         guard let session else { return }
+        // Mirror cycle 15: stamp the shell-side session before the
+        // core verb runs, as the base does (`ViewerSession.kt:1039`
+        // — `startTeleportSession("Home")` before the request).
+        teleportSession = teleportSessionStore.startTeleportSession(destination: "Home")
         session.teleportHome()
+    }
+
+    /// Retry the current teleport (mirror cycle 15, session 236).
+    /// Synchronous when disconnected: the session fails with "Not
+    /// connected to Second Life" and no async work is launched, so
+    /// the post-call state is deterministic (the s203 flake fix).
+    /// On the connected path a fresh session is started and the
+    /// matching verb re-invoked where one exists ("Home" →
+    /// `teleportHome()`); a named-region / landmark retry has no
+    /// Swift-side launch yet — no core `teleport(regionName:)` call
+    /// from Swift until the export is confirmed at first Xcode
+    /// build — so the freshly-started INITIATING session is left in
+    /// place for the live leg to drive. No-op when no teleport
+    /// session exists. See docs/TELEPORT-SESSION-IOS.md.
+    func retryTeleport() {
+        let connected: Bool
+        if case .connected = state { connected = true } else { connected = false }
+        teleportSessionStore.retryTeleport(isConnected: connected) { [weak self] destination, _ in
+            guard let self else { return }
+            if destination.lowercased() == "home" {
+                self.session?.teleportHome()
+            }
+        }
+        teleportSession = teleportSessionStore.session
+    }
+
+    /// Clear the shell-side teleport session mirror (teardown).
+    /// The core clears its own session on cancel; this only drops
+    /// the mirror.
+    func cancelTeleportSession() {
+        teleportSessionStore.cancelTeleportSession()
+        teleportSession = nil
     }
 
     // MARK: - Camera presets + LEAP read-out (U-61)

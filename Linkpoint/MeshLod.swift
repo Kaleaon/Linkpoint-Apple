@@ -99,9 +99,16 @@ enum MeshLod {
         // ll_round(tan_angle, 0.01f): round to the nearest hundredth
         // first — the rounding moves the effective boundaries (e.g.
         // tan 0.0345 rounds to 0.03, so detail 0 holds a little past
-        // the raw 0.03 threshold). Kotlin `round()` ties are unpinned
-        // and no test vector hits one; Swift `.rounded()` rounds half
-        // away from zero, which agrees on every reachable value.
+        // the raw 0.03 threshold). Swift `.rounded()` rounds half
+        // away from zero (verified R1, cycle 15); Kotlin `round()`
+        // ties are unpinned. CORRECTION (cycle 15): exact .5 ties
+        // ARE reachable — dyadic quotients (and f32 rounding of the
+        // *100 product) land on k+0.5, e.g. factor 0.5, radius 1.3,
+        // distance 10 gives pre-round exactly 6.5 — and a tie can
+        // move the detail one step vs banker's rounding (25 of
+        // 279,040 grid inputs; e.g. 6.5 -> Swift 7 -> tan 0.07 ->
+        // detail 2, banker's 6 -> tan 0.06 -> detail 1). The Swift
+        // rule is the pin; the divergence is accepted, not a bug.
         let tan = (factor * radius / distance * 100).rounded() / 100
         if tan <= detailThresholds[0] { return 0 }
         if tan <= detailThresholds[1] { return 1 }
