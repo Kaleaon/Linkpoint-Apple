@@ -214,6 +214,27 @@
 //   point for it until a Swift-side flow collector lands
 //   (TODO(first-Xcode-build)).
 //
+// - U-68 movement prediction + remote interpolation (mirror cycle
+//   23, over the Windows session-179 spec — see
+//   docs/MOTION-INTERPOLATION-IOS.md for the full table):
+//   forward extrapolation (dead reckoning) from the last update
+//   with a phase-out — the five viewer-named settings with their
+//   shipped defaults (VelocityInterpolate 1, PingInterpolate 0,
+//   InterpolationTime 3, InterpolationPhaseOut 1,
+//   RegionCrossingInterpolationTime 1), the intended mapping
+//   (taper from 1 s, stop at 3 s — D-U68-1, never the shipped
+//   viewers' crossed assignment), and one `lp_motion_tick()` per
+//   rendered frame (no `now` argument — the core owns the clock,
+//   D-U68-7). The shell mirrors the predict / ping-advance /
+//   phase / scope-guard formulas in pure Swift
+//   (`MotionInterpolation.swift`), renders the visible-but-
+//   disabled MOTION SMOOTHING sub-section in
+//   `MotionInterpolationView.swift` (M2: no file written, no save
+//   claim), and carries the tick seam in `requestMotionTick()`
+//   below. No U-68 surface exists in linkpoint-base yet, so the
+//   seam reports `.pendingBase` and ticks nothing — never a faked
+//   live tick. Own avatar stays server-echo-only, ever.
+//
 // KOTLIN/NATIVE INTEROP — CONFIRM AT FIRST XCODE BUILD
 // (UNVERIFIED-ON-APPLE): Kotlin suspend functions are exported to
 // Swift as methods taking a completion handler; data-class
@@ -474,6 +495,23 @@ final class SessionBridge: ObservableObject {
     /// `.pendingBase` while B8.17 is unlanded — the stored value
     /// is re-pushed at the next login once the call exists.
     @Published private(set) var recordingConsentPush: RecordingConsentPushResult = .noSession
+    /// The motion-interpolation settings for the logged-in account
+    /// (U-68, mirror cycle 23): the five viewer-named settings
+    /// with their shipped defaults. M2: display values only — the
+    /// Motion Smoothing sheet shows the defaults, no file is
+    /// written, and no value is pushed to the core (no U-68
+    /// surface exists in base yet). When the U-68 milestone lands,
+    /// this loads the account's stored file at login and the
+    /// sheet edits it live.
+    @Published private(set) var motionSettings: MotionInterpolationSettings = .default
+    /// Whether motion interpolation is available (U-68, spec §4,
+    /// D-U68-5): the single capabilities key
+    /// `motion_interpolation`, `false` in M2 and `true` at the
+    /// U-68 milestone with a live session. The five settings live
+    /// or die together — no per-setting keys.
+    var motionInterpolationAvailable: Bool {
+        MotionInterpolation.capabilityAvailableInM2
+    }
     /// The per-session GPU texture store (design §6, mirror cycle
     /// 8): the renderer's texture accounting + eviction policy.
     /// The store itself is not @Published — the diagnostics below
@@ -2347,6 +2385,47 @@ final class SessionBridge: ObservableObject {
         return isNameTagHiddenInCapture(
             recordingConsent: consent, isSelf: isSelf, isCapturing: isCapturing
         )
+    }
+
+    // MARK: - Motion interpolation (U-68, mirror cycle 23)
+
+    /// The frame-tick request (spec §5): one `lp_motion_tick()`
+    /// per rendered frame, from the Filament render loop. The tick
+    /// takes NO `now` argument (D-U68-7) — the core owns the clock
+    /// via `animationNow()`, currently private (O-U68-3).
+    ///
+    /// SEAM — never a faked live tick: linkpoint-base has no U-68
+    /// surface in commonMain (no MotionState, no per-frame tick,
+    /// no interpolation settings, no VelocityInterpolateOn/Off
+    /// messages, no time-dilation input — spec §0), so while that
+    /// stands this returns `.pendingBase` with a session and ticks
+    /// nothing. The Filament world view will call this once per
+    /// rendered frame once the call exists; a paused tick loses
+    /// nothing (the tick recomputes from MotionState each frame),
+    /// and when the viewport is hidden no frame is rendered and no
+    /// tick is needed. TODO(U-68 base claim): replace the
+    /// `.pendingBase` branch with the core call —
+    /// `session.motionTick()` / `lp_motion_tick` as the claim
+    /// spells it (proposed-only, spec §8) — and return `.ticked`
+    /// on `LP_OK`. The renderer reads predicted positions, never
+    /// raw ones, while the tick is running; the shell keeps no
+    /// second copy of the prediction and never smooths on top of
+    /// the core's extrapolation.
+    func requestMotionTick() -> MotionTickResult {
+        guard session != nil else { return .noSession }
+        return .pendingBase
+    }
+
+    /// The tick-state line the Motion Smoothing sheet shows
+    /// (spec §5): honest about the seam — "No session" before
+    /// login, "Waiting for the core motion tick" while the base
+    /// half is unlanded, never "ticking" before a tick exists.
+    var motionTickStateLabel: String {
+        switch requestMotionTick() {
+        case .noSession: return "No session"
+        case .pendingBase: return "Waiting for the core motion tick"
+        case .ticked: return "Ticking once per rendered frame"
+        }
     }
 
     // MARK: - Punctual lights (E-3)

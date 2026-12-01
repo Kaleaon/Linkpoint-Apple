@@ -68,6 +68,7 @@ struct ConnectedView: View {
     @State private var showingLodSettings = false
     @State private var showingVoiceModeration = false
     @State private var showingPrivacy = false
+    @State private var showingMotionSmoothing = false
 
     /// Whether the bridge reports a connected session (for the
     /// teleport progress sheet's disconnected hint).
@@ -191,6 +192,20 @@ struct ConnectedView: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.large)
+                // Motion smoothing (U-68, mirror cycle 23): the
+                // Settings GRAPHICS MOTION SMOOTHING sub-section —
+                // the five interpolation settings, visible but
+                // DISABLED in M2 with the honest line "Motion
+                // smoothing arrives with the 3D view (M3)." — no
+                // file is written, no save is claimed. The sheet
+                // lives here until the iOS shell grows a unified
+                // Settings screen — the same pattern as Camera and
+                // Text Mode.
+                Button("Motion smoothing") {
+                    showingMotionSmoothing = true
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
                 Spacer()
                 Button("Log out", role: .destructive) {
                     bridge.logout()
@@ -237,6 +252,9 @@ struct ConnectedView: View {
             }
             .sheet(isPresented: $showingPrivacy) {
                 RecordingConsentView()
+            }
+            .sheet(isPresented: $showingMotionSmoothing) {
+                MotionInterpolationView()
             }
             // Teleport progress (mirror cycle 17): the sheet
             // presents whenever the bridge publishes a teleport

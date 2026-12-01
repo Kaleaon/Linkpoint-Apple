@@ -92,7 +92,24 @@ self, name tag suppressed in capture only, bubbles stay), over the
 Windows session-178 spec; the push + nearby seams are labelled
 `.pendingBase` / empty until B8.17 lands the core half — no live
 push faked, no live recording leg, U-73 capture does not exist
-yet; see `docs/RECORDING-CONSENT-IOS.md`). It is a
+yet; see `docs/RECORDING-CONSENT-IOS.md`), and the U-68 movement
+prediction + remote interpolation piece (mirror cycle 23 —
+`MotionInterpolation` pure-Swift model: the five viewer-named
+settings with shipped defaults (VelocityInterpolate 1,
+PingInterpolate 0, InterpolationTime 3, InterpolationPhaseOut 1,
+RegionCrossingInterpolationTime 1), the intended mapping (taper
+from 1 s, stop at 3 s — never the shipped viewers' crossed
+assignment), the predict / ping-advance / phase-boundary /
+scope-guard formulas verified against the spec's §10 goldens,
+the M3 per-account file shape with no file written in M2, and the
+visible-but-disabled MOTION SMOOTHING sub-section in Settings ·
+4030 GRAPHICS with the honest line "Motion smoothing arrives with
+the 3D view (M3)." + the one-tick-per-frame seam reporting
+`.pendingBase` until the U-68 base claim lands; no engine-side
+prediction, no sim-side toggle send (gated on packet-capture
+verification), no snapshot buffer, no own-movement prediction —
+own avatar stays server-echo-only, ever; see
+`docs/MOTION-INTERPOLATION-IOS.md`). It is a
 scaffold: it has never been compiled (no Xcode exists on the Linux
 VM), and the world view is still to come.
 

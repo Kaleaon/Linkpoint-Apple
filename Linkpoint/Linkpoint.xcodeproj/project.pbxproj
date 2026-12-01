@@ -38,6 +38,8 @@
 		A1B2C3D4E5F60093 /* AccountCreationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60094 /* AccountCreationView.swift */; };
 		A1B2C3D4E5F60095 /* RecordingConsent.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60096 /* RecordingConsent.swift */; };
 		A1B2C3D4E5F60097 /* RecordingConsentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60098 /* RecordingConsentView.swift */; };
+		A1B2C3D4E5F60099 /* MotionInterpolation.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6009A /* MotionInterpolation.swift */; };
+		A1B2C3D4E5F6009B /* MotionInterpolationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6009C /* MotionInterpolationView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -72,6 +74,8 @@
 		A1B2C3D4E5F60094 /* AccountCreationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountCreationView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60096 /* RecordingConsent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingConsent.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60098 /* RecordingConsentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingConsentView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6009A /* MotionInterpolation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MotionInterpolation.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6009C /* MotionInterpolationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MotionInterpolationView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60014 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A1B2C3D4E5F60021 /* Linkpoint.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Linkpoint.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -121,6 +125,8 @@
 				A1B2C3D4E5F60094 /* AccountCreationView.swift */,
 				A1B2C3D4E5F60096 /* RecordingConsent.swift */,
 				A1B2C3D4E5F60098 /* RecordingConsentView.swift */,
+				A1B2C3D4E5F6009A /* MotionInterpolation.swift */,
+				A1B2C3D4E5F6009C /* MotionInterpolationView.swift */,
 				A1B2C3D4E5F60014 /* Info.plist */,
 			);
 			path = Linkpoint;
@@ -235,6 +241,8 @@
 				A1B2C3D4E5F60093 /* AccountCreationView.swift in Sources */,
 				A1B2C3D4E5F60095 /* RecordingConsent.swift in Sources */,
 				A1B2C3D4E5F60097 /* RecordingConsentView.swift in Sources */,
+				A1B2C3D4E5F60099 /* MotionInterpolation.swift in Sources */,
+				A1B2C3D4E5F6009B /* MotionInterpolationView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
