@@ -1,12 +1,16 @@
-# Punctual lights (E-3) — iOS shell (mirror cycle 5, Nov 30, 2026)
+# Punctual lights (E-3) — iOS shell (mirror cycles 5–6, Nov 30, 2026)
 
 E-3 punctual lights, shell-side piece for iOS: a Swift light-params
 model mirroring the Android E-3 decode, the pure nearby-light
-resolver, and the session-bridge registry the renderer chunk reads
-per frame. The decode half is LANDED on Android
+resolver, the fade-hysteresis frame state (cycle 6), and the
+session-bridge registry the renderer chunk reads per frame. The
+decode half is LANDED on Android
 (Kaleaon/Linkpoint-Android remote main `e6774594`, local `0bfcdae`,
 tree `a141ac25`; LightParamsTest 16/16, NearbyLightsTest 10/10);
-this chunk wires the iOS shell to it. No macOS code lives here
+this chunk wires the iOS shell to it. Fade hysteresis is NOT
+landed on Android yet (its trunk resolver notes it as a later
+chunk) — the iOS fader below is the first implementation of the
+viewer's fade model in any Linkpoint shell. No macOS code lives here
 (`Kaleaon/linkpoint-mac` is a separate repo with its own shell),
 `LoginView.swift` was NOT touched, and nothing in this chunk draws
 — the renderer-side remainder is the next chunk, recorded below,
@@ -37,8 +41,20 @@ never faked.
   `nearbyLights(cameraPosition:farClip:deferred:)` (the resolver
   over the registry, closest first). `logout` clears the registry
   — a light never survives into a region it does not belong to.
+  Cycle 6 adds a `NearbyLightFader` owned by the bridge and
+  `nearbyLightsFaded(cameraPosition:farClip:deferred:frameInterval:)`
+  (the faded per-frame set the renderer reads); `removeLight`
+  also forgets the fade entry, `clearLights` also resets the
+  fader.
+- `Linkpoint/LightFade.swift` (cycle 6) — the fade-hysteresis
+  frame state: `lightFadeTime` 0.2, `FadedNearbyLight` (colour /
+  intensity already multiplied by visibility, `isSpotlight`
+  from the projection texture), and `NearbyLightFader.update`
+  (one call per rendered frame: the viewer's UPDATE / FIND /
+  INSERT phases + the `setupHWLights` fade tick). Pure Swift,
+  Foundation only, no framework import.
 - `Linkpoint/Linkpoint.xcodeproj/project.pbxproj` — the new source
-  file added to the target (Sources phase; 9 sources now, all 34
+  file added to the target (Sources phase; 10 sources now, all 36
   ids resolve).
 - `README.md` — status line updated.
 
@@ -131,6 +147,103 @@ by `RenderShadowDetail > 1`); point lights unshadowed.
 forward backlight (`sumLightsSpecularV:47`). `PARAMS_REFLECTION_PROBE
 = 0x90` (`llprimitive.h:210`) is a separate future gap, not E-3.
 
+## Fade hysteresis (cycle 6 — PINNED from official viewer main)
+
+`LIGHT_FADE_TIME = 0.2f` (`lllightconstants.h:32`) — pinned
+2026-11-30 from the official viewer main branch via the GitHub
+API (contents API; `pipeline.cpp` blob `686638a0`,
+`pipeline.h` blob `c0513063`; the downloaded sources are kept in
+the Apple goal's hidden_files as `pipeline-main.cpp` /
+`pipeline-main.h` / `lllightconstants-main.h`). The Windows
+parity spec (§7) already defined this state shape and left the
+value open ("pin it from `pipeline.cpp` at implementation time");
+0.2 s is the pin — no value is recorded in the Android landing
+either, so this is the first pin anywhere in Linkpoint.
+
+The model, verbatim from that source (do NOT "simplify" it —
+the traps are the point):
+
+- `fade` is a TIME in seconds, not 0...1 (`Light` struct,
+  `pipeline.h:836-859`): >= 0 fading IN (visibility 0 → 1 as
+  fade goes 0 → 0.2), < 0 fading OUT (visibility 1 → 0 as fade
+  goes −0 → −0.2). New lights enter at fade 0: invisible on
+  their first frame, fully visible 0.2 s later. The set is
+  sorted by `dist`, closest first.
+- UPDATE (`calcNearbyLights`, `pipeline.cpp:5596-5660`): drop a
+  light whose fade is <= −0.2 (fully faded out); a light still
+  in range (dist < maxDistance) with fade < 0 reverses —
+  fade += 0.2, so a 0.75-visible light stays 0.75 visible but
+  fades back in; a light out of range with fade >= 0.2 (was
+  fully visible) flips to −0.0001, else if fade >= 0 it flips
+  by fade −= 0.2. The avatar-too-complex / muted / too-slow and
+  attachment exclusions in the same phase are NOT modelled in
+  the shell (no avatar or attachment data reaches the registry
+  yet — see `LightFade.swift`); a missing registry entry (object
+  killed, or its update carried no PARAMS_LIGHT block) is the
+  shell's analogue of the drawable losing LIGHT state.
+- FIND: new in-range lights enter at fade 0; non-deferred keeps
+  the 6 closest new lights.
+- INSERT: deferred inserts every new light; non-deferred inserts
+  while the set has < 6, else a newcomer closer than the
+  farthest marks the farthest to fade out with the same reverse
+  rule — and is NOT inserted that frame. It joins once the
+  farthest has fully faded out and dropped, so a swap takes
+  ~0.4 s end to end (0.2 out + 0.2 in). This deferred swap IS
+  the hysteresis; do not "fix" it into an instant replacement.
+- TICK (`setupHWLights`, `pipeline.cpp:5876-5892`, per frame
+  after selection): fade < 0.2 advances by the frame interval
+  (`gFrameIntervalSeconds`) — fade += dt fading in, fade −= dt
+  fading out — and visibility is fade / 0.2 (in) or
+  1 + fade / 0.2 (out), clamped 0...1; fade >= 0.2 is fully
+  visible with no tick. The rendered colour is multiplied by
+  visibility (colour alpha = intensity, so intensity fades too);
+  a light whose colour magnitude² < 0.001 is not sent to GL —
+  the shell's equivalent is omitting visibility-0 lights from
+  the returned set (new lights on their first frame) while
+  keeping them in fade state.
+- `localLightCount` below 1: the viewer returns early and leaves
+  a STALE set behind. The shell clears instead — turning lights
+  off must turn them off, not freeze them. Deliberate deviation,
+  recorded in `LightFade.swift`.
+
+The stored fade may overshoot 0.2 by one frame interval in
+floating point (12 × 1/60 ≈ 0.199999… < 0.2, so one extra tick
+lands at ≈ 0.2167) — no visible effect, since visibility is 1
+once fade >= 0.2; the viewer (F32) has the same artifact.
+
+## Fade test vectors (verified by transliteration)
+
+`/tmp/fade_check.py` (run 2026-11-30) is a line-for-line Python
+mirror of `NearbyLightFader.update` — it checks the numbers below,
+not the Swift syntax. Camera at origin, farClip 512 (deferred)
+unless noted, light radius 10 / intensity 1, dt = 1/60:
+
+- V1 fade-in: one light at x=15 (distance 5). Frame 1: not
+  shown (visibility 0). Frame 2: 0.0833. Frame 12: 0.9167.
+  Frame 13: 1.0 — fully visible 12 frames after arrival.
+- V2 fade-out: light fully visible, then moves to x=600.
+  Frame 1 out of range: visibility 0.9995 (fade −0.0001).
+  Frame 12: 0.0828. Frame 13: dropped (fade −0.2001 <= −0.2).
+  Twelve fading frames, dropped on the thirteenth.
+- V3 reversal preserves visibility: a light at fade 0.15
+  (visibility 0.75) leaving range flips to fade −0.05 —
+  visibility 1 + (−0.05/0.2) = 0.75, unchanged, now falling.
+  (The check run confirms the mechanism at fade 0.1667 →
+  visibility 0.8333 preserved.)
+- V4 non-deferred replacement: 6 settled lights (distances
+  10…60), a 7th arrives at distance 15. Frame 1: the 7th is
+  NOT inserted; the farthest (distance 60) is marked to fade
+  out (fade −0.0001). Frames 2–12: the old 6 still shown, the
+  7th waiting. Frame 13: the farthest drops, the 7th joins at
+  fade 0 (not shown — visibility 0). Frame 14: the 7th shown,
+  closest first (visibility 0.0833). First visible frame is
+  13 frames after arrival; full brightness 12 frames after that.
+- V5 selected light at x=600 stays: distance 0, fades in and
+  never fades out (fully visible after 13 frames).
+- V6 intensity gate: a settled light dimmed to intensity
+  0.0005 fades out exactly like an out-of-range light (first
+  dim frame visibility 0.9995).
+
 ## Base / Android surface wired against (read-only)
 
 Base tree read at `~/workspace/linkpoint-repos-work/base-seed`,
@@ -207,18 +320,24 @@ beyond farClip (surface 130) dropped in both modes;
 - Android symbols read in-tree with file:line pins (table
   above); design §6 E-3 passage re-read (the session-228
   corrected rules, not the browser capture's three wrong rules).
-- All 9 Swift files brace/paren/bracket-balanced by a proper
+- All 10 Swift files brace/paren/bracket-balanced by a proper
   scanner (strings with interpolation + comments handled).
-- pbxproj structurally checked (34 ids resolve, 9 sources in
-  Sources phase, all 9 Swift files on disk have refs + build
+- pbxproj structurally checked (36 ids resolve, 10 sources in
+  Sources phase, all 10 Swift files on disk have refs + build
   files).
+- Fade vectors V1–V6 verified numerically by `/tmp/fade_check.py`
+  (a Python transliteration of `NearbyLightFader.update`, run
+  2026-11-30 — same rules, same constants; see the Fade test
+  vectors section for the numbers).
 - Local OpenSim answering on `http://127.0.0.1:9000/` (HTTP 404 =
   grid listening); no live login leg — the light registry is
   empty until the base E-3 port feeds it, and OpenSim sends no
   PARAMS_LIGHT in normal traffic (detection rests on scripted
   tests, as on Android).
 - Disk: 54 GB free at start and end (BELOW the 55 GB floor; no
-  downloads by this cycle — source-only, ~16 KB).
+  downloads by this cycle — source-only, ~15 KB; the
+  `pipeline-main.cpp` / `.h` snapshots are 430 KB in the Apple
+  goal's hidden_files).
 
 ## NOT verified (needs real Apple tooling)
 
@@ -233,8 +352,9 @@ light observation.
 
 ## Renderer remainder (next chunk — do NOT fake)
 
-- Filament point-light entities (one per `NearbyLight`, colour
-  linear × intensity, size = radius × 1.5 deferred / × 1.0
+- Filament point-light entities (one per `FadedNearbyLight` — the
+  fader's output, NOT the raw resolver's — colour linear ×
+  faded intensity, size = radius × 1.5 deferred / × 1.0
   forward, falloff × 0.5 deferred) and spot-light entities
   (projection texture + fov/focus/ambiance, cone from the
   projection, NOT from `mCutoff`).
@@ -242,10 +362,8 @@ light observation.
   `gDeferredSpotLightProgram`) + fullscreen multi-light batching
   (16 per draw) + PBR intensities (×3.0 deferred, ×3.25
   point/spot).
-- Fade hysteresis (`LIGHT_FADE_TIME` + already-nearby
-  preference) — needs frame state; the resolver deliberately does
-  not model it.
-- Attachment/HUD/complex-avatar exclusions from `calcNearbyLights`.
+- Attachment/HUD/complex-avatar exclusions from `calcNearbyLights`
+  (need avatar + attachment data the registry does not carry yet).
 
 ## Base follow-up (not this chunk — base is flag-blocked, U-60 in flight)
 
@@ -259,5 +377,8 @@ expose the fields for the bridge to read from
 `session.scene.snapshot()`) from the ObjectUpdate path. Until it
 lands, `nearbyLights` returns [] on every grid and
 `lightBearingObjectCount()` is the only live light signal — that
-gap is stated here, not hidden. The base port also owns the
-`LIGHT_FADE_TIME` frame state the shell resolver does not model.
+gap is stated here, not hidden. The shell-side fade state is
+landed (cycle 6, `NearbyLightFader`); the base port does not need
+to own fade state unless the core ever owns selection — if it
+does, it must follow the same 0.2 s fade-time model, not a
+0...1 lerp.

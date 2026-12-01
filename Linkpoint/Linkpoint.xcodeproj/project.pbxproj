@@ -16,6 +16,7 @@
 		A1B2C3D4E5F60007 /* MacroScriptStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60018 /* MacroScriptStore.swift */; };
 		A1B2C3D4E5F60008 /* MacroConsoleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60019 /* MacroConsoleView.swift */; };
 		A1B2C3D4E5F60009 /* PunctualLight.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6001A /* PunctualLight.swift */; };
+		A1B2C3D4E5F6000A /* LightFade.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6001B /* LightFade.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -28,6 +29,7 @@
 		A1B2C3D4E5F60018 /* MacroScriptStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacroScriptStore.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60019 /* MacroConsoleView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacroConsoleView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6001A /* PunctualLight.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PunctualLight.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6001B /* LightFade.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LightFade.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60014 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A1B2C3D4E5F60021 /* Linkpoint.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Linkpoint.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -55,6 +57,7 @@
 				A1B2C3D4E5F60018 /* MacroScriptStore.swift */,
 				A1B2C3D4E5F60019 /* MacroConsoleView.swift */,
 				A1B2C3D4E5F6001A /* PunctualLight.swift */,
+				A1B2C3D4E5F6001B /* LightFade.swift */,
 				A1B2C3D4E5F60014 /* Info.plist */,
 			);
 			path = Linkpoint;
@@ -147,6 +150,7 @@
 				A1B2C3D4E5F60007 /* MacroScriptStore.swift in Sources */,
 				A1B2C3D4E5F60008 /* MacroConsoleView.swift in Sources */,
 				A1B2C3D4E5F60009 /* PunctualLight.swift in Sources */,
+				A1B2C3D4E5F6000A /* LightFade.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

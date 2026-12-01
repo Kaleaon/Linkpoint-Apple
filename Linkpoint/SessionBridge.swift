@@ -58,11 +58,14 @@
 //   PARAMS_LIGHT block (`SimObject.hasLight`,
 //   `ObjectDecoder.kt:235-239`) and has no light parameters yet, so
 //   the shell keeps its own light registry (`updateLight` /
-//   `nearbyLights`) fed by the base E-3 port when it lands. The
-//   Swift `LightParams` / `LightImageParams` model and the pure
-//   `selectNearbyLights` resolver mirror the Android trunk
-//   (`LightParams.kt`, remote e6774594); no Filament light entity
-//   exists yet — that is the renderer remainder.
+//   `nearbyLights` / `nearbyLightsFaded`) fed by the base E-3 port
+//   when it lands. The Swift `LightParams` / `LightImageParams`
+//   model, the pure `selectNearbyLights` resolver, and the
+//   `NearbyLightFader` (LIGHT_FADE_TIME 0.2 s fade hysteresis, mirror
+//   cycle 6) mirror the Android trunk (`LightParams.kt`, remote
+//   e6774594 — fade hysteresis is NOT landed on Android yet); no
+//   Filament light entity exists yet — that is the renderer
+//   remainder.
 // - U-59 macros (base-seed local HEAD d28393d, remote e951b6f7,
 //   LANDED — see docs/MACRO-IOS.md for the full table):
 //   ViewerSession.macros (MacroEngine), macroSettings
@@ -783,6 +786,13 @@ final class SessionBridge: ObservableObject {
     /// below is wired — see `updateLight`.
     private var lightRegistry: [Int64: LightCandidate] = [:]
 
+    /// The fade hysteresis for the registry (E-3, mirror cycle 6):
+    /// the viewer's `calcNearbyLights` UPDATE/FIND/INSERT phases plus
+    /// the `setupHWLights` fade tick, over the pure resolver.
+    /// `nearbyLightsFaded` is the per-frame call; the fader's
+    /// state survives across frames until logout / region change.
+    private let lightFader = NearbyLightFader()
+
     /// Feed one light's parameters into the shell registry (E-3).
     /// THE FEED POINT: the base E-3 port must call this from the
     /// ObjectUpdate path when a PARAMS_LIGHT (0x20) block arrives
@@ -817,15 +827,20 @@ final class SessionBridge: ObservableObject {
     }
 
     /// Drop one light from the registry (its object was killed, or
-    /// its update carried no PARAMS_LIGHT block any more).
+    /// its update carried no PARAMS_LIGHT block any more). Also
+    /// forgets its fade state — the shell analogue of the viewer's
+    /// LIGHT-state drop in `calcNearbyLights` UPDATE.
     func removeLight(localId: Int64) {
         lightRegistry.removeValue(forKey: localId)
+        lightFader.forget(localId: localId)
     }
 
     /// Clear the registry (logout / region change): a light never
-    /// survives into a region it does not belong to.
+    /// survives into a region it does not belong to. Also resets
+    /// the fade state.
     func clearLights() {
         lightRegistry.removeAll()
+        lightFader.reset()
     }
 
     /// How many objects in the session's scene carry a light block
@@ -849,11 +864,11 @@ final class SessionBridge: ObservableObject {
     /// first. `cameraPosition` is the renderer's camera in world
     /// space (Z up); `farClip` is `RenderFarClip`; `deferred`
     /// selects the uncapped deferred set vs the 6-closest
-    /// non-deferred set. The renderer chunk calls this per frame
-    /// and turns each `NearbyLight` into a Filament point/spot light
-    /// entity (that step is the renderer remainder, not this chunk).
-    /// Fade hysteresis is NOT applied here — it needs frame state,
-    /// and is the next chunk after the renderer remainder.
+    /// non-deferred set. This is the un-faded snapshot — the
+    /// renderer reads `nearbyLightsFaded` per frame instead (same
+    /// selection, with the viewer's fade hysteresis applied); this
+    /// stays as the stateless selection for tests and for callers
+    /// that do not keep frame state.
     func nearbyLights(
         cameraPosition: [Double],
         farClip: Double,
@@ -865,6 +880,37 @@ final class SessionBridge: ObservableObject {
             cameraPosition: cameraPosition,
             farClip: farClip,
             deferred: deferred,
+            localLightCount: localLightCount
+        )
+    }
+
+    /// The lights for this frame WITH fade hysteresis (E-3,
+    /// mirror cycle 6): `NearbyLightFader.update` over the registry
+    /// — the viewer's `calcNearbyLights` + `setupHWLights` fade
+    /// model (`LIGHT_FADE_TIME` 0.2 s; see `LightFade.swift`).
+    /// One call per rendered frame; `frameInterval` is seconds
+    /// since the last frame (the `gFrameIntervalSeconds`
+    /// analogue — CADisplayLink dt, no default: a guessed clock
+    /// would silently mistime every fade). Each returned light
+    /// carries its frame visibility, with colour / intensity
+    /// already multiplied by it; new lights are invisible on
+    /// their first frame and fully visible 0.2 s later. The
+    /// renderer chunk turns each `FadedNearbyLight` into a Filament
+    /// point/spot light entity (that step is the renderer
+    /// remainder, not this chunk).
+    func nearbyLightsFaded(
+        cameraPosition: [Double],
+        farClip: Double,
+        deferred: Bool,
+        frameInterval: Double,
+        localLightCount: Int = localLightCountDefault
+    ) -> [FadedNearbyLight] {
+        lightFader.update(
+            candidates: Array(lightRegistry.values),
+            cameraPosition: cameraPosition,
+            farClip: farClip,
+            deferred: deferred,
+            frameInterval: frameInterval,
             localLightCount: localLightCount
         )
     }
