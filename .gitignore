@@ -30,3 +30,8 @@ local.properties
 # Misc
 .DS_Store
 *.log
+
+# Appetize packaging (generated, never committed)
+Linkpoint/Frameworks/*.xcframework/
+build-appetize/
+*.appetize.zip
