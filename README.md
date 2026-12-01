@@ -24,7 +24,11 @@ no Filament light entity yet), and the voice-gate piece (mirror
 cycle 6 — `VoiceAvailability.fromFeatures` mirror + session-bridge
 voice-availability state surfaced in the connected view, over base
 `5569886f`; a gate status, not a call — no voice engine installed
-yet; see `docs/VOICE-GATE-IOS.md`). It is a scaffold: it has never been
+yet; see `docs/VOICE-GATE-IOS.md`), and the GPU texture memory
+eviction piece (mirror cycle 8 — `TextureEviction` policy mirror +
+`GpuTextureStore` accounting + `didReceiveMemoryWarning` trigger,
+over the Android trunk `158606e0`; no Filament texture exists yet;
+see `docs/GPU-TEXTURE-EVICTION-IOS.md`). It is a scaffold: it has never been
 compiled (no Xcode exists on the Linux VM), and the world view is
 still to come.
 

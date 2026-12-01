@@ -112,6 +112,18 @@
 //   keeps its world model. The full native SwiftUI text shell is
 //   the follow-up — this chunk is the settings mirror, the verb
 //   adapter, and the verb UI over the connected session.
+// - GPU texture memory eviction (design §6, mirror cycle 8 — see
+//   docs/GPU-TEXTURE-EVICTION-IOS.md): the Android trunk's policy
+//   (Linkpoint-Android remote main 158606e0, sessions 231/232/233)
+//   mirrored in `TextureEviction.swift` — 256 MiB trunk default,
+//   selectVictims oldest-first never-used-this-frame, exact
+//   mip-chain byte sums — plus the `GpuTextureStore` accounting
+//   layer this bridge owns (`textureStore`, `textureCount` /
+//   `textureBytesUsed` diagnostics, cleared on logout). The
+//   viewer does NOT evict whole textures (it sheds mips — see the
+//   file header for the traps); the trunk deviation stands. iOS
+//   adds `didReceiveMemoryWarning` as a second eviction trigger
+//   and never does background texture work.
 //
 // KOTLIN/NATIVE INTEROP — CONFIRM AT FIRST XCODE BUILD
 // (UNVERIFIED-ON-APPLE): Kotlin suspend functions are exported to
@@ -305,6 +317,18 @@ final class SessionBridge: ObservableObject {
     /// up — no voice engine is installed in this shell yet, so no
     /// live voice session can exist behind this value.
     @Published private(set) var voiceAvailability: VoiceAvailability = .unknown
+    /// The per-session GPU texture store (design §6, mirror cycle
+    /// 8): the renderer's texture accounting + eviction policy.
+    /// The store itself is not @Published — the diagnostics below
+    /// are, refreshed by `refreshTextureDiagnostics()` after
+    /// every store call the bridge makes.
+    let textureStore = GpuTextureStore()
+    /// Uploaded textures currently held, for diagnostics (mirrors
+    /// Android `GpuTextures.textureCount`).
+    @Published private(set) var textureCount: Int = 0
+    /// Exact GPU bytes currently held (mirrors Android
+    /// `GpuTextures.textureBytesUsed`).
+    @Published private(set) var textureBytesUsed: Int64 = 0
 
     private var session: ViewerSession?
     private let http = createHttp()
@@ -344,6 +368,23 @@ final class SessionBridge: ObservableObject {
         self.rememberedName = defaults.string(forKey: Prefs.rememberedName) ?? ""
         self.rememberName = defaults.bool(forKey: Prefs.rememberName)
         self.startLocation = defaults.string(forKey: Prefs.startLocation) ?? "last"
+        // GPU texture eviction (design §6): `didReceiveMemoryWarning`
+        // is the iOS-only ADDITIONAL eviction trigger alongside the
+        // budget rule — the OS tells us memory is scarce, so the
+        // store evicts everything not used this frame. The observer
+        // fires on the main queue; the store call is @MainActor
+        // through the Task. No background texture work is ever
+        // started from here — this only sheds what is held.
+        NotificationCenter.default.addObserver(
+            forName: UIApplication.didReceiveMemoryWarningNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            guard let self else { return }
+            Task { @MainActor in
+                self.evictTexturesForMemoryWarning()
+            }
+        }
     }
 
     // MARK: - Grids
@@ -511,6 +552,10 @@ final class SessionBridge: ObservableObject {
                 // E-3: a light never survives logout into the next
                 // region — the registry is per-session state.
                 self.clearLights()
+                // GPU texture eviction (design §6): a texture never
+                // survives logout into the next region — the store
+                // is per-session state.
+                self.clearTextures()
                 // Voice gate: the gate state belongs to the region
                 // just left — a logged-out shell reports unknown,
                 // never the previous region's answer.
@@ -1350,6 +1395,74 @@ final class SessionBridge: ObservableObject {
             frameInterval: frameInterval,
             localLightCount: localLightCount
         )
+    }
+
+    // MARK: - GPU texture eviction (design §6, mirror cycle 8)
+
+    /// Called once per rendered frame (mirrors Android
+    /// `GpuTextures.beginFrame`): advances the store's frame
+    /// counter and clears the used-this-frame set, so a burst of
+    /// arrivals does not stall one frame. The renderer chunk calls
+    /// this from its per-frame loop; `frameInterval` is NOT taken
+    /// here (the eviction policy needs no clock — only the frame
+    /// counter — unlike the E-3 fade, which does).
+    func beginTextureFrame() {
+        textureStore.beginFrame()
+        refreshTextureDiagnostics()
+    }
+
+    /// Mark a texture used this frame — called when it is bound
+    /// for a draw. A texture used this frame is never evicted.
+    func markTextureUsed(id: UUID) {
+        textureStore.markUsed(id: id)
+    }
+
+    /// Record an upload and evict least-recently-used textures not
+    /// used this frame until admitting it fits the budget
+    /// (mirrors Android `GpuTextures.get`'s upload path). `levelSizes`
+    /// are the byte sizes of the decoded texture's RGBA8 mip levels,
+    /// base level first. Returns the evicted ids, oldest-used
+    /// first — the renderer destroys the Filament texture for each
+    /// (TODO, first Filament view: no Filament texture exists in
+    /// this shell yet, so today the ids are accounting-only and the
+    /// return value is what the test vectors pin). A single texture
+    /// larger than the whole budget is still admitted, after
+    /// evicting everything else eligible.
+    @discardableResult
+    func noteTextureUpload(id: UUID, levelSizes: [Int]) -> [UUID] {
+        let evicted = textureStore.noteUpload(id: id, levelSizes: levelSizes)
+        refreshTextureDiagnostics()
+        return evicted
+    }
+
+    /// iOS-only additional trigger: evict everything not used this
+    /// frame. Called from the `didReceiveMemoryWarning` observer
+    /// registered in `init` — the OS is telling us memory is
+    /// scarce, so the budget rule is not the binding constraint any
+    /// more. Textures used this frame stay (they are on screen
+    /// now); everything else goes, and the next frame re-uploads
+    /// on demand through the fetcher. Returns the evicted ids.
+    /// Never starts background texture work.
+    @discardableResult
+    func evictTexturesForMemoryWarning() -> [UUID] {
+        let evicted = textureStore.evictAllUnusedThisFrame()
+        refreshTextureDiagnostics()
+        return evicted
+    }
+
+    /// Drop all texture accounting (logout): a texture never
+    /// survives into a region it does not belong to. (The Filament
+    /// destroy for each held id is the renderer remainder's, as in
+    /// `noteTextureUpload`.)
+    func clearTextures() {
+        textureStore.clear()
+        refreshTextureDiagnostics()
+    }
+
+    /// Refresh the published texture diagnostics from the store.
+    private func refreshTextureDiagnostics() {
+        textureCount = textureStore.textureCount
+        textureBytesUsed = textureStore.textureBytesUsed
     }
 
     // MARK: - Lifecycle
