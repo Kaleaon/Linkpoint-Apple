@@ -139,8 +139,10 @@
 //   `CameraPresets.swift`, persists the per-account
 //   `# linkpoint-camera-presets v1` file
 //   (`CameraPresetStore.swift`), and drives the live camera through
-//   the bridge. The camera floater + FoV slider are shell-side
-//   follow-up; the LEAP transport does not exist in core or here.
+//   the bridge. The camera floater (zoom + FoV sliders as preset
+//   editors, pose readout, mode row) landed in mirror cycle 11 in
+//   `CameraView.swift`; the LEAP transport does not exist in core
+//   or here.
 //
 // KOTLIN/NATIVE INTEROP — CONFIRM AT FIRST XCODE BUILD
 // (UNVERIFIED-ON-APPLE): Kotlin suspend functions are exported to
@@ -1318,6 +1320,20 @@ final class SessionBridge: ObservableObject {
         return true
     }
 
+    /// Save a preset and apply it in one step — the floater's
+    /// "Save & Apply" path, so slider edits reach the live camera
+    /// through save + apply (the shell never resolves a preset
+    /// itself: the core resolves against the tracked avatar
+    /// position). Returns false when the save fails (nothing is
+    /// applied) or the apply fails after a successful save (the
+    /// saved values stand; the view reports the failure). No-op
+    /// while disconnected.
+    @discardableResult
+    func saveAndApplyCameraPreset(_ preset: CameraPresetValue) -> Bool {
+        guard saveCameraPreset(preset) else { return false }
+        return applyCameraPreset(preset.name)
+    }
+
     /// Delete a custom preset by name. Built-ins cannot be deleted
     /// — returns false (plus the view's own message); use
     /// `resetCameraPresets` to restore a replaced default. Returns
@@ -1374,9 +1390,10 @@ final class SessionBridge: ObservableObject {
     /// Drive the live camera to an explicit state (U-61, D61.3):
     /// the shell owns the live camera for mouselook / flycam /
     /// orbit / focus changes — the core holds the state of record
-    /// for LEAP + consumers. The camera floater is the follow-up
-    /// caller; the preset picker drives through
-    /// `applyCameraPreset` instead. No-op while disconnected.
+    /// for LEAP + consumers. The camera floater drives through
+    /// `saveAndApplyCameraPreset` (save + apply); the preset picker
+    /// drives through `applyCameraPreset` instead. No-op while
+    /// disconnected.
     func driveCamera(to state: CameraStateValue) {
         guard let session else { return }
         session.updateCameraState(state: cameraStateToBase(state))

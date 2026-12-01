@@ -1,25 +1,61 @@
-// Linkpoint for iOS — camera preset view (U-61, design §14).
+// Linkpoint for iOS — camera preset view + camera floater (U-61, design §14).
 //
-// The camera preset picker over a connected session: the six
-// value-pinned built-ins (Front / Side / Rear + Penny Patton
-// over-the-shoulder L/C/R), the user's custom presets, save /
-// apply / delete / reset, and the LEAP `getCamera` read-out,
-// surfaced read-only. This is the camera PIECE, not the camera
-// floater — the floater (with its FoV slider) is the follow-up;
-// FoV is shown read-only here and never edited.
+// The camera preset picker AND the camera floater over a connected
+// session, in one sheet: the six value-pinned built-ins (Front /
+// Side / Rear + Penny Patton over-the-shoulder L/C/R), the user's
+// custom presets, save / apply / delete / reset, the zoom + FoV
+// sliders as preset editors, the current-pose readout, the mode
+// row, and the LEAP `getCamera` read-out, surfaced read-only.
+//
+// Cycle 9 landed the picker (FoV shown read-only, never edited).
+// Mirror cycle 11 lands the floater half: the sliders edit the
+// SELECTED preset's zoomFraction + fovRadians in memory; Save
+// persists the draft as a custom (Save & Apply persists it and
+// applies it); Discard restores the saved values.
+//
+// Control map — the Windows UI spec
+// (~/workspace/goals/linkpoint-viewer-for-windows-continual-development/hidden_files/u61-camera-presets-ui-spec.md,
+// session 160) translated to iOS parameters, never copied:
+// - WinUI child Window (non-modal, owned by the session window) → a
+//   SwiftUI sheet over the connected view, like the /lua console and
+//   the text-mode view. iOS is single-window; there is no child
+//   window.
+// - ListView single-select → a List whose rows tap to SELECT for
+//   editing (loading the draft) and carry a per-row Apply button.
+//   Selecting never makes a preset active; Apply does.
+// - ContentDialog name prompt → the save form's TextField (the
+//   name is typed in the sheet, not in a dialog).
+// - Esc discards unsaved slider edits → iOS has no Esc. The
+//   translation, recorded explicitly: the draft lives only in this
+//   view's @State and is NEVER written until Save, so swiping the
+//   sheet down discards it implicitly; the in-sheet "Discard edits"
+//   button restores the selected preset's saved values without
+//   leaving the sheet. Both paths leave the file untouched.
+// - Save-replace confirm (WinUI K9 deviation) → a SwiftUI .alert
+//   when saving over a built-in's name with no custom of that name
+//   yet; the official floater permits the replace silently, the
+//   shell confirms because the replace is silent in the file.
+// - Mode switching (contract-only in the Windows M2) → display-only
+//   here too: the mode row shows the live mode and the switcher is
+//   disabled with the honest line (Mouselook/Flycam need the 3D
+//   view; Orbit is U-66). No mode is ever guessed — "—" until the
+//   first real camera state arrives.
+// - Pose readout "—" until the first real arrival: the readout
+//   renders bridge.cameraState, nil until refreshCameraState()
+//   returns a state. No fabricated origin pose.
 //
 // iOS parameters honoured:
-// - Touch-first: every preset is a large touch row; the custom
-//   offsets take numeric steppers (a picker's honest equivalent
-//   of a 3D drag — there is no Filament camera to drag yet).
-// - Single-window: presented as a sheet over the connected view,
-//   like the /lua console and the text-mode view.
+// - Touch-first: every preset is a large touch row; the zoom + FoV
+//   sliders are the touch editors (a picker's honest equivalent of
+//   a 3D drag — there is no Filament camera to drag yet).
+// - Single-window: presented as a sheet over the connected view.
 // - Safe areas: a List inside a NavigationStack lays out inside
 //   the safe area (notch / Dynamic Island / Home indicator) by
 //   default; nothing here extends under it.
 // - VoiceOver: every button is a labelled text button; preset rows
 //   carry explicit accessibility labels naming the preset and
-//   whether it is active.
+//   whether it is active or selected; both sliders carry labels
+//   with their current values.
 // - No background execution: apply/save/delete/reset all run while
 //   the app is foregrounded; nothing here starts background work.
 //
@@ -31,6 +67,28 @@
 // connected session.
 
 import SwiftUI
+
+/// The slider ranges for the floater's zoom + FoV editors — ONE
+/// named constant, so the range is re-pinned in exactly one place.
+///
+/// OPEN (O-U61-UI-3, Windows spec §12 G15 / §13): the official /
+/// Catznip slider ranges are NOT in the pinned sources — these
+/// bounds are a provisional bracket only, chosen to hold every
+/// pinned value with margin (zoom 0.90322577953338623, FoV 60°),
+/// and are NOT a grounded value. Pin them from Catznip R13 or
+/// `llfloatercamerapresets.cpp` at the follow-up; until then the
+/// preset's saved values are the truth, never the bracket. A saved
+/// value outside the bracket is clamped into the DRAFT on load and
+/// the status line says so — the file is never rewritten by a load.
+enum CameraFloaterSliderRanges {
+    /// zoomFraction editor bracket (the preset-file value, NOT the
+    /// 0.9 settings default — see the Windows spec K4).
+    static let zoomFraction: ClosedRange<Double> = 0.0...2.0
+    /// FoV editor bracket, in degrees (the slider writes radians;
+    /// the label renders degrees, 1 decimal — no degree-round-trip
+    /// loss).
+    static let fovDegrees: ClosedRange<Double> = 10.0...120.0
+}
 
 struct CameraView: View {
     @EnvironmentObject private var bridge: SessionBridge
@@ -44,6 +102,28 @@ struct CameraView: View {
     @State private var newFocusY: Double = 0
     @State private var newFocusZ: Double = 1.0
     @State private var status: String?
+
+    // MARK: - Floater editor state (mirror cycle 11)
+
+    /// The preset the sliders edit. Nil until the first appear,
+    /// when it defaults to the active preset.
+    @State private var selectedPresetName: String?
+    /// Draft zoomFraction for the selected preset (slider value).
+    @State private var draftZoomFraction: Double = Double(CameraPresetValue.defaultZoomFraction)
+    /// Draft FoV for the selected preset, in degrees (the slider
+    /// writes radians into the draft preset — see draftPreset()).
+    @State private var draftFovDegrees: Double = 60.0
+    /// True once a slider has moved off the selected preset's
+    /// saved values and the draft has not been saved or discarded.
+    @State private var hasUnsavedEdits = false
+    /// Set when a saved value was clamped into the draft on load
+    /// (the provisional bracket, not the file, is the limit).
+    @State private var draftClampedNote: String?
+    /// The save-replace confirmation: saving a draft over a
+    /// built-in's name asks first (WinUI K9, translated).
+    @State private var showingReplaceConfirm = false
+    /// True when the pending confirmed save should also apply.
+    @State private var pendingSaveShouldApply = false
 
     /// All presets the picker shows: the six built-ins first, then
     /// the user's customs in file order. A custom sharing a
@@ -62,14 +142,41 @@ struct CameraView: View {
         return shown
     }
 
+    /// The preset the sliders edit — the selected preset, or the
+    /// active preset before anything is selected.
+    private var selectedPreset: CameraPresetValue {
+        if let name = selectedPresetName,
+           let preset = shownPresets.first(where: { $0.name == name }) {
+            return preset
+        }
+        return bridge.cameraPresetSettings.activePreset()
+    }
+
     private var isCustomName: Bool {
         bridge.cameraPresetSettings.customs.contains { $0.name == newPresetName }
+    }
+
+    /// The draft preset: the selected preset's offsets with the
+    /// sliders' zoom + FoV. Built only from saved values + draft
+    /// edits — never from the live camera state.
+    private var draftPreset: CameraPresetValue {
+        CameraPresetValue(
+            name: selectedPreset.name,
+            cameraOffset: selectedPreset.cameraOffset,
+            focusOffset: selectedPreset.focusOffset,
+            fovRadians: Float(draftFovDegrees * .pi / 180),
+            offsetScale: selectedPreset.offsetScale,
+            zoomFraction: Float(draftZoomFraction)
+        )
     }
 
     var body: some View {
         NavigationStack {
             List {
                 presetsSection
+                editorSection
+                poseSection
+                modeSection
                 saveSection
                 resetSection
                 leapSection
@@ -93,6 +200,21 @@ struct CameraView: View {
                 }
             }
             .onAppear { refresh() }
+            .alert(
+                "Replace \"\(selectedPreset.name)\"?",
+                isPresented: $showingReplaceConfirm
+            ) {
+                Button("Replace", role: .destructive) {
+                    saveDraftConfirmed(applyAfter: pendingSaveShouldApply)
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                // The official Save floater replaces a built-in
+                // silently; this shell confirms, because the
+                // replace is silent in the file and destroys the
+                // built-in's values until Reset.
+                Text("Saving under a built-in's name replaces it. Reset restores the defaults.")
+            }
         }
     }
 
@@ -116,20 +238,185 @@ struct CameraView: View {
                             .foregroundStyle(.secondary)
                             .accessibilityLabel("\(preset.name), active preset")
                     }
+                    if preset.name == selectedPreset.name {
+                        Text("Editing")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .accessibilityLabel("\(preset.name), selected for editing")
+                    }
                     Button("Apply") {
                         apply(preset)
                     }
                     .buttonStyle(.bordered)
                     .accessibilityLabel("Apply preset \(preset.name)")
                 }
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    selectPreset(preset)
+                }
+                .accessibilityLabel(accessibilityLabel(for: preset))
             }
         } header: {
             Text("Camera presets")
         } footer: {
-            // The FoV slider lives in the camera floater — the
-            // follow-up, not this chunk. FoV is shown per preset
-            // (read-only) above; it is never edited here.
-            Text("Presets resolve against your avatar: the camera sits behind, beside, or in front of you and looks at the focus point. FoV is shown, not edited — the slider comes with the camera floater.")
+            Text("Tap a preset to edit it below — selecting never makes it active. Apply makes it active. Presets resolve against your avatar: the camera sits behind, beside, or in front of you and looks at the focus point.")
+        }
+    }
+
+    private func accessibilityLabel(for preset: CameraPresetValue) -> String {
+        var label = preset.name
+        if preset.name == bridge.cameraPresetSettings.activeName {
+            label += ", active preset"
+        }
+        if preset.name == selectedPreset.name {
+            label += ", selected for editing"
+        }
+        return label
+    }
+
+    // MARK: - Floater editors (zoom + FoV sliders)
+
+    private var editorSection: some View {
+        Section {
+            Text("Editing \(selectedPreset.name)")
+                .font(.headline)
+                .accessibilityLabel("Editing preset \(selectedPreset.name)")
+            if hasUnsavedEdits {
+                Text("Unsaved edits — Save persists them, Discard restores the saved values.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            if let note = draftClampedNote {
+                Text(note)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            VStack(alignment: .leading) {
+                Text("Zoom \(draftZoomFraction, specifier: "%.3f")")
+                    .font(.body)
+                Slider(
+                    value: $draftZoomFraction,
+                    in: CameraFloaterSliderRanges.zoomFraction,
+                    step: 0.001
+                ) {
+                    Text("Zoom")
+                } onEditingChanged: { _ in
+                    hasUnsavedEdits = true
+                }
+                .accessibilityLabel("Zoom, \(draftZoomFraction, specifier: "%.3f")")
+                .accessibilityHint("Edits the selected preset's zoom fraction. Save persists it.")
+            }
+            VStack(alignment: .leading) {
+                Text("Field of view \(draftFovDegrees, specifier: "%.1f")°")
+                    .font(.body)
+                Slider(
+                    value: $draftFovDegrees,
+                    in: CameraFloaterSliderRanges.fovDegrees,
+                    step: 0.1
+                ) {
+                    Text("Field of view")
+                } onEditingChanged: { _ in
+                    hasUnsavedEdits = true
+                }
+                .accessibilityLabel("Field of view, \(draftFovDegrees, specifier: "%.1f") degrees")
+                .accessibilityHint("Edits the selected preset's field of view. Save persists it.")
+            }
+            Button("Save") {
+                saveDraft(applyAfter: false)
+            }
+            .buttonStyle(.bordered)
+            .disabled(!hasUnsavedEdits)
+            .accessibilityLabel("Save edited preset \(selectedPreset.name)")
+            Button("Save & Apply") {
+                saveDraft(applyAfter: true)
+            }
+            .buttonStyle(.bordered)
+            .disabled(!hasUnsavedEdits)
+            .accessibilityLabel("Save and apply edited preset \(selectedPreset.name)")
+            Button("Discard edits", role: .destructive) {
+                discardEdits()
+            }
+            .disabled(!hasUnsavedEdits)
+            .accessibilityLabel("Discard unsaved slider edits for \(selectedPreset.name)")
+        } header: {
+            Text("Preset editor")
+        } footer: {
+            // Edit-cancel, iOS translation of the Windows spec's Esc
+            // snap (K10): there is no Esc on iOS. The draft lives
+            // only in this view's state and is never written until
+            // Save, so swiping the sheet down discards it; Discard
+            // restores the saved values without leaving the sheet.
+            // Selecting another preset also discards unsaved edits
+            // — no silent save, no dirty-check dialog.
+            Text("Sliders edit the selected preset in memory only — nothing is written until Save. Discard restores the saved values; swiping the sheet down discards them too. FoV is stored per preset in radians (the label shows degrees); the zoom slider writes the preset-file zoomFraction, never the 0.9 settings default. Slider ranges are a provisional bracket — see CameraFloaterSliderRanges.")
+        }
+    }
+
+    // MARK: - Current pose (read-only)
+
+    private var poseSection: some View {
+        Section {
+            if let state = bridge.cameraState {
+                Text("Position \(formatVec3(state.position))")
+                    .font(.caption)
+                    .monospaced()
+                Text("Focus \(formatVec3(state.focus))")
+                    .font(.caption)
+                    .monospaced()
+                Text("FoV \(state.fovRadians, specifier: "%.4f") rad (\(state.fovRadians * 180 / .pi, specifier: "%.1f")°)")
+                    .font(.caption)
+                    .monospaced()
+                Text("Mode \(modeText(state.mode))")
+                    .font(.caption)
+                    .monospaced()
+            } else {
+                // No fabricated origin pose: "—" until the first
+                // real camera state arrives (Windows spec T8).
+                Text("Position —")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Text("Focus —")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Text("FoV —")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Text("Mode —")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        } header: {
+            Text("Current pose")
+        } footer: {
+            Text("The live camera state of record, read-only. Shown as-is from the avatar root — the viewer's head-height refinement (mThirdPersonHeadOffset) is M3 work, never faked here.")
+        }
+    }
+
+    // MARK: - Mode row (display live, switching disabled)
+
+    private var modeSection: some View {
+        Section {
+            Text("Mode \(bridge.cameraState.map { modeText($0.mode) } ?? "—")")
+                .font(.body)
+                .accessibilityLabel("Camera mode \(bridge.cameraState.map { modeText($0.mode) } ?? "unknown")")
+            HStack {
+                ForEach(CameraModeValue.allCases, id: \.self) { mode in
+                    Button(modeText(mode)) {}
+                        .buttonStyle(.bordered)
+                        .disabled(true)
+                        .accessibilityLabel("\(modeText(mode)) mode, unavailable")
+                }
+            }
+        } header: {
+            Text("Camera mode")
+        } footer: {
+            // Windows spec §6, translated: mode display is live
+            // once a camera state exists; switching needs the 3D
+            // view (Mouselook / Flycam) or the U-66 controller
+            // (Orbit), so the switcher stays disabled with the
+            // honest line. ThirdPerson is the preset-resolvable
+            // mode — the preset list above is its switcher.
+            Text("Mode switching needs the 3D view — Mouselook and Flycam have no render effect yet, and Orbit is U-66. The preset list above drives Third Person.")
         }
     }
 
@@ -203,6 +490,9 @@ struct CameraView: View {
                 Text("Focus \(formatVec(reply.focusPosition))")
                     .font(.caption)
                     .monospaced()
+                Text("LEAP getCamera — READ-ONLY · NO TRANSPORT")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             } else {
                 Text("No camera state yet — apply a preset first.")
                     .font(.caption)
@@ -229,9 +519,22 @@ struct CameraView: View {
         return String(format: "(%.2f, %.2f, %.2f)", v[0], v[1], v[2])
     }
 
+    private func formatVec3(_ v: CameraVec3) -> String {
+        String(format: "(%.2f, %.2f, %.2f)", v.x, v.y, v.z)
+    }
+
     private func formatQuat(_ q: [Double]) -> String {
         guard q.count == 4 else { return "(—)" }
         return String(format: "(%.3f, %.3f, %.3f, %.3f)", q[0], q[1], q[2], q[3])
+    }
+
+    private func modeText(_ mode: CameraModeValue) -> String {
+        switch mode {
+        case .thirdPerson: return "Third Person"
+        case .mouselook: return "Mouselook"
+        case .flycam: return "Flycam"
+        case .orbit: return "Orbit"
+        }
     }
 
     private func apply(_ preset: CameraPresetValue) {
@@ -240,6 +543,80 @@ struct CameraView: View {
             status = "Applied \"\(preset.name)\"."
         } else {
             status = "No camera preset named \"\(preset.name)\"."
+        }
+    }
+
+    /// Select a preset for slider editing: loads its saved values
+    /// into the draft and discards any unsaved edits on the
+    /// previously selected preset (no silent save — the floater is
+    /// a preset editor, not a document).
+    private func selectPreset(_ preset: CameraPresetValue) {
+        selectedPresetName = preset.name
+        loadDraft(for: preset)
+        status = nil
+    }
+
+    /// Loads a preset's saved values into the draft. A saved value
+    /// outside the provisional slider bracket is clamped into the
+    /// draft and the status line says so — the file is never
+    /// rewritten by a load.
+    private func loadDraft(for preset: CameraPresetValue) {
+        let zoom = Double(preset.zoomFraction)
+        let fov = Double(preset.fovRadians) * 180 / .pi
+        draftClampedNote = nil
+        if !CameraFloaterSliderRanges.zoomFraction.contains(zoom) {
+            draftClampedNote = "Zoom \(zoom, specifier: "%.3f") is outside the slider range — clamped to \(min(max(zoom, CameraFloaterSliderRanges.zoomFraction.lowerBound), CameraFloaterSliderRanges.zoomFraction.upperBound), specifier: "%.3f"). The saved file is unchanged until you save."
+        }
+        if !CameraFloaterSliderRanges.fovDegrees.contains(fov) {
+            let clamped = min(max(fov, CameraFloaterSliderRanges.fovDegrees.lowerBound), CameraFloaterSliderRanges.fovDegrees.upperBound)
+            let note = "FoV \(fov, specifier: "%.1f")° is outside the slider range — clamped to \(clamped, specifier: "%.1f")°. The saved file is unchanged until you save."
+            draftClampedNote = draftClampedNote.map { $0 + " " + note } ?? note
+        }
+        draftZoomFraction = min(max(zoom, CameraFloaterSliderRanges.zoomFraction.lowerBound), CameraFloaterSliderRanges.zoomFraction.upperBound)
+        draftFovDegrees = min(max(fov, CameraFloaterSliderRanges.fovDegrees.lowerBound), CameraFloaterSliderRanges.fovDegrees.upperBound)
+        hasUnsavedEdits = false
+    }
+
+    /// Restores the selected preset's saved values into the draft
+    /// (edit-cancel without leaving the sheet).
+    private func discardEdits() {
+        loadDraft(for: selectedPreset)
+        status = "Edits discarded — \"\(selectedPreset.name)\" is back to its saved values."
+    }
+
+    /// Saves the draft as a custom under the selected preset's
+    /// name. Saving over a built-in with no custom of that name
+    /// yet asks for confirmation first (the alert); the confirmed
+    /// path is saveDraftConfirmed. When `applyAfter` is true the
+    /// saved preset is also applied, so slider edits reach the
+    /// live camera through save + apply.
+    private func saveDraft(applyAfter: Bool) {
+        let isBuiltIn = CameraPresetValue.builtInByName(selectedPreset.name) != nil
+        let hasCustom = bridge.cameraPresetSettings.customs.contains { $0.name == selectedPreset.name }
+        if isBuiltIn && !hasCustom {
+            pendingSaveShouldApply = applyAfter
+            showingReplaceConfirm = true
+            return
+        }
+        saveDraftConfirmed(applyAfter: applyAfter)
+    }
+
+    private func saveDraftConfirmed(applyAfter: Bool) {
+        let preset = draftPreset
+        if applyAfter {
+            if bridge.saveAndApplyCameraPreset(preset) {
+                refresh()
+                hasUnsavedEdits = false
+                status = "Saved and applied \"\(preset.name)\"."
+            } else {
+                status = "Could not save \"\(preset.name)\"."
+            }
+        } else if bridge.saveCameraPreset(preset) {
+            refresh()
+            hasUnsavedEdits = false
+            status = "Saved \"\(preset.name)\"."
+        } else {
+            status = "Could not save \"\(preset.name)\"."
         }
     }
 
@@ -296,5 +673,19 @@ struct CameraView: View {
             newFocusY = Double(active.focusOffset.y)
             newFocusZ = Double(active.focusOffset.z)
         }
+        // First appear: the editor defaults to the active preset.
+        // Never clobber an in-progress draft on later refreshes.
+        if selectedPresetName == nil {
+            selectedPresetName = bridge.cameraPresetSettings.activeName
+            loadDraft(for: bridge.cameraPresetSettings.activePreset())
+        }
+    }
+}
+
+// MARK: - CameraModeValue cases for the mode row
+
+extension CameraModeValue: CaseIterable {
+    static var allCases: [CameraModeValue] {
+        [.thirdPerson, .mouselook, .flycam, .orbit]
     }
 }

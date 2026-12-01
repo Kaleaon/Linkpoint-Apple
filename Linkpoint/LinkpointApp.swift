@@ -115,11 +115,12 @@ struct ConnectedView: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.large)
-                // Camera (U-61): the preset picker — the six
-                // value-pinned built-ins + customs, save / apply /
-                // delete / reset, and the LEAP getCamera read-out.
-                // The camera floater + FoV slider are the
-                // follow-up; FoV is shown read-only in the sheet.
+                // Camera (U-61): the camera floater — the preset
+                // picker (six value-pinned built-ins + customs,
+                // save / apply / delete / reset), the zoom + FoV
+                // sliders as preset editors, the current-pose
+                // readout, the mode row, and the LEAP getCamera
+                // read-out (read-only).
                 Button("Camera") {
                     showingCamera = true
                 }
