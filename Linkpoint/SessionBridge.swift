@@ -1649,7 +1649,8 @@ final class SessionBridge: ObservableObject {
             filterLogEntries = []
             return
         }
-        filterLogEntries = session.filterLog.value_.map { FilterLogEntryRow(base: $0) }
+        filterLogEntries = ((session.filterLog.value_ as? [linkpoint_base.FilterLogEntry]) ?? [])
+            .map { FilterLogEntryRow(base: $0) }
     }
 
     /// Clear the visible filter log (the view only — the stored
@@ -1685,7 +1686,11 @@ final class SessionBridge: ObservableObject {
         if result is OmnifilterImportResult.Imported {
             // The core stored the set — re-read the live document
             // so the sheet shows the imported rules, then persist.
-            omnifilterPreferences = OmnifilterPreferences(base: session.omnifilterSettings.value_)
+            guard let settings = session.omnifilterSettings.value_ as? OmnifilterSettings else {
+                completion(.rejected(reason: "The import did not return a known result."))
+                return
+            }
+            omnifilterPreferences = OmnifilterPreferences(base: settings)
             if let account = omnifilterAccount {
                 omnifilterPreferences.save(gridKey: account.gridKey, name: account.name)
             }
@@ -2028,7 +2033,7 @@ final class SessionBridge: ObservableObject {
         }
         var fresh: [ScriptDialog] = []
         var offers: [String: linkpoint_base.PendingOffer.ScriptDialog] = [:]
-        for offer in session.offers.value_ {
+        for offer in (session.offers.value_ as? [linkpoint_base.PendingOffer]) ?? [] {
             guard let dialogOffer = offer as? linkpoint_base.PendingOffer.ScriptDialog,
                   let dialog = ScriptDialog(base: dialogOffer) else { continue }
             fresh.append(dialog)
@@ -2290,8 +2295,8 @@ final class SessionBridge: ObservableObject {
     /// core's v2 player (`playGesture`), never by re-parsing the
     /// asset on this side.
     func gestures() -> [TextModeGesture] {
-        guard let session else { return [] }
-        return session.inventory.value_.items.values.flatMap { $0 }
+        guard let session, let inv = session.inventory.value_ as? InventoryState else { return [] }
+        return inv.items.values.flatMap { $0 }
             .filter { $0.assetType == 21 }
             .map { item in TextModeGesture(id: item.id.description, name: item.name) }
             .sorted { $0.name.lowercased() < $1.name.lowercased() }
@@ -2301,8 +2306,8 @@ final class SessionBridge: ObservableObject {
     /// the text-mode view consumes them — item id + name. Empty
     /// until the shell fetches inventory.
     func animations() -> [TextModeAnimation] {
-        guard let session else { return [] }
-        return session.inventory.value_.items.values.flatMap { $0 }
+        guard let session, let inv = session.inventory.value_ as? InventoryState else { return [] }
+        return inv.items.values.flatMap { $0 }
             .filter { $0.assetType == 20 }
             .map { item in TextModeAnimation(id: item.id.description, name: item.name) }
             .sorted { $0.name.lowercased() < $1.name.lowercased() }
@@ -2449,7 +2454,7 @@ final class SessionBridge: ObservableObject {
             teleportSession = nil
             return
         }
-        guard let core = session.teleportSession.value_ else {
+        guard let core = session.teleportSession.value_ as? linkpoint_base.TeleportSessionState else {
             teleportSession = nil
             return
         }
@@ -2535,7 +2540,8 @@ final class SessionBridge: ObservableObject {
     func applyCameraPreset(_ name: String) -> Bool {
         guard let session else { return false }
         guard session.applyCameraPreset(name: name) else { return false }
-        cameraPresetSettings = cameraPresetSettingsValue(from: session.cameraPresetSettings.value_)
+        guard let presetSettings = session.cameraPresetSettings.value_ as? linkpoint_base.CameraPresetSettings else { return false }
+        cameraPresetSettings = cameraPresetSettingsValue(from: presetSettings)
         persistCameraPresetFile()
         refreshCameraState()
         return true
@@ -2618,7 +2624,8 @@ final class SessionBridge: ObservableObject {
             leapCameraReply = nil
             return
         }
-        let state = cameraStateValue(from: session.cameraState.value_)
+        guard let coreState = session.cameraState.value_ as? linkpoint_base.CameraState else { return }
+        let state = cameraStateValue(from: coreState)
         cameraState = state
         leapCameraReply = LeapCameraReply.getCameraReply(state: state)
     }
@@ -3208,7 +3215,11 @@ final class SessionBridge: ObservableObject {
             voiceAvailability = .unknown
             return
         }
-        voiceAvailability = mapCoreAvailability(session.voice.availability.value_)
+        guard let availability = session.voice.availability.value_ as? linkpoint_base.VoiceAvailability else {
+            voiceAvailability = .unknown
+            return
+        }
+        voiceAvailability = mapCoreAvailability(availability)
     }
 
     /// Map the core's `VoiceAvailability` to the Swift mirror.
@@ -3283,7 +3294,11 @@ final class SessionBridge: ObservableObject {
             voiceParticipants = []
             return
         }
-        voiceParticipants = session.voice.participants.value_.map { id, participant in
+        guard let participants = session.voice.participants.value_ as? [linkpoint_base.Uuid: linkpoint_base.VoiceParticipant] else {
+            voiceParticipants = []
+            return
+        }
+        voiceParticipants = participants.map { id, participant in
             VoiceParticipantRow(
                 id: id.description,
                 displayName: String(id.description.prefix(8)),
@@ -3866,7 +3881,7 @@ final class SessionBridge: ObservableObject {
             languagePush = .noSession
             return
         }
-        guard session.capabilities.value_["UpdateAgentLanguage"] != nil else {
+        guard (session.capabilities.value_ as? [String: String])?["UpdateAgentLanguage"] != nil else {
             languagePush = .noCap
             return
         }
