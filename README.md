@@ -34,7 +34,11 @@ preset picker + per-account `# linkpoint-camera-presets v1` file +
 live-camera drive + LEAP `getCamera` read-out, over base `fe95aaba`;
 mirror cycle 11 added the camera floater — zoom + FoV sliders as
 preset editors, current-pose readout, mode row — in
-`CameraView.swift`; see `docs/CAMERA-PRESETS-IOS.md`). It is a scaffold: it has never been
+`CameraView.swift`; see `docs/CAMERA-PRESETS-IOS.md`), and the mesh
+LOD policy piece (mirror cycle 13 — `MeshLod` resolver + `MeshLodStore`
+fetcher/selection shape + session-bridge wiring, over the Android
+trunk `122e8a05`; the Filament mesh-LOD switch is the renderer
+remainder; see `docs/MESH-LOD-IOS.md`). It is a scaffold: it has never been
 compiled (no Xcode exists on the Linux VM), and the world view is
 still to come.
 

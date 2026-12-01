@@ -124,6 +124,19 @@
 //   file header for the traps); the trunk deviation stands. iOS
 //   adds `didReceiveMemoryWarning` as a second eviction trigger
 //   and never does background texture work.
+// - Mesh LOD policy (design §6, mirror cycle 13 — see
+//   docs/MESH-LOD-IOS.md): the Android trunk's policy
+//   (Linkpoint-Android remote main 122e8a05, sessions 234/235)
+//   mirrored in `MeshLod.swift` — the pure `MeshLod` resolver
+//   (tan formula + 0.01 rounding + thresholds {0.03, 0.06, 0.24,
+//   3.0}, RenderVolumeLODFactor 1.0, no hysteresis) + the
+//   `MeshLodStore` fetcher/selection shape (per-(asset, LOD)
+//   decoded cache, download-once bookkeeping, per-LOD failure
+//   reporting, draw-signature LOD term). The actual download /
+//   decode lives in the base (`LlMesh.decode`, preferred-first
+//   order); the store holds ids + LOD names + decode metadata
+//   until the XCFramework exposes a Swift-callable mesh fetcher.
+//   The Filament mesh-LOD switch is the renderer remainder.
 // - U-61 camera presets + LEAP-style camera API (base remote main
 //   fe95aaba, LANDED — see docs/CAMERA-PRESETS-IOS.md for the full
 //   table): `CameraPreset` / `CameraPresetSettings` /
@@ -366,6 +379,22 @@ final class SessionBridge: ObservableObject {
     /// Exact GPU bytes currently held (mirrors Android
     /// `GpuTextures.textureBytesUsed`).
     @Published private(set) var textureBytesUsed: Int64 = 0
+    /// The per-session mesh LOD store (design §6, mirror cycle
+    /// 13): the renderer's per-(asset, LOD) decoded-mesh cache +
+    /// selection shape. The store itself is not @Published — the
+    /// diagnostics below are, refreshed by
+    /// `refreshMeshLodDiagnostics()` after every store call the
+    /// bridge makes.
+    let meshLodStore = MeshLodStore()
+    /// `RenderVolumeLODFactor` (viewer default 1.0, mirrors
+    /// Android `WorldRenderer.lodFactor`); Prefs wiring is a
+    /// follow-up, not this chunk.
+    var lodFactor: Float = MeshLod.defaultLodFactor
+    /// Decoded (asset, LOD) records currently held, for
+    /// diagnostics.
+    @Published private(set) var meshLodCount: Int = 0
+    /// Mesh LOD failures currently recorded, for diagnostics.
+    @Published private(set) var meshLodFailedCount: Int = 0
 
     private var session: ViewerSession?
     private let http = createHttp()
@@ -618,6 +647,10 @@ final class SessionBridge: ObservableObject {
                 // survives logout into the next region — the store
                 // is per-session state.
                 self.clearTextures()
+                // Mesh LOD (design §6): a mesh never survives
+                // logout into the next region — the store is
+                // per-session state.
+                self.clearMeshLods()
                 // Voice gate: the gate state belongs to the region
                 // just left — a logged-out shell reports unknown,
                 // never the previous region's answer.
@@ -1754,6 +1787,87 @@ final class SessionBridge: ObservableObject {
     private func refreshTextureDiagnostics() {
         textureCount = textureStore.textureCount
         textureBytesUsed = textureStore.textureBytesUsed
+    }
+
+    // MARK: - Mesh LOD (design §6, mirror cycle 13)
+
+    /// The LOD key the renderer draws for an object at `distance`
+    /// metres with the given scale — the one-call selection form,
+    /// mirroring Android `WorldRenderer`'s per-frame
+    /// `selectLodName` call (distance from the camera, radius
+    /// 0.5·|scale|, the trunk choice — the viewer's `mLODScaleBias`
+    /// is unmodelled). No hysteresis: the same thresholds apply
+    /// both directions, so approach rebuilds at a higher LOD and
+    /// retreat drops it as soon as the detail changes.
+    func selectMeshLod(distance: Float, scaleX: Float, scaleY: Float, scaleZ: Float) -> String {
+        meshLodStore.selectLodName(
+            distance: distance, scaleX: scaleX, scaleY: scaleY, scaleZ: scaleZ,
+            lodFactor: lodFactor)
+    }
+
+    /// Start (or join) the download for a mesh asset. Returns true
+    /// when a download must start now — the renderer calls this
+    /// every frame for visible meshes; it is cheap once started.
+    /// The actual download/decode is the base's (`LlMesh.decode`,
+    /// preferred-first order) once the XCFramework exposes it; until
+    /// then the store records the request and the feed point fills
+    /// it through `noteMeshDownloaded` / `noteMeshDecoded`
+    /// (TODO(first-Xcode-build)).
+    @discardableResult
+    func requestMeshLod(id: UUID) -> Bool {
+        let started = meshLodStore.request(id: id)
+        refreshMeshLodDiagnostics()
+        return started
+    }
+
+    /// The decoded mesh at the requested LOD if it has arrived, nil
+    /// while pending, failed or unavailable. A requested LOD the
+    /// asset does not carry falls back to the highest decoded LOD
+    /// available for that id.
+    func peekMeshLod(id: UUID, preferredLod: String? = nil) -> DecodedMeshRecord? {
+        meshLodStore.peek(id: id, preferredLod: preferredLod)
+    }
+
+    /// Record that the raw asset bytes for an id have landed (one
+    /// download per id, however many LODs are decoded from it).
+    /// Feed point for the base's mesh fetch, once exposed.
+    func noteMeshDownloaded(id: UUID) {
+        meshLodStore.noteDownloaded(id: id)
+        refreshMeshLodDiagnostics()
+    }
+
+    /// Record a decoded LOD for an id (the feed point calls this
+    /// with the base's decode result).
+    func noteMeshDecoded(id: UUID, lod: String, record: DecodedMeshRecord) {
+        meshLodStore.noteDecoded(id: id, lod: lod, record: record)
+        refreshMeshLodDiagnostics()
+    }
+
+    /// Record a mesh failure for an id: a download failure (pass
+    /// `lod: nil`) or a per-LOD decode failure (pass the LOD).
+    func noteMeshFailed(id: UUID, lod: String? = nil, error: Error) {
+        meshLodStore.noteFailed(id: id, lod: lod, error: error)
+        refreshMeshLodDiagnostics()
+    }
+
+    /// The first recorded failure for a mesh id, or nil when
+    /// nothing for this id has failed yet.
+    func meshLodFailure(id: UUID) -> Error? {
+        meshLodStore.failure(id: id)
+    }
+
+    /// Drop all mesh LOD state (logout): a mesh never survives
+    /// into a region it does not belong to. (The Filament destroy
+    /// for each held mesh is the renderer remainder's.)
+    func clearMeshLods() {
+        meshLodStore.clear()
+        refreshMeshLodDiagnostics()
+    }
+
+    /// Refresh the published mesh LOD diagnostics from the store.
+    private func refreshMeshLodDiagnostics() {
+        meshLodCount = meshLodStore.decodedCount
+        meshLodFailedCount = meshLodStore.failedCount
     }
 
     // MARK: - Lifecycle
