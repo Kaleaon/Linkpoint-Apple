@@ -213,7 +213,18 @@ tab (CmdLine master toggle + the 20 shipped words), the
 `sendChatLine`, channel 0) wired through the bridge, over
 linkpoint-base `679aebeb`; the core runs all matching and all
 dispatch — the shell never re-implements either; see
-`docs/OMNIFILTER-IOS.md`). It is a scaffold: it has never been
+`docs/OMNIFILTER-IOS.md`), and the U-66 Director shell-side piece
+(mirror cycle 33 — `DirectorTrackValue` / `DirectorKeyframeValue`
+model mirror + Catmull-Rom sampler + playback machine + the
+`linkpoint-director` v1 per-account file store + the timeline sheet
+(keyframe chips + playhead, playback controls, capture from the live
+camera, track settings, recorder seam) + session-bridge wiring, over
+linkpoint-base `63b2ca34`; the Swift player drives the live camera
+through `updateCameraState` until the `lp_director_*` C-ABI verbs
+land — no encoder in this build, the lock resolver has no scene yet
+so locked segments play free, and path drawing / format bars /
+rule-of-thirds overlay need the 3D view; see
+`docs/DIRECTOR-IOS.md`). It is a scaffold: it has never been
 compiled (no Xcode exists on the Linux VM), and the world view is
 still to come.
 

@@ -535,6 +535,40 @@ final class SessionBridge: ObservableObject {
     /// by `refreshCameraState()` from `cameraState`. Nil while
     /// there is no camera state to report.
     @Published private(set) var leapCameraReply: LeapCameraReply?
+    /// The Director track being edited / played (U-66, mirror
+    /// cycle 33): the shell's Swift mirror of the core track
+    /// (`DirectorTrackValue`). Nil while no track is loaded —
+    /// track editing works offline, capture / playback need a
+    /// session (a live camera to capture from and to drive).
+    @Published private(set) var directorTrack: DirectorTrackValue?
+    /// The account's saved Director track names, alphabetical
+    /// (DirectorStore). Empty while logged out or with no files.
+    @Published private(set) var directorTrackNames: [String] = []
+    /// The Director playback state (U-66): idle / delay / playing /
+    /// stop-hold / end-hold, published by the player on every
+    /// play / stop / scrub / tick.
+    @Published private(set) var directorPlaybackState: DirectorPlaybackStateValue = .idle
+    /// The Director playhead in track seconds, published by the
+    /// player on every scrub / tick.
+    @Published private(set) var directorPlayheadSeconds: Double = 0.0
+    /// The last RLVa gate denial reason (D66.8), or nil. Shown as
+    /// the denial banner in the Director sheet; cleared by
+    /// `directorClearDenial()`.
+    @Published private(set) var directorDenial: String?
+    /// The current track's validation errors (live — every edit
+    /// re-validates). The file is written by Save only when this
+    /// list is empty.
+    @Published private(set) var directorValidationErrors: [String] = []
+    /// True while the recorder seam is capturing (U-66 recorder
+    /// UI): the playback clock runs and the frame index is live.
+    /// There is no encoder in this build — see DirectorViews.
+    @Published private(set) var directorIsRecording: Bool = false
+    /// The recorder seam's frames per second (24 / 30 / 60).
+    @Published private(set) var directorRecordFps: Int = 30
+    /// Undo / redo availability for the Director track (100 steps,
+    /// bridge-owned).
+    @Published private(set) var directorCanUndo: Bool = false
+    @Published private(set) var directorCanRedo: Bool = false
     /// The region's voice gate state (voice gate, base 5569886f):
     /// what the session UI shows — voice available (WebRTC),
     /// status unknown, or unavailable with a reason. Starts
@@ -785,6 +819,19 @@ final class SessionBridge: ObservableObject {
     /// (U-61), so an edit while connected persists under the right
     /// key. Nil while logged out.
     private var cameraAccount: (gridKey: String, name: String)?
+    /// The account the stored Director track files belong to
+    /// (U-66), so a save while connected lands under the right
+    /// key. Nil while logged out.
+    private var directorAccount: (gridKey: String, name: String)?
+    /// The Director playback machine (U-66): the Swift mirror of
+    /// the core `DirectorPlaybackMachine`, driven through
+    /// `driveCamera(to:)` until the `lp_director_*` C-ABI verbs
+    /// land (D66.19, proposed-only).
+    private let directorPlayer = DirectorPlayer()
+    /// The Director undo / redo stacks (100 steps each): the
+    /// pre-edit tracks, newest last.
+    private var directorUndoStack: [DirectorTrackValue] = []
+    private var directorRedoStack: [DirectorTrackValue] = []
     /// The account the stored voice-processing settings file belongs
     /// to (U-62), so an edit while connected persists under the
     /// right key. Nil while logged out.
@@ -1009,6 +1056,13 @@ final class SessionBridge: ObservableObject {
                     )
                     self.cameraAccount = (gridKey: grid.key, name: name)
                     self.applyCameraPresetSettings()
+                    // U-66: bind the Director track files to this
+                    // account and list them for the timeline sheet.
+                    // No track is auto-loaded — the sheet lists the
+                    // saved tracks and the user picks one. A missing
+                    // directory is not an error — the list is empty.
+                    self.directorAccount = (gridKey: grid.key, name: name)
+                    self.directorRefreshTrackNames()
                     // LOD UI (design §6, mirror cycle 14): load this
                     // account's LOD preferences and apply them
                     // BEFORE the world view can meet the renderer —
@@ -1119,6 +1173,25 @@ final class SessionBridge: ObservableObject {
                 self.cameraAccount = nil
                 self.cameraState = nil
                 self.leapCameraReply = nil
+                // U-66: the Director track files survive logout
+                // (per-account, NOT cleared on connect/disconnect)
+                // — only the live account binding, the in-memory
+                // track and the player state are dropped. Playback
+                // ends with the session (the player resets, the
+                // pre-play view is gone with the session).
+                self.directorAccount = nil
+                self.directorPlayer.reset()
+                self.directorTrack = nil
+                self.directorTrackNames = []
+                self.directorPlaybackState = .idle
+                self.directorPlayheadSeconds = 0.0
+                self.directorDenial = nil
+                self.directorValidationErrors = []
+                self.directorIsRecording = false
+                self.directorUndoStack = []
+                self.directorRedoStack = []
+                self.directorCanUndo = false
+                self.directorCanRedo = false
                 // E-3: a light never survives logout into the next
                 // region — the registry is per-session state.
                 self.clearLights()
@@ -2115,7 +2188,14 @@ final class SessionBridge: ObservableObject {
             teleportSession = nil
             return
         }
+        let previousPhase = teleportSession?.phase
         teleportSession = teleportSessionState(from: core)
+        // U-66 (D66.1): a completed teleport ends Director playback
+        // (the camera returns to its pre-play view) — the track
+        // never follows the avatar across regions.
+        if teleportSession?.phase == .completed && previousPhase != .completed {
+            directorEndForTeleport()
+        }
     }
 
     /// The shell mirror of a core `TeleportSessionState`. Fields map
@@ -2384,6 +2464,455 @@ final class SessionBridge: ObservableObject {
             fovRadians: state.fovRadians,
             mode: cameraModeValue(from: state.mode)
         )
+    }
+
+    // MARK: - Director (U-66, mirror cycle 33)
+
+    /// The Director track model, sampler, player and persistence
+    /// are the Swift mirrors in Director.swift /
+    /// DirectorSampler.swift / DirectorPlayback.swift /
+    /// DirectorPersistence.swift; the files are DirectorStore.swift.
+    /// The bridge owns the account binding, the published track +
+    /// playback state, the undo stacks, and the drive of the live
+    /// camera through `driveCamera(to:)` — the player never calls
+    /// the core machine (no `lp_director_*` C-ABI verbs exist yet,
+    /// D66.19 proposed-only). When they land, this section swaps
+    /// the Swift player for the core machine and the mirrors stay
+    /// as the offline editor.
+    ///
+    /// Edits are in-memory until Save (the camera-preset draft
+    /// pattern): the file is written only by `directorSaveTrack`,
+    /// and only when the track validates. A corrupt file loads as
+    /// nil and is left untouched — the in-memory track stands.
+
+    /// Re-reads the account's saved track names for the sheet.
+    private func directorRefreshTrackNames() {
+        guard let account = directorAccount else {
+            directorTrackNames = []
+            return
+        }
+        directorTrackNames = DirectorStore.trackNames(gridKey: account.gridKey, name: account.name)
+    }
+
+    /// Loads the saved track `named` from the account's file.
+    /// Returns false (and leaves the current track alone) when
+    /// there is no file or the record is malformed.
+    @discardableResult
+    func directorLoadTrack(named name: String) -> Bool {
+        guard let account = directorAccount,
+              let loaded = DirectorStore.load(trackName: name, gridKey: account.gridKey, name: account.name) else {
+            directorValidationErrors = ["Could not load track \"\(name)\" — the file is missing or not a Director track."]
+            return false
+        }
+        directorReplaceTrack(loaded)
+        return true
+    }
+
+    /// Starts a new empty track of `name` (the file appears on
+    /// Save). Returns false when the name is blank.
+    @discardableResult
+    func directorNewTrack(name: String) -> Bool {
+        let trimmed = name.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else { return false }
+        directorReplaceTrack(DirectorTrackValue(name: trimmed))
+        return true
+    }
+
+    /// Saves the current track to the account's file. Returns
+    /// false (and writes nothing) when there is no track, the
+    /// track is invalid, or the write failed — the errors are
+    /// published for the sheet instead of pretending the save
+    /// landed.
+    @discardableResult
+    func directorSaveTrack() -> Bool {
+        guard let track = directorTrack else { return false }
+        let errors = track.validate()
+        directorValidationErrors = errors
+        guard errors.isEmpty else { return false }
+        guard let account = directorAccount else { return false }
+        guard DirectorStore.save(track, gridKey: account.gridKey, name: account.name) else { return false }
+        directorRefreshTrackNames()
+        return true
+    }
+
+    /// Deletes the saved track `named`. When it is the current
+    /// track, the in-memory track clears too (the player resets).
+    /// Returns false when there was no file or the delete failed.
+    @discardableResult
+    func directorDeleteTrack(named name: String) -> Bool {
+        guard let account = directorAccount else { return false }
+        guard DirectorStore.delete(trackName: name, gridKey: account.gridKey, name: account.name) else { return false }
+        if directorTrack?.name == name {
+            directorPlayer.reset()
+            directorTrack = nil
+            directorPlaybackState = .idle
+            directorPlayheadSeconds = 0.0
+            directorValidationErrors = []
+        }
+        directorRefreshTrackNames()
+        return true
+    }
+
+    /// Captures the live camera — position, full rotation with
+    /// roll, view angle — as a keyframe at the playhead time
+    /// (D66.24: the keyframe's own time IS the playhead capture).
+    /// Returns false (and captures nothing) when there is no track
+    /// or no live camera. No-op while disconnected.
+    @discardableResult
+    func directorCaptureKeyframe() -> Bool {
+        guard let track = directorTrack, let camera = cameraState else { return false }
+        let kf = DirectorKeyframeValue.fromCameraState(camera, timeSeconds: directorPlayheadSeconds)
+        directorEdit { $0.addKeyframe(kf) }
+        return true
+    }
+
+    /// Starts playback of the current track from the live camera
+    /// (the pre-play view, restored on any end). Returns false
+    /// (and does not start) when there is no track, no live camera,
+    /// or the RLVa gate / validation refuses — the denial is
+    /// published for the sheet's banner.
+    @discardableResult
+    func directorPlay(loop: Bool) -> Bool {
+        guard let track = directorTrack, let camera = cameraState else { return false }
+        if directorPlayer.track != track {
+            _ = directorPlayer.setTrack(track)
+        }
+        guard directorPlayer.play(view: camera, loop: loop) else {
+            directorDenial = directorPlayer.lastDenial
+                ?? "The track could not be played (empty, unnamed or invalid)."
+            directorPublishPlayback()
+            return false
+        }
+        directorDenial = nil
+        directorPublishPlayback()
+        return true
+    }
+
+    /// Ends playback and returns the camera to its pre-play view.
+    /// Also ends an active recording (the frame index goes dead
+    /// with playback).
+    func directorStop() {
+        guard directorPlayer.isActive else { return }
+        if let ret = directorPlayer.stop() {
+            driveCamera(to: ret)
+        }
+        directorIsRecording = false
+        directorPublishPlayback()
+    }
+
+    /// Ends playback for a teleport / region crossing (D66.1):
+    /// same as `directorStop`. Called from
+    /// `refreshTeleportSession` on a completed teleport; the
+    /// region-crossing call site is the follow-up (no single hook
+    /// exists in the bridge yet).
+    func directorEndForTeleport() {
+        directorStop()
+    }
+
+    /// Resumes from a stop-keyframe hold. Returns false when not
+    /// holding or the gate refuses.
+    @discardableResult
+    func directorResume() -> Bool {
+        guard directorPlayer.resume() else {
+            if let denial = directorPlayer.lastDenial {
+                directorDenial = denial
+            }
+            directorPublishPlayback()
+            return false
+        }
+        directorPublishPlayback()
+        return true
+    }
+
+    /// Moves the playhead to `timeSeconds` (GO TO / hold-playhead /
+    /// GO TO START). RLVa-gated ("director-scrub"), clamped to [0,
+    /// totalDuration]. While idle it publishes the scrubbed view at
+    /// once; while playing it continues from there.
+    func directorScrub(to timeSeconds: Double) {
+        guard let camera = cameraState ?? directorFallbackCamera() else { return }
+        guard let view = directorPlayer.scrubTo(timeSeconds, currentCamera: camera) else {
+            if let denial = directorPlayer.lastDenial {
+                directorDenial = denial
+            }
+            return
+        }
+        driveCamera(to: view)
+        directorPublishPlayback()
+    }
+
+    /// Goes to the start of the track (time 0).
+    func directorGoToStart() {
+        directorScrub(to: 0.0)
+    }
+
+    /// Advances playback one tick (~33 ms, called by the sheet's
+    /// timer while playback is active). Publishes the returned
+    /// state through `driveCamera(to:)`; when playback ends the
+    /// pre-play view is restored and an active recording stops.
+    /// No-op while idle or with no live camera (a disconnect ends
+    /// playback — the player resets on logout).
+    func directorTick() {
+        guard directorPlayer.isActive else { return }
+        guard let camera = cameraState else {
+            directorStop()
+            return
+        }
+        if let view = directorPlayer.tick(currentCamera: camera) {
+            driveCamera(to: view)
+        }
+        if !directorPlayer.isActive {
+            directorIsRecording = false
+        }
+        directorPublishPlayback()
+    }
+
+    /// Clears the RLVa denial banner.
+    func directorClearDenial() {
+        directorDenial = nil
+    }
+
+    /// Starts / stops the recorder seam. Recording needs playback
+    /// (the frame index is dead while idle) — turning it on while
+    /// idle is a no-op the sheet's button already prevents.
+    func directorSetRecording(_ recording: Bool) {
+        guard recording == false || directorPlayer.isActive else { return }
+        directorIsRecording = recording
+    }
+
+    /// Sets the recorder seam's frames per second (24 / 30 / 60).
+    /// Any other value is ignored — the seam only knows those three.
+    func directorSetRecordFps(_ fps: Int) {
+        guard fps == 24 || fps == 30 || fps == 60 else { return }
+        directorRecordFps = fps
+    }
+
+    /// The recorder seam's live frame index at `fps` (-1 when not
+    /// playing). The film keeps real time — a late frame is
+    /// repeated, never skipped.
+    func directorFrameIndex() -> Int64 {
+        directorPlayer.frameIndexAt(nowMs: SystemDirectorClock().nowMs(), fps: directorRecordFps)
+    }
+
+    /// Undoes the last track edit (100 steps). Returns false when
+    /// the stack is empty.
+    @discardableResult
+    func directorUndo() -> Bool {
+        guard let current = directorTrack, let prev = directorUndoStack.popLast() else { return false }
+        directorRedoStack.append(current)
+        if directorRedoStack.count > 100 { directorRedoStack.removeFirst() }
+        directorApplyRestoredTrack(prev)
+        return true
+    }
+
+    /// Redoes the last undone track edit. Returns false when the
+    /// stack is empty.
+    @discardableResult
+    func directorRedo() -> Bool {
+        guard let current = directorTrack, let next = directorRedoStack.popLast() else { return false }
+        directorUndoStack.append(current)
+        if directorUndoStack.count > 100 { directorUndoStack.removeFirst() }
+        directorApplyRestoredTrack(next)
+        return true
+    }
+
+    // MARK: - Director track edits (in-memory until Save)
+
+    /// Moves keyframe `id` to `seconds` (D66.20 — the keyframe
+    /// moves only; the two adjacent durations adjust; later
+    /// keyframes do NOT move).
+    func directorMoveKeyframe(id: String, to seconds: Double) {
+        directorEdit { track in
+            guard let idx = track.keyframes.firstIndex(where: { $0.id == id }) else { return track }
+            return track.withKeyframeTime(idx, seconds: seconds)
+        }
+    }
+
+    /// Sets segment `index`'s duration (later keyframes move with
+    /// it — the only edit that moves the tail).
+    func directorSetSegmentDuration(index: Int, seconds: Double) {
+        directorEdit { $0.withSegmentDuration(index, seconds: seconds) }
+    }
+
+    /// Sets keyframe `id`'s stop hold.
+    func directorSetKeyframeStop(id: String, stop: Bool) {
+        directorEdit { track in
+            guard let idx = track.keyframes.firstIndex(where: { $0.id == id }) else { return track }
+            var kfs = track.keyframes
+            var kf = kfs[idx]
+            kf.stop = stop
+            kfs[idx] = kf
+            var out = track
+            out.keyframes = kfs
+            return out
+        }
+    }
+
+    /// Sets keyframe `id`'s view angle in degrees (30–120).
+    func directorSetKeyframeFov(id: String, degrees: Double) {
+        directorEdit { track in
+            guard let idx = track.keyframes.firstIndex(where: { $0.id == id }) else { return track }
+            var kfs = track.keyframes
+            var kf = kfs[idx]
+            kf.fovRadians = Float(degrees * Double.pi / 180.0)
+            kfs[idx] = kf
+            var out = track
+            out.keyframes = kfs
+            return out
+        }
+    }
+
+    /// Clears keyframe `id`'s lock target. (Setting a lock needs
+    /// the in-world picking surface — follow-up.)
+    func directorClearKeyframeLock(id: String) {
+        directorEdit { track in
+            guard let idx = track.keyframes.firstIndex(where: { $0.id == id }) else { return track }
+            var kfs = track.keyframes
+            var kf = kfs[idx]
+            kf.lock = nil
+            kfs[idx] = kf
+            var out = track
+            out.keyframes = kfs
+            return out
+        }
+    }
+
+    /// Deletes keyframe `id`.
+    func directorDeleteKeyframe(id: String) {
+        directorEdit { $0.withoutKeyframe(id: id) }
+    }
+
+    /// Sets the track's interpolation curve.
+    func directorSetCurve(_ curve: DirectorCurveValue) {
+        directorEdit { track in
+            var out = track
+            out.curve = curve
+            return out
+        }
+    }
+
+    /// Sets the track's picture format.
+    func directorSetFormat(_ format: DirectorFormatValue) {
+        directorEdit { track in
+            var out = track
+            out.format = format
+            return out
+        }
+    }
+
+    /// Sets even speed (rewrites every segment duration; turning
+    /// it off leaves the durations as they are).
+    func directorSetEvenSpeed(_ enabled: Bool) {
+        directorEdit { $0.withEvenSpeed(enabled) }
+    }
+
+    /// Sets ease-the-time on the first/last segment.
+    func directorSetSmoothStartEnd(_ enabled: Bool) {
+        directorEdit { track in
+            var out = track
+            out.smoothStartEnd = enabled
+            return out
+        }
+    }
+
+    /// Stretches the total duration (every segment alike, D66.23 —
+    /// the times move with the durations).
+    func directorSetTotalDuration(_ seconds: Double) {
+        directorEdit { $0.withTotalDuration(seconds) }
+    }
+
+    /// Sets the lens focus distance in metres (nil = follow the
+    /// lock target, D66.13).
+    func directorSetFocusDistance(_ metres: Float?) {
+        directorEdit { track in
+            var out = track
+            out.lens.focusDistance = metres
+            return out
+        }
+    }
+
+    /// Sets the isolation key color (green first, `#00FF00`).
+    func directorSetKeyColor(_ color: String) {
+        directorEdit { track in
+            var out = track
+            out.isolation.keyColor = color
+            return out
+        }
+    }
+
+    // MARK: - Director internals
+
+    /// The camera the player scrubs from when no live camera state
+    /// has arrived yet: the viewer default (Rear View at the
+    /// origin), never an invented position. Nil while logged out
+    /// (scrub needs a session either way).
+    private func directorFallbackCamera() -> CameraStateValue? {
+        guard session != nil else { return nil }
+        return CameraPresetSettingsValue.defaultState
+    }
+
+    /// Publishes the player's state + playhead for the sheet.
+    private func directorPublishPlayback() {
+        directorPlaybackState = directorPlayer.state
+        directorPlayheadSeconds = directorPlayer.trackTimeSeconds
+    }
+
+    /// Replaces the current track wholesale (load / new): the old
+    /// track goes on the undo stack, the redo stack clears, the
+    /// player takes the new track (stopping playback first,
+    /// D66.22), and the playhead resets.
+    private func directorReplaceTrack(_ track: DirectorTrackValue) {
+        if let current = directorTrack {
+            directorUndoStack.append(current)
+            if directorUndoStack.count > 100 { directorUndoStack.removeFirst() }
+        }
+        directorRedoStack = []
+        directorTrack = track
+        directorValidationErrors = track.validate()
+        if let ret = directorPlayer.setTrack(track) {
+            driveCamera(to: ret)
+        }
+        directorPlaybackState = directorPlayer.state
+        directorPlayheadSeconds = directorPlayer.trackTimeSeconds
+        directorPublishUndoState()
+    }
+
+    /// Applies one bounded edit: the pre-edit track goes on the
+    /// undo stack (100 steps), the redo stack clears, the player
+    /// takes the edited track (stopping playback first, D66.22),
+    /// and the validation errors re-publish live.
+    private func directorEdit(_ transform: (DirectorTrackValue) -> DirectorTrackValue) {
+        guard let track = directorTrack else { return }
+        let next = transform(track)
+        guard next != track else { return }
+        directorUndoStack.append(track)
+        if directorUndoStack.count > 100 { directorUndoStack.removeFirst() }
+        directorRedoStack = []
+        directorTrack = next
+        directorValidationErrors = next.validate()
+        if let ret = directorPlayer.setTrack(next) {
+            driveCamera(to: ret)
+        }
+        directorPlaybackState = directorPlayer.state
+        directorPlayheadSeconds = directorPlayer.trackTimeSeconds
+        directorPublishUndoState()
+    }
+
+    /// Applies an undo / redo restoration: the player takes the
+    /// restored track (stopping playback first, D66.22).
+    private func directorApplyRestoredTrack(_ track: DirectorTrackValue) {
+        directorTrack = track
+        directorValidationErrors = track.validate()
+        if let ret = directorPlayer.setTrack(track) {
+            driveCamera(to: ret)
+        }
+        directorPlaybackState = directorPlayer.state
+        directorPlayheadSeconds = directorPlayer.trackTimeSeconds
+        directorPublishUndoState()
+    }
+
+    private func directorPublishUndoState() {
+        directorCanUndo = !directorUndoStack.isEmpty
+        directorCanRedo = !directorRedoStack.isEmpty
     }
 
     // MARK: - Voice gate (base 5569886f)

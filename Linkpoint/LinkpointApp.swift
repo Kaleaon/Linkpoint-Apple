@@ -82,6 +82,7 @@ struct ConnectedView: View {
     @State private var showingShadowDetail = false
     @State private var showingAssetStreaming = false
     @State private var showingOmnifilter = false
+    @State private var showingDirector = false
 
     /// Whether the bridge reports a connected session (for the
     /// teleport progress sheet's disconnected hint).
@@ -157,6 +158,17 @@ struct ConnectedView: View {
                 // read-out (read-only).
                 Button("Camera") {
                     showingCamera = true
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
+                // Director (U-66, mirror cycle 33): the keyframed
+                // machinima camera — the timeline sheet (keyframe
+                // chips + playhead, playback controls, capture
+                // from the live camera, track settings, recorder
+                // seam). Track editing works offline; capture /
+                // playback need a session.
+                Button("Director") {
+                    showingDirector = true
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.large)
@@ -326,6 +338,9 @@ struct ConnectedView: View {
             }
             .sheet(isPresented: $showingCamera) {
                 CameraView()
+            }
+            .sheet(isPresented: $showingDirector) {
+                DirectorView()
             }
             .sheet(isPresented: $showingLodSettings) {
                 LodSettingsView()
