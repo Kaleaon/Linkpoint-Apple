@@ -57,9 +57,16 @@ remote linkpoint-base main `b23b359b` — the core flow exists there,
 the s236 epoch guard does not; COMPLETED 500 ms auto-clear is the
 trunk's decided literal, FAILED / CANCELLED auto-clear stays OPEN;
 landmark retry pending, no orbit controls; see
-`docs/TELEPORT-UI-IOS.md`). It is a scaffold: it has never been
-compiled (no Xcode exists on the Linux VM), and the world view is
-still to come.
+`docs/TELEPORT-UI-IOS.md`), and the U-62 voice-moderation piece
+(mirror cycle 18 — moderation menu UI over
+`VoiceModeration.isNearbyChatModerator` + the four cap verbs,
+self-mute banner + PTT cut, trust-rank badge in the menu header,
+voice-processing settings UI (echo / AGC / noise 0..4, defaults
+1/1/4, per-account v1 file) over base `17c9be78`; the engine APM
+is U-32's half, no live moderation leg — OpenSim has no
+moderation cap; see `docs/VOICE-MODERATION-IOS.md`). It is a
+scaffold: it has never been compiled (no Xcode exists on the Linux
+VM), and the world view is still to come.
 
 ## Stack — settled Nov 28, 2026
 

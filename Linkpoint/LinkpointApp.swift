@@ -66,6 +66,7 @@ struct ConnectedView: View {
     @State private var showingTextMode = false
     @State private var showingCamera = false
     @State private var showingLodSettings = false
+    @State private var showingVoiceModeration = false
 
     /// Whether the bridge reports a connected session (for the
     /// teleport progress sheet's disconnected hint).
@@ -100,6 +101,16 @@ struct ConnectedView: View {
                 Text(bridge.voiceAvailability.statusText)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
+                // Self-mute banner (U-62): a moderator muted / unmuted
+                // the local user on the spatial channel. The core cut
+                // the microphone on mute; it never re-enables it on
+                // unmute — the user presses push-to-talk again. The
+                // notice carries NO moderator name (O-B8.12-7).
+                if let notice = bridge.selfModeratorMutedNotice {
+                    Text(notice)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
                 Text("Voice calls are not wired yet — this line reports the region's voice availability only.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
@@ -151,6 +162,19 @@ struct ConnectedView: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.large)
+                // Voice moderation (U-62, mirror cycle 18): the
+                // Nearby-voice participant list + moderation menu
+                // (hidden when not a moderator, never disabled) +
+                // self-mute banner + voice-processing settings
+                // (echo / AGC / noise 0..4, defaults 1/1/4). The
+                // menu hangs off this sheet until the iOS shell
+                // grows a CHAT · 2010 floater to host it — see
+                // docs/VOICE-MODERATION-IOS.md.
+                Button("Voice moderation") {
+                    showingVoiceModeration = true
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
                 Spacer()
                 Button("Log out", role: .destructive) {
                     bridge.logout()
@@ -167,6 +191,12 @@ struct ConnectedView: View {
                 // SimulatorFeatures answer usually lands after the
                 // login returns, so the login-time read is stale.
                 bridge.refreshVoiceAvailability()
+                // U-62: re-read the moderation eligibility now that
+                // the session view is on screen — group powers and
+                // parcel data may have populated since login, and
+                // enablement is evaluated fresh, never cached.
+                bridge.refreshModerationContext()
+                bridge.refreshVoiceParticipants()
             }
             .sheet(isPresented: $showingMacroConsole) {
                 MacroConsoleView()
@@ -179,6 +209,9 @@ struct ConnectedView: View {
             }
             .sheet(isPresented: $showingLodSettings) {
                 LodSettingsView()
+            }
+            .sheet(isPresented: $showingVoiceModeration) {
+                VoiceModerationView()
             }
             // Teleport progress (mirror cycle 17): the sheet
             // presents whenever the bridge publishes a teleport

@@ -179,6 +179,35 @@
 //   — see `teleportSessionState(from:)`). The mirror tracks the
 //   shell's own attempts; the progress sheet
 //   (`TeleportProgressView.swift`, mirror cycle 17) renders it.
+// - U-62 parcel/group voice moderation + AI noise suppression
+//   (base remote main 17c9be78, LANDED — see
+//   docs/VOICE-MODERATION-IOS.md for the full table):
+//   `VoiceModeration.isNearbyChatModerator` over
+//   `ViewerSession.moderationContext()` (WebRTC region + spatial
+//   channel only + voice-connected; restricted parcel → owner with
+//   `GP_SESSION_MODERATOR` 1<<37, else estate manager / region
+//   owner; parcel flags 1<<29 / 1<<30), the four
+//   `VoiceController.moderateMute/Unmute/MuteAll/UnmuteAll` verbs
+//   (fire-and-forget cap POSTs, result over SLData `"m"` frames),
+//   `VoiceController.participants` (level / speaking / muted — the
+//   muted flag conflates moderator mute with the personal-mute
+//   echo, K3), `VoiceEvent.SelfModeratorMuted` + PTT cut (unmute
+//   never re-enables the mic), `VoiceProcessingSettings` (echo /
+//   AGC / noise 0..4, viewer defaults 1/1/4, `#
+//   linkpoint-voice-processing-settings v1` file) and
+//   `ViewerSession.trustRankFor` (display badge + local defaults,
+//   never moderation power). The shell mirrors the predicate, the
+//   settings format and the rank model in
+//   `VoiceModeration.swift`, persists the core's v1 text per
+//   account (`VoiceProcessingSettingsStore.swift`), and renders the
+//   moderation menu + self-mute banner + settings section in
+//   `VoiceModerationView.swift`. The engine APM is U-32's half
+//   (Apple VoiceProcessingIO) — never faked here. The
+//   `SelfModeratorMuted` event arrives over the core `events` flow
+//   (replay=0 — the collector must subscribe before the emission,
+//   O355.5); the bridge carries a `noteSelfModeratorMuted` feed
+//   point for it until a Swift-side flow collector lands
+//   (TODO(first-Xcode-build)).
 //
 // KOTLIN/NATIVE INTEROP — CONFIRM AT FIRST XCODE BUILD
 // (UNVERIFIED-ON-APPLE): Kotlin suspend functions are exported to
@@ -390,6 +419,37 @@ final class SessionBridge: ObservableObject {
     /// up — no voice engine is installed in this shell yet, so no
     /// live voice session can exist behind this value.
     @Published private(set) var voiceAvailability: VoiceAvailability = .unknown
+    /// Whether the local user may moderate nearby (spatial) voice
+    /// right now (U-62): the core's `isNearbyChatModerator` over the
+    /// core's `moderationContext()`, re-read fresh whenever the
+    /// moderation sheet appears and after every moderation action
+    /// (D-VMM-6). False while disconnected or while the context is
+    /// unavailable — never faked, never cached at login.
+    @Published private(set) var isVoiceModerator: Bool = false
+    /// The current-region voice participants (U-62): the spatial
+    /// channel's rows, from `voice.participants`. Empty until a
+    /// voice session joins — the shell never invents participants.
+    @Published private(set) var voiceParticipants: [VoiceParticipantRow] = []
+    /// The voice-processing settings for the logged-in account
+    /// (U-62): viewer defaults until a session loads the account's
+    /// stored file. The settings UI edits these (see
+    /// VoiceModerationView); the stored value is the core's v1
+    /// text, not JSON — see VoiceProcessingSettingsStore for why.
+    @Published private(set) var voiceProcessingSettings: VoiceProcessingSettingsValue = .default
+    /// Whether a moderator currently has the local user muted (U-62):
+    /// the last `VoiceEvent.SelfModeratorMuted` value. The core cut
+    /// the microphone on mute; it never re-enables it on unmute.
+    @Published private(set) var selfModeratorMuted: Bool = false
+    /// The self-mute notice waiting to be shown (U-62): set by the
+    /// `SelfModeratorMuted` feed point, dismissed by the sheet.
+    /// Nil when no notice is waiting.
+    @Published private(set) var selfModeratorMutedNotice: String?
+    /// The last moderation action's report (U-62, D-VMM-7): the
+    /// success line or the failure reason. Nil until the first
+    /// action. The row tag updates when the `"m"` echo arrives —
+    /// not before; this line is the invocation report, never a
+    /// confirmation of effect.
+    @Published private(set) var voiceModerationStatus: String?
     /// The per-session GPU texture store (design §6, mirror cycle
     /// 8): the renderer's texture accounting + eviction policy.
     /// The store itself is not @Published — the diagnostics below
@@ -473,6 +533,10 @@ final class SessionBridge: ObservableObject {
     /// (U-61), so an edit while connected persists under the right
     /// key. Nil while logged out.
     private var cameraAccount: (gridKey: String, name: String)?
+    /// The account the stored voice-processing settings file belongs
+    /// to (U-62), so an edit while connected persists under the
+    /// right key. Nil while logged out.
+    private var voiceProcessingAccount: (gridKey: String, name: String)?
 
     /// Preference keys. Internal (not private) so LoginView can
     /// seed its fields from the same stored values without owning
@@ -652,6 +716,16 @@ final class SessionBridge: ObservableObject {
                     let lodPrefs = LodPreferences.load(gridKey: grid.key, name: name)
                     self.lodAccount = (gridKey: grid.key, name: name)
                     self.applyLodPreferences(lodPrefs)
+                    // U-62: load this account's voice-processing
+                    // settings file and push it into the core BEFORE
+                    // the voice session can meet a join — the
+                    // settings are applied at join, so a stored
+                    // value must be in place from the first join,
+                    // not applied after the defaults have already
+                    // been used. A missing file is not an error —
+                    // the viewer defaults stand.
+                    self.voiceProcessingAccount = (gridKey: grid.key, name: name)
+                    self.loadVoiceProcessingSettings()
                     self.state = .connected(ConnectedSession(
                         agentId: result.agentId,
                         sessionId: result.sessionId,
@@ -732,6 +806,18 @@ final class SessionBridge: ObservableObject {
                 // just left — a logged-out shell reports unknown,
                 // never the previous region's answer.
                 self.voiceAvailability = .unknown
+                // U-62: moderation state belongs to the session just
+                // left — the menu, the participant list, the self-
+                // mute flag and the last status line are all gone on
+                // logout. The stored settings file survives logout
+                // (per-account, NOT cleared on connect/disconnect)
+                // — only the live account binding is dropped.
+                self.voiceProcessingAccount = nil
+                self.isVoiceModerator = false
+                self.voiceParticipants = []
+                self.selfModeratorMuted = false
+                self.selfModeratorMutedNotice = nil
+                self.voiceModerationStatus = nil
                 self.state = .idle
             }
         }
@@ -1782,6 +1868,284 @@ final class SessionBridge: ObservableObject {
             return .unavailable(reason: unavailable.reason)
         }
         return .unknown
+    }
+
+    // MARK: - Voice moderation (U-62, base 17c9be78)
+
+    /// Re-read the moderation eligibility from the core and publish
+    /// whether the local user may moderate nearby voice right now.
+    /// The core builds the context from live session state
+    /// (`ViewerSession.moderationContext()` — null before login, and
+    /// the shell treats null as "not a moderator", no menu, no
+    /// error) and the core's own `VoiceModeration.isNearbyChatModerator`
+    /// decides on it. The shell NEVER probes a verb for enablement:
+    /// `moderate()` returns false both when the local user is not a
+    /// moderator AND when the region never granted the cap, so a
+    /// probe cannot distinguish the two.
+    ///
+    /// Call sites: once per successful login (see `finishLogin`
+    /// — the first read is usually false until group powers and
+    /// parcel data land), and when the moderation sheet appears
+    /// (see VoiceModerationView) — D-VMM-6: enablement is evaluated
+    /// fresh at every menu open, never cached at login.
+    /// TODO(first-Xcode-build): pin the `VoiceModeration` object
+    /// export spelling (`VoiceModeration.shared`) and the
+    /// `moderationContext()` nullable return against the built
+    /// framework. The Swift mirror in `VoiceModeration.swift`
+    /// decides identically on the same fixtures (see the doc's
+    /// vectors) — if the core and the mirror ever disagree on a
+    /// context, the core's answer is the authority and the
+    /// disagreement is a bug to report, not a shell override.
+    func refreshModerationContext() {
+        guard let session, let context = session.moderationContext() else {
+            isVoiceModerator = false
+            return
+        }
+        isVoiceModerator = linkpoint_base.VoiceModeration.shared.isNearbyChatModerator(ctx: context)
+    }
+
+    /// Re-read the current-region voice participants from the core
+    /// (`VoiceController.participants`) and publish them as rows
+    /// for the moderation sheet. The list is the spatial channel's
+    /// participants only — never the coarse location list, never a
+    /// position feed. No session → empty (never faked).
+    /// TODO(first-Xcode-build): pin the `Map<Uuid,
+    /// VoiceParticipant>` → Swift dictionary bridging and the
+    /// `VoiceParticipant` field spellings (`agentId`, `level`,
+    /// `speaking`, `muted`) against the built framework.
+    func refreshVoiceParticipants() {
+        guard let session else {
+            voiceParticipants = []
+            return
+        }
+        voiceParticipants = session.voice.participants.value.map { id, participant in
+            VoiceParticipantRow(
+                id: id.description,
+                displayName: String(id.description.prefix(8)),
+                level: participant.level,
+                speaking: participant.speaking,
+                muted: participant.muted
+            )
+        }.sorted { $0.displayName < $1.displayName }
+    }
+
+    /// The client-side trust rank for one avatar, as the menu header
+    /// shows it (display-only — never moderation power). The core
+    /// reads friend status, shared groups and the mute list from the
+    /// session (`ViewerSession.trustRankFor`); `ageDays` is nil until
+    /// a profile fetch lands (follow-up), so unknown age never
+    /// promotes above Visitor on its own. No session → Visitor.
+    /// TODO(first-Xcode-build): pin the `trustRankFor` export
+    /// spelling (default `avatarGroupIds`) and the `TrustRank.label`
+    /// read against the built framework.
+    func trustRankLabel(for agentId: String) -> String {
+        guard let session, let id = Uuid.parse(text: agentId) else {
+            return TrustRankValue.visitor.label
+        }
+        let rank = session.trustRankFor(agentId: id, ageDays: nil, avatarGroupIds: [])
+        return TrustRankValue.fromLabel(rank.label).label
+    }
+
+    /// Mute one participant's voice (moderator action): POST
+    /// `{operand: "mute", agent_id}` over the moderation cap. The
+    /// effect arrives back over SLData as `"m"` frames — the row tag
+    /// updates when the echo arrives, not before. Returns nothing;
+    /// the outcome is the status line (D-VMM-7).
+    func moderateMute(agentId: String, displayName: String) {
+        guard let session, let id = Uuid.parse(text: agentId) else {
+            voiceModerationStatus = VoiceModerationStatus.unavailable
+            return
+        }
+        session.voice.moderateMute(agentId: id) { [weak self] success, _ in
+            guard let self else { return }
+            Task { @MainActor in
+                self.voiceModerationStatus = (success == true)
+                    ? VoiceModerationStatus.success(operand: .mute, displayName: displayName)
+                    : VoiceModerationStatus.unavailable
+                self.refreshModerationContext()
+                self.refreshVoiceParticipants()
+            }
+        }
+    }
+
+    /// Unmute one participant's voice (moderator action): POST
+    /// `{operand: "unmute", agent_id}` over the moderation cap.
+    func moderateUnmute(agentId: String, displayName: String) {
+        guard let session, let id = Uuid.parse(text: agentId) else {
+            voiceModerationStatus = VoiceModerationStatus.unavailable
+            return
+        }
+        session.voice.moderateUnmute(agentId: id) { [weak self] success, _ in
+            guard let self else { return }
+            Task { @MainActor in
+                self.voiceModerationStatus = (success == true)
+                    ? VoiceModerationStatus.success(operand: .unmute, displayName: displayName)
+                    : VoiceModerationStatus.unavailable
+                self.refreshModerationContext()
+                self.refreshVoiceParticipants()
+            }
+        }
+    }
+
+    /// Mute everyone's voice (moderator action): POST
+    /// `{operand: "mute_all"}` — `agent_id` omitted. Sticky on the
+    /// server: late joiners arrive muted. No state is shown for it
+    /// (no checkmark, no "mute-all ON" indicator — O-B8.12-3).
+    func moderateMuteAll() {
+        guard let session else {
+            voiceModerationStatus = VoiceModerationStatus.unavailable
+            return
+        }
+        session.voice.moderateMuteAll { [weak self] success, _ in
+            guard let self else { return }
+            Task { @MainActor in
+                self.voiceModerationStatus = (success == true)
+                    ? VoiceModerationStatus.success(operand: .muteAll, displayName: "")
+                    : VoiceModerationStatus.unavailable
+                self.refreshModerationContext()
+                self.refreshVoiceParticipants()
+            }
+        }
+    }
+
+    /// Unmute everyone's voice (moderator action): POST
+    /// `{operand: "unmute_all"}` — `agent_id` omitted. Clears the
+    /// sticky state for everyone present and for late joiners.
+    func moderateUnmuteAll() {
+        guard let session else {
+            voiceModerationStatus = VoiceModerationStatus.unavailable
+            return
+        }
+        session.voice.moderateUnmuteAll { [weak self] success, _ in
+            guard let self else { return }
+            Task { @MainActor in
+                self.voiceModerationStatus = (success == true)
+                    ? VoiceModerationStatus.success(operand: .unmuteAll, displayName: "")
+                    : VoiceModerationStatus.unavailable
+                self.refreshModerationContext()
+                self.refreshVoiceParticipants()
+            }
+        }
+    }
+
+    /// Personal mute (NOT a moderator action): sends the SLData
+    /// `"m"` frame (local only) via `VoiceController.setPeerMuted`.
+    /// It shares no label and no menu with any moderator verb
+    /// (D-VMM-5). No session or an unparsable id → silent no-op:
+    /// personal mute is a row affordance, not a reported action.
+    func setPeerMuted(agentId: String, muted: Bool) {
+        guard let session, let id = Uuid.parse(text: agentId) else { return }
+        session.voice.setPeerMuted(agentId: id, muted: muted)
+    }
+
+    /// Feed point for the `VoiceEvent.SelfModeratorMuted` event: a
+    /// moderator muted / unmuted the LOCAL user on the spatial
+    /// channel. The core already cut the microphone on mute and
+    /// emits on change only; the unmute half never re-enables it —
+    /// the user presses push-to-talk again. The shell NEVER
+    /// re-enables the mic here. The notice waits until the sheet
+    /// dismisses it; the flag stays as the last event value.
+    ///
+    /// THE COLLECTOR IS THE FOLLOW-UP (O355.5): the core `events`
+    /// flow has replay=0, so a collector must subscribe before the
+    /// emission or the banner never shows. No Swift-side SharedFlow
+    /// collector exists in this shell yet — the first-Xcode-build
+    /// pass wires one (or a Kotlin helper) and calls this feed
+    /// point; until then the banner shows only events fed through
+    /// here, never invented ones.
+    /// TODO(first-Xcode-build): wire the `VoiceController.events`
+    /// collector to this feed point.
+    func noteSelfModeratorMuted(_ muted: Bool) {
+        selfModeratorMuted = muted
+        selfModeratorMutedNotice = SelfModeratorMuteBanner.line(muted: muted)
+    }
+
+    /// Dismiss the waiting self-mute notice. The `selfModeratorMuted`
+    /// flag is untouched — the microphone stays off until the user
+    /// presses push-to-talk again, even after the notice is gone.
+    func dismissSelfModeratorMuteNotice() {
+        selfModeratorMutedNotice = nil
+    }
+
+    // MARK: - Voice-processing settings (U-62)
+
+    /// Push the current voice-processing settings into the core.
+    /// Called once per successful login (see `finishLogin`) and on
+    /// every settings edit while connected. The core applies them at
+    /// join and on update (`VoiceSession` / `VoiceEngine.
+    /// applyVoiceProcessing` — a default no-op until U-32's engine
+    /// half lands). No-op while disconnected — the stored values are
+    /// re-applied at the next login.
+    func applyVoiceProcessingSettings() {
+        guard let session else { return }
+        session.updateVoiceProcessingSettings(settings: voiceProcessingSettings.toBase())
+    }
+
+    /// Load the logged-in account's voice-processing settings from
+    /// its per-account file and push them into the core. Called once
+    /// per successful login (see `finishLogin`). A missing file is
+    /// not an error — the viewer defaults stand. A file the core
+    /// cannot parse fails safe to the defaults (the tolerant v1
+    /// parse — a bad file can never silently disable processing).
+    func loadVoiceProcessingSettings() {
+        guard let account = voiceProcessingAccount else { return }
+        let text = VoiceProcessingSettingsStore.load(gridKey: account.gridKey, name: account.name)
+        voiceProcessingSettings = VoiceProcessingSettingsValue.parse(text ?? "")
+        guard let session else { return }
+        session.loadVoiceProcessingSettings(text: text)
+        applyVoiceProcessingSettings()
+    }
+
+    /// Replace the voice-processing settings for the logged-in
+    /// account: persist the core's v1 text under the account's key
+    /// and push into the core when a session is live. The settings
+    /// UI calls the field setters below; until it lands, the viewer
+    /// defaults stand.
+    func updateVoiceProcessingSettings(_ settings: VoiceProcessingSettingsValue) {
+        let clamped = settings.clamped()
+        voiceProcessingSettings = clamped
+        if let account = voiceProcessingAccount {
+            VoiceProcessingSettingsStore.save(clamped.serialize(), gridKey: account.gridKey, name: account.name)
+        }
+        applyVoiceProcessingSettings()
+    }
+
+    /// Set echo cancellation (viewer `VoiceEchoCancellation`).
+    /// Persisted under the logged-in account and applied on update.
+    func setEchoCancellation(_ enabled: Bool) {
+        updateVoiceProcessingSettings(VoiceProcessingSettingsValue(
+            echoCancellation: enabled,
+            automaticGainControl: voiceProcessingSettings.automaticGainControl,
+            noiseSuppressionLevel: voiceProcessingSettings.noiseSuppressionLevel
+        ))
+    }
+
+    /// Set automatic gain control (viewer `VoiceAutomaticGainControl`).
+    /// Persisted under the logged-in account and applied on update.
+    func setAutomaticGainControl(_ enabled: Bool) {
+        updateVoiceProcessingSettings(VoiceProcessingSettingsValue(
+            echoCancellation: voiceProcessingSettings.echoCancellation,
+            automaticGainControl: enabled,
+            noiseSuppressionLevel: voiceProcessingSettings.noiseSuppressionLevel
+        ))
+    }
+
+    /// Set the noise suppression level 0..4 (viewer
+    /// `VoiceNoiseSuppressionLevel`: None 0 / Low 1 / Moderate 2 /
+    /// High 3 / VeryHigh 4). Out-of-range values clamp — a bad
+    /// value can never silently disable processing. Persisted under
+    /// the logged-in account and applied on update.
+    func setNoiseSuppressionLevel(_ level: Int) {
+        updateVoiceProcessingSettings(VoiceProcessingSettingsValue(
+            echoCancellation: voiceProcessingSettings.echoCancellation,
+            automaticGainControl: voiceProcessingSettings.automaticGainControl,
+            noiseSuppressionLevel: level
+        ))
+    }
+
+    /// The current voice-processing settings value, for the settings UI.
+    var currentVoiceProcessingSettings: VoiceProcessingSettingsValue {
+        voiceProcessingSettings
     }
 
     // MARK: - Punctual lights (E-3)

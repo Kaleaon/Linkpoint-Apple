@@ -1,0 +1,242 @@
+// Linkpoint for iOS — voice moderation UI (U-62, mirror cycle 18).
+//
+// The iOS translation of the Windows `voice-moderation-menu-spec.md`
+// (Session 172) into iOS parameters: touch input, single-window
+// phone/tablet form factor, safe areas/notch. The menu hangs off a
+// Nearby-voice participant list — on iOS that list lives in this
+// sheet, not in a Conversations floater: the iOS shell has no CHAT ·
+// 2010 floater yet, so the sheet IS the host until the chat surface
+// lands (follow-up: move this list into CHAT · 2010 LOCAL mode when
+// it exists). The menu rules are the spec's, unchanged:
+//
+// - D-VMM-3 — hidden when not a moderator, never disabled: the
+//   "Moderation options" submenu is present only when the local
+//   user IS a moderator right now. Otherwise it is absent from the
+//   context menu entirely — not greyed out. (Whether the official
+//   viewer hides or disables is a G1 implementation pin.)
+// - D-VMM-4 — no toggle: all four items always offered. The
+//   `participants[].muted` flag conflates moderator mute with the
+//   personal-mute echo (K3) and sticky mute-all has no readback
+//   (O-B8.12-3), so no item shows a toggle state.
+// - D-VMM-5 — moderator actions ONLY in the submenu. Personal mute
+//   ("Mute for me only") is a separate row button, never inside
+//   "Moderation options" — the two wire paths (cap POST vs SLData
+//   `"m"` frame) must not be conflated at the moment the user
+//   must know which one they are doing.
+// - D-VMM-6 — enablement fresh at every menu open: the bridge
+//   re-reads `moderationContext()` + `isNearbyChatModerator` when the
+//   view appears and after every moderation action — never cached
+//   at login, never cached per session.
+// - D-VMM-7 — every action reports, never silently: the status
+//   line at the bottom of the sheet carries the success line or
+//   the failure reason for the last action.
+// - D-VMM-8 — same-region only: rows exist only for current-region
+//   voice participants; no menu item can address an avatar in
+//   another region.
+//
+// The trust-rank badge in the menu header (`<name> — <rank>`) is
+// display-only: the rank gates nothing and confers no moderation
+// power (F355.8). The nameplate badge is the follow-up (O-VMM-6).
+//
+// The voice-processing settings section lives in this sheet too
+// (spec §8: the Settings · 4030 section — the iOS shell has no
+// unified Settings screen yet, so the section lives here the same
+// way the LOD section lives in its own sheet). The three values are
+// stored per account in the core's v1 file and applied at join and
+// on update; the APM itself is the engine's (U-32's half — Apple
+// VoiceProcessingIO), so the UI promises no per-knob control.
+//
+// KOTLIN/NATIVE INTEROP — CONFIRM AT FIRST XCODE BUILD
+// (UNVERIFIED-ON-APPLE): no Xcode, macOS SDK or iOS simulator
+// exists on the Linux VM where this was written. The `contextMenu`
+// + `Menu` shapes, the `Toggle` / `Stepper` bindings and the
+// bridge call shapes are TODO(first-Xcode-build) pins.
+
+import SwiftUI
+
+/// The voice moderation sheet: Nearby-voice participant list +
+/// moderation menu + self-mute banner + voice-processing settings.
+/// Presented from ConnectedView ("Voice moderation").
+struct VoiceModerationView: View {
+    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                // Self-mute banner (VoiceEvent.SelfModeratorMuted):
+                // a moderator muted / unmuted the LOCAL user. The
+                // core already cut the microphone on mute; it never
+                // re-enables it on unmute — the user presses
+                // push-to-talk again. The banner carries NO moderator
+                // name (O-B8.12-7 — the event carries only the bool).
+                if let notice = bridge.selfModeratorMutedNotice {
+                    Section {
+                        HStack(alignment: .top) {
+                            Text(notice)
+                                .font(.callout)
+                            Spacer()
+                            Button("Dismiss") {
+                                bridge.dismissSelfModeratorMuteNotice()
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        }
+                    }
+                }
+
+                Section("Nearby voice") {
+                    if bridge.voiceParticipants.isEmpty {
+                        Text("No one is in voice range.")
+                            .font(.body)
+                            .foregroundStyle(.secondary)
+                        Text("Voice calls are not wired yet — this list fills when a voice session joins the spatial channel.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(bridge.voiceParticipants) { row in
+                            VoiceParticipantRowView(row: row)
+                        }
+                    }
+                }
+
+                // Voice-processing settings (U-62, the "AI noise
+                // suppression" half): echo cancellation / AGC /
+                // noise suppression 0..4, viewer defaults 1/1/4.
+                // Stored per account, applied at join and on update.
+                // The APM itself is the engine's (U-32) — these
+                // controls set the stored values, they do not run DSP.
+                Section("Voice processing") {
+                    Toggle("Echo cancellation", isOn: Binding(
+                        get: { bridge.voiceProcessingSettings.echoCancellation },
+                        set: { bridge.setEchoCancellation($0) }
+                    ))
+                    Toggle("Automatic gain control", isOn: Binding(
+                        get: { bridge.voiceProcessingSettings.automaticGainControl },
+                        set: { bridge.setAutomaticGainControl($0) }
+                    ))
+                    Stepper(
+                        "Noise suppression: \(bridge.voiceProcessingSettings.noiseSuppressionName)",
+                        value: Binding(
+                            get: { bridge.voiceProcessingSettings.noiseSuppressionLevel },
+                            set: { bridge.setNoiseSuppressionLevel($0) }
+                        ),
+                        in: VoiceProcessingSettingsValue.nsNone...VoiceProcessingSettingsValue.nsVeryHigh
+                    )
+                    Text("Viewer defaults: on, on, Very High. The audio processing itself is the voice engine's (Apple VoiceProcessingIO) — these settings are stored per account and applied when voice joins and when they change.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+
+                // Status line (D-VMM-7): the last moderation
+                // action's report — success or failure reason.
+                if let status = bridge.voiceModerationStatus {
+                    Section {
+                        Text(status)
+                            .font(.callout)
+                    }
+                }
+            }
+            .navigationTitle("Voice moderation")
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+            .onAppear {
+                // D-VMM-6: enablement is evaluated fresh at every
+                // menu open — re-read the context and the
+                // participant list now that the sheet is on screen
+                // (group powers may have populated since login).
+                bridge.refreshModerationContext()
+                bridge.refreshVoiceParticipants()
+            }
+        }
+    }
+}
+
+/// One Nearby-voice participant row: name, speaking indicator,
+/// level meter readout, the "muted" tag (unattributed — K3), the
+/// personal-mute button (separate affordance, D-VMM-5), and the
+/// moderation context menu (hidden when not a moderator, D-VMM-3).
+private struct VoiceParticipantRowView: View {
+    @EnvironmentObject private var bridge: SessionBridge
+    let row: VoiceParticipantRow
+
+    /// The row's trust rank for the menu header — display-only.
+    /// `ageDays` is nil until a profile fetch lands (follow-up):
+    /// unknown age never promotes above Visitor on its own.
+    private var rankLabel: String {
+        bridge.trustRankLabel(for: row.id)
+    }
+
+    var body: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(row.displayName)
+                    .font(.body)
+                HStack(spacing: 8) {
+                    if let speaking = row.speakingText {
+                        Text(speaking)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Text("Level \(row.levelPercent)%")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    if let muted = row.mutedTag {
+                        Text(muted)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            Spacer()
+            // Personal mute (D-VMM-5): separate row buttons, never
+            // inside "Moderation options". They send the SLData `"m"`
+            // frame (local only) via `setPeerMuted` — they are NOT
+            // moderator actions and share no label with one. They
+            // are plain buttons, not a toggle: the `muted` flag
+            // conflates moderator mute with the personal-mute echo
+            // (K3), so no on/off state can be read back honestly —
+            // both directions are always offered, the D-VMM-4
+            // no-toggle rule applied to the personal affordance.
+            Button("Mute for me only") {
+                bridge.setPeerMuted(agentId: row.id, muted: true)
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            Button("Unmute for me") {
+                bridge.setPeerMuted(agentId: row.id, muted: false)
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+        }
+        // The moderation context menu (long-press on iOS): the
+        // "Moderation options" submenu is present ONLY when the
+        // local user is a moderator right now (D-VMM-3) — otherwise
+        // the row has no context menu at all. All four verbs are
+        // always offered when shown (D-VMM-4); the header names the
+        // avatar and its trust rank (display-only).
+        .contextMenu {
+            if bridge.isVoiceModerator {
+                Menu("Moderation options") {
+                    Text("\(row.displayName) — \(rankLabel)")
+                    Button("Mute voice") {
+                        bridge.moderateMute(agentId: row.id, displayName: row.displayName)
+                    }
+                    Button("Unmute voice") {
+                        bridge.moderateUnmute(agentId: row.id, displayName: row.displayName)
+                    }
+                    Divider()
+                    Button("Mute all voices") {
+                        bridge.moderateMuteAll()
+                    }
+                    Button("Unmute all voices") {
+                        bridge.moderateUnmuteAll()
+                    }
+                }
+            }
+        }
+    }
+}
