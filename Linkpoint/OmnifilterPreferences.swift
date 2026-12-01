@@ -332,7 +332,7 @@ struct OmnifilterRuleValue: Codable, Equatable, Identifiable {
             contentMatch: contentMatch.baseValue,
             contentCaseInsensitive: contentCaseInsensitive,
             region: region,
-            ownerId: ownerId.isEmpty ? nil : Uuid.parse(text: ownerId),
+            ownerId: ownerId.isEmpty ? nil : Uuid.companion.parse(text: ownerId),
             types: Set(types.map { $0.baseValue }),
             chatReplace: chatReplace,
             buttonReply: buttonReply,
