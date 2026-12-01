@@ -258,7 +258,7 @@ final class DirectorPlayer {
     }
 
     /// The live lock target, if one is set.
-    func liveLock() -> DirectorLockTargetValue? { liveLock }
+    func currentLiveLock() -> DirectorLockTargetValue? { liveLock }
 
     /// Advances the machine one step. The bridge calls this on a
     /// timer (~33 ms) and publishes the returned state through
