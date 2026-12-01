@@ -202,8 +202,18 @@ the `updateWaterSettings` feed point for the base EEP
 water-settings port; the fog term itself is the shared
 compiled `.filamat` set, so there is no iOS copy of the
 `.mat` source; the gUnderWaterProgram surface variant +
-PBR glint are pending, not this chunk; see
-`docs/WATER-FOG-IOS.md`), and the U-65 Omnifilter +
+PBR glint LANDED in mirror cycle 37 (`WaterGlint` pure-Swift
+resolver: the ×2 blurMultiplier bind, the probe-mip level,
+WATER_SPECULAR, the distance-flattened punctual normal, the GGX
+`pbrPunctual` reference, over the Android trunk `95f6a0fc`;
+`WaterGlintBinding` — the three glint uniforms in bind order —
+plus `WaterUnderwaterBinding` — the 7 underwater uniforms in
+declaration order — plus the eye-crossing swap flag
+`waterUnderwater`, refreshed in `syncFilamentLights` with the live
+eye and the scene light when wired, cleared with the lights; the
+binds stay unbound (nil) until the scene light is wired, and the
+view must push them only once the rebuilt shared `.filamat` set
+declares them — see `docs/WATER-GLINT-IOS.md`), and the U-65 Omnifilter +
 CmdLine shell-side piece (mirror cycle 30 —
 `OmnifilterPreferences` + `CmdLinePreferences` model mirrors
 with per-account UserDefaults stores and `toBase()` /
@@ -247,7 +257,18 @@ screens, per-account `appearance.txt` persistence, the theme applied
 live through the SwiftUI environment; the full navigation shells
 (dock / rail / pivot in the world view) arrive with the renderer, and
 the status-bar polarity wiring is still open; see
-`docs/LAYOUT-PACKS-IOS.md`). It is a scaffold: it has never been
+`docs/LAYOUT-PACKS-IOS.md`), and the script-dialog shell-side piece
+(mirror cycle 37 — `ScriptDialog` model + `ScriptDialogReply`
+payload + cap-25 `ScriptDialogQueue` + `ScriptDialogView` sheet
+(oldest first, wire-order button grid, text field + Submit for text
+boxes, Ignore dismisses silently), over the Android trunk
+`da6e1b062` and the base's already-landed decode + offers routing;
+the wire numbers pinned here are the template's Low 190 / Low 191 —
+the trunk's 430/431 is wrong, see F393.1 in
+`docs/MIRROR-CYCLE-37.md` — and text-box replies wait on the base
+verb that does not exist yet, so they stay queued as
+`.pendingCoreVerb`, never claimed sent; see
+`docs/SCRIPT-DIALOGS-IOS.md`). It is a scaffold: it has never been
 compiled (no Xcode exists on the Linux VM), and the world view is
 still to come.
 
