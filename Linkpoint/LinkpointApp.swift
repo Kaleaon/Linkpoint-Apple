@@ -363,6 +363,12 @@ struct ConnectedView: View {
                 // once the base half lands the field; until then
                 // the snapshot stays empty, never fabricated.
                 bridge.refreshNearbyRecordingConsent()
+                // Script dialogs (mirror cycle 37): re-read the
+                // core's ScriptDialog offers now that the session
+                // view is on screen — a dialog the sim sent during
+                // login surfaces here; the sheet presents while one
+                // waits.
+                bridge.refreshScriptDialogs()
             }
             .sheet(isPresented: $showingMacroConsole) {
                 MacroConsoleView()
@@ -433,6 +439,24 @@ struct ConnectedView: View {
                     .onAppear {
                         bridge.refreshTeleportSession()
                     }
+                }
+            }
+            // Script dialogs (llDialog / llTextBox, mirror cycle
+            // 37): the sheet presents whenever an unanswered dialog
+            // waits and dismisses when the queue clears. One at a
+            // time, oldest first — the dialog the sheet shows is
+            // `bridge.scriptDialogs.first`, so answering or ignoring
+            // it surfaces the next. A swipe-dismiss ignores the
+            // dialog (sends nothing; the script's listen times out).
+            // The sheet lives here until the iOS shell grows a
+            // CHAT · 2010 screen to host it — see
+            // docs/SCRIPT-DIALOGS-IOS.md.
+            .sheet(isPresented: Binding(
+                get: { bridge.scriptDialogs.first != nil },
+                set: { showing in if !showing, let dialog = bridge.scriptDialogs.first { bridge.dismissScriptDialog(dialog) } }
+            )) {
+                if bridge.scriptDialogs.first != nil {
+                    ScriptDialogView()
                 }
             }
         }

@@ -1079,6 +1079,10 @@ final class SessionBridge: ObservableObject {
         let session = ViewerSession(http: http, scope: MainScope())
         self.session = session
         self.sessionCreatedAt = createdAt
+        // Script dialogs (mirror cycle 37): a new session starts
+        // with an empty queue (the trunk's connect-clear) — a dialog
+        // from the last session never survives into the next.
+        clearScriptDialogs()
         // connect/logout return Unit, so their exported completion
         // handlers carry only the error (no result parameter).
         session.connect(result: result) { [weak self] error in
@@ -1289,6 +1293,11 @@ final class SessionBridge: ObservableObject {
                 // E-3: a light never survives logout into the next
                 // region — the registry is per-session state.
                 self.clearLights()
+                // Script dialogs (mirror cycle 37): unanswered
+                // dialogs never survive logout — the queue is
+                // per-session state, cleared like the trunk's
+                // connect-clear.
+                self.clearScriptDialogs()
                 // GPU texture eviction (design §6): a texture never
                 // survives logout into the next region — the store
                 // is per-session state.
@@ -1953,6 +1962,136 @@ final class SessionBridge: ObservableObject {
         case .dbus: return "D-Bus"
         default: return "?"
         }
+    }
+
+    // MARK: - Script dialogs (llDialog / llTextBox, mirror cycle 37)
+
+    /// Unanswered script dialogs, oldest first; the sheet shows the
+    /// first (design §6, mirror cycle 37 — the Android trunk's
+    /// `ViewerSession.dialogs`, da6e1b062). The queue lives in the
+    /// bridge, in-memory only, cleared on logout and on the next
+    /// login (the trunk's connect-clear) — dialogs are NOT persisted;
+    /// a backgrounded-then-killed app loses unanswered dialogs
+    /// exactly as the trunk's connect-clear does. The base offers
+    /// flow is the source of truth: this queue is a cap-25
+    /// drop-oldest mirror of the core's ScriptDialog offers, never
+    /// a second decode.
+    @Published private(set) var scriptDialogs: [ScriptDialog] = []
+
+    /// The base offers behind the mirrored dialogs, keyed by the
+    /// shell dialog's id — the bridge answers/dismisses through the
+    /// offer object the core already holds. Never exposed to a view.
+    private var scriptDialogOffers: [String: PendingOfferScriptDialog] = [:]
+
+    /// The queue the bridge mirrors into (cap 25, drop-oldest —
+    /// React-Linkpoint's rule, the trunk's `MAX_PENDING_DIALOGS`).
+    private var scriptDialogQueue = ScriptDialogQueue()
+
+    /// Re-read the core's ScriptDialog offers and publish them for
+    /// the dialog sheet. The core decodes ScriptDialog (Low 190)
+    /// and routes it into `session.offers` as a
+    /// `PendingOffer.ScriptDialog` — muted objects suppressed, the
+    /// omnifilter auto-answer tried first (U-65) — so the shell only
+    /// ever sees what the core did not auto-answer. Called when the
+    /// connected view appears and when the dialog sheet appears —
+    /// the offers are polled, not pushed (the `refreshFilterLog`
+    /// idiom: no 1 Hz event flood, no new event kind); a live
+    /// StateFlow collector is the follow-up.
+    ///
+    /// TODO(first-Xcode-build): pin the `offers` `.value` read, the
+    /// `PendingOfferScriptDialog` subclass spelling, and the `Uuid`
+    /// → String conversion against the built framework's generated
+    /// header.
+    func refreshScriptDialogs() {
+        guard let session else {
+            clearScriptDialogs()
+            return
+        }
+        var fresh: [ScriptDialog] = []
+        var offers: [String: PendingOfferScriptDialog] = [:]
+        for offer in session.offers.value {
+            guard let dialogOffer = offer as? PendingOfferScriptDialog,
+                  let dialog = ScriptDialog(base: dialogOffer) else { continue }
+            fresh.append(dialog)
+            offers[dialog.id] = dialogOffer
+        }
+        scriptDialogQueue.replace(with: fresh)
+        scriptDialogs = scriptDialogQueue.dialogs
+        scriptDialogOffers = offers
+    }
+
+    /// Clear the mirrored dialogs (logout / next login). The core
+    /// forgets its own offers on disconnect; the shell mirror is
+    /// dropped with it.
+    func clearScriptDialogs() {
+        scriptDialogQueue = ScriptDialogQueue()
+        scriptDialogs = []
+        scriptDialogOffers = [:]
+    }
+
+    /// Answer a button dialog by choosing the button at
+    /// `buttonIndex` (an index into `dialog.buttons`, wire order).
+    /// Sends ScriptDialogReply (Low 191) through the base verb
+    /// `session.respondToScriptDialog` — the sim delivers the label
+    /// to the script as a listen event on the dialog channel, and no
+    /// separate ChatFromViewer is sent. Returns `.refused` — and
+    /// leaves the dialog queued — when the index names no button,
+    /// the dialog is a text box (answer it with
+    /// `answerScriptDialogText`), or the label cannot travel in the
+    /// reply's Variable 1 field. NEVER calls the core's
+    /// `acceptOffer` for a dialog: its accept path answers button 0
+    /// unconditionally, which would answer the wrong button whenever
+    /// the user picked another. Without a session, or when the
+    /// offer behind the dialog is gone, the answer is refused and
+    /// the dialog is dropped from the mirror (the core no longer
+    /// holds it).
+    @discardableResult
+    func answerScriptDialog(_ dialog: ScriptDialog, buttonIndex: Int) -> ScriptDialogSendOutcome {
+        let outcome = scriptDialogQueue.replyForButton(dialog: dialog, buttonIndex: buttonIndex)
+        guard case .sent(let reply) = outcome else { return outcome }
+        guard let session, let offer = scriptDialogOffers[dialog.id] else {
+            scriptDialogQueue.dismiss(dialog)
+            scriptDialogs = scriptDialogQueue.dialogs
+            scriptDialogOffers.removeValue(forKey: dialog.id)
+            return .refused("That dialog is no longer waiting — the session moved on.")
+        }
+        session.respondToScriptDialog(offer: offer, buttonIndex: buttonIndex)
+        scriptDialogQueue.dismiss(dialog)
+        scriptDialogs = scriptDialogQueue.dialogs
+        scriptDialogOffers.removeValue(forKey: dialog.id)
+        return .sent(reply)
+    }
+
+    /// Answer a text-box dialog with the typed `text`: it goes back
+    /// as the label of the marker button, which is how llTextBox
+    /// receives it. Empty text is not an answer (React-Linkpoint's
+    /// rule, matching the official viewer), and text past 254 UTF-8
+    /// bytes cannot travel in the reply field; both return
+    /// `.refused` and leave the dialog queued. A VALID text reply
+    /// returns `.pendingCoreVerb` — the base has NO text-box reply
+    /// verb yet (O-SD-1: its `respondToScriptDialog` reads the label
+    /// from the offer's buttons, and for a text box that button IS
+    /// the marker string), so the bridge cannot send it; the dialog
+    /// stays queued and the view says so. The base follow-up is a
+    /// `respondToScriptDialogText(offer, text)` verb (or a label
+    /// override on the existing verb).
+    @discardableResult
+    func answerScriptDialogText(_ dialog: ScriptDialog, text: String) -> ScriptDialogSendOutcome {
+        scriptDialogQueue.replyForText(dialog: dialog, text: text)
+    }
+
+    /// Close a dialog without answering it. Calls the core's
+    /// `declineOffer` — for a dialog the core's decline path is
+    /// local-only (sends nothing), which is the viewer's ignore
+    /// path. Without a session, or when the offer behind the dialog
+    /// is gone, the mirror drops it locally.
+    func dismissScriptDialog(_ dialog: ScriptDialog) {
+        if let session, let offer = scriptDialogOffers[dialog.id] {
+            session.declineOffer(offer: offer)
+        }
+        scriptDialogQueue.dismiss(dialog)
+        scriptDialogs = scriptDialogQueue.dialogs
+        scriptDialogOffers.removeValue(forKey: dialog.id)
     }
 
     // MARK: - Text mode (U-60)
@@ -3985,6 +4124,39 @@ final class SessionBridge: ObservableObject {
         parameters: .default, eye: [0, 0, WaterFog.defaultWaterHeight]
     )
 
+    /// The PBR-glint per-sync material bind (design §6, E-4 water
+    /// bullet, mirror cycle 37): the `WaterGlintBinding` the Filament
+    /// view pushes into the water material instance at the ~1/s sync
+    /// cadence (the trunk's `EnvironmentRenderer` glint bind). Nil
+    /// until the view wires the scene light into `syncFilamentLights`
+    /// (O-WF-1) — the glint is computed, never guessed — and the view
+    /// must push it ONLY once the rebuilt shared `.filamat` set
+    /// (O-GL-1) declares uRoughness / uReflectionLod / uSpecular.
+    /// Refreshed after every `syncFilamentLights`, beside the fog
+    /// bind. Cleared with the lights on logout / region change.
+    @Published private(set) var waterGlintBinding: WaterGlintBinding?
+
+    /// The underwater-variant per-sync material bind (design §6, E-4
+    /// water bullet, mirror cycle 37): the `WaterUnderwaterBinding`
+    /// the Filament view pushes into the underwater material instance
+    /// — the 7 uniforms ride EVERY sync, so the swap never shows
+    /// stale values (the trunk's `EnvironmentRenderer` underwater
+    /// bind). Nil until the scene light is wired (O-WF-1) and the
+    /// rebuilt set (O-GL-1) provides `underwater.filamat`. Cleared
+    /// with the lights.
+    @Published private(set) var waterUnderwaterBinding: WaterUnderwaterBinding?
+
+    /// Whether the water entity currently shows the underwater
+    /// variant (design §6, E-4 water bullet, mirror cycle 37): the
+    /// trunk's `EnvironmentRenderer.waterUnderwater` — the view swaps
+    /// the water entity's material instance to the underwater one
+    /// when the eye crosses the plane (the viewer's pool selects
+    /// `&gUnderWaterProgram` vs `&gWaterProgram` per frame; the
+    /// trunk swaps at the ~1/s sync cadence). Published so the view
+    /// swaps on the flag, not on a per-frame height test of its own.
+    /// Refreshed in `syncFilamentLights`, cleared with the lights.
+    @Published private(set) var waterUnderwater = false
+
     /// Feed the water settings into the shell (E-4). THE FEED
     /// POINT: the base EEP water-settings port must call this
     /// from the environment-settings path when the region's
@@ -4081,6 +4253,9 @@ final class SessionBridge: ObservableObject {
         waterFogBinding = WaterFogBinding(
             parameters: .default, eye: [0, 0, WaterFog.defaultWaterHeight]
         )
+        waterGlintBinding = nil
+        waterUnderwaterBinding = nil
+        waterUnderwater = false
     }
 
     /// How many objects in the session's scene carry a light block
@@ -4198,7 +4373,12 @@ final class SessionBridge: ObservableObject {
     /// the scene light's z when it wires `EnvironmentLight`
     /// (O-WF-1); the 0.85 default is the trunk's
     /// `Materials.kt` default `fogKS = 1.0/0.85`, not a
-    /// physical constant. `deferred` is true for the Filament forward+
+    /// physical constant. `lightDiffuse` / `lightDirection` /
+    /// `surfaceAmbient` are the scene light's colour, direction and
+    /// ambient (the `EnvironmentLight` resolve — the view passes them
+    /// when it wires it, O-WF-1); all three nil means the glint +
+    /// underwater bindings stay unbound (nil), never computed from a
+    /// guessed light. `deferred` is true for the Filament forward+
     /// path (the uncapped 256 set — the trunk passes `deferred
     /// = true`); `farClip` is `RenderFarClip` (256). Returns
     /// the actions; `filamentLightCount` is refreshed as the
@@ -4213,7 +4393,10 @@ final class SessionBridge: ObservableObject {
         frameInterval: Double,
         deferred: Bool = true,
         localLightCount: Int = localLightCountDefault,
-        lightDirectionZ: Double = WaterFog.defaultLightDirectionZ
+        lightDirectionZ: Double = WaterFog.defaultLightDirectionZ,
+        lightDiffuse: [Double]? = nil,
+        lightDirection: [Double]? = nil,
+        surfaceAmbient: [Double]? = nil
     ) -> [FilamentLightSyncAction] {
         let faded = nearbyLightsFaded(
             cameraPosition: cameraPosition,
@@ -4311,6 +4494,49 @@ final class SessionBridge: ObservableObject {
                 eyeZ: cameraPosition[2]
             ),
             eye: cameraPosition
+        )
+        // PBR glint + underwater variant (design §6, E-4 water
+        // bullet, mirror cycle 37): the trunk's
+        // `EnvironmentRenderer` glint bind + the eye-crossing swap,
+        // after the fog bind. The glint needs the full scene light
+        // (`lightDiffuse` / `lightDirection` — the view passes the
+        // `EnvironmentLight` resolve when it wires it, O-WF-1); with
+        // no light the bindings stay unbound (nil), never computed
+        // from a guessed light. The underwater uniforms ride every
+        // sync so the swap never shows stale values, and the flag
+        // flips only when the eye crosses the plane — the view swaps
+        // the water entity's material instance on the flag. The view
+        // must push the glint uniforms ONLY into the water instance
+        // and the underwater uniforms ONLY into the underwater
+        // instance, and ONLY once the rebuilt shared `.filamat` set
+        // (O-GL-1) declares them.
+        if let lightDiffuse, let lightDirection, let surfaceAmbient {
+            let glintParameters = WaterGlintParameters(
+                blurMultiplier: waterFogSettings.blurMultiplier,
+                lightDiffuse: lightDiffuse,
+                lightDirection: lightDirection
+            )
+            waterGlintBinding = WaterGlintBinding(parameters: glintParameters)
+            let fogParameters = WaterFogParameters(
+                fogColor: waterFogSettings.fogColor,
+                fogDensity: waterFogSettings.fogDensity,
+                fogMod: waterFogSettings.fogMod,
+                waterHeight: waterFogSettings.waterHeight,
+                lightDirectionZ: lightDirectionZ,
+                eyeZ: cameraPosition[2]
+            )
+            waterUnderwaterBinding = WaterUnderwaterBinding(
+                fogParameters: fogParameters,
+                eye: cameraPosition,
+                surfaceAmbient: surfaceAmbient,
+                lightColor: lightDiffuse
+            )
+        } else {
+            waterGlintBinding = nil
+            waterUnderwaterBinding = nil
+        }
+        waterUnderwater = WaterFog.cameraUnderWater(
+            eyeZ: cameraPosition[2], waterHeight: waterFogSettings.waterHeight
         )
         // The authoritative winner set is the selection itself —
         // the actions alone would lose winners that kept their

@@ -1,0 +1,157 @@
+// Linkpoint for iOS — the script-dialog sheet (llDialog / llTextBox).
+//
+// The SwiftUI mirror of the Android trunk's `ScriptDialogCard`
+// (Kaleaon/Linkpoint-Android remote main da6e1b062,
+// `InfoScreens.kt`): the oldest unanswered script dialog, one at a
+// time, in arrival order; answering or ignoring it shows the next.
+// The card lives as a sheet over ConnectedView (the teleport-progress
+// sheet's binding idiom) — never a floating window: iOS is a
+// single-window phone/tablet form factor, and a sheet respects the
+// safe areas (notch / Dynamic Island / Home indicator) where a
+// floating dialog would not.
+//
+// LAYOUT (the trunk's card, translated to iOS parameters):
+// - Title: the object name ("—" when blank — never invented).
+// - Owner line when known ("Owner: …"); the base offer does not
+//   carry the owner name (O-SD-2), so the line is absent then —
+//   never a guessed name.
+// - The message text, when non-blank.
+// - Button dialogs: the labels in WIRE order, three to a row like
+//   the official viewer's grid, tappable at phone size. A tap
+//   answers with that button; the bridge removes the dialog only
+//   once the base verb has sent the reply.
+// - Text boxes: a single-line text field ("Your reply") + Submit.
+//   Submit is disabled while the field is empty (empty text is not
+//   an answer). The typed text goes back as the marker button's
+//   label — but the base has no text-box reply verb yet (O-SD-1),
+//   so today Submit validates, builds the reply, and reports the
+//   pending state in the footnote below the field; the dialog stays
+//   queued and the user can retry once the verb lands. The footnote
+//   says so plainly — the view never claims the text was sent.
+// - Ignore dismisses silently (nothing is sent; the script's listen
+//   times out). A swipe-dismiss does the same.
+// - A refusal (bad index, overlong text) is shown as a footnote and
+//   the dialog stays — the user can correct and retry, never loses
+//   the dialog to a failed tap.
+//
+// The view owns no queue and sends nothing itself: every tap goes
+// through the bridge, and the bridge owns the queue. The view reads
+// `bridge.scriptDialogs.first` — the oldest unanswered dialog —
+// and nothing else.
+
+import SwiftUI
+
+/// The oldest unanswered script dialog (llDialog), or text box
+/// (llTextBox) when the dialog asks for typed text.
+struct ScriptDialogView: View {
+    @EnvironmentObject private var bridge: SessionBridge
+    @State private var text = ""
+    @State private var notice: String?
+
+    var body: some View {
+        if let dialog = bridge.scriptDialogs.first {
+            NavigationStack {
+                VStack(alignment: .leading, spacing: 12) {
+                    if !dialog.ownerName.isEmpty {
+                        Text("Owner: \(dialog.ownerName)")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    if !dialog.message.isEmpty {
+                        Text(dialog.message)
+                    }
+                    if dialog.isTextBox {
+                        TextField("Your reply", text: $text)
+                            .textFieldStyle(.roundedBorder)
+                            .autocorrectionDisabled()
+                            .textInputAutocapitalization(.never)
+                        Button("Submit") {
+                            submitText(dialog: dialog)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                        .disabled(text.isEmpty)
+                    } else {
+                        // Buttons in wire order, three to a row like
+                        // the official viewer's grid. The tap answers
+                        // by wire-order INDEX, not by label — two
+                        // buttons may share a label, and the sim
+                        // hears the index.
+                        ForEach(buttonRows(dialog: dialog), id: \.first?.0) { row in
+                            HStack(spacing: 8) {
+                                ForEach(row, id: \.0) { pair in
+                                    Button(pair.1.isEmpty ? "—" : pair.1) {
+                                        answerButton(dialog: dialog, index: pair.0)
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .controlSize(.large)
+                                    .frame(maxWidth: .infinity)
+                                }
+                            }
+                        }
+                    }
+                    if let notice {
+                        Text(notice)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("Ignore", role: .cancel) {
+                        bridge.dismissScriptDialog(dialog)
+                        reset()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+                    .frame(maxWidth: .infinity)
+                }
+                .padding()
+                .navigationTitle(dialog.displayObjectName)
+                .navigationBarTitleDisplayMode(.inline)
+            }
+            .onChange(of: dialog.id) { _ in reset() }
+        }
+    }
+
+    /// Wire-order (index, label) pairs, three to a row.
+    private func buttonRows(dialog: ScriptDialog) -> [[(Int, String)]] {
+        let indexed = dialog.buttons.enumerated().map { ($0.offset, $0.element) }
+        return indexed.chunked(into: 3)
+    }
+
+    private func answerButton(dialog: ScriptDialog, index: Int) {
+        switch bridge.answerScriptDialog(dialog, buttonIndex: index) {
+        case .sent:
+            reset()
+        case .pendingCoreVerb:
+            notice = "The reply is ready, but the core has no text-box reply verb yet — it sends once that lands. The dialog stays queued."
+        case .refused(let reason):
+            notice = reason
+        }
+    }
+
+    private func submitText(dialog: ScriptDialog) {
+        switch bridge.answerScriptDialogText(dialog, text: text) {
+        case .sent:
+            reset()
+        case .pendingCoreVerb:
+            notice = "Your reply is ready — it sends once the core's text-box reply verb lands. The dialog stays queued."
+        case .refused(let reason):
+            notice = reason
+        }
+    }
+
+    private func reset() {
+        text = ""
+        notice = nil
+    }
+}
+
+private extension Array {
+    /// Consecutive chunks of `size` (the button grid rows).
+    func chunked(into size: Int) -> [[Element]] {
+        guard size > 0, !isEmpty else { return [] }
+        return stride(from: 0, to: count, by: size).map {
+            Array(self[$0..<Swift.min($0 + size, count)])
+        }
+    }
+}

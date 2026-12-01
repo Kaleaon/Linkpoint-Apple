@@ -65,6 +65,9 @@
 		A1B2C3D4E5F600CC /* Palettes.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600CD /* Palettes.swift */; };
 		A1B2C3D4E5F600CE /* AppearanceViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600CF /* AppearanceViews.swift */; };
 		A1B2C3D4E5F600D3 /* FilamentVersion.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600D4 /* FilamentVersion.swift */; };
+		A1B2C3D4E5F600D5 /* ScriptDialog.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600D6 /* ScriptDialog.swift */; };
+		A1B2C3D4E5F600D7 /* ScriptDialogView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600D8 /* ScriptDialogView.swift */; };
+		A1B2C3D4E5F600D9 /* WaterGlint.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600DA /* WaterGlint.swift */; };
 		A1B2C3D4E5F600A3 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600A4 /* Localizable.xcstrings */; };
 		A1B2C3D4E5F600D2 /* linkpoint_base.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600D1 /* linkpoint_base.xcframework */; };
 /* End PBXBuildFile section */
@@ -128,6 +131,9 @@
 		A1B2C3D4E5F600CD /* Palettes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Palettes.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600CF /* AppearanceViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppearanceViews.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600D4 /* FilamentVersion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilamentVersion.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F600D6 /* ScriptDialog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScriptDialog.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F600D8 /* ScriptDialogView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScriptDialogView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F600DA /* WaterGlint.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaterGlint.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600A4 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		A1B2C3D4E5F60014 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A1B2C3D4E5F60021 /* Linkpoint.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Linkpoint.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -207,6 +213,9 @@
 				A1B2C3D4E5F600CD /* Palettes.swift */,
 				A1B2C3D4E5F600CF /* AppearanceViews.swift */,
 				A1B2C3D4E5F600D4 /* FilamentVersion.swift */,
+				A1B2C3D4E5F600D6 /* ScriptDialog.swift */,
+				A1B2C3D4E5F600D8 /* ScriptDialogView.swift */,
+				A1B2C3D4E5F600DA /* WaterGlint.swift */,
 				A1B2C3D4E5F600A4 /* Localizable.xcstrings */,
 				A1B2C3D4E5F60014 /* Info.plist */,
 				A1B2C3D4E5F600D1 /* linkpoint_base.xcframework */,
@@ -351,6 +360,9 @@
 				A1B2C3D4E5F600CC /* Palettes.swift in Sources */,
 				A1B2C3D4E5F600CE /* AppearanceViews.swift in Sources */,
 				A1B2C3D4E5F600D3 /* FilamentVersion.swift in Sources */,
+				A1B2C3D4E5F600D5 /* ScriptDialog.swift in Sources */,
+				A1B2C3D4E5F600D7 /* ScriptDialogView.swift in Sources */,
+				A1B2C3D4E5F600D9 /* WaterGlint.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
