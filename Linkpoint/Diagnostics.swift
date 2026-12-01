@@ -150,7 +150,7 @@ final class DiagnosticsLogBuffer {
     }
 
     /// The last `n` lines, oldest first — the report's log tail.
-    func tail(_ n: Int = Self.tailLines) -> [String] {
+    func tail(_ n: Int = DiagnosticsLogBuffer.tailLines) -> [String] {
         lock.lock()
         defer { lock.unlock() }
         if lines.count <= n { return lines }
