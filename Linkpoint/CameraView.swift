@@ -511,7 +511,9 @@ struct CameraView: View {
         let c = preset.cameraOffset
         let f = preset.focusOffset
         let degrees = preset.fovRadians * 180 / .pi
-        return "Camera (\(c.x, specifier: "%.2f"), \(c.y, specifier: "%.2f"), \(c.z, specifier: "%.2f")) · Focus (\(f.x, specifier: "%.2f"), \(f.y, specifier: "%.2f"), \(f.z, specifier: "%.2f")) · FoV \(degrees, specifier: "%.0f")°"
+        let cam = String(format: "(%.2f, %.2f, %.2f)", c.x, c.y, c.z)
+        let foc = String(format: "(%.2f, %.2f, %.2f)", f.x, f.y, f.z)
+        return "Camera \(cam) · Focus \(foc) · FoV \(String(format: "%.0f", degrees))°"
     }
 
     private func formatVec(_ v: [Double]) -> String {
@@ -565,11 +567,12 @@ struct CameraView: View {
         let fov = Double(preset.fovRadians) * 180 / .pi
         draftClampedNote = nil
         if !CameraFloaterSliderRanges.zoomFraction.contains(zoom) {
-            draftClampedNote = "Zoom \(zoom, specifier: "%.3f") is outside the slider range — clamped to \(min(max(zoom, CameraFloaterSliderRanges.zoomFraction.lowerBound), CameraFloaterSliderRanges.zoomFraction.upperBound), specifier: "%.3f"). The saved file is unchanged until you save."
+            let clampedZoom = min(max(zoom, CameraFloaterSliderRanges.zoomFraction.lowerBound), CameraFloaterSliderRanges.zoomFraction.upperBound)
+            draftClampedNote = "Zoom \(String(format: "%.3f", zoom)) is outside the slider range — clamped to \(String(format: "%.3f", clampedZoom)). The saved file is unchanged until you save."
         }
         if !CameraFloaterSliderRanges.fovDegrees.contains(fov) {
             let clamped = min(max(fov, CameraFloaterSliderRanges.fovDegrees.lowerBound), CameraFloaterSliderRanges.fovDegrees.upperBound)
-            let note = "FoV \(fov, specifier: "%.1f")° is outside the slider range — clamped to \(clamped, specifier: "%.1f")°. The saved file is unchanged until you save."
+            let note = "FoV \(String(format: "%.1f", fov))° is outside the slider range — clamped to \(String(format: "%.1f", clamped))°. The saved file is unchanged until you save."
             draftClampedNote = draftClampedNote.map { $0 + " " + note } ?? note
         }
         draftZoomFraction = min(max(zoom, CameraFloaterSliderRanges.zoomFraction.lowerBound), CameraFloaterSliderRanges.zoomFraction.upperBound)
