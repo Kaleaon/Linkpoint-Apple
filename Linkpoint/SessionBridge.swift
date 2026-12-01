@@ -52,6 +52,17 @@
 //   only-myself filter exempts them. The shell-side remainder
 //   (control-avatar draw, bounds culling, settings enforcement,
 //   animesh UI, U-57 warning bar's animesh line) is the next chunk.
+// - E-3 punctual lights (base-seed local HEAD fa73026, U-60 in
+//   flight — NOT modified; see docs/E3-PUNCTUAL-LIGHTS-IOS.md for
+//   the full table): the base decodes only the PRESENCE of a
+//   PARAMS_LIGHT block (`SimObject.hasLight`,
+//   `ObjectDecoder.kt:235-239`) and has no light parameters yet, so
+//   the shell keeps its own light registry (`updateLight` /
+//   `nearbyLights`) fed by the base E-3 port when it lands. The
+//   Swift `LightParams` / `LightImageParams` model and the pure
+//   `selectNearbyLights` resolver mirror the Android trunk
+//   (`LightParams.kt`, remote e6774594); no Filament light entity
+//   exists yet — that is the renderer remainder.
 // - U-59 macros (base-seed local HEAD d28393d, remote e951b6f7,
 //   LANDED — see docs/MACRO-IOS.md for the full table):
 //   ViewerSession.macros (MacroEngine), macroSettings
@@ -372,6 +383,9 @@ final class SessionBridge: ObservableObject {
                 // registered callbacks on its own (`macros.clear()`).
                 self.macroAccount = nil
                 self.animeshAccount = nil
+                // E-3: a light never survives logout into the next
+                // region — the registry is per-session state.
+                self.clearLights()
                 self.state = .idle
             }
         }
@@ -758,6 +772,101 @@ final class SessionBridge: ObservableObject {
         case .dbus: return "D-Bus"
         default: return "?"
         }
+    }
+
+    // MARK: - Punctual lights (E-3)
+
+    /// The punctual lights the shell knows in this region (E-3):
+    /// the registry the renderer chunk reads per frame. Keyed by
+    /// the light object's local id; the value carries the last
+    /// decoded position + parameters. Empty until the feed point
+    /// below is wired — see `updateLight`.
+    private var lightRegistry: [Int64: LightCandidate] = [:]
+
+    /// Feed one light's parameters into the shell registry (E-3).
+    /// THE FEED POINT: the base E-3 port must call this from the
+    /// ObjectUpdate path when a PARAMS_LIGHT (0x20) block arrives
+    /// (with the PARAMS_LIGHT_IMAGE (0x40) block as `image` when
+    /// present) — today the base decodes only the block's presence
+    /// (`SimObject.hasLight`), so nothing calls this yet and the
+    /// registry stays empty on the live grid. The call is the
+    /// shell-side half of the port; the core half (parse the 0x20 /
+    /// 0x40 payloads in `ObjectDecoder`, expose them on
+    /// `SimObject`) is a base follow-up, not this chunk. `isMoving`
+    /// is the drawable-ACTIVE flag the renderer loop supplies once
+    /// it exists; `isSelected` is the build floater's selection.
+    /// TODO(first-Xcode-build): pin the base `SimObject.light` /
+    /// `LightParams` export shapes against the built framework
+    /// before wiring the caller — the shapes are not guessed here.
+    func updateLight(
+        localId: Int64,
+        position: [Double],
+        params: LightParams,
+        image: LightImageParams? = nil,
+        isMoving: Bool = false,
+        isSelected: Bool = false
+    ) {
+        lightRegistry[localId] = LightCandidate(
+            localId: localId,
+            position: position,
+            params: params,
+            image: image,
+            isMoving: isMoving,
+            isSelected: isSelected
+        )
+    }
+
+    /// Drop one light from the registry (its object was killed, or
+    /// its update carried no PARAMS_LIGHT block any more).
+    func removeLight(localId: Int64) {
+        lightRegistry.removeValue(forKey: localId)
+    }
+
+    /// Clear the registry (logout / region change): a light never
+    /// survives into a region it does not belong to.
+    func clearLights() {
+        lightRegistry.removeAll()
+    }
+
+    /// How many objects in the session's scene carry a light block
+    /// (E-3 presence only): reads the core's scene store through
+    /// `session.scene.snapshot()` and counts `SimObject.hasLight`.
+    /// This is the one light fact the base exposes today — the
+    /// parameters themselves are NOT in the core yet (see
+    /// `updateLight`), so this count can exceed
+    /// `lightRegistry.count` until the base E-3 port lands.
+    /// TODO(first-Xcode-build): pin `ViewerSession.scene`,
+    /// `SceneStore.snapshot()`, and `SimObject.hasLight` against
+    /// the built framework — the animesh section's
+    /// `session.animesh.snapshot()` is the export precedent.
+    func lightBearingObjectCount() -> Int {
+        guard let session else { return 0 }
+        return session.scene.snapshot().filter { $0.hasLight }.count
+    }
+
+    /// The lights for this frame (E-3): the pure
+    /// `selectNearbyLights` resolver over the registry, closest
+    /// first. `cameraPosition` is the renderer's camera in world
+    /// space (Z up); `farClip` is `RenderFarClip`; `deferred`
+    /// selects the uncapped deferred set vs the 6-closest
+    /// non-deferred set. The renderer chunk calls this per frame
+    /// and turns each `NearbyLight` into a Filament point/spot light
+    /// entity (that step is the renderer remainder, not this chunk).
+    /// Fade hysteresis is NOT applied here — it needs frame state,
+    /// and is the next chunk after the renderer remainder.
+    func nearbyLights(
+        cameraPosition: [Double],
+        farClip: Double,
+        deferred: Bool,
+        localLightCount: Int = localLightCountDefault
+    ) -> [NearbyLight] {
+        selectNearbyLights(
+            candidates: Array(lightRegistry.values),
+            cameraPosition: cameraPosition,
+            farClip: farClip,
+            deferred: deferred,
+            localLightCount: localLightCount
+        )
     }
 
     // MARK: - Lifecycle
