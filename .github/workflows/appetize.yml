@@ -1,5 +1,18 @@
 name: Appetize package
 
+# Builds Linkpoint for the iOS Simulator on a macOS runner and produces
+# Linkpoint.appetize.zip — a zip containing one simulator Linkpoint.app,
+# which is exactly what Appetize.io accepts for iOS:
+#   https://docs.appetize.io/platform/app-management/uploading-apps/ios
+#
+# The zip is uploaded as a workflow artifact named "linkpoint-appetize".
+# Download it from the run's Artifacts section, then upload it at
+# https://appetize.io/upload
+#
+# If the optional repository secret APPETIZE_API_TOKEN is set (and, to
+# update an existing app instead of creating a new one, APPETIZE_PUBLIC_KEY),
+# the final step also uploads the zip to Appetize via its REST API.
+
 on:
   workflow_dispatch:
   push:
@@ -19,27 +32,35 @@ jobs:
         uses: actions/checkout@v4
         with:
           path: Linkpoint-Apple
+
       - name: Check out linkpoint-base (sibling, for the XCFramework)
         uses: actions/checkout@v4
         with:
           repository: Kaleaon/linkpoint-base
           path: linkpoint-base
+
       - name: Set up JDK 17 (Kotlin/Native in linkpoint-base)
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
+
       - name: Show Xcode version
         run: xcodebuild -version
+
       - name: Build linkpoint_base XCFramework (simulator arm64)
         working-directory: Linkpoint-Apple
+        # `sh` (not ./) — files landed via the GitHub API can lose their +x bit.
         run: sh scripts/build-linkpoint-base-xcframework.sh ../linkpoint-base
+
       - name: Build and zip for Appetize
         working-directory: Linkpoint-Apple
         run: sh scripts/package-appetize.sh ../linkpoint-base
+
       - name: Verify the zip
         working-directory: Linkpoint-Apple
         run: sh scripts/verify-appetize-zip.sh build-appetize/Linkpoint.appetize.zip app.linkpoint.viewer
+
       - name: Upload Appetize zip as artifact
         uses: actions/upload-artifact@v4
         with:
@@ -47,16 +68,26 @@ jobs:
           path: Linkpoint-Apple/build-appetize/Linkpoint.appetize.zip
           if-no-files-found: error
           retention-days: 30
+
       - name: Upload to Appetize (only when APPETIZE_API_TOKEN is set)
-        if: ${{ secrets.APPETIZE_API_TOKEN != '' }}
+        # NOTE: no `if: ${{ secrets... }}` here — the secrets context is not
+        # allowed in an if conditional and GitHub rejects the whole workflow
+        # at startup (run #1, 2026-12-01: completed/failure with 0 jobs).
+        # The guard lives in the shell instead.
         working-directory: Linkpoint-Apple
         env:
           APPETIZE_API_TOKEN: ${{ secrets.APPETIZE_API_TOKEN }}
           APPETIZE_PUBLIC_KEY: ${{ secrets.APPETIZE_PUBLIC_KEY }}
         run: |
+          if [ -z "$APPETIZE_API_TOKEN" ]; then
+            echo "APPETIZE_API_TOKEN not set — skipping Appetize upload. The zip is in the workflow artifact."
+            exit 0
+          fi
           if [ -n "$APPETIZE_PUBLIC_KEY" ]; then
             URL="https://${APPETIZE_API_TOKEN}@api.appetize.io/v1/apps/${APPETIZE_PUBLIC_KEY}"
           else
             URL="https://${APPETIZE_API_TOKEN}@api.appetize.io/v1/apps"
           fi
-          curl --fail-with-body --location --request POST "$URL" --form "file=@build-appetize/Linkpoint.appetize.zip" --form "platform=ios"
+          curl --fail-with-body --location --request POST "$URL" \
+            --form "file=@build-appetize/Linkpoint.appetize.zip" \
+            --form "platform=ios"
