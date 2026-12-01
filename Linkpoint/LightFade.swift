@@ -88,6 +88,9 @@ struct FadedNearbyLight {
     /// The light's projection parameters, when the object carries a
     /// PARAMS_LIGHT_IMAGE (0x40) block; nil for a point light.
     let image: LightImageParams?
+    /// Render rotation, carried through for the spot direction
+    /// (`FilamentLights.resolveFilamentLights`, mirror cycle 19).
+    let rotation: CameraQuat
     /// Viewer distance (0 when the camera is inside the volume or
     /// the light is selected).
     let distance: Double
@@ -273,6 +276,7 @@ final class NearbyLightFader {
                 position: candidate.position,
                 params: candidate.params,
                 image: candidate.image,
+                rotation: candidate.rotation,
                 distance: entry.distance,
                 visibility: clamped
             ))

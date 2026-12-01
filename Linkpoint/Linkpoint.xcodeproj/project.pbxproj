@@ -33,6 +33,7 @@
 		A1B2C3D4E5F60089 /* VoiceModeration.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6008A /* VoiceModeration.swift */; };
 		A1B2C3D4E5F6008B /* VoiceProcessingSettingsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6008C /* VoiceProcessingSettingsStore.swift */; };
 		A1B2C3D4E5F6008D /* VoiceModerationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6008E /* VoiceModerationView.swift */; };
+		A1B2C3D4E5F60090 /* FilamentLights.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6008F /* FilamentLights.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -62,6 +63,7 @@
 		A1B2C3D4E5F6008A /* VoiceModeration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceModeration.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6008C /* VoiceProcessingSettingsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceProcessingSettingsStore.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6008E /* VoiceModerationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceModerationView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6008F /* FilamentLights.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilamentLights.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60014 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A1B2C3D4E5F60021 /* Linkpoint.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Linkpoint.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -90,6 +92,7 @@
 				A1B2C3D4E5F60019 /* MacroConsoleView.swift */,
 				A1B2C3D4E5F6001A /* PunctualLight.swift */,
 				A1B2C3D4E5F6001B /* LightFade.swift */,
+				A1B2C3D4E5F6008F /* FilamentLights.swift */,
 				A1B2C3D4E5F6001C /* VoiceGate.swift */,
 				A1B2C3D4E5F6001D /* TextModePreferences.swift */,
 				A1B2C3D4E5F6001E /* TextModeView.swift */,
@@ -215,6 +218,7 @@
 				A1B2C3D4E5F60089 /* VoiceModeration.swift in Sources */,
 				A1B2C3D4E5F6008B /* VoiceProcessingSettingsStore.swift in Sources */,
 				A1B2C3D4E5F6008D /* VoiceModerationView.swift in Sources */,
+				A1B2C3D4E5F60090 /* FilamentLights.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

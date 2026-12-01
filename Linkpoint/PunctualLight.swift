@@ -270,6 +270,11 @@ struct LightCandidate {
     let isMoving: Bool
     /// The light's object is selected in the build floater.
     let isSelected: Bool
+    /// Render rotation (world space); the spot direction is
+    /// rotation × (0,0,−1) — carried through for the Filament
+    /// spec (`FilamentLights.resolveFilamentLights`, mirror
+    /// cycle 19; Android `LightParams.kt` added it in s238).
+    let rotation: CameraQuat
 
     init(
         localId: Int64,
@@ -277,7 +282,8 @@ struct LightCandidate {
         params: LightParams,
         image: LightImageParams? = nil,
         isMoving: Bool = false,
-        isSelected: Bool = false
+        isSelected: Bool = false,
+        rotation: CameraQuat = .identity
     ) {
         precondition(position.count == 3, "position must be a 3-vector")
         self.localId = localId
@@ -286,6 +292,7 @@ struct LightCandidate {
         self.image = image
         self.isMoving = isMoving
         self.isSelected = isSelected
+        self.rotation = rotation
     }
 
     /// True when the light has a projection texture (design §6, E-3).
@@ -300,6 +307,12 @@ struct NearbyLight {
     /// Viewer distance: 0 when the camera is inside the volume or
     /// the light is selected.
     let distance: Double
+    /// Render rotation, carried through for the spot direction
+    /// (`FilamentLights.resolveFilamentLights`, mirror cycle 19).
+    let rotation: CameraQuat
+    /// Projection block, carried through for the spot cone
+    /// (`FilamentLights.resolveFilamentLights`, mirror cycle 19).
+    let image: LightImageParams?
 }
 
 /// `calc_light_dist` (`pipeline.cpp:10280`, 1-indexed raw):
@@ -364,7 +377,9 @@ func selectNearbyLights(
             localId: candidate.localId,
             position: candidate.position,
             params: candidate.params,
-            distance: d
+            distance: d,
+            rotation: candidate.rotation,
+            image: candidate.image
         )
     }.sorted { $0.distance < $1.distance }
     return deferred ? scored : Array(scored.prefix(maxLocalLights))

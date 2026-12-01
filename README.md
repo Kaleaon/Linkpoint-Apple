@@ -64,7 +64,16 @@ self-mute banner + PTT cut, trust-rank badge in the menu header,
 voice-processing settings UI (echo / AGC / noise 0..4, defaults
 1/1/4, per-account v1 file) over base `17c9be78`; the engine APM
 is U-32's half, no live moderation leg — OpenSim has no
-moderation cap; see `docs/VOICE-MODERATION-IOS.md`). It is a
+moderation cap; see `docs/VOICE-MODERATION-IOS.md`), and the E-3
+Filament light-entity piece (mirror cycle 19 —
+`FilamentLightSpec` + calibrated candela + spot cone + 256-cap
+resolver + `FilamentLightSync` applied-spec reconcile with
+point↔spot destroy+recreate and fade-visibility intensity-only
+updates, over the Android trunk `022cacfc`; the spec + sync
+decision exist, the Filament view's real `LightManager` calls
+are the remaining renderer piece; the shell registry stays empty
+until the base E-3 port lands; see
+`docs/E3-FILAMENT-LIGHTS-IOS.md`). It is a
 scaffold: it has never been compiled (no Xcode exists on the Linux
 VM), and the world view is still to come.
 

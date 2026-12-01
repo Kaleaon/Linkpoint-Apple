@@ -63,9 +63,14 @@
 //   model, the pure `selectNearbyLights` resolver, and the
 //   `NearbyLightFader` (LIGHT_FADE_TIME 0.2 s fade hysteresis, mirror
 //   cycle 6) mirror the Android trunk (`LightParams.kt`, remote
-//   e6774594 — fade hysteresis is NOT landed on Android yet); no
-//   Filament light entity exists yet — that is the renderer
-//   remainder.
+//   e6774594 — fade hysteresis is NOT landed on Android yet).
+//   The Filament light-entity mapping landed in mirror cycle 19
+//   (`FilamentLights.swift` + `syncFilamentLights` /
+//   `teardownFilamentLights` on this bridge, mirroring the
+//   trunk's `FilamentLights.kt` + `WorldRenderer.syncLights`,
+//   Android remote 022cacfc): the spec + sync decision exist;
+//   the Filament view's real `LightManager` calls are the
+//   remaining renderer piece.
 // - U-59 macros (base-seed local HEAD d28393d, remote e951b6f7,
 //   LANDED — see docs/MACRO-IOS.md for the full table):
 //   ViewerSession.macros (MacroEngine), macroSettings
@@ -2164,6 +2169,17 @@ final class SessionBridge: ObservableObject {
     /// state survives across frames until logout / region change.
     private let lightFader = NearbyLightFader()
 
+    /// The Filament light-entity sync (E-3 renderer remainder,
+    /// mirror cycle 19): the applied-spec tracking over the
+    /// fader's per-frame output. `syncFilamentLights` is the
+    /// per-frame call; the Filament view carries out the
+    /// returned actions. The count below is the
+    /// `WorldStats.lights` analogue, refreshed after every sync.
+    let filamentLightSync = FilamentLightSync()
+    /// Filament light entities currently held, for diagnostics
+    /// (mirrors Android `WorldStats.lights`).
+    @Published private(set) var filamentLightCount: Int = 0
+
     /// Feed one light's parameters into the shell registry (E-3).
     /// THE FEED POINT: the base E-3 port must call this from the
     /// ObjectUpdate path when a PARAMS_LIGHT (0x20) block arrives
@@ -2179,13 +2195,18 @@ final class SessionBridge: ObservableObject {
     /// TODO(first-Xcode-build): pin the base `SimObject.light` /
     /// `LightParams` export shapes against the built framework
     /// before wiring the caller — the shapes are not guessed here.
+    /// `rotation` is the object's render rotation (world space),
+    /// from the base `worldTransform` — the spot direction is
+    /// rotation × (0,0,−1) (mirror cycle 19; the base exposes it
+    /// as the second element of `worldTransform`).
     func updateLight(
         localId: Int64,
         position: [Double],
         params: LightParams,
         image: LightImageParams? = nil,
         isMoving: Bool = false,
-        isSelected: Bool = false
+        isSelected: Bool = false,
+        rotation: CameraQuat = .identity
     ) {
         lightRegistry[localId] = LightCandidate(
             localId: localId,
@@ -2193,7 +2214,8 @@ final class SessionBridge: ObservableObject {
             params: params,
             image: image,
             isMoving: isMoving,
-            isSelected: isSelected
+            isSelected: isSelected,
+            rotation: rotation
         )
     }
 
@@ -2208,10 +2230,16 @@ final class SessionBridge: ObservableObject {
 
     /// Clear the registry (logout / region change): a light never
     /// survives into a region it does not belong to. Also resets
-    /// the fade state.
+    /// the fade state and the Filament sync (the view is torn
+    /// down with the session, so the sync forgets its applied
+    /// state without emitting destroys — the entities are
+    /// already gone; prefer `teardownFilamentLights` while the
+    /// view is still alive).
     func clearLights() {
         lightRegistry.removeAll()
         lightFader.reset()
+        filamentLightSync.reset()
+        filamentLightCount = 0
     }
 
     /// How many objects in the session's scene carry a light block
@@ -2284,6 +2312,58 @@ final class SessionBridge: ObservableObject {
             frameInterval: frameInterval,
             localLightCount: localLightCount
         )
+    }
+
+    /// The Filament light entities for this frame (E-3 renderer
+    /// remainder, mirror cycle 19): the trunk's
+    /// `WorldRenderer.syncLights`, as the shell-side decision.
+    /// Ticks the fader every frame (lights tick every frame,
+    /// not on the 500 ms object cadence), resolves the faded set
+    /// to Filament specs, and reconciles them against the
+    /// applied specs — only what moved is re-issued. The
+    /// Filament view carries out the returned actions in order
+    /// (create with `intensityCandela × visibility` and
+    /// `castShadows(false)`; reissue; intensity-only on a fade
+    /// tick; destroy). `deferred` is true for the Filament
+    /// forward+ path (the uncapped 256 set — the trunk passes
+    /// `deferred = true`); `farClip` is `RenderFarClip` (256).
+    /// Returns the actions; `filamentLightCount` is refreshed
+    /// as the `WorldStats.lights` analogue. The registry is
+    /// empty until the base E-3 port lands, so today this
+    /// returns [] — the sync is verified by test vectors, not
+    /// by a live light leg.
+    @discardableResult
+    func syncFilamentLights(
+        cameraPosition: [Double],
+        farClip: Double = lightFarClip,
+        frameInterval: Double,
+        deferred: Bool = true,
+        localLightCount: Int = localLightCountDefault
+    ) -> [FilamentLightSyncAction] {
+        let faded = nearbyLightsFaded(
+            cameraPosition: cameraPosition,
+            farClip: farClip,
+            deferred: deferred,
+            frameInterval: frameInterval,
+            localLightCount: localLightCount
+        )
+        let actions = filamentLightSync.sync(faded: faded)
+        filamentLightCount = filamentLightSync.lightsCount
+        return actions
+    }
+
+    /// Destroy every Filament light entity (region change, while
+    /// the view is still alive): a light never survives into a
+    /// region it does not belong to. Returns the destroy actions
+    /// in local-id order; the view carries them out. The fader
+    /// and registry are NOT cleared here — the caller clears
+    /// those separately (`clearLights`) once the region's new
+    /// objects arrive.
+    @discardableResult
+    func teardownFilamentLights() -> [FilamentLightSyncAction] {
+        let actions = filamentLightSync.teardown()
+        filamentLightCount = 0
+        return actions
     }
 
     // MARK: - GPU texture eviction (design §6, mirror cycle 8)
