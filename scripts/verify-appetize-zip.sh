@@ -1,0 +1,102 @@
+#!/bin/sh
+# Verify a .zip is loadable by Appetize.io as an iOS Simulator build.
+#
+# Appetize requirements (docs.appetize.io/platform/app-management/uploading-apps/ios):
+#   - a .zip (or .tar.gz) containing a compressed .app bundle
+#   - the .app must be an iOS *Simulator* build — device / App Store .ipa builds are rejected
+#   - ARM simulator builds are recommended
+#
+# This script checks, in order:
+#   1. the zip contains exactly one top-level *.app bundle
+#   2. the bundle has an Info.plist with the expected bundle id and version keys
+#   3. the bundle has an executable matching CFBundleExecutable (or the bundle name)
+#   4. the executable is a Mach-O built for a simulator platform
+#      (LC_BUILD_VERSION platform = LC_PLATFORM_IOSSIMULATOR, or an arm64/x86_64
+#       slice whose `lipo`/`file` output names the simulator) — when the host
+#       tools can tell. On a non-Mac host this degrades to a warning, not a pass.
+#
+# Usage: scripts/verify-appetize-zip.sh <file.zip> [expected-bundle-id]
+# Exit:  0 = all hard checks passed, 1 = a hard check failed.
+set -eu
+
+ZIP="${1:?usage: verify-appetize-zip.sh <file.zip> [expected-bundle-id]}"
+EXPECTED_ID="${2:-app.linkpoint.viewer}"
+
+[ -f "$ZIP" ] || { echo "FAIL: no such file: $ZIP" >&2; exit 1; }
+
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT INT TERM
+
+echo "== Appetize zip check: $ZIP"
+unzip -q "$ZIP" -d "$WORK/unzipped"
+
+APP_COUNT="$(find "$WORK/unzipped" -maxdepth 2 -name '*.app' -type d | wc -l | tr -d ' ')"
+[ "$APP_COUNT" = "1" ] || { echo "FAIL: expected exactly 1 .app bundle, found $APP_COUNT" >&2; find "$WORK/unzipped" -maxdepth 2 | head -50 >&2; exit 1; }
+APP="$(find "$WORK/unzipped" -maxdepth 2 -name '*.app' -type d | head -1)"
+echo "OK: one .app bundle: $(basename "$APP")"
+
+PLIST="$APP/Info.plist"
+[ -f "$PLIST" ] || { echo "FAIL: $APP has no Info.plist" >&2; exit 1; }
+
+# Read a plist key with PlistBuddy (macOS) or python3 (anywhere).
+plist_get() {
+  if [ -x /usr/libexec/PlistBuddy ]; then
+    /usr/libexec/PlistBuddy -c "Print :$1" "$PLIST" 2>/dev/null || true
+  else
+    python3 - "$PLIST" "$1" <<'PY' 2>/dev/null || true
+import plistlib, sys
+with open(sys.argv[1], "rb") as f:
+    d = plistlib.load(f)
+v = d.get(sys.argv[2], "")
+print(v if not isinstance(v, list) else ",".join(str(x) for x in v))
+PY
+  fi
+}
+
+BUNDLE_ID="$(plist_get CFBundleIdentifier)"
+[ "$BUNDLE_ID" = "$EXPECTED_ID" ] || { echo "FAIL: CFBundleIdentifier is '$BUNDLE_ID', expected '$EXPECTED_ID'" >&2; exit 1; }
+echo "OK: CFBundleIdentifier = $BUNDLE_ID"
+
+for key in CFBundleShortVersionString CFBundleVersion; do
+  v="$(plist_get $key)"
+  [ -n "$v" ] || { echo "FAIL: Info.plist is missing $key (Appetize keys builds by it)" >&2; exit 1; }
+  echo "OK: $key = $v"
+done
+
+CAPS="$(plist_get UIRequiredDeviceCapabilities)"
+case "$CAPS" in
+  *armv7*) echo "FAIL: UIRequiredDeviceCapabilities still lists armv7 (32-bit; blocks iOS 17+ install)" >&2; exit 1 ;;
+esac
+
+EXEC_NAME="$(plist_get CFBundleExecutable)"
+[ -n "$EXEC_NAME" ] || EXEC_NAME="$(basename "$APP" .app)"
+EXEC="$APP/$EXEC_NAME"
+[ -f "$EXEC" ] || { echo "FAIL: executable '$EXEC_NAME' not found in the .app bundle" >&2; ls "$APP" >&2; exit 1; }
+[ -x "$EXEC" ] || echo "WARN: executable is not marked +x inside the zip (zip should preserve it)"
+echo "OK: executable present: $EXEC_NAME ($(wc -c < "$EXEC" | tr -d ' ') bytes)"
+
+# Simulator-platform check. A device build and a simulator build are both
+# arm64 Mach-O — the difference is the platform load command, so `file`
+# alone is NOT proof. Use otool when available.
+if command -v otool >/dev/null 2>&1; then
+  if otool -l "$EXEC" | grep -A2 LC_BUILD_VERSION | grep -qi simulator; then
+    echo "OK: LC_BUILD_VERSION names an iOS Simulator platform"
+  elif otool -l "$EXEC" | grep -q LC_BUILD_VERSION; then
+    echo "FAIL: binary has LC_BUILD_VERSION but it is NOT a simulator platform — this is a device build, Appetize will reject it" >&2
+    otool -l "$EXEC" | grep -A3 LC_BUILD_VERSION >&2 || true
+    exit 1
+  else
+    echo "WARN: no LC_BUILD_VERSION load command found; could not confirm simulator platform"
+  fi
+  if command -v lipo >/dev/null 2>&1; then
+    echo "Architectures: $(lipo -archs "$EXEC" 2>/dev/null || echo unknown)"
+  fi
+elif command -v file >/dev/null 2>&1; then
+  echo "WARN: otool not available on this host (not a Mac) — simulator-platform check SKIPPED."
+  echo "      file says: $(file "$EXEC")"
+  echo "      Treat this result as 'structure OK, platform unverified', not as a full pass."
+else
+  echo "WARN: neither otool nor file available — platform check skipped."
+fi
+
+echo "PASS: $ZIP is structured as an Appetize iOS upload (one .app at the top level, correct bundle id/version)."
