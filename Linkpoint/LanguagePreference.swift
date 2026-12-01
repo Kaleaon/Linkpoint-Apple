@@ -69,6 +69,7 @@
 // core's own test goldens).
 
 import Foundation
+import linkpoint_base
 
 /// The UI-language preference (U-63) — the Swift mirror of the
 /// core's `LanguagePreference` data class. The stored value is
@@ -155,8 +156,8 @@ struct LanguagePreferenceValue: Equatable {
     /// `updateLanguagePreference` (Kotlin data-class
     /// constructors lose their default arguments in Swift, so
     /// every parameter is passed explicitly).
-    func toBase() -> LanguagePreference {
-        LanguagePreference(
+    func toBase() -> linkpoint_base.LanguagePreference {
+        linkpoint_base.LanguagePreference(
             language: language,
             languageIsPublic: languageIsPublic,
             purgeCacheOnNextStartup: purgeCacheOnNextStartup
