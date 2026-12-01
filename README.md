@@ -168,7 +168,21 @@ priority surface yet; the header draft now carries the U-69
 streaming section as proposed-only, landed by a sibling cycle-28
 agent mid-cycle — the spec's "0 stream hits" pin is stale; the LOD
 half is NOT this piece, it landed in cycles 13/14; see
-`docs/ASSET-STREAMING-IOS.md`). It is a scaffold: it has never been
+`docs/ASSET-STREAMING-IOS.md`), and the E-3 spot-projector
+piece (mirror cycle 29 — `SpotProjector` pure-Swift resolver:
+the viewer's `setupSpotLight` frustum as origin + orthonormal
+basis + tan(fov/2) + aspect with `projectToTc`, the focus ramp,
+diffuse edge fade and ambient radial falloff, the Filament
+cone-range / scale / range guards verbatim, over the Android
+trunk `5831c426`; `FilamentLightSpec` gains `colorA` and
+`lightFalloff`; the prefetch seam in `syncFilamentLights` calls
+a provider closure per textured spot (residency only, nil
+retries next sync) and remembers resident widths for the
+material pass; the material-side `postLighting` term + bound-
+projector selection + spot-entity suppression are NOT this
+piece — the trunk's session 246, in flight there; the s238/s241
+pipeline / llvovolume pins are struck, no line numbers cited;
+see `docs/SPOT-PROJECTOR-IOS.md`). It is a scaffold: it has never been
 compiled (no Xcode exists on the Linux VM), and the world view is
 still to come.
 

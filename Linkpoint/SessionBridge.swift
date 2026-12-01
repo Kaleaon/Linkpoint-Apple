@@ -3031,6 +3031,34 @@ final class SessionBridge: ObservableObject {
     /// region change.
     @Published private(set) var spotShadowWinners: Set<Int64> = []
 
+    /// Projection-texture prefetch seam (design §6, E-3
+    /// projector pass, mirror cycle 29): the trunk's
+    /// `WorldRenderer.syncLights` calls `gpuTextures.get(tex)`
+    /// for every textured spot each frame — residency only,
+    /// null while downloading / decoding / failed, retry on the
+    /// next sync, no back-off (the same policy as the other
+    /// binds). There is no `GpuTextures` in this shell yet, so
+    /// the Filament view owns the seam: it sets this closure to
+    /// return a texture's fetched width when resident, nil
+    /// otherwise. Nil (the default) means no width is known and
+    /// the prefetch is a no-op — the resolver stays uncalled
+    /// until the view wires the provider. The view must remember
+    /// the width alongside the uploaded texture (the fetcher
+    /// releases decoded pixels after upload — the trunk's open
+    /// flag, O-SP-2). Set by the view at startup, never by the
+    /// bridge; read only on the render thread inside
+    /// `syncFilamentLights`.
+    var projectionTextureWidthProvider: ((UUID) -> Int?)?
+
+    /// Fetched widths of the textured spots' projection
+    /// textures, remembered per sync (the `PROJECTOR_LOD`
+    /// input the material pass needs). Refreshed every
+    /// `syncFilamentLights` from the provider — a texture whose
+    /// width is nil this frame drops out of the map and is
+    /// retried next sync. Cleared with the lights on logout /
+    /// region change.
+    private(set) var residentProjectorTextureWidths: [UUID: Int] = [:]
+
     /// Set the shadow detail (Settings → Shadow detail): clamped
     /// to 0...2, persisted to UserDefaults at once, published so
     /// the sheet and the next light sync see it. Takes effect on
@@ -3102,6 +3130,7 @@ final class SessionBridge: ObservableObject {
         filamentLightSync.reset()
         filamentLightCount = 0
         spotShadowWinners = []
+        residentProjectorTextureWidths = [:]
     }
 
     /// How many objects in the session's scene carry a light block
@@ -3177,17 +3206,23 @@ final class SessionBridge: ObservableObject {
     }
 
     /// The Filament light entities for this frame (E-3 renderer
-    /// remainder, mirror cycle 19; spot shadows mirror cycle 25):
-    /// the trunk's `WorldRenderer.syncLights`, as the shell-side
-    /// decision. Ticks the fader every frame (lights tick every
-    /// frame, not on the 500 ms object cadence), resolves the
-    /// faded set to Filament specs, selects the ≤ 2 spot shadow
-    /// winners per frame (`selectSpotShadowLights`, gated on
-    /// `shadowDetail` ≥ 2 — `spotShadowWinners` is refreshed
-    /// with them), and reconciles them against the applied specs
-    /// — only what moved is re-issued, and a shadow-slot flip
-    /// rebuilds the entity (Filament 1.53.4 has no
-    /// `setCastShadows`). The Filament view carries out the
+    /// remainder, mirror cycle 19; spot shadows mirror cycle 25;
+    /// projector prefetch mirror cycle 29): the trunk's
+    /// `WorldRenderer.syncLights`, as the shell-side decision.
+    /// Ticks the fader every frame (lights tick every frame,
+    /// not on the 500 ms object cadence), resolves the faded set
+    /// to Filament specs, prefetches each textured spot's
+    /// projection texture through
+    /// `projectionTextureWidthProvider` (residency only — a
+    /// resident width is remembered in
+    /// `residentProjectorTextureWidths` and the texture marked
+    /// used-this-frame; nil retries next sync), selects the ≤ 2
+    /// spot shadow winners per frame (`selectSpotShadowLights`,
+    /// gated on `shadowDetail` ≥ 2 — `spotShadowWinners` is
+    /// refreshed with them), and reconciles them against the
+    /// applied specs — only what moved is re-issued, and a
+    /// shadow-slot flip rebuilds the entity (Filament 1.53.4 has
+    /// no `setCastShadows`). The Filament view carries out the
     /// returned actions in order (create with
     /// `intensityCandela × visibility` and
     /// `castShadows(castsShadow)`; reissue; intensity-only on a
@@ -3226,11 +3261,34 @@ final class SessionBridge: ObservableObject {
             shadowDetail: shadowDetail
         )
         filamentLightCount = filamentLightSync.lightsCount
+        let specs = resolveFilamentLights(faded: faded)
+        // Projector prefetch (design §6, E-3 projector pass,
+        // mirror cycle 29): the trunk's `WorldRenderer.syncLights`
+        // prefetches each textured spot's projection texture so
+        // the material-side `postLighting` term can bind it when
+        // resident. A resident width marks the texture
+        // used-this-frame (eviction protection, the trunk's
+        // `HashMap` hit) and is remembered for the material pass;
+        // a nil width drops the texture from the map and is
+        // retried on the next sync — the same no-back-off policy
+        // as the other binds. The provider is nil until the
+        // Filament view wires it, so today this loop is a no-op.
+        // This resolves NOTHING — the bound-projector selection
+        // is the next chunk (the trunk's session 246).
+        for spec in specs {
+            guard let tex = spec.projectionTexture else { continue }
+            if let width = projectionTextureWidthProvider?(tex) {
+                residentProjectorTextureWidths[tex] = width
+                markTextureUsed(id: tex)
+            } else {
+                residentProjectorTextureWidths.removeValue(forKey: tex)
+            }
+        }
         // The authoritative winner set is the selection itself —
         // the actions alone would lose winners that kept their
         // slot (no create emitted for them).
         spotShadowWinners = selectSpotShadowLights(
-            specs: resolveFilamentLights(faded: faded),
+            specs: specs,
             camera: cameraPosition,
             cameraAt: cameraAt,
             shadowDetail: shadowDetail

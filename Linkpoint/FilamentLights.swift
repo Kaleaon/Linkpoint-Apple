@@ -70,10 +70,14 @@
 // model is verified by test vectors, not by a live light leg.
 // Test vectors: docs/E3-FILAMENT-LIGHTS-IOS.md §Test vectors.
 //
-// NOT IN THIS CHUNK (open remainder): projection texture /
-// focus / ambiance (no Filament light-cookie API — a spot
-// renders as a plain cone; the texture id rides in the spec
-// for the future projector pass), sun shadows (the 4-split sun
+// NOT IN THIS CHUNK (open remainder): the material-side
+// projection-texture term (no Filament light-cookie API — a
+// spot still renders as a plain cone; the resolver landed in
+// mirror cycle 29 — `SpotProjector.swift` — with `colorA` /
+// `lightFalloff` on this spec and the prefetch seam in
+// `SessionBridge.syncFilamentLights`, but the `postLighting`
+// term + spot-entity suppression are the next chunk, the
+// trunk's session 246, IN FLIGHT there), sun shadows (the 4-split sun
 // maps — the sun stays `castShadows(false)`; see
 // docs/SPOT-SHADOWS-IOS.md), per-frame fade as a separate
 // deferred-membership step (see FADE-NOTE), HUD-attachment
@@ -136,6 +140,11 @@ struct FilamentLightSpec: Equatable {
     let colorR: Double
     let colorG: Double
     let colorB: Double
+    /// Colour alpha = intensity (viewer: no separate intensity
+    /// field); the projector's linear colour is colorRGB ×
+    /// colorA (mirror cycle 29 — the trunk's `colorA`,
+    /// `FilamentLights.kt`, session 244).
+    let colorA: Double
     /// Luminous intensity in candela (Filament
     /// `intensityCandela`, before the frame's fade visibility
     /// is applied — the sync multiplies by visibility).
@@ -143,6 +152,12 @@ struct FilamentLightSpec: Equatable {
     /// Falloff distance = the viewer's discard radius
     /// (radius × 1.5, deferred size).
     let falloff: Double
+    /// Viewer distance-attenuation falloff = stored
+    /// `LightParams.falloff` × 0.5 (the deferred shader
+    /// uniform); distinct from `falloff`, which is Filament's
+    /// falloff distance (mirror cycle 29 — the trunk's
+    /// `lightFalloff`, `FilamentLights.kt`, session 244).
+    let lightFalloff: Double
     /// Light radius (the `LightParams` radius; the spot-shadow
     /// priority uses it — `SpotShadow.spotShadowPriority`).
     let radius: Double
@@ -227,8 +242,10 @@ func resolveFilamentLights(nearby: [NearbyLight]) -> [FilamentLightSpec] {
             colorR: p.colorR,
             colorG: p.colorG,
             colorB: p.colorB,
+            colorA: p.intensity,
             intensityCandela: filamentIntensityCandela(params: p),
             falloff: lightSize(radius: p.radius, deferred: true),
+            lightFalloff: p.falloff * deferredLightFalloff,
             radius: p.radius,
             spotInner: inner,
             spotOuter: outer,
