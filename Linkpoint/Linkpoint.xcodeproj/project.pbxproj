@@ -40,6 +40,10 @@
 		A1B2C3D4E5F60097 /* RecordingConsentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60098 /* RecordingConsentView.swift */; };
 		A1B2C3D4E5F60099 /* MotionInterpolation.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6009A /* MotionInterpolation.swift */; };
 		A1B2C3D4E5F6009B /* MotionInterpolationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6009C /* MotionInterpolationView.swift */; };
+		A1B2C3D4E5F6009D /* LanguagePreference.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6009E /* LanguagePreference.swift */; };
+		A1B2C3D4E5F6009F /* LanguagePreferenceStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600A0 /* LanguagePreferenceStore.swift */; };
+		A1B2C3D4E5F600A1 /* LanguageSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600A2 /* LanguageSettingsView.swift */; };
+		A1B2C3D4E5F600A3 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600A4 /* Localizable.xcstrings */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -76,6 +80,10 @@
 		A1B2C3D4E5F60098 /* RecordingConsentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingConsentView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6009A /* MotionInterpolation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MotionInterpolation.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6009C /* MotionInterpolationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MotionInterpolationView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6009E /* LanguagePreference.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LanguagePreference.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F600A0 /* LanguagePreferenceStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LanguagePreferenceStore.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F600A2 /* LanguageSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LanguageSettingsView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F600A4 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		A1B2C3D4E5F60014 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A1B2C3D4E5F60021 /* Linkpoint.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Linkpoint.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -127,6 +135,10 @@
 				A1B2C3D4E5F60098 /* RecordingConsentView.swift */,
 				A1B2C3D4E5F6009A /* MotionInterpolation.swift */,
 				A1B2C3D4E5F6009C /* MotionInterpolationView.swift */,
+				A1B2C3D4E5F6009E /* LanguagePreference.swift */,
+				A1B2C3D4E5F600A0 /* LanguagePreferenceStore.swift */,
+				A1B2C3D4E5F600A2 /* LanguageSettingsView.swift */,
+				A1B2C3D4E5F600A4 /* Localizable.xcstrings */,
 				A1B2C3D4E5F60014 /* Info.plist */,
 			);
 			path = Linkpoint;
@@ -200,6 +212,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A1B2C3D4E5F600A3 /* Localizable.xcstrings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -243,6 +256,9 @@
 				A1B2C3D4E5F60097 /* RecordingConsentView.swift in Sources */,
 				A1B2C3D4E5F60099 /* MotionInterpolation.swift in Sources */,
 				A1B2C3D4E5F6009B /* MotionInterpolationView.swift in Sources */,
+				A1B2C3D4E5F6009D /* LanguagePreference.swift in Sources */,
+				A1B2C3D4E5F6009F /* LanguagePreferenceStore.swift in Sources */,
+				A1B2C3D4E5F600A1 /* LanguageSettingsView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

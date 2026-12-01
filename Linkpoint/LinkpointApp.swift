@@ -69,6 +69,7 @@ struct ConnectedView: View {
     @State private var showingVoiceModeration = false
     @State private var showingPrivacy = false
     @State private var showingMotionSmoothing = false
+    @State private var showingLanguage = false
 
     /// Whether the bridge reports a connected session (for the
     /// teleport progress sheet's disconnected hint).
@@ -206,6 +207,19 @@ struct ConnectedView: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.large)
+                // Language (U-63, mirror cycle 24): the Settings
+                // LANGUAGE section — the UI-language picker
+                // (System default / English / Français / 日本語)
+                // + the share-with-scripts toggle + the resolved
+                // language + the push state. The sheet lives here
+                // until the iOS shell grows a unified Settings
+                // screen — the same pattern as Camera and Text
+                // Mode.
+                Button("Language") {
+                    showingLanguage = true
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
                 Spacer()
                 Button("Log out", role: .destructive) {
                     bridge.logout()
@@ -255,6 +269,9 @@ struct ConnectedView: View {
             }
             .sheet(isPresented: $showingMotionSmoothing) {
                 MotionInterpolationView()
+            }
+            .sheet(isPresented: $showingLanguage) {
+                LanguageSettingsView()
             }
             // Teleport progress (mirror cycle 17): the sheet
             // presents whenever the bridge publishes a teleport

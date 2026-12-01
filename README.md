@@ -109,7 +109,22 @@ the 3D view (M3)." + the one-tick-per-frame seam reporting
 prediction, no sim-side toggle send (gated on packet-capture
 verification), no snapshot buffer, no own-movement prediction —
 own avatar stays server-echo-only, ever; see
-`docs/MOTION-INTERPOLATION-IOS.md`). It is a
+`docs/MOTION-INTERPOLATION-IOS.md`), and the U-63 i18n piece
+(mirror cycle 24 — the 346-key inventory as
+`Localizable.xcstrings`, generated from the pinned core commit
+never hand-transcribed, en/fr/ja complete with variable parity,
+plus 4 shell-owned picker keys; the Language sheet with the
+System-default / English / Français / 日本語 picker + the
+share-with-scripts toggle over the core `LanguagePreference`
+(`# linkpoint-language-preference v1`, per-account file) +
+`LanguageResolver` (Aurora ladder) + the `UpdateAgentLanguage`
+POST on login / preference change + the EXT-8308 purge flag,
+over base `b72d1104`; the 41 core-routed emission sites (33
+distinct keys) mapped to their iOS surfaces — the 13 teleport
+keys surface in `TeleportProgressView`, the other 20 keys await
+a notice banner + error displays; fr/ja are the core's
+hand-written first-pass, consumed verbatim; no live POST leg —
+OpenSim does not offer the cap; see `docs/I18N-IOS.md`). It is a
 scaffold: it has never been compiled (no Xcode exists on the Linux
 VM), and the world view is still to come.
 
