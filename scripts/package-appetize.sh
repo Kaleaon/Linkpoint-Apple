@@ -38,7 +38,7 @@ command -v xcodebuild >/dev/null 2>&1 || { echo "FAIL: xcodebuild not found. Ins
 
 if [ ! -d "$REPO_ROOT/Linkpoint/Frameworks/linkpoint_base.xcframework" ]; then
   echo "== linkpoint_base.xcframework missing — building it from linkpoint-base"
-  "$REPO_ROOT/scripts/build-linkpoint-base-xcframework.sh" ${1:+"$1"}
+  sh "$REPO_ROOT/scripts/build-linkpoint-base-xcframework.sh" ${1:+"$1"}
 fi
 
 echo "== Building Linkpoint for iOS Simulator (Debug, unsigned)"
@@ -66,5 +66,5 @@ mkdir -p "$OUT_DIR"
 echo "Created: $ZIP_OUT ($(wc -c < "$ZIP_OUT" | tr -d ' ') bytes)"
 
 echo "== Verifying"
-"$REPO_ROOT/scripts/verify-appetize-zip.sh" "$ZIP_OUT"
+sh "$REPO_ROOT/scripts/verify-appetize-zip.sh" "$ZIP_OUT"
 echo "Done. Upload $ZIP_OUT at https://appetize.io/upload"
