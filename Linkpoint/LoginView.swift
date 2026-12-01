@@ -39,6 +39,7 @@ struct LoginView: View {
     /// the official viewer opens it via LLWeb::loadURLExternal —
     /// never in a floater, never in the WKWebView sheet).
     @Environment(\.openURL) private var openURL
+    @Environment(\.linkpointTheme) private var theme
 
     @State private var grid: Grid
     @State private var name: String
@@ -50,6 +51,7 @@ struct LoginView: View {
     @State private var startMenuOpen = false
     @State private var joinSheetOpen = false
     @State private var languageSheetOpen = false
+    @State private var appearanceSheetOpen = false
 
     @FocusState private var focusedField: Field?
 
@@ -135,7 +137,7 @@ struct LoginView: View {
                         }
                         .padding(.horizontal, 12)
                         .frame(minHeight: 44)
-                        .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
+                        .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
                     }
                     .disabled(working)
                 }
@@ -148,7 +150,7 @@ struct LoginView: View {
                     .disabled(working)
                     .padding(.horizontal, 12)
                     .frame(minHeight: 44)
-                    .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
+                    .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
                     .submitLabel(.next)
                     .onSubmit { focusedField = .password }
 
@@ -158,7 +160,7 @@ struct LoginView: View {
                     .disabled(working)
                     .padding(.horizontal, 12)
                     .frame(minHeight: 44)
-                    .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
+                    .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
                     .submitLabel(.go)
                     .onSubmit { attemptLogin() }
 
@@ -173,7 +175,7 @@ struct LoginView: View {
                         .disabled(working)
                         .padding(.horizontal, 12)
                         .frame(minHeight: 44)
-                        .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
+                        .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
                 }
 
                 // LINKS row (U-64, mirror cycle 26): CREATE ACCOUNT
@@ -231,7 +233,7 @@ struct LoginView: View {
                         }
                         .padding(.horizontal, 12)
                         .frame(minHeight: 44)
-                        .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
+                        .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
                     }
                     .disabled(working)
                 }
@@ -278,6 +280,18 @@ struct LoginView: View {
                 .frame(maxWidth: .infinity)
                 .disabled(working)
                 .accessibilityIdentifier("language-settings")
+                // Appearance (layout packs + theme, mirror cycle
+                // 35): the same sheet as the connected screen's
+                // button — pre-login it persists to the remembered
+                // account or holds pending for the next login.
+                Button("Appearance") {
+                    appearanceSheetOpen = true
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
+                .frame(maxWidth: .infinity)
+                .disabled(working)
+                .accessibilityIdentifier("appearance-settings")
 
                 Text("Passwords are sent only to the grid's login service and are never stored.")
                     .font(.footnote)
@@ -287,6 +301,10 @@ struct LoginView: View {
             .padding(.bottom, 24)
         }
         .scrollDismissesKeyboard(.interactively)
+        // Layout packs + theme (mirror cycle 35): the login screen
+        // wears the current theme — background from the scheme,
+        // field corners from the layout pack.
+        .background(theme.scheme.background.color)
         // Single instance: the sheet is driven by one Bool, so a
         // second CREATE ACCOUNT tap while it is open does nothing.
         .sheet(isPresented: $joinSheetOpen) {
@@ -297,6 +315,9 @@ struct LoginView: View {
         }
         .sheet(isPresented: $languageSheetOpen) {
             LanguageSettingsView()
+        }
+        .sheet(isPresented: $appearanceSheetOpen) {
+            AppearanceView()
         }
     }
 

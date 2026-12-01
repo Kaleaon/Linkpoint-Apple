@@ -236,7 +236,18 @@ uncaught-exception + signal handlers installed first in
 sheet with the auto-send toggle default ON + endpoint override; the
 Vercel endpoint is NOT deployed yet, so reports queue on-device and
 no live leg can complete until it lands; see
-`docs/BUG-REPORTING-IOS.md`). It is a scaffold: it has never been
+`docs/BUG-REPORTING-IOS.md`), and the layout packs + theme support
+shell-side piece (mirror cycle 35 — Swift mirror of the Android
+`4c7ea6f7` theme piece: 6 layout packs × 24 colour packs = 144
+combinations, `ColorContrast` WCAG enforcement + `LinkpointScheme` /
+`LinkpointExtraColors` builders transliterated exactly, the "Theme &
+Layout" picker sheet (layout tiles with wireframe previews + colour
+rows with token swatches, family filter) on the login and connected
+screens, per-account `appearance.txt` persistence, the theme applied
+live through the SwiftUI environment; the full navigation shells
+(dock / rail / pivot in the world view) arrive with the renderer, and
+the status-bar polarity wiring is still open; see
+`docs/LAYOUT-PACKS-IOS.md`). It is a scaffold: it has never been
 compiled (no Xcode exists on the Linux VM), and the world view is
 still to come.
 

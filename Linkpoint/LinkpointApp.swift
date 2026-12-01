@@ -41,6 +41,10 @@ struct LinkpointApp: App {
                 // rest of the chrome is still hardcoded
                 // English literals (O-U63-5).
                 .environment(\.locale, bridge.appLocale)
+                // Layout packs + theme (mirror cycle 35): the
+                // resolved theme for the bridge's current keys —
+                // re-resolves live on every picker tap.
+                .environment(\.linkpointTheme, bridge.appearanceTheme)
         }
         .onChange(of: scenePhase) { phase in
             bridge.scenePhaseChanged(phase)
@@ -71,6 +75,7 @@ struct ContentView: View {
 struct ConnectedView: View {
     let session: ConnectedSession
     @EnvironmentObject private var bridge: SessionBridge
+    @Environment(\.linkpointTheme) private var theme
     @State private var showingMacroConsole = false
     @State private var showingTextMode = false
     @State private var showingCamera = false
@@ -84,6 +89,7 @@ struct ConnectedView: View {
     @State private var showingOmnifilter = false
     @State private var showingDirector = false
     @State private var showingBugReports = false
+    @State private var showingAppearance = false
 
     /// Whether the bridge reports a connected session (for the
     /// teleport progress sheet's disconnected hint).
@@ -311,6 +317,17 @@ struct ConnectedView: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.large)
+                // Appearance (layout packs + theme, mirror cycle
+                // 35): the Theme & Layout picker — 6 layout packs ×
+                // 24 colour packs, applied live and persisted to
+                // this account's file. The sheet lives here until
+                // the iOS shell grows a unified Settings screen —
+                // the same pattern as Camera and Text Mode.
+                Button("Appearance") {
+                    showingAppearance = true
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
                 // Chat composer (U-65): the first iOS chat bar —
                 // trim → `/lua` macro first → the core's CmdLine
                 // word match (`sendChatLine`, channel 0) → Say.
@@ -326,7 +343,8 @@ struct ConnectedView: View {
                 .frame(maxWidth: .infinity)
             }
             .padding()
-            .navigationTitle("Linkpoint")
+            .background(theme.scheme.background.color)
+            .navigationTitle(theme.header("Linkpoint"))
             .onAppear {
                 // Voice gate: re-read the core's gate state now that
                 // the session view is on screen — the region's
@@ -384,6 +402,9 @@ struct ConnectedView: View {
             }
             .sheet(isPresented: $showingBugReports) {
                 BugReportsView()
+            }
+            .sheet(isPresented: $showingAppearance) {
+                AppearanceView()
             }
             // Teleport progress (mirror cycle 17): the sheet
             // presents whenever the bridge publishes a teleport

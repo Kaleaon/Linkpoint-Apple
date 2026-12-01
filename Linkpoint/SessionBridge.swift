@@ -589,6 +589,21 @@ final class SessionBridge: ObservableObject {
     /// The endpoint override text (empty = the Vercel default) —
     /// viewer-wide, read from DiagnosticsSettings at launch.
     @Published private(set) var diagnosticsEndpointOverride: String = DiagnosticsSettings.endpointOverride
+    /// Layout packs + theme (mirror cycle 35): the current layout
+    /// pack key + colour pack key, published so ContentView's theme
+    /// environment re-resolves live on every tap. Defaults are
+    /// polished / ink (Android's defaults); a remembered account's
+    /// stored appearance governs from launch, a logged-in account's
+    /// from login.
+    @Published private(set) var appearanceLayoutKey: String = AppearanceValue.default.layoutKey
+    @Published private(set) var appearancePaletteKey: String = AppearanceValue.default.paletteKey
+
+    /// The resolved theme for the current keys — the environment
+    /// value ContentView injects. Recomputed on every read, so a
+    /// key change re-themes the app with no reload.
+    var appearanceTheme: LinkpointTheme {
+        LinkpointTheme.resolve(paletteKey: appearancePaletteKey, layoutKey: appearanceLayoutKey)
+    }
     /// The region's voice gate state (voice gate, base 5569886f):
     /// what the session UI shows — voice available (WebRTC),
     /// status unknown, or unavailable with a reason. Starts
@@ -864,6 +879,10 @@ final class SessionBridge: ObservableObject {
     /// to (U-63), so a picker change while connected persists
     /// under the right key. Nil while logged out.
     private var languageAccount: (gridKey: String, name: String)?
+    /// The account the stored appearance file belongs to (layout
+    /// packs + theme, mirror cycle 35), so a picker change while
+    /// connected persists under the right key. Nil while logged out.
+    private var appearanceAccount: (gridKey: String, name: String)?
     /// The account the stored Omnifilter preferences belong to
     /// (U-65), so an edit while connected persists under the
     /// right key. Nil while logged out.
@@ -879,6 +898,13 @@ final class SessionBridge: ObservableObject {
     /// otherwise — the common pre-login path persists straight
     /// to the remembered account's file instead.
     private var pendingPreLoginLanguage: LanguagePreferenceValue?
+    /// An appearance staged by a pre-login picker change with no
+    /// remembered account (mirror cycle 35): the next login
+    /// applies it to the account that logs in and persists it to
+    /// that account's file, then clears it. Nil otherwise — the
+    /// common pre-login path persists straight to the remembered
+    /// account's file instead.
+    private var pendingPreLoginAppearance: AppearanceValue?
 
     /// Preference keys. Internal (not private) so LoginView can
     /// seed its fields from the same stored values without owning
@@ -922,6 +948,17 @@ final class SessionBridge: ObservableObject {
                 gridKey: remembered.gridKey, name: remembered.name
             )
             self.languagePreference = LanguagePreferenceValue.parse(text)
+        }
+        // Layout packs + theme (mirror cycle 35): the same
+        // pre-login rule as the language preference — a REMEMBERED
+        // account's stored appearance governs from launch, so the
+        // login screen already wears it. No remembered account →
+        // the polished / ink defaults stand.
+        if let remembered = rememberedLanguageAccount() {
+            let appearance = AppearanceValue.parse(AppearanceStore.load(
+                gridKey: remembered.gridKey, name: remembered.name))
+            self.appearanceLayoutKey = appearance.layoutKey
+            self.appearancePaletteKey = appearance.paletteKey
         }
         // Shadow detail: `integer(forKey:)` returns 0 for a
         // missing key, which would wrongly mean "None" — read
@@ -1140,6 +1177,12 @@ final class SessionBridge: ObservableObject {
                     // gets the language on every login.
                     self.languageAccount = (gridKey: grid.key, name: name)
                     self.loadLanguagePreference()
+                    // Layout packs + theme (mirror cycle 35): load
+                    // this account's stored appearance (a pending
+                    // pre-login change wins for this login, per
+                    // `loadAppearance`).
+                    self.appearanceAccount = (gridKey: grid.key, name: name)
+                    self.loadAppearance()
                     // U-65: load this account's Omnifilter + CmdLine
                     // preferences and push them into the core BEFORE
                     // the first inbound message can meet a rule — a
@@ -1308,6 +1351,19 @@ final class SessionBridge: ObservableObject {
                 self.languageAccount = nil
                 self.languagePreference = self.rememberedLanguagePreference()
                 self.languagePush = .noSession
+                // Layout packs + theme (mirror cycle 35): the stored
+                // appearance file survives logout (per-account, NOT
+                // cleared on connect/disconnect) — only the live
+                // account binding is dropped, and the next login
+                // re-loads the stored value. The live appearance
+                // falls back to the REMEMBERED account's stored
+                // value, or the polished / ink defaults when there
+                // is none, so the login screen never wears the
+                // previous account's theme as its own.
+                self.appearanceAccount = nil
+                let rememberedAppearance = self.rememberedAppearance()
+                self.appearanceLayoutKey = rememberedAppearance.layoutKey
+                self.appearancePaletteKey = rememberedAppearance.paletteKey
                 // U-65: the stored Omnifilter + CmdLine files survive
                 // logout (per-account, NOT cleared on
                 // connect/disconnect) — only the live account
@@ -4542,6 +4598,76 @@ final class SessionBridge: ObservableObject {
     }
 
     // MARK: - Lifecycle
+
+    // MARK: - Appearance (layout packs + theme)
+
+    /// The remembered account's stored appearance, parsed from
+    /// its per-account file — or the defaults when there is no
+    /// remembered account or no file. No session: the pre-login
+    /// read, mirroring `rememberedLanguagePreference()`.
+    private func rememberedAppearance() -> AppearanceValue {
+        guard let remembered = rememberedLanguageAccount() else {
+            return .default
+        }
+        return AppearanceValue.parse(AppearanceStore.load(
+            gridKey: remembered.gridKey, name: remembered.name))
+    }
+
+    /// Load the logged-in account's appearance from its
+    /// per-account file. Called once per successful login. A
+    /// missing file is not an error — the defaults stand. A
+    /// pre-login change with no remembered account is held
+    /// pending (see `setLayout` / `setPalette`) — it wins for the
+    /// account now logging in, persists to that account's file,
+    /// and clears.
+    func loadAppearance() {
+        guard let account = appearanceAccount else { return }
+        if let pending = pendingPreLoginAppearance {
+            pendingPreLoginAppearance = nil
+            AppearanceStore.save(
+                AppearanceValue.serialize(pending),
+                gridKey: account.gridKey, name: account.name)
+            appearanceLayoutKey = pending.layoutKey
+            appearancePaletteKey = pending.paletteKey
+            return
+        }
+        let parsed = AppearanceValue.parse(AppearanceStore.load(
+            gridKey: account.gridKey, name: account.name))
+        appearanceLayoutKey = parsed.layoutKey
+        appearancePaletteKey = parsed.paletteKey
+    }
+
+    /// Apply a layout pack now (the theme re-resolves live) and
+    /// persist it: to the logged-in account's file, else to the
+    /// remembered account's file, else held pending for the next
+    /// login.
+    func setLayout(_ key: String) {
+        appearanceLayoutKey = LayoutPacks.byKey(key).key
+        saveAppearance()
+    }
+
+    /// Apply a colour pack now (the theme re-resolves live) and
+    /// persist it, same rule as `setLayout`.
+    func setPalette(_ key: String) {
+        appearancePaletteKey = Palettes.byKey(key).key
+        saveAppearance()
+    }
+
+    private func saveAppearance() {
+        let value = AppearanceValue(
+            layoutKey: appearanceLayoutKey, paletteKey: appearancePaletteKey)
+        if let account = appearanceAccount {
+            AppearanceStore.save(
+                AppearanceValue.serialize(value),
+                gridKey: account.gridKey, name: account.name)
+        } else if let remembered = rememberedLanguageAccount() {
+            AppearanceStore.save(
+                AppearanceValue.serialize(value),
+                gridKey: remembered.gridKey, name: remembered.name)
+        } else {
+            pendingPreLoginAppearance = value
+        }
+    }
 
     // MARK: - Bug reporting
 
