@@ -1076,7 +1076,26 @@ final class SessionBridge: ObservableObject {
         // Capture the construction time BEFORE the session exists:
         // the core animation clock starts at ViewerSession init.
         let createdAt = Date()
-        let session = ViewerSession(http: http, scope: MainScope())
+        // Swift gets no Kotlin default arguments and kotlinx's
+        // MainScope() factory is not re-exported through the header,
+        // so every parameter is passed explicitly: the scope comes
+        // from the core's linkpointMainScope() helper, and the
+        // circuit factory / clock / timeouts mirror the core's own
+        // constructor defaults (ViewerSession.kt, Circuit.to).
+        let session = ViewerSession(
+            http: http,
+            scope: ShellScopeKt.linkpointMainScope(),
+            circuitFactory: { scope, host, port in
+                Circuit.companion.to(
+                    scope: scope, host: host, port: port.int32Value,
+                    resendIntervalMs: 1_000, maxResends: 5, ackIntervalMs: 200
+                )
+            },
+            clock: { KotlinLong(value: Int64(Date().timeIntervalSince1970 * 1_000)) },
+            handshakeTimeoutMs: 30_000,
+            silenceTimeoutMs: 60_000,
+            watchdogIntervalMs: 5_000
+        )
         self.session = session
         self.sessionCreatedAt = createdAt
         // Script dialogs (mirror cycle 37): a new session starts
@@ -1430,7 +1449,7 @@ final class SessionBridge: ObservableObject {
     /// `isControlAvatar`). The string must be a canonical UUID;
     /// anything else is not an animesh.
     func isAnimesh(rootId: String) -> Bool {
-        guard let session, let id = Uuid.parse(text: rootId) else { return false }
+        guard let session, let id = Uuid.companion.parse(text: rootId) else { return false }
         return session.animesh.isAnimesh(id: id)
     }
 
@@ -1470,7 +1489,7 @@ final class SessionBridge: ObservableObject {
     /// `now` is the shell-side animation clock (see
     /// `animationNow`).
     func animeshPose(rootId: String) -> [String: JointPose] {
-        guard let session, let id = Uuid.parse(text: rootId) else { return [:] }
+        guard let session, let id = Uuid.companion.parse(text: rootId) else { return [:] }
         return session.animeshPose(rootId: id, now: animationNow)
     }
 
@@ -1481,7 +1500,7 @@ final class SessionBridge: ObservableObject {
     /// arrived or the rig is unresolved: the renderer draws the
     /// animesh unculled until then.
     func animeshBounds(rootId: String) -> Aabb? {
-        guard let session, let id = Uuid.parse(text: rootId) else { return nil }
+        guard let session, let id = Uuid.companion.parse(text: rootId) else { return nil }
         return session.animeshBounds(rootId: id, now: animationNow)
     }
 
@@ -1491,7 +1510,7 @@ final class SessionBridge: ObservableObject {
     /// 1000 surcharge over the volume cost). Attached roots also
     /// join their owner's total; in-world roots live only here.
     func controlAvatarComplexity(rootId: String) -> Int64? {
-        guard let session, let id = Uuid.parse(text: rootId) else { return nil }
+        guard let session, let id = Uuid.companion.parse(text: rootId) else { return nil }
         return session.controlAvatarComplexityFor(id: id)?.int64Value
     }
 
@@ -1500,7 +1519,7 @@ final class SessionBridge: ObservableObject {
     /// (the control-avatar map is the fallback) — the single call
     /// the U-57 render decision reads per id.
     func avatarComplexity(id: String) -> Int64? {
-        guard let session, let uuid = Uuid.parse(text: id) else { return nil }
+        guard let session, let uuid = Uuid.companion.parse(text: id) else { return nil }
         return session.complexityFor(id: uuid)?.int64Value
     }
 
@@ -1512,7 +1531,7 @@ final class SessionBridge: ObservableObject {
     /// "does not affect inworld control avatars (animeshes), nor
     /// self").
     func renderDecisionFor(id: String, visibilityRank: Int) -> RenderDecision? {
-        guard let session, let uuid = Uuid.parse(text: id) else { return nil }
+        guard let session, let uuid = Uuid.companion.parse(text: id) else { return nil }
         return session.renderDecisionFor(id: uuid, visibilityRank: Int32(visibilityRank))
     }
 
@@ -1630,7 +1649,7 @@ final class SessionBridge: ObservableObject {
             filterLogEntries = []
             return
         }
-        filterLogEntries = session.filterLog.value.map { FilterLogEntryRow(base: $0) }
+        filterLogEntries = session.filterLog.value_.map { FilterLogEntryRow(base: $0) }
     }
 
     /// Clear the visible filter log (the view only — the stored
@@ -1663,15 +1682,15 @@ final class SessionBridge: ObservableObject {
             return
         }
         let result = session.importOmnifilterRuleSet(name: name, body: body)
-        if result is OmnifilterImportResultImported {
+        if result is OmnifilterImportResult.Imported {
             // The core stored the set — re-read the live document
             // so the sheet shows the imported rules, then persist.
-            omnifilterPreferences = OmnifilterPreferences(base: session.omnifilterSettings.value)
+            omnifilterPreferences = OmnifilterPreferences(base: session.omnifilterSettings.value_)
             if let account = omnifilterAccount {
                 omnifilterPreferences.save(gridKey: account.gridKey, name: account.name)
             }
             completion(.imported)
-        } else if let rejected = result as? OmnifilterImportResultRejected {
+        } else if let rejected = result as? OmnifilterImportResult.Rejected {
             completion(.rejected(reason: rejected.reason))
         } else {
             completion(.rejected(reason: "The import did not return a known result."))
@@ -2009,7 +2028,7 @@ final class SessionBridge: ObservableObject {
         }
         var fresh: [ScriptDialog] = []
         var offers: [String: linkpoint_base.PendingOffer.ScriptDialog] = [:]
-        for offer in session.offers.value {
+        for offer in session.offers.value_ {
             guard let dialogOffer = offer as? linkpoint_base.PendingOffer.ScriptDialog,
                   let dialog = ScriptDialog(base: dialogOffer) else { continue }
             fresh.append(dialog)
@@ -2055,7 +2074,7 @@ final class SessionBridge: ObservableObject {
             scriptDialogOffers.removeValue(forKey: dialog.id)
             return .refused("That dialog is no longer waiting — the session moved on.")
         }
-        session.respondToScriptDialog(offer: offer, buttonIndex: buttonIndex)
+        session.respondToScriptDialog(offer: offer, buttonIndex: Int32(buttonIndex))
         scriptDialogQueue.dismiss(dialog)
         scriptDialogs = scriptDialogQueue.dialogs
         scriptDialogOffers.removeValue(forKey: dialog.id)
@@ -2164,7 +2183,7 @@ final class SessionBridge: ObservableObject {
     /// through `moveGrabbedObject`. No-op while disconnected.
     func grabObject(localId: Int64) {
         guard let session else { return }
-        session.grabObject(localId: localId, surface: zeroSurface)
+        session.grabObject(localId: localId, grabOffset: nil, surface: zeroSurface)
     }
 
     /// Move a grabbed object (U-60, ObjectGrabUpdate, Low 118).
@@ -2253,7 +2272,7 @@ final class SessionBridge: ObservableObject {
     /// UUID string from `landmarks()`; anything else is ignored.
     /// No-op while disconnected.
     func teleportToLandmark(id: String) {
-        guard let session, let landmarkId = Uuid.parse(text: id) else { return }
+        guard let session, let landmarkId = Uuid.companion.parse(text: id) else { return }
         // Mirror cycle 15: stamp the shell-side session before the
         // core verb runs — the base's `teleportHome()` stamps first
         // the same way (`ViewerSession.kt:1039`), and the offer path
@@ -2272,7 +2291,7 @@ final class SessionBridge: ObservableObject {
     /// asset on this side.
     func gestures() -> [TextModeGesture] {
         guard let session else { return [] }
-        return session.inventory.value.items.values.flatMap { $0 }
+        return session.inventory.value_.items.values.flatMap { $0 }
             .filter { $0.assetType == 21 }
             .map { item in TextModeGesture(id: item.id.description, name: item.name) }
             .sorted { $0.name.lowercased() < $1.name.lowercased() }
@@ -2283,7 +2302,7 @@ final class SessionBridge: ObservableObject {
     /// until the shell fetches inventory.
     func animations() -> [TextModeAnimation] {
         guard let session else { return [] }
-        return session.inventory.value.items.values.flatMap { $0 }
+        return session.inventory.value_.items.values.flatMap { $0 }
             .filter { $0.assetType == 20 }
             .map { item in TextModeAnimation(id: item.id.description, name: item.name) }
             .sorted { $0.name.lowercased() < $1.name.lowercased() }
@@ -2300,7 +2319,7 @@ final class SessionBridge: ObservableObject {
     /// that in the view. No-op while disconnected.
     @discardableResult
     func playGesture(itemId: String) -> Bool {
-        guard let session, let id = Uuid.parse(text: itemId) else { return false }
+        guard let session, let id = Uuid.companion.parse(text: itemId) else { return false }
         return session.playGesture(itemId: id)
     }
 
@@ -2309,7 +2328,7 @@ final class SessionBridge: ObservableObject {
     /// ViewerAsset cap yet). No-op while disconnected.
     @discardableResult
     func playGestureAsset(assetId: String) -> Bool {
-        guard let session, let id = Uuid.parse(text: assetId) else { return false }
+        guard let session, let id = Uuid.companion.parse(text: assetId) else { return false }
         return session.playGestureAsset(assetId: id)
     }
 
@@ -2318,14 +2337,14 @@ final class SessionBridge: ObservableObject {
     /// the core so `stopAllAnimations` can stop it later.
     /// No-op while disconnected.
     func startAnimation(id: String) {
-        guard let session, let animId = Uuid.parse(text: id) else { return }
+        guard let session, let animId = Uuid.companion.parse(text: id) else { return }
         session.startAnimation(animId: animId)
     }
 
     /// Stop an animation on our own avatar (U-60): one
     /// AgentAnimation toggle out. No-op while disconnected.
     func stopAnimation(id: String) {
-        guard let session, let animId = Uuid.parse(text: id) else { return }
+        guard let session, let animId = Uuid.companion.parse(text: id) else { return }
         session.stopAnimation(animId: animId)
     }
 
@@ -2430,7 +2449,7 @@ final class SessionBridge: ObservableObject {
             teleportSession = nil
             return
         }
-        guard let core = session.teleportSession.value else {
+        guard let core = session.teleportSession.value_ else {
             teleportSession = nil
             return
         }
@@ -2467,10 +2486,11 @@ final class SessionBridge: ObservableObject {
         )
     }
 
-    /// Map the core's `TeleportPhase` to the Swift mirror. Exhaustive
-    /// over the seven trunk cases (Models.kt:105-113) — no default
-    /// arm: a future eighth case must fail the build and be decided
-    /// by a human, never silently mapped to a wrong phase.
+    /// Map the core's `TeleportPhase` to the Swift mirror. Covers
+    /// the seven trunk cases (Models.kt:105-113). Swift cannot prove
+    /// a Kotlin enum switch exhaustive, so a default arm is required;
+    /// a future eighth case degrades to `.failed` rather than being
+    /// silently mapped to a wrong in-progress phase.
     private func teleportPhaseValue(from phase: linkpoint_base.TeleportPhase) -> TeleportPhase {
         switch phase {
         case .initiating: return .initiating
@@ -2480,6 +2500,7 @@ final class SessionBridge: ObservableObject {
         case .completed: return .completed
         case .failed: return .failed
         case .cancelled: return .cancelled
+        default: return .failed
         }
     }
 
@@ -2514,7 +2535,7 @@ final class SessionBridge: ObservableObject {
     func applyCameraPreset(_ name: String) -> Bool {
         guard let session else { return false }
         guard session.applyCameraPreset(name: name) else { return false }
-        cameraPresetSettings = cameraPresetSettingsValue(from: session.cameraPresetSettings.value)
+        cameraPresetSettings = cameraPresetSettingsValue(from: session.cameraPresetSettings.value_)
         persistCameraPresetFile()
         refreshCameraState()
         return true
@@ -2597,7 +2618,7 @@ final class SessionBridge: ObservableObject {
             leapCameraReply = nil
             return
         }
-        let state = cameraStateValue(from: session.cameraState.value)
+        let state = cameraStateValue(from: session.cameraState.value_)
         cameraState = state
         leapCameraReply = LeapCameraReply.getCameraReply(state: state)
     }
@@ -2663,7 +2684,7 @@ final class SessionBridge: ObservableObject {
     /// TODO(first-Xcode-build) pin.
     private func cameraModeToBase(_ mode: CameraModeValue) -> linkpoint_base.CameraMode {
         switch mode {
-        case .thirdPerson: return .thirdPerson
+        case .thirdPerson: return .thirdperson
         case .mouselook: return .mouselook
         case .flycam: return .flycam
         case .orbit: return .orbit
@@ -2673,7 +2694,7 @@ final class SessionBridge: ObservableObject {
     /// The Swift mirror of a core `CameraMode`.
     private func cameraModeValue(from mode: linkpoint_base.CameraMode) -> CameraModeValue {
         switch mode {
-        case .thirdPerson: return .thirdPerson
+        case .thirdperson: return .thirdPerson
         case .mouselook: return .mouselook
         case .flycam: return .flycam
         case .orbit: return .orbit
@@ -3187,7 +3208,7 @@ final class SessionBridge: ObservableObject {
             voiceAvailability = .unknown
             return
         }
-        voiceAvailability = mapCoreAvailability(session.voice.availability.value)
+        voiceAvailability = mapCoreAvailability(session.voice.availability.value_)
     }
 
     /// Map the core's `VoiceAvailability` to the Swift mirror.
@@ -3262,7 +3283,7 @@ final class SessionBridge: ObservableObject {
             voiceParticipants = []
             return
         }
-        voiceParticipants = session.voice.participants.value.map { id, participant in
+        voiceParticipants = session.voice.participants.value_.map { id, participant in
             VoiceParticipantRow(
                 id: id.description,
                 displayName: String(id.description.prefix(8)),
@@ -3283,7 +3304,7 @@ final class SessionBridge: ObservableObject {
     /// spelling (default `avatarGroupIds`) and the `TrustRank.label`
     /// read against the built framework.
     func trustRankLabel(for agentId: String) -> String {
-        guard let session, let id = Uuid.parse(text: agentId) else {
+        guard let session, let id = Uuid.companion.parse(text: agentId) else {
             return TrustRankValue.visitor.label
         }
         let rank = session.trustRankFor(agentId: id, ageDays: nil, avatarGroupIds: [])
@@ -3296,7 +3317,7 @@ final class SessionBridge: ObservableObject {
     /// updates when the echo arrives, not before. Returns nothing;
     /// the outcome is the status line (D-VMM-7).
     func moderateMute(agentId: String, displayName: String) {
-        guard let session, let id = Uuid.parse(text: agentId) else {
+        guard let session, let id = Uuid.companion.parse(text: agentId) else {
             voiceModerationStatus = VoiceModerationStatus.unavailable
             return
         }
@@ -3315,7 +3336,7 @@ final class SessionBridge: ObservableObject {
     /// Unmute one participant's voice (moderator action): POST
     /// `{operand: "unmute", agent_id}` over the moderation cap.
     func moderateUnmute(agentId: String, displayName: String) {
-        guard let session, let id = Uuid.parse(text: agentId) else {
+        guard let session, let id = Uuid.companion.parse(text: agentId) else {
             voiceModerationStatus = VoiceModerationStatus.unavailable
             return
         }
@@ -3378,7 +3399,7 @@ final class SessionBridge: ObservableObject {
     /// (D-VMM-5). No session or an unparsable id → silent no-op:
     /// personal mute is a row affordance, not a reported action.
     func setPeerMuted(agentId: String, muted: Bool) {
-        guard let session, let id = Uuid.parse(text: agentId) else { return }
+        guard let session, let id = Uuid.companion.parse(text: agentId) else { return }
         session.voice.setPeerMuted(agentId: id, muted: muted)
     }
 
@@ -3620,6 +3641,7 @@ final class SessionBridge: ObservableObject {
         case .imposter: liveDecision = .imposter
         case .silhouette: liveDecision = .silhouette
         case .hidden: liveDecision = .hidden
+        default: liveDecision = .hidden
         }
         let consent = nearbyRecordingConsent.first { $0.id == id }?.recordingConsent
         let isSelf = selfAgentId.map { id == $0 } ?? false
@@ -3844,7 +3866,7 @@ final class SessionBridge: ObservableObject {
             languagePush = .noSession
             return
         }
-        guard session.capabilities.value["UpdateAgentLanguage"] != nil else {
+        guard session.capabilities.value_["UpdateAgentLanguage"] != nil else {
             languagePush = .noCap
             return
         }
