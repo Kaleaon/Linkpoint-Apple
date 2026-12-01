@@ -158,8 +158,8 @@ struct LightParams: Equatable {
             colorB: Double(data[2]) / 255,
             intensity: Double(data[3]) / 255,
             radius: clamp(readF32LE(data, 4), lightMinRadius, lightMaxRadius),
-            cutoff: clamp(readF32LE(data, 8), lightMinCutoff, lightMaxCutoff),
-            falloff: clamp(readF32LE(data, 12), lightMinFalloff, lightMaxFalloff)
+            falloff: clamp(readF32LE(data, 12), lightMinFalloff, lightMaxFalloff),
+            cutoff: clamp(readF32LE(data, 8), lightMinCutoff, lightMaxCutoff)
         )
     }
 
