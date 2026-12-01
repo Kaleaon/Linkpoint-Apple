@@ -3,10 +3,24 @@
 ## Result
 
 **LANDED** — both mirror targets, shell-side, on
-Kaleaon/Linkpoint-Apple remote main `<HEAD>` (local `<LOCAL>`,
-tree `<TREE>`, parent `4b4c648` re-read immediately before
-pushing, remote tree verified == local parent tree — no push race;
-ref PATCHed; remote head re-read after = `<HEAD>`).
+Kaleaon/Linkpoint-Apple remote main `614b5877` (code `56a02122`,
+docs `614b5877`; remote chain `63fd52b3` → `56a02122` → `614b5877`;
+local `074599c`, tree `415345d2`). The remote head was re-read
+immediately before pushing (`63fd52b3`, unchanged since the
+re-chain) and the remote tree was verified == the local parent tree
+at every step — no push race; refs PATCHed; remote head re-read
+after = `614b5877`.
+
+Note on the chain: remote main had moved 6 commits ahead of
+`4b4c648` while this cycle was in flight (Appetize CI track,
+`ec3c6b48..63fd52b3` — first-Xcode-build error fixes). The leg
+re-chained first: local sync commit `d613857` (tree `ea0c4c13` ==
+remote `63fd52b3`'s tree, verified by `git write-tree`) carries the
+6 remote files verbatim, so the code/docs pushes built on the true
+remote tree and nothing was clobbered. The sync commit has no
+remote twin (the push script parents the remote code commit on
+`63fd52b3` directly) — the known chain-push artifact, same as
+cycle 35's bug-reporting landing.
 
 ## What landed (Linkpoint-Apple only)
 
