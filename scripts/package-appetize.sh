@@ -1,0 +1,70 @@
+#!/bin/sh
+# Package Linkpoint (iOS) as an Appetize.io-loadable .zip.
+#
+# Appetize wants: a .zip containing ONE iOS Simulator .app bundle.
+# Device / App Store .ipa builds are rejected.
+#   https://docs.appetize.io/platform/app-management/uploading-apps/ios
+#
+# This script:
+#   1. ensures Linkpoint/Frameworks/linkpoint_base.xcframework exists
+#      (building it from linkpoint-base when missing — see
+#       scripts/build-linkpoint-base-xcframework.sh)
+#   2. builds Linkpoint for the iOS Simulator, unsigned
+#      (CODE_SIGNING_ALLOWED=NO — Appetize runs simulator builds unsigned)
+#   3. zips the resulting Linkpoint.app at the TOP LEVEL of the zip
+#      (no wrapping folder — Appetize looks for the .app in the archive)
+#   4. verifies the zip with scripts/verify-appetize-zip.sh
+#
+# Output: build-appetize/Linkpoint.appetize.zip
+#
+# Usage: scripts/package-appetize.sh [path-to-linkpoint-base]
+# Requires: macOS, Xcode. On any other OS it stops and says so — there is
+# no way to produce a simulator .app without Xcode.
+set -eu
+
+REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+OUT_DIR="$REPO_ROOT/build-appetize"
+DERIVED="$OUT_DIR/DerivedData"
+ZIP_OUT="$OUT_DIR/Linkpoint.appetize.zip"
+
+if [ "$(uname -s)" != "Darwin" ]; then
+  echo "FAIL: Appetize packaging needs macOS + Xcode (xcodebuild) — this host is $(uname -s)." >&2
+  echo "Run this on a Mac, or push and use the GitHub Actions workflow" >&2
+  echo "(.github/workflows/appetize.yml), which runs on a macOS runner and" >&2
+  echo "uploads Linkpoint.appetize.zip as a build artifact." >&2
+  exit 1
+fi
+command -v xcodebuild >/dev/null 2>&1 || { echo "FAIL: xcodebuild not found. Install Xcode first." >&2; exit 1; }
+
+if [ ! -d "$REPO_ROOT/Linkpoint/Frameworks/linkpoint_base.xcframework" ]; then
+  echo "== linkpoint_base.xcframework missing — building it from linkpoint-base"
+  "$REPO_ROOT/scripts/build-linkpoint-base-xcframework.sh" ${1:+"$1"}
+fi
+
+echo "== Building Linkpoint for iOS Simulator (Debug, unsigned)"
+rm -rf "$DERIVED"
+xcodebuild \
+  -project "$REPO_ROOT/Linkpoint/Linkpoint.xcodeproj" \
+  -scheme Linkpoint \
+  -configuration Debug \
+  -sdk iphonesimulator \
+  -destination 'generic/platform=iOS Simulator' \
+  -derivedDataPath "$DERIVED" \
+  CODE_SIGNING_ALLOWED=NO \
+  CODE_SIGNING_REQUIRED=NO \
+  CODE_SIGN_IDENTITY="" \
+  build
+
+APP="$DERIVED/Build/Products/Debug-iphonesimulator/Linkpoint.app"
+[ -d "$APP" ] || { echo "FAIL: build finished but $APP does not exist" >&2; find "$DERIVED/Build/Products" -maxdepth 2 >&2 || true; exit 1; }
+
+echo "== Zipping $APP"
+rm -f "$ZIP_OUT"
+mkdir -p "$OUT_DIR"
+# Zip from inside the products dir so the .app sits at the zip's top level.
+( cd "$(dirname "$APP")" && zip -r -y "$ZIP_OUT" "$(basename "$APP")" >/dev/null )
+echo "Created: $ZIP_OUT ($(wc -c < "$ZIP_OUT" | tr -d ' ') bytes)"
+
+echo "== Verifying"
+"$REPO_ROOT/scripts/verify-appetize-zip.sh" "$ZIP_OUT"
+echo "Done. Upload $ZIP_OUT at https://appetize.io/upload"
