@@ -110,13 +110,26 @@ struct JoinWebView: UIViewRepresentable {
                 return
             }
             // Normal web navigation stays inside the join flow.
-            if let host = url.host, AccountCreationGate.isHostOrSubdomain(host, domain: "secondlife.com")
-                || AccountCreationGate.isHostOrSubdomain(host, domain: "lindenlab.com") {
+            // View-local host check (the navigation rule, not the
+            // core gate — the core gate answers "system grid?", this
+            // answers "may this page load here?").
+            if let host = url.host, Self.isAllowedHost(host) {
                 decisionHandler(.allow)
                 return
             }
             decisionHandler(.cancel)
             onBlockedNavigation()
+        }
+
+        /// Whether a host is inside the join flow (`secondlife.com`
+        /// / `lindenlab.com`, or a subdomain of either).
+        /// Case-insensitive, suffix-exact — `lindenlab.com.evil`
+        /// and `notlindenlab.com` both fail.
+        private static func isAllowedHost(_ host: String) -> Bool {
+            AccountCreationURLs.allowedHosts.contains { domain in
+                host.caseInsensitiveCompare(domain) == .orderedSame
+                    || host.lowercased().hasSuffix("." + domain.lowercased())
+            }
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {

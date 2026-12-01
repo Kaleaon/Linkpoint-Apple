@@ -35,6 +35,10 @@ import SwiftUI
 
 struct LoginView: View {
     @EnvironmentObject private var bridge: SessionBridge
+    /// External-browser opener for FORGOT PASSWORD? (U-64 core:
+    /// the official viewer opens it via LLWeb::loadURLExternal —
+    /// never in a floater, never in the WKWebView sheet).
+    @Environment(\.openURL) private var openURL
 
     @State private var grid: Grid
     @State private var name: String
@@ -67,6 +71,17 @@ struct LoginView: View {
     private var working: Bool {
         if case .working = bridge.state { return true }
         return false
+    }
+
+    /// The core JoinFlow gate for this grid (system grids only).
+    private var createAccountAvailable: Bool {
+        AccountCreationGate.isAccountCreationAvailable(grid: grid)
+    }
+
+    /// The core JoinFlow gate for the forgot-password offer — the
+    /// same system-grid gate as create-account, per the core.
+    private var forgotPasswordAvailable: Bool {
+        AccountCreationGate.isForgotPasswordAvailable(grid: grid)
     }
 
     private var failureMessage: String? {
@@ -160,26 +175,43 @@ struct LoginView: View {
                         .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
                 }
 
-                // LINKS row (U-64): CREATE ACCOUNT, visible ONLY on
-                // Linden system grids — the gate is the selected
-                // grid's login URL (AccountCreationGate, mirroring
-                // base Login.kt isSecondLifeLoginServer). On OpenSim
-                // / custom grids the row does not exist: hidden,
-                // never greyed — a greyed button there would imply
-                // the viewer could create the account and refuses
-                // to. Changing the grid recomputes the gate at once.
-                // FORGOT PASSWORD? is NOT built (G-U64-1): its URL
-                // is unpinned, and a button with a guessed URL is
-                // worse than a missing button.
-                if AccountCreationGate.isSecondLifeLoginServer(loginUrl: grid.loginUrl) {
-                    Button("CREATE ACCOUNT") {
-                        joinSheetOpen = true
+                // LINKS row (U-64, mirror cycle 26): CREATE ACCOUNT
+                // + FORGOT PASSWORD?, visible ONLY on Linden system
+                // grids — the core JoinFlow gate
+                // (AccountCreationGate, remote main 0f915818). On
+                // OpenSim / custom grids the row does not exist:
+                // hidden, never greyed — a greyed button there would
+                // imply the viewer could create the account and
+                // refuses to. Changing the grid recomputes the gate
+                // at once. FORGOT PASSWORD? opens EXTERNALLY via
+                // openURL (the core URL is http as shipped —
+                // G-U64-1 CLOSED, the URL is now pinned verbatim);
+                // it never opens in a floater or the WKWebView
+                // sheet. Both buttons are disabled while a login
+                // is in flight.
+                if createAccountAvailable || forgotPasswordAvailable {
+                    HStack(spacing: 24) {
+                        if createAccountAvailable {
+                            Button("CREATE ACCOUNT") {
+                                joinSheetOpen = true
+                            }
+                            .font(.subheadline)
+                            .fontWeight(.semibold)
+                            .disabled(working)
+                            .frame(minHeight: 44)
+                            .accessibilityIdentifier("create-account")
+                        }
+                        if forgotPasswordAvailable {
+                            Button("FORGOT PASSWORD?") {
+                                openURL(AccountCreationURLs.forgotPassword)
+                            }
+                            .font(.subheadline)
+                            .fontWeight(.semibold)
+                            .disabled(working)
+                            .frame(minHeight: 44)
+                            .accessibilityIdentifier("forgot-password")
+                        }
                     }
-                    .font(.subheadline)
-                    .fontWeight(.semibold)
-                    .disabled(working)
-                    .frame(minHeight: 44)
-                    .accessibilityIdentifier("create-account")
                 }
 
                 VStack(alignment: .leading, spacing: 4) {

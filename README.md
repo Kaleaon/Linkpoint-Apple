@@ -74,13 +74,16 @@ decision exist, the Filament view's real `LightManager` calls
 are the remaining renderer piece; the shell registry stays empty
 until the base E-3 port lands; see
 `docs/E3-FILAMENT-LIGHTS-IOS.md`), and the U-64 in-viewer account
-creation piece (mirror cycle 20 — `AccountCreationBridge` scheme
-parser + system-grid gate + `WKWebView` join sheet with ToS / T&C /
-Privacy sheets + LINKS row on the login screen gated to Linden
-system grids + credential prefill into the login form, over the
-Windows session-175 spec; no-log password discipline, no Registration
-API client, forgot-password spec-only until its URL is pinned; no
-live join leg — Joe-gated; see
+creation piece (mirror cycles 20 + 26 — `AccountCreationBridge` now
+a thin shell over the landed core `JoinFlow` (remote main
+`0f915818`): core URL constants incl. the now-pinned forgot-password
+URL, core system-grid gate, core bridge parse with D64.3 blank/empty
+refusal, extras ignored, query/fragment stripped, case-insensitive
+scheme; `WKWebView` join sheet with ToS / T&C / Privacy sheets +
+LINKS row on the login screen gated to Linden system grids +
+FORGOT PASSWORD? opening externally via openURL + credential
+prefill into the login form; no-log password discipline, no
+Registration API client; no live join leg — Joe-gated; see
 `docs/ACCOUNT-CREATION-IOS.md`), and the U-67 recording-consent
 privacy-flag piece (mirror cycle 22 — `RecordingConsent` polarity
 mapping + per-account `# linkpoint-recording-consent v1` file +

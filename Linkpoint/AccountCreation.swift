@@ -1,10 +1,44 @@
-// Linkpoint for iOS — U-64 in-viewer account creation (mirror cycle 20).
+// Linkpoint for iOS — U-64 in-viewer account creation (mirror cycles 20 + 26).
 //
 // The iOS translation of the Windows loop's U-64 shell spec
 // (u64-account-creation-spec.md, session 175), itself pinned from the
 // official viewer's own source: LLPanelLogin::onClickSignUp opens
 // LLFloaterJoin, a modal whose LLMediaCtrl loads the JoinURL page; the
 // page talks back through secondlife:///app/floaterjoin/{ACTION}.
+//
+// Cycle 26 wires this file to the LANDED core: linkpoint-base
+// `JoinFlow` (remote main 0f915818, tree 002f389d, 2026-12-01T11:19:43Z;
+// record docs/WORK-QUEUE.md:2297). The URL constants, the system-grid
+// gate, and the bridge parse are CORE CALLS now — the Swift side keeps
+// no transliterated copy of any of them. What Swift still owns is the
+// shell shape around them: the `AccountCreationAction` enum (what the
+// sheet does with a parsed action), the rejected/ignored
+// classification the sheet needs for its error line (the core reports
+// "no action" for both; only Swift knows which one earns the honest
+// line), and the document-sheet list.
+//
+// CORE-CALL SPELLINGS (TODO(first-Xcode-build) — unproven until the
+// first Xcode build; recorded here so the build pins them in one
+// place). They follow the Kotlin/Native conventions this repo already
+// uses elsewhere (SessionBridge.swift): a Kotlin `object` is reached
+// through `.shared` (cf. `LoginClient.shared.login`, `VoiceModeration
+// .shared.isNearbyChatModerator`); a nested Kotlin class flattens by
+// concatenation (cf. `MessagesGrabSurfaceInfo`, `MacroErrorParseError`);
+// an UPPER_SNAKE `const val` reads as lowerCamelCase (cf. the
+// companion's `ZERO` → `.zero`).
+//   - URLs + geometry: linkpoint_base.JoinFlow.shared.joinURL /
+//     .termsOfServiceURL / .termsAndConditionsURL / .privacyPolicyURL /
+//     .forgotPasswordURL / .joinFloaterWidth / .joinFloaterHeight /
+//     .joinFloaterOverlayOpacity
+//   - Gate: linkpoint_base.JoinFlow.shared.isAccountCreationAvailable(grid:)
+//     and .isForgotPasswordAvailable(grid:); the login-URL form is
+//     linkpoint_base.LoginClient.shared.isSecondLifeLoginServer(loginUrl:)
+//   - Parse: linkpoint_base.JoinFlow.shared.parse(url:) -> JoinAction?
+//     (nullable → Swift Optional); the Join subtype is
+//     linkpoint_base.JoinFlowJoinActionJoin, whose .prefill() returns the
+//     CredentialPrefill the shell applies.
+// If the built framework names any of these differently, the fix is in
+// this file only — the call sites below never spell a core name.
 //
 // iOS parameters honoured (never a copy of the WinUI shape):
 // - The modal is a SwiftUI .sheet, not a child Window: single-window
@@ -28,14 +62,48 @@
 
 import Foundation
 
-/// The four Linden web endpoints for the join flow, pinned from the
-/// official viewer's settings.xml (via the Windows U-64 spec §0).
+// TODO(first-Xcode-build): confirm the framework module name
+// against the linkpoint-base XCFramework produced from
+// iosArm64 / iosSimulatorArm64. Default KMP naming from
+// rootProject.name "linkpoint-base" gives linkpoint_base
+// (same pin as SessionBridge.swift).
+import linkpoint_base
+
+/// The four Linden web endpoints for the join flow, plus the
+/// forgot-password endpoint — all CORE VALUES, read off
+/// `JoinFlow` (remote main 0f915818). The Swift side holds no
+/// literal copy of any URL: if Linden moves one, the core moves
+/// it and every shell follows in the same session. Values pinned
+/// by the core's own test (`JoinFlowTest
+/// .urlConstantsAreTheOfficialViewerValues`): join
+/// https://join.secondlife.com/, ToS https://lindenlab.com/tos,
+/// T&C https://lindenlab.com/legal/second-life-terms-and-conditions,
+/// Privacy https://lindenlab.com/privacy, forgot-password
+/// http://secondlife.com/account/request.php — http AS SHIPPED
+/// (G-U64-1 CLOSED: the URL is now pinned, verbatim; the official
+/// viewer opens it in the EXTERNAL browser, never in a floater,
+/// and the core does not upgrade it — a shell that prefers https
+/// owns that decision; this shell does not make it).
 enum AccountCreationURLs {
     /// The join page itself — the ONE endpoint. No signup API exists.
-    static let join = URL(string: "https://join.secondlife.com/")!
-    static let termsOfService = URL(string: "https://lindenlab.com/tos")!
-    static let termsAndConditions = URL(string: "https://lindenlab.com/legal/second-life-terms-and-conditions")!
-    static let privacyPolicy = URL(string: "https://lindenlab.com/privacy")!
+    static let join = URL(string: linkpoint_base.JoinFlow.shared.joinURL)!
+    static let termsOfService = URL(string: linkpoint_base.JoinFlow.shared.termsOfServiceURL)!
+    static let termsAndConditions = URL(string: linkpoint_base.JoinFlow.shared.termsAndConditionsURL)!
+    static let privacyPolicy = URL(string: linkpoint_base.JoinFlow.shared.privacyPolicyURL)!
+    /// Forgot password — opened EXTERNALLY via openURL (LoginView),
+    /// never in a floater, never in the WKWebView sheet.
+    static let forgotPassword = URL(string: linkpoint_base.JoinFlow.shared.forgotPasswordURL)!
+
+    /// The join floater's reference size (core JOIN_FLOATER_WIDTH /
+    /// HEIGHT, floater_join.xml 1024x768) — a DESKTOP reference, not
+    /// forced onto a phone screen; recorded so the sheet's design
+    /// value is the core's, not a second copy.
+    static let joinFloaterWidth = Int(linkpoint_base.JoinFlow.shared.joinFloaterWidth)
+    static let joinFloaterHeight = Int(linkpoint_base.JoinFlow.shared.joinFloaterHeight)
+    /// Screen darkening behind the modal join floater (core
+    /// JOIN_FLOATER_OVERLAY_OPACITY 0.8) — recorded, not enforced:
+    /// the public sheet API exposes no opacity control.
+    static let joinFloaterOverlayOpacity = Float(linkpoint_base.JoinFlow.shared.joinFloaterOverlayOpacity)
 
     /// Hosts the join flow may navigate within. Any navigation away
     /// from these hosts that is not a SLapp bridge URL is blocked —
@@ -62,28 +130,74 @@ enum AccountCreationAction: Equatable {
     /// the sheet stays open, no error line. Unknown actions are the
     /// page's future, not the shell's present.
     case ignored
-    /// A malformed join handoff (wrong segment count, empty
-    /// username). The sheet shows the honest line and stays open.
+    /// A malformed join handoff (the core parsed no action from a
+    /// `join` URL — missing, blank, or empty credentials, or a
+    /// malformed % escape). The sheet shows the honest line and
+    /// stays open.
     case rejected
 }
 
-/// The SLapp bridge parser. Pure string logic — the test vectors in
-/// cycle20-ios-u64-vectors.py transliterate this file exactly.
+/// The SLapp bridge parser — a thin shell over the CORE parse.
 ///
-/// Parse rules (Windows U-64 spec §4.2, D-U64-5):
-/// - The intercepted prefix is exactly
-///   `secondlife:///app/floaterjoin/` (three slashes, lowercase
-///   scheme and path, case-sensitive match). Anything else under
-///   `secondlife:///` is NOT intercepted.
-/// - Split first, then percent-decode each segment: a `%2F` inside a
-///   segment stays INSIDE that segment and cannot smuggle an extra
-///   one.
-/// - `join` requires EXACTLY two segments (username, password) and
-///   a non-empty username. One, zero, or three-plus segments, or an
-///   empty username, are REJECTED.
-/// - Normal web navigation is never intercepted.
+/// Cycle 26 corrected four cycle-20 divergences by deleting the
+/// transliteration and delegating to `JoinFlow.parse` (remote main
+/// 0f915818, `JoinFlowTest`'s 15 tests are the contract):
+/// - D64.3: a blank username (`%20`) or an empty password is now
+///   REFUSED (cycle 20 accepted a blank username and an empty
+///   password — the core refuses to mint a prefill that can never
+///   log in).
+/// - Extra segments past the password are now IGNORED (cycle 20
+///   rejected `join/a/b/c`; the core reads only params[1]/[2],
+///   exactly as the official handler does).
+/// - The scheme is now CASE-INSENSITIVE (cycle 20 matched the
+///   prefix case-sensitively, so `SecondLife:///...` fell through
+///   to normal navigation; URI schemes are case-insensitive).
+/// - Query/fragment suffixes are now STRIPPED before matching
+///   (cycle 20 read `close?x=1` as an unknown action; the core
+///   strips them, so it parses as `close`).
+/// - `+` still stays `+` in path segments (core `unescape`, not a
+///   query decode) and malformed `%` still fails the whole parse.
+/// - `%2F` inside a segment still stays INSIDE that segment (the
+///   core splits first, then decodes — it cannot smuggle an extra
+///   segment; G-U64-6 CLOSED).
+///
+/// The core reports null both for "not a join-floater URL" and for
+/// "a join-floater URL with no action", so Swift classifies the
+/// nulls: only the prefix/path check below is Swift logic, and it
+/// mirrors the core parse's own preamble (scheme case-insensitive
+/// + empty host + path segments `app` / `floaterjoin`, empties
+/// dropped, query/fragment stripped) so the two can never disagree
+/// about what counts as a bridge URL.
 enum AccountCreationBridge {
-    static let schemePrefix = "secondlife:///app/floaterjoin/"
+    /// Path segments of a SLapp URL, mirroring the core parse
+    /// preamble: scheme `secondlife` (case-insensitive) + the
+    /// empty-host slash, query/fragment stripped, empty segments
+    /// dropped. Returns nil when the URL is not a `secondlife:///`
+    /// URL at all. Classification only — validity is the core's.
+    static func slappPathSegments(_ urlString: String) -> [String]? {
+        guard urlString.count >= 14 else { return nil }
+        guard urlString.prefix(13).caseInsensitiveCompare("secondlife://") == .orderedSame else { return nil }
+        guard urlString[urlString.index(urlString.startIndex, offsetBy: 13)] == "/" else { return nil }
+        var path = String(urlString.dropFirst(14))
+        if let query = path.firstIndex(of: "?") { path = String(path[..<query]) }
+        if let fragment = path.firstIndex(of: "#") { path = String(path[..<fragment]) }
+        return path.split(separator: "/").filter { !$0.isEmpty }.map(String.init)
+    }
+
+    /// Whether this URL is a join-floater bridge URL at all
+    /// (path segments `app` / `floaterjoin`). Anything else is
+    /// normal web navigation and must load as a page.
+    static func isFloaterjoinURL(_ urlString: String) -> Bool {
+        guard let segments = slappPathSegments(urlString) else { return false }
+        return segments.count >= 2 && segments[0] == "app" && segments[1] == "floaterjoin"
+    }
+
+    /// The action word of a floaterjoin URL (the third path
+    /// segment), or nil when there is none. Classification only.
+    static func actionWord(_ urlString: String) -> String? {
+        guard let segments = slappPathSegments(urlString), segments.count >= 3 else { return nil }
+        return segments[2]
+    }
 
     /// Returns the action for a URL the web view is about to load,
     /// or nil when the URL is not a floaterjoin bridge URL at all
@@ -92,13 +206,17 @@ enum AccountCreationBridge {
     /// The caller MUST NOT log the input or any part of it: a join
     /// URL carries the plaintext password.
     static func parse(_ urlString: String) -> AccountCreationAction? {
-        guard urlString.hasPrefix(schemePrefix) else { return nil }
-        let rest = String(urlString.dropFirst(schemePrefix.count))
-        // Split first, then percent-decode each segment (T5/T6).
-        let rawSegments = rest.split(separator: "/", omittingEmptySubsequences: false)
-        guard let first = rawSegments.first else { return .rejected }
-        let action = String(first)
-        switch action {
+        guard isFloaterjoinURL(urlString) else { return nil }
+        // The core is the authority on validity.
+        guard let coreAction = linkpoint_base.JoinFlow.shared.parse(url: urlString) else {
+            // The core parsed no action. A `join` word with no
+            // usable credentials is a malformed handoff (D64.3)
+            // → the honest error line; any other word is an
+            // unknown action → ignored, forward-safe.
+            if actionWord(urlString) == "join" { return .rejected }
+            return .ignored
+        }
+        switch coreAction.actionName {
         case "close":
             return .close
         case "tos":
@@ -108,63 +226,52 @@ enum AccountCreationBridge {
         case "privacy":
             return .privacyPolicy
         case "join":
-            let segments = Array(rawSegments.dropFirst())
-            guard segments.count == 2 else { return .rejected }
-            guard let username = segments[0].removingPercentEncoding,
-                  let password = segments[1].removingPercentEncoding,
-                  !username.isEmpty else { return .rejected }
-            return .join(username: username, password: password)
+            // The Join subtype carries the decoded credentials;
+            // .prefill() is the core's credential-prefill contract
+            // (remember-name + remember-password true, password
+            // redacted in toString). If the subtype ever fails to
+            // cast, a valid join degrades to the honest line
+            // rather than a silent no-op.
+            guard let join = coreAction as? linkpoint_base.JoinFlowJoinActionJoin else { return .rejected }
+            let prefill = join.prefill()
+            return .join(username: prefill.username, password: prefill.password)
         default:
             return .ignored
         }
     }
 }
 
-/// The system-grid gate (Windows U-64 spec §7, D-U64-4): the LINKS
-/// row is visible if and only if the selected grid's login URL has a
-/// host of lindenlab.com or secondlife.com, or a subdomain of either.
-/// Transliterated from linkpoint-base Login.kt:139–143 +
-/// hostOf :154–165 + isHostOrSubdomain :167–168 (remote main, read
-/// this cycle). The shell keeps its own copy because the flow is
-/// pure shell and the C-ABI exports no gate function.
+/// The system-grid gate — CORE CALLS, no transliterated copy
+/// remains (G-U64-12 CLOSED: there is no shell-side gate to drift
+/// any more; the base's rule IS the shell's rule).
 ///
-/// DRIFT WARNING (G-U64-12): if the base's rule ever changes, this
-/// copy must follow in the same session.
+/// `JoinFlow.isAccountCreationAvailable` / `.isForgotPasswordAvailable`
+/// copy the official viewer: `LLPanelLogin` shows the `links` layout
+/// panel (create-account button + forgot-password text) only when
+/// `LLGridManager::isSystemGrid()`; the base's predicate is the
+/// existing core equivalent, `LoginClient.isSecondLifeLoginServer`
+/// (Agni and Aditi pass; OSgrid, Kitely, Mock, and every custom grid
+/// fail; D64.2 — a custom grid on a lindenlab.com login URL passes).
 enum AccountCreationGate {
+    /// Whether the login screen offers "Create account" for this grid.
+    static func isAccountCreationAvailable(grid: Grid) -> Bool {
+        linkpoint_base.JoinFlow.shared.isAccountCreationAvailable(grid: grid)
+    }
+
+    /// Whether the forgot-password link is offered — the same gate
+    /// (the official viewer rides the same `isSystemGrid()` check
+    /// for `forgot_password_text`). Linden-hosted recovery only
+    /// makes sense on Linden grids.
+    static func isForgotPasswordAvailable(grid: Grid) -> Bool {
+        linkpoint_base.JoinFlow.shared.isForgotPasswordAvailable(grid: grid)
+    }
+
+    /// The login-URL form of the gate, kept for call sites that hold
+    /// only a URL string — the core's
+    /// `LoginClient.isSecondLifeLoginServer` (already used by
+    /// SessionBridge's login path via `LoginClient.shared`).
     static func isSecondLifeLoginServer(loginUrl: String) -> Bool {
-        guard let host = hostOf(loginUrl) else { return false }
-        return isHostOrSubdomain(host, domain: "lindenlab.com")
-            || isHostOrSubdomain(host, domain: "secondlife.com")
-    }
-
-    /// The host of an absolute URL, or nil when it has none.
-    /// Mirrors Login.kt hostOf: userinfo and port are stripped, a
-    /// bracketed IPv6 literal is unwrapped, anything without a
-    /// `scheme://authority` shape has no host.
-    static func hostOf(_ url: String) -> String? {
-        guard let schemeEnd = url.range(of: "://") else { return nil }
-        guard !url[url.startIndex..<schemeEnd.lowerBound].isEmpty else { return nil }
-        let afterScheme = url[schemeEnd.upperBound...]
-        // The authority runs up to the first /, ? or #.
-        let authorityString: String
-        if let earliest = afterScheme.firstIndex(where: { $0 == "/" || $0 == "?" || $0 == "#" }) {
-            authorityString = String(afterScheme[..<earliest])
-        } else {
-            authorityString = String(afterScheme)
-        }
-        guard !authorityString.isEmpty else { return nil }
-        let hostPort = authorityString.split(separator: "@").last.map(String.init) ?? authorityString
-        if hostPort.hasPrefix("[") {
-            guard let close = hostPort.firstIndex(of: "]"), hostPort.distance(from: hostPort.startIndex, to: close) > 1 else { return nil }
-            return String(hostPort[hostPort.index(after: hostPort.startIndex)..<close])
-        }
-        let host = hostPort.split(separator: ":", maxSplits: 1).first.map(String.init) ?? ""
-        return host.isEmpty ? nil : host
-    }
-
-    static func isHostOrSubdomain(_ host: String, domain: String) -> Bool {
-        host.caseInsensitiveCompare(domain) == .orderedSame
-            || host.lowercased().hasSuffix("." + domain.lowercased())
+        linkpoint_base.LoginClient.shared.isSecondLifeLoginServer(loginUrl: loginUrl)
     }
 }
 

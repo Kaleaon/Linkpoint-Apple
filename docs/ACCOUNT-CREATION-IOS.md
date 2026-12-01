@@ -1,12 +1,77 @@
 # U-64 — In-viewer account creation: iOS shell piece
 
-**Mirror cycle 20, 2026-12-01 ~02:25 CST.** Land code in
+**Mirror cycles 20 + 26, 2026-12-01.** Land code in
 `Kaleaon/Linkpoint-Apple` only. The iOS translation of the Windows
 loop's U-64 shell spec (`u64-account-creation-spec.md`, session 175),
 pinned from the official viewer's own source (design §14 U-64,
 survey Apple session 336).
 
-## What landed
+## Cycle 26 — wired to the landed core (2026-12-01 ~05:26 CST)
+
+Core: linkpoint-base `JoinFlow`, remote main `0f915818` (tree
+`002f389d`, 2026-12-01T11:19:43Z; record `docs/WORK-QUEUE.md:2297`),
+pinned from the GitHub API/raw this cycle (commit + file list +
+all 237 lines of `JoinFlow.kt` + 169 lines of `JoinFlowTest.kt`
+read off remote main; snapshots kept at
+`hidden_files/cycle26-core/`). Base-seed untouched (read-only
+reference; U-65 is next; the Windows-loop Session 2 flag still
+blocks base-seed ops).
+
+What changed vs cycle 20:
+- **URLs are core calls now** (`AccountCreationURLs` reads
+  `JoinFlow.shared.joinURL / .termsOfServiceURL /
+  .termsAndConditionsURL / .privacyPolicyURL /
+  .forgotPasswordURL` + floater geometry
+  `.joinFloaterWidth / .joinFloaterHeight /
+  .joinFloaterOverlayOpacity`). No Swift literal copy of any URL
+  remains. **G-U64-1 CLOSED:** the forgot-password URL is pinned
+  (`http://secondlife.com/account/request.php`, http as shipped —
+  the core carries it verbatim and the shell does not upgrade it).
+- **FORGOT PASSWORD? built** (`LoginView` LINKS row): same core
+  system-grid gate as CREATE ACCOUNT, opens EXTERNALLY via
+  `openURL` — never in a floater, never in the WKWebView sheet
+  (the official viewer opens it via `LLWeb::loadURLExternal`).
+- **Gate is a core call now** (`JoinFlow
+  .isAccountCreationAvailable / .isForgotPasswordAvailable`,
+  plus the login-URL form
+  `LoginClient.shared.isSecondLifeLoginServer`). The
+  transliterated `hostOf` / `isHostOrSubdomain` are DELETED.
+  **G-U64-12 CLOSED:** there is no shell-side gate left to drift.
+- **Parse is a core call now** (`JoinFlow.shared.parse(url:)`,
+  result mapped through `actionName` + the `Join` subtype's
+  `.prefill()`). Four cycle-20 divergences corrected:
+  D64.3 blank username (`%20`) / empty password now REFUSED
+  (cycle 20 accepted both); extra segments past the password now
+  IGNORED (cycle 20 rejected `join/a/b/c`); scheme now
+  CASE-INSENSITIVE (cycle 20 let `SecondLife:///...` fall through
+  to navigation); query/fragment suffixes now STRIPPED (cycle 20
+  read `close?x=1` as unknown). `+` still stays `+`, malformed
+  `%` still fails the parse, `%2F` still cannot smuggle a segment.
+  **G-U64-5 CLOSED** (scheme case is the core's now) and
+  **G-U64-6 CLOSED** (split-then-decode is the core's rule).
+- Swift keeps only the classification the core cannot express:
+  floaterjoin-vs-normal-navigation and, for a core null, the
+  rejected-vs-ignored split (`join` word + no action → the
+  honest error line; any other word → ignored). The
+  classification mirrors the core parse's own preamble so the
+  two can never disagree about what counts as a bridge URL.
+- The view's allowed-hosts navigation check is now a view-local
+  `isAllowedHost` (the navigation rule, not the core gate).
+
+Core-call spellings used (TODO(first-Xcode-build) — unproven
+until the first Xcode build; conventions per SessionBridge:
+object → `.shared`, nested class → concatenated name,
+UPPER_SNAKE const → lowerCamelCase):
+`JoinFlow.shared.joinURL / .termsOfServiceURL /
+.termsAndConditionsURL / .privacyPolicyURL / .forgotPasswordURL /
+.joinFloaterWidth / .joinFloaterHeight / .joinFloaterOverlayOpacity /
+.isAccountCreationAvailable(grid:) / .isForgotPasswordAvailable(grid:) /
+.parse(url:)`; `JoinFlowJoinActionJoin` + `.prefill()`;
+`LoginClient.shared.isSecondLifeLoginServer(loginUrl:)`. If the
+built framework names any of these differently, the fix is in
+`AccountCreation.swift` only.
+
+## What landed (cycle 20)
 
 | Piece | File |
 |---|---|
@@ -17,17 +82,18 @@ survey Apple session 336).
 
 ## Behaviour (translated, never copied)
 
-- **LINKS row.** `CREATE ACCOUNT` sits below the password field, above
-  the start-location menu. Visible ONLY when the selected grid's login
-  URL passes `AccountCreationGate.isSecondLifeLoginServer` — host or
-  subdomain of `lindenlab.com` / `secondlife.com` (Agni, Aditi pass;
-  OSgrid, Kitely, custom grids fail). On a failing grid the row does
-  not exist — hidden, never greyed. Disabled while a login is in
-  flight. Changing the grid recomputes the gate at once; the gate
-  never depends on network state. The gate is a transliteration of
-  base `Login.kt:139–143` + `hostOf` + `isHostOrSubdomain`
-  (G-U64-12 drift warning: if the base's rule ever changes, this copy
-  must follow in the same session).
+- **LINKS row.** `CREATE ACCOUNT` + `FORGOT PASSWORD?` sit below
+  the password field, above the start-location menu. Visible ONLY
+  when the selected grid passes the core JoinFlow gate
+  (`isAccountCreationAvailable` / `isForgotPasswordAvailable` —
+  host or subdomain of `lindenlab.com` / `secondlife.com`; Agni,
+  Aditi pass; OSgrid, Kitely, custom grids fail). On a failing
+  grid the row does not exist — hidden, never greyed. Disabled
+  while a login is in flight. Changing the grid recomputes the
+  gate at once; the gate never depends on network state. The gate
+  is a CORE CALL (cycle 26) — no shell-side copy remains to drift.
+  FORGOT PASSWORD? opens externally via `openURL`; it never opens
+  in a floater or the WKWebView sheet.
 - **JOIN sheet.** A SwiftUI `.sheet` (centred on iPad,
   swipe-dismissable on iPhone) holding a `WKWebView` that loads
   exactly `https://join.secondlife.com/`. Single instance — one Bool
@@ -47,13 +113,17 @@ survey Apple session 336).
   browser.
 - **SLapp bridge.** `secondlife:///app/floaterjoin/{ACTION}` URLs are
   intercepted in `decidePolicyFor` BEFORE the frame navigates and
-  never load as pages. Prefix is exactly `secondlife:///app/floaterjoin/`,
-  case-sensitive. Split first, then percent-decode each segment
-  (`%2F` cannot smuggle an extra segment). `join` needs exactly two
-  segments and a non-empty username; anything else is REJECTED with
-  the honest line "The account page sent a reply the viewer couldn't
-  use." and the sheet stays open. Unknown actions are ignored
-  (forward-safe). Normal web navigation is never intercepted.
+  never load as pages. The parse is the CORE's (`JoinFlow.parse`,
+  cycle 26): scheme case-insensitive, empty host, path
+  `app/floaterjoin/<action>/...`, action words lowercase exact,
+  query/fragment stripped, extra segments ignored. `join` needs a
+  non-empty, non-blank username and a non-empty password (D64.3);
+  anything else is REJECTED with the honest line "The account page
+  sent a reply the viewer couldn't use." and the sheet stays open.
+  Unknown actions are ignored (forward-safe). Normal web navigation
+  is never intercepted. The credential prefill comes from the
+  core's `Join.prefill()` (remember-name + remember-password true,
+  password redacted in `toString`).
 - **Document sheets.** `tos` / `tc` / `privacy` open separate sheets
   over the join sheet — TERMS OF SERVICE
   (`https://lindenlab.com/tos`), TERMS AND CONDITIONS
@@ -84,10 +154,6 @@ survey Apple session 336).
 
 ## Deliberately NOT built
 
-- **FORGOT PASSWORD?** (G-U64-1): its URL is unpinned and this cycle
-  does not guess one. The button is spec-only until pinned from the
-  official viewer's `LLPanelLogin` forgot-password handler. A button
-  with a guessed URL is worse than a missing button.
 - **Registration API client** (`check_name` / `create_user` /
   `get_last_names`): NOT the viewer path, never built.
 - **Account creation on OpenSim / custom grids:** out-of-viewer by
@@ -102,43 +168,48 @@ survey Apple session 336).
 
 ## Verification
 
-- `hidden_files/test-vectors/cycle20-ios-u64-vectors.py` — Python
-  transliteration of the exact Swift logic: gate hosts incl. evil
-  hosts (T13), scheme-parse goldens T1–T12/T14–T16, prefill
-  discipline (T18 shape), LINKS-row gating (T17 shape). All pass.
+- `hidden_files/test-vectors/cycle26-ios-u64-vectors.py` — the
+  delegated semantics: a faithful transliteration of core
+  `JoinFlow.parse` + the core gate, run against all 15
+  `JoinFlowTest` cases, the Swift-side classification, the
+  cycle-20 T1–T20 vectors re-run with corrected expectations
+  (C1–C5), and static checks that the core calls are present and
+  the transliteration is gone. **162/162 checks pass.**
 - All Swift files balanced by the proper scanner (strings with
   interpolation + comments handled) —
-  `hidden_files/test-vectors/cycle20-ios-check.py`.
-- pbxproj referentially validated (cycle-16 discipline): all ids
-  unique, 0 dangling, all Swift files on disk have refs + Sources
-  entries.
+  `hidden_files/test-vectors/cycle26-ios-check.py` (38 files, 0
+  errors).
+- pbxproj referentially validated (cycle-16 discipline): 93 ids,
+  all unique, 0 dangling, 38 Sources entries matching the 38
+  Swift files on disk. No new files this cycle — pbxproj
+  untouched.
 - Local OpenSim answering on `http://127.0.0.1:9000/` (HTTP 404 =
   grid listening); no live login leg — Joe-gated.
 
 ## NOT verified (needs real Apple tooling)
 
-- No Xcode compile here — the `WKWebView` /
-  `WKNavigationDelegate` / sheet spellings, the coordinator's
-  `decidePolicyFor` signature, and the `AccountCreationDocument`
-  `.sheet(item:)` binding are TODO(first-Xcode-build) pins.
-  XCFramework not built; no Simulator/device login run, no live
-  join leg (Joe-gated).
+- No Xcode compile here — the core-call export spellings
+  (`JoinFlow.shared.*`, `JoinFlowJoinActionJoin`, `.prefill()`,
+  `LoginClient.shared.isSecondLifeLoginServer`) plus the
+  `WKWebView` / `WKNavigationDelegate` / sheet spellings are
+  TODO(first-Xcode-build) pins. XCFramework not built; no
+  Simulator/device login run, no live join leg (Joe-gated).
 
 ## Open items carried forward
 
-- G-U64-1 — forgot-password URL unpinned; button spec-only.
 - G-U64-2 — ToS age floor unverified; landing chunk checks the live
   ToS page (not this cycle's job — no live fetch of the ToS page
   was attempted).
-- G-U64-3 — unverified-account login error unpinned; normal failure
-  path shows whatever the grid returns.
+- G-U64-3 — unverified-account login error unpinned in the core's
+  own terms (D64.6: unknown reasons surface the grid's message
+  verbatim; no reason invented); the shell shows whatever the
+  grid returns.
 - G-U64-4 — Firestorm 7.2.5 re-check owed (no in-viewer join floater
   per the survey; re-check at landing).
-- G-U64-5 — scheme case behaviour unpinned; this cycle matches
-  case-sensitively (one-place flip in `AccountCreationBridge`).
-- G-U64-6 — username containing a literal `/` via `%2F`: the
-  prefill carries it verbatim and normal login validation rejects
-  it — harmless, confirm the official handler behaves the same.
-- G-U64-12 — shell-side gate drift (see above).
+- G-U64-1 — CLOSED (cycle 26: forgot-password URL pinned, button
+  built, external openURL).
+- G-U64-5 — CLOSED (cycle 26: scheme case is the core's now).
+- G-U64-6 — CLOSED (cycle 26: split-then-decode is the core's rule).
+- G-U64-12 — CLOSED (cycle 26: no shell-side gate remains).
 - The 0.8 dimming value is recorded, not enforced — the public sheet
   API exposes no opacity control.
