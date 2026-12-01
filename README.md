@@ -73,7 +73,15 @@ updates, over the Android trunk `022cacfc`; the spec + sync
 decision exist, the Filament view's real `LightManager` calls
 are the remaining renderer piece; the shell registry stays empty
 until the base E-3 port lands; see
-`docs/E3-FILAMENT-LIGHTS-IOS.md`). It is a
+`docs/E3-FILAMENT-LIGHTS-IOS.md`), and the U-64 in-viewer account
+creation piece (mirror cycle 20 — `AccountCreationBridge` scheme
+parser + system-grid gate + `WKWebView` join sheet with ToS / T&C /
+Privacy sheets + LINKS row on the login screen gated to Linden
+system grids + credential prefill into the login form, over the
+Windows session-175 spec; no-log password discipline, no Registration
+API client, forgot-password spec-only until its URL is pinned; no
+live join leg — Joe-gated; see
+`docs/ACCOUNT-CREATION-IOS.md`). It is a
 scaffold: it has never been compiled (no Xcode exists on the Linux
 VM), and the world view is still to come.
 

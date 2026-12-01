@@ -44,6 +44,7 @@ struct LoginView: View {
     @State private var remember: Bool
     @State private var gridMenuOpen = false
     @State private var startMenuOpen = false
+    @State private var joinSheetOpen = false
 
     @FocusState private var focusedField: Field?
 
@@ -159,6 +160,28 @@ struct LoginView: View {
                         .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
                 }
 
+                // LINKS row (U-64): CREATE ACCOUNT, visible ONLY on
+                // Linden system grids — the gate is the selected
+                // grid's login URL (AccountCreationGate, mirroring
+                // base Login.kt isSecondLifeLoginServer). On OpenSim
+                // / custom grids the row does not exist: hidden,
+                // never greyed — a greyed button there would imply
+                // the viewer could create the account and refuses
+                // to. Changing the grid recomputes the gate at once.
+                // FORGOT PASSWORD? is NOT built (G-U64-1): its URL
+                // is unpinned, and a button with a guessed URL is
+                // worse than a missing button.
+                if AccountCreationGate.isSecondLifeLoginServer(loginUrl: grid.loginUrl) {
+                    Button("CREATE ACCOUNT") {
+                        joinSheetOpen = true
+                    }
+                    .font(.subheadline)
+                    .fontWeight(.semibold)
+                    .disabled(working)
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("create-account")
+                }
+
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Start at")
                         .font(.caption)
@@ -213,6 +236,35 @@ struct LoginView: View {
             .padding(.bottom, 24)
         }
         .scrollDismissesKeyboard(.interactively)
+        // Single instance: the sheet is driven by one Bool, so a
+        // second CREATE ACCOUNT tap while it is open does nothing.
+        .sheet(isPresented: $joinSheetOpen) {
+            AccountCreationSheetView(
+                onJoin: applyJoinPrefill,
+                onClose: { joinSheetOpen = false }
+            )
+        }
+    }
+
+    /// Credential prefill from a valid `join` handoff (U-64 §6):
+    /// the decoded username fills the name field verbatim (no
+    /// parseName normalisation at prefill time — the normal login
+    /// path validates it when the user presses Log in), the decoded
+    /// password fills the password field and lives ONLY there — it
+    /// is never written to the remembered-name store, never logged,
+    /// and is gone if the app closes without logging in. The
+    /// remember-name half maps onto the existing per-name store:
+    /// the toggle turns on and the name is saved, as if the user
+    /// had typed it with Remember on. Remember-password has no M2
+    /// effect (K-U64-4): there is no password store to set it on.
+    /// The sheet closes; focus lands on Log in.
+    private func applyJoinPrefill(username: String, password: String) {
+        name = username
+        self.password = password
+        remember = true
+        UserDefaults.standard.set(true, forKey: SessionBridge.Prefs.rememberName)
+        UserDefaults.standard.set(username, forKey: SessionBridge.Prefs.rememberedName)
+        focusedField = nil
     }
 
     private func attemptLogin() {

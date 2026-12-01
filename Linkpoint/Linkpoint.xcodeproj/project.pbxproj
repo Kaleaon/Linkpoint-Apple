@@ -34,6 +34,8 @@
 		A1B2C3D4E5F6008B /* VoiceProcessingSettingsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6008C /* VoiceProcessingSettingsStore.swift */; };
 		A1B2C3D4E5F6008D /* VoiceModerationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6008E /* VoiceModerationView.swift */; };
 		A1B2C3D4E5F60090 /* FilamentLights.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6008F /* FilamentLights.swift */; };
+		A1B2C3D4E5F60091 /* AccountCreation.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60092 /* AccountCreation.swift */; };
+		A1B2C3D4E5F60093 /* AccountCreationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60094 /* AccountCreationView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -64,6 +66,8 @@
 		A1B2C3D4E5F6008C /* VoiceProcessingSettingsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceProcessingSettingsStore.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6008E /* VoiceModerationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceModerationView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6008F /* FilamentLights.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilamentLights.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60092 /* AccountCreation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountCreation.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60094 /* AccountCreationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountCreationView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60014 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A1B2C3D4E5F60021 /* Linkpoint.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Linkpoint.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -109,6 +113,8 @@
 				A1B2C3D4E5F6008A /* VoiceModeration.swift */,
 				A1B2C3D4E5F6008C /* VoiceProcessingSettingsStore.swift */,
 				A1B2C3D4E5F6008E /* VoiceModerationView.swift */,
+				A1B2C3D4E5F60092 /* AccountCreation.swift */,
+				A1B2C3D4E5F60094 /* AccountCreationView.swift */,
 				A1B2C3D4E5F60014 /* Info.plist */,
 			);
 			path = Linkpoint;
@@ -219,6 +225,8 @@
 				A1B2C3D4E5F6008B /* VoiceProcessingSettingsStore.swift in Sources */,
 				A1B2C3D4E5F6008D /* VoiceModerationView.swift in Sources */,
 				A1B2C3D4E5F60090 /* FilamentLights.swift in Sources */,
+				A1B2C3D4E5F60091 /* AccountCreation.swift in Sources */,
+				A1B2C3D4E5F60093 /* AccountCreationView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
