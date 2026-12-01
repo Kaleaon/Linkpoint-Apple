@@ -53,6 +53,16 @@ jobs:
         # `sh` (not ./) — files landed via the GitHub API can lose their +x bit.
         run: sh scripts/build-linkpoint-base-xcframework.sh ../linkpoint-base
 
+      - name: Dump generated framework header (diagnostics)
+        # The Swift shell was written against guessed Kotlin/Native export
+        # spellings; print the real declarations for the types it pins so a
+        # mismatch is visible in the log instead of guessed at.
+        working-directory: Linkpoint-Apple
+        run: |
+          H=$(find Linkpoint/Frameworks -name "linkpoint_base.h" | head -1)
+          echo "header: $H ($(wc -l < "$H") lines)"
+          grep -nE "JoinFlow|CmdLine|GrabSurfaceInfo|createHttp|HttpCFNetworkKt|LanguagePreference|@interface.*Grid|@protocol.*Grid" "$H" | head -120 || true
+
       - name: Build and zip for Appetize
         working-directory: Linkpoint-Apple
         run: sh scripts/package-appetize.sh ../linkpoint-base
