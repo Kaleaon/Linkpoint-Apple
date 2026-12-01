@@ -64,6 +64,7 @@ struct ConnectedView: View {
     @EnvironmentObject private var bridge: SessionBridge
     @State private var showingMacroConsole = false
     @State private var showingTextMode = false
+    @State private var showingCamera = false
 
     var body: some View {
         NavigationStack {
@@ -114,6 +115,16 @@ struct ConnectedView: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.large)
+                // Camera (U-61): the preset picker — the six
+                // value-pinned built-ins + customs, save / apply /
+                // delete / reset, and the LEAP getCamera read-out.
+                // The camera floater + FoV slider are the
+                // follow-up; FoV is shown read-only in the sheet.
+                Button("Camera") {
+                    showingCamera = true
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
                 Spacer()
                 Button("Log out", role: .destructive) {
                     bridge.logout()
@@ -136,6 +147,9 @@ struct ConnectedView: View {
             }
             .sheet(isPresented: $showingTextMode) {
                 TextModeView()
+            }
+            .sheet(isPresented: $showingCamera) {
+                CameraView()
             }
         }
     }

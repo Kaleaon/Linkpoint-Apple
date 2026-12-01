@@ -124,6 +124,23 @@
 //   file header for the traps); the trunk deviation stands. iOS
 //   adds `didReceiveMemoryWarning` as a second eviction trigger
 //   and never does background texture work.
+// - U-61 camera presets + LEAP-style camera API (base remote main
+//   fe95aaba, LANDED — see docs/CAMERA-PRESETS-IOS.md for the full
+//   table): `CameraPreset` / `CameraPresetSettings` /
+//   `CameraState` (core/scene/Camera.kt), `LeapCameraApi`
+//   (core/scene/LeapCamera.kt), and the session verbs
+//   `cameraPresetSettings` / `cameraState` (StateFlows),
+//   `updateCameraPresetSettings` / `loadCameraPresetSettings` /
+//   `cameraPresetSettingsText`, `applyCameraPreset` /
+//   `saveCameraPreset` / `deleteCameraPreset` /
+//   `resetCameraPresets`, `updateCameraState`, `leapCameraReply` /
+//   `dispatchLeapCamera` (ViewerSession.kt:2097-2206). The shell
+//   mirrors the preset values + resolve math in
+//   `CameraPresets.swift`, persists the per-account
+//   `# linkpoint-camera-presets v1` file
+//   (`CameraPresetStore.swift`), and drives the live camera through
+//   the bridge. The camera floater + FoV slider are shell-side
+//   follow-up; the LEAP transport does not exist in core or here.
 //
 // KOTLIN/NATIVE INTEROP — CONFIRM AT FIRST XCODE BUILD
 // (UNVERIFIED-ON-APPLE): Kotlin suspend functions are exported to
@@ -308,6 +325,24 @@ final class SessionBridge: ObservableObject {
     /// the stored value is the core's v1 text, not JSON — see
     /// TextModePreferences.swift for why.
     @Published private(set) var textModePreferences: TextModePreferences = .default
+    /// The camera preset settings for the logged-in account (U-61):
+    /// viewer defaults (Rear View active, no customs) until a
+    /// session loads the account's stored file. The camera view
+    /// edits these (see CameraView); the stored value is the core's
+    /// `# linkpoint-camera-presets v1` text — see
+    /// CameraPresets.swift for why the file, not JSON, is the store.
+    @Published private(set) var cameraPresetSettings: CameraPresetSettingsValue = .default
+    /// The live camera state as the core last reported it (U-61):
+    /// the position/focus/fov the renderer drives from and the LEAP
+    /// read-out reads from. Nil until a preset is applied or the
+    /// live camera is driven — the core's default state (Rear View
+    /// at the origin) is the fallback, never an invented position.
+    @Published private(set) var cameraState: CameraStateValue?
+    /// The LEAP `getCamera` reply for the current camera state
+    /// (U-61): position, rotation, fov, focus — read-only, rebuilt
+    /// by `refreshCameraState()` from `cameraState`. Nil while
+    /// there is no camera state to report.
+    @Published private(set) var leapCameraReply: LeapCameraReply?
     /// The region's voice gate state (voice gate, base 5569886f):
     /// what the session UI shows — voice available (WebRTC),
     /// status unknown, or unavailable with a reason. Starts
@@ -351,6 +386,10 @@ final class SessionBridge: ObservableObject {
     /// (U-60), so an edit while connected persists under the right
     /// key. Nil while logged out.
     private var textModeAccount: (gridKey: String, name: String)?
+    /// The account the stored camera preset file belongs to
+    /// (U-61), so an edit while connected persists under the right
+    /// key. Nil while logged out.
+    private var cameraAccount: (gridKey: String, name: String)?
 
     /// Preference keys. Internal (not private) so LoginView can
     /// seed its fields from the same stored values without owning
@@ -506,6 +545,19 @@ final class SessionBridge: ObservableObject {
                     self.textModePreferences = TextModePreferences.load(gridKey: grid.key, name: name)
                     self.textModeAccount = (gridKey: grid.key, name: name)
                     self.applyTextModeSettings()
+                    // U-61: load this account's camera preset file
+                    // and push it into the core BEFORE the world
+                    // view can meet the camera — the active preset
+                    // is the camera the renderer drives from, so a
+                    // stored custom must be in place from the first
+                    // frame, not applied after the default has
+                    // already been shown. A missing file is not an
+                    // error — the viewer defaults stand.
+                    self.cameraPresetSettings = CameraPresetSettingsValue.parse(
+                        CameraPresetStore.load(gridKey: grid.key, name: name) ?? ""
+                    )
+                    self.cameraAccount = (gridKey: grid.key, name: name)
+                    self.applyCameraPresetSettings()
                     self.state = .connected(ConnectedSession(
                         agentId: result.agentId,
                         sessionId: result.sessionId,
@@ -549,6 +601,14 @@ final class SessionBridge: ObservableObject {
                 self.macroAccount = nil
                 self.animeshAccount = nil
                 self.textModeAccount = nil
+                // The stored camera preset file survives logout
+                // (per-account, NOT cleared on connect/disconnect)
+                // — only the live account binding and the live
+                // camera state are dropped. The core resets its own
+                // camera state on disconnect.
+                self.cameraAccount = nil
+                self.cameraState = nil
+                self.leapCameraReply = nil
                 // E-3: a light never survives logout into the next
                 // region — the registry is per-session state.
                 self.clearLights()
@@ -1204,6 +1264,220 @@ final class SessionBridge: ObservableObject {
     func teleportHome() {
         guard let session else { return }
         session.teleportHome()
+    }
+
+    // MARK: - Camera presets + LEAP read-out (U-61)
+
+    /// Push the current camera preset settings into the core.
+    /// Called once per successful login (see `finishLogin`) and on
+    /// every preset edit while connected. No-op while disconnected
+    /// — the stored file is re-applied at the next login.
+    func applyCameraPresetSettings() {
+        session?.updateCameraPresetSettings(settings: cameraSettingsToBase(cameraPresetSettings))
+    }
+
+    /// Persist the current camera preset settings to the account's
+    /// file. When a session is live the text comes from the core's
+    /// own `cameraPresetSettingsText()` — the core owns the format,
+    /// so its serialization is authoritative; offline, the Swift
+    /// mirror's `serialize()` writes the same bytes (verified by
+    /// the round-trip vectors in docs/CAMERA-PRESETS-IOS.md).
+    private func persistCameraPresetFile() {
+        guard let account = cameraAccount else { return }
+        let text = session?.cameraPresetSettingsText() ?? cameraPresetSettings.serialize()
+        _ = CameraPresetStore.save(text, gridKey: account.gridKey, name: account.name)
+    }
+
+    /// Apply the preset named `name`: the core resolves it against
+    /// the session's tracked avatar position and body yaw, installs
+    /// the resulting state, and makes it the active preset. Returns
+    /// false (and leaves the camera alone) when no preset of that
+    /// name exists. No-op while disconnected.
+    @discardableResult
+    func applyCameraPreset(_ name: String) -> Bool {
+        guard let session else { return false }
+        guard session.applyCameraPreset(name: name) else { return false }
+        cameraPresetSettings = cameraPresetSettingsValue(from: session.cameraPresetSettings.value)
+        persistCameraPresetFile()
+        refreshCameraState()
+        return true
+    }
+
+    /// Save a custom preset (replaces a custom of the same name, or
+    /// a built-in by name — the official Save floater permits
+    /// replacing a default; `resetCameraPresets` restores it).
+    /// Returns false when the name is blank. No-op while
+    /// disconnected — the mirror is updated only when the core
+    /// accepts the save.
+    @discardableResult
+    func saveCameraPreset(_ preset: CameraPresetValue) -> Bool {
+        guard let session else { return false }
+        guard session.saveCameraPreset(preset: cameraPresetToBase(preset)) else { return false }
+        cameraPresetSettings = cameraPresetSettings.withCustom(preset)
+        persistCameraPresetFile()
+        return true
+    }
+
+    /// Delete a custom preset by name. Built-ins cannot be deleted
+    /// — returns false (plus the view's own message); use
+    /// `resetCameraPresets` to restore a replaced default. Returns
+    /// false when no custom of that name exists. No-op while
+    /// disconnected.
+    @discardableResult
+    func deleteCameraPreset(_ name: String) -> Bool {
+        guard let session else { return false }
+        guard session.deleteCameraPreset(name: name) else { return false }
+        cameraPresetSettings = cameraPresetSettings.withoutCustom(name)
+        if cameraPresetSettings.activeName == name {
+            cameraPresetSettings = CameraPresetSettingsValue(
+                activeName: CameraPresetValue.defaultActiveName,
+                customs: cameraPresetSettings.customs
+            )
+        }
+        persistCameraPresetFile()
+        return true
+    }
+
+    /// Restore the defaults: Rear View active, no customs; the core
+    /// re-resolves the camera at the avatar. No-op while
+    /// disconnected.
+    func resetCameraPresets() {
+        guard let session else { return }
+        session.resetCameraPresets()
+        cameraPresetSettings = .default
+        persistCameraPresetFile()
+        refreshCameraState()
+    }
+
+    /// Re-read the core's live camera state into the published
+    /// mirror + the LEAP read-out. The camera view calls this on
+    /// appear and on Refresh — a live StateFlow collector is the
+    /// follow-up (same standing item as the voice gate's
+    /// `refreshVoiceAvailability`). Disconnected, both published
+    /// values clear to nil.
+    /// TODO(first-Xcode-build): pin `cameraState` (StateFlow) and
+    /// its `.value` read, the `CameraState` / `Vec3` / `Quat` /
+    /// `CameraMode` property spellings, and the `CameraMode` enum
+    /// cases (`thirdPerson` / `mouselook` / `flycam` / `orbit`)
+    /// against the built framework's generated header.
+    func refreshCameraState() {
+        guard let session else {
+            cameraState = nil
+            leapCameraReply = nil
+            return
+        }
+        let state = cameraStateValue(from: session.cameraState.value)
+        cameraState = state
+        leapCameraReply = LeapCameraReply.getCameraReply(state: state)
+    }
+
+    /// Drive the live camera to an explicit state (U-61, D61.3):
+    /// the shell owns the live camera for mouselook / flycam /
+    /// orbit / focus changes — the core holds the state of record
+    /// for LEAP + consumers. The camera floater is the follow-up
+    /// caller; the preset picker drives through
+    /// `applyCameraPreset` instead. No-op while disconnected.
+    func driveCamera(to state: CameraStateValue) {
+        guard let session else { return }
+        session.updateCameraState(state: cameraStateToBase(state))
+        refreshCameraState()
+    }
+
+    // MARK: - Camera core-type conversions (U-61)
+
+    /// The core `CameraPreset` for a Swift mirror value. The base
+    /// data-class constructor takes every parameter explicitly
+    /// (Kotlin default arguments do not cross into Swift).
+    /// TODO(first-Xcode-build): pin the `CameraPreset` /
+    /// `CameraOffset` constructor spellings against the built
+    /// framework's generated header.
+    private func cameraPresetToBase(_ preset: CameraPresetValue) -> linkpoint_base.CameraPreset {
+        linkpoint_base.CameraPreset(
+            name: preset.name,
+            cameraOffset: linkpoint_base.CameraOffset(
+                x: preset.cameraOffset.x, y: preset.cameraOffset.y, z: preset.cameraOffset.z
+            ),
+            focusOffset: linkpoint_base.CameraOffset(
+                x: preset.focusOffset.x, y: preset.focusOffset.y, z: preset.focusOffset.z
+            ),
+            fovRadians: preset.fovRadians,
+            offsetScale: preset.offsetScale,
+            zoomFraction: preset.zoomFraction
+        )
+    }
+
+    /// The core `CameraPresetSettings` for a Swift mirror value.
+    private func cameraSettingsToBase(_ settings: CameraPresetSettingsValue) -> linkpoint_base.CameraPresetSettings {
+        linkpoint_base.CameraPresetSettings(
+            activeName: settings.activeName,
+            customs: settings.customs.map { cameraPresetToBase($0) }
+        )
+    }
+
+    /// The core `CameraState` for a Swift mirror value.
+    private func cameraStateToBase(_ state: CameraStateValue) -> linkpoint_base.CameraState {
+        linkpoint_base.CameraState(
+            position: linkpoint_base.Vec3(x: state.position.x, y: state.position.y, z: state.position.z),
+            rotation: linkpoint_base.Quat(x: state.rotation.x, y: state.rotation.y, z: state.rotation.z, w: state.rotation.w),
+            focus: linkpoint_base.Vec3(x: state.focus.x, y: state.focus.y, z: state.focus.z),
+            fovRadians: state.fovRadians,
+            mode: cameraModeToBase(state.mode)
+        )
+    }
+
+    /// The core `CameraMode` for a Swift mirror mode. KMP enums
+    /// export with lowerCamelCase cases (see the macro outcome
+    /// switch in `summarizeRun`); the case spellings are a
+    /// TODO(first-Xcode-build) pin.
+    private func cameraModeToBase(_ mode: CameraModeValue) -> linkpoint_base.CameraMode {
+        switch mode {
+        case .thirdPerson: return .thirdPerson
+        case .mouselook: return .mouselook
+        case .flycam: return .flycam
+        case .orbit: return .orbit
+        }
+    }
+
+    /// The Swift mirror of a core `CameraMode`.
+    private func cameraModeValue(from mode: linkpoint_base.CameraMode) -> CameraModeValue {
+        switch mode {
+        case .thirdPerson: return .thirdPerson
+        case .mouselook: return .mouselook
+        case .flycam: return .flycam
+        case .orbit: return .orbit
+        default: return .thirdPerson
+        }
+    }
+
+    /// The Swift mirror of a core `CameraPreset`.
+    private func cameraPresetValue(from preset: linkpoint_base.CameraPreset) -> CameraPresetValue {
+        CameraPresetValue(
+            name: preset.name,
+            cameraOffset: CameraVec3(x: preset.cameraOffset.x, y: preset.cameraOffset.y, z: preset.cameraOffset.z),
+            focusOffset: CameraVec3(x: preset.focusOffset.x, y: preset.focusOffset.y, z: preset.focusOffset.z),
+            fovRadians: preset.fovRadians,
+            offsetScale: preset.offsetScale,
+            zoomFraction: preset.zoomFraction
+        )
+    }
+
+    /// The Swift mirror of a core `CameraPresetSettings`.
+    private func cameraPresetSettingsValue(from settings: linkpoint_base.CameraPresetSettings) -> CameraPresetSettingsValue {
+        CameraPresetSettingsValue(
+            activeName: settings.activeName,
+            customs: settings.customs.map { cameraPresetValue(from: $0) }
+        )
+    }
+
+    /// The Swift mirror of a core `CameraState`.
+    private func cameraStateValue(from state: linkpoint_base.CameraState) -> CameraStateValue {
+        CameraStateValue(
+            position: CameraVec3(x: state.position.x, y: state.position.y, z: state.position.z),
+            rotation: CameraQuat(x: state.rotation.x, y: state.rotation.y, z: state.rotation.z, w: state.rotation.w),
+            focus: CameraVec3(x: state.focus.x, y: state.focus.y, z: state.focus.z),
+            fovRadians: state.fovRadians,
+            mode: cameraModeValue(from: state.mode)
+        )
     }
 
     // MARK: - Voice gate (base 5569886f)
