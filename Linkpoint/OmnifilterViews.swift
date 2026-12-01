@@ -207,7 +207,7 @@ struct OmnifilterSettingsView: View {
     }
 
     private var ruleListSection: some View {
-        Section("Rules") {
+        Section {
             if let draft {
                 let rules = draft.selectedRules()
                 if rules.isEmpty {
@@ -279,6 +279,8 @@ struct OmnifilterSettingsView: View {
                     }
                 }
             }
+        } header: {
+            Text("Rules")
         } footer: {
             Text("The list IS the priority order — first enabled rule in user order wins. Reorder with Up / Down; drag-and-drop is a follow-up.")
         }
