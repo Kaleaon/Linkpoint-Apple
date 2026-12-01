@@ -14,13 +14,16 @@
 	<string>2.0.0</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
-	<key>UILaunchStoryboardName</key>
-	<string></string>
-	<key>UIMainStoryboardFile</key>
-	<string></string>
+	<!-- No UILaunchStoryboardName / UIMainStoryboardFile: this is a
+	     SwiftUI @main app. Empty-string values for those keys were
+	     removed 2026-12-01 for the Appetize simulator build — Xcode
+	     treats an empty storyboard name as a (missing) storyboard. -->
 	<key>UIRequiredDeviceCapabilities</key>
 	<array>
-		<string>armv7</string>
+		<!-- Was armv7 (32-bit, pre-iOS 11) until 2026-12-01. That
+		     value blocks install on every modern device/simulator
+		     (deployment target is iOS 17, arm64-only). -->
+		<string>arm64</string>
 	</array>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
