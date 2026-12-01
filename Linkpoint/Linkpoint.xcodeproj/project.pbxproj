@@ -43,6 +43,8 @@
 		A1B2C3D4E5F6009D /* LanguagePreference.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6009E /* LanguagePreference.swift */; };
 		A1B2C3D4E5F6009F /* LanguagePreferenceStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600A0 /* LanguagePreferenceStore.swift */; };
 		A1B2C3D4E5F600A1 /* LanguageSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600A2 /* LanguageSettingsView.swift */; };
+		A1B2C3D4E5F600A5 /* SpotShadow.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600A6 /* SpotShadow.swift */; };
+		A1B2C3D4E5F600A7 /* SpotShadowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600A8 /* SpotShadowView.swift */; };
 		A1B2C3D4E5F600A3 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600A4 /* Localizable.xcstrings */; };
 /* End PBXBuildFile section */
 
@@ -83,6 +85,8 @@
 		A1B2C3D4E5F6009E /* LanguagePreference.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LanguagePreference.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600A0 /* LanguagePreferenceStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LanguagePreferenceStore.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600A2 /* LanguageSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LanguageSettingsView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F600A6 /* SpotShadow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotShadow.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F600A8 /* SpotShadowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotShadowView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600A4 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		A1B2C3D4E5F60014 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A1B2C3D4E5F60021 /* Linkpoint.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Linkpoint.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -138,6 +142,8 @@
 				A1B2C3D4E5F6009E /* LanguagePreference.swift */,
 				A1B2C3D4E5F600A0 /* LanguagePreferenceStore.swift */,
 				A1B2C3D4E5F600A2 /* LanguageSettingsView.swift */,
+				A1B2C3D4E5F600A6 /* SpotShadow.swift */,
+				A1B2C3D4E5F600A8 /* SpotShadowView.swift */,
 				A1B2C3D4E5F600A4 /* Localizable.xcstrings */,
 				A1B2C3D4E5F60014 /* Info.plist */,
 			);
@@ -259,6 +265,8 @@
 				A1B2C3D4E5F6009D /* LanguagePreference.swift in Sources */,
 				A1B2C3D4E5F6009F /* LanguagePreferenceStore.swift in Sources */,
 				A1B2C3D4E5F600A1 /* LanguageSettingsView.swift in Sources */,
+				A1B2C3D4E5F600A5 /* SpotShadow.swift in Sources */,
+				A1B2C3D4E5F600A7 /* SpotShadowView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

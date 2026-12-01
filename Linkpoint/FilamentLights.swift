@@ -73,11 +73,23 @@
 // NOT IN THIS CHUNK (open remainder): projection texture /
 // focus / ambiance (no Filament light-cookie API — a spot
 // renders as a plain cone; the texture id rides in the spec
-// for the future projector pass), spot shadows (viewer has 2
-// spot shadow maps gated by RenderShadowDetail > 1),
-// per-frame fade as a separate deferred-membership step (see
-// FADE-NOTE), HUD-attachment exclusion (no attach-point decode
-// — a HUD light would illuminate from the avatar's position).
+// for the future projector pass), sun shadows (the 4-split sun
+// maps — the sun stays `castShadows(false)`; see
+// docs/SPOT-SHADOWS-IOS.md), per-frame fade as a separate
+// deferred-membership step (see FADE-NOTE), HUD-attachment
+// exclusion (no attach-point decode — a HUD light would
+// illuminate from the avatar's position).
+//
+// SPOT SHADOWS (mirror cycle 25, design §6): the ≤ 2 winning
+// spots cast shadows — `SpotShadow.swift` selects the winners
+// per frame (`selectSpotShadowLights`, gated on shadow detail
+// ≥ 2) and `FilamentLightSync` rebuilds an entity when its
+// shadow slot flips (Filament 1.53.4 has no `setCastShadows`).
+// The prim/terrain cast+receive flips are the Filament world
+// view's piece (no `Drawn` / `Terrain` renderables exist in
+// this tree yet); the environment dome keeps
+// castShadows/receiveShadows false. See
+// docs/SPOT-SHADOWS-IOS.md.
 //
 // KOTLIN/NATIVE INTEROP — CONFIRM AT FIRST XCODE BUILD
 // (UNVERIFIED-ON-APPLE): Foundation only, no bridge. The
@@ -131,6 +143,9 @@ struct FilamentLightSpec: Equatable {
     /// Falloff distance = the viewer's discard radius
     /// (radius × 1.5, deferred size).
     let falloff: Double
+    /// Light radius (the `LightParams` radius; the spot-shadow
+    /// priority uses it — `SpotShadow.spotShadowPriority`).
+    let radius: Double
     /// Spot cone half-angles in radians; equal (hard edge) for
     /// spots, 0 for points.
     let spotInner: Double
@@ -214,6 +229,7 @@ func resolveFilamentLights(nearby: [NearbyLight]) -> [FilamentLightSpec] {
             colorB: p.colorB,
             intensityCandela: filamentIntensityCandela(params: p),
             falloff: lightSize(radius: p.radius, deferred: true),
+            radius: p.radius,
             spotInner: inner,
             spotOuter: outer,
             projectionTexture: spot ? n.image?.texture : nil
@@ -257,14 +273,17 @@ func directionVector(rotation: CameraQuat) -> [Double] {
 /// entity — the `WorldRenderer.syncLights` reconcile, as data.
 /// The view owns the real entities; the sync owns the decision
 /// of what changes, so the decision is testable without
-/// Filament. `castShadows(false)` is part of every create (the
-/// trunk sets it on the builder; there is no shadow path in
-/// this chunk).
+/// Filament. `castShadows` is part of every create (the trunk
+/// sets it on the builder): `true` for one of the ≤ 2 spot
+/// shadow winners this frame, `false` otherwise — a shadow-slot
+/// flip rebuilds the entity, because Filament 1.53.4 has no
+/// `setCastShadows` (see `SpotShadow.swift`).
 enum FilamentLightSyncAction: Equatable {
     /// Create the entity (point or spot per `spec.isSpot`),
     /// with `intensityCandela × visibility` as its intensity
-    /// and `castShadows(false)`.
-    case create(spec: FilamentLightSpec, visibility: Double)
+    /// and `castShadows(castsShadow)` — true only for a spot
+    /// shadow winner this frame.
+    case create(spec: FilamentLightSpec, visibility: Double, castsShadow: Bool)
     /// The spec changed but the type did not: re-issue every
     /// field (position, colour, `intensityCandela × visibility`,
     /// falloff; direction + cone for spots).
@@ -283,7 +302,9 @@ enum FilamentLightSyncAction: Equatable {
 /// `WorldRenderer.syncLights` reconcile, as a pure state
 /// machine over `FadedNearbyLight` frames. Only what moved is
 /// re-issued; a point↔spot flip destroys + recreates (there
-/// is no `LightManager.setType`); teardown destroys every
+/// is no `LightManager.setType`); a shadow-slot flip destroys
+/// + recreates too (there is no `LightManager.setCastShadows`
+/// — see `SpotShadow.swift`); teardown destroys every
 /// entity. One `sync` call per rendered frame, after the
 /// fader tick — lights tick every frame, not on the 500 ms
 /// object cadence.
@@ -292,19 +313,39 @@ final class FilamentLightSync {
     private var appliedSpecs: [Int64: FilamentLightSpec] = [:]
     /// The visibility last issued per local id.
     private var appliedVisibility: [Int64: Double] = [:]
+    /// Whether the issued entity casts shadows per local id
+    /// (mirror cycle 25): the shadow-slot state beside the spec,
+    /// so a slot flip rebuilds the entity.
+    private var appliedShadow: [Int64: Bool] = [:]
 
     /// How many light entities the view should hold right now.
     var lightsCount: Int { appliedSpecs.count }
 
     /// One frame of reconciliation. `faded` is the fader's
     /// per-frame output (closest first, visibility applied);
-    /// the returned actions are in the order the view should
-    /// carry them out (in-set creates/reissues first, then
-    /// destroys for lights that left the set). The caller
-    /// applies the actions and keeps the returned count as its
-    /// `WorldStats.lights` analogue.
-    func sync(faded: [FadedNearbyLight]) -> [FilamentLightSyncAction] {
+    /// `camera` is the renderer's camera in world space and
+    /// `cameraAt` its lookAt direction (target − camera
+    /// position, normalised — the Android trunk computes it the
+    /// same way in `WorldRenderer.syncLights`); `shadowDetail`
+    /// is the viewer's `RenderShadowDetail` (0...2, default 2).
+    /// The ≤ 2 spot shadow winners are selected per frame
+    /// (`selectSpotShadowLights`) and ride on the create action
+    /// as `castsShadow`; the returned actions are in the order
+    /// the view should carry them out (in-set creates/reissues
+    /// first, then destroys for lights that left the set). The
+    /// caller applies the actions and keeps the returned count
+    /// as its `WorldStats.lights` analogue.
+    func sync(
+        faded: [FadedNearbyLight],
+        camera: [Double],
+        cameraAt: [Double],
+        shadowDetail: Int
+    ) -> [FilamentLightSyncAction] {
         let specs = resolveFilamentLights(faded: faded)
+        let shadowWinners = selectSpotShadowLights(
+            specs: specs, camera: camera, cameraAt: cameraAt,
+            shadowDetail: shadowDetail
+        )
         let visibilityById: [Int64: Double] = Dictionary(
             uniqueKeysWithValues: faded.map { ($0.localId, $0.visibility) }
         )
@@ -313,21 +354,25 @@ final class FilamentLightSync {
         for spec in specs {
             keep.insert(spec.localId)
             let visibility = visibilityById[spec.localId] ?? 1
+            let castsShadow = shadowWinners.contains(spec.localId)
             if appliedSpecs[spec.localId] == nil {
-                actions.append(.create(spec: spec, visibility: visibility))
+                actions.append(.create(spec: spec, visibility: visibility, castsShadow: castsShadow))
                 appliedSpecs[spec.localId] = spec
                 appliedVisibility[spec.localId] = visibility
-            } else if appliedSpecs[spec.localId] != spec {
-                if appliedSpecs[spec.localId]!.isSpot != spec.isSpot {
-                    // No LightManager.setType: a point↔spot flip
+                appliedShadow[spec.localId] = castsShadow
+            } else if appliedSpecs[spec.localId] != spec || appliedShadow[spec.localId] != castsShadow {
+                if appliedSpecs[spec.localId]!.isSpot != spec.isSpot || appliedShadow[spec.localId] != castsShadow {
+                    // No LightManager.setType / setCastShadows: a
+                    // point↔spot flip or a shadow-slot flip
                     // rebuilds the entity.
                     actions.append(.destroy(localId: spec.localId))
-                    actions.append(.create(spec: spec, visibility: visibility))
+                    actions.append(.create(spec: spec, visibility: visibility, castsShadow: castsShadow))
                 } else {
                     actions.append(.reissue(spec: spec, visibility: visibility))
                 }
                 appliedSpecs[spec.localId] = spec
                 appliedVisibility[spec.localId] = visibility
+                appliedShadow[spec.localId] = castsShadow
             } else if appliedVisibility[spec.localId] != visibility {
                 // Fade tick only: the spec is unchanged, only the
                 // visibility moved.
@@ -345,6 +390,7 @@ final class FilamentLightSync {
             actions.append(.destroy(localId: localId))
             appliedSpecs.removeValue(forKey: localId)
             appliedVisibility.removeValue(forKey: localId)
+            appliedShadow.removeValue(forKey: localId)
         }
         return actions
     }
@@ -359,6 +405,7 @@ final class FilamentLightSync {
         }
         appliedSpecs.removeAll()
         appliedVisibility.removeAll()
+        appliedShadow.removeAll()
         return actions
     }
 
@@ -369,5 +416,6 @@ final class FilamentLightSync {
     func reset() {
         appliedSpecs.removeAll()
         appliedVisibility.removeAll()
+        appliedShadow.removeAll()
     }
 }

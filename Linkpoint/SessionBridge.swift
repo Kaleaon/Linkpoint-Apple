@@ -70,7 +70,12 @@
 //   trunk's `FilamentLights.kt` + `WorldRenderer.syncLights`,
 //   Android remote 022cacfc): the spec + sync decision exist;
 //   the Filament view's real `LightManager` calls are the
-//   remaining renderer piece.
+//   remaining renderer piece. Spot shadows landed in mirror
+//   cycle 25 (`SpotShadow.swift` + the bridge's `shadowDetail`
+//   / `spotShadowWinners` + the sync's rebuild-on-flip, Android
+//   remote 5c28af5b): the ≤ 2 winners are selected per frame and
+//   ride on the create action as `castsShadow`; the prim/terrain
+//   cast+receive flips are the world view's piece.
 // - U-59 macros (base-seed local HEAD d28393d, remote e951b6f7,
 //   LANDED — see docs/MACRO-IOS.md for the full table):
 //   ViewerSession.macros (MacroEngine), macroSettings
@@ -693,6 +698,13 @@ final class SessionBridge: ObservableObject {
         static let rememberedName = "linkpoint.rememberedName"
         static let rememberName = "linkpoint.rememberName"
         static let startLocation = "linkpoint.startLocation"
+        /// Shadow detail (design §6, E-3 spot shadows, mirror
+        /// cycle 25): the viewer's global `RenderShadowDetail`
+        /// (0 None / 1 Sun/Moon / 2 Sun/Moon + Projectors,
+        /// default 2). Global, not per-account — the viewer
+        /// setting is viewer-wide, so it lives in UserDefaults
+        /// beside the grid key, never in a per-account file.
+        static let shadowDetail = "linkpoint.shadowDetail"
     }
 
     init() {
@@ -701,6 +713,13 @@ final class SessionBridge: ObservableObject {
         self.rememberedName = defaults.string(forKey: Prefs.rememberedName) ?? ""
         self.rememberName = defaults.bool(forKey: Prefs.rememberName)
         self.startLocation = defaults.string(forKey: Prefs.startLocation) ?? "last"
+        // Shadow detail: `integer(forKey:)` returns 0 for a
+        // missing key, which would wrongly mean "None" — read
+        // the object and fall back to the viewer default 2
+        // when no value is stored yet.
+        self.shadowDetail = shadowDetailClamped(
+            (defaults.object(forKey: Prefs.shadowDetail) as? Int) ?? shadowDetailDefault
+        )
         // GPU texture eviction (design §6): `didReceiveMemoryWarning`
         // is the iOS-only ADDITIONAL eviction trigger alongside the
         // budget rule — the OS tells us memory is scarce, so the
@@ -2730,6 +2749,33 @@ final class SessionBridge: ObservableObject {
     /// (mirrors Android `WorldStats.lights`).
     @Published private(set) var filamentLightCount: Int = 0
 
+    /// Shadow detail (design §6, E-3 spot shadows, mirror cycle
+    /// 25): the viewer's `RenderShadowDetail` — 0 None, 1
+    /// Sun/Moon, 2 Sun/Moon + Projectors. Default 2 (the viewer
+    /// default); spot shadows run iff ≥ 2. Level 1 is currently
+    /// a no-op (sun shadows are a later gap). Global, stored in
+    /// UserDefaults under `Prefs.shadowDetail`; the Shadow Detail
+    /// sheet edits it (see `SpotShadowView`).
+    @Published private(set) var shadowDetail: Int = shadowDetailDefault
+
+    /// The localIds of the spot lights casting shadows this
+    /// frame — the ≤ 2 winners `syncFilamentLights` selected.
+    /// Published for the Shadow Detail sheet's live count; empty
+    /// while the gate is off or no spot is in range. Refreshed
+    /// after every sync; cleared with the lights on logout /
+    /// region change.
+    @Published private(set) var spotShadowWinners: Set<Int64> = []
+
+    /// Set the shadow detail (Settings → Shadow detail): clamped
+    /// to 0...2, persisted to UserDefaults at once, published so
+    /// the sheet and the next light sync see it. Takes effect on
+    /// the next light sync — no restart, no re-login.
+    func setShadowDetail(_ value: Int) {
+        let clamped = shadowDetailClamped(value)
+        shadowDetail = clamped
+        UserDefaults.standard.set(clamped, forKey: Prefs.shadowDetail)
+    }
+
     /// Feed one light's parameters into the shell registry (E-3).
     /// THE FEED POINT: the base E-3 port must call this from the
     /// ObjectUpdate path when a PARAMS_LIGHT (0x20) block arrives
@@ -2790,6 +2836,7 @@ final class SessionBridge: ObservableObject {
         lightFader.reset()
         filamentLightSync.reset()
         filamentLightCount = 0
+        spotShadowWinners = []
     }
 
     /// How many objects in the session's scene carry a light block
@@ -2865,26 +2912,36 @@ final class SessionBridge: ObservableObject {
     }
 
     /// The Filament light entities for this frame (E-3 renderer
-    /// remainder, mirror cycle 19): the trunk's
-    /// `WorldRenderer.syncLights`, as the shell-side decision.
-    /// Ticks the fader every frame (lights tick every frame,
-    /// not on the 500 ms object cadence), resolves the faded set
-    /// to Filament specs, and reconciles them against the
-    /// applied specs — only what moved is re-issued. The
-    /// Filament view carries out the returned actions in order
-    /// (create with `intensityCandela × visibility` and
-    /// `castShadows(false)`; reissue; intensity-only on a fade
-    /// tick; destroy). `deferred` is true for the Filament
-    /// forward+ path (the uncapped 256 set — the trunk passes
-    /// `deferred = true`); `farClip` is `RenderFarClip` (256).
-    /// Returns the actions; `filamentLightCount` is refreshed
-    /// as the `WorldStats.lights` analogue. The registry is
-    /// empty until the base E-3 port lands, so today this
-    /// returns [] — the sync is verified by test vectors, not
-    /// by a live light leg.
+    /// remainder, mirror cycle 19; spot shadows mirror cycle 25):
+    /// the trunk's `WorldRenderer.syncLights`, as the shell-side
+    /// decision. Ticks the fader every frame (lights tick every
+    /// frame, not on the 500 ms object cadence), resolves the
+    /// faded set to Filament specs, selects the ≤ 2 spot shadow
+    /// winners per frame (`selectSpotShadowLights`, gated on
+    /// `shadowDetail` ≥ 2 — `spotShadowWinners` is refreshed
+    /// with them), and reconciles them against the applied specs
+    /// — only what moved is re-issued, and a shadow-slot flip
+    /// rebuilds the entity (Filament 1.53.4 has no
+    /// `setCastShadows`). The Filament view carries out the
+    /// returned actions in order (create with
+    /// `intensityCandela × visibility` and
+    /// `castShadows(castsShadow)`; reissue; intensity-only on a
+    /// fade tick; destroy). `cameraAt` is the view's lookAt
+    /// direction (target − camera position, normalised — the
+    /// Android trunk computes it the same way); the `[0, 0, -1]`
+    /// default (looking down −Z) is the test-vector convention
+    /// for callers with no camera yet. `deferred` is true for
+    /// the Filament forward+ path (the uncapped 256 set — the
+    /// trunk passes `deferred = true`); `farClip` is
+    /// `RenderFarClip` (256). Returns the actions;
+    /// `filamentLightCount` is refreshed as the
+    /// `WorldStats.lights` analogue. The registry is empty until
+    /// the base E-3 port lands, so today this returns [] — the
+    /// sync is verified by test vectors, not by a live light leg.
     @discardableResult
     func syncFilamentLights(
         cameraPosition: [Double],
+        cameraAt: [Double] = [0, 0, -1],
         farClip: Double = lightFarClip,
         frameInterval: Double,
         deferred: Bool = true,
@@ -2897,8 +2954,22 @@ final class SessionBridge: ObservableObject {
             frameInterval: frameInterval,
             localLightCount: localLightCount
         )
-        let actions = filamentLightSync.sync(faded: faded)
+        let actions = filamentLightSync.sync(
+            faded: faded,
+            camera: cameraPosition,
+            cameraAt: cameraAt,
+            shadowDetail: shadowDetail
+        )
         filamentLightCount = filamentLightSync.lightsCount
+        // The authoritative winner set is the selection itself —
+        // the actions alone would lose winners that kept their
+        // slot (no create emitted for them).
+        spotShadowWinners = selectSpotShadowLights(
+            specs: resolveFilamentLights(faded: faded),
+            camera: cameraPosition,
+            cameraAt: cameraAt,
+            shadowDetail: shadowDetail
+        )
         return actions
     }
 

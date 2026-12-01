@@ -70,6 +70,7 @@ struct ConnectedView: View {
     @State private var showingPrivacy = false
     @State private var showingMotionSmoothing = false
     @State private var showingLanguage = false
+    @State private var showingShadowDetail = false
 
     /// Whether the bridge reports a connected session (for the
     /// teleport progress sheet's disconnected hint).
@@ -220,6 +221,21 @@ struct ConnectedView: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.large)
+                // Shadow detail (E-3 spot shadows, mirror cycle
+                // 25): the Settings GRAPHICS SHADOW DETAIL
+                // sub-section — the viewer's RenderShadowDetail
+                // (0 None / 1 Sun/Moon / 2 Sun/Moon + Projectors)
+                // as live rows; the ≤ 2 winning spots cast shadows
+                // once the 3D view exists. Level 1 is a no-op (sun
+                // shadows not built yet) and its row says so. The
+                // sheet lives here until the iOS shell grows a
+                // unified Settings screen — the same pattern as
+                // Camera and Text Mode.
+                Button("Shadow detail") {
+                    showingShadowDetail = true
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
                 Spacer()
                 Button("Log out", role: .destructive) {
                     bridge.logout()
@@ -272,6 +288,9 @@ struct ConnectedView: View {
             }
             .sheet(isPresented: $showingLanguage) {
                 LanguageSettingsView()
+            }
+            .sheet(isPresented: $showingShadowDetail) {
+                SpotShadowView()
             }
             // Teleport progress (mirror cycle 17): the sheet
             // presents whenever the bridge publishes a teleport

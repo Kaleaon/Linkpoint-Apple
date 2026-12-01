@@ -124,9 +124,22 @@ distinct keys) mapped to their iOS surfaces — the 13 teleport
 keys surface in `TeleportProgressView`, the other 20 keys await
 a notice banner + error displays; fr/ja are the core's
 hand-written first-pass, consumed verbatim; no live POST leg —
-OpenSim does not offer the cap; see `docs/I18N-IOS.md`). It is a
-scaffold: it has never been compiled (no Xcode exists on the Linux
-VM), and the world view is still to come.
+OpenSim does not offer the cap; see `docs/I18N-IOS.md`), and the
+E-3 spot-shadows piece (mirror cycle 25 — `SpotShadow` pure-Swift
+resolver: the viewer's 2 spot shadow maps gated by
+`RenderShadowDetail` ≥ 2, winners by projected pixel area at the
+doubly-offset point, ties keep input order; the
+`FilamentLightSpec.radius` field + the sync's rebuild-on-flip with
+applied-shadow state; the global shadow-detail setting (default 2,
+`UserDefaults`) with the live Shadow Detail sheet (0 None / 1
+Sun/Moon / 2 Sun/Moon + Projectors, level 1 a no-op — sun shadows
+not built yet); the ≤ 2 winners ride the create action as
+`castsShadow`, the prim/terrain cast flips wait for the Filament
+world view, and slot changes snap — the viewer's
+`PROJECTOR_SHADOW_FADE` cross-fade has no Filament analogue; see
+`docs/SPOT-SHADOWS-IOS.md`). It is a scaffold: it has never been
+compiled (no Xcode exists on the Linux VM), and the world view is
+still to come.
 
 ## Stack — settled Nov 28, 2026
 
