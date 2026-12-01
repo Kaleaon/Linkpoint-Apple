@@ -95,6 +95,23 @@
 //   `refreshVoiceAvailability()`, and surfaces it in the session UI
 //   — it installs NO voice engine and joins NO channel (a join
 //   without an engine throws "No voice engine installed").
+// - U-60 text-only client mode (base-seed local HEAD a117d74,
+//   remote b061ecda, LANDED — see docs/TEXT-MODE-IOS.md for the
+//   full table): `TextModeSettings` (v1 file format, fail-safe
+//   parse — the shell persists the core's text, not a second JSON
+//   encoding), `ViewerSession.updateTextModeSettings`, and the
+//   session verbs the text shell needs: touch / grab / move /
+//   release (ObjectGrab 117 / GrabUpdate 118 / DeGrab 119,
+//   libomv ClickObject shape), landmarks (CreateInventoryItem
+//   305, AT/IT_LANDMARK 3, zero transaction id;
+//   TeleportLandmarkRequest 65), animations + v2 gesture playback
+//   (AgentAnimation High 5), plus the World-menu verbs the text
+//   shell surfaces (sitOnGround / standUp / teleportHome). The
+//   no-asset-fetch option gates DOWNLOADS only (D60.4): ObjectUpdate
+//   still flows into the SceneStore and `nearby`, so the text shell
+//   keeps its world model. The full native SwiftUI text shell is
+//   the follow-up — this chunk is the settings mirror, the verb
+//   adapter, and the verb UI over the connected session.
 //
 // KOTLIN/NATIVE INTEROP — CONFIRM AT FIRST XCODE BUILD
 // (UNVERIFIED-ON-APPLE): Kotlin suspend functions are exported to
@@ -167,6 +184,59 @@ struct AnimeshControlAvatar: Identifiable {
     let rigResolved: Bool
 }
 
+/// One scene object as the text-mode view sees it (U-60): the
+/// region-local id the touch/grab verbs take, the full id the move
+/// verb takes, and the two flags the view shows. NO NAME — an
+/// ObjectUpdate carries no object name, so the view lists local ids
+/// and never invents one. The base `SimObject` stays behind the
+/// bridge; the text view consumes this shape and never touches
+/// `Uuid` directly.
+struct TextModeObject: Identifiable {
+    /// The object's region-local id — the touch/grab/release key.
+    let localId: Int64
+    /// The object's full id (canonical UUID string), or nil until
+    /// a full update arrives — the move verb needs this.
+    let fullId: String?
+    /// True for avatar objects (pcode AVATAR).
+    let isAvatar: Bool
+    /// True when the linkset root carries the 0x70 animesh flag.
+    let isAnimeshRoot: Bool
+
+    var id: Int64 { localId }
+}
+
+/// One landmark as the text-mode view sees it (U-60): the inventory
+/// item id the teleport verb takes, plus the name the view shows.
+/// The base `InventoryItem` stays behind the bridge.
+struct TextModeLandmark: Identifiable {
+    /// The landmark's inventory item id (canonical UUID string).
+    let id: String
+    /// The landmark's inventory name.
+    let name: String
+}
+
+/// One gesture as the text-mode view sees it (U-60): the inventory
+/// item id the play verb takes, plus the name the view shows. The
+/// base `InventoryItem` stays behind the bridge; the v2 asset is
+/// never re-parsed on this side — the core's `GesturePlayer` owns
+/// playback.
+struct TextModeGesture: Identifiable {
+    /// The gesture's inventory item id (canonical UUID string).
+    let id: String
+    /// The gesture's inventory name.
+    let name: String
+}
+
+/// One animation as the text-mode view sees it (U-60): the
+/// inventory item id the start/stop verbs take, plus the name the
+/// view shows. The base `InventoryItem` stays behind the bridge.
+struct TextModeAnimation: Identifiable {
+    /// The animation's inventory item id (canonical UUID string).
+    let id: String
+    /// The animation's inventory name.
+    let name: String
+}
+
 /// One macro run's result as the SwiftUI layer sees it (U-59):
 /// the outcome in words, the steps the watchdog counted, the
 /// `print` log in order, and the first error — if any — as plain
@@ -220,6 +290,12 @@ final class SessionBridge: ObservableObject {
     /// viewer defaults until a session loads the account's stored
     /// values. The `/lua` console edits these (see MacroConsoleView).
     @Published private(set) var macroPreferences: MacroPreferences = .default
+    /// The text-mode preferences for the logged-in account (U-60):
+    /// viewer defaults until a session loads the account's stored
+    /// values. The text-mode view edits these (see TextModeView);
+    /// the stored value is the core's v1 text, not JSON — see
+    /// TextModePreferences.swift for why.
+    @Published private(set) var textModePreferences: TextModePreferences = .default
     /// The region's voice gate state (voice gate, base 5569886f):
     /// what the session UI shows — voice available (WebRTC),
     /// status unknown, or unavailable with a reason. Starts
@@ -247,6 +323,10 @@ final class SessionBridge: ObservableObject {
     /// under the right key. Nil while logged out — the console can
     /// still edit the script text, but it cannot save or run it.
     private var macroAccount: (gridKey: String, name: String)?
+    /// The account the stored text-mode preferences belong to
+    /// (U-60), so an edit while connected persists under the right
+    /// key. Nil while logged out.
+    private var textModeAccount: (gridKey: String, name: String)?
 
     /// Preference keys. Internal (not private) so LoginView can
     /// seed its fields from the same stored values without owning
@@ -375,6 +455,16 @@ final class SessionBridge: ObservableObject {
                     self.macroPreferences = MacroPreferences.load(gridKey: grid.key, name: name)
                     self.macroAccount = (gridKey: grid.key, name: name)
                     self.applyMacroSettings()
+                    // U-60: load this account's text-mode preferences
+                    // and push them into the core BEFORE the world
+                    // view can meet an asset — the no-asset-fetch
+                    // gate is read live by every fetcher, so a
+                    // stored `true` must be in place from the first
+                    // ObjectUpdate, not applied after the downloads
+                    // have already started.
+                    self.textModePreferences = TextModePreferences.load(gridKey: grid.key, name: name)
+                    self.textModeAccount = (gridKey: grid.key, name: name)
+                    self.applyTextModeSettings()
                     self.state = .connected(ConnectedSession(
                         agentId: result.agentId,
                         sessionId: result.sessionId,
@@ -417,6 +507,7 @@ final class SessionBridge: ObservableObject {
                 // registered callbacks on its own (`macros.clear()`).
                 self.macroAccount = nil
                 self.animeshAccount = nil
+                self.textModeAccount = nil
                 // E-3: a light never survives logout into the next
                 // region — the registry is per-session state.
                 self.clearLights()
@@ -810,6 +901,264 @@ final class SessionBridge: ObservableObject {
         case .dbus: return "D-Bus"
         default: return "?"
         }
+    }
+
+    // MARK: - Text mode (U-60)
+
+    /// Push the current text-mode preferences into the core. Called
+    /// once per successful login (see `finishLogin`) and on every
+    /// preference edit while connected. No-op while disconnected —
+    /// the stored values are re-applied at the next login. The
+    /// gate is read live by every fetcher, so a stored `true` must
+    /// be in place before the first ObjectUpdate, not after the
+    /// downloads have already started.
+    func applyTextModeSettings() {
+        session?.updateTextModeSettings(settings: textModePreferences.toBase())
+    }
+
+    /// Replace the text-mode preferences for the logged-in account:
+    /// persist under the account's key (as the core's v1 text) and
+    /// push into the core when a session is live. The text-mode
+    /// view calls this; until it lands, the viewer defaults stand
+    /// (assets fetch — a corrupt stored file can never silently
+    /// blind the client).
+    func updateTextModePreferences(_ preferences: TextModePreferences) {
+        textModePreferences = preferences
+        if let account = textModeAccount {
+            preferences.save(gridKey: account.gridKey, name: account.name)
+        }
+        applyTextModeSettings()
+    }
+
+    /// The no-pick click surface (libomv's `ClickObject(localID)`):
+    /// all-zero vectors, face 0 — exactly core
+    /// `GrabSurfaceInfo.ZERO` (`Messages.kt:826`). The shell has no
+    /// 3D pick to fill a surface from yet (the Filament world view
+    /// is a later milestone), so every touch/grab/release goes out
+    /// with this surface.
+    /// TODO(first-Xcode-build): pin the flattened nested-class
+    /// spelling (`MessagesGrabSurfaceInfo`) and the companion's
+    /// `zero` property against the built framework's generated
+    /// header. If the export names it differently, this is the one
+    /// line that changes — the four verbs below pass the surface
+    /// through untouched.
+    private var zeroSurface: linkpoint_base.MessagesGrabSurfaceInfo {
+        linkpoint_base.MessagesGrabSurfaceInfo.zero
+    }
+
+    /// Build a Kotlin FloatArray from three Swift floats (an
+    /// LLVector3 grab offset / position).
+    /// TODO(first-Xcode-build): pin `KotlinFloatArray(size:)` and
+    /// `set(index:value:)` against the built framework.
+    private func floatArray(_ values: [Float]) -> KotlinFloatArray {
+        let array = KotlinFloatArray(size: Int32(values.count))
+        for (index, value) in values.enumerated() {
+            array.set(index: Int32(index), value: value)
+        }
+        return array
+    }
+
+    /// Touch an object (U-60): ObjectGrab + DeGrab 50 ms apart,
+    /// the libomv `ClickObject(localID)` shape. Fire-and-forget —
+    /// the core launches it in the session scope. No-op while
+    /// disconnected. `localId` is the object's region-local id
+    /// from `nearbyObjects()`.
+    func touchObject(localId: Int64) {
+        guard let session else { return }
+        session.touchObject(localId: localId, surface: zeroSurface)
+    }
+
+    /// Grab an object and hold it (U-60, ObjectGrab, Low 117).
+    /// The grab is held until `releaseGrab`; drag updates go
+    /// through `moveGrabbedObject`. No-op while disconnected.
+    func grabObject(localId: Int64) {
+        guard let session else { return }
+        session.grabObject(localId: localId, surface: zeroSurface)
+    }
+
+    /// Move a grabbed object (U-60, ObjectGrabUpdate, Low 118).
+    /// Takes the object's FULL id, per the template — resolved
+    /// here from the local id via the SceneStore snapshot, so the
+    /// caller never invents one. Returns false when the object is
+    /// not in the snapshot or has no full id yet (a terse update
+    /// carries no full id until a full update arrives).
+    /// `timeSinceLastMs` is the milliseconds since the last update
+    /// (the sim caps it at 100). The grab offset / position are
+    /// region-space LLVector3s. No-op while disconnected.
+    @discardableResult
+    func moveGrabbedObject(localId: Int64, offset: [Float], position: [Float], timeSinceLastMs: Int64) -> Bool {
+        guard let session else { return false }
+        guard
+            let object = session.scene.snapshot().first(where: { $0.localId == localId }),
+            let fullId = object.fullId
+        else { return false }
+        session.moveGrabbedObject(
+            objectId: fullId,
+            grabOffsetInitial: floatArray(offset),
+            grabPosition: floatArray(position),
+            timeSinceLastMs: timeSinceLastMs,
+            surface: zeroSurface
+        )
+        return true
+    }
+
+    /// Release a grabbed object (U-60, ObjectDeGrab, Low 119).
+    /// The same (zero) surface that went out with the grab goes
+    /// out here. No-op while disconnected.
+    func releaseGrab(localId: Int64) {
+        guard let session else { return }
+        session.releaseGrab(localId: localId, surface: zeroSurface)
+    }
+
+    /// The objects the SceneStore knows in this region, as the
+    /// text-mode view consumes them — local id, full id, avatar
+    /// flag, animesh-root flag. Sorted by local id. NO NAMES: an
+    /// ObjectUpdate carries no object name (names arrive via
+    /// ObjectProperties, which the core does not fetch yet), so the
+    /// view lists local ids and never invents a name — see
+    /// docs/TEXT-MODE-IOS.md. Empty until ObjectUpdate traffic
+    /// arrives; the local OpenSim sends it, so this populates
+    /// there. (D60.4: this list keeps flowing with no-asset-fetch
+    /// on — the gate stops downloads, never the scene.)
+    func nearbyObjects() -> [TextModeObject] {
+        guard let session else { return [] }
+        return session.scene.snapshot().map { object in
+            TextModeObject(
+                localId: object.localId,
+                fullId: object.fullId?.description,
+                isAvatar: object.isAvatar,
+                isAnimeshRoot: object.isAnimeshRoot
+            )
+        }.sorted { $0.localId < $1.localId }
+    }
+
+    /// Create a landmark at the agent's current position (U-60):
+    /// CreateInventoryItem (Low 305) with Type / InvType
+    /// AT_LANDMARK / IT_LANDMARK (3) into the Landmarks folder,
+    /// zero transaction id — the simulator builds the landmark
+    /// asset from where the agent stands, so no asset data and no
+    /// position are sent. Returns false when the Landmarks folder
+    /// is not known yet (the shell fetches inventory first) or the
+    /// name is blank. The created item's id is sim-assigned and
+    /// arrives via UpdateCreateInventoryItem / the folder's next
+    /// fetch — never invented. No-op while disconnected.
+    @discardableResult
+    func createLandmark(name: String, description: String = "") -> Bool {
+        guard let session else { return false }
+        return session.createLandmark(name: name, description: description)
+    }
+
+    /// The landmarks in the Landmarks folder, from inventory state
+    /// (empty until the shell fetches it).
+    func landmarks() -> [TextModeLandmark] {
+        guard let session else { return [] }
+        return session.landmarks().map { item in
+            TextModeLandmark(id: item.id.description, name: item.name)
+        }
+    }
+
+    /// Teleport to a landmark by its inventory item id (U-60,
+    /// TeleportLandmarkRequest, Low 65). The id must be a canonical
+    /// UUID string from `landmarks()`; anything else is ignored.
+    /// No-op while disconnected.
+    func teleportToLandmark(id: String) {
+        guard let session, let landmarkId = Uuid.parse(text: id) else { return }
+        session.teleportToLandmark(landmarkId: landmarkId)
+    }
+
+    /// The gestures in the loaded inventory (asset type 21), as the
+    /// text-mode view consumes them — item id + name. Empty until
+    /// the shell fetches inventory. A gesture plays through the
+    /// core's v2 player (`playGesture`), never by re-parsing the
+    /// asset on this side.
+    func gestures() -> [TextModeGesture] {
+        guard let session else { return [] }
+        return session.inventory.value.items.values.flatMap { $0 }
+            .filter { $0.assetType == 21 }
+            .map { item in TextModeGesture(id: item.id.description, name: item.name) }
+            .sorted { $0.name.lowercased() < $1.name.lowercased() }
+    }
+
+    /// The animations in the loaded inventory (asset type 20), as
+    /// the text-mode view consumes them — item id + name. Empty
+    /// until the shell fetches inventory.
+    func animations() -> [TextModeAnimation] {
+        guard let session else { return [] }
+        return session.inventory.value.items.values.flatMap { $0 }
+            .filter { $0.assetType == 20 }
+            .map { item in TextModeAnimation(id: item.id.description, name: item.name) }
+            .sorted { $0.name.lowercased() < $1.name.lowercased() }
+    }
+
+    /// Play a gesture by its inventory item id (U-60): the core
+    /// resolves the item to its asset id, fetches the v2 asset
+    /// through the ViewerAsset cap, and plays it in the session
+    /// scope. Returns false (plus a core notice) when the item is
+    /// not in the loaded inventory or has no asset id. A fetch
+    /// failure is reported the same way; the play itself runs
+    /// asynchronously. False when no-asset-fetch is on (the fetch
+    /// cannot start) — the toggle and the verb are honest about
+    /// that in the view. No-op while disconnected.
+    @discardableResult
+    func playGesture(itemId: String) -> Bool {
+        guard let session, let id = Uuid.parse(text: itemId) else { return false }
+        return session.playGesture(itemId: id)
+    }
+
+    /// Play a gesture by its asset id (U-60). Returns false when
+    /// the fetch cannot start (no-asset-fetch is on, or no
+    /// ViewerAsset cap yet). No-op while disconnected.
+    @discardableResult
+    func playGestureAsset(assetId: String) -> Bool {
+        guard let session, let id = Uuid.parse(text: assetId) else { return false }
+        return session.playGestureAsset(assetId: id)
+    }
+
+    /// Start an animation on our own avatar (U-60): one
+    /// AgentAnimation toggle out. The animation is remembered by
+    /// the core so `stopAllAnimations` can stop it later.
+    /// No-op while disconnected.
+    func startAnimation(id: String) {
+        guard let session, let animId = Uuid.parse(text: id) else { return }
+        session.startAnimation(animId: animId)
+    }
+
+    /// Stop an animation on our own avatar (U-60): one
+    /// AgentAnimation toggle out. No-op while disconnected.
+    func stopAnimation(id: String) {
+        guard let session, let animId = Uuid.parse(text: id) else { return }
+        session.stopAnimation(animId: animId)
+    }
+
+    /// Stop every animation on our own avatar (U-60, Radegast's
+    /// "stop all animations"): one batched AgentAnimation with an
+    /// off toggle for each animation we started, each AO animation
+    /// currently playing, and each animation the sim last signaled.
+    /// A pulse, not an AO disable. No-op while disconnected.
+    func stopAllAnimations() {
+        guard let session else { return }
+        session.stopAllAnimations()
+    }
+
+    /// Sit on the ground (U-60, Radegast's World-menu "ground
+    /// sit"). No-op while disconnected.
+    func sitOnGround() {
+        guard let session else { return }
+        session.sitOnGround()
+    }
+
+    /// Stand up (U-60, Radegast's World-menu "stand"). No-op
+    /// while disconnected.
+    func standUp() {
+        guard let session else { return }
+        session.standUp()
+    }
+
+    /// Teleport home (U-60, Radegast's World-menu "teleport
+    /// home"). No-op while disconnected.
+    func teleportHome() {
+        guard let session else { return }
+        session.teleportHome()
     }
 
     // MARK: - Voice gate (base 5569886f)

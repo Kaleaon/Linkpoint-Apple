@@ -63,6 +63,7 @@ struct ConnectedView: View {
     let session: ConnectedSession
     @EnvironmentObject private var bridge: SessionBridge
     @State private var showingMacroConsole = false
+    @State private var showingTextMode = false
 
     var body: some View {
         NavigationStack {
@@ -101,6 +102,18 @@ struct ConnectedView: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.large)
+                // Text mode (U-60): the Radegast-style text shell's
+                // verb UI — no-asset-fetch toggle, touch / grab /
+                // landmarks / gestures / animations, World-menu verbs.
+                // The full text shell (Chat / Friends / Groups /
+                // Inventory / Search / Map tabs) is the follow-up;
+                // this sheet is the settings mirror + verb adapter
+                // made tappable.
+                Button("Text mode") {
+                    showingTextMode = true
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
                 Spacer()
                 Button("Log out", role: .destructive) {
                     bridge.logout()
@@ -120,6 +133,9 @@ struct ConnectedView: View {
             }
             .sheet(isPresented: $showingMacroConsole) {
                 MacroConsoleView()
+            }
+            .sheet(isPresented: $showingTextMode) {
+                TextModeView()
             }
         }
     }

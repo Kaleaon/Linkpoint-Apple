@@ -18,6 +18,8 @@
 		A1B2C3D4E5F60009 /* PunctualLight.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6001A /* PunctualLight.swift */; };
 		A1B2C3D4E5F6000A /* LightFade.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6001B /* LightFade.swift */; };
 		A1B2C3D4E5F6000B /* VoiceGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6001C /* VoiceGate.swift */; };
+		A1B2C3D4E5F6000C /* TextModePreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6001D /* TextModePreferences.swift */; };
+		A1B2C3D4E5F6000D /* TextModeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6001E /* TextModeView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -32,6 +34,8 @@
 		A1B2C3D4E5F6001A /* PunctualLight.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PunctualLight.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6001B /* LightFade.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LightFade.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6001C /* VoiceGate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceGate.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6001D /* TextModePreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextModePreferences.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6001E /* TextModeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextModeView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60014 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A1B2C3D4E5F60021 /* Linkpoint.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Linkpoint.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -61,6 +65,8 @@
 				A1B2C3D4E5F6001A /* PunctualLight.swift */,
 				A1B2C3D4E5F6001B /* LightFade.swift */,
 				A1B2C3D4E5F6001C /* VoiceGate.swift */,
+				A1B2C3D4E5F6001D /* TextModePreferences.swift */,
+				A1B2C3D4E5F6001E /* TextModeView.swift */,
 				A1B2C3D4E5F60014 /* Info.plist */,
 			);
 			path = Linkpoint;
@@ -155,6 +161,8 @@
 				A1B2C3D4E5F60009 /* PunctualLight.swift in Sources */,
 				A1B2C3D4E5F6000A /* LightFade.swift in Sources */,
 				A1B2C3D4E5F6000B /* VoiceGate.swift in Sources */,
+				A1B2C3D4E5F6000C /* TextModePreferences.swift in Sources */,
+				A1B2C3D4E5F6000D /* TextModeView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

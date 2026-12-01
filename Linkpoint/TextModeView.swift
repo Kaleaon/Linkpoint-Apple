@@ -1,0 +1,389 @@
+// Linkpoint for iOS — text-mode view (U-60, design §14).
+//
+// The text shell's verb UI over a connected session: the no-asset-
+// fetch toggle, the nearby-object list with touch / grab / release,
+// landmarks (create + teleport), gestures + animations, and the
+// Radegast World-menu verbs (sit, stand, teleport home). This is
+// the text-mode PIECE, not the full native SwiftUI text shell —
+// that shell (Chat / Friends / Groups / Inventory / Search / Map
+// tabs, File + World menus, TTS/STT + screen-reader navigation)
+// is the follow-up; this view is the settings mirror + verb adapter
+// made tappable.
+//
+// iOS parameters honoured:
+// - Touch-first: every verb is a large touch target; the move verb
+//   takes numeric steppers (a text shell's honest equivalent of a
+//   3D drag — there is no Filament pick to drag from yet).
+// - Single-window: presented as a sheet over the connected view,
+//   like the /lua console (see MacroConsoleView).
+// - VoiceOver: every button is a labelled text button (labels
+//   largely free from native controls — the accessibility point of
+//   the text shell); the object rows carry explicit accessibility
+//   labels because a bare local id reads poorly.
+// - No names are ever shown for objects: an ObjectUpdate carries
+//   no object name, so rows read "Object <local id>" — the view
+//   never invents one (see docs/TEXT-MODE-IOS.md).
+//
+// The lists are pulled snapshots, refreshed on appear and by the
+// Refresh button — a live StateFlow collector is the follow-up
+// (same standing item as the voice gate's `refreshVoiceAvailability`).
+// Every verb is a no-op while disconnected; this view only exists
+// while the bridge reports a connected session.
+
+import SwiftUI
+
+struct TextModeView: View {
+    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var objects: [TextModeObject] = []
+    @State private var landmarks: [TextModeLandmark] = []
+    @State private var gestures: [TextModeGesture] = []
+    @State private var animations: [TextModeAnimation] = []
+    @State private var selectedLocalId: Int64?
+    @State private var moveX: Double = 0
+    @State private var moveY: Double = 0
+    @State private var moveZ: Double = 0
+    @State private var landmarkName = ""
+    @State private var landmarkDescription = ""
+    @State private var status: String?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                settingsSection
+                objectsSection
+                moveSection
+                landmarksSection
+                gesturesSection
+                animationsSection
+                worldSection
+                if let status {
+                    Section {
+                        Text(status)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .navigationTitle("Text mode")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Refresh") { refresh() }
+                        .accessibilityLabel("Refresh nearby objects, landmarks, gestures and animations")
+                }
+            }
+            .onAppear { refresh() }
+        }
+    }
+
+    // MARK: - Settings
+
+    /// The no-asset-fetch toggle. On: the session downloads no
+    /// textures, meshes, materials, animations, sounds or gestures
+    /// — the low-resource pitch. Off: the full client. The nearby
+    /// list keeps flowing either way (D60.4); gesture play needs
+    /// the fetch, so it fails while this is on — the gesture
+    /// section says so rather than hiding it.
+    private var settingsSection: some View {
+        Section {
+            Toggle("Skip scene-asset downloads", isOn: Binding(
+                get: { bridge.textModePreferences.noAssetFetch },
+                set: { newValue in
+                    bridge.updateTextModePreferences(
+                        TextModePreferences(noAssetFetch: newValue)
+                    )
+                    status = newValue
+                        ? "Text mode on: no textures, meshes, materials, animations, sounds or gestures will download. Nearby objects, chat and landmarks keep working."
+                        : "Text mode off: scene assets download normally."
+                }
+            ))
+            .accessibilityLabel("Skip scene-asset downloads")
+            .accessibilityHint("When on, the viewer downloads no textures, meshes, materials, animations, sounds or gestures. Nearby objects and chat keep working.")
+            Text("Takes effect at once — no restart, no reconnect. Applies to this account only, and survives logout.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        } header: {
+            Text("Text mode")
+        } footer: {
+            Text("Radegast-style text client: everything except the 3D view. VoiceOver reads this whole screen from the native controls.")
+                .font(.footnote)
+        }
+    }
+
+    // MARK: - Nearby objects
+
+    private var objectsSection: some View {
+        Section {
+            if objects.isEmpty {
+                Text("No objects in the region yet — they arrive with ObjectUpdate traffic. The local OpenSim sends it; a quiet region stays empty.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(objects) { object in
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text(objectLabel(object))
+                            .font(.body)
+                        Spacer()
+                        if object.isAvatar {
+                            Text("avatar")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        if object.isAnimeshRoot {
+                            Text("animesh")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    HStack(spacing: 12) {
+                        Button("Touch") {
+                            bridge.touchObject(localId: object.localId)
+                            status = "Touched object \(object.localId)."
+                        }
+                        .buttonStyle(.bordered)
+                        Button("Grab") {
+                            bridge.grabObject(localId: object.localId)
+                            selectedLocalId = object.localId
+                            status = "Grabbed object \(object.localId). Release it below, or move it with the controls in the next section."
+                        }
+                        .buttonStyle(.bordered)
+                        Button("Release") {
+                            bridge.releaseGrab(localId: object.localId)
+                            if selectedLocalId == object.localId { selectedLocalId = nil }
+                            status = "Released object \(object.localId)."
+                        }
+                        .buttonStyle(.bordered)
+                        Button(selectedLocalId == object.localId ? "Selected ✓" : "Select") {
+                            selectedLocalId = object.localId
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityLabel("Select object \(object.localId) for moving")
+                    }
+                    .controlSize(.small)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(accessibilityLabel(object))
+            }
+        } header: {
+            Text("Nearby objects")
+        } footer: {
+            Text("Objects have no names here — the grid sends names separately, and this shell does not fetch them yet. Touch is a tap (grab + release); Grab holds until Release.")
+                .font(.footnote)
+        }
+    }
+
+    private func objectLabel(_ object: TextModeObject) -> String {
+        if let fullId = object.fullId {
+            return "Object \(object.localId) · \(String(fullId.prefix(8)))…"
+        }
+        return "Object \(object.localId)"
+    }
+
+    private func accessibilityLabel(_ object: TextModeObject) -> String {
+        var parts = ["Object \(object.localId)"]
+        if object.isAvatar { parts.append("avatar") }
+        if object.isAnimeshRoot { parts.append("animesh root") }
+        return parts.joined(separator: ", ")
+    }
+
+    // MARK: - Move grabbed object
+
+    /// The text-shell equivalent of dragging a grabbed object: the
+    /// grab position as three region-space numbers. The sim caps
+    /// the time since the last update at 100 ms; the bridge sends
+    /// 50 ms per tap — one step per tap, never a flood.
+    private var moveSection: some View {
+        Section {
+            if let selectedLocalId {
+                Stepper("X: \(moveX, specifier: "%.2f")", value: $moveX, in: -256...256, step: 0.5)
+                Stepper("Y: \(moveY, specifier: "%.2f")", value: $moveY, in: -256...256, step: 0.5)
+                Stepper("Z: \(moveZ, specifier: "%.2f")", value: $moveZ, in: 0...4096, step: 0.5)
+                Button("Move grabbed object \(selectedLocalId)") {
+                    let moved = bridge.moveGrabbedObject(
+                        localId: selectedLocalId,
+                        offset: [0, 0, 0],
+                        position: [Float(moveX), Float(moveY), Float(moveZ)],
+                        timeSinceLastMs: 50
+                    )
+                    status = moved
+                        ? "Moved object \(selectedLocalId) to (\(moveX), \(moveY), \(moveZ))."
+                        : "Could not move object \(selectedLocalId) — it has no full id yet (wait for a full update) or it left the region."
+                }
+                .buttonStyle(.bordered)
+                .accessibilityLabel("Move grabbed object \(selectedLocalId) to the position above")
+            } else {
+                Text("Select an object above (after grabbing it) to move it.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        } header: {
+            Text("Move grabbed object")
+        }
+    }
+
+    // MARK: - Landmarks
+
+    private var landmarksSection: some View {
+        Section {
+            TextField("Landmark name", text: $landmarkName)
+                .textInputAutocapitalization(.words)
+                .accessibilityLabel("New landmark name")
+            TextField("Description (optional)", text: $landmarkDescription)
+                .accessibilityLabel("New landmark description, optional")
+            Button("Create landmark here") {
+                let name = landmarkName.trimmingCharacters(in: .whitespaces)
+                guard !name.isEmpty else {
+                    status = "Give the landmark a name first."
+                    return
+                }
+                let created = bridge.createLandmark(name: name, description: landmarkDescription)
+                if created {
+                    status = "Landmark “\(name)” requested — its id is assigned by the simulator and appears here after the next inventory fetch."
+                    landmarkName = ""
+                    landmarkDescription = ""
+                } else {
+                    status = "Could not create the landmark — the Landmarks folder is not known yet. Fetch inventory first, then try again."
+                }
+            }
+            .buttonStyle(.bordered)
+            if landmarks.isEmpty {
+                Text("No landmarks in the Landmarks folder yet — they appear after the folder is fetched.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(landmarks) { landmark in
+                HStack {
+                    Text(landmark.name)
+                    Spacer()
+                    Button("Teleport") {
+                        bridge.teleportToLandmark(id: landmark.id)
+                        status = "Teleporting to “\(landmark.name)”."
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .accessibilityLabel("Teleport to landmark \(landmark.name)")
+                }
+            }
+        } header: {
+            Text("Landmarks")
+        }
+    }
+
+    // MARK: - Gestures & animations
+
+    private var gesturesSection: some View {
+        Section {
+            if bridge.textModePreferences.noAssetFetch {
+                Text("Gesture play needs the asset fetch — turn “Skip scene-asset downloads” off to play a gesture.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            if gestures.isEmpty {
+                Text("No gestures in the loaded inventory yet.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(gestures) { gesture in
+                HStack {
+                    Text(gesture.name)
+                    Spacer()
+                    Button("Play") {
+                        let played = bridge.playGesture(itemId: gesture.id)
+                        status = played
+                            ? "Playing gesture “\(gesture.name)”."
+                            : "Could not play “\(gesture.name)” — the asset fetch did not start (text mode may be on, or the region has not answered the ViewerAsset capability yet)."
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .accessibilityLabel("Play gesture \(gesture.name)")
+                }
+            }
+        } header: {
+            Text("Gestures")
+        }
+    }
+
+    private var animationsSection: some View {
+        Section {
+            if animations.isEmpty {
+                Text("No animations in the loaded inventory yet.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(animations) { animation in
+                HStack {
+                    Text(animation.name)
+                    Spacer()
+                    Button("Start") {
+                        bridge.startAnimation(id: animation.id)
+                        status = "Started animation “\(animation.name)”."
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .accessibilityLabel("Start animation \(animation.name)")
+                    Button("Stop") {
+                        bridge.stopAnimation(id: animation.id)
+                        status = "Stopped animation “\(animation.name)”."
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .accessibilityLabel("Stop animation \(animation.name)")
+                }
+            }
+            Button("Stop all animations", role: .destructive) {
+                bridge.stopAllAnimations()
+                status = "Stopped all animations."
+            }
+            .buttonStyle(.bordered)
+        } header: {
+            Text("Animations")
+        }
+    }
+
+    // MARK: - World menu
+
+    private var worldSection: some View {
+        Section {
+            HStack(spacing: 12) {
+                Button("Sit on ground") {
+                    bridge.sitOnGround()
+                    status = "Sitting on the ground."
+                }
+                .buttonStyle(.bordered)
+                Button("Stand up") {
+                    bridge.standUp()
+                    status = "Standing up."
+                }
+                .buttonStyle(.bordered)
+                Button("Teleport home") {
+                    bridge.teleportHome()
+                    status = "Teleporting home."
+                }
+                .buttonStyle(.bordered)
+            }
+        } header: {
+            Text("World")
+        } footer: {
+            Text("Radegast's World-menu verbs, in iOS form. Fly, always-run and the rest of the menu arrive with the full text shell.")
+                .font(.footnote)
+        }
+    }
+
+    // MARK: - Refresh
+
+    private func refresh() {
+        objects = bridge.nearbyObjects()
+        landmarks = bridge.landmarks()
+        gestures = bridge.gestures()
+        animations = bridge.animations()
+        if selectedLocalId != nil && !objects.contains(where: { $0.localId == selectedLocalId }) {
+            selectedLocalId = nil
+        }
+    }
+}
