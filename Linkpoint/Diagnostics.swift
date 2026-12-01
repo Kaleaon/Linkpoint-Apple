@@ -1,0 +1,607 @@
+// Linkpoint for iOS — automated bug/log reporting (Joe's order, Dec 1, 2026).
+//
+// The Swift mirror of the core diagnostics package (linkpoint-base
+// remote main 1acf07fd9 — LogBuffer.kt / BugReport.kt /
+// ReportRedactor.kt / DiagnosticsReporter.kt; spec:
+// bug-reporting-spec.md in the Android goal's hidden_files).
+// The core Kotlin reporter is NOT callable from Swift — no C-ABI
+// verbs exist for diagnostics — so the shell holds this Swift
+// mirror of the core surface, field-for-field, over the same
+// on-device queue (one <id>.json per report in Application
+// Support/linkpoint/bug-reports/) and the same Vercel endpoint.
+//
+// iOS parameters honoured (translation, never a copy of the
+// Android/Windows code):
+// - Touch input, single-window phone/tablet form factor: the
+//   MANUAL button + settings live in a "Bug reports" sheet off
+//   ConnectedView (there is no About/Help view anywhere — the
+//   sheet IS the equivalent; see docs/BUG-REPORTING-IOS.md).
+//   Safe areas / notch are the sheet's own.
+// - Sandbox: Application Support is app-private storage — the
+//   bug-reports/ folder never leaves the sandbox except through
+//   the flush POST to the collector. Report ids are run through
+//   the MacroScriptStore sanitizer before they become file names.
+// - Strict app lifecycle: the crash handlers capture + persist
+//   synchronously (never a network call on a dying process); the
+//   queue goes out at the next launch / login, on a background
+//   Task. No background modes are declared, so nothing is sent
+//   while suspended.
+// - The shell has no print call sites and no live os_log/Logger
+//   call, so "route the shell's log lines through LpLog" means
+//   DiagnosticsLog IS the shell's log facade from here on; no
+//   retroactive rewire exists to do.
+//
+// Transport honesty (read before claiming a delivery): the Vercel
+// ingest endpoint is NOT deployed yet (team-scope 403, awaiting
+// Joe's reconnect decision) — flush attempts fail, reports stay
+// queued on-device, and NO live leg can complete until the deploy
+// lands. Do NOT fake a delivery.
+//
+// UNVERIFIED-ON-APPLE: no Xcode, macOS SDK or iOS simulator exists
+// on the Linux VM where this was written. TODO(first-Xcode-build)
+// pins: the handler install compiles + installs, the signal
+// handler behaves on a real crash, the sheet renders, the flush
+// POST shape matches the collector, bug-reports/ is created on a
+// real device.
+
+import Foundation
+
+/// The report kind, verbatim from the core BugReportKind
+/// (CRASH / ERROR / MANUAL). Raw values are the wire values.
+enum BugReportKind: String, Codable {
+    case crash = "CRASH"
+    case error = "ERROR"
+    case manual = "MANUAL"
+}
+
+/// One bug report, schema v1 — field-for-field with the core
+/// BugReport (BugReport.kt). JSON keys are exactly the core's, so
+/// the Vercel validator accepts the Swift encoding verbatim.
+/// Field order matches the core's declaration order.
+struct BugReport: Codable, Identifiable {
+    var schema: Int = 1
+    var id: String
+    var epochMs: Int64
+    /// "ios" on this shell, hard-coded at capture.
+    var platform: String
+    var appVersion: String
+    var kind: BugReportKind
+    var title: String
+    /// Message + stack trace, redacted. Empty when there is none.
+    var detail: String = ""
+    /// The log buffer's tail at capture time, redacted, oldest first.
+    var logTail: [String] = []
+    /// Small, shell-curated (grid, avatar name). NEVER credentials
+    /// or session keys — the redactor strips them at capture as the
+    /// second line of defence, and the shell must not put them here
+    /// at all (sessionId is display-only in ConnectedView).
+    var context: [String: String] = [:]
+}
+
+/// Strips secrets from any text before it enters a bug report.
+/// The two NSRegularExpression patterns are mirrors of the core
+/// ReportRedactor patterns (ReportRedactor.kt) — same alternation,
+/// same separator forms, same replacement shape — including the
+/// quoted-value form `api_key "…"` (the Dec 1 core fix).
+enum ReportRedactor {
+    static let redacted = "REDACTED"
+
+    /// password=hunter2 / token: abc / session-id = xyz / api_key "…"
+    static let assignmentPattern =
+        #"(?i)(password|passwd|pwd|token|secret|api[-_ ]?key|session[-_ ]?id|secure[-_ ]?session[-_ ]?id)(\s*["']?\s*[:=]\s*["']?|\s+["'])([^\s"'&,\]]+)"#
+    /// Authorization: Bearer abc.def / Authorization: Basic …
+    static let authHeaderPattern =
+        #"(?i)(authorization\s*:\s*)(\S+(\s+\S+)?)"#
+
+    /// Compiled once. `try!` is deliberate: these are fixed
+    /// literal patterns (ICU syntax, verified by the cycle-34
+    /// vectors); a compile failure must crash loudly at first
+    /// use, never silently pass secrets through unredacted.
+    static let assignment = try! NSRegularExpression(pattern: assignmentPattern)
+    static let authHeader = try! NSRegularExpression(pattern: authHeaderPattern)
+
+    static func redact(_ text: String) -> String {
+        let range = NSRange(text.startIndex..., in: text)
+        var out = assignment.stringByReplacingMatches(
+            in: text, options: [], range: range, withTemplate: "$1$2" + redacted)
+        let range2 = NSRange(out.startIndex..., in: out)
+        out = authHeader.stringByReplacingMatches(
+            in: out, options: [], range: range2, withTemplate: "$1" + redacted)
+        return out
+    }
+
+    static func redactLines(_ lines: [String]) -> [String] {
+        lines.map { redact($0) }
+    }
+
+    static func redactMap(_ map: [String: String]) -> [String: String] {
+        var out: [String: String] = [:]
+        for (key, value) in map {
+            out[key] = isSecretKey(key) ? redacted : redact(value)
+        }
+        return out
+    }
+
+    /// The core's secret-key rule (ReportRedactor.kt): a context
+    /// KEY containing one of these words redacts the whole value.
+    static func isSecretKey(_ key: String) -> Bool {
+        let k = key.lowercased()
+        return k.contains("password") || k.contains("token") || k.contains("secret") ||
+            k.contains("session") || k.contains("api_key") || k.contains("apikey")
+    }
+}
+
+/// The diagnostics log buffer — the Swift mirror of the core
+/// LogBuffer (LogBuffer.kt): a 300-line ring, `tail(200)`
+/// oldest-first, NSLock-guarded (the core's atomicfu lock, in
+/// Swift form). Crash handlers may call `add` from any thread.
+final class DiagnosticsLogBuffer {
+    static let capacity = 300
+    static let tailLines = 200
+
+    private let lock = NSLock()
+    private var lines: [String] = []
+
+    func add(_ line: String) {
+        lock.lock()
+        lines.append(line)
+        while lines.count > Self.capacity { lines.removeFirst() }
+        lock.unlock()
+    }
+
+    /// The last `n` lines, oldest first — the report's log tail.
+    func tail(_ n: Int = Self.tailLines) -> [String] {
+        lock.lock()
+        defer { lock.unlock() }
+        if lines.count <= n { return lines }
+        return Array(lines.suffix(n))
+    }
+
+    var size: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return lines.count
+    }
+
+    func clear() {
+        lock.lock()
+        lines.removeAll()
+        lock.unlock()
+    }
+}
+
+/// The one log facade the shell writes through — the Swift mirror
+/// of the core LpLog (LogBuffer.kt). Line format `I/<tag>: <msg>`,
+/// identical to the core's. Shells ALSO mirror each line to their
+/// platform log / log file; the buffer is the report's source,
+/// not a replacement for the on-disk log. The `error` variant
+/// appends the error's description — Swift Error carries no stack
+/// trace, unlike the core's `stackTraceToString()`.
+enum DiagnosticsLog {
+    static let buffer = DiagnosticsLogBuffer()
+
+    static func i(tag: String, message: String) {
+        buffer.add("I/\(tag): \(message)")
+    }
+
+    static func w(tag: String, message: String) {
+        buffer.add("W/\(tag): \(message)")
+    }
+
+    static func e(tag: String, message: String) {
+        buffer.add("E/\(tag): \(message)")
+    }
+
+    static func e(tag: String, message: String, error: Error) {
+        buffer.add("E/\(tag): \(message)\n\(error)")
+    }
+}
+
+/// The diagnostics settings — viewer-wide, not per-account:
+/// automatic sending is a property of the viewer install, while
+/// the report *context* (grid, avatar) is per-session and set at
+/// login. Stored in UserDefaults beside the grid key (the
+/// shadowDetail pattern in SessionBridge.init): an absent key
+/// reads ON, never OFF — the toggle default is ON (Joe's order)
+/// and must survive a fresh install.
+enum DiagnosticsSettings {
+    static let autoSendKey = "linkpoint.diagnostics.autoSend"
+    static let endpointOverrideKey = "linkpoint.diagnostics.endpointOverride"
+    static let autoSendDefault = true
+    static let toggleLabel = "Send bug reports to Tinker automatically"
+    static let defaultEndpoint = "https://linkpoint-reports.vercel.app/report"
+
+    static var autoSend: Bool {
+        get { (UserDefaults.standard.object(forKey: autoSendKey) as? Bool) ?? autoSendDefault }
+        set { UserDefaults.standard.set(newValue, forKey: autoSendKey) }
+    }
+
+    static var endpointOverride: String {
+        get { UserDefaults.standard.string(forKey: endpointOverrideKey) ?? "" }
+        set { UserDefaults.standard.set(newValue, forKey: endpointOverrideKey) }
+    }
+
+    /// The override when set, else the Vercel default. An empty
+    /// override means the default — there is no way to store
+    /// "send nowhere" by accident.
+    static var effectiveEndpoint: String {
+        let override = endpointOverride.trimmingCharacters(in: .whitespacesAndNewlines)
+        return override.isEmpty ? defaultEndpoint : override
+    }
+}
+
+/// The on-device queue store — the Application Support pattern
+/// from MacroScriptStore (createDirectory + atomic write, the
+/// shared `[A-Za-z0-9._-]` sanitizer on file names). The queue is
+/// device-scoped, NOT per-account: Application Support
+/// `linkpoint/bug-reports/`, one `<id>.json` per report. Report
+/// ids come from the core shape `<epochMs>-ios-<counter>-<hex>` —
+/// filename-safe already; still run through the sanitizer.
+enum DiagnosticsStore {
+    static let directoryName = "bug-reports"
+
+    static func bugReportsDirectory() -> URL? {
+        guard let support = FileManager.default.urls(
+            for: .applicationSupportDirectory, in: .userDomainMask
+        ).first else {
+            return nil
+        }
+        return support
+            .appendingPathComponent("linkpoint", isDirectory: true)
+            .appendingPathComponent(directoryName, isDirectory: true)
+    }
+
+    static func fileURL(id: String) -> URL? {
+        bugReportsDirectory()?
+            .appendingPathComponent(MacroScriptStore.sanitize(id) + ".json", isDirectory: false)
+    }
+
+    /// Save one report's JSON. Returns false when the save failed
+    /// — the caller keeps the JSON in the in-memory fallback so
+    /// the report is not silently lost.
+    @discardableResult
+    static func save(id: String, json: String) -> Bool {
+        guard let url = fileURL(id: id),
+              let directory = bugReportsDirectory() else {
+            return false
+        }
+        do {
+            try FileManager.default.createDirectory(
+                at: directory, withIntermediateDirectories: true)
+            try json.write(to: url, atomically: true, encoding: .utf8)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    /// All queued report JSON texts, oldest first (ids start with
+    /// epochMs, so filename order is capture order). A file that
+    /// cannot be read as UTF-8 is skipped — a half-written file
+    /// must never break the reload.
+    static func loadAll() -> [(id: String, json: String)] {
+        guard let directory = bugReportsDirectory(),
+              let names = try? FileManager.default.contentsOfDirectory(atPath: directory.path) else {
+            return []
+        }
+        var out: [(id: String, json: String)] = []
+        for name in names.sorted() where name.hasSuffix(".json") {
+            let id = String(name.dropLast(".json".count))
+            guard let url = fileURL(id: id),
+                  let text = try? String(contentsOf: url, encoding: .utf8) else {
+                continue
+            }
+            out.append((id: id, json: text))
+        }
+        return out
+    }
+
+    static func count() -> Int {
+        guard let directory = bugReportsDirectory(),
+              let names = try? FileManager.default.contentsOfDirectory(atPath: directory.path) else {
+            return 0
+        }
+        return names.filter { $0.hasSuffix(".json") }.count
+    }
+
+    @discardableResult
+    static func delete(id: String) -> Bool {
+        guard let url = fileURL(id: id) else { return false }
+        do {
+            try FileManager.default.removeItem(at: url)
+            return true
+        } catch {
+            return false
+        }
+    }
+}
+
+/// Builds, queues and sends BugReports — the Swift mirror of the
+/// core DiagnosticsReporter (DiagnosticsReporter.kt). The split
+/// that makes crash reporting work is the same:
+/// - `capture` is SYNCHRONOUS and never suspends, so the
+///   uncaught-exception / signal handlers can call it on a dying
+///   thread: it builds the report from the log buffer, redacts it,
+///   and writes its JSON to `bug-reports/` before the process
+///   goes down. The shell then flushes the queue at the next
+///   launch / login.
+/// - `flush` is the async send: it POSTs each queued report to
+///   the endpoint through an ephemeral URLSession (no cookie jar,
+///   the HttpNSURLSession pattern) and deletes it only on a 2xx.
+///   Any failure keeps it queued for the next flush.
+///
+/// One deliberate difference from the core: the core holds the
+/// queue in memory and the shell persists it via `pendingJson()` /
+/// `restorePending()`; here the folder IS the queue, so
+/// `restorePending()` only creates the folder and counts — there
+/// is no in-memory restore to do, and a crashed run's queue is
+/// never lost to a missed restore call.
+final class DiagnosticsReporter {
+    static let shared = DiagnosticsReporter()
+
+    static let titleMax = 300
+    static let detailMax = 24_000
+    static let flushTimeoutSeconds: TimeInterval = 10
+
+    private let lock = NSLock()
+    private var counter: Int64 = 0
+    private var context: [String: String] = [:]
+    /// JSON texts whose file write failed at capture (bounded at
+    /// 50, oldest dropped) — the next flush retries persisting
+    /// them before it sends anything.
+    private var fallbackPending: [String] = []
+    private var flushing = false
+    private var _lastFlushDescription = "Never flushed"
+    private let urlSession = URLSession(configuration: .ephemeral)
+
+    /// The report's appVersion: Info.plist
+    /// CFBundleShortVersionString (2.0.0 today).
+    var appVersion: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "2.0.0"
+    }
+
+    private init() {}
+
+    var lastFlushDescription: String {
+        lock.lock()
+        defer { lock.unlock() }
+        return _lastFlushDescription
+    }
+
+    /// Shell/session-supplied context (grid, avatar name). Redacted
+    /// at capture. NEVER a credential or session key.
+    func setContext(key: String, value: String) {
+        lock.lock()
+        context[key] = value
+        lock.unlock()
+    }
+
+    func clearContext() {
+        lock.lock()
+        context.removeAll()
+        lock.unlock()
+    }
+
+    /// Capture a report NOW and queue it for sending. Safe to call
+    /// from an uncaught-exception handler. Returns the report id.
+    /// The id shape is the core's: `<epochMs>-ios-<counter>-<hex>`.
+    /// Title is capped at 300 characters, detail at 24,000 — the
+    /// core's limits (Swift `prefix` counts grapheme clusters, the
+    /// core's `take` counts UTF-16 units; identical for ASCII, the
+    /// common case — see docs/BUG-REPORTING-IOS.md).
+    func capture(kind: BugReportKind, title: String, detail: String? = nil, error: Error? = nil) -> String {
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+        let id: String = {
+            lock.lock()
+            defer { lock.unlock() }
+            counter += 1
+            return "\(nowMs)-ios-\(counter)-\(String(Int.random(in: 0..<0x1000000), radix: 16))"
+        }()
+        let trace: String = {
+            if let error { return "\(error)" }
+            return detail ?? ""
+        }()
+        let ctx: [String: String] = {
+            lock.lock()
+            defer { lock.unlock() }
+            return context
+        }()
+        let report = BugReport(
+            schema: 1,
+            id: id,
+            epochMs: nowMs,
+            platform: "ios",
+            appVersion: appVersion,
+            kind: kind,
+            title: String(ReportRedactor.redact(title).prefix(Self.titleMax)),
+            detail: String(ReportRedactor.redact(trace).prefix(Self.detailMax)),
+            logTail: ReportRedactor.redactLines(DiagnosticsLog.buffer.tail()),
+            context: ReportRedactor.redactMap(ctx)
+        )
+        guard let data = try? JSONEncoder().encode(report),
+              let json = String(data: data, encoding: .utf8) else {
+            // The struct is all-String, so encoding cannot fail in
+            // practice; a failure drops the report (recorded here
+            // so a reviewer does not hunt for a missing fallback).
+            return id
+        }
+        if !DiagnosticsStore.save(id: id, json: json) {
+            lock.lock()
+            fallbackPending.append(json)
+            if fallbackPending.count > 50 { fallbackPending.removeFirst() }
+            lock.unlock()
+        }
+        return id
+    }
+
+    var pendingCount: Int {
+        lock.lock()
+        let fallback = fallbackPending.count
+        lock.unlock()
+        return DiagnosticsStore.count() + fallback
+    }
+
+    /// The queued reports, oldest first. A file that does not
+    /// decode as a BugReport is skipped — a half-written file
+    /// must never break the sheet.
+    func pendingReports() -> [BugReport] {
+        let decoder = JSONDecoder()
+        var out: [BugReport] = []
+        for (_, json) in DiagnosticsStore.loadAll() {
+            guard let data = json.data(using: .utf8),
+                  let report = try? decoder.decode(BugReport.self, from: data) else {
+                continue
+            }
+            out.append(report)
+        }
+        return out
+    }
+
+    /// Restore a queue persisted earlier (at launch). The folder
+    /// IS the queue here, so this only creates the folder (so the
+    /// first capture never has to create it on a dying process)
+    /// and returns the count. Duplicates cannot arise — one file
+    /// per id.
+    @discardableResult
+    func restorePending() -> Int {
+        if let directory = DiagnosticsStore.bugReportsDirectory() {
+            try? FileManager.default.createDirectory(
+                at: directory, withIntermediateDirectories: true)
+        }
+        return pendingCount
+    }
+
+    /// Send every queued report, oldest first. A report leaves the
+    /// queue only when the collector answers 2xx; any failure
+    /// (network, non-2xx) keeps it queued for the next flush and
+    /// stops the pass. Returns how many were sent. A second
+    /// concurrent flush returns 0 immediately — the queue is
+    /// walked by one pass at a time.
+    func flush() async -> Int {
+        let alreadyFlushing: Bool = {
+            lock.lock()
+            defer { lock.unlock() }
+            if flushing { return true }
+            flushing = true
+            return false
+        }()
+        if alreadyFlushing { return 0 }
+        defer {
+            lock.lock()
+            flushing = false
+            lock.unlock()
+        }
+        // Retry persisting any reports whose file write failed at
+        // capture, before sending anything.
+        let fallback: [String] = {
+            lock.lock()
+            defer { lock.unlock() }
+            let items = fallbackPending
+            fallbackPending.removeAll()
+            return items
+        }()
+        for json in fallback {
+            guard let data = json.data(using: .utf8),
+                  let report = try? JSONDecoder().decode(BugReport.self, from: data) else {
+                continue
+            }
+            if !DiagnosticsStore.save(id: report.id, json: json) {
+                lock.lock()
+                fallbackPending.append(json)
+                lock.unlock()
+            }
+        }
+        var sent = 0
+        let endpoint = DiagnosticsSettings.effectiveEndpoint
+        for (id, json) in DiagnosticsStore.loadAll() {
+            guard let url = URL(string: endpoint),
+                  let body = json.data(using: .utf8) else {
+                break
+            }
+            var request = URLRequest(url: url)
+            request.httpMethod = "POST"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = body
+            request.timeoutInterval = Self.flushTimeoutSeconds
+            do {
+                let (_, response) = try await urlSession.data(for: request)
+                guard let http = response as? HTTPURLResponse,
+                      (200..<300).contains(http.statusCode) else {
+                    break
+                }
+                DiagnosticsStore.delete(id: id)
+                sent += 1
+            } catch {
+                break
+            }
+        }
+        let remaining = pendingCount
+        let description: String
+        if sent > 0 && remaining == 0 {
+            description = "Sent \(sent) report(s)"
+        } else if sent > 0 {
+            description = "Sent \(sent) report(s); \(remaining) still queued"
+        } else if remaining == 0 {
+            description = "Nothing to send"
+        } else {
+            description = "Send failed — \(remaining) report(s) still queued"
+        }
+        lock.lock()
+        _lastFlushDescription = description
+        lock.unlock()
+        return sent
+    }
+}
+
+/// Install the uncaught-exception + signal handlers. Call FIRST
+/// in SessionBridge.init(), before any session work: the bridge is
+/// built before LinkpointApp.init() runs, so this is the earliest
+/// hook the app has.
+func installDiagnosticsCrashHandlers() {
+    NSSetUncaughtExceptionHandler(linkpointUncaughtExceptionHandler)
+    signal(SIGABRT, linkpointCrashSignalHandler)
+    signal(SIGSEGV, linkpointCrashSignalHandler)
+    signal(SIGBUS, linkpointCrashSignalHandler)
+    signal(SIGILL, linkpointCrashSignalHandler)
+    signal(SIGFPE, linkpointCrashSignalHandler)
+    signal(SIGTRAP, linkpointCrashSignalHandler)
+}
+
+/// The NSException leg — the fully-supported one. The runtime
+/// terminates the app after this handler returns; there is no
+/// previous handler to chain to.
+func linkpointUncaughtExceptionHandler(_ exception: NSException) {
+    let detail = ([exception.reason ?? ""] + exception.callStackSymbols)
+        .joined(separator: "\n")
+    _ = DiagnosticsReporter.shared.capture(
+        kind: .crash,
+        title: "Uncaught exception: \(exception.name.rawValue)",
+        detail: detail)
+}
+
+/// The signal leg — best-effort on a dying process. HONEST CAVEAT:
+/// a signal handler may only call async-signal-safe functions;
+/// the capture path does file I/O, locking and JSON encoding, so
+/// it can fail or deadlock when the process is already dying.
+/// This is the standard pragmatic approach (PLCrashReporter-class
+/// tools do the same) and is verified by the vectors, NOT claimed
+/// as signal-safe. After capturing, the signal is re-raised with
+/// the default disposition so the process still dies with it.
+func linkpointCrashSignalHandler(_ sig: Int32) {
+    let name: String
+    switch sig {
+    case SIGABRT: name = "SIGABRT"
+    case SIGSEGV: name = "SIGSEGV"
+    case SIGBUS: name = "SIGBUS"
+    case SIGILL: name = "SIGILL"
+    case SIGFPE: name = "SIGFPE"
+    case SIGTRAP: name = "SIGTRAP"
+    default: name = "signal \(sig)"
+    }
+    _ = DiagnosticsReporter.shared.capture(
+        kind: .crash,
+        title: "Crash: \(name)",
+        detail: "Process received \(name).")
+    signal(sig, SIG_DFL)
+    raise(sig)
+}

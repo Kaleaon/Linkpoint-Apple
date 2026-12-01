@@ -1,0 +1,221 @@
+# Bug reporting — iOS shell-side piece (mirror cycle 35)
+
+Automated bug/log reporting, Joe's order Dec 1, 2026: every Linkpoint
+shell captures crashes/errors/logs and sends them to Tinker
+immediately — no more silent crashes. The shared core package
+(`LogBuffer` / `LpLog`, `BugReport` schema v1, `ReportRedactor`,
+`DiagnosticsReporter` over the core Http seam) landed in
+linkpoint-base remote main `1acf07fd9` (DiagnosticsTest 9/9). This
+doc is the iOS shell-side piece over that core: a Swift mirror of
+the core surface, because no C-ABI verbs exist for diagnostics and
+the Kotlin reporter is not callable from Swift.
+
+## D-BUG-1 — Swift mirror of the core surface (`Linkpoint/Diagnostics.swift`)
+
+Field-for-field with the core, over the same on-device queue and the
+same Vercel endpoint:
+
+- `BugReport` (Codable, schema v1): `schema` / `id` / `epochMs` /
+  `platform` (`"ios"`, hard-coded at capture) / `appVersion`
+  (Info.plist `CFBundleShortVersionString`, 2.0.0 today) / `kind`
+  (`CRASH` / `ERROR` / `MANUAL`) / `title` / `detail` / `logTail`
+  (last 200 lines, oldest first) / `context`. JSON keys are exactly
+  the core's, in the core's declaration order, so the Vercel
+  validator accepts the Swift encoding verbatim.
+- `ReportRedactor`: two `NSRegularExpression` mirrors of the core
+  patterns — assignment (incl. the quoted-value form
+  `api_key "…"` — the Dec 1 core fix, the regression that bit the
+  core) and the `Authorization:` header — plus `redactMap` with the
+  secret-key rule. Replacement shape is the core's (`$1$2REDACTED`
+  / `$1REDACTED`).
+- `DiagnosticsLogBuffer`: 300-line ring, `tail(200)` oldest-first,
+  NSLock-guarded (the core's atomicfu lock, in Swift form).
+  `DiagnosticsLog` is the shell's `LpLog` facade — line format
+  `I/<tag>: <msg>`, identical to the core's.
+- `DiagnosticsReporter` (`shared` singleton): `capture` is
+  SYNCHRONOUS and never suspends (the crash-handler split);
+  `flush` is async and POSTs oldest-first through an ephemeral
+  `URLSession` (no cookie jar — the `HttpNSURLSession` pattern),
+  deleting a report only on a 2xx. Limits are the core's: title
+  300, detail 24,000, flush timeout 10 s. Default endpoint
+  `https://linkpoint-reports.vercel.app/report`.
+- `DiagnosticsStore`: Application Support `linkpoint/bug-reports/`,
+  one `<id>.json` per report, atomic writes, the MacroScriptStore
+  sanitizer on file names, decode-fail-safe reload (a half-written
+  file is skipped, never a launch crash).
+
+## D-BUG-2 — One deliberate difference from the core
+
+The core holds the queue in memory and the shell persists it via
+`pendingJson()` / `restorePending()`. Here the folder IS the queue,
+so `restorePending()` only creates the folder and counts — there is
+no in-memory restore to do, and a crashed run's queue is never lost
+to a missed restore call. Duplicates cannot arise (one file per id).
+A second difference, same class: the core's `capture` keeps a
+`pending` list in memory; the Swift capture writes the file and,
+only when the write fails, keeps the JSON in a bounded (50, oldest
+dropped) in-memory fallback that the next flush retries persisting
+before it sends anything.
+
+## D-BUG-3 — Crash handlers (`Diagnostics.swift`, bottom)
+
+Installed FIRST in `SessionBridge.init()` — the bridge is built
+before `LinkpointApp.init()` runs, so this is the earliest hook the
+app has, and it precedes any session work:
+
+- `NSSetUncaughtExceptionHandler` — the fully-supported leg: the
+  exception name + reason + call-stack symbols are captured as a
+  CRASH report, then the runtime terminates the app.
+- Signal handlers (`SIGABRT` / `SIGSEGV` / `SIGBUS` / `SIGILL` /
+  `SIGFPE` / `SIGTRAP`) — best-effort on a dying process. HONEST
+  CAVEAT: a signal handler may only call async-signal-safe
+  functions; the capture path does file I/O, locking and JSON
+  encoding, so it can fail or deadlock when the process is already
+  dying. This is the standard pragmatic approach
+  (PLCrashReporter-class tools do the same) and is verified by the
+  vectors, NOT claimed as signal-safe. After capturing, the signal
+  is re-raised with the default disposition so the process still
+  dies with it.
+
+## D-BUG-4 — Bridge wiring (`SessionBridge.swift`)
+
+- `init()` (end): `restorePending()` + `refreshDiagnosticsState()`
+  + flush on a background Task when auto-send is on. Never blocks
+  launch — the flush is fire-and-forget.
+- Login completion hook (`:1128`): after `self.state =
+  .connected(...)`, the report context is set — `grid` (the login
+  grid key) + `avatar` (the full name), NEVER the session key —
+  and the queue flushes on a background Task. Never blocks login.
+- `logout()`: `clearContext()` — the context belongs to the
+  session. The queued reports themselves survive logout
+  (device-scoped, not account-scoped) and still go out at the next
+  launch / login.
+- `refreshDiagnosticsState()` / `flushBugReports()` /
+  `flushBugReportsIfAutoSend()` / `captureManualBugReport(title:detail:)`
+  / `setDiagnosticsAutoSend(_:)` / `setDiagnosticsEndpointOverride(_:)`
+  — the sheet's API. A manual capture flushes immediately: the
+  user pressed Send, which is explicit consent for that report
+  even when auto-send is off. Concurrent flushes are guarded (a
+  second flush returns 0 immediately).
+
+## D-BUG-5 — Settings: viewer-wide, default ON
+
+`DiagnosticsSettings` (UserDefaults, the `shadowDetail` pattern):
+auto-send toggle `"Send bug reports to Tinker automatically"`,
+default ON (Joe's order) — an absent key reads ON, never OFF, so
+the default survives a fresh install — plus the endpoint override
+text field (empty = the Vercel default). The toggle is viewer-wide,
+NOT per-account: automatic sending is a property of the viewer
+install, while the report *context* (grid, avatar) is per-session
+and set at login. Recorded choice — a reviewer who expects a
+per-account file should read this first.
+
+## D-BUG-6 — The "Bug reports" sheet (`Linkpoint/DiagnosticsViews.swift`)
+
+The MANUAL-button home: there is no About/Help view anywhere in
+the shell, so this sheet — off the ConnectedView button list, the
+same sheet-per-section pattern as Camera / Text Mode / LOD — IS
+the equivalent. It shows the pending count + last-flush line, the
+transport-honesty line, the auto-send toggle + endpoint override,
+the queued reports (kind + title + capture date, oldest first),
+a "Send now" button (disabled when the queue is empty), and a
+manual composer (title + detail → MANUAL capture + immediate
+flush). The sheet lives here until the iOS shell grows a unified
+Settings screen and a Diagnostics screen.
+
+## D-BUG-7 — Log routing
+
+The shell has zero `print(` call sites and no live `os_log` /
+`Logger` call (the only `os_log` hit is a comment in
+`AccountCreation.swift:58` — passwords never logged). "Route the
+shell's log lines through LpLog" therefore means `DiagnosticsLog`
+IS the shell's log facade from here on; existing surfaces gain no
+retroactive wiring because there is nothing to rewire.
+
+## Transport honesty — read before claiming a delivery
+
+**The Vercel ingest endpoint is NOT deployed yet (team-scope 403,
+awaiting Joe's reconnect decision) — flush attempts fail, reports
+stay queued on-device, and NO live leg can complete until the
+deploy lands. Do NOT fake a delivery.** The sheet carries this
+line until the deploy lands. The queue is the proof the reports
+exist; a delivery is proven only by a report arriving at the
+collector.
+
+## T-vectors (cycle34-ios-bugreporting-vectors.py, extended at landing)
+
+- T1 core diagnostics pins (base-seed, read-only): the four files,
+  capacity 300 / tail 200, `LpLog` facade, BugReport fields, kinds,
+  redactor patterns incl. the quoted `api_key` form, endpoint,
+  capture/flush/persistence seam, limits, flush-drops-only-on-2xx.
+- T2 iOS integration points: `@main LinkpointApp`, ConnectedView
+  button list, no About/Help view, login hook + neighbours,
+  `SessionBridge.init`, context sources, sessionId never in a
+  context map, Application Support pattern, sanitizer, Info.plist
+  2.0.0, `HttpNSURLSession` seam, zero `print(` sites.
+- T3 diagnostics surface LANDED: `Diagnostics.swift` +
+  `DiagnosticsViews.swift` exist; the surface tokens are present
+  (handler install, `bug-reports`, `BugReport`, `ReportRedactor`,
+  toggle label, Vercel URL).
+- T4 Swift balance + pbxproj (cycle33-ios-check.py): all files
+  balanced, ids unique, Sources == files on disk.
+- T5 OpenSim probe: HTTP 404 = grid listening.
+- T6 collector stub present (loopback-only verification leg).
+- T7 disk floor report (INFO, not a fail).
+- T8 landed-file pins: handler install first in `SessionBridge.init`,
+  restore + flush at launch, flush after login, context set
+  (grid/avatar, never sessionId), `clearContext` on logout,
+  "Bug reports" button + sheet, toggle default-ON read, endpoint
+  override, flush shape (ephemeral session, POST,
+  `application/json`, 10 s timeout, delete only on 2xx),
+  decode-fail-safe reload, fallback cap.
+- T9 redactor vectors (Python transliteration of the Swift
+  patterns — the same dirty strings as core `DiagnosticsTest`):
+  `password=<redacted>`, `session-id=…`, `secure-session-id = …`,
+  `api_key "k-1"` (the regression form), `Authorization: Bearer …`,
+  `Authorization: Basic …`, plus Swift-side extras: a session id
+  inside a URL query (`?session_id=…`), a `token: …` in a
+  stack-trace line, and a context map with key `sessionId` →
+  whole-value REDACTED. The quoted `api_key "…"` form must pass on
+  the first run, not after a fix.
+- T10 cycle-30 regression (155/155).
+
+## G-BUG (gaps)
+
+- **G-BUG-1 — No live leg.** Vercel endpoint not deployed (see
+  Transport honesty above). Queue-on-device only until the deploy
+  lands; the flush-against-local-stub POST is a first-Xcode-build
+  leg (no Swift toolchain on this VM to run the flush against the
+  loopback collector).
+- **G-BUG-2 — No region in the report context.** Region is nil at
+  login and the shell has no region-change hook yet — the context
+  carries grid + avatar only until the world view lands a region
+  feed. The teleport session reads `core.regionName`, but that is
+  the teleport session's region, not a hook for the connected
+  session.
+- **G-BUG-3 — No C-ABI verbs for diagnostics.** The core reporter
+  is not callable from Swift; the shell holds this Swift mirror.
+  If `lp_diagnostics_*` verbs land, the mirror should shrink to a
+  thin call-through — until then the two surfaces must be kept in
+  step by hand (the vectors pin the shared constants).
+- **G-BUG-4 — Swift `prefix` vs core `take`.** Title/detail caps
+  count grapheme clusters in Swift, UTF-16 units in the core —
+  identical for ASCII, the common case; a report full of astral-plane
+  characters could truncate a few characters earlier on iOS.
+- **G-BUG-5 — Swift Error has no stack trace.** The `error:`
+  capture variant appends the error's description; the core's
+  `stackTraceToString()` has no Swift equivalent. The NSException
+  leg carries the real call stack (see D-BUG-3).
+
+## O-BUG (open)
+
+- **O-BUG-1 — First Xcode build.** Handler install compiles +
+  installs, signal-handler behaviour on a real crash, sheet
+  renders, flush POST shape, `bug-reports/` folder creation on a
+  real device. Apple proof pending.
+- **O-BUG-2 — Vercel ingest function deploy.** Awaiting Joe's
+  reconnect decision; then the end-to-end POST test (synthetic
+  report reaches Telegram, bad payload rejected).
+- **O-BUG-3 — Live login leg.** Joe-gated, as everywhere.
+- **O-BUG-4 — Renderer remainder.** Filament world view replacing
+  ConnectedView — unchanged.

@@ -83,6 +83,7 @@ struct ConnectedView: View {
     @State private var showingAssetStreaming = false
     @State private var showingOmnifilter = false
     @State private var showingDirector = false
+    @State private var showingBugReports = false
 
     /// Whether the bridge reports a connected session (for the
     /// teleport progress sheet's disconnected hint).
@@ -295,6 +296,21 @@ struct ConnectedView: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.large)
+                // Bug reports (automated bug/log reporting, Joe's
+                // order Dec 1, 2026, mirror cycle 35): the MANUAL
+                // button's home — there is no About/Help view
+                // anywhere in the shell, so this sheet IS the
+                // equivalent. It lists the queued reports, sends
+                // one manually, sends the queue now, and holds the
+                // auto-send toggle + endpoint override. The sheet
+                // lives here until the iOS shell grows a unified
+                // Settings screen and a Diagnostics screen — the
+                // same pattern as Camera and Text Mode.
+                Button("Bug reports") {
+                    showingBugReports = true
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
                 // Chat composer (U-65): the first iOS chat bar —
                 // trim → `/lua` macro first → the core's CmdLine
                 // word match (`sendChatLine`, channel 0) → Say.
@@ -365,6 +381,9 @@ struct ConnectedView: View {
             }
             .sheet(isPresented: $showingOmnifilter) {
                 OmnifilterSettingsView()
+            }
+            .sheet(isPresented: $showingBugReports) {
+                BugReportsView()
             }
             // Teleport progress (mirror cycle 17): the sheet
             // presents whenever the bridge publishes a teleport

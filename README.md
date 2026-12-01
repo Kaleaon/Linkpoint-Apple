@@ -224,7 +224,17 @@ through `updateCameraState` until the `lp_director_*` C-ABI verbs
 land — no encoder in this build, the lock resolver has no scene yet
 so locked segments play free, and path drawing / format bars /
 rule-of-thirds overlay need the 3D view; see
-`docs/DIRECTOR-IOS.md`). It is a scaffold: it has never been
+`docs/DIRECTOR-IOS.md`), and the automated bug/log reporting
+shell-side piece (mirror cycle 35 — Swift mirror of the core
+diagnostics package over linkpoint-base `1acf07fd9`: `BugReport`
+schema v1 + `ReportRedactor` + 300-line log buffer +
+`DiagnosticsReporter` with the on-device `bug-reports/` queue,
+uncaught-exception + signal handlers installed first in
+`SessionBridge.init()`, flush after launch/login, the "Bug reports"
+sheet with the auto-send toggle default ON + endpoint override; the
+Vercel endpoint is NOT deployed yet, so reports queue on-device and
+no live leg can complete until it lands; see
+`docs/BUG-REPORTING-IOS.md`). It is a scaffold: it has never been
 compiled (no Xcode exists on the Linux VM), and the world view is
 still to come.
 

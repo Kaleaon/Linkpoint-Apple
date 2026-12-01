@@ -569,6 +569,26 @@ final class SessionBridge: ObservableObject {
     /// bridge-owned).
     @Published private(set) var directorCanUndo: Bool = false
     @Published private(set) var directorCanRedo: Bool = false
+    /// Bug reporting (mirror cycle 35): the queued reports for
+    /// the Bug reports sheet, oldest first, re-read from
+    /// `bug-reports/` whenever the sheet appears or a capture /
+    /// flush lands. Empty until the first capture — the shell
+    /// never invents reports.
+    @Published private(set) var diagnosticsPendingReports: [BugReport] = []
+    /// The queued-report count (files on disk + the in-memory
+    /// fallback for failed writes). The sheet's "Send now" button
+    /// disables on 0.
+    @Published private(set) var diagnosticsPendingCount: Int = 0
+    /// The last flush outcome in one human line ("Sent 2
+    /// report(s)", "Send failed — 1 report(s) still queued",
+    /// "Nothing to send", "Never flushed").
+    @Published private(set) var diagnosticsLastFlush: String = "Never flushed"
+    /// The auto-send toggle (default ON, Joe's order) — viewer-wide,
+    /// read from DiagnosticsSettings at launch, written on flip.
+    @Published private(set) var diagnosticsAutoSend: Bool = DiagnosticsSettings.autoSend
+    /// The endpoint override text (empty = the Vercel default) —
+    /// viewer-wide, read from DiagnosticsSettings at launch.
+    @Published private(set) var diagnosticsEndpointOverride: String = DiagnosticsSettings.endpointOverride
     /// The region's voice gate state (voice gate, base 5569886f):
     /// what the session UI shows — voice available (WebRTC),
     /// status unknown, or unavailable with a reason. Starts
@@ -878,6 +898,11 @@ final class SessionBridge: ObservableObject {
     }
 
     init() {
+        // Bug reporting (mirror cycle 35): install the crash
+        // handlers FIRST, before any session work — the bridge is
+        // built before LinkpointApp.init() runs, so this is the
+        // earliest hook the app has.
+        installDiagnosticsCrashHandlers()
         let defaults = UserDefaults.standard
         self.lastGridKey = defaults.string(forKey: Prefs.gridKey) ?? "agni"
         self.rememberedName = defaults.string(forKey: Prefs.rememberedName) ?? ""
@@ -922,6 +947,13 @@ final class SessionBridge: ObservableObject {
                 self.evictTexturesForMemoryWarning()
             }
         }
+        // Bug reporting (mirror cycle 35): restore the on-device
+        // queue (a crashed run's reports go out first) and flush
+        // on a background Task when automatic sending is on.
+        // Never blocks launch — the flush is fire-and-forget.
+        _ = DiagnosticsReporter.shared.restorePending()
+        refreshDiagnosticsState()
+        flushBugReportsIfAutoSend()
     }
 
     // MARK: - Grids
@@ -1141,6 +1173,18 @@ final class SessionBridge: ObservableObject {
                     // result is left for the console to show; a
                     // failure here never blocks the login.
                     self.runAutomationScript()
+                    // Bug reporting (mirror cycle 35): the report
+                    // context for this session — grid + avatar
+                    // name, never the session key — and the queued
+                    // reports go out on a background Task now that
+                    // the session is up. Never blocks the login.
+                    // Region is NOT set here: it is nil at login
+                    // and the shell has no region-change hook yet
+                    // (G-BUG-2) — the context carries grid + avatar
+                    // until the world view lands a region feed.
+                    DiagnosticsReporter.shared.setContext(key: "grid", value: grid.key)
+                    DiagnosticsReporter.shared.setContext(key: "avatar", value: result.fullName)
+                    self.flushBugReportsIfAutoSend()
                 }
             }
         }
@@ -1158,6 +1202,13 @@ final class SessionBridge: ObservableObject {
             Task { @MainActor in
                 self.session = nil
                 self.sessionCreatedAt = nil
+                // Bug reporting (mirror cycle 35): the report
+                // context belongs to the session — grid + avatar
+                // name are cleared with it. The queued reports
+                // themselves survive logout (device-scoped, not
+                // account-scoped) and still go out at the next
+                // launch / login.
+                DiagnosticsReporter.shared.clearContext()
                 // The stored preferences survive logout (per-account,
                 // NOT cleared on connect/disconnect) — only the live
                 // account binding is dropped. The core forgets the
@@ -4491,6 +4542,60 @@ final class SessionBridge: ObservableObject {
     }
 
     // MARK: - Lifecycle
+
+    // MARK: - Bug reporting
+
+    /// Re-read the queued reports + count + last-flush line from
+    /// the reporter into the published state the Bug reports sheet
+    /// shows. Called at launch, when the sheet appears, and after
+    /// every capture / flush.
+    func refreshDiagnosticsState() {
+        diagnosticsPendingReports = DiagnosticsReporter.shared.pendingReports()
+        diagnosticsPendingCount = DiagnosticsReporter.shared.pendingCount
+        diagnosticsLastFlush = DiagnosticsReporter.shared.lastFlushDescription
+    }
+
+    /// Flush the queued reports on a background Task, then refresh
+    /// the sheet state. Never blocks the caller — launch, login
+    /// and the sheet's "Send now" all go through here.
+    func flushBugReports() {
+        Task {
+            _ = await DiagnosticsReporter.shared.flush()
+            refreshDiagnosticsState()
+        }
+    }
+
+    /// Flush only when automatic sending is on (the launch /
+    /// login path). The sheet's "Send now" and a manual capture
+    /// flush regardless — those are explicit user actions.
+    func flushBugReportsIfAutoSend() {
+        guard DiagnosticsSettings.autoSend else { return }
+        flushBugReports()
+    }
+
+    /// Capture a MANUAL report from the sheet's composer, then
+    /// flush it now — the user pressed Send, which is explicit
+    /// consent for this report even when auto-send is off.
+    func captureManualBugReport(title: String, detail: String) {
+        _ = DiagnosticsReporter.shared.capture(kind: .manual, title: title, detail: detail)
+        refreshDiagnosticsState()
+        flushBugReports()
+    }
+
+    /// The auto-send toggle flip: persist (viewer-wide) and
+    /// republish. A fresh install reads ON — see
+    /// DiagnosticsSettings.
+    func setDiagnosticsAutoSend(_ value: Bool) {
+        DiagnosticsSettings.autoSend = value
+        diagnosticsAutoSend = value
+    }
+
+    /// The endpoint override edit: persist (viewer-wide) and
+    /// republish. Empty means the Vercel default.
+    func setDiagnosticsEndpointOverride(_ value: String) {
+        DiagnosticsSettings.endpointOverride = value
+        diagnosticsEndpointOverride = value
+    }
 
     /// Called from LinkpointApp on every scenePhase change. v1 does
     /// not tear the session down on backgrounding and declares no

@@ -59,6 +59,8 @@
 		A1B2C3D4E5F600C0 /* DirectorPersistence.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600C1 /* DirectorPersistence.swift */; };
 		A1B2C3D4E5F600C2 /* DirectorStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600C3 /* DirectorStore.swift */; };
 		A1B2C3D4E5F600C4 /* DirectorViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600C5 /* DirectorViews.swift */; };
+		A1B2C3D4E5F600C6 /* Diagnostics.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600C7 /* Diagnostics.swift */; };
+		A1B2C3D4E5F600C8 /* DiagnosticsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600C9 /* DiagnosticsViews.swift */; };
 		A1B2C3D4E5F600A3 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600A4 /* Localizable.xcstrings */; };
 		A1B2C3D4E5F600D2 /* linkpoint_base.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600D1 /* linkpoint_base.xcframework */; };
 /* End PBXBuildFile section */
@@ -116,6 +118,8 @@
 		A1B2C3D4E5F600C1 /* DirectorPersistence.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectorPersistence.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600C3 /* DirectorStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectorStore.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600C5 /* DirectorViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectorViews.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F600C7 /* Diagnostics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Diagnostics.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F600C9 /* DiagnosticsViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticsViews.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600A4 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		A1B2C3D4E5F60014 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A1B2C3D4E5F60021 /* Linkpoint.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Linkpoint.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -189,6 +193,8 @@
 				A1B2C3D4E5F600C1 /* DirectorPersistence.swift */,
 				A1B2C3D4E5F600C3 /* DirectorStore.swift */,
 				A1B2C3D4E5F600C5 /* DirectorViews.swift */,
+				A1B2C3D4E5F600C7 /* Diagnostics.swift */,
+				A1B2C3D4E5F600C9 /* DiagnosticsViews.swift */,
 				A1B2C3D4E5F600A4 /* Localizable.xcstrings */,
 				A1B2C3D4E5F60014 /* Info.plist */,
 				A1B2C3D4E5F600D1 /* linkpoint_base.xcframework */,
@@ -327,6 +333,8 @@
 				A1B2C3D4E5F600C0 /* DirectorPersistence.swift in Sources */,
 				A1B2C3D4E5F600C2 /* DirectorStore.swift in Sources */,
 				A1B2C3D4E5F600C4 /* DirectorViews.swift in Sources */,
+				A1B2C3D4E5F600C6 /* Diagnostics.swift in Sources */,
+				A1B2C3D4E5F600C8 /* DiagnosticsViews.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
