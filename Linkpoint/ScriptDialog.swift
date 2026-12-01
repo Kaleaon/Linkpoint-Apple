@@ -295,7 +295,7 @@ struct ScriptDialog: Equatable, Identifiable {
     /// (`"\(uuid)"`, the Kotlin `toString()`), and the `chatChannel`
     /// / `buttons` field spellings against the built framework's
     /// generated header.
-    init?(base offer: PendingOfferScriptDialog) {
+    init?(base offer: linkpoint_base.PendingOffer.ScriptDialog) {
         // A base offer id that does not parse is not a dialog the
         // shell can answer — fail, never invent an id.
         guard let objectId = UUID(uuidString: "\(offer.objectId)") else { return nil }
