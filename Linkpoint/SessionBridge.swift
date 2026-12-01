@@ -1001,20 +1001,20 @@ final class SessionBridge: ObservableObject {
     /// MOCK grid gating: the iOS Simulator shares the Mac's
     /// loopback, so 127.0.0.1:9000 reaches the host OpenSim; on a
     /// physical device it would not, which is why it never ships.
-    static var grids: [Grid] {
+    static var grids: [linkpoint_base.Grid] {
         var all = [
-            Grid(key: "agni", label: "Second Life (Main Grid - Agni)", loginUrl: "https://login.agni.lindenlab.com/cgi-bin/login.cgi"),
-            Grid(key: "aditi", label: "Second Life Beta (Aditi)", loginUrl: "https://login.aditi.lindenlab.com/cgi-bin/login.cgi"),
-            Grid(key: "osgrid", label: "OSgrid (OpenSim)", loginUrl: "http://login.osgrid.org/"),
-            Grid(key: "kitely", label: "Kitely (OpenSim)", loginUrl: "http://login.kitely.com/"),
+            linkpoint_base.Grid(key: "agni", label: "Second Life (Main Grid - Agni)", loginUrl: "https://login.agni.lindenlab.com/cgi-bin/login.cgi"),
+            linkpoint_base.Grid(key: "aditi", label: "Second Life Beta (Aditi)", loginUrl: "https://login.aditi.lindenlab.com/cgi-bin/login.cgi"),
+            linkpoint_base.Grid(key: "osgrid", label: "OSgrid (OpenSim)", loginUrl: "http://login.osgrid.org/"),
+            linkpoint_base.Grid(key: "kitely", label: "Kitely (OpenSim)", loginUrl: "http://login.kitely.com/"),
         ]
 #if DEBUG
-        all.append(Grid(key: "opensim-local", label: "Local OpenSim (development)", loginUrl: "http://127.0.0.1:9000/"))
+        all.append(linkpoint_base.Grid(key: "opensim-local", label: "Local OpenSim (development)", loginUrl: "http://127.0.0.1:9000/"))
 #endif
         return all
     }
 
-    static func grid(forKey key: String) -> Grid {
+    static func grid(forKey key: String) -> linkpoint_base.Grid {
         grids.first { $0.key == key } ?? grids[0]
     }
 
@@ -1024,7 +1024,7 @@ final class SessionBridge: ObservableObject {
     /// the request, run LoginClient.login, then start the session
     /// with the result. The MFA branch re-presents the login screen
     /// with the authenticator-code field (see LoginView).
-    func login(grid: Grid, name: String, password: String, start: String, mfaToken: String) {
+    func login(grid: linkpoint_base.Grid, name: String, password: String, start: String, mfaToken: String) {
         guard case .idle = state, session == nil else { return }
         state = .working
         let request = LoginRequest(
@@ -1060,7 +1060,7 @@ final class SessionBridge: ObservableObject {
         }
     }
 
-    private func finishLogin(grid: Grid, name: String, start: String, result: LoginResult) {
+    private func finishLogin(grid: linkpoint_base.Grid, name: String, start: String, result: LoginResult) {
         if let hash = result.mfaHash, rememberName {
             saveMfaHash(hash, gridKey: grid.key, name: name)
         }
