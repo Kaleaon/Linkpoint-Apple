@@ -3,11 +3,11 @@
 ## Result
 
 **LANDED** — the E-4 water-fog term (design §6) shell-side
-piece is on Kaleaon/Linkpoint-Apple remote main `TBD`
-(local `TBD`, tree `TBD`, parent `TBD` re-read
-immediately before pushing, remote tree verified ==
-local parent tree — no push race; 422 on ref create,
-PATCHed; remote head re-read after = `TBD`).
+piece is on Kaleaon/Linkpoint-Apple remote main `f9c79b11`
+(local `100b6fb`, tree `eebbc0b8`, parent `7bd079d7`
+re-read immediately before pushing, remote tree verified ==
+local parent tree `0f59f97f` — no push race; ref PATCHed;
+remote head re-read after = `f9c79b11`).
 
 ## What landed (Linkpoint-Apple only)
 
