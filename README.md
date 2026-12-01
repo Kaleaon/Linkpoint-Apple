@@ -127,7 +127,19 @@ distinct keys) mapped to their iOS surfaces — the 13 teleport
 keys surface in `TeleportProgressView`, the other 20 keys await
 a notice banner + error displays; fr/ja are the core's
 hand-written first-pass, consumed verbatim; no live POST leg —
-OpenSim does not offer the cap; see `docs/I18N-IOS.md`), and the
+the Agni/Aditi leg is Joe-gated (OpenSim 0.9.3.0 DOES offer
+the cap once requested — K-LANG-3; the old "does not" line was
+a request gap); see `docs/I18N-IOS.md`), and
+the LANGUAGE section spec piece (mirror cycle 27 — the
+cycle-24 sheet becomes a staged-Apply section: its own Apply
+button, write-then-update, live switch with no restart via
+`.environment(\.locale)` at the root, the pre-login rule with
+a Language entry on the login screen and a pending value when
+nothing is remembered, the purge flag surviving until the
+next login, the `language` capabilities key, `{name}`
+substitution shell-side; the public-only flip re-POST was
+already covered in cycle 24 and is verified, not duplicated;
+see `docs/LANGUAGE-SECTION-IOS.md`), and the
 E-3 spot-shadows piece (mirror cycle 25 — `SpotShadow` pure-Swift
 resolver: the viewer's 2 spot shadow maps gated by
 `RenderShadowDetail` ≥ 2, winners by projected pixel area at the

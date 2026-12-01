@@ -278,6 +278,31 @@
 //   spellings are TODO(first-Xcode-build) pins, and the POST
 //   returns false on OpenSim (no cap offered) by design.
 //
+// - LANGUAGE section spec (U-63 shell layer, mirror cycle 27,
+//   over the Windows session-184 spec — see
+//   docs/LANGUAGE-SECTION-IOS.md): the cycle-24 sheet becomes
+//   a staged-Apply section (D-LANG-3 — its own Apply button,
+//   write-then-update, never piggybacked on any SAVE CHANGES;
+//   a failed file write stops before the session value
+//   changes), live switch with no restart (D-LANG-4 — the app
+//   renders catalogue strings in the resolved language via
+//   `.environment(\.locale)` at the root; the Language sheet
+//   is the first catalogue-rendered surface), the pre-login
+//   rule (D-LANG-5 — system language until an account is
+//   chosen; the remembered account's stored preference governs
+//   before login; a pre-login Apply with no remembered account
+//   stages a pending value the next login applies), the
+//   purge-flag pending line (D-LANG-6 — the flag now survives
+//   until the next login, when the no-op purge clears it),
+//   no login-screen row (D-LANG-8 — the login screen carries
+//   only a Language navigation button, never the picker),
+//   `{name}` substitution shell-side (D-LANG-9), never
+//   re-translate fr/ja (D-LANG-10). The public-only flip
+//   re-POST (D-U63-C4) was already covered in cycle 24 —
+//   `pushAgentLanguage` runs on every apply, not only on a
+//   resolved-language change — verified live this cycle, not
+//   duplicated.
+//
 // KOTLIN/NATIVE INTEROP — CONFIRM AT FIRST XCODE BUILD
 // (UNVERIFIED-ON-APPLE): Kotlin suspend functions are exported to
 // Swift as methods taking a completion handler; data-class
@@ -582,6 +607,35 @@ final class SessionBridge: ObservableObject {
     var languageGridCode: String {
         LanguageResolverValue.gridCode(resolvedLanguageDisplay)
     }
+    /// Whether the LANGUAGE section is live (D-LANG-7, mirror
+    /// cycle 27): the single capabilities key `language`,
+    /// `true` in M2. The shell-side map entry, following the
+    /// `motion_interpolation` pattern — there is no
+    /// `lp_language_capabilities_json` (D-U63-C3).
+    var languageSectionAvailable: Bool {
+        LanguagePreferenceValue.capabilityAvailableInM2
+    }
+    /// Whether a session is live right now — the Apply status
+    /// line's grid line reads "The grid is told now." with a
+    /// session, "The grid is told when you connect." without
+    /// one (D-LANG-3 / spec §3).
+    var hasLiveSession: Bool {
+        session != nil
+    }
+    /// The app's UI locale (D-LANG-4, mirror cycle 27): the
+    /// resolved language, so catalogue strings (`Text` with a
+    /// Localizable key, `String(localized:)`) render in the
+    /// language the preference names — live, no restart. The
+    /// root view sets `.environment(\.locale, appLocale)`.
+    /// Pre-login this is the system language (the preference
+    /// is `.default` until an account is chosen — D-LANG-5);
+    /// in-session it is the core's resolved language. The
+    /// Language sheet is the first catalogue-rendered
+    /// surface; the rest of the app's chrome is still
+    /// hardcoded English literals (O-U63-5).
+    var appLocale: Locale {
+        Locale(identifier: resolvedLanguageDisplay)
+    }
     /// The resolved language, from the core while a session is
     /// live, from the Swift ladder otherwise. Private — the
     /// view reads the label / grid code above.
@@ -689,6 +743,13 @@ final class SessionBridge: ObservableObject {
     /// to (U-63), so a picker change while connected persists
     /// under the right key. Nil while logged out.
     private var languageAccount: (gridKey: String, name: String)?
+    /// A language preference staged by a pre-login Apply with
+    /// no remembered account (D-LANG-5, mirror cycle 27): the
+    /// next login applies it to the account that logs in and
+    /// persists it to that account's file, then clears it. Nil
+    /// otherwise — the common pre-login path persists straight
+    /// to the remembered account's file instead.
+    private var pendingPreLoginLanguage: LanguagePreferenceValue?
 
     /// Preference keys. Internal (not private) so LoginView can
     /// seed its fields from the same stored values without owning
@@ -713,6 +774,21 @@ final class SessionBridge: ObservableObject {
         self.rememberedName = defaults.string(forKey: Prefs.rememberedName) ?? ""
         self.rememberName = defaults.bool(forKey: Prefs.rememberName)
         self.startLocation = defaults.string(forKey: Prefs.startLocation) ?? "last"
+        // U-63 pre-login rule (D-LANG-5, mirror cycle 27): before
+        // any account is chosen the shell renders in the system
+        // language — but a REMEMBERED account is a chosen one,
+        // so its stored preference governs from launch: load its
+        // file (parse only, no session, no push) so `appLocale`
+        // and the pre-login Language sheet start from the right
+        // language instead of the system default. No remembered
+        // account → the `.default` stands and the system
+        // language rules.
+        if let remembered = rememberedLanguageAccount() {
+            let text = LanguagePreferenceStore.load(
+                gridKey: remembered.gridKey, name: remembered.name
+            )
+            self.languagePreference = LanguagePreferenceValue.parse(text)
+        }
         // Shadow detail: `integer(forKey:)` returns 0 for a
         // missing key, which would wrongly mean "None" — read
         // the object and fall back to the viewer default 2
@@ -1023,11 +1099,14 @@ final class SessionBridge: ObservableObject {
                 // (per-account, NOT cleared on connect/disconnect)
                 // — only the live account binding is dropped, and
                 // the next login re-pushes the stored value. The
-                // live preference resets to the viewer default so
-                // the login screen never shows the previous
-                // account's language as its own.
+                // live preference falls back to the REMEMBERED
+                // account's stored value (D-LANG-5 — a remembered
+                // account is a chosen one), or the viewer default
+                // when there is none, so the login screen never
+                // shows the previous account's language as its
+                // own when nothing was remembered.
                 self.languageAccount = nil
-                self.languagePreference = .default
+                self.languagePreference = self.rememberedLanguagePreference()
                 self.languagePush = .noSession
                 self.state = .idle
             }
@@ -2512,6 +2591,31 @@ final class SessionBridge: ObservableObject {
 
     // MARK: - Language preference (U-63, mirror cycle 24)
 
+    /// The remembered account (grid key + avatar name) for
+    /// the pre-login language rule (D-LANG-5): the last grid
+    /// key + the remembered name, when a name was remembered.
+    /// Nil when nothing was remembered — then the system
+    /// language rules until an account logs in.
+    private func rememberedLanguageAccount() -> (gridKey: String, name: String)? {
+        let name = rememberedName.trimmingCharacters(in: .whitespaces)
+        guard !name.isEmpty else { return nil }
+        return (gridKey: lastGridKey, name: name)
+    }
+
+    /// The remembered account's stored preference, parsed from
+    /// its per-account file — or the viewer default when there
+    /// is no remembered account or no file. No session, no
+    /// push: the pre-login read.
+    private func rememberedLanguagePreference() -> LanguagePreferenceValue {
+        guard let remembered = rememberedLanguageAccount() else {
+            return .default
+        }
+        let text = LanguagePreferenceStore.load(
+            gridKey: remembered.gridKey, name: remembered.name
+        )
+        return LanguagePreferenceValue.parse(text)
+    }
+
     /// Load the logged-in account's language preference from
     /// its per-account file and push it into the core. Called
     /// once per successful login (see `finishLogin`). A missing
@@ -2521,9 +2625,23 @@ final class SessionBridge: ObservableObject {
     /// the viewer to a language). The push is always attempted,
     /// even when the stored value is the default (no "skip if
     /// default" cleverness).
+    ///
+    /// A pre-login Apply may have staged a pending value with
+    /// no remembered account (D-LANG-5) — it wins for the
+    /// account now logging in, persists to that account's
+    /// file, and clears. Login IS the next start (D-LANG-6):
+    /// the inventory-name cache purge runs here, after the
+    /// apply, and clears the flag.
     func loadLanguagePreference() {
         guard let account = languageAccount else { return }
-        let text = LanguagePreferenceStore.load(gridKey: account.gridKey, name: account.name)
+        var text = LanguagePreferenceStore.load(gridKey: account.gridKey, name: account.name)
+        if let pending = pendingPreLoginLanguage {
+            pendingPreLoginLanguage = nil
+            LanguagePreferenceStore.save(
+                pending.serialize(), gridKey: account.gridKey, name: account.name
+            )
+            text = pending.serialize()
+        }
         languagePreference = LanguagePreferenceValue.parse(text)
         guard let session else {
             languagePush = .noSession
@@ -2531,66 +2649,97 @@ final class SessionBridge: ObservableObject {
         }
         session.loadLanguagePreference(text: text)
         applyLanguagePreference()
+        purgeLanguageCacheIfNeeded()
     }
 
     /// Push the current language preference into the core.
     /// Called once per successful login (see `finishLogin`) and
-    /// on every picker edit while connected. The core sets the
+    /// on every Apply while connected. The core sets the
     /// EXT-8308 purge flag when the resolved language changes;
     /// the POST itself fires from `pushAgentLanguage` below
     /// (the core also posts on preference change / login /
     /// region change — see that function for why the shell
     /// posts too). No-op while disconnected — the stored values
     /// are re-applied at the next login.
+    ///
+    /// The published value is re-read from the core after the
+    /// set (`languagePreferenceText()`): the core's flag is the
+    /// one that counts, so the sheet's purge line shows while
+    /// the flag reads 1 (D-LANG-6). The purge itself does NOT
+    /// run here — it runs at the next login, in
+    /// `loadLanguagePreference`.
     func applyLanguagePreference() {
         guard let session else { return }
         session.updateLanguagePreference(preference: languagePreference.toBase())
+        languagePreference = LanguagePreferenceValue.parse(session.languagePreferenceText())
         pushAgentLanguage()
-        purgeLanguageCacheIfNeeded()
     }
 
-    /// Replace the language preference for the logged-in
-    /// account: persist the core's v1 text under the account's
-    /// key and push into the core when a session is live. The
-    /// Language sheet calls the field setters below; until it
-    /// lands, the viewer defaults stand.
-    func updateLanguagePreference(_ preference: LanguagePreferenceValue) {
-        languagePreference = preference
-        if let account = languageAccount {
-            LanguagePreferenceStore.save(
-                preference.serialize(), gridKey: account.gridKey, name: account.name
-            )
-        }
-        applyLanguagePreference()
+    /// The result of an Apply in the Language section
+    /// (D-LANG-3): write-then-update — the file persists
+    /// FIRST, and a failed write stops before the session
+    /// value changes.
+    enum LanguageApplyOutcome {
+        /// The file persisted and the preference applied.
+        case saved
+        /// The file write failed — the session value is
+        /// unchanged and the sheet says so.
+        case saveFailed
+        /// The code is outside the picker set — never from
+        /// the sheet, which only ever sends its own rows.
+        case refused
     }
 
-    /// Pick a catalogue code from the Language sheet: System
-    /// default (`"default"`) or one of the shipped catalogues.
-    /// A code outside the picker set is refused — the picker
-    /// only ever sends its own rows, and a community code joins
-    /// the picker only when its catalogue ships, so a row can
-    /// never resolve to English behind the user's back.
-    func setLanguagePreferenceCode(_ code: String) {
-        guard LanguageResolverValue.pickerCodes.contains(code) else { return }
-        updateLanguagePreference(LanguagePreferenceValue(
+    /// Apply the Language section's staged values (D-LANG-3):
+    /// the picker's code + the share-with-scripts toggle,
+    /// behind the section's own Apply button. Write-then-
+    /// update, in order: (1) persist the per-account file
+    /// FIRST — a failed write surfaces the save-failed status
+    /// and stops, the session value is not changed; (2) call
+    /// `applyLanguagePreference`, which sets the core value
+    /// (the core sets the EXT-8308 flag itself on a resolved-
+    /// language change) and re-POSTs through
+    /// `pushAgentLanguage` — the re-POST runs on EVERY apply,
+    /// so a public-only flip reaches the grid (D-U63-C4;
+    /// the core alone posts only on a resolved-language
+    /// change). The picker row stays on the STORED code; the
+    /// sheet re-renders live from the new resolved language
+    /// (D-LANG-4), no restart.
+    ///
+    /// Pre-login (D-LANG-5): with a remembered account the
+    /// file persists to that account's store and the next
+    /// login picks it up; with no remembered account the
+    /// staged value is held as pending and the next login
+    /// applies it to the account that logs in. No POST is
+    /// attempted without a session — the stored value is
+    /// pushed at the next login.
+    func applyLanguageSettings(code: String, isPublic: Bool) -> LanguageApplyOutcome {
+        guard LanguageResolverValue.pickerCodes.contains(code) else { return .refused }
+        let staged = LanguagePreferenceValue(
             language: code,
-            languageIsPublic: languagePreference.languageIsPublic,
-            purgeCacheOnNextStartup: languagePreference.purgeCacheOnNextStartup
-        ))
-    }
-
-    /// Flip the share-with-scripts toggle: `language_is_public`
-    /// is what scripts read via `llGetAgentLanguage` — a
-    /// privacy-visible choice, not just a UI one. The POST goes
-    /// out on the flip (the core posts on preference change),
-    /// so scripts see the new value on the next login at the
-    /// latest.
-    func setLanguagePreferencePublic(_ isPublic: Bool) {
-        updateLanguagePreference(LanguagePreferenceValue(
-            language: languagePreference.language,
             languageIsPublic: isPublic,
             purgeCacheOnNextStartup: languagePreference.purgeCacheOnNextStartup
-        ))
+        )
+        if let account = languageAccount {
+            guard LanguagePreferenceStore.save(
+                staged.serialize(), gridKey: account.gridKey, name: account.name
+            ) else {
+                return .saveFailed
+            }
+        } else if let remembered = rememberedLanguageAccount() {
+            guard LanguagePreferenceStore.save(
+                staged.serialize(), gridKey: remembered.gridKey, name: remembered.name
+            ) else {
+                return .saveFailed
+            }
+        } else {
+            pendingPreLoginLanguage = staged
+            languagePreference = staged
+            return .saved
+        }
+        languagePreference = staged
+        applyLanguagePreference()
+        return .saved
     }
 
     /// POST the agent language to the UpdateAgentLanguage
@@ -2665,7 +2814,11 @@ final class SessionBridge: ObservableObject {
     /// yet (no inventory UI), so the purge is a no-op that
     /// clears the flag — the view says so instead of pretending
     /// a cache was purged. When the inventory UI lands, this is
-    /// where the purge runs, before the flag clears.
+    /// where the purge runs, before the flag clears. Called
+    /// ONLY from `loadLanguagePreference` — login IS the next
+    /// start (D-LANG-6): the flag set by an in-session Apply
+    /// survives until then, and the sheet's purge line shows
+    /// while it reads 1. Never called from the Apply path.
     func purgeLanguageCacheIfNeeded() {
         guard languagePreference.purgeCacheOnNextStartup else { return }
         session?.markLanguageCachePurged()

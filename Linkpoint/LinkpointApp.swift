@@ -32,6 +32,15 @@ struct LinkpointApp: App {
         WindowGroup {
             ContentView()
                 .environmentObject(bridge)
+                // U-63 live switch (D-LANG-4, mirror cycle 27):
+                // the app renders catalogue strings
+                // (`Text` with a Localizable key,
+                // `String(localized:)`) in the resolved
+                // language — no restart. The Language sheet is
+                // the first catalogue-rendered surface; the
+                // rest of the chrome is still hardcoded
+                // English literals (O-U63-5).
+                .environment(\.locale, bridge.appLocale)
         }
         .onChange(of: scenePhase) { phase in
             bridge.scenePhaseChanged(phase)
@@ -208,14 +217,17 @@ struct ConnectedView: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.large)
-                // Language (U-63, mirror cycle 24): the Settings
+                // Language (U-63, mirror cycle 24; LANGUAGE
+                // section spec, mirror cycle 27): the Settings
                 // LANGUAGE section — the UI-language picker
                 // (System default / English / Français / 日本語)
-                // + the share-with-scripts toggle + the resolved
-                // language + the push state. The sheet lives here
-                // until the iOS shell grows a unified Settings
-                // screen — the same pattern as Camera and Text
-                // Mode.
+                // + the share-with-scripts toggle, behind the
+                // section's own APPLY button (D-LANG-3,
+                // staged — nothing is written or pushed until
+                // Apply) + the resolved language + the push
+                // state. The sheet lives here until the iOS
+                // shell grows a unified Settings screen — the
+                // same pattern as Camera and Text Mode.
                 Button("Language") {
                     showingLanguage = true
                 }

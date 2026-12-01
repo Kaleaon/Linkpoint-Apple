@@ -94,6 +94,26 @@ import Foundation
 /// the suffix and convert through `toBase()`.
 struct LanguagePreferenceValue: Equatable {
 
+    /// The settings-capabilities key for the whole LANGUAGE
+    /// section (D-LANG-7, mirror cycle 27): one key,
+    /// `language`, `true` in M2 — the picker, the toggle,
+    /// Apply and the file persist are live. This is the
+    /// SHELL-side map entry (`SessionBridge.
+    /// languageSectionAvailable`), not a base getter:
+    /// D-U63-C3 forbids `lp_language_capabilities_json`
+    /// because availability is session-gated + per-region
+    /// cap, reported by `LP_NOT_LINKED` on the verbs. The
+    /// iOS shell has no central settings-capabilities JSON
+    /// yet (the unified Settings screen owns that); the key
+    /// is recorded here and on the bridge, following the
+    /// `motion_interpolation` pattern (D-U68-5).
+    static let capabilityKey = "language"
+
+    /// The M2 capability value: `true`. The core surface is
+    /// landed, the picker + toggle + Apply + file persist
+    /// are live pre-login and in-session.
+    static let capabilityAvailableInM2 = true
+
     /// The stored code for "follow the system language"
     /// (Aurora's convention).
     static let defaultCode = "default"
@@ -379,11 +399,38 @@ enum LanguagePushResult: Equatable {
     /// The POST landed (`r.ok`) — the grid has the language.
     case pushed
     /// The region does not offer the UpdateAgentLanguage cap
-    /// (OpenSim 0.9.3.0 does not) — the grid keeps the last
-    /// language either way; the viewer still uses the pick.
+    /// — the grid keeps the last language either way; the
+    /// viewer still uses the pick. (OpenSim 0.9.3.0 DOES
+    /// offer it once requested — the U-63 live leg proved
+    /// it; the old "does not" line was a request gap,
+    /// K-LANG-3. A `.noCap` in the first seconds after login
+    /// can also mean the caps have not arrived yet, O-U63-2.)
     case noCap
     /// The cap exists but the POST failed or threw — silent by
     /// design in the core; the stored value is sent again at
     /// the next login.
     case failed
+}
+
+/// `{name}` substitution, shell-side (D-LANG-9, mirror cycle
+/// 27): the core's `lp_language_string` renders placeholders
+/// INTACT and the shell substitutes them at render time
+/// (D-U63-C6). Five catalogue keys carry a `{name}` today
+/// (`camera.preset.not_found`, `friends.is_online`,
+/// `groups.member_joined`, `inventory.offer_received`,
+/// `teleport.offer_received`) — their values pass through the
+/// xcstrings catalogue untouched, and whatever renders one
+/// calls this. Only `{name}` is substituted: an unknown
+/// variable stays literal, never blank, never dropped. The
+/// Language section's own copy contains no `{name}` — its
+/// status line is composed in Swift, not from a catalogue
+/// template — so the section never shows an unsubstituted
+/// placeholder. No caller in this chunk renders one of the
+/// five keys yet (O-U63-5, the 20-key surface gap); the
+/// helper is the render-time utility those consumers call,
+/// pinned by the cycle-27 vectors.
+extension String {
+    func substitutingName(_ name: String) -> String {
+        replacingOccurrences(of: "{name}", with: name)
+    }
 }

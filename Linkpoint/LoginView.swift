@@ -49,6 +49,7 @@ struct LoginView: View {
     @State private var gridMenuOpen = false
     @State private var startMenuOpen = false
     @State private var joinSheetOpen = false
+    @State private var languageSheetOpen = false
 
     @FocusState private var focusedField: Field?
 
@@ -260,6 +261,24 @@ struct LoginView: View {
                 .controlSize(.large)
                 .disabled(working || name.trimmingCharacters(in: .whitespaces).isEmpty || password.isEmpty)
 
+                // Language (U-63 LANGUAGE section, mirror cycle
+                // 27): the pre-login entry to the Settings
+                // LANGUAGE section (D-LANG-5 — the picker works
+                // pre-login and in-session). A navigation button
+                // ONLY — the login screen carries no picker, no
+                // checkbox, no Apply (D-LANG-8); those live in
+                // the sheet. Pre-login Apply persists to the
+                // remembered account's file when one exists, or
+                // holds the value pending for the next login.
+                Button("Language") {
+                    languageSheetOpen = true
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
+                .frame(maxWidth: .infinity)
+                .disabled(working)
+                .accessibilityIdentifier("language-settings")
+
                 Text("Passwords are sent only to the grid's login service and are never stored.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
@@ -275,6 +294,9 @@ struct LoginView: View {
                 onJoin: applyJoinPrefill,
                 onClose: { joinSheetOpen = false }
             )
+        }
+        .sheet(isPresented: $languageSheetOpen) {
+            LanguageSettingsView()
         }
     }
 
