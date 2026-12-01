@@ -81,7 +81,18 @@ system grids + credential prefill into the login form, over the
 Windows session-175 spec; no-log password discipline, no Registration
 API client, forgot-password spec-only until its URL is pinned; no
 live join leg — Joe-gated; see
-`docs/ACCOUNT-CREATION-IOS.md`). It is a
+`docs/ACCOUNT-CREATION-IOS.md`), and the U-67 recording-consent
+privacy-flag piece (mirror cycle 22 — `RecordingConsent` polarity
+mapping + per-account `# linkpoint-recording-consent v1` file +
+Privacy sheet with the "Don't include me in other people's
+recordings" toggle (default OFF, stored consent defaults TRUE) +
+once-per-login push seam + nearby ride-home row + opted-out count
++ capture-mode grey-shape rule (mute-list HIDDEN first, never
+self, name tag suppressed in capture only, bubbles stay), over the
+Windows session-178 spec; the push + nearby seams are labelled
+`.pendingBase` / empty until B8.17 lands the core half — no live
+push faked, no live recording leg, U-73 capture does not exist
+yet; see `docs/RECORDING-CONSENT-IOS.md`). It is a
 scaffold: it has never been compiled (no Xcode exists on the Linux
 VM), and the world view is still to come.
 

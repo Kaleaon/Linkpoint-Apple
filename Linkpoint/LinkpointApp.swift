@@ -67,6 +67,7 @@ struct ConnectedView: View {
     @State private var showingCamera = false
     @State private var showingLodSettings = false
     @State private var showingVoiceModeration = false
+    @State private var showingPrivacy = false
 
     /// Whether the bridge reports a connected session (for the
     /// teleport progress sheet's disconnected hint).
@@ -175,6 +176,21 @@ struct ConnectedView: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.large)
+                // Recording consent (U-67, mirror cycle 22): the
+                // Settings PRIVACY section — "Don't include me in
+                // other people's recordings" (default OFF) + the
+                // scope line + the push state. One store, two
+                // doors: the recorder UI's Privacy row (the
+                // Director panel / U-73 capture UI, M3) shows the
+                // same toggle when a recorder exists. The sheet
+                // lives here until the iOS shell grows a unified
+                // Settings screen — the same pattern as Camera and
+                // Text Mode.
+                Button("Privacy") {
+                    showingPrivacy = true
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
                 Spacer()
                 Button("Log out", role: .destructive) {
                     bridge.logout()
@@ -197,6 +213,12 @@ struct ConnectedView: View {
                 // enablement is evaluated fresh, never cached.
                 bridge.refreshModerationContext()
                 bridge.refreshVoiceParticipants()
+                // U-67: re-read the nearby recording-consent
+                // snapshot now that the session view is on screen
+                // — the self row populates with the nearby feed
+                // once the base half lands the field; until then
+                // the snapshot stays empty, never fabricated.
+                bridge.refreshNearbyRecordingConsent()
             }
             .sheet(isPresented: $showingMacroConsole) {
                 MacroConsoleView()
@@ -212,6 +234,9 @@ struct ConnectedView: View {
             }
             .sheet(isPresented: $showingVoiceModeration) {
                 VoiceModerationView()
+            }
+            .sheet(isPresented: $showingPrivacy) {
+                RecordingConsentView()
             }
             // Teleport progress (mirror cycle 17): the sheet
             // presents whenever the bridge publishes a teleport

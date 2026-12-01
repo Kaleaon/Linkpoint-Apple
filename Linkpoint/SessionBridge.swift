@@ -455,6 +455,25 @@ final class SessionBridge: ObservableObject {
     /// not before; this line is the invocation report, never a
     /// confirmation of effect.
     @Published private(set) var voiceModerationStatus: String?
+    /// The recording-consent value for the logged-in account
+    /// (U-67, mirror cycle 22), in consent terms: `true` means
+    /// consent to be recorded (toggle OFF, the default), `false`
+    /// means opted out (toggle ON). Stored per account by
+    /// `RecordingConsentStore`; the session flag is the core's
+    /// (B8.17, unlanded — the push seam reports `.pendingBase`
+    /// until then). Never read as the opt-out directly — use
+    /// `recordingConsentOptOut`, the single polarity mapping.
+    @Published private(set) var recordingConsent: Bool = RecordingConsent.defaultConsent
+    /// The nearby avatars' recording-consent states (U-67, spec
+    /// §3): the `lp_nearby_json` ride-home, self row only on
+    /// SL/OpenSim until a distribution channel exists. Empty until
+    /// the base half lands the field — the shell never invents
+    /// rows, and an absent field is unknown, never fabricated.
+    @Published private(set) var nearbyRecordingConsent: [NearbyAvatarConsent] = []
+    /// The last session-flag push attempt (U-67, spec §2.2).
+    /// `.pendingBase` while B8.17 is unlanded — the stored value
+    /// is re-pushed at the next login once the call exists.
+    @Published private(set) var recordingConsentPush: RecordingConsentPushResult = .noSession
     /// The per-session GPU texture store (design §6, mirror cycle
     /// 8): the renderer's texture accounting + eviction policy.
     /// The store itself is not @Published — the diagnostics below
@@ -542,6 +561,10 @@ final class SessionBridge: ObservableObject {
     /// to (U-62), so an edit while connected persists under the
     /// right key. Nil while logged out.
     private var voiceProcessingAccount: (gridKey: String, name: String)?
+    /// The account the stored recording-consent file belongs to
+    /// (U-67), so a toggle flip while connected persists under
+    /// the right key. Nil while logged out.
+    private var recordingConsentAccount: (gridKey: String, name: String)?
 
     /// Preference keys. Internal (not private) so LoginView can
     /// seed its fields from the same stored values without owning
@@ -731,6 +754,17 @@ final class SessionBridge: ObservableObject {
                     // the viewer defaults stand.
                     self.voiceProcessingAccount = (gridKey: grid.key, name: name)
                     self.loadVoiceProcessingSettings()
+                    // U-67: load this account's recording-consent
+                    // file and push the stored value into the core
+                    // ONCE per login — always, even when the stored
+                    // value is the default `true` (no "skip if
+                    // default" cleverness, spec §2.2). A missing
+                    // file is not an error — the default stands.
+                    // Until B8.17 lands the push seam reports
+                    // `.pendingBase` and pushes nothing; the stored
+                    // value is what the next login will send.
+                    self.recordingConsentAccount = (gridKey: grid.key, name: name)
+                    self.loadRecordingConsent()
                     self.state = .connected(ConnectedSession(
                         agentId: result.agentId,
                         sessionId: result.sessionId,
@@ -823,6 +857,17 @@ final class SessionBridge: ObservableObject {
                 self.selfModeratorMuted = false
                 self.selfModeratorMutedNotice = nil
                 self.voiceModerationStatus = nil
+                // U-67: the session flag is cleared with the
+                // session (T17) — the live binding, the nearby
+                // snapshot and the last push result are all gone
+                // on logout. The stored file survives logout
+                // (per-account, NOT cleared on connect/disconnect)
+                // — only the live account binding is dropped, and
+                // the next login re-pushes the stored value.
+                self.recordingConsentAccount = nil
+                self.recordingConsent = RecordingConsent.defaultConsent
+                self.nearbyRecordingConsent = []
+                self.recordingConsentPush = .noSession
                 self.state = .idle
             }
         }
@@ -2151,6 +2196,157 @@ final class SessionBridge: ObservableObject {
     /// The current voice-processing settings value, for the settings UI.
     var currentVoiceProcessingSettings: VoiceProcessingSettingsValue {
         voiceProcessingSettings
+    }
+
+    // MARK: - Recording consent (U-67, mirror cycle 22)
+
+    /// The toggle position for the Privacy sheet, derived from the
+    /// stored consent through the single polarity mapping
+    /// (`RecordingConsent.optOutToggleIsOn`): ON ⇔ consent false.
+    /// This computed property is the ONLY place the bridge inverts
+    /// the value — never an inline `!` at a call site (D-U67-4).
+    var recordingConsentOptOut: Bool {
+        RecordingConsent.optOutToggleIsOn(forConsent: recordingConsent)
+    }
+
+    /// The opted-out count over the nearby snapshot (spec §4): rows
+    /// with `recording_consent == false`. On SL/OpenSim today that
+    /// is the self row only, so this can only ever be 0 or 1 until
+    /// a distribution channel exists (D-U67-11).
+    var optedOutNearbyCount: Int {
+        optedOutCount(nearby: nearbyRecordingConsent)
+    }
+
+    /// Load the logged-in account's recording-consent file and push
+    /// the stored value into the core ONCE per login (spec §2.2).
+    /// Called once per successful login (see `finishLogin`). A
+    /// missing file is not an error — the default stands (consent
+    /// `true`, toggle OFF). A file the store cannot parse fails
+    /// safe to the default — a bad file can never silently opt the
+    /// user out. The push is always attempted, even when the stored
+    /// value is the default `true` (no "skip if default"
+    /// cleverness).
+    func loadRecordingConsent() {
+        guard let account = recordingConsentAccount else { return }
+        recordingConsent = RecordingConsentStore.load(
+            gridKey: account.gridKey, name: account.name
+        ) ?? RecordingConsent.defaultConsent
+        recordingConsentPush = pushRecordingConsent()
+    }
+
+    /// Flip the opt-out toggle: map the polarity once, persist the
+    /// per-account file, then push the session flag. With a live
+    /// session the push is attempted immediately (last-write-wins,
+    /// never blocks on the network — B8.17 §3 step 8); with no
+    /// session the file is written and the push waits for the next
+    /// login (T4). The file appears the first time the toggle is
+    /// live and flipped (D-U67-6) — loading never creates it.
+    func setRecordingConsentOptOut(_ isOn: Bool) {
+        let consent = RecordingConsent.consent(forOptOutToggle: isOn)
+        recordingConsent = consent
+        if let account = recordingConsentAccount {
+            RecordingConsentStore.save(
+                consent, gridKey: account.gridKey, name: account.name
+            )
+        }
+        recordingConsentPush = pushRecordingConsent()
+    }
+
+    /// Push the stored consent value into the core session flag,
+    /// once per login / on every toggle flip (spec §2.2).
+    ///
+    /// SEAM — never a faked live push: B8.17 has not landed, so
+    /// the core exposes no `lp_set_recording_consent` action and
+    /// no session flag yet (remote main `f16bce33` is the U-63
+    /// i18n claim only). While that stands this returns
+    /// `.pendingBase` with a session and pushes nothing; the
+    /// stored value is re-pushed at the next login once the call
+    /// exists. TODO(B8.17): replace the `.pendingBase` branch with
+    /// the core call — `session.setRecordingConsent(...)` /
+    /// `lp_set_recording_consent` as the claim spells it — and
+    /// return `.pushed` on `LP_OK`. No wire traffic in v1 either
+    /// way (D-U67-7): the flag never travels to the grid.
+    func pushRecordingConsent() -> RecordingConsentPushResult {
+        guard session != nil else { return .noSession }
+        return .pendingBase
+    }
+
+    /// Refresh the nearby recording-consent snapshot (spec §3).
+    /// SEAM: the ride-home is the `recording_consent` field on
+    /// the core's nearby snapshot, and the base half has not
+    /// landed it yet (`NearbyAvatar` has no consent field, K-U67-8)
+    /// — until it does, every row is unknown and the snapshot
+    /// stays empty. The count pill reads this snapshot, so it
+    /// honestly shows 0 until the field exists. TODO(B8.17): fill
+    /// this from the core's nearby snapshot (`lp_nearby_json`
+    /// field, self row only on SL/OpenSim) on the existing
+    /// snapshot cadence — no new event kind, no poll beyond it.
+    func refreshNearbyRecordingConsent() {
+        nearbyRecordingConsent = []
+    }
+
+    /// The logged-in avatar's id, from the connected state — the
+    /// self row of the nearby snapshot (D-U67-9). Nil while logged
+    /// out. The core session object exposes no agent-id accessor
+    /// the shell can read, so the bridge's own connected state is
+    /// the source — never a second login result, never a guess.
+    private var selfAgentId: String? {
+        if case .connected(let connected) = state { return connected.agentId }
+        return nil
+    }
+
+    /// The capture-mode render decision for one avatar (spec §5,
+    /// D-U67-12): the live core decision with the capture-mode
+    /// override applied — mute-list HIDDEN first, then opted-out →
+    /// SILHOUETTE, never self, unknown renders normally. The
+    /// Filament view calls this per avatar per frame while a
+    /// recording is running (U-73 capture); the live view never
+    /// calls it — the live decision is untouched. Returns nil
+    /// with no session, exactly like `renderDecisionFor`.
+    ///
+    /// TODO(first-Xcode-build): pin the `RenderDecision` case
+    /// spellings (`FULL` / `IMPOSTER` / `SILHOUETTE` / `HIDDEN`,
+    /// `RenderMode.kt:86-91`) against the built framework's
+    /// generated header — the lowerCamelCase switch below follows
+    /// the tree's established Kotlin-enum pattern
+    /// (`teleportPhaseValue`), but the mapping is unverified
+    /// until the first Xcode build.
+    func captureRenderDecisionFor(
+        id: String,
+        visibilityRank: Int,
+        isMuted: Bool,
+        isCapturing: Bool
+    ) -> LiveRenderDecision? {
+        guard let live = renderDecisionFor(id: id, visibilityRank: visibilityRank) else {
+            return nil
+        }
+        let liveDecision: LiveRenderDecision
+        switch live {
+        case .full: liveDecision = .full
+        case .imposter: liveDecision = .imposter
+        case .silhouette: liveDecision = .silhouette
+        case .hidden: liveDecision = .hidden
+        }
+        let consent = nearbyRecordingConsent.first { $0.id == id }?.recordingConsent
+        let isSelf = selfAgentId.map { id == $0 } ?? false
+        return captureRenderDecision(
+            live: liveDecision,
+            recordingConsent: consent,
+            isSelf: isSelf,
+            isMuted: isMuted,
+            isCapturing: isCapturing
+        )
+    }
+
+    /// Whether this avatar's name tag is hidden in the captured
+    /// frame (D-U67-15): opted-out, not self, while recording.
+    /// Chat bubbles always stay — see `isChatBubbleShownInCapture`.
+    func isNameTagHiddenInCaptureFor(id: String, isCapturing: Bool) -> Bool {
+        let consent = nearbyRecordingConsent.first { $0.id == id }?.recordingConsent
+        let isSelf = selfAgentId.map { id == $0 } ?? false
+        return isNameTagHiddenInCapture(
+            recordingConsent: consent, isSelf: isSelf, isCapturing: isCapturing
+        )
     }
 
     // MARK: - Punctual lights (E-3)
