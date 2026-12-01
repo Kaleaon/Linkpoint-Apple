@@ -44,6 +44,34 @@ the Android correction (two constants in the trunk's `Wire.kt`); this
 leg does NOT touch the Android repo. Parity claim, stated honestly:
 iOS and base agree with the template; Android does not (yet).
 
+**Verified against the authoritative master template, Dec 1 ~15:04
+CST (follow-up to the macOS leg's F37.1, which reported the same
+discrepancy independently):** fetched
+`secondlife/master-message-template` `message_template.msg` live from
+GitHub (master, commit `9e1954e67f9ff99e0a6335457cda92a9f84a02a1`,
+file SHA `f2f146f9b42163c0ffb4980ae0f19e9fd6a7f19b`) — the repo whose
+README states it is "the official public description [of] all of the
+UDP messages the SL service uses" and that messages not agreeing with
+it "will be dropped". It reads verbatim:
+
+- `ScriptDialog Low 190 Trusted`
+- `ScriptDialogReply Low 191 NotTrusted`
+- `LargeGenericMessage Low 430 NotTrusted`
+- `ObjectBypassModUpdate Low 431 NotTrusted`
+
+Zero occurrences of `ScriptDialog Low 430` or `ScriptDialogReply Low
+431` anywhere in the file. Two independent local copies agree
+word-for-word (the skills-repo copy above, and the viewer copy at
+`~/workspace/linkpoint-u25/viewer/message_template.msg`), so the
+local copies are faithful to the master — the trunk's numbers are the
+outlier. Note the trunk commit da6e1b062 contains NO
+`message_template.msg` file at all: its "per the official
+message_template.msg" cites a template that is not in its own tree.
+430/431 are the last two Low numbers in the v2.0 template (header:
+"Low: 431"), which is consistent with the author having taken the
+tail-end numbers by mistake. **This iOS leg landed with 190/191 and
+never used 430/431 — no fix is owed on the iOS side.**
+
 ## Decisions (D-SD)
 
 - D-SD-1 — Wire numbers are the template's 190/191 (F393.1). The
