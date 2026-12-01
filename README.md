@@ -7,6 +7,8 @@ platform is part of that future). The macOS desktop app lives in
 `Kaleaon/linkpoint-mac` (split out 2026-11-28); this repo is the
 iOS app.
 
+**Current release:** none published yet · [Releases](https://github.com/Kaleaon/Linkpoint-Apple/releases)
+
 This is a **founding repo** (created 2026-11-25). The first app code
 landed Nov 30, 2026 (mirror cycle 1): the SwiftUI login screen
 over linkpoint-base — see `docs/LOGIN-IOS.md`. Since then: the U-58
