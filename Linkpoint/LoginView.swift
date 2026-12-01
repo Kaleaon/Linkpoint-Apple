@@ -32,6 +32,7 @@
 // documentation only.
 
 import SwiftUI
+import linkpoint_base
 
 struct LoginView: View {
     @EnvironmentObject private var bridge: SessionBridge
@@ -41,7 +42,7 @@ struct LoginView: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.linkpointTheme) private var theme
 
-    @State private var grid: Grid
+    @State private var grid: linkpoint_base.Grid
     @State private var name: String
     @State private var password = ""
     @State private var mfaCode = ""
