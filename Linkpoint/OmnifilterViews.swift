@@ -181,7 +181,7 @@ struct OmnifilterSettingsView: View {
                         var copy = draft
                         copy = copy.withRuleSet(OmnifilterRuleSetValue(name: name, rules: []))
                         copy.selectedRuleSet = name
-                        draft = copy
+                        self.draft = copy
                         newSetName = ""
                         errorText = nil
                         bridge.updateOmnifilterPreferences(copy)
@@ -192,7 +192,7 @@ struct OmnifilterSettingsView: View {
                     Button("Delete set '\(draft.selectedRuleSet)'", role: .destructive) {
                         var copy = draft
                         copy = copy.withoutRuleSet(draft.selectedRuleSet)
-                        draft = copy
+                        self.draft = copy
                         selectedRuleName = nil
                         ruleDraft = nil
                         bridge.updateOmnifilterPreferences(copy)
@@ -222,7 +222,7 @@ struct OmnifilterSettingsView: View {
                             set: { newValue in
                                 var copy = draft
                                 copy = copyByReplacingRule(in: copy, rule, enabled: newValue)
-                                draft = copy
+                                self.draft = copy
                                 bridge.updateOmnifilterPreferences(copy)
                             }
                         ))
@@ -616,7 +616,7 @@ struct OmnifilterSettingsView: View {
                         set: { newValue in
                             var copy = cmdLineDraft
                             copy.enabled = newValue
-                            cmdLineDraft = copy
+                            self.cmdLineDraft = copy
                             bridge.updateCmdLinePreferences(copy)
                         }
                     ))
