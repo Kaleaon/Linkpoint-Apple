@@ -43,7 +43,13 @@ remainder; see `docs/MESH-LOD-IOS.md`), and the LOD UI piece
 over the cycle-13 piece, from `lod-ui-spec.md`; the overlay is not
 attached to a live 3D view yet and selection does not exist, so it
 shows "No selection" and "—" until the renderer feeds a snapshot;
-see `docs/LOD-UI-IOS.md`). It is a scaffold: it has never been
+see `docs/LOD-UI-IOS.md`), and the retry-teleport race-hardening
+piece (mirror cycle 15 — pure-Swift epoch-guard model +
+`TeleportSessionStore` with guarded fail and synchronous
+disconnected retry, bridge stamps on `teleportHome` /
+`teleportToLandmark`, over base/Android `37e6d3af`; no live teleport
+session observed yet — the core `teleportSession` StateFlow is a
+first-Xcode-build pin; see `docs/TELEPORT-SESSION-IOS.md`). It is a scaffold: it has never been
 compiled (no Xcode exists on the Linux VM), and the world view is
 still to come.
 
