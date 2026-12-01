@@ -32,7 +32,9 @@ see `docs/GPU-TEXTURE-EVICTION-IOS.md`), and the U-61 camera presets
 piece (mirror cycle 9 — `CameraPresetValue` mirror + resolve math +
 preset picker + per-account `# linkpoint-camera-presets v1` file +
 live-camera drive + LEAP `getCamera` read-out, over base `fe95aaba`;
-no camera floater or FoV slider yet; see `docs/CAMERA-PRESETS-IOS.md`). It is a scaffold: it has never been
+mirror cycle 11 added the camera floater — zoom + FoV sliders as
+preset editors, current-pose readout, mode row — in
+`CameraView.swift`; see `docs/CAMERA-PRESETS-IOS.md`). It is a scaffold: it has never been
 compiled (no Xcode exists on the Linux VM), and the world view is
 still to come.
 

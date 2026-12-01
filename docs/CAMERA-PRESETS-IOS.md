@@ -91,6 +91,98 @@ T15 — file round-trip: the serialized text starts with the `# linkpoint-camera
 
 T16 — live-camera drive: a mouselook state driven through `updateCameraState` replaces the preset state, and the LEAP reply reads it back (position/focus from the driven state).
 
+## Camera floater (mirror cycle 11) — the shell-side follow-up to cycle 9
+
+The floater extends `CameraView.swift` (same sheet, no new file,
+no pbxproj change): the picker gains tap-to-select for editing,
+the zoom + FoV sliders as preset editors, the current-pose
+readout, the mode row, and the `READ-ONLY · NO TRANSPORT` line on
+the LEAP read-out. `SessionBridge.saveAndApplyCameraPreset` is the
+floater's save-then-apply verb; `LinkpointApp` still presents the
+same "Camera" sheet from the connected view.
+
+### Control map — Windows UI spec translated to iOS (never copied)
+
+Source: the Windows session-160 spec (`u61-camera-presets-ui-spec.md`),
+§§1/3/5/6. Each row is the Windows control, then its iOS translation:
+
+| Windows control | iOS translation |
+|---|---|
+| Child `Window`, non-modal, owned by the session window | SwiftUI sheet over the connected view (iOS is single-window; no child window exists) |
+| `ListView` single-select + per-row APPLY | `List` rows: tap selects for editing (loads the draft), per-row Apply applies the saved preset. Selecting never makes a preset active; Apply does |
+| SAVE CURRENT → `ContentDialog` name prompt | The save form's `TextField` (name typed in the sheet, not a dialog) |
+| Zoom slider + FoV slider (preset editors) | Two SwiftUI `Slider`s bound to the draft (`draftZoomFraction`, `draftFovDegrees`); zoom shown as a plain number (3 decimals), FoV in degrees (1 decimal, stored as radians — no degree-round-trip loss) |
+| Esc discards unsaved slider edits (Catznip snap, K10) | **iOS has no Esc.** The draft lives only in the view's `@State` and is never written until Save, so swiping the sheet down discards it implicitly; the in-sheet "Discard edits" button restores the selected preset's saved values without leaving the sheet. Selecting another preset also discards unsaved edits — no silent save, no dirty-check dialog |
+| Save-replace confirm (WinUI K9 deviation) | SwiftUI `.alert` when saving over a built-in's name with no custom of that name yet |
+| Current-pose readout (`POSITION` / `FOCUS` / `FoV` / `MODE`, `—` before the first arrival) | `bridge.cameraState` rendered read-only; all four rows show `—` while `cameraState` is nil — no fabricated origin pose |
+| Mode row (display live, switching contract-only in M2) | Same: the mode row shows the live mode; the switcher is disabled with the honest line (Mouselook/Flycam need the 3D view; Orbit is U-66). ThirdPerson is driven by the preset list |
+| LEAP line `READ-ONLY · NO TRANSPORT` | Same line, in the LEAP read-out section |
+
+### Slider ranges — OPEN (O-U61-UI-3)
+
+`CameraFloaterSliderRanges` is the single named constant holding
+both ranges (zoom `0.0...2.0`, FoV `10.0...120.0°`). The bounds are
+a PROVISIONAL bracket only, chosen to hold every pinned value with
+margin (zoom 0.90322577953338623, FoV 60°) — they are NOT a grounded
+value and must be re-pinned from Catznip R13 or
+`llfloatercamerapresets.cpp` at the follow-up. The preset's saved
+values are the truth, never the bracket: a saved value outside the
+bracket is clamped into the DRAFT on load and the status line says
+so; the file is never rewritten by a load.
+
+### Floater test vectors F1–F8 (verified by transliteration — see Verification)
+
+F1 — draft load: selecting Rear View loads draft zoom
+0.90322577953338623, FoV 60.0°.
+
+F2 — slider-edit round-trip (Windows T7 shape): edit Side View to
+zoom 0.5, FoV 45°; save → serialize → parse back equal (FoV stored
+as π/4 rad); Rear View's FoV/zoom untouched — FoV is per preset.
+
+F3 — cancel restores saved values: move both sliders, Discard →
+draft back to the saved values; the serialized file is
+byte-identical (nothing written).
+
+F4 — delete-custom: deleting the active custom falls the active
+name back to "Rear View" (the bridge rule).
+
+F5 — reset: Rear View active, zero customs.
+
+F6 — corrupt-file fail-safe: a blank-named block is dropped, a bad
+`fov=` fails safe to the preset default, a good `zoom_fraction=`
+survives, unknown keys ignored; an unknown `active=` fails safe to
+"Rear View" via `activePreset()`.
+
+F7 — LEAP reply display: a driven state renders position / rotation
+/ fov / focus, with the FoV label `1.0472 rad (60.0 deg)`.
+
+F8 — out-of-range saved values clamp in the draft only: a custom
+with zoom 2.5 / FoV 2.6 rad clamps to 2.0 / 120.0° in the draft with
+a note; the file keeps `zoom_fraction=2.5` until a save.
+
+### Verification (cycle 11)
+
+- All 17 Swift files brace/paren/bracket-balanced by the proper
+  scanner (strings with interpolation + comments handled; scanner
+  at `hidden_files/test-vectors/cycle11-ios-check.py`, copied from
+  cycle 9 — no new files, so the pbxproj is unchanged: 48 ids, 0
+  dangling, all 17 Swift files on disk have Sources entries).
+- Floater vectors F1–F8 verified numerically by a Python
+  transliteration of the exact Swift draft/clamp/save logic
+  (`hidden_files/test-vectors/cycle11-ios-floater-vectors.py`,
+  11 checks); cycle-9 vectors T1–T16 re-run this cycle, 16/16.
+- Local OpenSim answering on `http://127.0.0.1:9000/` (HTTP 404 =
+  grid listening); no live login leg — the shell code has never
+  compiled, and the core's own live leg (LIVE-LEG-OK) covers the
+  verbs.
+
+NOT verified (needs real Apple tooling): no Xcode compile here —
+the floater adds no new framework pins (`saveAndApplyCameraPreset`
+reuses the cycle-9 `saveCameraPreset` / `applyCameraPreset`
+conversions), but the `Slider` + `.alert` + `CaseIterable` shapes
+are TODO(first-Xcode-build) pins in code; XCFramework not built;
+no Simulator/device login run.
+
 ## Verification
 
 - All 17 Swift files brace/paren/bracket-balanced by a proper scanner (strings with interpolation + comments handled; scanner + vectors at `hidden_files/test-vectors/cycle9-check.py` / `cycle9-camera-vectors.py`).
@@ -102,7 +194,9 @@ NOT verified (needs real Apple tooling): no Xcode compile here — framework mod
 
 ## Honest gaps (recorded, not hidden)
 
-- No camera floater and no FoV slider — the follow-up shell piece. FoV is shown read-only in the picker.
+- Camera floater + FoV slider LANDED in mirror cycle 11 (see the
+  floater section above). FoV is now editable per preset via the
+  sliders; the picker still shows it per preset as well.
 - No LEAP transport (child process, stdin/stdout LLSD pumps) in core or here — the read-out is the compatibility surface only.
 - Kokua's five extra presets (Left/Right/Top/FPS/Nearer) are UNPINNED in core — no values invented here.
 - No orbit controller (U-66's job); `CameraModeValue.orbit` is a mode value only.
