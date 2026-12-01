@@ -38,7 +38,12 @@ preset editors, current-pose readout, mode row — in
 LOD policy piece (mirror cycle 13 — `MeshLod` resolver + `MeshLodStore`
 fetcher/selection shape + session-bridge wiring, over the Android
 trunk `122e8a05`; the Filament mesh-LOD switch is the renderer
-remainder; see `docs/MESH-LOD-IOS.md`). It is a scaffold: it has never been
+remainder; see `docs/MESH-LOD-IOS.md`), and the LOD UI piece
+(mirror cycle 14 — Settings LOD section + debug overlay component
+over the cycle-13 piece, from `lod-ui-spec.md`; the overlay is not
+attached to a live 3D view yet and selection does not exist, so it
+shows "No selection" and "—" until the renderer feeds a snapshot;
+see `docs/LOD-UI-IOS.md`). It is a scaffold: it has never been
 compiled (no Xcode exists on the Linux VM), and the world view is
 still to come.
 

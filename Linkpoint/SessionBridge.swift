@@ -137,6 +137,14 @@
 //   order); the store holds ids + LOD names + decode metadata
 //   until the XCFramework exposes a Swift-callable mesh fetcher.
 //   The Filament mesh-LOD switch is the renderer remainder.
+//   LOD UI (design §6, mirror cycle 14 — see docs/LOD-UI-IOS.md):
+//   the Settings LOD section + debug overlay from `lod-ui-spec.md`
+//   — `LodPreferences` (renderVolumeLodFactor / drawDistance /
+//   showLodDebug, per-account store), `LodSettingsView`, and
+//   `LodDebugOverlayView` over the renderer's snapshot. The overlay
+//   is NOT attached to a live 3D view yet (no Filament world view)
+//   and selection does not exist yet, so it shows "No selection"
+//   and "—" until the renderer feeds a snapshot.
 // - U-61 camera presets + LEAP-style camera API (base remote main
 //   fe95aaba, LANDED — see docs/CAMERA-PRESETS-IOS.md for the full
 //   table): `CameraPreset` / `CameraPresetSettings` /
@@ -387,9 +395,28 @@ final class SessionBridge: ObservableObject {
     /// bridge makes.
     let meshLodStore = MeshLodStore()
     /// `RenderVolumeLODFactor` (viewer default 1.0, mirrors
-    /// Android `WorldRenderer.lodFactor`); Prefs wiring is a
-    /// follow-up, not this chunk.
-    var lodFactor: Float = MeshLod.defaultLodFactor
+    /// Android `WorldRenderer.lodFactor`); the LOD UI prefs wiring
+    /// landed in mirror cycle 14 (`LodPreferences`,
+    /// `setLodFactor` / `setDrawDistance` / `setShowLodDebug`).
+    @Published var lodFactor: Float = MeshLod.defaultLodFactor
+    /// Draw distance in metres — the trunk's distance cull
+    /// (default 192, the trunk's MAX_DISTANCE). NOT lodFactor
+    /// (K-LOD-2): it removes objects, lodFactor degrades them.
+    @Published var drawDistance: Int = LodPreferences.defaultDrawDistance
+    /// Show the LOD debug overlay (default off). Shell-side state —
+    /// the overlay is a shell rendering choice over renderer data,
+    /// not a renderer mode.
+    @Published var showLodDebug: Bool = false
+    /// The latest LOD debug snapshot the renderer reported, or nil
+    /// before the first frame — the overlay shows "—", never zeros,
+    /// until a snapshot exists. Session state, never persisted.
+    @Published private(set) var lodDebugSnapshot: LodDebugSnapshot?
+    /// The account the stored LOD preferences belong to, so an edit
+    /// while connected persists under the right key. Nil while
+    /// logged out. The per-account shape is the shell's existing
+    /// settings store, NOT a decision of the open scope question
+    /// (O-LOD-UI-4 — per-machine vs per-account undecided).
+    private var lodAccount: (gridKey: String, name: String)?
     /// Decoded (asset, LOD) records currently held, for
     /// diagnostics.
     @Published private(set) var meshLodCount: Int = 0
@@ -589,6 +616,17 @@ final class SessionBridge: ObservableObject {
                     )
                     self.cameraAccount = (gridKey: grid.key, name: name)
                     self.applyCameraPresetSettings()
+                    // LOD UI (design §6, mirror cycle 14): load this
+                    // account's LOD preferences and apply them
+                    // BEFORE the world view can meet the renderer —
+                    // the stored lodFactor is the factor the
+                    // resolver uses from the first frame, not
+                    // applied after the default has already been
+                    // shown. A missing file is not an error — the
+                    // viewer defaults stand.
+                    let lodPrefs = LodPreferences.load(gridKey: grid.key, name: name)
+                    self.lodAccount = (gridKey: grid.key, name: name)
+                    self.applyLodPreferences(lodPrefs)
                     self.state = .connected(ConnectedSession(
                         agentId: result.agentId,
                         sessionId: result.sessionId,
@@ -651,6 +689,15 @@ final class SessionBridge: ObservableObject {
                 // logout into the next region — the store is
                 // per-session state.
                 self.clearMeshLods()
+                // LOD UI (design §6, mirror cycle 14): the stored
+                // LOD preferences survive logout (per-account, NOT
+                // cleared on connect/disconnect) — only the live
+                // account binding is dropped. The debug snapshot is
+                // session state, never persisted: on logout it is
+                // gone, and on the next login the overlay starts
+                // at "—" until the first frame.
+                self.lodAccount = nil
+                self.clearLodDebugSnapshot()
                 // Voice gate: the gate state belongs to the region
                 // just left — a logged-out shell reports unknown,
                 // never the previous region's answer.
@@ -1868,6 +1915,115 @@ final class SessionBridge: ObservableObject {
     private func refreshMeshLodDiagnostics() {
         meshLodCount = meshLodStore.decodedCount
         meshLodFailedCount = meshLodStore.failedCount
+    }
+
+    // MARK: - LOD UI preferences (design §6, mirror cycle 14)
+
+    /// Apply a full LOD preferences value: the live fields the
+    /// resolver and the overlay read. Called once per successful
+    /// login (see `finishLogin`) and on every preference edit while
+    /// connected. Takes effect on the next frame — no relog, no
+    /// rebuild. The C-ABI calls (`lp_set_lod_factor`,
+    /// `lp_set_draw_distance`) do not exist yet — the shell owns
+    /// the values today and the renderer reads them through
+    /// `lodFactor` / `drawDistance` (TODO(first-Xcode-build)).
+    func applyLodPreferences(_ preferences: LodPreferences) {
+        let clamped = preferences.clamped()
+        lodFactor = clamped.lodFactor
+        drawDistance = clamped.drawDistance
+        showLodDebug = clamped.showLodDebug
+    }
+
+    /// Replace the LOD preferences for the logged-in account:
+    /// persist under the account's key and apply. The settings UI
+    /// calls this; until it lands, the viewer defaults stand.
+    func updateLodPreferences(_ preferences: LodPreferences) {
+        let clamped = preferences.clamped()
+        applyLodPreferences(clamped)
+        if let account = lodAccount {
+            clamped.save(gridKey: account.gridKey, name: account.name)
+        }
+    }
+
+    /// Set the `RenderVolumeLODFactor`: clamped to 0.01–4.0 (the
+    /// 4.0 cap is a Linkpoint choice until MAX_LOD_FACTOR is pinned
+    /// — O-LOD-UI-1, never presented as viewer parity). Persisted
+    /// under the logged-in account and applied on the next frame.
+    func setLodFactor(_ factor: Float) {
+        updateLodPreferences(LodPreferences(
+            lodFactor: factor,
+            drawDistance: drawDistance,
+            showLodDebug: showLodDebug
+        ))
+    }
+
+    /// Restore the viewer's `RenderVolumeLODFactor` default (1.0).
+    func resetLodFactor() {
+        setLodFactor(LodPreferences.defaultLodFactor)
+    }
+
+    /// Set the draw distance in metres: clamped to 16–512 m (the
+    /// range is a Linkpoint choice until pinned — G-LOD-9).
+    /// Persisted under the logged-in account and applied on the
+    /// next frame. Draw distance is NOT lodFactor (K-LOD-2).
+    func setDrawDistance(_ metres: Int) {
+        updateLodPreferences(LodPreferences(
+            lodFactor: lodFactor,
+            drawDistance: metres,
+            showLodDebug: showLodDebug
+        ))
+    }
+
+    /// Show or hide the LOD debug overlay. Shell-side state — the
+    /// overlay is a shell rendering choice over renderer data, not
+    /// a renderer mode, so there is no `lp_set_lod_debug` action.
+    /// Telemetry verbosity does NOT toggle it (spec §4.1).
+    func setShowLodDebug(_ show: Bool) {
+        updateLodPreferences(LodPreferences(
+            lodFactor: lodFactor,
+            drawDistance: drawDistance,
+            showLodDebug: show
+        ))
+    }
+
+    /// The current LOD preferences value, for the settings UI.
+    var currentLodPreferences: LodPreferences {
+        LodPreferences(lodFactor: lodFactor, drawDistance: drawDistance, showLodDebug: showLodDebug)
+    }
+
+    // MARK: - LOD debug snapshot (design §6, mirror cycle 14)
+
+    /// Poll the renderer for a fresh LOD debug snapshot (the 1 Hz
+    /// poll, spec §4.3). FEED POINT, not a live read yet: the iOS
+    /// renderer carries no per-frame LOD histogram (O-LOD-UI-3 —
+    /// the draw-signature LOD carriage is per object, via
+    /// `selectMeshLod`, not a counted histogram), so this leaves
+    /// the snapshot unchanged and the overlay keeps showing "—"
+    /// until the renderer feeds one through
+    /// `noteLodDebugSnapshot`. The histogram poll cost is
+    /// unmeasured (G-LOD-11) — 1 Hz is assumed until the claim
+    /// session measures it.
+    func refreshLodDebugSnapshot() {
+        // No renderer feed yet — the snapshot stays as last fed.
+        // TODO(first-Xcode-build): read the renderer's per-frame
+        // LOD histogram + selected-object readout here and set
+        // lodDebugSnapshot. Never recompute the detail in the
+        // shell (K-LOD-3): display the renderer's resolved detail
+        // and reported inputs, "—" for anything it cannot report.
+    }
+
+    /// Feed point for the renderer: record one frame's LOD debug
+    /// snapshot (histogram of DRAWN objects only + the selected
+    /// object, or null selection). Called by the renderer, never
+    /// by the shell — the shell never recomputes detail (K-LOD-3).
+    func noteLodDebugSnapshot(_ snapshot: LodDebugSnapshot) {
+        lodDebugSnapshot = snapshot
+    }
+
+    /// Drop the debug snapshot (logout): the histogram and the
+    /// selected-object readout are session state, never persisted.
+    func clearLodDebugSnapshot() {
+        lodDebugSnapshot = nil
     }
 
     // MARK: - Lifecycle

@@ -65,6 +65,7 @@ struct ConnectedView: View {
     @State private var showingMacroConsole = false
     @State private var showingTextMode = false
     @State private var showingCamera = false
+    @State private var showingLodSettings = false
 
     var body: some View {
         NavigationStack {
@@ -126,6 +127,23 @@ struct ConnectedView: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.large)
+                // LOD (design §6, mirror cycle 14): the Settings
+                // LOD section (SETTINGS · 4030) — lodFactor slider
+                // + DISABLED avatar LOD control + draw-distance
+                // slider + showLodDebug toggle — and the debug
+                // overlay, shown inside the sheet while the toggle
+                // is on. There is no unified Settings screen in
+                // the iOS shell yet, so this section lives as its
+                // own sheet, the same pattern as Camera and Text
+                // Mode. The overlay is NOT attached to a live 3D
+                // view (no Filament world view yet) and selection
+                // does not exist, so it shows "No selection" and
+                // "—" until the renderer feeds a snapshot.
+                Button("LOD") {
+                    showingLodSettings = true
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
                 Spacer()
                 Button("Log out", role: .destructive) {
                     bridge.logout()
@@ -151,6 +169,9 @@ struct ConnectedView: View {
             }
             .sheet(isPresented: $showingCamera) {
                 CameraView()
+            }
+            .sheet(isPresented: $showingLodSettings) {
+                LodSettingsView()
             }
         }
     }
