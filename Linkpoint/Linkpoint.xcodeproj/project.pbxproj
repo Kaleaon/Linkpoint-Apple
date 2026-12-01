@@ -23,11 +23,11 @@
 		A1B2C3D4E5F6000E /* TextureEviction.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6001F /* TextureEviction.swift */; };
 		A1B2C3D4E5F6000F /* CameraPresets.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60020 /* CameraPresets.swift */; };
 		A1B2C3D4E5F60010 /* CameraPresetStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60022 /* CameraPresetStore.swift */; };
-		A1B2C3D4E5F60011 /* CameraView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60023 /* CameraView.swift */; };
-		A1B2C3D4E5F60012 /* MeshLod.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60024 /* MeshLod.swift */; };
-		A1B2C3D4E5F60013 /* LodPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60025 /* LodPreferences.swift */; };
-		A1B2C3D4E5F60014 /* LodDebugOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60026 /* LodDebugOverlay.swift */; };
-		A1B2C3D4E5F60015 /* LodSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60027 /* LodSettingsView.swift */; };
+		A1B2C3D4E5F60082 /* CameraView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60023 /* CameraView.swift */; };
+		A1B2C3D4E5F60083 /* MeshLod.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60024 /* MeshLod.swift */; };
+		A1B2C3D4E5F60084 /* LodPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60025 /* LodPreferences.swift */; };
+		A1B2C3D4E5F60085 /* LodDebugOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60026 /* LodDebugOverlay.swift */; };
+		A1B2C3D4E5F60086 /* LodSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60027 /* LodSettingsView.swift */; };
 		A1B2C3D4E5F60080 /* TeleportSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60081 /* TeleportSession.swift */; };
 /* End PBXBuildFile section */
 
@@ -193,11 +193,11 @@
 				A1B2C3D4E5F6000E /* TextureEviction.swift in Sources */,
 				A1B2C3D4E5F6000F /* CameraPresets.swift in Sources */,
 				A1B2C3D4E5F60010 /* CameraPresetStore.swift in Sources */,
-				A1B2C3D4E5F60011 /* CameraView.swift in Sources */,
-				A1B2C3D4E5F60012 /* MeshLod.swift in Sources */,
-				A1B2C3D4E5F60013 /* LodPreferences.swift in Sources */,
-				A1B2C3D4E5F60014 /* LodDebugOverlay.swift in Sources */,
-				A1B2C3D4E5F60015 /* LodSettingsView.swift in Sources */,
+				A1B2C3D4E5F60082 /* CameraView.swift in Sources */,
+				A1B2C3D4E5F60083 /* MeshLod.swift in Sources */,
+				A1B2C3D4E5F60084 /* LodPreferences.swift in Sources */,
+				A1B2C3D4E5F60085 /* LodDebugOverlay.swift in Sources */,
+				A1B2C3D4E5F60086 /* LodSettingsView.swift in Sources */,
 				A1B2C3D4E5F60080 /* TeleportSession.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
