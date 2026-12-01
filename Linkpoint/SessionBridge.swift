@@ -172,9 +172,13 @@
 //   shell-side mirror. The bridge stamps the mirror when
 //   `teleportHome` / `teleportToLandmark` is invoked and exposes it
 //   as `teleportSession`; the core's `teleportSession` StateFlow is
-//   NOT observed yet (TODO(first-Xcode-build)) — the mirror tracks
-//   the shell's own attempts only and never claims to know what
-//   the grid did. No teleport UI is invented here.
+//   observed through `refreshTeleportSession()` (mirror cycle 17 —
+//   the core flow exists on remote linkpoint-base main b23b359b,
+//   ViewerSession.kt:135-136; the s236 epoch guard does NOT exist
+//   in the core yet, so an observed core state carries attemptId 0
+//   — see `teleportSessionState(from:)`). The mirror tracks the
+//   shell's own attempts; the progress sheet
+//   (`TeleportProgressView.swift`, mirror cycle 17) renders it.
 //
 // KOTLIN/NATIVE INTEROP — CONFIRM AT FIRST XCODE BUILD
 // (UNVERIFIED-ON-APPLE): Kotlin suspend functions are exported to
@@ -1410,12 +1414,92 @@ final class SessionBridge: ObservableObject {
         teleportSession = teleportSessionStore.session
     }
 
-    /// Clear the shell-side teleport session mirror (teardown).
-    /// The core clears its own session on cancel; this only drops
-    /// the mirror.
+    /// Clear the shell-side teleport session mirror and the core
+    /// session (teardown). The core's `cancelTeleportSession()`
+    /// nulls its session and resets its retry bookkeeping
+    /// (`teleportAskedAt` / `lastTeleportRequest` /
+    /// `awaitingRetryStart`); it does NOT abort the grid-side
+    /// teleport — no abort verb is pinned in the base, so an
+    /// in-flight request runs to completion/failure on the grid and
+    /// the session state then reflects it through the observed flow.
+    /// TODO(first-Xcode-build): pin the `cancelTeleportSession`
+    /// call shape against the built framework's generated header.
     func cancelTeleportSession() {
+        session?.cancelTeleportSession()
         teleportSessionStore.cancelTeleportSession()
         teleportSession = nil
+    }
+
+    /// Re-read the core's `teleportSession` flow and publish it for
+    /// the progress sheet, mirroring `refreshCameraState()`. The
+    /// export shape is pinned against remote linkpoint-base main
+    /// b23b359b: `teleportSession: StateFlow<TeleportSessionState?>`
+    /// (ViewerSession.kt:135-136), state fields per Models.kt:386+
+    /// (no `attemptId` — the s236 epoch guard is NOT in the core
+    /// yet). A nil core value clears the mirror — that is how the
+    /// trunk's 500 ms completed auto-clear reaches the shell. A
+    /// non-nil core value REPLACES the mirror: the shell's stamped
+    /// attempt id downgrades to 0 (unstamped — the core carries no
+    /// epoch), which is the safe direction (a guarded failure with
+    /// any id then no-ops instead of clobbering). The refresh runs
+    /// when the progress sheet appears; a live StateFlow collector
+    /// is the follow-up.
+    ///
+    /// TODO(first-Xcode-build): pin the `teleportSession` `.value`
+    /// read, the `TeleportSessionState` / `TeleportPhase` Swift
+    /// spellings (Kotlin `Int` → `Int32`, `Long` millis → `Int64`,
+    /// enum cases lowerCamelCase), and the nullable `String?` /
+    /// `Long?` mappings against the built framework's generated
+    /// header.
+    func refreshTeleportSession() {
+        guard let session else {
+            teleportSession = nil
+            return
+        }
+        guard let core = session.teleportSession.value else {
+            teleportSession = nil
+            return
+        }
+        teleportSession = teleportSessionState(from: core)
+    }
+
+    /// The shell mirror of a core `TeleportSessionState`. Fields map
+    /// one-to-one; millis become `Date(timeIntervalSince1970:
+    /// millis / 1000)`. The core state carries no `attemptId` (the
+    /// s236 epoch guard is not in the core yet), so the mirror is
+    /// stamped 0 — unstamped legacy, never a fabricated id. An
+    /// unrecognised core phase is a compile-time exhaustive-switch
+    /// failure, not a runtime guess: no phase is ever fabricated
+    /// from an unknown value.
+    private func teleportSessionState(from core: linkpoint_base.TeleportSessionState) -> TeleportSessionState {
+        TeleportSessionState(
+            active: core.active,
+            destination: core.destination,
+            regionName: core.regionName,
+            phase: teleportPhaseValue(from: core.phase),
+            stepPercent: Int(core.stepPercent),
+            statusText: core.statusText,
+            error: core.error,
+            startedAt: Date(timeIntervalSince1970: TimeInterval(core.startedAt) / 1000),
+            completedAt: core.completedAt.map { Date(timeIntervalSince1970: TimeInterval($0) / 1000) },
+            attemptId: 0
+        )
+    }
+
+    /// Map the core's `TeleportPhase` to the Swift mirror. Exhaustive
+    /// over the seven trunk cases (Models.kt:105-113) — no default
+    /// arm: a future eighth case must fail the build and be decided
+    /// by a human, never silently mapped to a wrong phase.
+    private func teleportPhaseValue(from phase: linkpoint_base.TeleportPhase) -> TeleportPhase {
+        switch phase {
+        case .initiating: return .initiating
+        case .contacting: return .contacting
+        case .preparing: return .preparing
+        case .arriving: return .arriving
+        case .completed: return .completed
+        case .failed: return .failed
+        case .cancelled: return .cancelled
+        }
     }
 
     // MARK: - Camera presets + LEAP read-out (U-61)

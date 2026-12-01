@@ -49,7 +49,15 @@ piece (mirror cycle 15 — pure-Swift epoch-guard model +
 disconnected retry, bridge stamps on `teleportHome` /
 `teleportToLandmark`, over base/Android `37e6d3af`; no live teleport
 session observed yet — the core `teleportSession` StateFlow is a
-first-Xcode-build pin; see `docs/TELEPORT-SESSION-IOS.md`). It is a scaffold: it has never been
+first-Xcode-build pin; see `docs/TELEPORT-SESSION-IOS.md`), and the
+teleport progress UI piece (mirror cycle 17 — `TeleportProgressView`
+sheet: trunk phase display + destination + elapsed + retry gated to
+FAILED + cancel / dismiss, `refreshTeleportSession` converter over
+remote linkpoint-base main `b23b359b` — the core flow exists there,
+the s236 epoch guard does not; COMPLETED 500 ms auto-clear is the
+trunk's decided literal, FAILED / CANCELLED auto-clear stays OPEN;
+landmark retry pending, no orbit controls; see
+`docs/TELEPORT-UI-IOS.md`). It is a scaffold: it has never been
 compiled (no Xcode exists on the Linux VM), and the world view is
 still to come.
 

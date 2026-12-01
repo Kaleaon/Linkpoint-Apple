@@ -67,6 +67,13 @@ struct ConnectedView: View {
     @State private var showingCamera = false
     @State private var showingLodSettings = false
 
+    /// Whether the bridge reports a connected session (for the
+    /// teleport progress sheet's disconnected hint).
+    private var isConnected: Bool {
+        if case .connected = bridge.state { return true }
+        return false
+    }
+
     var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 16) {
@@ -172,6 +179,35 @@ struct ConnectedView: View {
             }
             .sheet(isPresented: $showingLodSettings) {
                 LodSettingsView()
+            }
+            // Teleport progress (mirror cycle 17): the sheet
+            // presents whenever the bridge publishes a teleport
+            // session and dismisses when it clears. A swipe-dismiss
+            // clears the mirror through the bridge (the same clear
+            // the Dismiss button performs). Caveat: the teleport
+            // verbs live in the Text Mode sheet, and iOS shows one
+            // modal at a time — started from inside that sheet, this
+            // progress sheet may not surface until the Text Mode
+            // sheet is dismissed; the live-leg / first-Xcode-build
+            // pass decides whether the progress view moves inline
+            // into TextModeView or the verbs move out. See
+            // docs/TELEPORT-UI-IOS.md.
+            .sheet(isPresented: Binding(
+                get: { bridge.teleportSession != nil },
+                set: { showing in if !showing { bridge.cancelTeleportSession() } }
+            )) {
+                if let teleportSession = bridge.teleportSession {
+                    TeleportProgressView(
+                        session: teleportSession,
+                        isConnected: isConnected,
+                        onRetry: { bridge.retryTeleport() },
+                        onCancel: { bridge.cancelTeleportSession() },
+                        onDismiss: { bridge.cancelTeleportSession() }
+                    )
+                    .onAppear {
+                        bridge.refreshTeleportSession()
+                    }
+                }
             }
         }
     }

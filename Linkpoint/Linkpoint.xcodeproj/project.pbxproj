@@ -29,6 +29,7 @@
 		A1B2C3D4E5F60085 /* LodDebugOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60026 /* LodDebugOverlay.swift */; };
 		A1B2C3D4E5F60086 /* LodSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60027 /* LodSettingsView.swift */; };
 		A1B2C3D4E5F60080 /* TeleportSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60081 /* TeleportSession.swift */; };
+		A1B2C3D4E5F60087 /* TeleportProgressView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60088 /* TeleportProgressView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -54,6 +55,7 @@
 		A1B2C3D4E5F60026 /* LodDebugOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LodDebugOverlay.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60027 /* LodSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LodSettingsView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60081 /* TeleportSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeleportSession.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60088 /* TeleportProgressView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeleportProgressView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60014 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A1B2C3D4E5F60021 /* Linkpoint.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Linkpoint.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -94,6 +96,7 @@
 				A1B2C3D4E5F60026 /* LodDebugOverlay.swift */,
 				A1B2C3D4E5F60027 /* LodSettingsView.swift */,
 				A1B2C3D4E5F60081 /* TeleportSession.swift */,
+				A1B2C3D4E5F60088 /* TeleportProgressView.swift */,
 				A1B2C3D4E5F60014 /* Info.plist */,
 			);
 			path = Linkpoint;
@@ -199,6 +202,7 @@
 				A1B2C3D4E5F60085 /* LodDebugOverlay.swift in Sources */,
 				A1B2C3D4E5F60086 /* LodSettingsView.swift in Sources */,
 				A1B2C3D4E5F60080 /* TeleportSession.swift in Sources */,
+				A1B2C3D4E5F60087 /* TeleportProgressView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
