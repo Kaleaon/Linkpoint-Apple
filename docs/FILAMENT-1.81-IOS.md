@@ -118,11 +118,11 @@ each survey was captured against and are NOT stale pins.
 
 - `Linkpoint/FilamentLights.swift:21` — "and Filament 1.53.4
   `LightManager.h`"
-- `Linkpoint/FilamentLights.swift:93` — "Filament 1.53.4 has no
+- `Linkpoint/FilamentLights.swift:95` — "Filament 1.53.4 has no
   `setCastShadows`"
-- `Linkpoint/FilamentLights.swift:298` — "because Filament 1.53.4
+- `Linkpoint/FilamentLights.swift:315` — "because Filament 1.53.4
   has no ..."
-- `Linkpoint/SessionBridge.swift:4183` — "Filament 1.53.4 has ..."
+- `Linkpoint/SessionBridge.swift:4499` — "Filament 1.53.4 has ..."
 - `Linkpoint/SpotShadow.swift:52` — "Filament 1.53.4 ..."
 - `Linkpoint/WaterFog.swift:86` — "inside Filament 1.53.4 ..."
 - `docs/SPOT-SHADOWS-IOS.md:25` — "Filament 1.53.4 has no

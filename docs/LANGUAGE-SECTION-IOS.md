@@ -22,13 +22,13 @@ shell:
 |---|---|---|
 | D-LANG-1 eighth category pill | LANGUAGE is an eighth pill in Settings · 4030 | iOS has no unified Settings screen yet (session 361 F361.10), so the pill IS the Language sheet — the same sheet-per-section pattern as Camera / Text Mode / LOD / Voice moderation / Privacy / Motion smoothing. The pill arrives with the unified Settings screen; the sheet is its home until then. |
 | D-LANG-2 LIVE in M2 | Picker, checkbox, Apply, file persist live pre-login and in-session; the cap POST is session-gated | Same. The section is live (`languageSectionAvailable`, `LanguagePreference.capabilityAvailableInM2 = true`); the POST reports `LP_NOT_LINKED` / `.noCap` outside a session or a cap-less region, which gates the POST, never the section. |
-| D-LANG-3 own Apply button | Section-local APPLY, never piggybacked on SAVE CHANGES | Landed. The sheet stages picker + toggle in `@State` (`LanguageSettingsView.swift:101-107`) and writes nothing until APPLY (`:155`). `SessionBridge.applyLanguageSettings(code:isPublic:)` (`SessionBridge.swift:2716`) is write-then-update: file FIRST, a failed write returns `.saveFailed` and the session value is unchanged (`LanguageSettingsView.swift:224`). The cycle-24 immediate-apply setters (`setLanguagePreferenceCode` / `setLanguagePreferencePublic` / `updateLanguagePreference(_:)`) are REMOVED — no second path bypasses Apply. |
-| D-LANG-4 live switch, no restart | WinUI re-renders its chrome from `.resw` on Apply | Landed for the sheet, mechanism landed for the app. The sheet re-renders at once (picker row stays on the STORED code; the "System language" row's parenthetical shows the newly resolved native name — `pickerRowLabel`, `LanguageSettingsView.swift:235`). The app renders catalogue strings in the resolved language via `.environment(\.locale, bridge.appLocale)` at the root (`LinkpointApp.swift:43`; `appLocale`, `SessionBridge.swift:636`). The sheet is the FIRST catalogue-rendered surface: its title, the System default row, the toggle label and its explainer come from the `shell.language.*` xcstrings keys. The rest of the app's chrome is still hardcoded English literals (O-U63-5) — see Gaps. No "restart to apply" line is ever shown. |
-| D-LANG-5 pre-login rule | System language until an account is chosen; the chosen account's stored preference governs; login screen re-renders on account-picker change | Landed in iOS form. No account chosen → the preference is `.default` → the system language (`resolvedLanguageDisplay`). A REMEMBERED account is a chosen one: the bridge loads its stored file at launch (`SessionBridge.init`) and on logout (`rememberedLanguagePreference()`), so `appLocale` and the pre-login sheet start from that account's language. The sheet is reachable pre-login from the login screen's Language button (`LoginView.swift:274,298`); a pre-login Apply persists to the remembered account's file when one exists, or holds the value pending (`pendingPreLoginLanguage`, `SessionBridge.swift:752`) for the next login to apply (`loadLanguagePreference`, `:2635`). iOS has no account picker — the name field is the analogue; re-resolving the login screen on name-field change is NOT built (G-LANG-iOS-2). |
-| D-LANG-6 purge-flag behaviour | Flag set/cleared per contract; pending line while it reads 1; never claims a purge happened | Landed, with the flag lifecycle corrected. Cycle 24 cleared the flag inside every Apply, so the pending line could never show. Now the published value is re-read from the core after the set (`languagePreferenceText()`, `SessionBridge.swift:2671-2678`) so the core-set flag is visible, and the purge runs ONLY at login (`loadLanguagePreference` → `purgeLanguageCacheIfNeeded`, `:2635`) — login IS the next start. The purge line (`LanguageSettingsView.swift`) shows while the flag reads 1; the no-op purge (no inventory-name cache exists yet) clears it then. |
-| D-LANG-7 capabilities map | `lp_settings_capabilities_json` gains `"language": true` (shell-side map, not a base getter) | Landed in the tree's own pattern. `LanguagePreference.capabilityKey = "language"` + `capabilityAvailableInM2 = true` (`LanguagePreference.swift:110-115`), `SessionBridge.languageSectionAvailable` (`SessionBridge.swift:615`) — following the `motion_interpolation` pattern (D-U68-5). The iOS shell has no central settings-capabilities JSON yet (the unified Settings screen owns that); the key is recorded here and on the bridge. There is NO `lp_language_capabilities_json` (D-U63-C3) — verified in code, not just in comments. |
-| D-LANG-8 no login-screen row | Picker lives only in Settings; login screen renders in the resolved language, carries no picker/checkbox/Apply | Landed. `LoginView` carries exactly one Language control — the navigation button (`LoginView.swift:274`); zero `Picker(`, and the only `Toggle(` is "Remember my name on this device". The button is the iOS equivalent of the WinUI login-shell SETTINGS button: navigation, never the section itself. |
-| D-LANG-9 `{name}` substitution shell-side | `lp_language_string` renders placeholders INTACT; the shell substitutes; unknown variables stay literal | Landed as the render-time utility. Five catalogue keys carry a `{name}` (`camera.preset.not_found`, `friends.is_online`, `groups.member_joined`, `inventory.offer_received`, `teleport.offer_received`) — verified intact in all three locales; `String.substitutingName(_:)` (`LanguagePreference.swift:433`) substitutes only `{name}` at render time. The section's own copy contains no `{name}` (its status line is composed in Swift, not from a catalogue template). No caller renders one of the five keys yet (O-U63-5) — the helper is the utility those consumers call, pinned by vectors. |
+| D-LANG-3 own Apply button | Section-local APPLY, never piggybacked on SAVE CHANGES | Landed. The sheet stages picker + toggle in `@State` (`LanguageSettingsView.swift:101-107`) and writes nothing until APPLY (`:155`). `SessionBridge.applyLanguageSettings(code:isPublic:)` (`SessionBridge.swift:3809`) is write-then-update: file FIRST, a failed write returns `.saveFailed` and the session value is unchanged (`LanguageSettingsView.swift:224`). The cycle-24 immediate-apply setters (`setLanguagePreferenceCode` / `setLanguagePreferencePublic` / `updateLanguagePreference(_:)`) are REMOVED — no second path bypasses Apply. |
+| D-LANG-4 live switch, no restart | WinUI re-renders its chrome from `.resw` on Apply | Landed for the sheet, mechanism landed for the app. The sheet re-renders at once (picker row stays on the STORED code; the "System language" row's parenthetical shows the newly resolved native name — `pickerRowLabel`, `LanguageSettingsView.swift:235`). The app renders catalogue strings in the resolved language via `.environment(\.locale, bridge.appLocale)` at the root (`LinkpointApp.swift:43`; `appLocale`, `SessionBridge.swift:760`). The sheet is the FIRST catalogue-rendered surface: its title, the System default row, the toggle label and its explainer come from the `shell.language.*` xcstrings keys. The rest of the app's chrome is still hardcoded English literals (O-U63-5) — see Gaps. No "restart to apply" line is ever shown. |
+| D-LANG-5 pre-login rule | System language until an account is chosen; the chosen account's stored preference governs; login screen re-renders on account-picker change | Landed in iOS form. No account chosen → the preference is `.default` → the system language (`resolvedLanguageDisplay`). A REMEMBERED account is a chosen one: the bridge loads its stored file at launch (`SessionBridge.init`) and on logout (`rememberedLanguagePreference()`), so `appLocale` and the pre-login sheet start from that account's language. The sheet is reachable pre-login from the login screen's Language button (`LoginView.swift:276`); a pre-login Apply persists to the remembered account's file when one exists, or holds the value pending (`pendingPreLoginLanguage`, `SessionBridge.swift:901`) for the next login to apply (`loadLanguagePreference`, `:3728`). iOS has no account picker — the name field is the analogue; re-resolving the login screen on name-field change is NOT built (G-LANG-iOS-2). |
+| D-LANG-6 purge-flag behaviour | Flag set/cleared per contract; pending line while it reads 1; never claims a purge happened | Landed, with the flag lifecycle corrected. Cycle 24 cleared the flag inside every Apply, so the pending line could never show. Now the published value is re-read from the core after the set (`languagePreferenceText()`, `SessionBridge.swift:3764-3767`) so the core-set flag is visible, and the purge runs ONLY at login (`loadLanguagePreference` → `purgeLanguageCacheIfNeeded`, `:3728`) — login IS the next start. The purge line (`LanguageSettingsView.swift`) shows while the flag reads 1; the no-op purge (no inventory-name cache exists yet) clears it then. |
+| D-LANG-7 capabilities map | `lp_settings_capabilities_json` gains `"language": true` (shell-side map, not a base getter) | Landed in the tree's own pattern. `LanguagePreference.capabilityKey = "language"` + `capabilityAvailableInM2 = true` (`LanguagePreference.swift:111-116`), `SessionBridge.languageSectionAvailable` (`SessionBridge.swift:739`) — following the `motion_interpolation` pattern (D-U68-5). The iOS shell has no central settings-capabilities JSON yet (the unified Settings screen owns that); the key is recorded here and on the bridge. There is NO `lp_language_capabilities_json` (D-U63-C3) — verified in code, not just in comments. |
+| D-LANG-8 no login-screen row | Picker lives only in Settings; login screen renders in the resolved language, carries no picker/checkbox/Apply | Landed. `LoginView` carries exactly one Language control — the navigation button (`LoginView.swift:276`); zero `Picker(`, and the only `Toggle(` is "Remember my name on this device". The button is the iOS equivalent of the WinUI login-shell SETTINGS button: navigation, never the section itself. |
+| D-LANG-9 `{name}` substitution shell-side | `lp_language_string` renders placeholders INTACT; the shell substitutes; unknown variables stay literal | Landed as the render-time utility. Five catalogue keys carry a `{name}` (`camera.preset.not_found`, `friends.is_online`, `groups.member_joined`, `inventory.offer_received`, `teleport.offer_received`) — verified intact in all three locales; `String.substitutingName(_:)` (`LanguagePreference.swift:434`) substitutes only `{name}` at render time. The section's own copy contains no `{name}` (its status line is composed in Swift, not from a catalogue template). No caller renders one of the five keys yet (O-U63-5) — the helper is the utility those consumers call, pinned by vectors. |
 | D-LANG-10 never re-translate fr/ja | `.resw` generated, never hand-edited; fr/ja consumed verbatim | Landed. The xcstrings catalogue is unchanged by this cycle (350 keys: 346 core + 4 shell-owned). fr/ja re-verified byte-for-byte against the pinned core maps (T20: full FR + full JA, 346 keys each). No catalogue value was edited, added, or "fixed" here. |
 
 ## The core surface (read-only — never edited from this repo)
@@ -62,17 +62,17 @@ there. It is already there, from cycle 24, and this cycle
 verified the full chain instead of re-landing it:
 
 - The core posts ONLY on a resolved-language change
-  (`ViewerSession.kt:2281-2287` — see above).
+  (`ViewerSession.kt:2335-2341` — see above).
 - The iOS shell posts on EVERY apply:
-  `applyLanguagePreference()` (`SessionBridge.swift:2671`)
+  `applyLanguagePreference()` (`SessionBridge.swift:3764`)
   calls `pushAgentLanguage()` unconditionally after the core
-  set, and `applyLanguageSettings` (`:2716`) routes every
+  set, and `applyLanguageSettings` (`:3809`) routes every
   Apply through it — including a public-only flip, where the
   body is identical to the last POST except for
   `language_is_public`. The POST is idempotent; the grid
   records the same value twice when the resolved language
   did change.
-- `pushAgentLanguage()` (`SessionBridge.swift:2788`) checks the
+- `pushAgentLanguage()` (`SessionBridge.swift:3881`) checks the
   cap on the core's public `capabilities` flow, then calls the
   suspend `updateAgentLanguage()` — `.sending` → `.pushed` /
   `.failed` / `.noCap`. (O-U63-2 caveat stands: a change in the
@@ -91,7 +91,7 @@ line (`LanguageSettingsView.swift:215-227`):
 > (\<resolved code>). \<grid line>."
 
 The grid line is "The grid is told now." with a live session
-(`bridge.hasLiveSession`, `SessionBridge.swift:622`) and "The
+(`bridge.hasLiveSession`, `SessionBridge.swift:746`) and "The
 grid is told when you connect." pre-login — never "told now"
 without a session (K-LANG-5). A failed file write shows
 "Could not save the language preference." and the session
@@ -172,15 +172,15 @@ claims a POST the push state contradicts.
   immediate-apply API is gone by design (D-LANG-3). Six
   cycle-24 vector checks fail on exactly that API and the old
   logout expectation; nothing else regressed (175 pass).
-- **F-C27-2 (pre-existing quirk, not this cycle's):**
-  `SessionBridge.Prefs.rememberName` and
-  `Prefs.rememberedName` are BOTH the string
-  `"linkpoint.rememberedName"` — the remember-name Bool and
-  the remembered-name string share one UserDefaults key
-  (`SessionBridge.swift:698-699`, `LoginView.swift:67`).
-  The language path reads the STRING via the bridge's
-  `rememberedName` and is unaffected, but the toggle's Bool
-  read is suspect. Recorded, not fixed here.
+- **F-C27-2 (CORRECTED session 401 — never true in this tree):**
+  `SessionBridge.Prefs.rememberName` (`"linkpoint.rememberName"`)
+  and `Prefs.rememberedName` (`"linkpoint.rememberedName"`) are
+  DISTINCT UserDefaults keys (`SessionBridge.swift:915-916`,
+  `LoginView.swift:70-71`) — the cycle-27 record misread the two
+  near-identical strings as one shared key. The toggle's Bool read
+  (`LoginView.swift:71`) reads its own key and is not suspect on
+  this ground; the language path reads the STRING via the bridge's
+  `rememberedName` and is unaffected. No shared-key collision exists.
 - **F-C27-3 (stale KDoc, corrected in this tree only):** the
   "OpenSim 0.9.3.0 does not [offer the cap]" line appeared in
   three places — the core's `updateAgentLanguage` KDoc
