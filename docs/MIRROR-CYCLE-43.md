@@ -88,11 +88,17 @@ JSON mappings file). D-A11Y-10 no session push in v1
 
 ## §4 — Push record
 
-- Remote head before push: (re-read fresh at push
-  time; see the push log below).
-- Pushed commit: (SHA + tree verification below).
-- Tree verification: remote tree == local tree
-  (via `gh.py /git/commits/<sha>`).
+- Remote head before push: e6a9964f8c6fa5623141c6865fb441cc3ff84b4b
+  (re-read fresh immediately before pushing; the Apple loop's
+  APPETIZE.md green-run record — adopted locally first as sync
+  commit 576a311 so the push could not revert it).
+- Pushed commit: 68e8487fbe514c0b8eec34e41114d7e383df75d3
+  (recreated via api_push_generic.py; local leg commit 9867c07,
+  parent 576a311; ref PATCHed, no 422).
+- Tree verification: remote tree c173a3bc5b83f77067971576947b6b61b1b89c25
+  == local tree c173a3bc5b83f77067971576947b6b61b1b89c25 (API readback;
+  8 files, all present; APPETIZE.md blob 62f5d418 intact — the
+  loop's commit was not reverted). Parent on remote: e6a9964f.
 
 ## §5 — Open items (carried)
 
