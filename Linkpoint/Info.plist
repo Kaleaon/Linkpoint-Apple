@@ -12,6 +12,33 @@
 	<string>2.0.0</string>
 	<key>CFBundleShortVersionString</key>
 	<string>2.0.0</string>
+	<!-- SLurl deep links (mirror cycle 74): the custom URL
+	     schemes the app opens — secondlife://, sl://, hop:// —
+	     mirroring Android's intent-filters in
+	     AndroidManifest.xml (Linkpoint-Android 9fc18230). The
+	     app receives them through `.onOpenURL` and the bridge's
+	     `handleExternalSlurl`. The web half (https
+	     maps.secondlife.com/secondlife/) is NOT declared here:
+	     iOS universal links need an `applinks` associated-domains
+	     entitlement plus Linden's apple-app-site-association
+	     file on maps.secondlife.com, which this shell cannot
+	     declare for Linden's domain (D74.8). A maps link tapped
+	     in Safari therefore opens in the browser, not the app;
+	     pasting it into the login / minimap destination field
+	     still parses. -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>app.linkpoint.viewer.slurl</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>secondlife</string>
+				<string>sl</string>
+				<string>hop</string>
+			</array>
+		</dict>
+	</array>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<!-- No UILaunchStoryboardName / UIMainStoryboardFile: this is a

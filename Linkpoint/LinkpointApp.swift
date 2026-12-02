@@ -32,6 +32,13 @@ struct LinkpointApp: App {
         WindowGroup {
             ContentView()
                 .environmentObject(bridge)
+                // SLurl deep links (mirror cycle 74): the app
+                // opens secondlife://, sl:// and hop:// URLs
+                // (CFBundleURLTypes in Info.plist). A non-SLurl
+                // returns false from the bridge and is ignored.
+                .onOpenURL { url in
+                    _ = bridge.handleExternalSlurl(url.absoluteString)
+                }
                 // U-63 live switch (D-LANG-4, mirror cycle 27):
                 // the app renders catalogue strings
                 // (`Text` with a Localizable key,
@@ -514,6 +521,45 @@ struct ConnectedView: View {
                     ScriptDialogView()
                 }
             }
+            // External SLurl teleport confirm (mirror cycle 74,
+            // Android Root.kt `ExternalTeleportConfirmDialog`):
+            // an external link received while connected queues a
+            // prompt on the bridge; the alert confirms the
+            // teleport or dismisses it. The live teleport itself
+            // waits on the direct-handle verb — confirming stamps
+            // the teleport session and the live leg drives it (see
+            // SessionBridge.teleportToSlurlDestination).
+            .alert(
+                "Teleport to SLurl?",
+                isPresented: Binding(
+                    get: { bridge.pendingTeleportPrompt != nil },
+                    set: { showing in if !showing { bridge.dismissPendingTeleport() } }
+                ),
+                presenting: bridge.pendingTeleportPrompt
+            ) { dest in
+                Button("Cancel", role: .cancel) {
+                    bridge.dismissPendingTeleport()
+                }
+                .accessibilityIdentifier("external_teleport_cancel")
+                Button("Teleport") {
+                    bridge.confirmPendingTeleport()
+                }
+                .accessibilityIdentifier("external_teleport_confirm")
+            } message: { dest in
+                Text(externalTeleportMessage(for: dest))
+            }
         }
+    }
+
+    /// The confirm dialog's message, mirroring Android Root.kt:
+    /// the destination label, the grid host when the link named
+    /// one, and the confirm line.
+    private func externalTeleportMessage(for dest: SlurlDestination) -> String {
+        var parts = [dest.toDisplayLabel()]
+        if let host = dest.gridHost, !host.isEmpty {
+            parts.append("Grid host: \(host)")
+        }
+        parts.append("An external link requested an in-world teleport to this region and coordinates. Confirm to teleport now.")
+        return parts.joined(separator: "\n")
     }
 }

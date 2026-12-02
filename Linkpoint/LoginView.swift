@@ -47,6 +47,15 @@ struct LoginView: View {
     @State private var password = ""
     @State private var mfaCode = ""
     @State private var start = "last"
+    /// Custom start mode (mirror cycle 74): the "Custom region
+    /// or SLurl" start choice, mirroring Android LoginScreen's
+    /// `customStartMode` (LoginScreen.kt:60-80, 9fc18230). When on,
+    /// the text field below parses region / Region/x/y/z / SLurl
+    /// input live through SlurlParser and the login `start` is the
+    /// parsed destination's `uri:Region&x&y&z` form.
+    @State private var customStartMode = false
+    @State private var customStartInput = ""
+    @State private var selectedDest: SlurlDestination?
     @State private var remember: Bool
     @State private var gridMenuOpen = false
     @State private var startMenuOpen = false
@@ -69,7 +78,22 @@ struct LoginView: View {
         _grid = State(initialValue: SessionBridge.grid(forKey: gridKey))
         _name = State(initialValue: defaults.string(forKey: SessionBridge.Prefs.rememberedName) ?? "")
         _remember = State(initialValue: defaults.bool(forKey: SessionBridge.Prefs.rememberName))
-        _start = State(initialValue: defaults.string(forKey: SessionBridge.Prefs.startLocation) ?? "last")
+        let storedStart = defaults.string(forKey: SessionBridge.Prefs.startLocation) ?? "last"
+        _start = State(initialValue: storedStart)
+        // Custom start seeding (mirror cycle 74, Android
+        // LoginScreen.kt:65-80): a stored `uri:` start reopens in
+        // custom mode with the destination's coordinate path in
+        // the field; an unparseable stored `uri:` keeps its raw
+        // remainder so nothing the user typed is silently lost.
+        if storedStart.lowercased().hasPrefix("uri:") {
+            _customStartMode = State(initialValue: true)
+            if let dest = SlurlParser.parse(storedStart) {
+                _customStartInput = State(initialValue: dest.toCoordinatePath())
+                _selectedDest = State(initialValue: dest)
+            } else {
+                _customStartInput = State(initialValue: String(storedStart.dropFirst(4)).replacingOccurrences(of: "&", with: "/"))
+            }
+        }
     }
 
     private var working: Bool {
@@ -101,9 +125,30 @@ struct LoginView: View {
     private var startLabel: String {
         switch start {
         case "home": return "Home"
-        case let value where value.hasPrefix("uri:"): return "Region: \(value.dropFirst(4).split(separator: "&").first ?? "")"
+        case let value where value.hasPrefix("uri:"):
+            if customStartMode, let dest = selectedDest { return dest.toDisplayLabel() }
+            if customStartMode { return "Custom region or SLurl" }
+            if let dest = selectedDest { return dest.toDisplayLabel() }
+            return "Region: \(value.dropFirst(4).split(separator: "&").first ?? "")"
         default: return "Last location"
         }
+    }
+
+    /// Applies an external SLurl destination received while
+    /// disconnected (mirror cycle 74, Android
+    /// LoginScreen.kt:92-100 `LaunchedEffect(pendingLoginDest)`):
+    /// the matched grid key switches the grid picker, the
+    /// destination becomes the custom start, and the pending
+    /// destination is consumed so it applies exactly once.
+    private func applyPendingLoginDestination(_ dest: SlurlDestination) {
+        if let key = SlurlParser.matchKnownGridKey(dest.gridHost) {
+            grid = SessionBridge.grid(forKey: key)
+        }
+        selectedDest = dest
+        customStartMode = true
+        customStartInput = dest.toCoordinatePath()
+        start = dest.toStartLocationUri()
+        bridge.consumePendingLoginDestination()
     }
 
     var body: some View {
@@ -225,6 +270,22 @@ struct LoginView: View {
                     Menu {
                         Button("Last location") { start = "last" }
                         Button("Home") { start = "home" }
+                        // Custom region or SLurl (mirror cycle 74,
+                        // Android LoginScreen.kt:299-315): opens
+                        // custom mode; a parseable field becomes
+                        // the start at once, and a matched grid
+                        // key switches the grid picker.
+                        Button("Custom region or SLurl…") {
+                            customStartMode = true
+                            let parsed = SlurlParser.parse(customStartInput)
+                            selectedDest = parsed
+                            if let parsed {
+                                start = parsed.toStartLocationUri()
+                                if let key = SlurlParser.matchKnownGridKey(parsed.gridHost) {
+                                    grid = SessionBridge.grid(forKey: key)
+                                }
+                            }
+                        }
                     } label: {
                         HStack {
                             Text(startLabel)
@@ -237,6 +298,50 @@ struct LoginView: View {
                         .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
                     }
                     .disabled(working)
+                }
+
+                // Custom start field (mirror cycle 74, Android
+                // LoginScreen.kt:323-355): region, Region/x/y/z,
+                // or SLurl, parsed live. A parseable value becomes
+                // the login `start` at once (and switches the grid
+                // when the SLurl names a known grid); a non-blank
+                // unparseable value shows the error line and the
+                // login still uses the last valid start — it never
+                // sends a malformed `uri:` to the grid.
+                if customStartMode {
+                    VStack(alignment: .leading, spacing: 4) {
+                        TextField("Region, Region/x/y/z, or SLurl", text: $customStartInput)
+                            .textInputAutocapitalization(.never)
+                            .disableAutocorrection(true)
+                            .disabled(working)
+                            .padding(.horizontal, 12)
+                            .frame(minHeight: 44)
+                            .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
+                            .accessibilityIdentifier("login_custom_start_input")
+                            .onChange(of: customStartInput) { raw in
+                                let parsed = SlurlParser.parse(raw)
+                                selectedDest = parsed
+                                if let parsed {
+                                    start = parsed.toStartLocationUri()
+                                    if let key = SlurlParser.matchKnownGridKey(parsed.gridHost) {
+                                        grid = SessionBridge.grid(forKey: key)
+                                    }
+                                }
+                            }
+                        if customStartInput.isEmpty {
+                            Text("Ahern/128/128/30 or secondlife://…")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        } else if let dest = selectedDest {
+                            Text("Destination: \(dest.toDisplayLabel())")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        } else {
+                            Text("Enter a valid region name, Region/x/y/z, or SLurl")
+                                .font(.footnote)
+                                .foregroundStyle(.red)
+                        }
+                    }
                 }
 
                 Toggle("Remember my name on this device", isOn: $remember)
@@ -302,6 +407,12 @@ struct LoginView: View {
             .padding(.bottom, 24)
         }
         .scrollDismissesKeyboard(.interactively)
+        // External SLurl while disconnected (mirror cycle 74):
+        // a pending login destination from the bridge applies
+        // here and is consumed — the grid + start switch to it.
+        .onChange(of: bridge.pendingLoginDestination) { dest in
+            if let dest { applyPendingLoginDestination(dest) }
+        }
         // Layout packs + theme (mirror cycle 35): the login screen
         // wears the current theme — background from the scheme,
         // field corners from the layout pack.

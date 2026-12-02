@@ -63,6 +63,17 @@ struct MinimapView: View {
     /// The selected marker's id — its name + distance show on the
     /// canvas. Set by tapping a marker row.
     @State private var selectedMarkerId: String?
+    /// The SLurl / region destination input (mirror cycle 74,
+    /// Android MapScreen's destination field): parsed live through
+    /// SlurlParser; the Go button stays disabled until the
+    /// direct-handle teleport verb lands (same verb the Teleport
+    /// to waypoint button waits on).
+    @State private var slurlDestinationInput = ""
+
+    /// The live parse of the destination field, if any.
+    private var parsedSlurlDestination: SlurlDestination? {
+        slurlDestinationInput.isEmpty ? nil : SlurlParser.parse(slurlDestinationInput)
+    }
     /// The 1 s poll timer (§4.7) — started on appear, stopped on
     /// disappear. Never runs in background.
     @State private var pollTimer: Timer?
@@ -75,6 +86,7 @@ struct MinimapView: View {
                         zoomRow
                         minimapCanvas(snapshot: snapshot)
                         waypointRow(snapshot: snapshot)
+                        slurlDestinationRow
                         Text(snapshot.statusLine(zoom: zoom))
                             .font(.footnote)
                             .foregroundStyle(.secondary)
@@ -560,6 +572,50 @@ struct MinimapView: View {
                     .foregroundStyle(.secondary)
                     .accessibilityLabel("No waypoint set")
             }
+        }
+    }
+
+    // MARK: - SLurl destination (§6.5, mirror cycle 74)
+
+    /// The "Go to region or SLurl" row: the MapScreen
+    /// destination field in iOS parameters — a text field parsed
+    /// live through SlurlParser, a destination label, and a Go
+    /// button that stays DISABLED until the direct-handle
+    /// teleport verb lands. The field never teleports on its own:
+    /// a Go tap that teleported without the verb would be a lie,
+    /// the same rule the waypoint button follows (D-U79-S6).
+    private var slurlDestinationRow: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Go to region or SLurl")
+                .font(.headline)
+            HStack(spacing: 12) {
+                TextField("Region/128/128/30 or secondlife://…", text: $slurlDestinationInput)
+                    .textInputAutocapitalization(.never)
+                    .disableAutocorrection(true)
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 44)
+                    .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+                    .accessibilityIdentifier("map_destination_input")
+                Button("Go") {}
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+                    .disabled(true)
+                    .accessibilityLabel("Go — unavailable until the direct-handle teleport verb lands")
+            }
+            if !slurlDestinationInput.isEmpty {
+                if let dest = parsedSlurlDestination {
+                    Text("Destination: \(dest.toDisplayLabel())")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text("Enter a valid region name, Region/x/y/z, or SLurl")
+                        .font(.footnote)
+                        .foregroundStyle(.red)
+                }
+            }
+            Text("Teleport to a SLurl destination arrives with the direct-handle teleport verb — the same verb the Teleport to waypoint button waits on.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
         }
     }
 

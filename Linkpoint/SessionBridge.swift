@@ -2511,6 +2511,89 @@ final class SessionBridge: ObservableObject {
         session.teleportHome()
     }
 
+    // MARK: - SLurl deep links (mirror cycle 74)
+
+    /// The SLurl destination the login screen should prefill from
+    /// an external deep link received while disconnected, mirroring
+    /// `ViewerHost.pendingLoginDestination`. Consumed by LoginView
+    /// (which applies the grid key + start location, then calls
+    /// `consumePendingLoginDestination()`).
+    @Published private(set) var pendingLoginDestination: SlurlDestination?
+
+    /// The SLurl destination awaiting in-session teleport
+    /// confirmation, mirroring `ViewerHost.pendingTeleportPrompt`.
+    /// The ConnectedView alert presents it; confirm / dismiss
+    /// clear it through the methods below.
+    @Published private(set) var pendingTeleportPrompt: SlurlDestination?
+
+    /// Handles an external SLurl deep link (`secondlife://`,
+    /// `sl://`, `hop://`, `maps.secondlife.com/secondlife/`),
+    /// mirroring `ViewerHost.handleExternalSlurl`
+    /// (ViewerHost.kt:266-285, Linkpoint-Android 9fc18230).
+    /// Prefills the login start location when disconnected, or
+    /// queues a confirmation dialog before an in-session
+    /// teleport when connected. Returns false when the URL is not
+    /// a SLurl at all — the caller (`.onOpenURL`) then ignores it.
+    func handleExternalSlurl(_ rawUri: String) -> Bool {
+        guard let dest = SlurlParser.parseUrl(rawUri) else { return false }
+        AutoBugReporter.shared.recordBreadcrumb(
+            category: "slurl",
+            message: "External SLurl received: \(dest.toDisplayLabel())"
+        )
+        switch state {
+        case .idle, .failed, .needsMfa:
+            if let key = SlurlParser.matchKnownGridKey(dest.gridHost) {
+                UserDefaults.standard.set(key, forKey: Prefs.gridKey)
+            }
+            UserDefaults.standard.set(dest.toStartLocationUri(), forKey: Prefs.startLocation)
+            startLocation = dest.toStartLocationUri()
+            pendingLoginDestination = dest
+            return true
+        case .working, .connected:
+            pendingTeleportPrompt = dest
+            return true
+        }
+    }
+
+    /// Clears the pending login destination after LoginView has
+    /// applied it, mirroring `ViewerHost.consumePendingLoginDestination`.
+    func consumePendingLoginDestination() {
+        pendingLoginDestination = nil
+    }
+
+    /// Dismisses the pending in-session teleport prompt without
+    /// teleporting, mirroring `ViewerHost.dismissPendingTeleport`.
+    func dismissPendingTeleport() {
+        pendingTeleportPrompt = nil
+    }
+
+    /// Confirms the pending in-session teleport, mirroring
+    /// `ViewerHost.confirmPendingTeleport` — the prompt clears
+    /// first, then the destination is driven through
+    /// `teleportToSlurlDestination(_:)`.
+    func confirmPendingTeleport() {
+        guard let dest = pendingTeleportPrompt else { return }
+        pendingTeleportPrompt = nil
+        teleportToSlurlDestination(dest)
+    }
+
+    /// Teleport to a SLurl destination: stamps the shell-side
+    /// teleport session (destination = the SLurl display label),
+    /// mirroring `ViewerHost.confirmPendingTeleport`'s
+    /// `session.teleport(region, x, y, z)` call shape.
+    ///
+    /// TODO(first-Xcode-build): the live call — the core's
+    /// direct-handle `teleport(regionName:x:y:z:)` — has no pinned
+    /// Swift export yet (the direct-handle teleport verb; the same
+    /// gap `retryTeleport`'s named-region branch already records).
+    /// The freshly-started INITIATING session is left in place for
+    /// the live leg to drive, exactly as `retryTeleport` does.
+    func teleportToSlurlDestination(_ dest: SlurlDestination) {
+        teleportSession = teleportSessionStore.startTeleportSession(
+            destination: dest.toDisplayLabel()
+        )
+    }
+
     /// Retry the current teleport (mirror cycle 15, session 236).
     /// Synchronous when disconnected: the session fails with "Not
     /// connected to Second Life" and no async work is launched, so
