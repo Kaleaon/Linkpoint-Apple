@@ -79,10 +79,15 @@ echo "OK: executable present: $EXEC_NAME ($(wc -c < "$EXEC" | tr -d ' ') bytes)"
 # arm64 Mach-O — the difference is the platform load command, so `file`
 # alone is NOT proof. Use otool when available.
 if command -v otool >/dev/null 2>&1; then
-  if otool -l "$EXEC" | grep -A2 LC_BUILD_VERSION | grep -qi simulator; then
-    echo "OK: LC_BUILD_VERSION names an iOS Simulator platform"
-  elif otool -l "$EXEC" | grep -q LC_BUILD_VERSION; then
-    echo "FAIL: binary has LC_BUILD_VERSION but it is NOT a simulator platform — this is a device build, Appetize will reject it" >&2
+  # otool prints the platform as a NUMBER (Mach-O PLATFORM_* constants):
+  # 2 = iOS (device), 7 = iOS Simulator. An earlier version of this check
+  # grepped the otool output for the word "simulator", which never
+  # appears, and failed a good simulator build (platform 7).
+  PLATFORM=$(otool -l "$EXEC" | awk '/LC_BUILD_VERSION/{found=1} found && $1=="platform"{print $2; exit}')
+  if [ "$PLATFORM" = "7" ]; then
+    echo "OK: LC_BUILD_VERSION platform 7 = iOS Simulator"
+  elif [ -n "$PLATFORM" ]; then
+    echo "FAIL: LC_BUILD_VERSION platform is $PLATFORM, not 7 (iOS Simulator) — Appetize will reject this build" >&2
     otool -l "$EXEC" | grep -A3 LC_BUILD_VERSION >&2 || true
     exit 1
   else
