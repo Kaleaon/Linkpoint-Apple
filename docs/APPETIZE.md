@@ -98,3 +98,56 @@ Mach-O, so `file` output alone does not prove which one you have.
   not this document.
 - No Filament renderer is linked in this shell yet; the Appetize build
   is the login / SwiftUI shell over the core, same as the Xcode build.
+
+## Status — 2026-12-01: GREEN
+
+CI run 50 (head a20d55b3) is the first fully green run: the workflow
+compiles the whole shell, links the core, zips and verifies
+`Linkpoint.appetize.zip` (6,898,223 bytes), and uploads it as the
+`linkpoint-appetize` artifact. Verified again after download: one
+`Linkpoint.app` at the zip top level, bundle id `app.linkpoint.viewer`,
+version 2.0.0, arm64 Mach-O executable, and the macOS-side verifier
+confirms LC_BUILD_VERSION platform 7 (iOS Simulator). The base is
+statically linked into `Linkpoint.debug.dylib` (Debug configuration).
+
+Getting there took ~30 fix commits across this repo and
+`linkpoint-base`. The durable lessons:
+
+- **The shell had never been compiled.** Five rounds of first-compile
+  fixes were needed. Kotlin/Native's generated header
+  (`linkpoint_base.h`, uploaded by CI as the `linkpoint-base-header`
+  artifact) is the ground truth for every spelling — guess nothing.
+- **Nested Kotlin types export dotted**: `PendingOffer.ScriptDialog`,
+  `OmnifilterImportResult.Imported`, `CmdLine.Command`,
+  `Messages.GrabSurfaceInfo`. Companion members need the companion:
+  `Uuid.companion.parse(...)`, `Circuit.companion.to(...)`.
+- **Single-word enum entries export all-lowercase**
+  (`CameraMode.thirdperson`); multi-word entries go lowerCamelCase
+  (`CmdLine.Command.teleportPosition`).
+- **Kotlin default arguments do not exist in Swift.** Every
+  constructor/function parameter must be passed, mirroring the
+  Kotlin defaults (ViewerSession: timeouts 30s/60s/5s;
+  Circuit.to: 1000ms/5/200ms).
+- **kotlinx factories are not re-exported.** `MainScope()` is absent
+  from the header, so the core provides `linkpointMainScope()`
+  (linkpoint-base `ShellScope.kt`); Swift calls
+  `ShellScopeKt.linkpointMainScope()`.
+- **StateFlow reads**: the exported protocol's property is named
+  `value_` and typed `Any?` — cast at every read site to the flow's
+  element type.
+- **Kotlin 2.4.21's `platform.Foundation` binding is drastically
+  reduced** (no usable NSURLSession/NSLocale surface). The Apple
+  HTTP actual is CFNetwork C API (`HttpCFNetwork.kt` in
+  linkpoint-base); the locale actual is CFLocale.
+- **Pin the simulator arch**: an unpinned generic destination links
+  x86_64 while the XCFramework carries only the arm64 simulator
+  slice — `package-appetize.sh` sets `ARCHS=arm64 ONLY_ACTIVE_ARCH=YES`.
+- **`otool` prints platforms as numbers**: 7 = iOS Simulator,
+  2 = iOS device. The verifier checks the number.
+
+## Still honest gaps
+
+- The app has never been *run* — Appetize (or a simulator) is the
+  first runtime test. Compile+link+package is proven; behaviour is not.
+- No Filament renderer is linked into this shell yet; the 3D view is
+  the shell's own placeholder surface.
