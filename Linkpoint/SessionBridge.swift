@@ -721,6 +721,18 @@ final class SessionBridge: ObservableObject {
     /// this (see AccessibilityRemapView). The effect waits
     /// on the keyboard/controller input path.
     @Published private(set) var remapTable: AccessibilityRemapTable = .default
+    /// The world-input controller (mirror cycle 78): the
+    /// hardware keyboard + gamepad binding model for the 3D
+    /// world viewport (`WorldInputController` — the trunk's
+    /// `WorldInput.kt` in iOS parameters). Owned here so
+    /// the Controls sheet and the world view share one
+    /// instance; the world view drives it through
+    /// `WorldInputFocusController`, the Controls sheet edits
+    /// its config (see `WorldInputSettingsView`). The
+    /// config is per-account (see `worldInputAccount`).
+    /// No session push — the axes feed the world view's
+    /// movement dispatch when it lands, not the core.
+    let worldInputController = WorldInputController()
     /// The live minimap snapshot (U-79, mirror cycle 44): the
     /// region, self position, markers, waypoint and vector-grid
     /// flag the Minimap strip + the text-mode MARKERS section
@@ -963,6 +975,11 @@ final class SessionBridge: ObservableObject {
     /// 43), so an Apply while connected persists under the
     /// right key. Nil while logged out.
     private var accessibilityAccount: (gridKey: String, name: String)?
+    /// The account the stored world-input config file
+    /// belongs to (mirror cycle 78), so a Controls-sheet
+    /// change while connected persists under the right key.
+    /// Nil while logged out.
+    private var worldInputAccount: (gridKey: String, name: String)?
     /// Accessibility settings staged by a pre-login Apply with
     /// no remembered account (the D-LANG-5 pattern): the next
     /// login applies them to the account that logs in and
@@ -1346,6 +1363,17 @@ final class SessionBridge: ObservableObject {
                     self.remapTable = AccessibilityRemapStore.load(
                         gridKey: grid.key, name: name
                     )
+                    // World input (mirror cycle 78): load this
+                    // account's stored key/gamepad config into
+                    // the shared input controller BEFORE the
+                    // world view can meet a keypress — a stored
+                    // config is the config the viewport uses
+                    // from the first frame, not applied after
+                    // the defaults have already been used. A
+                    // missing file is not an error — the viewer
+                    // defaults stand.
+                    self.worldInputAccount = (gridKey: grid.key, name: name)
+                    self.loadWorldInputSettings()
                     // U-79 live minimap (mirror cycle 44): load
                     // this account's waypoint. A missing file is
                     // not an error — no waypoint set. A malformed
@@ -1561,6 +1589,16 @@ final class SessionBridge: ObservableObject {
                 self.languageAccount = nil
                 self.languagePreference = self.rememberedLanguagePreference()
                 self.languagePush = .noSession
+                // World input (mirror cycle 78): the stored
+                // config file survives logout (per-account, NOT
+                // cleared on connect/disconnect) — only the live
+                // account binding is dropped, and the next login
+                // re-loads the stored value. Held movement keys
+                // are cleared with the session — a key held
+                // across logout must never keep the avatar moving
+                // on the next login.
+                self.worldInputAccount = nil
+                self.worldInputController.clearHeld()
                 // Layout packs + theme (mirror cycle 35): the stored
                 // appearance file survives logout (per-account, NOT
                 // cleared on connect/disconnect) — only the live
@@ -2494,6 +2532,36 @@ final class SessionBridge: ObservableObject {
     func touchObject(localId: Int64) {
         guard let session else { return }
         session.touchObject(localId: localId, surface: zeroSurface)
+    }
+
+    /// Touch an object at a picked face / UV (spec S6
+    /// fallback): the HUD-prim activation fallback — the
+    /// ray-pick at the node centre failed (geometry still
+    /// streaming, or the centre is hollow) — still sends
+    /// `session.touchObject` at face 0, UV (0.5, 0.5), ST
+    /// from face 0's texture, so a VoiceOver click on a HUD
+    /// prim always produces a touch, never a silent no-op
+    /// (`HudRenderer.kt:292-306` `activateVirtualPrim`).
+    /// The same surface shape (one `GrabSurfaceInfo` entry
+    /// per grab, face + UV/ST + zero position/normal/
+    /// binormal) is what the core's `touchObject` already
+    /// sends with the zero surface — only the UV/ST and
+    /// face differ. No-op while disconnected.
+    /// TODO(first-Xcode-build): pin the `GrabSurfaceInfo`
+    /// constructor's Swift labels against the built
+    /// framework (the `.companion.ZERO` spelling is pinned
+    /// from the Appetize header dump; the constructor is
+    /// the standard Kotlin/Native data-class mapping).
+    func touchObject(localId: Int64, face: Int, uv: (Float, Float), st: (Float, Float)) {
+        guard let session else { return }
+        let surface = linkpoint_base.Messages.GrabSurfaceInfo(
+            uvCoord: floatArray([uv.0, uv.1, 0]),
+            stCoord: floatArray([st.0, st.1, 0]),
+            faceIndex: Int32(face),
+            position: floatArray([0, 0, 0]),
+            normal: floatArray([0, 0, 0]),
+            binormal: floatArray([0, 0, 0]))
+        session.touchObject(localId: localId, surface: surface)
     }
 
     /// Grab an object and hold it (U-60, ObjectGrab, Low 117).
@@ -4472,6 +4540,42 @@ final class SessionBridge: ObservableObject {
         }
         accessibilitySettings = staged
         return .saved
+    }
+
+    /// Load this account's stored world-input config into
+    /// the shared input controller (mirror cycle 78). A
+    /// missing file is not an error — the viewer defaults
+    /// stand. No session push — the axes feed the world
+    /// view's movement dispatch when it lands, not the core.
+    func loadWorldInputSettings() {
+        guard let account = worldInputAccount else { return }
+        if let stored = WorldInputSettingsStore.load(
+            gridKey: account.gridKey, name: account.name
+        ) {
+            worldInputController.updateConfig(stored)
+        } else {
+            worldInputController.updateConfig(.default)
+        }
+    }
+
+    /// Replace the world-input config for the account:
+    /// persist under the account's key FIRST — a failed
+    /// write stops before the in-memory value changes (the
+    /// D-LANG-3 write-then-update rule). With no account,
+    /// the value updates in memory only (there is no
+    /// account to file it under); the next login re-loads
+    /// the stored value. Returns false when the save failed.
+    @discardableResult
+    func applyWorldInputConfig(_ next: WorldInputConfig) -> Bool {
+        if let account = worldInputAccount {
+            guard WorldInputSettingsStore.save(
+                next, gridKey: account.gridKey, name: account.name
+            ) else {
+                return false
+            }
+        }
+        worldInputController.updateConfig(next)
+        return true
     }
 
     /// Replace the input remap table for the account:

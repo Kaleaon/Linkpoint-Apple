@@ -103,6 +103,7 @@ struct ConnectedView: View {
     @State private var showingMotionSmoothing = false
     @State private var showingLanguage = false
     @State private var showingAccessibility = false
+    @State private var showingControls = false
     @State private var showingShadowDetail = false
     @State private var showingGlow = false
     @State private var showingAssetStreaming = false
@@ -312,6 +313,22 @@ struct ConnectedView: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.large)
+                // Controls (world HUD a11y + input focus, mirror
+                // cycle 78): the Settings CONTROLS pane —
+                // keyboard/controller toggles, deadzone /
+                // sensitivity / turn-speed sliders, invert
+                // toggles, and the key/gamepad rebind rows with
+                // the capture sheet (Bind Esc / Bind Tab,
+                // Overwrite/Cancel conflicts). The sheet lives
+                // here until the iOS shell grows a unified
+                // Settings screen — the same pattern as
+                // Accessibility and Camera. The settings persist
+                // now; the world view applies them when it lands.
+                Button("Controls") {
+                    showingControls = true
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
                 // Shadow detail (E-3 spot shadows, mirror cycle
                 // 25): the Settings GRAPHICS SHADOW DETAIL
                 // sub-section — the viewer's RenderShadowDetail
@@ -499,6 +516,11 @@ struct ConnectedView: View {
             }
             .sheet(isPresented: $showingAccessibility) {
                 AccessibilitySettingsView()
+            }
+            .sheet(isPresented: $showingControls) {
+                WorldInputSettingsView(controller: bridge.worldInputController) { next in
+                    _ = bridge.applyWorldInputConfig(next)
+                }
             }
             .sheet(isPresented: $showingShadowDetail) {
                 SpotShadowView()

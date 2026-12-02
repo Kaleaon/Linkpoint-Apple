@@ -1,0 +1,100 @@
+# Mirror cycle 78 — iOS leg record (PR #17 world HUD accessibility + input focus)
+
+Target: Linkpoint-Android remote main `8c719052`
+(full `8c719052f149677711630e220100df564eb7bd59`,
+2026-12-02T22:05:34Z = 16:05:34 CST; parents `3b4b525a` +
+`06b3d3e9`, tree `7fb6c65f9733f61c5c3a12bb5ad592c03d9c6102` —
+"fix(a11y,input): add accessible WorldSurfaceView,
+single-pointer HUD/world controls, and viewport-scoped key
+handling", Merge PR #17). Branch commit
+`06b3d3e9032bb99af829a000a48a6d91159e1581`.
+
+## Recovery
+
+The cycle-78 iOS leg was interrupted mid-piece (no final
+report). Its work stood stranded locally in
+`~/workspace/linkpoint-apple` (local HEAD `9f8f2f6`): ONE
+untracked file, `Linkpoint/WorldInput.swift` (36,133 bytes,
+mtime 16:42 CST). Assessment (F78.9): COMPLETE — the full
+input model + controller, verified against merge blob
+`1d19549a` line for line. Landed unchanged; this leg
+finished the piece around it (accessible surface, focus
+controller + pointer split, settings pane + rebind capture,
+bridge wiring, pbxproj entries, docs). The cycle-77
+payment modal was NOT re-pushed (already on remote at
+`3d2b47a0`). The pre-existing staged pieces
+(`PhotoTools` / `Poser` / `PHOTO-STUDIO-IOS.md` /
+`MIRROR-CYCLE-53.md`) were left untracked exactly as they
+were.
+
+## What landed
+
+- `Linkpoint/WorldInput.swift` (recovered, 876 lines) —
+  `WorldAction` (24) + `WorldKey` + `WorldGamepadButton` +
+  `WorldKeyChord` + `WorldInputConfig` (trunk defaults
+  verbatim) + `WorldInputController` (four gates, capture,
+  axes, sticks/triggers). `viewportFocused` defaults FALSE
+  (D78.7 / trap T7).
+- `Linkpoint/WorldAccessibility.swift` (NEW) — virtual
+  nodes, collision-free ids (`2^60`/`2^61`), 750 ms cache,
+  HUD + scene node builders (48 pt single floor), HUD
+  layout limits, activation contract, `WorldSurfaceView:
+  UIView` (host element + virtual button children,
+  tap 24 pt / 500 ms with VoiceOver duration waiver,
+  second finger feeds pinch only).
+- `Linkpoint/WorldInputFocus.swift` (NEW) — step constants
+  (350 ms / 0.28 rad / 1.4 m), pointer split + capture,
+  `UIKeyCommand` spec builder (traversal chord refused),
+  `WorldInputFocusController` (flags forwarded into the
+  input controller, Escape releases capture).
+- `Linkpoint/WorldInputSettings.swift` (NEW) — per-account
+  store (`world-input-settings.txt`), rebind capture
+  coordinator, Controls pane (toggles, sliders, rebind
+  rows, capture sheet with Bind Esc / Bind Tab, conflict
+  Overwrite/Cancel).
+- `Linkpoint/SessionBridge.swift` — `worldInputController`
+  (shared instance), `worldInputAccount`,
+  `loadWorldInputSettings()` / `applyWorldInputConfig(_:)`
+  (persist-first), login/logout hooks,
+  `touchObject(localId:face:uv:st:)` (S6 fallback surface).
+- `Linkpoint/LinkpointApp.swift` — "Controls" button +
+  sheet in `ConnectedView`.
+- `Linkpoint/Linkpoint.xcodeproj/project.pbxproj` — ids
+  `...6014D`–`...60154` (4 files). Live max before the leg:
+  `...6014C`. Tree: 92 → 96 Swift files.
+- `docs/WORLD-HUD-A11Y-IOS.md` (NEW) — parity spec
+  (findings F78.1–F78.19, base follow-up F78-B1, open
+  items O78.1–O78.7).
+- `docs/MIRROR-CYCLE-78.md` (this file).
+
+## Verification
+
+- All seven merge blobs re-fetched at the merge and
+  SHA-verified by recomputation (R2): `WorldInput.kt`
+  `1d19549a`, `ControlsSettingsScreen.kt` `94ebc2f4`,
+  `WorldScreen.kt` `e1eb176c`, `HudRenderer.kt` `447d8905`,
+  `WorldRenderer.kt` `a1ccf7cd`, `WorldSurfaceView.kt`
+  `b5bdfc4d`, `WorldInputTest.kt` `60db5de9`.
+- Cycle-78 iOS vectors (`vectors.py`, fixed name,
+  rewritten in place for this cycle): R1 Python mirrors
+  of the Swift semantics (virtual-id distinctness, label
+  rules, hit-priority, cache TTL, tap rule, key gates,
+  serialize/parse round-trip, axis shaping, step
+  constants, command-spec builder); R2 blob SHAs; R3
+  Swift balance scan over all 96 files; R4 pbxproj /
+  tree / git-status checks; R5 OpenSim HTTP 404; R6
+  remote tree holds the landed files. Result: (filled by
+  the record commit).
+- No Xcode compile — Apple proof pending. No live leg.
+  Disk 53 GB free (BELOW the 55 GB floor; source-only,
+  no downloads; already reported once — do not
+  re-report).
+
+## Shas
+
+- Code commit (local): (filled at push time)
+- Code commit (remote): (filled by the record commit)
+- Record commit (remote): (filled by the record commit)
+- Parent (remote head at push): `3d2b47a0`
+  (tree `6f1f2f22`, verified == local parent tree
+  immediately before pushing)
