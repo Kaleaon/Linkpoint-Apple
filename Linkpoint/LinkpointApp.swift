@@ -59,7 +59,7 @@ struct LinkpointApp: App {
                 // Large scale on top of it.
                 .environment(\.linkpointTextScale, bridge.accessibilitySettings.textScale.multiplier)
         }
-        .onChange(of: scenePhase) { phase in
+        .onChange(of: scenePhase) { _, phase in
             bridge.scenePhaseChanged(phase)
         }
     }
@@ -106,6 +106,7 @@ struct ConnectedView: View {
     @State private var showingShadowDetail = false
     @State private var showingGlow = false
     @State private var showingAssetStreaming = false
+    @State private var showingCache = false
     @State private var showingOmnifilter = false
     @State private var showingDirector = false
     @State private var showingBugReports = false
@@ -407,6 +408,15 @@ struct ConnectedView: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.large)
+                // Cache (streaming cache, mirror cycle 75): the
+                // persistent per-account disk cache settings sheet
+                // (256 MB–100 GB budget slider, presets, per-bucket
+                // toggles & Clear buttons).
+                Button("Cache") {
+                    showingCache = true
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
                 // L$ Balance (mirror cycle 77): the trunk's
                 // tappable top-bar L$ pill, translated to iOS
                 // parameters — there is no top bar in this shell
@@ -509,6 +519,10 @@ struct ConnectedView: View {
             }
             .sheet(isPresented: $showingAssetStreaming) {
                 AssetStreamingView()
+            }
+            .sheet(isPresented: $showingCache) {
+                CacheSettingsView()
+                    .environmentObject(bridge)
             }
             .sheet(isPresented: $showingOmnifilter) {
                 OmnifilterSettingsView()

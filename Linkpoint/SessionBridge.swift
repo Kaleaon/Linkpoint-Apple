@@ -373,7 +373,7 @@ import linkpoint_base
 
 /// The login state machine, mirroring Android's LoginUi
 /// (Idle / Working / NeedsMfa / Failed) plus the connected state.
-enum LoginState {
+enum LoginState: Equatable {
     case idle
     case working
     case needsMfa(message: String)
@@ -384,7 +384,7 @@ enum LoginState {
 /// What the connected screen needs from a LoginResult. The full
 /// result (circuit, seed capability, inventory skeleton) stays with
 /// the ViewerSession inside the bridge.
-struct ConnectedSession {
+struct ConnectedSession: Equatable {
     let agentId: String
     let sessionId: String
     let displayName: String
@@ -1082,6 +1082,8 @@ final class SessionBridge: ObservableObject {
         self.shadowDetail = shadowDetailClamped(
             (defaults.object(forKey: Prefs.shadowDetail) as? Int) ?? shadowDetailDefault
         )
+        self.glowPreferences = GlowPreferences.load()
+        self.glowOn = self.glowPreferences.enabled
         // GPU texture eviction (design §6): `didReceiveMemoryWarning`
         // is the iOS-only ADDITIONAL eviction trigger alongside the
         // budget rule — the OS tells us memory is scarce, so the
@@ -1104,6 +1106,7 @@ final class SessionBridge: ObservableObject {
         // on a background Task when automatic sending is on.
         // Never blocks launch — the flush is fire-and-forget.
         _ = DiagnosticsReporter.shared.restorePending()
+        _ = AutoBugReporter.shared
         refreshDiagnosticsState()
         flushBugReportsIfAutoSend()
     }
@@ -2366,7 +2369,7 @@ final class SessionBridge: ObservableObject {
     /// framework's generated header (Kotlin `Int?` exports as
     /// `NSNumber?` in the handler idiom, SessionBridge.swift:4439).
     func refreshLindenBalance() {
-        guard let session else { return }
+        guard let session, case .connected = state else { return }
         session.refreshBalance()
         lindenBalance = (session.balance.value_ as? NSNumber)?.intValue
     }
@@ -4081,7 +4084,7 @@ final class SessionBridge: ObservableObject {
                 let dx = Double(avatar.x) - selfPosition.x
                 let dy = Double(avatar.y) - selfPosition.y
                 let dz = Double(avatar.z) - selfPosition.z
-                let distance = avatar.distance ?? MinimapGeometry.distanceMetres(dx: dx, dy: dy)
+                let distance = avatar.distance?.doubleValue ?? MinimapGeometry.distanceMetres(dx: dx, dy: dy)
                 markers.append(MinimapMarker(
                     id: avatar.id.description,
                     name: avatar.name,

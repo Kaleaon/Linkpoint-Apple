@@ -183,7 +183,7 @@ enum DirectorSampler {
         let lockPos = lock.map { resolveLock($0) } ?? nil
         let focus: CameraVec3
         let focusDistance: Float?
-        if let lock = lock, let lockPos = lockPos {
+        if lock != nil, let lockPos = lockPos {
             focus = lockPos
             focusDistance = (lockPos - kf.position).length()
         } else {

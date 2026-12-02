@@ -292,6 +292,39 @@ see `docs/GLOW-BLOOM-IOS.md`). It is a scaffold: it has never been
 compiled (no Xcode exists on the Linux VM), and the world view is
 still to come.
 
+## Building & Testing
+
+### 1. Pure-Swift Core & Unit Tests (SwiftPM)
+
+All pure-Swift shell, geometry, rendering-policy, camera, XR, voice, SLurl, streaming-cache, App Store update, L$ payment validation, and diagnostics modules compile and run unit tests via Swift Package Manager on both macOS and Linux:
+
+```bash
+swift build
+swift test
+```
+
+### 2. Full iOS Simulator App & App-Hosted Tests (Xcode 16+)
+
+Building the full `Linkpoint.app` requires a sibling checkout of `Kaleaon/linkpoint-base` (`../linkpoint-base`), Xcode 16+, and JDK 17 (for Gradle / Kotlin/Native):
+
+```bash
+# 1. Build linkpoint_base.xcframework (simulator arm64; add --with-device for ios-arm64)
+sh scripts/build-linkpoint-base-xcframework.sh ../linkpoint-base
+
+# 2. Build and package Linkpoint.app into build-appetize/Linkpoint.appetize.zip
+sh scripts/package-appetize.sh ../linkpoint-base
+sh scripts/verify-appetize-zip.sh build-appetize/Linkpoint.appetize.zip app.linkpoint.viewer
+
+# 3. Run app-hosted iOS Simulator unit & integration tests (LinkpointTests)
+xcodebuild test \
+  -project Linkpoint/Linkpoint.xcodeproj \
+  -scheme Linkpoint \
+  -configuration Debug \
+  -sdk iphonesimulator \
+  -destination "platform=iOS Simulator,name=iPhone 16" \
+  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+```
+
 ## Stack — settled Nov 28, 2026
 
 At Joe's direction the shared-core question is settled family-wide by

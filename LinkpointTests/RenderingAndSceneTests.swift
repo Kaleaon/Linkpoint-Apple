@@ -1,0 +1,185 @@
+import Foundation
+import XCTest
+#if canImport(LinkpointCore)
+@testable import LinkpointCore
+#else
+@testable import Linkpoint
+#endif
+
+final class RenderingAndSceneTests: XCTestCase {
+
+    // MARK: - Glow / Bloom (E-5 / docs/GLOW-BLOOM-IOS.md V1–V12)
+
+    func testGlowDefaultsAndBufferMath() {
+        let settings = GlowSettings()
+        XCTAssertTrue(settings.enabled)
+        XCTAssertEqual(settings.iterations, 2)
+        XCTAssertEqual(settings.lumWeights, GlowVec3(1, 0, 0))
+        XCTAssertEqual(settings.maxExtractAlpha, 0.25, accuracy: 1e-6)
+        XCTAssertEqual(settings.minLuminance, 9999, accuracy: 1e-3)
+        XCTAssertEqual(settings.resolutionPow, 9)
+        XCTAssertFalse(settings.hdr)
+        XCTAssertEqual(settings.strength, 0.325, accuracy: 1e-6)
+        XCTAssertEqual(settings.warmthAmount, 0, accuracy: 1e-6)
+        XCTAssertEqual(settings.warmthWeights, GlowVec3(1, 0.5, 0.7))
+        XCTAssertEqual(settings.width, 1.3, accuracy: 1e-6)
+        XCTAssertTrue(settings.noise)
+
+        // V2: buffer resolution clamps to [1, 512].
+        XCTAssertEqual(glowBufferResolution(resolutionPow: -1), 1)
+        XCTAssertEqual(glowBufferResolution(resolutionPow: 0), 1)
+        XCTAssertEqual(glowBufferResolution(resolutionPow: 8), 256)
+        XCTAssertEqual(glowBufferResolution(resolutionPow: 9), 512)
+        XCTAssertEqual(glowBufferResolution(resolutionPow: 10), 512)
+        XCTAssertEqual(glowBufferResolution(resolutionPow: 30), 512)
+
+        // V3 & V4: blur pass count and blur delta halving below pow 9.
+        XCTAssertEqual(glowBlurPassCount(iterations: 0), 0)
+        XCTAssertEqual(glowBlurPassCount(iterations: 2), 4)
+        XCTAssertEqual(glowBlurDelta(width: 1.3, resolutionPow: 9), 1.3 / 512.0, accuracy: 1e-7)
+        XCTAssertEqual(glowBlurDelta(width: 1.3, resolutionPow: 8), 1.3 / 512.0, accuracy: 1e-7)
+        XCTAssertEqual(glowBlurDelta(width: 1.3, resolutionPow: 10), 1.3 / 1024.0, accuracy: 1e-7)
+    }
+
+    func testGlowExtractAndFilamentResolve() {
+        // V5–V8: extract luminance, warmth, and alpha.
+        XCTAssertEqual(
+            glowExtractLuminance(
+                colour: GlowVec3(1, 1, 1),
+                lumWeights: glowLumWeightsDefault,
+                minLuminance: glowMinLuminanceDefault
+            ),
+            0,
+            accuracy: 1e-6
+        )
+        XCTAssertEqual(
+            glowExtractLuminance(
+                colour: GlowVec3(1, 0, 0),
+                lumWeights: glowLumWeightsDefault,
+                minLuminance: 0.5
+            ),
+            0.5,
+            accuracy: 1e-6
+        )
+        XCTAssertEqual(
+            glowExtractWarmth(
+                colour: GlowVec3(1, 0, 0),
+                warmthWeights: glowWarmthWeightsDefault,
+                minLuminance: 0.5
+            ),
+            0.5,
+            accuracy: 1e-6
+        )
+        XCTAssertEqual(
+            glowExtractAlpha(
+                imageAlpha: 0.1,
+                luminance: 0.4,
+                warmth: 0.8,
+                maxExtractAlpha: 0.25,
+                warmthAmount: 0.5
+            ),
+            0.15,
+            accuracy: 1e-6
+        )
+
+        // V9–V11: Filament bloom resolution and clamps.
+        let on = resolveGlowBloom(enabled: true)
+        XCTAssertEqual(
+            on,
+            GlowBloomOptions(
+                enabled: true,
+                strength: 0.325,
+                resolution: 512,
+                levels: 4,
+                threshold: true,
+                blendAdditive: true
+            )
+        )
+        let off = resolveGlowBloom(enabled: false)
+        XCTAssertFalse(off.enabled)
+        XCTAssertEqual(off.resolution, 512)
+        XCTAssertEqual(off.levels, 4)
+
+        var custom = GlowSettings()
+        custom.strength = 2.0
+        custom.iterations = 0
+        custom.resolutionPow = 8
+        let clamped = resolveGlowBloom(enabled: true, settings: custom)
+        XCTAssertEqual(clamped.strength, 1.0, accuracy: 1e-6)
+        XCTAssertEqual(clamped.levels, 3)
+        XCTAssertEqual(clamped.resolution, 256)
+    }
+
+    // MARK: - Mesh LOD, Shadows, Water Fog, Texture Eviction & Motion Interpolation
+
+    func testMeshLodSelectionAndSignature() {
+        XCTAssertEqual(MeshLod.lodName(detail: 3), "high_lod")
+        XCTAssertEqual(MeshLod.lodName(detail: 0), "lowest_lod")
+        XCTAssertEqual(MeshLod.selectLodName(distance: 2.0, radius: 5.0), "high_lod")
+        XCTAssertEqual(MeshLod.selectLodName(distance: 500.0, radius: 0.5), "lowest_lod")
+
+        let baseSig: Int32 = 42
+        let highSig = MeshLodStore.signatureWithLod(base: baseSig, lodName: "high_lod")
+        let lowSig = MeshLodStore.signatureWithLod(base: baseSig, lodName: "low_lod")
+        XCTAssertNotEqual(highSig, lowSig)
+        XCTAssertEqual(MeshLodStore.signatureWithLod(base: baseSig, lodName: nil), baseSig &* 31)
+    }
+
+    func testShadowClampingSunShadowsAndWaterFog() {
+        XCTAssertEqual(shadowDetailClamped(-5), 0)
+        XCTAssertEqual(shadowDetailClamped(1), 1)
+        XCTAssertEqual(shadowDetailClamped(99), 2)
+        XCTAssertFalse(sunShadowsEnabled(0))
+        XCTAssertTrue(sunShadowsEnabled(1))
+        XCTAssertTrue(sunShadowsEnabled(2))
+
+        XCTAssertTrue(WaterFog.cameraUnderWater(eyeZ: 15.0, waterHeight: 20.0))
+        XCTAssertFalse(WaterFog.cameraUnderWater(eyeZ: 25.0, waterHeight: 20.0))
+        let params = WaterFogParameters(
+            fogColor: WaterFog.defaultFogColor,
+            fogDensity: WaterFog.defaultFogDensity,
+            fogMod: WaterFog.defaultFogMod,
+            waterHeight: 20.0,
+            lightDirectionZ: 0.85,
+            eyeZ: 15.0
+        )
+        let binding = WaterFogBinding(parameters: params, eye: [128, 128, 15])
+        XCTAssertEqual(binding.uniforms.count, 5)
+    }
+
+    func testTextureEvictionAndMotionInterpolation() {
+        let store = GpuTextureStore()
+        store.budgetBytes = 1000
+        let t1 = UUID()
+        let t2 = UUID()
+        let t3 = UUID()
+
+        store.beginFrame()
+        XCTAssertTrue(store.noteUpload(id: t1, levelSizes: [600]).isEmpty)
+        store.beginFrame()
+        XCTAssertTrue(store.noteUpload(id: t2, levelSizes: [300]).isEmpty)
+        store.beginFrame()
+        store.markUsed(id: t2)
+        // Uploading 300 pushes total to 1200 > 1000; oldest unused (t1) is evicted.
+        let evicted = store.noteUpload(id: t3, levelSizes: [300])
+        XCTAssertEqual(evicted, [t1])
+        XCTAssertEqual(store.textureBytesUsed, 600)
+
+        let predicted = MotionInterpolation.predict(
+            position: MotionVector3(x: 10, y: 20, z: 30),
+            velocity: MotionVector3(x: 2, y: 0, z: 0),
+            acceleration: .zero,
+            frameDuration: 0.5,
+            timeDilation: 1.0
+        )
+        XCTAssertEqual(predicted.position.x, 11.0, accuracy: 1e-6)
+        XCTAssertEqual(
+            MotionInterpolation.phase(elapsed: 0.5, settings: .default),
+            .full
+        )
+        XCTAssertEqual(
+            MotionInterpolation.phase(elapsed: 3.5, settings: .default),
+            .stopped
+        )
+    }
+}

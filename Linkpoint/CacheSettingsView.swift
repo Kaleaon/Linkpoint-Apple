@@ -37,7 +37,10 @@
 // Test vectors: docs/STREAMING-CACHE-IOS.md §Test vectors —
 // `vectors.py` (R1 slider goldens, R3 view fragments).
 
+import Foundation
+#if canImport(SwiftUI)
 import SwiftUI
+#endif
 
 /// The budget slider curve (trunk `SLIDER_CURVE` 2.2): the
 /// slider position is the 2.2nd root of the normalised budget,
@@ -47,9 +50,9 @@ let cacheSliderCurve: Double = 2.2
 /// Budget (MiB) → slider position 0...1 (trunk
 /// `mbToSliderPosition`).
 func cacheSliderPosition(forMb mb: Int) -> Double {
-    let min = Double(AssetCacheManager.minTotalCacheMb)
-    let max = Double(AssetCacheManager.maxTotalCacheMb)
-    let norm = min(max((Double(mb) - min) / (max - min), 0), 1)
+    let minMb = Double(AssetCacheManager.minTotalCacheMb)
+    let maxMb = Double(AssetCacheManager.maxTotalCacheMb)
+    let norm = Swift.min(Swift.max((Double(mb) - minMb) / (maxMb - minMb), 0), 1)
     return pow(norm, 1.0 / cacheSliderCurve)
 }
 
@@ -58,10 +61,10 @@ func cacheSliderPosition(forMb mb: Int) -> Double {
 /// below 4 GB and 512 MB steps at or above 4 GB, clamped to
 /// 256–102,400 MiB.
 func cacheSliderMb(forPosition pos: Double) -> Int {
-    let min = Double(AssetCacheManager.minTotalCacheMb)
-    let max = Double(AssetCacheManager.maxTotalCacheMb)
-    let curved = pow(min(max(pos, 0), 1), cacheSliderCurve)
-    let raw = min + curved * (max - min)
+    let minMb = Double(AssetCacheManager.minTotalCacheMb)
+    let maxMb = Double(AssetCacheManager.maxTotalCacheMb)
+    let curved = pow(Swift.min(Swift.max(pos, 0), 1), cacheSliderCurve)
+    let raw = minMb + curved * (maxMb - minMb)
     let step: Double = raw < 4096 ? 64 : 512
     let snapped = Int((raw / step).rounded(.toNearestOrAwayFromZero)) * Int(step)
     return Swift.min(Swift.max(snapped,
@@ -79,6 +82,7 @@ let cacheBudgetPresetsMb: [(mb: Int, label: String)] = [
     (102400, "100 GB"),
 ]
 
+#if canImport(SwiftUI)
 /// Settings → Cache section. Edits the bridge's cache
 /// preferences live: every change is clamped, persisted under
 /// the logged-in account, and applied to the cache manager
@@ -278,3 +282,4 @@ struct CacheSettingsView: View {
         return line
     }
 }
+#endif

@@ -94,7 +94,9 @@
 // `vectors.py` (the fixed Apple vectors script, cycle-75
 // content).
 
+#if canImport(CryptoKit)
 import CryptoKit
+#endif
 import Foundation
 
 /// The five persistent disk cache buckets (trunk
@@ -452,8 +454,12 @@ final class DiskByteCache {
     /// UTF-8 key + ".dat" (trunk `hashedFileName`). Keys never
     /// appear on disk; two keys never collide in practice.
     static func hashedFileName(key: String) -> String {
+        #if canImport(CryptoKit)
         let digest = SHA256.hash(data: Data(key.utf8))
         return digest.map { String(format: "%02x", $0) }.joined() + ".dat"
+        #else
+        return AutoBugReporter.sha256Bytes(Data(key.utf8)).map { String(format: "%02x", $0) }.joined() + ".dat"
+        #endif
     }
 
     /// Delete every child of a directory (files and
@@ -486,7 +492,7 @@ final class AssetCacheManager {
     static let maxTotalCacheBytes: Int64 = 100 * bytesPerGib // 107,374,182,400 bytes
 
     private var rootDir: URL
-    private var totalLimitBytes: Int64
+    private var totalLimitBytesValue: Int64
     private var bucketEnabled: [CacheBucket: Bool] = [:]
 
     let sounds: DiskByteCache
@@ -512,7 +518,7 @@ final class AssetCacheManager {
         self.rootDir = rootDir
         try? FileManager.default.createDirectory(
             at: rootDir, withIntermediateDirectories: true)
-        self.totalLimitBytes = min(max(0, totalLimitBytes), Self.maxTotalCacheBytes)
+        self.totalLimitBytesValue = min(max(0, totalLimitBytes), Self.maxTotalCacheBytes)
         self.externalBytesProvider = externalBytesProvider
         self.externalEntryCountProvider = externalEntryCountProvider
         self.externalClearer = externalClearer
@@ -530,7 +536,7 @@ final class AssetCacheManager {
     }
 
     func rootDirectory() -> URL { rootDir }
-    func totalLimitBytes() -> Int64 { totalLimitBytes }
+    func totalLimitBytes() -> Int64 { totalLimitBytesValue }
 
     func setTotalLimitMb(_ limitMb: Int) {
         setTotalLimitBytes(
@@ -538,7 +544,7 @@ final class AssetCacheManager {
     }
 
     func setTotalLimitBytes(_ bytes: Int64) {
-        totalLimitBytes = min(max(0, bytes), Self.maxTotalCacheBytes)
+        totalLimitBytesValue = min(max(0, bytes), Self.maxTotalCacheBytes)
         recomputeLimits()
     }
 
@@ -581,13 +587,13 @@ final class AssetCacheManager {
     }
 
     func bucketLimitBytes(_ bucket: CacheBucket) -> Int64 {
-        if bucketEnabled[bucket] == false || totalLimitBytes <= 0 { return 0 }
+        if bucketEnabled[bucket] == false || totalLimitBytesValue <= 0 { return 0 }
         let activeWeight = CacheBucket.allCases
             .filter { bucketEnabled[$0] != false }
             .reduce(0.0) { $0 + $1.weight }
         guard activeWeight > 0 else { return 0 }
-        let raw = (Double(totalLimitBytes) * bucket.weight) / activeWeight
-        return min(max(Int64(raw.rounded(.toNearestOrAwayFromZero)), 0), totalLimitBytes)
+        let raw = (Double(totalLimitBytesValue) * bucket.weight) / activeWeight
+        return min(max(Int64(raw.rounded(.toNearestOrAwayFromZero)), 0), totalLimitBytesValue)
     }
 
     func clearBucket(_ bucket: CacheBucket) {
@@ -624,7 +630,7 @@ final class AssetCacheManager {
         let freeDisk = max(0, freeSpaceProvider(rootDir))
         return CacheOverview(
             totalBytesUsed: totalUsed,
-            totalLimitBytes: totalLimitBytes,
+            totalLimitBytes: totalLimitBytesValue,
             freeDiskBytes: freeDisk,
             externalLocation: false,
             rootPath: rootDir.path,
@@ -641,7 +647,7 @@ final class AssetCacheManager {
         let externalUsed = CacheBucket.allCases.reduce(0) { sum, bucket in
             sum + (diskCacheFor(bucket)?.bytesUsed() ?? 0) + max(0, externalBytesProvider(bucket))
         }
-        var overflow = max(0, externalUsed - totalLimitBytes)
+        var overflow = max(0, externalUsed - totalLimitBytesValue)
         guard overflow > 0 else { return }
         let shrinkOrder = [textures, meshesAssets, sounds, downloads]
             .sorted { $0.bytesUsed() > $1.bytesUsed() }
@@ -790,14 +796,16 @@ enum CacheDirectory {
     static func rootURL(accountKey: String) -> URL {
         let caches = FileManager.default.urls(
             for: .cachesDirectory, in: .userDomainMask).first!
-        let root = caches
+        var root = caches
             .appendingPathComponent("LinkpointCache")
             .appendingPathComponent(accountKey)
         try? FileManager.default.createDirectory(
             at: root, withIntermediateDirectories: true)
+        #if !os(Linux)
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
         try? root.setResourceValues(values)
+        #endif
         return root
     }
 

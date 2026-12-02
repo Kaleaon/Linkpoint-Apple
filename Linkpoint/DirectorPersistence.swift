@@ -238,19 +238,28 @@ enum DirectorPersistence {
         return target.isWellFormed() ? target : nil
     }
 
+    private static func isBooleanNSNumber(_ n: NSNumber) -> Bool {
+        #if canImport(ObjectiveC)
+        return CFGetTypeID(n) == CFBooleanGetTypeID()
+        #else
+        return type(of: n) == type(of: NSNumber(value: true))
+        #endif
+    }
+
     /// A JSON number as a Double — a JSON boolean is NOT a number
     /// (the core's `as? Number` rejects it), so CFBoolean values
     /// return nil here.
     private static func num(_ v: Any?) -> Double? {
         guard let n = v as? NSNumber else { return nil }
-        if CFGetTypeID(n) == CFBooleanGetTypeID() { return nil }
+        if isBooleanNSNumber(n) { return nil }
         return n.doubleValue
     }
 
     /// A JSON boolean — only a real boolean parses (a numeric 1
     /// is not `true`: the core's `as? Boolean` rejects it).
     private static func bool(_ v: Any?) -> Bool? {
-        v as? Bool
+        guard let n = v as? NSNumber, isBooleanNSNumber(n) else { return nil }
+        return n.boolValue
     }
 
     private static func vec3(_ v: Any?) -> CameraVec3? {

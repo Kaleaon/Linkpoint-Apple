@@ -2,12 +2,20 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
 	<string>Linkpoint</string>
-	<key>CFBundleName</key>
-	<string>Linkpoint</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
 	<string>app.linkpoint.viewer</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>Linkpoint</string>
+	<key>CFBundlePackageType</key>
+	<string>$(PRODUCT_BUNDLE_PACKAGE_TYPE)</string>
 	<key>CFBundleVersion</key>
 	<string>2.0.0</string>
 	<key>CFBundleShortVersionString</key>
@@ -44,7 +52,11 @@
 	<!-- No UILaunchStoryboardName / UIMainStoryboardFile: this is a
 	     SwiftUI @main app. Empty-string values for those keys were
 	     removed 2026-12-01 for the Appetize simulator build — Xcode
-	     treats an empty storyboard name as a (missing) storyboard. -->
+	     treats an empty storyboard name as a (missing) storyboard.
+	     UILaunchScreen declares a synthesized full-screen launch screen
+	     on iOS 14+. -->
+	<key>UILaunchScreen</key>
+	<dict/>
 	<key>UIRequiredDeviceCapabilities</key>
 	<array>
 		<!-- Was armv7 (32-bit, pre-iOS 11) until 2026-12-01. That

@@ -49,6 +49,9 @@
 // `vectors.py` (R1 downloads-split + finite-stream goldens).
 
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 /// Owns the iOS persistent caches for streaming media and
 /// additional downloads (trunk `StreamingCacheController`).

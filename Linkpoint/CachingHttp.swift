@@ -29,6 +29,9 @@
 // `vectors.py` (R1 cacheable-GET goldens).
 
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 /// A GET-only caching HTTP wrapper backed by a DiskByteCache
 /// (trunk `CachingHttp`). Cacheable GETs are served from disk

@@ -1,17 +1,18 @@
 name: Appetize package
 
-# Builds Linkpoint for the iOS Simulator on a macOS runner and produces
-# Linkpoint.appetize.zip — a zip containing one simulator Linkpoint.app,
-# which is exactly what Appetize.io accepts for iOS:
+# Builds Linkpoint for the iOS Simulator on a macOS runner, runs both SwiftPM
+# and Xcode simulator unit tests, and produces Linkpoint.appetize.zip — a zip
+# containing one simulator Linkpoint.app, which is what Appetize.io accepts:
 #   https://docs.appetize.io/platform/app-management/uploading-apps/ios
 #
 # The zip is uploaded as a workflow artifact named "linkpoint-appetize".
 # Download it from the run's Artifacts section, then upload it at
 # https://appetize.io/upload
 #
-# If the optional repository secret APPETIZE_API_TOKEN is set (and, to
-# update an existing app instead of creating a new one, APPETIZE_PUBLIC_KEY),
-# the final step also uploads the zip to Appetize via its REST API.
+# On pushes to main / workflow_dispatch, if the optional repository secret
+# APPETIZE_API_TOKEN is set (and, to update an existing app instead of creating
+# a new one, APPETIZE_PUBLIC_KEY), the final step also uploads the zip to
+# Appetize via its REST API.
 
 on:
   workflow_dispatch:
@@ -19,12 +20,21 @@ on:
     branches: [main]
     paths:
       - "Linkpoint/**"
+      - "LinkpointTests/**"
+      - "Package.swift"
+      - "scripts/**"
+      - ".github/workflows/appetize.yml"
+  pull_request:
+    paths:
+      - "Linkpoint/**"
+      - "LinkpointTests/**"
+      - "Package.swift"
       - "scripts/**"
       - ".github/workflows/appetize.yml"
 
 jobs:
   package:
-    name: Build simulator .app and zip for Appetize
+    name: Build simulator .app, run tests, and zip for Appetize
     runs-on: macos-15
     timeout-minutes: 60
     steps:
@@ -40,13 +50,19 @@ jobs:
           path: linkpoint-base
 
       - name: Set up JDK 17 (Kotlin/Native in linkpoint-base)
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
 
-      - name: Show Xcode version
-        run: xcodebuild -version
+      - name: Show Xcode and Swift versions
+        run: |
+          xcodebuild -version
+          swift --version
+
+      - name: Run SwiftPM unit tests (LinkpointCore)
+        working-directory: Linkpoint-Apple
+        run: swift test
 
       - name: Build linkpoint_base XCFramework (simulator arm64)
         working-directory: Linkpoint-Apple
@@ -61,7 +77,7 @@ jobs:
         run: |
           H=$(find Linkpoint/Frameworks -name "linkpoint_base.h" | head -1)
           echo "header: $H ($(wc -l < "$H") lines)"
-          grep -nE "JoinFlow|CmdLine|GrabSurfaceInfo|createHttp|HttpCFNetworkKt|LanguagePreference|@interface.*Grid|@protocol.*Grid" "$H" | head -120 || true
+          grep -nE "JoinFlow|CmdLine|GrabSurfaceInfo|createHttp|HttpCFNetworkKt|LanguagePreference|RegionInfo|NearbyAvatar|refreshBalance|@interface.*Grid|@protocol.*Grid" "$H" | head -120 || true
 
       - name: Upload generated framework header (diagnostics artifact)
         uses: actions/upload-artifact@v4
@@ -79,6 +95,39 @@ jobs:
         working-directory: Linkpoint-Apple
         run: sh scripts/verify-appetize-zip.sh build-appetize/Linkpoint.appetize.zip app.linkpoint.viewer
 
+      - name: Run Xcode simulator unit tests (LinkpointTests)
+        working-directory: Linkpoint-Apple
+        run: |
+          SIM_UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          data = json.load(sys.stdin)
+          candidates = []
+          for runtime, devices in data.get("devices", {}).items():
+              if "iOS" not in runtime:
+                  continue
+              for dev in devices:
+                  if dev.get("isAvailable") and "iPhone" in dev.get("name", ""):
+                      candidates.append((runtime, dev["name"], dev["udid"]))
+          candidates.sort(reverse=True)
+          if not candidates:
+              sys.exit("No available iPhone simulator found")
+          print(candidates[0][2])
+          ')
+          echo "Using iOS Simulator UDID: $SIM_UDID"
+          xcrun simctl boot "$SIM_UDID" || true
+          xcodebuild test \
+            -project Linkpoint/Linkpoint.xcodeproj \
+            -scheme Linkpoint \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination "platform=iOS Simulator,id=$SIM_UDID" \
+            -derivedDataPath build-test/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=YES
+
       - name: Upload Appetize zip as artifact
         uses: actions/upload-artifact@v4
         with:
@@ -87,11 +136,12 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Upload to Appetize (only when APPETIZE_API_TOKEN is set)
+      - name: Upload to Appetize (only on non-PR runs when APPETIZE_API_TOKEN is set)
         # NOTE: no `if: ${{ secrets... }}` here — the secrets context is not
         # allowed in an if conditional and GitHub rejects the whole workflow
         # at startup (run #1, 2026-12-01: completed/failure with 0 jobs).
         # The guard lives in the shell instead.
+        if: github.event_name != 'pull_request'
         working-directory: Linkpoint-Apple
         env:
           APPETIZE_API_TOKEN: ${{ secrets.APPETIZE_API_TOKEN }}

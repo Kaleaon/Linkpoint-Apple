@@ -318,7 +318,7 @@ struct LoginView: View {
                             .frame(minHeight: 44)
                             .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
                             .accessibilityIdentifier("login_custom_start_input")
-                            .onChange(of: customStartInput) { raw in
+                            .onChange(of: customStartInput) { _, raw in
                                 let parsed = SlurlParser.parse(raw)
                                 selectedDest = parsed
                                 if let parsed {
@@ -410,7 +410,7 @@ struct LoginView: View {
         // External SLurl while disconnected (mirror cycle 74):
         // a pending login destination from the bridge applies
         // here and is consumed — the grid + start switch to it.
-        .onChange(of: bridge.pendingLoginDestination) { dest in
+        .onChange(of: bridge.pendingLoginDestination) { _, dest in
             if let dest { applyPendingLoginDestination(dest) }
         }
         // Layout packs + theme (mirror cycle 35): the login screen

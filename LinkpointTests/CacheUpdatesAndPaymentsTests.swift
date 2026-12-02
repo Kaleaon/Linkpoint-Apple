@@ -1,0 +1,204 @@
+import Foundation
+import XCTest
+#if canImport(LinkpointCore)
+@testable import LinkpointCore
+#else
+@testable import Linkpoint
+#endif
+
+final class CacheUpdatesAndPaymentsTests: XCTestCase {
+
+    // MARK: - Streaming Cache, CachingHttp & Budget Slider (Mirror Cycle 75)
+
+    func testDiskByteCacheLruEvictionAndSha256FileNames() throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("linkpoint-cache-test-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let cache = DiskByteCache(directory: tempDir, maxBytes: 10)
+        cache.put(key: "a", data: Data([1, 2, 3, 4]))
+        cache.put(key: "b", data: Data([5, 6, 7, 8]))
+        XCTAssertEqual(cache.bytesUsed(), 8)
+        XCTAssertEqual(cache.entryCount(), 2)
+
+        // Touch "a" so "b" becomes least-recently-used.
+        XCTAssertEqual(cache.get(key: "a"), Data([1, 2, 3, 4]))
+        cache.put(key: "c", data: Data([9, 10, 11, 12]))
+
+        XCTAssertTrue(cache.contains(key: "a"))
+        XCTAssertFalse(cache.contains(key: "b"))
+        XCTAssertTrue(cache.contains(key: "c"))
+        XCTAssertEqual(cache.bytesUsed(), 8)
+
+        // Keys must never appear in plaintext on disk — only SHA-256 hex + .dat.
+        let files = try FileManager.default.contentsOfDirectory(atPath: tempDir.path)
+        XCTAssertEqual(files.count, 2)
+        for name in files {
+            XCTAssertTrue(name.hasSuffix(".dat"))
+            XCTAssertEqual(name.count, 64 + 4)
+        }
+    }
+
+    func testAssetCacheManagerWeightsSliderAndCachingHttpRules() {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("linkpoint-mgr-test-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let totalWeight = CacheBucket.allCases.reduce(0.0) { $0 + $1.weight }
+        XCTAssertEqual(totalWeight, 1.0, accuracy: 1e-9)
+
+        let manager = AssetCacheManager(rootDir: tempDir, totalLimitBytes: 1000)
+        XCTAssertEqual(manager.totalLimitBytes(), 1000)
+        XCTAssertEqual(manager.bucketLimitBytes(.textures), 350)
+        XCTAssertEqual(manager.bucketLimitBytes(.streaming), 250)
+
+        // Disabling streaming (0.25) reallocates its weight proportionally across active buckets (0.75).
+        manager.setBucketEnabled(.streaming, enabled: false)
+        XCTAssertEqual(manager.bucketLimitBytes(.streaming), 0)
+        XCTAssertEqual(manager.bucketLimitBytes(.textures), 467)
+
+        // Slider round-trip at boundaries and presets.
+        XCTAssertEqual(cacheSliderPosition(forMb: 256), 0.0, accuracy: 1e-9)
+        XCTAssertEqual(cacheSliderPosition(forMb: 102_400), 1.0, accuracy: 1e-9)
+        XCTAssertEqual(cacheSliderMb(forPosition: 0.0), 256)
+        XCTAssertEqual(cacheSliderMb(forPosition: 1.0), 102_400)
+        let pos2Gb = cacheSliderPosition(forMb: 2048)
+        XCTAssertEqual(cacheSliderMb(forPosition: pos2Gb), 2048)
+
+        // CachingHttp bypasses Authorization headers, no-store, and live grid RPCs.
+        let assetUrl = URL(string: "https://asset-cdn.glb.agni.lindenlab.com/asset/1234")!
+        XCTAssertTrue(CachingHttp.isCacheableGet(url: assetUrl))
+        XCTAssertFalse(CachingHttp.isCacheableGet(url: assetUrl, headers: ["Authorization": "Bearer secret"]))
+        XCTAssertFalse(CachingHttp.isCacheableGet(url: assetUrl, headers: ["cache-control": "private, no-store"]))
+        XCTAssertFalse(CachingHttp.isCacheableGet(url: URL(string: "https://sim.example/cap/EventQueueGet")!))
+        XCTAssertFalse(CachingHttp.isCacheableGet(url: URL(string: "https://sim.example/cap/SpatialVoiceModerationRequest")!))
+
+        // Finite stream rule rejects chunked, infinite, and unknown-length streams.
+        XCTAssertTrue(StreamingCacheController.shouldCacheStreamResponse(
+            contentLength: 1_048_576, transferEncodingChunked: false, isInfinite: false))
+        XCTAssertFalse(StreamingCacheController.shouldCacheStreamResponse(
+            contentLength: nil, transferEncodingChunked: false, isInfinite: false))
+        XCTAssertFalse(StreamingCacheController.shouldCacheStreamResponse(
+            contentLength: 1_048_576, transferEncodingChunked: true, isInfinite: false))
+        XCTAssertFalse(StreamingCacheController.shouldCacheStreamResponse(
+            contentLength: 1_048_576, transferEncodingChunked: false, isInfinite: true))
+    }
+
+    // MARK: - App Store Update Check (Mirror Cycle 76)
+
+    func testAppUpdateLookupParsingAndVersionComparison() {
+        XCTAssertEqual(compareVersions("2.0", "2.0.0"), .orderedSame)
+        XCTAssertEqual(compareVersions("2.0.0", "2.0.1"), .orderedAscending)
+        XCTAssertEqual(compareVersions("2.0.10", "2.0.2"), .orderedDescending)
+        XCTAssertNil(compareVersions("2.0.beta", "2.0.0"))
+
+        XCTAssertTrue(isUpdateAvailable(appStoreVersion: "2.0.1", installedVersion: "2.0.0", skippedVersion: nil))
+        XCTAssertFalse(isUpdateAvailable(appStoreVersion: "2.0.1", installedVersion: "2.0.0", skippedVersion: "2.0.1"))
+        XCTAssertTrue(isUpdateAvailable(appStoreVersion: "2.0.2", installedVersion: "2.0.0", skippedVersion: "2.0.1"))
+        XCTAssertFalse(isUpdateAvailable(appStoreVersion: "2.0.0", installedVersion: "2.0.0", skippedVersion: nil))
+
+        XCTAssertEqual(parseLookupJson(#"{"resultCount":0,"results":[]}"#), .notListed)
+        XCTAssertEqual(parseLookupJson("not-json"), .invalid)
+
+        let listed = parseLookupJson("""
+        {
+          "resultCount": 1,
+          "results": [
+            {
+              "version": "2.1.0",
+              "trackName": "Linkpoint Viewer",
+              "trackViewUrl": "https://apps.apple.com/us/app/linkpoint/id123456789"
+            }
+          ]
+        }
+        """)
+        XCTAssertEqual(
+            listed,
+            .release(AppStoreRelease(
+                version: "2.1.0",
+                name: "Linkpoint Viewer",
+                appStoreURL: URL(string: "https://apps.apple.com/us/app/linkpoint/id123456789")!
+            ))
+        )
+    }
+
+    // MARK: - Confirmed L$ Payment Validation & PayPriceReply Rules (Mirror Cycle 77)
+
+    func testLindenPaymentValidationOrderPayPriceButtonsAndTwoStepGate() {
+        let selfId = UUID(uuidString: "11111111-1111-1111-1111-111111111111")!
+        let otherId = UUID(uuidString: "22222222-2222-2222-2222-222222222222")!
+        let objId = UUID(uuidString: "33333333-3333-3333-3333-333333333333")!
+
+        // Self-transfer check comes first even when balance is nil.
+        XCTAssertEqual(
+            PaymentValidator.validate(
+                amount: 10,
+                rawInputEmpty: false,
+                currentBalance: nil,
+                isResident: true,
+                targetId: selfId,
+                selfId: selfId
+            ),
+            .selfTransferNotAllowed
+        )
+
+        // PayPriceReply button resolution: PAY_HIDE (-1) omitted, PAY_DEFAULT (-2) -> [1, 5, 10, 20][slot].
+        let vendorPrice = ObjectPayPrice(
+            objectId: objId,
+            defaultPayPrice: ObjectPayPrice.payHide,
+            rawButtons: [ObjectPayPrice.payDefault, 25, ObjectPayPrice.payHide, ObjectPayPrice.payDefault]
+        )
+        XCTAssertFalse(vendorPrice.allowCustomAmount)
+        XCTAssertEqual(vendorPrice.visiblePresetButtons, [1, 25, 20])
+        XCTAssertTrue(vendorPrice.isPayable)
+
+        // Custom input when PAY_HIDE is rejected before balance check.
+        XCTAssertEqual(
+            PaymentValidator.validate(
+                amount: 15,
+                rawInputEmpty: false,
+                currentBalance: 500,
+                isResident: false,
+                targetId: objId,
+                selfId: selfId,
+                payPrice: vendorPrice,
+                usingCustomInput: true
+            ),
+            .customAmountHidden
+        )
+
+        // Insufficient balance vs valid draft + mandatory two-step entry -> confirm gate.
+        XCTAssertEqual(
+            PaymentValidator.validate(
+                amount: 600,
+                rawInputEmpty: false,
+                currentBalance: 500,
+                isResident: true,
+                targetId: otherId,
+                selfId: selfId
+            ),
+            .insufficientBalance(available: 500, requested: 600)
+        )
+
+        let valid = PaymentValidator.validate(
+            amount: 25,
+            rawInputEmpty: false,
+            currentBalance: 500,
+            isResident: false,
+            targetId: objId,
+            selfId: selfId,
+            payPrice: vendorPrice,
+            usingCustomInput: false
+        )
+        XCTAssertEqual(valid, .valid(amount: 25))
+        XCTAssertTrue(LindenPaymentModalDefaults.canAdvanceToConfirmation(step: .entry, validation: valid))
+        XCTAssertFalse(LindenPaymentModalDefaults.canTransmitMoneyTransfer(step: .entry, validation: valid))
+        XCTAssertTrue(LindenPaymentModalDefaults.canTransmitMoneyTransfer(step: .confirm, validation: valid))
+
+        // UTF-8 multi-byte scalar boundary truncation (never splits a 4-byte emoji).
+        let emojiNote = String(repeating: "🎁", count: 70) // 280 UTF-8 bytes > 254
+        let truncated = PaymentValidator.sanitizeDescription(emojiNote)
+        XCTAssertLessThanOrEqual(truncated.utf8.count, PaymentValidator.maxDescriptionBytes)
+        XCTAssertEqual(truncated.utf8.count % 4, 0)
+    }
+}
