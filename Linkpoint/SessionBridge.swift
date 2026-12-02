@@ -848,6 +848,33 @@ final class SessionBridge: ObservableObject {
     /// settings store, NOT a decision of the open scope question
     /// (O-LOD-UI-4 — per-machine vs per-account undecided).
     private var lodAccount: (gridKey: String, name: String)?
+    /// Streaming cache (mirror cycle 75): the latest cache
+    /// overview, or nil before the first refresh — the Cache
+    /// sheet shows "—", never zeros, until one exists. The
+    /// overview is session state (a snapshot), never persisted;
+    /// the preferences behind it are per-account.
+    @Published private(set) var cacheOverview: CacheOverview?
+    /// The cache preferences for the logged-in account (total
+    /// limit, global enable, per-bucket flags). The Cache sheet
+    /// reads these; the defaults stand before login.
+    @Published private(set) var cachePreferences: CachePreferences = .default
+    /// True once a per-account cache manager exists (after
+    /// login). The Cache sheet's controls are disabled until
+    /// then — the cache root is per-account (D75.1), so there
+    /// is nothing to manage while logged out.
+    var cacheReady: Bool { cacheManager != nil }
+    /// The account the stored cache preferences belong to, so
+    /// an edit while connected persists under the right key.
+    /// Nil while logged out. The cached BYTES survive logout
+    /// (per-account, NOT cleared) — only the live manager
+    /// reference and the overview are dropped.
+    private var cacheAccount: (gridKey: String, name: String)?
+    /// The per-account cache manager (sounds / textures /
+    /// meshes-assets / downloads buckets) and the streaming /
+    /// downloads controller. Created on login, dropped on
+    /// logout; the bytes stay on disk under the account root.
+    private var cacheManager: AssetCacheManager?
+    private var streamingCacheController: StreamingCacheController?
     /// Decoded (asset, LOD) records currently held, for
     /// diagnostics.
     @Published private(set) var meshLodCount: Int = 0
@@ -1253,6 +1280,16 @@ final class SessionBridge: ObservableObject {
                     let lodPrefs = LodPreferences.load(gridKey: grid.key, name: name)
                     self.lodAccount = (gridKey: grid.key, name: name)
                     self.applyLodPreferences(lodPrefs)
+                    // Streaming cache (mirror cycle 75): build
+                    // this account's cache manager + streaming
+                    // controller BEFORE any fetcher can meet the
+                    // network — the per-account root is fixed at
+                    // login, and a stored limit is the limit the
+                    // caches enforce from the first byte, not
+                    // applied after the defaults have already been
+                    // used. A missing file is not an error — the
+                    // viewer defaults stand.
+                    self.loadCachePreferences(gridKey: grid.key, name: name)
                     // U-62: load this account's voice-processing
                     // settings file and push it into the core BEFORE
                     // the voice session can meet a join — the
@@ -1456,6 +1493,17 @@ final class SessionBridge: ObservableObject {
                 // at "—" until the first frame.
                 self.lodAccount = nil
                 self.clearLodDebugSnapshot()
+                // Streaming cache (mirror cycle 75): the cached
+                // bytes survive logout (per-account, NOT cleared)
+                // — only the live manager reference, the
+                // controller, the account binding and the
+                // overview are dropped. The next login rebuilds
+                // the manager on the same per-account root and
+                // the scan picks the persisted entries back up.
+                self.cacheAccount = nil
+                self.cacheManager = nil
+                self.streamingCacheController = nil
+                self.cacheOverview = nil
                 // Retry-teleport race hardening (mirror cycle 15):
                 // a teleport session never survives logout into the
                 // next region — the mirror is per-session state.
@@ -5514,6 +5562,152 @@ final class SessionBridge: ObservableObject {
     /// The current LOD preferences value, for the settings UI.
     var currentLodPreferences: LodPreferences {
         LodPreferences(lodFactor: lodFactor, drawDistance: drawDistance, showLodDebug: showLodDebug)
+    }
+
+    // MARK: - Streaming cache (mirror cycle 75)
+
+    /// Build this account's cache manager + streaming
+    /// controller from the stored preferences (login hook):
+    /// the per-account root is Caches/LinkpointCache/
+    /// <accountKey>/, the total limit is the stored one (0
+    /// when caching is disabled globally), and the per-bucket
+    /// flags are applied before any fetcher can meet the
+    /// network. The streaming bucket's bytes are the
+    /// controller-owned segment cache, counted through the
+    /// manager's external providers (D75.2).
+    func loadCachePreferences(gridKey: String, name: String) {
+        let prefs = CachePreferences.load(gridKey: gridKey, name: name)
+        cacheAccount = (gridKey: gridKey, name: name)
+        cachePreferences = prefs
+        let key = CacheDirectory.accountKey(gridKey: gridKey, name: name)
+        let root = CacheDirectory.rootURL(accountKey: key)
+        // The controller is built AFTER the manager so its
+        // limits are the manager's bucket limits (streaming
+        // 25%, downloads 10% of the total) — one source of
+        // truth, not a second copy of the weight split. The
+        // closures capture the local, so they see the
+        // controller once it is assigned below.
+        var controller: StreamingCacheController?
+        let manager = AssetCacheManager(
+            rootDir: root,
+            totalLimitBytes: prefs.isEnabled
+                ? Int64(prefs.totalLimitMb) * AssetCacheManager.bytesPerMib
+                : 0,
+            externalBytesProvider: { bucket in
+                guard bucket == .streaming else { return 0 }
+                return controller?.streamingBytesUsed() ?? 0
+            },
+            externalEntryCountProvider: { bucket in
+                guard bucket == .streaming else { return 0 }
+                return controller?.streamingCache?.entryCount() ?? 0
+            },
+            externalClearer: { bucket in
+                guard bucket == .streaming else { return }
+                controller?.clearStreamingCache()
+            })
+        for bucket in CacheBucket.allCases {
+            manager.setBucketEnabled(bucket, enabled: prefs.isBucketEnabled(bucket))
+        }
+        controller = StreamingCacheController(
+            rootDir: root,
+            streamingLimitBytes: manager.bucketLimitBytes(.streaming),
+            downloadsLimitBytes: manager.bucketLimitBytes(.downloads),
+            streamingEnabled: prefs.isEnabled && prefs.isBucketEnabled(.streaming),
+            downloadsEnabled: prefs.isEnabled && prefs.isBucketEnabled(.downloads))
+        streamingCacheController = controller
+        cacheManager = manager
+        refreshCacheOverview()
+    }
+
+    /// Refresh the published cache overview from the manager
+    /// (the Cache sheet's Refresh button + the sheet's
+    /// onAppear). A nil manager leaves the overview nil — the
+    /// sheet shows "—", never zeros, before login.
+    func refreshCacheOverview() {
+        guard let manager = cacheManager else {
+            cacheOverview = nil
+            return
+        }
+        cacheOverview = manager.overview()
+    }
+
+    /// The current cache preferences value, for the settings UI.
+    var currentCachePreferences: CachePreferences { cachePreferences }
+
+    /// Replace the cache preferences for the logged-in account:
+    /// persist under the account's key and apply. The settings
+    /// UI calls this; until it lands, the viewer defaults stand.
+    func updateCachePreferences(_ preferences: CachePreferences) {
+        let clamped = preferences.clamped()
+        cachePreferences = clamped
+        if let account = cacheAccount {
+            clamped.save(gridKey: account.gridKey, name: account.name)
+        }
+        guard let manager = cacheManager else { return }
+        manager.setTotalLimitBytes(clamped.isEnabled
+            ? Int64(clamped.totalLimitMb) * AssetCacheManager.bytesPerMib
+            : 0)
+        for bucket in CacheBucket.allCases {
+            manager.setBucketEnabled(bucket, enabled: clamped.isBucketEnabled(bucket))
+        }
+        streamingCacheController?.reconfigure(
+            newRootDir: manager.rootDirectory(),
+            newStreamingLimitBytes: manager.bucketLimitBytes(.streaming),
+            newDownloadsLimitBytes: manager.bucketLimitBytes(.downloads),
+            newStreamingEnabled: clamped.isEnabled && clamped.isBucketEnabled(.streaming),
+            newDownloadsEnabled: clamped.isEnabled && clamped.isBucketEnabled(.downloads))
+        refreshCacheOverview()
+    }
+
+    /// Set the total cache limit in MiB: clamped to 256–
+    /// 102,400 MiB by `CachePreferences.clamped()`. Persisted
+    /// under the logged-in account and applied to the manager
+    /// immediately — no relog, no rebuild.
+    func setCacheTotalLimitMb(_ limitMb: Int) {
+        var prefs = cachePreferences
+        prefs.totalLimitMb = limitMb
+        updateCachePreferences(prefs)
+    }
+
+    /// Enable or disable the whole disk cache (iOS addition —
+    /// the trunk has per-bucket toggles only): disabling
+    /// applies a 0-byte total limit, so every bucket refuses
+    /// puts; re-enabling restores the stored limit. The stored
+    /// limit itself is never overwritten by the toggle.
+    func setCacheEnabled(_ enabled: Bool) {
+        var prefs = cachePreferences
+        prefs.isEnabled = enabled
+        updateCachePreferences(prefs)
+    }
+
+    /// Whether a bucket is enabled, for the settings UI. False
+    /// before login (no manager) — the toggles are disabled
+    /// until then.
+    func isCacheBucketEnabled(_ bucket: CacheBucket) -> Bool {
+        guard cacheManager != nil else { return false }
+        return cachePreferences.isBucketEnabled(bucket)
+    }
+
+    /// Enable or disable one bucket: its share of the budget
+    /// is reallocated to the rest (trunk `setBucketEnabled`).
+    /// Persisted under the logged-in account.
+    func setCacheBucketEnabled(_ bucket: CacheBucket, enabled: Bool) {
+        var prefs = cachePreferences
+        prefs.bucketEnabled[bucket.dirName] = enabled
+        updateCachePreferences(prefs)
+    }
+
+    /// Clear one bucket's cached bytes (trunk `clearBucket`):
+    /// the streaming bucket goes through the controller.
+    func clearCacheBucket(_ bucket: CacheBucket) {
+        cacheManager?.clearBucket(bucket)
+        refreshCacheOverview()
+    }
+
+    /// Clear every bucket's cached bytes (trunk `clearAll`).
+    func clearAllCaches() {
+        cacheManager?.clearAll()
+        refreshCacheOverview()
     }
 
     // MARK: - LOD debug snapshot (design §6, mirror cycle 14)

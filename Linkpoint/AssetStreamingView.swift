@@ -23,9 +23,13 @@
 //   stays LIVE as a displayed budget, not an enforced store.
 //   The bandwidth row's honest line gains the streaming pointer
 //   (§9) — one sentence, no new control.
-// - Cache screen rows UNCHANGED: the rows' honest lines gain
-//   the streaming pointer (§9); nothing on this sheet claims
-//   persistence — the persistent cache is the §5.3 follow-up.
+// - Cache screen rows: the persistent cache store landed in
+//   mirror cycle 75 (StreamingCache.swift — per-account
+//   Caches root, LRU eviction); the Cache sheet manages it.
+//   The fetchers still download fresh until they are wired to
+//   it, so cache-first fetching is NOT a live capability yet
+//   (StreamingCapabilities.persistentCache stays false — the
+//   milestone-true rule reads the fetch path, not the store).
 // - On-demand CONTRACT-ONLY: no drag handle, no "fetch now"
 //   button, no tooltip promises on-demand in M2 (no 3D view, no
 //   prim to drop onto). The Inventory drag hint + the 3D-view
@@ -174,13 +178,13 @@ struct AssetStreamingView: View {
                     Text("Animations — live. Textures, Meshes & sculpts, Sounds — not connected; their fetchers are unwired in the core. Streaming priority for these rows is the U-69 surface (spec §3); the rows themselves stay NOT CONNECTED until the fetchers are wired.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
-                    Text("No persistent cache in M2 — these are the in-memory session caches. Cache-first (a relogin does not re-download) is the §5.3 follow-up, not this sheet.")
+                    Text("The persistent cache store landed in mirror cycle 75 (StreamingCache.swift — DiskByteCache + AssetCacheManager, per-account Caches root, LRU eviction). The Cache sheet manages it — but fetchers still download fresh until they are wired to it, so a relogin still re-downloads today.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 } header: {
                     Text("CACHE")
                 } footer: {
-                    Text("Cache · 5010 — pointer only, no row change in M2.")
+                    Text("Cache · 5010 — the store is live; the fetch paths are the next claim, not this sheet.")
                 }
                 Section {
                     // On-demand (spec §4): contract-only in M2.

@@ -371,8 +371,11 @@ struct StreamingSnapshot {
 /// the Session 169 base claim, not with this spec. The
 /// milestone-true rule (Session 172 pattern): a key is true
 /// only when the capability is live in the running build, never
-/// when it is specced. All false today — the whole priority
-/// surface is absent in commonMain (F342.6).
+/// when it is specced. `persistentCache` stays false after
+/// mirror cycle 75 even though the persistent store landed:
+/// the store exists, but no fetcher consumes it yet, so
+/// cache-first fetching is NOT a live capability — the
+/// milestone-true rule reads the fetch path, not the store.
 struct StreamingCapabilities {
     let priorityQueue: Bool = false
     let liveReprioritization: Bool = false

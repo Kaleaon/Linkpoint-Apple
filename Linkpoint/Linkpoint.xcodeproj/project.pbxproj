@@ -85,6 +85,10 @@
 		A1B2C3D4E5F60135 /* WebRtcVoiceAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60136 /* WebRtcVoiceAdapter.swift */; };
 		A1B2C3D4E5F60137 /* AutoBugReporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60138 /* AutoBugReporter.swift */; };
 		A1B2C3D4E5F60139 /* SlurlParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6013A /* SlurlParser.swift */; };
+		A1B2C3D4E5F6013B /* StreamingCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6013C /* StreamingCache.swift */; };
+		A1B2C3D4E5F6013D /* CachingHttp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6013E /* CachingHttp.swift */; };
+		A1B2C3D4E5F6013F /* StreamingCacheController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60140 /* StreamingCacheController.swift */; };
+		A1B2C3D4E5F60141 /* CacheSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60142 /* CacheSettingsView.swift */; };
 		A1B2C3D4E5F600A3 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600A4 /* Localizable.xcstrings */; };
 		A1B2C3D4E5F600D2 /* linkpoint_base.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600D1 /* linkpoint_base.xcframework */; };
 /* End PBXBuildFile section */
@@ -168,6 +172,10 @@
 		A1B2C3D4E5F60136 /* WebRtcVoiceAdapter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebRtcVoiceAdapter.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60138 /* AutoBugReporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutoBugReporter.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6013A /* SlurlParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SlurlParser.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6013C /* StreamingCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamingCache.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6013E /* CachingHttp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CachingHttp.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60140 /* StreamingCacheController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamingCacheController.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60142 /* CacheSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CacheSettingsView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600A4 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		A1B2C3D4E5F60014 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A1B2C3D4E5F60021 /* Linkpoint.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Linkpoint.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -267,6 +275,10 @@
 				A1B2C3D4E5F60136 /* WebRtcVoiceAdapter.swift */,
 				A1B2C3D4E5F60138 /* AutoBugReporter.swift */,
 				A1B2C3D4E5F6013A /* SlurlParser.swift */,
+				A1B2C3D4E5F6013C /* StreamingCache.swift */,
+				A1B2C3D4E5F6013E /* CachingHttp.swift */,
+				A1B2C3D4E5F60140 /* StreamingCacheController.swift */,
+				A1B2C3D4E5F60142 /* CacheSettingsView.swift */,
 				A1B2C3D4E5F600A4 /* Localizable.xcstrings */,
 				A1B2C3D4E5F60014 /* Info.plist */,
 				A1B2C3D4E5F600D1 /* linkpoint_base.xcframework */,
@@ -431,6 +443,10 @@
 				A1B2C3D4E5F60135 /* WebRtcVoiceAdapter.swift in Sources */,
 				A1B2C3D4E5F60137 /* AutoBugReporter.swift in Sources */,
 				A1B2C3D4E5F60139 /* SlurlParser.swift in Sources */,
+				A1B2C3D4E5F6013B /* StreamingCache.swift in Sources */,
+				A1B2C3D4E5F6013D /* CachingHttp.swift in Sources */,
+				A1B2C3D4E5F6013F /* StreamingCacheController.swift in Sources */,
+				A1B2C3D4E5F60141 /* CacheSettingsView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
