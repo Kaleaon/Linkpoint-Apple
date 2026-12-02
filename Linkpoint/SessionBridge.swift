@@ -525,6 +525,16 @@ final class SessionBridge: ObservableObject {
     /// `# linkpoint-camera-presets v1` text — see
     /// CameraPresets.swift for why the file, not JSON, is the store.
     @Published private(set) var cameraPresetSettings: CameraPresetSettingsValue = .default
+    /// The glow / bloom preference (E-5, mirror cycle 45): the
+    /// viewer's `RenderGlow`, persisted GLOBALLY — one fixed
+    /// `linkpoint.glowOn` key, NOT per account (interim, scope
+    /// UNDECIDED per O-LOD-UI-4). Loaded on login success (see
+    /// `finishLogin`); the stored value survives logout. Not
+    /// @Published — the `glowOn` flag below is the published
+    /// face; the sheet edits through `setGlowOn(_:)`.
+    /// (LANDING-NOTES step 2 said `= .glowDefault` — the staged
+    /// `Glow.swift` spells the default `.default`; corrected here.)
+    private(set) var glowPreferences: GlowPreferences = .default
     /// The live camera state as the core last reported it (U-61):
     /// the position/focus/fov the renderer drives from and the LEAP
     /// read-out reads from. Nil until a preset is applied or the
@@ -1190,6 +1200,11 @@ final class SessionBridge: ObservableObject {
                     self.animeshPreferences = AnimeshPreferences.load(gridKey: grid.key, name: name)
                     self.animeshAccount = (gridKey: grid.key, name: name)
                     self.applyAnimeshSettings()
+                    // E-5: load the global glow preference.
+                    // A missing key is not an error — the viewer
+                    // default (on) applies.
+                    self.glowPreferences = GlowPreferences.load()
+                    self.glowOn = self.glowPreferences.enabled
                     // U-59: load this account's macro preferences and
                     // push them into the core BEFORE the automation
                     // script runs — the script's step budget and LSL
@@ -1381,6 +1396,13 @@ final class SessionBridge: ObservableObject {
                 self.minimapAccount = nil
                 self.waypoint = nil
                 self.minimapSnapshot = nil
+                // E-5: the stored glow preference survives logout
+                // (global, NOT cleared on connect/disconnect)
+                // — only the live binding, the published
+                // options and the post-processing gate are dropped.
+                self.glowBloomOptions = nil
+                self.glowPostProcessingEnabled = false
+                self.appliedGlowBloom = nil
                 self.textModeAccount = nil
                 // The stored camera preset file survives logout
                 // (per-account, NOT cleared on connect/disconnect)
@@ -4491,6 +4513,31 @@ final class SessionBridge: ObservableObject {
     /// Shadow Detail sheet edits it (see `SpotShadowView`).
     @Published private(set) var shadowDetail: Int = shadowDetailDefault
 
+    /// Whether glow / bloom is on (E-5, mirror cycle 45): the
+    /// viewer's `RenderGlow`, persisted globally
+    /// (`GlowPreferences`, one fixed `linkpoint.glowOn` key —
+    /// interim, scope UNDECIDED per O-LOD-UI-4). Published so the
+    /// Glow settings sheet reads it; the Filament view reads the
+    /// resolved `glowBloomOptions` + `glowPostProcessingEnabled`
+    /// instead. Loaded from the global key on login success (see
+    /// `finishLogin`); the stored preference survives logout —
+    /// only the live binding is dropped.
+    @Published private(set) var glowOn: Bool = glowDefault
+
+    /// The Filament bloom options the view applies (E-5): the
+    /// resolved `GlowBloomOptions` from `syncGlow`, refreshed on
+    /// the ~1/s environment cadence, not per frame. Nil until the
+    /// first sync applies; cleared with the lights on logout.
+    @Published private(set) var glowBloomOptions: GlowBloomOptions?
+
+    /// Whether the view is post-processed (E-5): true iff glow is
+    /// on — bloom only runs inside the post chain, mirroring the
+    /// viewer's `sRenderGlow` gate inside `generateGlow`. The
+    /// view applies `ToneMapping.LINEAR` with it, so the
+    /// display-ready in-shader colour is not tone-mapped twice.
+    /// Cleared with the lights on logout.
+    @Published private(set) var glowPostProcessingEnabled: Bool = false
+
     /// The localIds of the spot lights casting shadows this
     /// frame — the ≤ 2 winners `syncFilamentLights` selected.
     /// Published for the Shadow Detail sheet's live count; empty
@@ -4533,6 +4580,13 @@ final class SessionBridge: ObservableObject {
     /// which is re-issued only when the enabled state flips.
     /// Cleared with the lights.
     private var appliedSunShadowCaster: Bool?
+
+    /// The bloom options last applied to the view, for the
+    /// hysteresis re-apply rule (`syncGlow`): nil until the first
+    /// sync applies. The options only move when the glow flag
+    /// flips, so the apply is gated on this comparison and is not
+    /// per-frame churn. Cleared with the lights on logout.
+    private var appliedGlowBloom: GlowBloomOptions?
 
     /// Projection-texture prefetch seam (design §6, E-3
     /// projector pass, mirror cycle 29): the trunk's
@@ -4661,6 +4715,19 @@ final class SessionBridge: ObservableObject {
         UserDefaults.standard.set(clamped, forKey: Prefs.shadowDetail)
     }
 
+    /// Set the glow flag (E-5): persists the global
+    /// preference at once (a tap writes the value — there is no
+    /// draft) and publishes it, so the next glow sync re-resolves
+    /// the bloom options. The value is written to the single
+    /// `linkpoint.glowOn` key immediately — there is no account
+    /// binding to wait for.
+    func setGlowOn(_ on: Bool) {
+        glowOn = on
+        glowPreferences = GlowPreferences(enabled: on)
+        _ = GlowPreferences.save(glowPreferences)
+        _ = syncGlow()
+    }
+
     /// Sun shadow-map sync decision (design §6, E-7, mirror
     /// cycle 40): the trunk's `WorldRenderer.syncSunShadows`
     /// decision, translated — resolve the options for this
@@ -4721,6 +4788,38 @@ final class SessionBridge: ObservableObject {
         sunShadowOptions = options
         sunShadowsActive = enabled
         return (options, reapplyOptions, reapplyCaster)
+    }
+
+    // MARK: - Glow / bloom (E-5, mirror cycle 45)
+
+    /// Resolve the Filament bloom options for the current glow
+    /// flag and publish them for the Metal world view (the trunk's
+    /// `WorldRenderer.syncGlow`, applied-options-gated, ~1/s
+    /// environment cadence). The view applies, when enabled:
+    /// `ToneMapping.LINEAR`, `BloomOptions` (strength /
+    /// resolution / levels / threshold / ADD), and
+    /// `isPostProcessingEnabled = true`; when disabled it applies
+    /// bloom-disabled options and `isPostProcessingEnabled =
+    /// false`, restoring the post-processing-off view. Returns the
+    /// resolved options and whether the view must re-apply them.
+    /// No Filament world view exists yet — the published state is
+    /// the sync's decision, not a rendered bloom.
+    ///
+    /// TODO(first-Xcode-build): pin the Filament `BloomOptions`
+    /// application against the Metal world view when it lands
+    /// (the `View.setBloomOptions` / `setToneMapping` /
+    /// `isPostProcessingEnabled` calls follow the trunk's
+    /// `syncGlow` shape, but the Metal-side spelling is
+    /// unverified until the first Filament view build).
+    func syncGlow() -> (options: GlowBloomOptions, reapply: Bool) {
+        let options = resolveGlowBloom(enabled: glowOn)
+        let reapply = appliedGlowBloom != options
+        if reapply {
+            appliedGlowBloom = options
+            glowBloomOptions = options
+            glowPostProcessingEnabled = options.enabled
+        }
+        return (options, reapply)
     }
 
     /// Feed one light's parameters into the shell registry (E-3).

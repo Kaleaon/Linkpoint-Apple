@@ -75,6 +75,8 @@
 		A1B2C3D4E5F600E3 /* Minimap.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600E6 /* Minimap.swift */; };
 		A1B2C3D4E5F600E4 /* WaypointStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600E7 /* WaypointStore.swift */; };
 		A1B2C3D4E5F600E5 /* MinimapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600E8 /* MinimapView.swift */; };
+		A1B2C3D4E5F600E9 /* Glow.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600EB /* Glow.swift */; };
+		A1B2C3D4E5F600EA /* GlowSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600EC /* GlowSettingsView.swift */; };
 		A1B2C3D4E5F600A3 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600A4 /* Localizable.xcstrings */; };
 		A1B2C3D4E5F600D2 /* linkpoint_base.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600D1 /* linkpoint_base.xcframework */; };
 /* End PBXBuildFile section */
@@ -148,6 +150,8 @@
 		A1B2C3D4E5F600E6 /* Minimap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Minimap.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600E7 /* WaypointStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaypointStore.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600E8 /* MinimapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinimapView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F600EB /* Glow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glow.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F600EC /* GlowSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlowSettingsView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600A4 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		A1B2C3D4E5F60014 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A1B2C3D4E5F60021 /* Linkpoint.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Linkpoint.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -237,6 +241,8 @@
 				A1B2C3D4E5F600E6 /* Minimap.swift */,
 				A1B2C3D4E5F600E7 /* WaypointStore.swift */,
 				A1B2C3D4E5F600E8 /* MinimapView.swift */,
+				A1B2C3D4E5F600EB /* Glow.swift */,
+				A1B2C3D4E5F600EC /* GlowSettingsView.swift */,
 				A1B2C3D4E5F600A4 /* Localizable.xcstrings */,
 				A1B2C3D4E5F60014 /* Info.plist */,
 				A1B2C3D4E5F600D1 /* linkpoint_base.xcframework */,
@@ -391,6 +397,8 @@
 				A1B2C3D4E5F600E3 /* Minimap.swift in Sources */,
 				A1B2C3D4E5F600E4 /* WaypointStore.swift in Sources */,
 				A1B2C3D4E5F600E5 /* MinimapView.swift in Sources */,
+				A1B2C3D4E5F600E9 /* Glow.swift in Sources */,
+				A1B2C3D4E5F600EA /* GlowSettingsView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

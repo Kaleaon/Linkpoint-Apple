@@ -279,7 +279,16 @@ WAYPOINT shown disabled) + the bridge's `refreshMinimap()` snapshot
 over the core's region + nearby + friends flows with arrival < 4 m
 clearing the waypoint + the text-mode MARKERS section; the 3D-view
 corner overlay, tile images, party markers and ping pins are
-specified-not-built; see `docs/MINIMAP-IOS.md`). It is a scaffold: it has never been
+specified-not-built; see `docs/MINIMAP-IOS.md`), and the E-5
+glow/bloom shell-side piece (mirror cycle 45 — `Glow` pure-Swift
+model + `resolveGlowBloom` (RenderGlow defaults, 512-clamped
+buffer, 4 blur passes, threshold 1.0, ADD) + `GlowPreferences`
+global `linkpoint.glowOn` key (interim, scope UNDECIDED per
+O-LOD-UI-4) + `GlowSettingsView` sheet + the bridge's `syncGlow()`
+(ToneMapping.LINEAR + bloom options + post-processing gate on the
+~1/s environment cadence); no Filament world view exists yet, so
+the published state is the sync's decision, not a rendered bloom;
+see `docs/GLOW-BLOOM-IOS.md`). It is a scaffold: it has never been
 compiled (no Xcode exists on the Linux VM), and the world view is
 still to come.
 

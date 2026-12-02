@@ -93,6 +93,7 @@ struct ConnectedView: View {
     @State private var showingLanguage = false
     @State private var showingAccessibility = false
     @State private var showingShadowDetail = false
+    @State private var showingGlow = false
     @State private var showingAssetStreaming = false
     @State private var showingOmnifilter = false
     @State private var showingDirector = false
@@ -303,6 +304,15 @@ struct ConnectedView: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.large)
+                // Glow / bloom (E-5, mirror cycle 45): the
+                // viewer's RenderGlow — a Graphics section switch.
+                // The sheet pattern matches LOD / Shadow detail:
+                // there is no unified Settings screen yet.
+                Button("Glow / bloom") {
+                    showingGlow = true
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
                 // Asset streaming (U-69 STREAMING half, mirror
                 // cycle 28): the Diagnostics STREAMING detail
                 // card ([NET-03-STRM] — queue counts, bytes,
@@ -440,6 +450,10 @@ struct ConnectedView: View {
             }
             .sheet(isPresented: $showingShadowDetail) {
                 SpotShadowView()
+            }
+            .sheet(isPresented: $showingGlow) {
+                GlowSettingsView()
+                    .environmentObject(bridge)
             }
             .sheet(isPresented: $showingAssetStreaming) {
                 AssetStreamingView()
