@@ -450,6 +450,16 @@ children, Sources phase. Live max before the leg:
   unwired-files drift: every tracked Swift file has a
   file ref + build file. The earlier "F78.20 unwired
   set" claim is withdrawn, not carried forward.
+- F78.21 OpenSim flap at record-push time: the local
+  grid service (`opensim`, port 9000) answered HTTP 404
+  at the tree-mode vectors run (~17:45 CST) but was
+  `inactive` and connection-refused at the --landed run
+  (~17:57 CST) and on two re-probes. NOT restarted by
+  this leg — the grid is shared infrastructure, outside
+  the leg's scope; the R5 check had already demonstrated
+  the grid listening 12 minutes earlier. Flagged for the
+  coordinator: check/restart the opensim service before
+  the next cycle's probe.
 
 ## Base follow-up F78-B1 (recorded, NOT claimed)
 

@@ -85,8 +85,14 @@ were.
   tree / git-status checks; R5 OpenSim HTTP 404; R6
   remote tree holds the landed files. Result (tree mode,
   before push): **106/0/0 ALL PASS**. Result (--landed,
-  after the record push): (see STATE.md — run after the
-  record push; the record names the remote shas below).
+  after the record push): **114 passed, 2 failed** — R5
+  OpenSim flap (service inactive at record-push time,
+  ~17:57 CST; it had answered 404 at the tree-mode run
+  ~17:45 CST — F78.21) and R6.recordNamesHead (the
+  record could not yet name the record remote sha —
+  filled by the follow-up commit below; the check was
+  replaced with recordNamesCode/recordNamesRecord).
+  Final --landed run after the follow-up: (see STATE.md).
 - No Xcode compile — Apple proof pending. No live leg.
   Disk 53 GB free (BELOW the 55 GB floor; source-only,
   no downloads; already reported once — do not
@@ -100,10 +106,15 @@ were.
   (tree `6a9b18d0d96965138f1882d708c2925b8bf43958` — matches
   the local tree exactly; parent `3d2b47a0`, verified by
   independent gh.py readback)
-- Record commit (local): (this commit)
-- Record commit (remote): (verified by readback — see
-  Apple STATE.md for the sha; the push recreates the
-  commit, so the remote sha differs from the local one)
+- Record commit (local): `f33fe6b07d095219b367d6891df3595cf43c29bc`
+  (tree `3b27a34702b5067d7fe7bea5dab359a145ac56ca`)
+- Record commit (remote): `0dd2a68674b7b452e5d6c62ded2369a52a07f169`
+  (tree `3b27a34702b5067d7fe7bea5dab359a145ac56ca` — matches
+  the local tree exactly; parent `03c16f52`, verified by
+  independent gh.py readback)
+- Follow-up commit (remote): (this commit — fills the
+  record remote sha + the --landed result above; verified
+  by readback — see Apple STATE.md for the sha)
 - Parent (remote head at push): `3d2b47a0`
   (tree `6f1f2f22`, verified == local parent tree
   immediately before pushing)
