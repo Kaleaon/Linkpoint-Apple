@@ -196,9 +196,9 @@ the surfaces render translated text the moment they exist.
   `languagePreferenceText()` / `markLanguageCachePurged()`
   spellings are TODO(first-Xcode-build) pins.
 - No Simulator/device login run; no live UpdateAgentLanguage
-  POST leg — OpenSim 0.9.3.0 does not offer the cap, so the
-  live leg needs Agni/Aditi (Joe-gated) and is expected to
-  report `.noCap` on the local grid by design.
+  POST leg — OpenSim 0.9.3.0 offers the cap once requested
+  (U-63 live leg), so the live leg CAN run against the local grid
+  (Joe-gated); a `.noCap` there would point at caps not yet arrived (O-U63-2), not a grid gap.
 - The xcstrings file has never been opened in Xcode — the
   `text.xcstrings` file type + Resources-phase membership are
   the tree's first resource entry; Xcode's own validation of

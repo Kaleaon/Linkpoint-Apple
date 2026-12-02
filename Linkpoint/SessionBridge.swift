@@ -714,9 +714,9 @@ final class SessionBridge: ObservableObject {
     @Published private(set) var filterLogEntries: [FilterLogEntryRow] = []
     /// The last agent-language push attempt (U-63): the result
     /// of posting `{language, language_is_public}` to the
-    /// UpdateAgentLanguage cap. `.noCap` on OpenSim (it does not
-    /// offer the cap) — the grid keeps the last language either
-    /// way; the viewer still uses the pick.
+    /// UpdateAgentLanguage cap. `.noCap` when the region does not
+    /// offer the cap (OpenSim 0.9.3.0 offers it once requested —
+    /// U-63 live leg) — the grid keeps the last language either way; the viewer still uses the pick.
     @Published private(set) var languagePush: LanguagePushResult = .noSession
     /// The resolved UI language for the logged-in account
     /// (U-63): the core's `resolvedLanguage()` while a session
@@ -3858,9 +3858,9 @@ final class SessionBridge: ObservableObject {
     /// idempotent.
     ///
     /// The result is the UI's push state: `.noCap` when the
-    /// region does not offer the cap (OpenSim 0.9.3.0 does not
-    /// — checked on the core's public `capabilities` flow,
-    /// the tree's established StateFlow `.value` read), `.pushed`
+    /// region does not offer the cap (OpenSim 0.9.3.0 offers it
+    /// once requested — U-63 live leg; checked on the core's
+    /// public `capabilities` flow, the tree's established StateFlow `.value` read), `.pushed`
     /// / `.failed` from the POST. A `false` with no session
     /// error after the cap check means the POST itself failed.
     /// Caveat (O-U63-2): the cap map populates from `startCaps`
