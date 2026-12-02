@@ -499,6 +499,12 @@ struct MacroCallbackSummary: Identifiable {
 
 @MainActor
 final class SessionBridge: ObservableObject {
+    /// The App Store update controller (mirror cycle 76): the
+    /// throttled launch check + the Settings manual check + the
+    /// "Open App Store" hand-off. Owned by the bridge so both the
+    /// root gate alert and the Updates sheet read the same state.
+    /// iOS has no in-app installer — see docs/SELF-UPDATE-IOS.md.
+    let updates = AppUpdateController()
     @Published private(set) var state: LoginState = .idle
     @Published private(set) var lastGridKey: String
     @Published private(set) var rememberedName: String

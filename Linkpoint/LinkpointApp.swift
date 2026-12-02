@@ -80,6 +80,10 @@ struct ContentView: View {
                 LoginView()
             }
         }
+        // App Store update gate (mirror cycle 76): the throttled
+        // launch check + the update alert, attached at the root so
+        // it pops on the login screen as well as in session.
+        .appUpdateGate(bridge.updates)
     }
 }
 
@@ -106,6 +110,7 @@ struct ConnectedView: View {
     @State private var showingDirector = false
     @State private var showingBugReports = false
     @State private var showingAppearance = false
+    @State private var showingUpdates = false
 
     /// Whether the bridge reports a connected session (for the
     /// teleport progress sheet's disconnected hint).
@@ -379,6 +384,18 @@ struct ConnectedView: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.large)
+                // Updates (App Store check, mirror cycle 76): the
+                // manual "Check for updates" + the installed
+                // version line + the App Store hand-off. The sheet
+                // lives here until the iOS shell grows a unified
+                // Settings screen — the same pattern as Camera and
+                // Text Mode. There is no in-app download on iOS:
+                // "Update now" opens the App Store page.
+                Button("Updates") {
+                    showingUpdates = true
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
                 // Chat composer (U-65): the first iOS chat bar —
                 // trim → `/lua` macro first → the core's CmdLine
                 // word match (`sendChatLine`, channel 0) → Say.
@@ -473,6 +490,9 @@ struct ConnectedView: View {
             }
             .sheet(isPresented: $showingAppearance) {
                 AppearanceView()
+            }
+            .sheet(isPresented: $showingUpdates) {
+                UpdateSettingsView(controller: bridge.updates)
             }
             // Teleport progress (mirror cycle 17): the sheet
             // presents whenever the bridge publishes a teleport

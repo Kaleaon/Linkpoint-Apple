@@ -89,6 +89,10 @@
 		A1B2C3D4E5F6013D /* CachingHttp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6013E /* CachingHttp.swift */; };
 		A1B2C3D4E5F6013F /* StreamingCacheController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60140 /* StreamingCacheController.swift */; };
 		A1B2C3D4E5F60141 /* CacheSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60142 /* CacheSettingsView.swift */; };
+		A1B2C3D4E5F60143 /* AppUpdateInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60144 /* AppUpdateInfo.swift */; };
+		A1B2C3D4E5F60145 /* AppUpdateChecker.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60146 /* AppUpdateChecker.swift */; };
+		A1B2C3D4E5F60147 /* AppUpdateController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60148 /* AppUpdateController.swift */; };
+		A1B2C3D4E5F60149 /* AppUpdateViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6014A /* AppUpdateViews.swift */; };
 		A1B2C3D4E5F600A3 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600A4 /* Localizable.xcstrings */; };
 		A1B2C3D4E5F600D2 /* linkpoint_base.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600D1 /* linkpoint_base.xcframework */; };
 /* End PBXBuildFile section */
@@ -176,6 +180,10 @@
 		A1B2C3D4E5F6013E /* CachingHttp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CachingHttp.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60140 /* StreamingCacheController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamingCacheController.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60142 /* CacheSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CacheSettingsView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60144 /* AppUpdateInfo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppUpdateInfo.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60146 /* AppUpdateChecker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppUpdateChecker.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60148 /* AppUpdateController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppUpdateController.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6014A /* AppUpdateViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppUpdateViews.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600A4 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		A1B2C3D4E5F60014 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A1B2C3D4E5F60021 /* Linkpoint.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Linkpoint.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -279,6 +287,10 @@
 				A1B2C3D4E5F6013E /* CachingHttp.swift */,
 				A1B2C3D4E5F60140 /* StreamingCacheController.swift */,
 				A1B2C3D4E5F60142 /* CacheSettingsView.swift */,
+				A1B2C3D4E5F60144 /* AppUpdateInfo.swift */,
+				A1B2C3D4E5F60146 /* AppUpdateChecker.swift */,
+				A1B2C3D4E5F60148 /* AppUpdateController.swift */,
+				A1B2C3D4E5F6014A /* AppUpdateViews.swift */,
 				A1B2C3D4E5F600A4 /* Localizable.xcstrings */,
 				A1B2C3D4E5F60014 /* Info.plist */,
 				A1B2C3D4E5F600D1 /* linkpoint_base.xcframework */,
@@ -447,6 +459,10 @@
 				A1B2C3D4E5F6013D /* CachingHttp.swift in Sources */,
 				A1B2C3D4E5F6013F /* StreamingCacheController.swift in Sources */,
 				A1B2C3D4E5F60141 /* CacheSettingsView.swift in Sources */,
+				A1B2C3D4E5F60143 /* AppUpdateInfo.swift in Sources */,
+				A1B2C3D4E5F60145 /* AppUpdateChecker.swift in Sources */,
+				A1B2C3D4E5F60147 /* AppUpdateController.swift in Sources */,
+				A1B2C3D4E5F60149 /* AppUpdateViews.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

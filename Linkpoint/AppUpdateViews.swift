@@ -1,0 +1,205 @@
+// Linkpoint for iOS — App Store update check: the UI.
+//
+// Mirrors Linkpoint-Android remote main 93fcd098 (mirror cycle 76,
+// self-update) in iOS parameters. Android's `UpdateGate` is a
+// root-level composable: the throttled auto check once per launch
+// plus the Available / Downloading / NeedsInstallPermission /
+// Failed dialogs, and `UpdateSettingsRow` is the Settings manual
+// check. The iOS gate is the same shape minus the parts iOS cannot
+// have: Available and Failed alerts only (no download progress,
+// no install-permission detour — F76.5), presented with the
+// platform `.alert` / sheet idiom inside the safe area, and the
+// Settings sheet follows the ConnectedView sheet pattern (there is
+// no unified Settings screen in the iOS shell yet).
+//
+// All colours, shapes, and type come from the active Linkpoint
+// theme — nothing is hardcoded here.
+//
+// UNVERIFIED-ON-APPLE: no Xcode, macOS SDK or iOS simulator exists
+// on the Linux VM where this was written. This file compiles under
+// Xcode when the linkpoint-base XCFramework is linked — it has never
+// been compiled here. Do not present a Linux-side check as an
+// Apple build.
+
+import SwiftUI
+
+/// Root-level App Store update UI: runs the throttled automatic
+/// check once per launch (via the view's first appearance) and pops
+/// the update alert whenever the controller reports one. Attach to
+/// the root content view so it pops on the login screen as well as
+/// in session — the Android gate is root-level too.
+struct AppUpdateGateModifier: ViewModifier {
+    @ObservedObject var controller: AppUpdateController
+
+    private var availableRelease: AppStoreRelease? {
+        if case .available(let release, _) = controller.state {
+            return release
+        }
+        return nil
+    }
+
+    private var availableCurrentVersion: String? {
+        if case .available(_, let current) = controller.state {
+            return current
+        }
+        return nil
+    }
+
+    private var failedMessage: String? {
+        if case .failed(let message, _) = controller.state {
+            return message
+        }
+        return nil
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear {
+                controller.checkAuto()
+            }
+            // "Update available" (Android `UpdateGate` Available
+            // dialog, iOS edition): Update now opens the App Store
+            // page — the App Store downloads and installs; there
+            // is no in-app download or installer on iOS.
+            .alert(
+                "Update available",
+                isPresented: Binding(
+                    get: { availableRelease != nil },
+                    set: { showing in if !showing { controller.dismiss() } }
+                ),
+                presenting: availableRelease
+            ) { release in
+                Button("Update now") {
+                    controller.openAppStore()
+                }
+                .accessibilityIdentifier("update_now_button")
+                Button("Skip this version") {
+                    controller.skip(release: release)
+                }
+                .accessibilityIdentifier("update_skip_button")
+                Button("Later", role: .cancel) {
+                    controller.dismiss()
+                }
+                .accessibilityIdentifier("update_later_button")
+            } message: { release in
+                var parts = ["Linkpoint \(release.version) is ready on the App Store."]
+                if let name = release.name, name != release.version {
+                    parts.append(name)
+                }
+                if let current = availableCurrentVersion {
+                    parts.append(
+                        "You're on \(current). The App Store downloads and installs the update — your settings are kept."
+                    )
+                }
+                Text(parts.joined(separator: "\n"))
+            }
+            // "Update failed" (Android `UpdateGate` Failed dialog):
+            // plain-language message, Retry re-runs the check.
+            .alert(
+                "Update failed",
+                isPresented: Binding(
+                    get: { failedMessage != nil },
+                    set: { showing in if !showing { controller.dismiss() } }
+                ),
+                presenting: failedMessage
+            ) { _ in
+                Button("Retry") {
+                    controller.retry()
+                }
+                .accessibilityIdentifier("update_retry_button")
+                Button("Dismiss", role: .cancel) {
+                    controller.dismiss()
+                }
+                .accessibilityIdentifier("update_dismiss_button")
+            } message: { message in
+                Text(message)
+            }
+    }
+}
+
+extension View {
+    /// Attach the App Store update gate (auto check + alerts) to a
+    /// root view.
+    func appUpdateGate(_ controller: AppUpdateController) -> some View {
+        modifier(AppUpdateGateModifier(controller: controller))
+    }
+}
+
+/// Settings-sheet controls for the manual path: the installed
+/// version line, a "Check for updates" button (ignores the
+/// auto-check throttle), the inline up-to-date / checking line,
+/// and — when an update is available — the release line with the
+/// "Open App Store" hand-off. Lives as its own sheet from
+/// ConnectedView until the iOS shell grows a unified Settings
+/// screen, the same pattern as Camera and Text Mode.
+struct UpdateSettingsView: View {
+    @ObservedObject var controller: AppUpdateController
+    @Environment(\.linkpointTheme) private var theme
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Version \(installedAppVersion()) (build \(installedBuildNumber()))")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                // The App Store is the only update channel on iOS:
+                // there is no in-app download, so there is no
+                // progress UI and no install-permission step here.
+                switch controller.state {
+                case .available(let release, let current):
+                    Text("Linkpoint \(release.version) is ready on the App Store — you're on \(current).")
+                        .font(.body)
+                    if let name = release.name, name != release.version {
+                        Text(name)
+                            .font(.body)
+                            .foregroundStyle(.secondary)
+                    }
+                    Button("Open App Store") {
+                        controller.openAppStore()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .accessibilityIdentifier("update_now_button")
+                    Button("Skip this version") {
+                        controller.skip(release: release)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+                    .accessibilityIdentifier("update_skip_button")
+                case .failed(let message, _):
+                    Text(message)
+                        .font(.body)
+                        .foregroundStyle(.red)
+                    Button("Retry") {
+                        controller.retry()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+                    .accessibilityIdentifier("update_retry_button")
+                default:
+                    Button("Check for updates") {
+                        controller.checkManual()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+                    .disabled(controller.state == .checking)
+                    .accessibilityIdentifier("settings_check_updates")
+                    if controller.state == .checking {
+                        Text("Checking for updates…")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    } else if case .upToDate(let version) = controller.state {
+                        Text("You're on the latest version — \(version)")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .accessibilityIdentifier("settings_up_to_date")
+                    }
+                }
+                Spacer()
+            }
+            .padding()
+            .background(theme.scheme.background.color)
+            .navigationTitle(theme.header("Updates"))
+        }
+    }
+}
