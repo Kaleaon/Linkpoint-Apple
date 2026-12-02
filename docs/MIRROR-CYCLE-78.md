@@ -83,8 +83,10 @@ were.
   constants, command-spec builder); R2 blob SHAs; R3
   Swift balance scan over all 96 files; R4 pbxproj /
   tree / git-status checks; R5 OpenSim HTTP 404; R6
-  remote tree holds the landed files. Result: (filled by
-  the record commit).
+  remote tree holds the landed files. Result (tree mode,
+  before push): **106/0/0 ALL PASS**. Result (--landed,
+  after the record push): (see STATE.md — run after the
+  record push; the record names the remote shas below).
 - No Xcode compile — Apple proof pending. No live leg.
   Disk 53 GB free (BELOW the 55 GB floor; source-only,
   no downloads; already reported once — do not
@@ -92,9 +94,16 @@ were.
 
 ## Shas
 
-- Code commit (local): (filled at push time)
-- Code commit (remote): (filled by the record commit)
-- Record commit (remote): (filled by the record commit)
+- Code commit (local): `4b65a87db41e3f65e4356ca992c45b8e6a29a5c1`
+  (tree `6a9b18d0d96965138f1882d708c2925b8bf43958`)
+- Code commit (remote): `03c16f528dd6406cfc0d81a99c05a060acca23b9`
+  (tree `6a9b18d0d96965138f1882d708c2925b8bf43958` — matches
+  the local tree exactly; parent `3d2b47a0`, verified by
+  independent gh.py readback)
+- Record commit (local): (this commit)
+- Record commit (remote): (verified by readback — see
+  Apple STATE.md for the sha; the push recreates the
+  commit, so the remote sha differs from the local one)
 - Parent (remote head at push): `3d2b47a0`
   (tree `6f1f2f22`, verified == local parent tree
   immediately before pushing)
