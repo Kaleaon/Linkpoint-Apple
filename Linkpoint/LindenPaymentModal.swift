@@ -77,7 +77,7 @@
 // Apple build.
 
 import Foundation
-#if canImport(SwiftUI)
+#if canImport(SwiftUI) && canImport(linkpoint_base)
 import SwiftUI
 #endif
 
@@ -423,7 +423,7 @@ private extension Array {
     }
 }
 
-#if canImport(SwiftUI)
+#if canImport(SwiftUI) && canImport(linkpoint_base)
 /// Confirmed L$ payment sheet for both residents (`TRANS_GIFT =
 /// 5001`) and scripted in-world vendors (`TRANS_PAY_OBJECT =
 /// 5008`). Enforces `PayPriceReply` button/custom visibility,

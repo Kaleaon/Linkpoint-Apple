@@ -20,6 +20,7 @@
 // a real Xcode build. No Xcode exists on this VM.
 
 import SwiftUI
+import UIKit
 import WebKit
 
 // MARK: - Web view

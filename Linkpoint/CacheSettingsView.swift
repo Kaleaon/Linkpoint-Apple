@@ -38,7 +38,7 @@
 // `vectors.py` (R1 slider goldens, R3 view fragments).
 
 import Foundation
-#if canImport(SwiftUI)
+#if canImport(SwiftUI) && canImport(linkpoint_base)
 import SwiftUI
 #endif
 
@@ -82,7 +82,7 @@ let cacheBudgetPresetsMb: [(mb: Int, label: String)] = [
     (102400, "100 GB"),
 ]
 
-#if canImport(SwiftUI)
+#if canImport(SwiftUI) && canImport(linkpoint_base)
 /// Settings → Cache section. Edits the bridge's cache
 /// preferences live: every change is clamped, persisted under
 /// the logged-in account, and applied to the cache manager

@@ -364,6 +364,7 @@
 import Foundation
 import Security
 import SwiftUI
+import UIKit
 
 // TODO(first-Xcode-build): confirm the framework module name
 // against the linkpoint-base XCFramework produced from
