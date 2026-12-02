@@ -111,12 +111,23 @@ struct ConnectedView: View {
     @State private var showingBugReports = false
     @State private var showingAppearance = false
     @State private var showingUpdates = false
+    @State private var showingBalance = false
 
     /// Whether the bridge reports a connected session (for the
     /// teleport progress sheet's disconnected hint).
     private var isConnected: Bool {
         if case .connected = bridge.state { return true }
         return false
+    }
+
+    /// The L$ balance button's label (mirror cycle 77): the balance
+    /// when the core has reported one, "L$ —" until the first
+    /// MoneyBalanceReply — never a guessed number.
+    private var lindenBalanceLabel: String {
+        if let balance = bridge.lindenBalance {
+            return "L$ Balance — L$ \(balance)"
+        }
+        return "L$ Balance — L$ —"
     }
 
     var body: some View {
@@ -396,6 +407,23 @@ struct ConnectedView: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.large)
+                // L$ Balance (mirror cycle 77): the trunk's
+                // tappable top-bar L$ pill, translated to iOS
+                // parameters — there is no top bar in this shell
+                // yet, so the pill is a button in the same list
+                // as the other sheets. It shows the balance when
+                // known and opens the balance + payment-notices
+                // sheet; tapping a notice there opens the payment
+                // sheet for that notice's target. The label never
+                // claims a balance before the first
+                // MoneyBalanceReply lands ("L$ —" until then).
+                Button(lindenBalanceLabel) {
+                    bridge.refreshLindenBalance()
+                    showingBalance = true
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
+                .accessibilityIdentifier("topbar_balance_pill")
                 // Chat composer (U-65): the first iOS chat bar —
                 // trim → `/lua` macro first → the core's CmdLine
                 // word match (`sendChatLine`, channel 0) → Say.
@@ -494,6 +522,14 @@ struct ConnectedView: View {
             .sheet(isPresented: $showingUpdates) {
                 UpdateSettingsView(controller: bridge.updates)
             }
+            // L$ Balance & Payments (mirror cycle 77): the balance
+            // sheet opens from the "L$ Balance" button; tapping a
+            // notice inside it opens the payment sheet for that
+            // notice's target (the sheet owns that nested
+            // presentation — see BalanceAndPaymentsView).
+            .sheet(isPresented: $showingBalance) {
+                BalanceAndPaymentsView()
+            }
             // Teleport progress (mirror cycle 17): the sheet
             // presents whenever the bridge publishes a teleport
             // session and dismisses when it clears. A swipe-dismiss
@@ -540,6 +576,20 @@ struct ConnectedView: View {
                 if bridge.scriptDialogs.first != nil {
                     ScriptDialogView()
                 }
+            }
+            // Confirmed L$ payment (mirror cycle 77): the sheet
+            // presents whenever the bridge holds a payment target
+            // (People/profile entry when that view lands; today the
+            // Text Mode Pay button and balance-notice taps present
+            // the sheet locally from inside their own sheet, D77.7
+            // — iOS shows one modal at a time) and dismisses when
+            // it clears. A swipe-dismiss clears the target through
+            // the bridge, sending nothing.
+            .sheet(item: Binding(
+                get: { bridge.paymentTarget },
+                set: { target in if target == nil { bridge.dismissPaymentModal() } }
+            )) { target in
+                LindenPaymentView(target: target, onDismiss: { bridge.dismissPaymentModal() })
             }
             // External SLurl teleport confirm (mirror cycle 74,
             // Android Root.kt `ExternalTeleportConfirmDialog`):

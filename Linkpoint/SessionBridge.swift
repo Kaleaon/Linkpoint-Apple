@@ -1217,6 +1217,9 @@ final class SessionBridge: ObservableObject {
         // with an empty queue (the trunk's connect-clear) — a dialog
         // from the last session never survives into the next.
         clearScriptDialogs()
+        // L$ payments (mirror cycle 77): a new session starts with
+        // no balance, no notices and no open payment target.
+        clearPaymentState()
         // connect/logout return Unit, so their exported completion
         // handlers carry only the error (no result parameter).
         session.connect(result: result) { [weak self] error in
@@ -1482,6 +1485,9 @@ final class SessionBridge: ObservableObject {
                 // per-session state, cleared like the trunk's
                 // connect-clear.
                 self.clearScriptDialogs()
+                // L$ payments (mirror cycle 77): balance, notices
+                // and any open payment target never survive logout.
+                self.clearPaymentState()
                 // GPU texture eviction (design §6): a texture never
                 // survives logout into the next region — the store
                 // is per-session state.
@@ -2183,6 +2189,35 @@ final class SessionBridge: ObservableObject {
     /// offer object the core already holds. Never exposed to a view.
     private var scriptDialogOffers: [String: linkpoint_base.PendingOffer.ScriptDialog] = [:]
 
+    /// L$ balance (mirror cycle 77): the core's `balance`
+    /// (`MoneyBalanceReply`, Low 313) as the last reply left it —
+    /// nil until the first reply lands. The core is the authority;
+    /// this is a read-only mirror, never a local ledger.
+    @Published private(set) var lindenBalance: Int?
+
+    /// Session payment notices (mirror cycle 77): local-only until
+    /// the base lands a `paymentNotices` feed (O-PAY-1) — today
+    /// nothing is ever sent (live transfers are Joe-gated), so the
+    /// list stays empty and the balance sheet shows its empty
+    /// state honestly. Never fabricated from chat text.
+    @Published private(set) var paymentNotices: [PaymentNotice] = []
+
+    /// Active L$ payment modal target (mirror cycle 77, the trunk's
+    /// `ViewerHost.paymentTarget`): set by `openPaymentModal`, read
+    /// by ConnectedView's payment sheet, cleared on dismiss/logout.
+    @Published private(set) var paymentTarget: PaymentTarget?
+
+    /// This session's own agent id for the payment self-transfer
+    /// guard — the connected session's agentId, or nil when not
+    /// connected (the validator then skips the self check, exactly
+    /// as the trunk does when `selfId` is null).
+    var selfId: UUID? {
+        if case .connected(let session) = state {
+            return UUID(uuidString: session.agentId)
+        }
+        return nil
+    }
+
     /// The queue the bridge mirrors into (cap 25, drop-oldest —
     /// React-Linkpoint's rule, the trunk's `MAX_PENDING_DIALOGS`).
     private var scriptDialogQueue = ScriptDialogQueue()
@@ -2292,6 +2327,107 @@ final class SessionBridge: ObservableObject {
         scriptDialogQueue.dismiss(dialog)
         scriptDialogs = scriptDialogQueue.dialogs
         scriptDialogOffers.removeValue(forKey: dialog.id)
+    }
+
+    // MARK: - L$ payments (mirror cycle 77)
+
+    /// Clear the payment mirror (login / logout): the balance, the
+    /// notices and any open payment target are per-session state —
+    /// a payment from the last session never survives into the
+    /// next, like the trunk's connect-clear.
+    func clearPaymentState() {
+        lindenBalance = nil
+        paymentNotices = []
+        paymentTarget = nil
+    }
+
+    /// Open the confirmed L$ payment sheet for `target` — the
+    /// trunk's `ViewerHost.openPaymentModal`. People/profile and
+    /// balance-notice taps route here; the sheet itself is mounted
+    /// on ConnectedView. Object taps from inside a sheet (Text
+    /// Mode) present the sheet locally instead — iOS shows one
+    /// modal at a time (D77.7).
+    func openPaymentModal(_ target: PaymentTarget) {
+        paymentTarget = target
+    }
+
+    /// Dismiss the payment sheet without sending anything.
+    func dismissPaymentModal() {
+        paymentTarget = nil
+    }
+
+    /// Refresh the L$ balance from the grid (`MoneyBalanceRequest`,
+    /// Low 313) and re-read the core's `balance` flow into the
+    /// published mirror. A balance READ, not a transfer — safe to
+    /// call from the sheet's appear / Refresh button.
+    ///
+    /// TODO(first-Xcode-build): pin the `balance` `.value` read and
+    /// the `NSNumber` → Int conversion against the built
+    /// framework's generated header (Kotlin `Int?` exports as
+    /// `NSNumber?` in the handler idiom, SessionBridge.swift:4439).
+    func refreshLindenBalance() {
+        guard let session else { return }
+        session.refreshBalance()
+        lindenBalance = (session.balance.value_ as? NSNumber)?.intValue
+    }
+
+    /// Query an object's `PayPriceReply` (Low 162). The base has NO
+    /// pay-price request verb yet (O-PAY-1: no
+    /// `requestObjectPayPrice`, no `payPrices` flow), so today this
+    /// always returns `.pendingCoreVerb` and the sheet shows the
+    /// honest load-failed state with a retry — the object presets
+    /// stay hidden until the verb lands. The signature already
+    /// carries the trunk's shape (`objectId` + known `ownerId`) so
+    /// the call site does not change when the verb lands.
+    func requestObjectPayPrice(objectId: UUID, ownerId: UUID?) -> PaymentPayPriceOutcome {
+        guard session != nil else { return .pendingCoreVerb }
+        return .pendingCoreVerb
+    }
+
+    /// The best known owner name for an object, or nil when not yet
+    /// reported. The base has NO owner feed yet (O-PAY-2: no
+    /// `knownObjectOwnerName`, no `objectOwners` flow) — the sheet
+    /// shows "—" and the submit passes nil, never a guessed name.
+    func paymentOwnerName(for target: PaymentTarget) -> String? {
+        nil
+    }
+
+    /// Submit a CONFIRMED payment: re-validates the draft against
+    /// the live balance and the object's pay price, exactly as the
+    /// trunk's `submitConfirmedPayment` does — then STOPS. Live L$
+    /// transfers are Joe-gated, so this shell returns
+    /// `.transferGated` and NEVER calls the base's `payResident` /
+    /// `payObject` / `transferMoney` (the trunk's submit is the
+    /// only sender of `MoneyTransferRequest`; nothing here sends
+    /// one). The sheet reports the gate and keeps the draft — the
+    /// live-transfer leg flips this one return when Joe approves
+    /// it, and the vectors pin that flip (R1.gate).
+    func submitConfirmedPayment(
+        target: PaymentTarget,
+        amount: Int,
+        isResident: Bool,
+        ownerName: String?,
+        description: String,
+        usingCustomInput: Bool,
+        payPrice: ObjectPayPrice?
+    ) -> PaymentSubmissionResult {
+        guard session != nil, case .connected = state else {
+            return .disconnected
+        }
+        let validation = PaymentValidator.validate(
+            amount: amount,
+            rawInputEmpty: false,
+            currentBalance: lindenBalance,
+            isResident: isResident,
+            targetId: target.targetId,
+            selfId: selfId,
+            payPrice: payPrice,
+            usingCustomInput: usingCustomInput
+        )
+        if case .valid = validation {
+            return .transferGated
+        }
+        return .rejected(reason: validation)
     }
 
     // MARK: - Text mode (U-60)

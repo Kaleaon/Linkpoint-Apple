@@ -41,6 +41,7 @@ struct TextModeView: View {
     @State private var gestures: [TextModeGesture] = []
     @State private var animations: [TextModeAnimation] = []
     @State private var selectedLocalId: Int64?
+    @State private var paymentTarget: PaymentTarget?
     @State private var moveX: Double = 0
     @State private var moveY: Double = 0
     @State private var moveZ: Double = 0
@@ -79,6 +80,17 @@ struct TextModeView: View {
                 }
             }
             .onAppear { refresh() }
+            // Confirmed L$ payment (mirror cycle 77): the sheet is
+            // presented from inside Text Mode, not from
+            // ConnectedView — iOS shows one modal at a time, and a
+            // payment sheet mounted on the presenter would not
+            // surface while this sheet is up (the teleport-progress
+            // note in LinkpointApp). The bridge's `paymentTarget`
+            // stays the API for entries that live outside sheets
+            // (People/profile when it lands).
+            .sheet(item: $paymentTarget) { target in
+                LindenPaymentView(target: target, onDismiss: { paymentTarget = nil })
+            }
         }
     }
 
@@ -165,6 +177,24 @@ struct TextModeView: View {
                         }
                         .buttonStyle(.bordered)
                         .accessibilityLabel("Select object \(object.localId) for moving")
+                        // Pay L$ (mirror cycle 77): opens the
+                        // CONFIRMED payment sheet — never a direct
+                        // pay verb on a tap. Shown only when the
+                        // object's full id has arrived (a UUID
+                        // string); without it there is no payment
+                        // target to open, and none is invented.
+                        // Avatars pay as residents, objects as
+                        // in-world objects; the name is "" until
+                        // the grid sends one — the sheet shows "—".
+                        if let fullId = object.fullId, let uuid = UUID(uuidString: fullId) {
+                            Button("Pay") {
+                                paymentTarget = object.isAvatar
+                                    ? .resident(id: uuid, name: "")
+                                    : .inWorldObject(id: uuid, name: "", localId: object.localId, ownerId: nil)
+                            }
+                            .buttonStyle(.bordered)
+                            .accessibilityLabel("Pay L$ to object \(object.localId)")
+                        }
                     }
                     .controlSize(.small)
                 }

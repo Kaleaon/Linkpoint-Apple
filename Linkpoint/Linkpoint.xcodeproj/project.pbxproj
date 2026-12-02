@@ -93,6 +93,7 @@
 		A1B2C3D4E5F60145 /* AppUpdateChecker.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60146 /* AppUpdateChecker.swift */; };
 		A1B2C3D4E5F60147 /* AppUpdateController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60148 /* AppUpdateController.swift */; };
 		A1B2C3D4E5F60149 /* AppUpdateViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6014A /* AppUpdateViews.swift */; };
+		A1B2C3D4E5F6014B /* LindenPaymentModal.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6014C /* LindenPaymentModal.swift */; };
 		A1B2C3D4E5F600A3 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600A4 /* Localizable.xcstrings */; };
 		A1B2C3D4E5F600D2 /* linkpoint_base.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600D1 /* linkpoint_base.xcframework */; };
 /* End PBXBuildFile section */
@@ -184,6 +185,7 @@
 		A1B2C3D4E5F60146 /* AppUpdateChecker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppUpdateChecker.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60148 /* AppUpdateController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppUpdateController.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6014A /* AppUpdateViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppUpdateViews.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6014C /* LindenPaymentModal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LindenPaymentModal.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600A4 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		A1B2C3D4E5F60014 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A1B2C3D4E5F60021 /* Linkpoint.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Linkpoint.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -291,6 +293,7 @@
 				A1B2C3D4E5F60146 /* AppUpdateChecker.swift */,
 				A1B2C3D4E5F60148 /* AppUpdateController.swift */,
 				A1B2C3D4E5F6014A /* AppUpdateViews.swift */,
+				A1B2C3D4E5F6014C /* LindenPaymentModal.swift */,
 				A1B2C3D4E5F600A4 /* Localizable.xcstrings */,
 				A1B2C3D4E5F60014 /* Info.plist */,
 				A1B2C3D4E5F600D1 /* linkpoint_base.xcframework */,
@@ -463,6 +466,7 @@
 				A1B2C3D4E5F60145 /* AppUpdateChecker.swift in Sources */,
 				A1B2C3D4E5F60147 /* AppUpdateController.swift in Sources */,
 				A1B2C3D4E5F60149 /* AppUpdateViews.swift in Sources */,
+				A1B2C3D4E5F6014B /* LindenPaymentModal.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
