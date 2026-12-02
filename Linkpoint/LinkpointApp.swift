@@ -45,6 +45,12 @@ struct LinkpointApp: App {
                 // resolved theme for the bridge's current keys —
                 // re-resolves live on every picker tap.
                 .environment(\.linkpointTheme, bridge.appearanceTheme)
+                // Accessibility text scale (U-74, mirror cycle
+                // 43): the saved shell multiplier, published
+                // for scaled surfaces to read. System (1.0)
+                // leaves Dynamic Type alone; Large / Extra
+                // Large scale on top of it.
+                .environment(\.linkpointTextScale, bridge.accessibilitySettings.textScale.multiplier)
         }
         .onChange(of: scenePhase) { phase in
             bridge.scenePhaseChanged(phase)
@@ -84,6 +90,7 @@ struct ConnectedView: View {
     @State private var showingPrivacy = false
     @State private var showingMotionSmoothing = false
     @State private var showingLanguage = false
+    @State private var showingAccessibility = false
     @State private var showingShadowDetail = false
     @State private var showingAssetStreaming = false
     @State private var showingOmnifilter = false
@@ -254,6 +261,21 @@ struct ConnectedView: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.large)
+                // Accessibility (U-74, mirror cycle 43): the
+                // Settings ACCESSIBILITY section — text size,
+                // colourblind preset, high contrast (disabled),
+                // reduce motion, input remapping, comfort field
+                // of view, live captions (honest-unavailable),
+                // screen reader (informational) — behind the
+                // section's own APPLY button. The sheet lives
+                // here until the iOS shell grows a unified
+                // Settings screen — the same pattern as Language
+                // and Privacy.
+                Button("Accessibility") {
+                    showingAccessibility = true
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
                 // Shadow detail (E-3 spot shadows, mirror cycle
                 // 25): the Settings GRAPHICS SHADOW DETAIL
                 // sub-section — the viewer's RenderShadowDetail
@@ -396,6 +418,9 @@ struct ConnectedView: View {
             }
             .sheet(isPresented: $showingLanguage) {
                 LanguageSettingsView()
+            }
+            .sheet(isPresented: $showingAccessibility) {
+                AccessibilitySettingsView()
             }
             .sheet(isPresented: $showingShadowDetail) {
                 SpotShadowView()

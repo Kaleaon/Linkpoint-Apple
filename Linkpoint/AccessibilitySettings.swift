@@ -1,0 +1,508 @@
+// Linkpoint for iOS — U-74 Accessibility pack (design §14).
+//
+// The Settings ACCESSIBILITY section: text size, colourblind
+// preset, high contrast (disabled), reduce motion, input
+// remapping (see AccessibilityRemap.swift), comfort field of
+// view, live captions (honest-unavailable), screen reader
+// (informational). Mirror cycle 43.
+//
+// Grounded (read-only — no base half exists yet):
+// - Design §14 U-74: "full input remapping (keyboard +
+//   controller, hold↔toggle), UI text scaling, colourblind
+//   presets (protan/deutan/tritan) that recolour cues rather
+//   than filtering the screen, high-contrast outlines, live
+//   voice captions, reduced motion. Shell. Medium."
+// - Survey: Apple session 347 (session347-u74-survey.md,
+//   F347.1–F347.11, T1–T7, O347.1–O347.7).
+// - Windows reference spec (u74-accessibility-spec.md, 936
+//   lines): the M2 row shape this file mirrors into iOS
+//   parameters — §2 rows, §3 cue table, §6.1 five-field file
+//   format, §8 proposed C-ABI names (PROPOSED-ONLY).
+//
+// iOS parameters honoured (survey F347.4 / F347.11):
+// - Touch input, single-window phone/tablet form factor:
+//   SwiftUI Form + NavigationStack sheet, no UIKit. Safe
+//   areas / notch are the sheet's own.
+// - No background execution: the file is read at login while
+//   the app is foregrounded, written on Apply while
+//   foregrounded.
+// - Dynamic Type is free with semantic fonts (survey F347.4)
+//   — the shell text-size setting is a multiplier ON TOP of
+//   it (O347.2: system on iOS; the multiplier is the stored
+//   value, applied through the linkpointTextScale environment
+//   key — see D-A11Y-1).
+// - VoiceOver reads the accessibility tree; every control in
+//   the sheet carries a label (T20 audit).
+//
+// Decisions (D-A11Y-1…D-A11Y-10 — see docs/ACCESSIBILITY-IOS.md):
+// - D-A11Y-1: text size = System (Dynamic Type, live today) /
+//   Large (1.25×) / Extra Large (1.50×); the multiplier is
+//   defined here and the sheet renders scaled; app-wide
+//   adoption rides the K19 typography-token pass (O-U74-IOS-1).
+// - D-A11Y-2: ONE Okabe-Ito cue mapping for all three presets
+//   (Windows D-U74-3, taken verbatim). No M2 cue host exists
+//   on iOS yet — no CHAT · 2010 screen, no radar dots, no
+//   nameplates — so the preset is stored and the resolver is
+//   tested; cues apply per host as they land (O-U74-IOS-2).
+// - D-A11Y-3: high contrast toggle DISABLED with the honest
+//   line; no file is written while disabled (D-U67-6 precedent).
+// - D-A11Y-4: reduce motion initialises from the iOS Reduce
+//   Motion system setting at fresh install, never re-read over
+//   a stored value; scope is UI transitions only (the E-3
+//   light fade is UNCHANGED; the Director smoothing gate is a
+//   U-66 follow-up needing the session flag = the base half).
+// - D-A11Y-5: captions row honest-unavailable, never a toggle.
+// - D-A11Y-6: screen reader informational row (VoiceOver +
+//   the U-60 text client); no toggle — nothing to toggle.
+// - D-A11Y-7: comfort FOV = Standard only (60°); Narrow is
+//   not offered until the camera-preset range pins its value
+//   (G-U74-6). The row edits the active preset's fovRadians
+//   through the existing camera path.
+// - D-A11Y-8: remap editor = table + hold↔toggle column
+//   (LIVE, persists) + conflict banner; key rebind capture
+//   waits on the GameController / UIKeyCommand input path
+//   (O-U74-IOS-3). See AccessibilityRemap.swift.
+// - D-A11Y-9: persistence = Application Support/
+//   linkpoint/accessibility/<grid>_<name>/
+//   accessibility-settings.txt, v1 text, fail-safe parse.
+// - D-A11Y-10: NO session push in v1 — no base half, no
+//   C-ABI names (`lp_accessibility_get_settings` /
+//   `lp_accessibility_set_settings` are PROPOSED-ONLY in the
+//   C-ABI pre-stage). The file is the store; the push waits
+//   on the U-74 base claim.
+//
+// UNVERIFIED-ON-APPLE: no Xcode compile here — the
+// first-Xcode-build pass confirms the file, the sheet, and
+// the bridge wiring. No live leg — Joe-gated.
+
+import Foundation
+import SwiftUI
+import UIKit
+
+/// Text size (Windows spec §2.1, O347.2 iOS reading):
+/// `system` follows Dynamic Type (the default — what the
+/// shell already does everywhere via semantic fonts);
+/// `large` / `extraLarge` apply the shell multiplier on top
+/// of Dynamic Type. The multipliers are the Windows spec's
+/// values (1.25× / 1.50×, matching the Windows text-size
+/// slider steps) — the iOS shell takes the same numbers so
+/// a setting saved here reads back identically on every
+/// shell (T2/T3: 16 pt → 20.0 / 24.0 pt; 14 pt → 17.5 /
+/// 21.0 pt; 12 pt → 15.0 / 18.0 pt).
+enum AccessibilityTextScale: String, CaseIterable, Equatable, Hashable {
+    case system
+    case large
+    case extraLarge = "extra_large"
+
+    /// The stored default — follow the system setting.
+    static let `default`: AccessibilityTextScale = .system
+
+    /// The multiplier applied on top of Dynamic Type.
+    var multiplier: CGFloat {
+        switch self {
+        case .system: return 1.0
+        case .large: return 1.25
+        case .extraLarge: return 1.50
+        }
+    }
+
+    /// The picker label.
+    var displayName: String {
+        switch self {
+        case .system: return "System"
+        case .large: return "Large"
+        case .extraLarge: return "Extra Large"
+        }
+    }
+}
+
+/// Colourblind preset (Windows spec §2.2): the stored
+/// value records the user's type so per-type tuning can
+/// land later without a migration. v1 ships ONE Okabe-Ito
+/// mapping applied by all three presets (D-U74-3) — the
+/// preset selects the mapping; it does not pick between
+/// three different mappings that do not exist yet.
+enum AccessibilityColourblindPreset: String, CaseIterable, Equatable, Hashable {
+    case off
+    case protan
+    case deutan
+    case tritan
+
+    /// The stored default — no preset.
+    static let `default`: AccessibilityColourblindPreset = .off
+
+    /// The picker label.
+    var displayName: String {
+        switch self {
+        case .off: return "Off"
+        case .protan: return "Protanopia"
+        case .deutan: return "Deuteranopia"
+        case .tritan: return "Tritanopia"
+        }
+    }
+}
+
+/// Live captions mode. v1 has exactly one value:
+/// `unavailable` — there is no audio tap (survey F347.6),
+/// so no other value is ever written. The field exists so
+/// a future captions claim has somewhere to put the mode.
+enum AccessibilityCaptionsMode: String, Equatable {
+    case unavailable
+
+    /// The only v1 value.
+    static let `default`: AccessibilityCaptionsMode = .unavailable
+}
+
+/// The U-74 accessibility settings: the five fields of the
+/// Windows spec §6.1 format. The remap table is NOT a field
+/// here (K-U74-1) — it lives in the shell-owned controller
+/// mappings file (see AccessibilityRemap.swift).
+struct AccessibilitySettingsValue: Equatable {
+    var textScale: AccessibilityTextScale
+    var colourblind: AccessibilityColourblindPreset
+    var highContrast: Bool
+    var reduceMotion: Bool
+    var captionsMode: AccessibilityCaptionsMode
+
+    /// The viewer defaults: follow Dynamic Type, no preset,
+    /// no high contrast, motion as the system leaves it
+    /// (see `freshInstall()`), captions unavailable.
+    static let `default` = AccessibilitySettingsValue(
+        textScale: .system,
+        colourblind: .off,
+        highContrast: false,
+        reduceMotion: false,
+        captionsMode: .unavailable
+    )
+
+    /// The fresh-install value: the defaults, except reduce
+    /// motion initialises from the iOS Reduce Motion system
+    /// setting (Windows D-U74-10, iOS reading). No file is
+    /// written for this — the value lives in memory until
+    /// the first Apply (D-U67-6 precedent: a value the user
+    /// never chose must not be written as if they had).
+    /// The system setting is never re-read over a stored
+    /// value.
+    static func freshInstall() -> AccessibilitySettingsValue {
+        AccessibilitySettingsValue(
+            textScale: .system,
+            colourblind: .off,
+            highContrast: false,
+            reduceMotion: UIAccessibility.isReduceMotionEnabled,
+            captionsMode: .unavailable
+        )
+    }
+
+    init(
+        textScale: AccessibilityTextScale = .system,
+        colourblind: AccessibilityColourblindPreset = .off,
+        highContrast: Bool = false,
+        reduceMotion: Bool = false,
+        captionsMode: AccessibilityCaptionsMode = .unavailable
+    ) {
+        self.textScale = textScale
+        self.colourblind = colourblind
+        self.highContrast = highContrast
+        self.reduceMotion = reduceMotion
+        self.captionsMode = captionsMode
+    }
+
+    // MARK: - The v1 file format (Windows spec §6.1)
+
+    /// The exact text the file holds — the same five keys,
+    /// in the spec's order, so a setting saved here reads
+    /// back identically on every shell once the base claim
+    /// pins this format. The claim governs the format; this
+    /// is the spec's recommendation, mirrored verbatim.
+    func serialize() -> String {
+        """
+        # linkpoint-accessibility-settings v1
+        colourblind=\(colourblind.rawValue)
+        high_contrast=\(highContrast)
+        text_scale=\(textScale.rawValue)
+        reduce_motion=\(reduceMotion)
+        captions_mode=\(captionsMode.rawValue)
+        """
+        + "\n"
+    }
+
+    /// Fail-safe parse (TextModeSettings pattern): blank
+    /// lines, `#` comments and unknown keys are ignored; a
+    /// missing or unparseable value fails safe to its
+    /// default — `colourblind` to `off`, `text_scale` to
+    /// `system`, the booleans to `false`, `captions_mode`
+    /// to `unavailable`. A bad file can never silently
+    /// blind the client or silently enable a preset.
+    /// `high_contrast=true` in a file is honoured on READ
+    /// (the value is the value) but the sheet never writes
+    /// it while the toggle is disabled — a mint that lands
+    /// later reads the same file.
+    static func parse(_ text: String?) -> AccessibilitySettingsValue {
+        var value = AccessibilitySettingsValue.default
+        guard let text else { return value }
+        for rawLine in text.split(separator: "\n", omittingEmptySubsequences: false) {
+            let line = rawLine.trimmingCharacters(in: .whitespaces)
+            if line.isEmpty || line.hasPrefix("#") { continue }
+            guard let eq = line.firstIndex(of: "=") else { continue }
+            let key = line[line.startIndex..<eq].trimmingCharacters(in: .whitespaces)
+            let raw = line[line.index(after: eq)...].trimmingCharacters(in: .whitespaces)
+            switch key {
+            case "colourblind":
+                value.colourblind = AccessibilityColourblindPreset(rawValue: raw) ?? .off
+            case "high_contrast":
+                value.highContrast = raw.lowercased() == "true" || raw == "1"
+            case "text_scale":
+                value.textScale = AccessibilityTextScale(rawValue: raw) ?? .system
+            case "reduce_motion":
+                value.reduceMotion = raw.lowercased() == "true" || raw == "1"
+            case "captions_mode":
+                // v1 knows one value; anything else fails
+                // safe to unavailable — never a mode the
+                // shell cannot honour.
+                value.captionsMode = AccessibilityCaptionsMode(rawValue: raw) ?? .unavailable
+            default:
+                continue
+            }
+        }
+        return value
+    }
+}
+
+// MARK: - The shell text-scale environment
+
+/// The shell text-scale multiplier, carried through the
+/// view hierarchy so scaled surfaces read it from the
+/// environment instead of the store. LinkpointApp publishes
+/// it at the root from the saved settings (next to
+/// `\.locale` and `\.linkpointTheme`); the Accessibility
+/// sheet displays effective sizes from it, and scaled
+/// surfaces adopt it as they are touched. App-wide
+/// adoption rides the K19 typography-token pass
+/// (O-U74-IOS-1).
+private struct LinkpointTextScaleKey: EnvironmentKey {
+    static let defaultValue: CGFloat = 1.0
+}
+
+extension EnvironmentValues {
+    var linkpointTextScale: CGFloat {
+        get { self[LinkpointTextScaleKey.self] }
+        set { self[LinkpointTextScaleKey.self] = newValue }
+    }
+}
+
+/// UI motion, reduced or not (survey F347.8, Windows spec
+/// §5): with reduce motion ON, UI transitions become
+/// crossfades; interaction feedback is kept (feedback is
+/// not motion). The E-3 0.2 s light fade is renderer-side
+/// and is NOT gated here — it is a light, not UI motion.
+enum AccessibilityMotion {
+    /// The transition a sheet uses for its own content
+    /// changes: crossfade when reduce motion is on, the
+    /// standard slide otherwise.
+    static func transition(reduceMotion: Bool) -> AnyTransition {
+        reduceMotion ? .opacity : .slide
+    }
+}
+
+// MARK: - Colourblind cue resolver (Windows spec §3, D-U74-3/D-U74-4)
+
+/// The cues the colourblind preset recolours. Rule for
+/// every row (T5): the cue is never colour-only — shape
+/// and/or label carries the meaning with colour removed.
+enum AccessibilityCue: String, CaseIterable {
+    case chatOther
+    case chatSelf
+    case chatObject
+    case chatSystem
+    case radarFriend
+    case radarStranger
+    case speaking
+    case voiceLevel
+    case nameTag
+    case cameraActive
+    case minimap
+}
+
+/// The Okabe-Ito cue mapping (Wong 2011, published): one
+/// mapping for all three presets in v1 (D-U74-3). The swap
+/// happens at the cue-role level — a host asks this
+/// resolver for a cue's colour instead of setting its own
+/// hex (D-U74-4). Turning the preset off restores the
+/// roles exactly; the stored colours are never rewritten
+/// (F347.5: the palette is applied while painting, never
+/// to the stored colour).
+enum AccessibilityCueColors {
+    /// The Okabe-Ito palette (eight colours, published).
+    enum Palette {
+        static let black = "#000000"
+        static let orange = "#E69F00"
+        static let skyBlue = "#56B4E9"
+        static let bluishGreen = "#009E73"
+        static let yellow = "#F0E442"
+        static let blue = "#0072B2"
+        static let vermillion = "#D55E00"
+        static let reddishPurple = "#CC79A7"
+    }
+
+    /// The colour a cue paints under `preset`, or nil when
+    /// the cue is unchanged by the preset: `.off` leaves
+    /// every cue at its default token; `chatSystem` stays
+    /// muted (italic carries it — never colour); `minimap`
+    /// is covered when U-79 lands and has no colour yet.
+    static func color(
+        for cue: AccessibilityCue,
+        preset: AccessibilityColourblindPreset
+    ) -> Color? {
+        guard preset != .off else { return nil }
+        switch cue {
+        case .chatOther: return Color(hex: Palette.blue)
+        case .chatSelf: return Color(hex: Palette.bluishGreen)
+        case .chatObject: return Color(hex: Palette.orange)
+        case .chatSystem: return nil
+        case .radarFriend: return Color(hex: Palette.bluishGreen)
+        case .radarStranger: return Color(hex: Palette.vermillion)
+        case .speaking: return Color(hex: Palette.orange)
+        case .voiceLevel: return Color(hex: Palette.skyBlue)
+        case .nameTag: return Color(hex: Palette.blue)
+        case .cameraActive: return Color(hex: Palette.bluishGreen)
+        case .minimap: return nil
+        }
+    }
+
+    /// The shape / label that carries a cue's meaning with
+    /// colour removed (Windows spec §3 redundancy column).
+    /// A cue with no redundancy is never recoloured.
+    static func redundancy(for cue: AccessibilityCue) -> String {
+        switch cue {
+        case .chatOther: return "Name text itself"
+        case .chatSelf: return "\"You\" prefix / outgoing role"
+        case .chatObject: return "Object name + object role"
+        case .chatSystem: return "Italic type style (never colour)"
+        case .radarFriend: return "Filled circle + friend label"
+        case .radarStranger: return "Hollow diamond + name"
+        case .speaking: return "Speaker icon + \"speaking\" label"
+        case .voiceLevel: return "Segmented bar (level = segments)"
+        case .nameTag: return "Trust-rank glyph + label"
+        case .cameraActive: return "\"ACTIVE\" text (never colour alone)"
+        case .minimap: return "Shape + label per marker"
+        }
+    }
+
+    /// The cues whose host exists in M2 on iOS. NONE yet:
+    /// this shell has no CHAT · 2010 screen (chat name
+    /// colours have nothing to paint on), the M2 radar is
+    /// a text list (no dots — Windows K-U74-6), there are
+    /// no nameplates, no voice lists, no minimap. The
+    /// preset is stored and the resolver is tested; cues
+    /// apply per host as they land (O-U74-IOS-2). An empty
+    /// list here is the honest statement, not an omission
+    /// — a host that lands adds its cue and re-verifies it.
+    static let m2CuesWithIOSHost: [AccessibilityCue] = []
+}
+
+extension Color {
+    /// A colour from a `#RRGGBB` hex string. Returns
+    /// `.clear` for a malformed string — the palette above
+    /// is literal, so this never fires for a shipped cue;
+    /// it exists so a bad constant cannot crash a render.
+    init(hex: String) {
+        let cleaned = hex.trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "#", with: "")
+        var value: UInt64 = 0
+        Scanner(string: cleaned).scanHexInt64(&value)
+        let r = Double((value >> 16) & 0xFF) / 255.0
+        let g = Double((value >> 8) & 0xFF) / 255.0
+        let b = Double(value & 0xFF) / 255.0
+        self.init(red: r, green: g, blue: b)
+    }
+}
+
+// MARK: - Per-account persistence (Application Support file)
+
+/// The per-account accessibility settings file. Pure file
+/// I/O — no base calls, no session needed, so the sheet can
+/// load and save before any login (the push itself needs
+/// the base half, which does not exist yet — D-A11Y-10).
+/// Follows the CameraPresetStore / LanguagePreferenceStore
+/// shape exactly: one file per account, sanitized names.
+enum AccessibilitySettingsStore {
+
+    /// The file name inside the account directory. The
+    /// format version lives inside the file (`#
+    /// linkpoint-accessibility-settings v1`), not in the
+    /// name — a v2 format, if one ever lands, reuses this
+    /// file.
+    static let fileName = "accessibility-settings.txt"
+
+    /// The account's accessibility directory:
+    /// Application Support/linkpoint/accessibility/
+    /// <grid>_<name>/. The name is sanitized the same way
+    /// as the file name.
+    static func settingsDirectory(gridKey: String, name: String) -> URL? {
+        guard let support = FileManager.default.urls(
+            for: .applicationSupportDirectory, in: .userDomainMask
+        ).first else {
+            return nil
+        }
+        let account = "\(sanitize(gridKey))_\(sanitize(name))"
+        return support
+            .appendingPathComponent("linkpoint", isDirectory: true)
+            .appendingPathComponent("accessibility", isDirectory: true)
+            .appendingPathComponent(account, isDirectory: true)
+    }
+
+    /// The account's settings file URL.
+    static func settingsURL(gridKey: String, name: String) -> URL? {
+        settingsDirectory(gridKey: gridKey, name: name)?
+            .appendingPathComponent(fileName, isDirectory: false)
+    }
+
+    /// True when the account has a settings file on disk.
+    static func exists(gridKey: String, name: String) -> Bool {
+        guard let url = settingsURL(gridKey: gridKey, name: name) else {
+            return false
+        }
+        return FileManager.default.fileExists(atPath: url.path)
+    }
+
+    /// Load the account's settings file text, or nil when
+    /// there is no file (the bridge then uses the viewer
+    /// defaults, or the fresh-install value). A file that
+    /// cannot be decoded as UTF-8 is treated as absent.
+    static func load(gridKey: String, name: String) -> String? {
+        guard let url = settingsURL(gridKey: gridKey, name: name) else {
+            return nil
+        }
+        return try? String(contentsOf: url, encoding: .utf8)
+    }
+
+    /// Save settings text as the account's settings file,
+    /// creating the account directory when needed. Returns
+    /// false when the save failed — the bridge reports it
+    /// instead of pretending the save landed.
+    @discardableResult
+    static func save(_ text: String, gridKey: String, name: String) -> Bool {
+        guard let url = settingsURL(gridKey: gridKey, name: name),
+              let directory = settingsDirectory(gridKey: gridKey, name: name) else {
+            return false
+        }
+        do {
+            try FileManager.default.createDirectory(
+                at: directory, withIntermediateDirectories: true
+            )
+            try text.write(to: url, atomically: true, encoding: .utf8)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    /// The shared sanitizer: letters/digits/`-_.` survive,
+    /// anything else (including `/` and `\`) becomes `_`.
+    /// This is what stops a grid key or avatar name like
+    /// `../../x` from escaping the account directory.
+    static func sanitize(_ raw: String) -> String {
+        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_."))
+        return String(raw.unicodeScalars.map { allowed.contains($0) ? Character($0) : "_" })
+    }
+}

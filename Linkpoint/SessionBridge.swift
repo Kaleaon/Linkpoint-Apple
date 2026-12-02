@@ -689,6 +689,22 @@ final class SessionBridge: ObservableObject {
     /// LanguageSettingsView); the stored value is the core's v1
     /// text, not JSON — see LanguagePreferenceStore for why.
     @Published private(set) var languagePreference: LanguagePreferenceValue = .default
+    /// The accessibility settings for the logged-in account
+    /// (U-74, mirror cycle 43): the five fields of the `# 
+    /// linkpoint-accessibility-settings v1` format (text
+    /// scale, colourblind preset, high contrast, reduce
+    /// motion, captions mode). The viewer defaults stand
+    /// until a session loads the account's stored file. The
+    /// Accessibility sheet edits this (see
+    /// AccessibilitySettingsView). No session push in v1 —
+    /// the base half does not exist yet (D-A11Y-10).
+    @Published private(set) var accessibilitySettings: AccessibilitySettingsValue = .default
+    /// The input remap table for the logged-in account
+    /// (U-74, mirror cycle 43): diffs only against the
+    /// WASD + QE fixture, all HOLD. The Remap editor edits
+    /// this (see AccessibilityRemapView). The effect waits
+    /// on the keyboard/controller input path.
+    @Published private(set) var remapTable: AccessibilityRemapTable = .default
     /// The Omnifilter preferences for the logged-in account (U-65):
     /// viewer defaults (OFF, "Default" set, zero rules) until a
     /// session loads the account's stored values. The Message Rules
@@ -880,6 +896,18 @@ final class SessionBridge: ObservableObject {
     /// to (U-63), so a picker change while connected persists
     /// under the right key. Nil while logged out.
     private var languageAccount: (gridKey: String, name: String)?
+    /// The account the stored accessibility-settings file and
+    /// the input mappings file belong to (U-74, mirror cycle
+    /// 43), so an Apply while connected persists under the
+    /// right key. Nil while logged out.
+    private var accessibilityAccount: (gridKey: String, name: String)?
+    /// Accessibility settings staged by a pre-login Apply with
+    /// no remembered account (the D-LANG-5 pattern): the next
+    /// login applies them to the account that logs in and
+    /// persists them to that account's file, then clears them.
+    /// Nil otherwise — the common pre-login path persists
+    /// straight to the remembered account's file instead.
+    private var pendingPreLoginAccessibility: AccessibilitySettingsValue?
     /// The account the stored appearance file belongs to (layout
     /// packs + theme, mirror cycle 35), so a picker change while
     /// connected persists under the right key. Nil while logged out.
@@ -960,6 +988,30 @@ final class SessionBridge: ObservableObject {
                 gridKey: remembered.gridKey, name: remembered.name))
             self.appearanceLayoutKey = appearance.layoutKey
             self.appearancePaletteKey = appearance.paletteKey
+        }
+        // U-74 accessibility (mirror cycle 43): the same
+        // pre-login rule — a REMEMBERED account's stored
+        // settings govern from launch, so the login screen's
+        // Accessibility sheet starts from the right values.
+        // No file → the fresh-install value (reduce motion
+        // from the iOS system setting, D-U74-10) lives in
+        // memory only — no file is written until the first
+        // Apply. No remembered account → the defaults stand.
+        if let remembered = rememberedLanguageAccount() {
+            if AccessibilitySettingsStore.exists(
+                gridKey: remembered.gridKey, name: remembered.name
+            ) {
+                self.accessibilitySettings = AccessibilitySettingsValue.parse(
+                    AccessibilitySettingsStore.load(
+                        gridKey: remembered.gridKey, name: remembered.name
+                    )
+                )
+            } else {
+                self.accessibilitySettings = AccessibilitySettingsValue.freshInstall()
+            }
+            self.remapTable = AccessibilityRemapStore.load(
+                gridKey: remembered.gridKey, name: remembered.name
+            )
         }
         // Shadow detail: `integer(forKey:)` returns 0 for a
         // missing key, which would wrongly mean "None" — read
@@ -1201,6 +1253,19 @@ final class SessionBridge: ObservableObject {
                     // gets the language on every login.
                     self.languageAccount = (gridKey: grid.key, name: name)
                     self.loadLanguagePreference()
+                    // U-74 accessibility (mirror cycle 43): load
+                    // this account's stored settings + remap table.
+                    // A missing file is not an error — the viewer
+                    // defaults stand (or the fresh-install value
+                    // when no file exists at all). No session push
+                    // in v1 — the base half does not exist yet, so
+                    // the file is the store until the U-74 base
+                    // claim lands (D-A11Y-10).
+                    self.accessibilityAccount = (gridKey: grid.key, name: name)
+                    self.loadAccessibilitySettings()
+                    self.remapTable = AccessibilityRemapStore.load(
+                        gridKey: grid.key, name: name
+                    )
                     // Layout packs + theme (mirror cycle 35): load
                     // this account's stored appearance (a pending
                     // pre-login change wins for this login, per
@@ -3833,6 +3898,149 @@ final class SessionBridge: ObservableObject {
         languagePreference = staged
         applyLanguagePreference()
         return .saved
+    }
+
+    /// The outcome of an accessibility Apply: the file
+    /// persisted (`.saved`) or the write failed (`.saveFailed`
+    /// — the in-memory value is unchanged then).
+    enum AccessibilityApplyOutcome {
+        case saved
+        case saveFailed
+    }
+
+    /// The outcome of a comfort-FOV reset: applied live
+    /// through the camera path (`.applied`), saved to the
+    /// account's camera file for the next login
+    /// (`.savedOffline`), already at Standard
+    /// (`.alreadyStandard` — nothing was written), no
+    /// account to save for (`.noAccount`), or the write
+    /// failed (`.saveFailed`).
+    enum ComfortFovOutcome {
+        case applied
+        case savedOffline
+        case alreadyStandard
+        case noAccount
+        case saveFailed
+    }
+
+    /// Load this account's stored accessibility settings
+    /// (U-74, mirror cycle 43): the per-account file, or
+    /// the fresh-install value when no file exists (reduce
+    /// motion from the iOS system setting, D-U74-10 — in
+    /// memory only, no file written). A pre-login Apply
+    /// may have staged a pending value with no remembered
+    /// account — it wins for the account now logging in,
+    /// persists to that account's file, and clears. No
+    /// session push in v1 (D-A11Y-10).
+    func loadAccessibilitySettings() {
+        guard let account = accessibilityAccount else { return }
+        if let pending = pendingPreLoginAccessibility {
+            pendingPreLoginAccessibility = nil
+            AccessibilitySettingsStore.save(
+                pending.serialize(), gridKey: account.gridKey, name: account.name
+            )
+            accessibilitySettings = pending
+            return
+        }
+        if AccessibilitySettingsStore.exists(gridKey: account.gridKey, name: account.name) {
+            accessibilitySettings = AccessibilitySettingsValue.parse(
+                AccessibilitySettingsStore.load(gridKey: account.gridKey, name: account.name)
+            )
+        } else {
+            accessibilitySettings = AccessibilitySettingsValue.freshInstall()
+        }
+    }
+
+    /// Replace the accessibility settings for the account:
+    /// persist under the account's key (as the v1 text)
+    /// FIRST — a failed write stops before the in-memory
+    /// value changes (the D-LANG-3 write-then-update rule).
+    /// With no account, a remembered account's file takes
+    /// the value; with no remembered account either, the
+    /// value is held pending for the next login. No session
+    /// push in v1 — there is no base half to push to
+    /// (D-A11Y-10); the file is the store.
+    func applyAccessibilitySettings(_ staged: AccessibilitySettingsValue) -> AccessibilityApplyOutcome {
+        if let account = accessibilityAccount {
+            guard AccessibilitySettingsStore.save(
+                staged.serialize(), gridKey: account.gridKey, name: account.name
+            ) else {
+                return .saveFailed
+            }
+        } else if let remembered = rememberedLanguageAccount() {
+            guard AccessibilitySettingsStore.save(
+                staged.serialize(), gridKey: remembered.gridKey, name: remembered.name
+            ) else {
+                return .saveFailed
+            }
+        } else {
+            pendingPreLoginAccessibility = staged
+            accessibilitySettings = staged
+            return .saved
+        }
+        accessibilitySettings = staged
+        return .saved
+    }
+
+    /// Replace the input remap table for the account:
+    /// persist the mappings file FIRST — a failed write
+    /// leaves the in-memory table unchanged. With no
+    /// account, a remembered account's file takes the
+    /// table; with no remembered account either, the table
+    /// is held in memory only until a login binds it to an
+    /// account. The effect waits on the keyboard/controller
+    /// input path (O-U74-IOS-3).
+    func applyRemapTable(_ staged: AccessibilityRemapTable) -> Bool {
+        if let account = accessibilityAccount {
+            guard AccessibilityRemapStore.save(
+                staged, gridKey: account.gridKey, name: account.name
+            ) else {
+                return false
+            }
+        } else if let remembered = rememberedLanguageAccount() {
+            guard AccessibilityRemapStore.save(
+                staged, gridKey: remembered.gridKey, name: remembered.name
+            ) else {
+                return false
+            }
+        }
+        remapTable = staged
+        return true
+    }
+
+    /// Reset the active camera preset's field of view to
+    /// Standard (60°, `CameraPresetValue.defaultFovRadians`)
+    /// — the Accessibility sheet's comfort-FOV row
+    /// (Windows spec §2.5, D-A11Y-7). When a session is
+    /// live the reset goes through the existing camera
+    /// path (save + apply, so the live camera follows at
+    /// once); offline, the preset mirror is updated and
+    /// the camera file is persisted with the Swift
+    /// serialization, and the next login pushes it (the
+    /// login path loads the file and calls
+    /// `applyCameraPresetSettings`). Narrow is not offered
+    /// until the camera-preset range pins its value
+    /// (G-U74-6) — this method only ever writes Standard.
+    func applyComfortFovStandard() -> ComfortFovOutcome {
+        let active = cameraPresetSettings.activePreset()
+        guard abs(active.fovRadians - CameraPresetValue.defaultFovRadians) >= 0.001 else {
+            return .alreadyStandard
+        }
+        var reset = active
+        reset.fovRadians = CameraPresetValue.defaultFovRadians
+        if session != nil {
+            return saveAndApplyCameraPreset(reset) ? .applied : .saveFailed
+        }
+        guard let account = cameraAccount ?? accessibilityAccount ?? rememberedLanguageAccount() else {
+            return .noAccount
+        }
+        cameraPresetSettings = cameraPresetSettings.withCustom(reset)
+        guard CameraPresetStore.save(
+            cameraPresetSettings.serialize(), gridKey: account.gridKey, name: account.name
+        ) else {
+            return .saveFailed
+        }
+        return .savedOffline
     }
 
     /// POST the agent language to the UpdateAgentLanguage
