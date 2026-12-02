@@ -79,6 +79,9 @@
 		A1B2C3D4E5F600EA /* GlowSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600EC /* GlowSettingsView.swift */; };
 		A1B2C3D4E5F6012B /* VoiceApmConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6012C /* VoiceApmConfig.swift */; };
 		A1B2C3D4E5F6012D /* VoiceEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6012E /* VoiceEngine.swift */; };
+		A1B2C3D4E5F6012F /* XrCameraRig.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60130 /* XrCameraRig.swift */; };
+		A1B2C3D4E5F60131 /* XrRuntimeProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60132 /* XrRuntimeProbe.swift */; };
+		A1B2C3D4E5F60133 /* XrSessionController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60134 /* XrSessionController.swift */; };
 		A1B2C3D4E5F600A3 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600A4 /* Localizable.xcstrings */; };
 		A1B2C3D4E5F600D2 /* linkpoint_base.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600D1 /* linkpoint_base.xcframework */; };
 /* End PBXBuildFile section */
@@ -156,6 +159,9 @@
 		A1B2C3D4E5F600EC /* GlowSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlowSettingsView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6012C /* VoiceApmConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceApmConfig.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6012E /* VoiceEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceEngine.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60130 /* XrCameraRig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = XrCameraRig.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60132 /* XrRuntimeProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = XrRuntimeProbe.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60134 /* XrSessionController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = XrSessionController.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600A4 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		A1B2C3D4E5F60014 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A1B2C3D4E5F60021 /* Linkpoint.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Linkpoint.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -249,6 +255,9 @@
 				A1B2C3D4E5F600EC /* GlowSettingsView.swift */,
 				A1B2C3D4E5F6012C /* VoiceApmConfig.swift */,
 				A1B2C3D4E5F6012E /* VoiceEngine.swift */,
+				A1B2C3D4E5F60130 /* XrCameraRig.swift */,
+				A1B2C3D4E5F60132 /* XrRuntimeProbe.swift */,
+				A1B2C3D4E5F60134 /* XrSessionController.swift */,
 				A1B2C3D4E5F600A4 /* Localizable.xcstrings */,
 				A1B2C3D4E5F60014 /* Info.plist */,
 				A1B2C3D4E5F600D1 /* linkpoint_base.xcframework */,
@@ -407,6 +416,9 @@
 				A1B2C3D4E5F600EA /* GlowSettingsView.swift in Sources */,
 				A1B2C3D4E5F6012B /* VoiceApmConfig.swift in Sources */,
 				A1B2C3D4E5F6012D /* VoiceEngine.swift in Sources */,
+				A1B2C3D4E5F6012F /* XrCameraRig.swift in Sources */,
+				A1B2C3D4E5F60131 /* XrRuntimeProbe.swift in Sources */,
+				A1B2C3D4E5F60133 /* XrSessionController.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
