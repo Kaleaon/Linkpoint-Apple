@@ -326,8 +326,8 @@ enum DiagnosticsStore {
 ///   goes down. The shell then flushes the queue at the next
 ///   launch / login.
 /// - `flush` is the async send: it POSTs each queued report to
-///   the endpoint through an ephemeral URLSession (no cookie jar,
-///   the HttpNSURLSession pattern) and deletes it only on a 2xx.
+///   the endpoint through its own ephemeral URLSession (no cookie
+///   jar) and deletes it only on a 2xx.
 ///   Any failure keeps it queued for the next flush.
 ///
 /// One deliberate difference from the core: the core holds the

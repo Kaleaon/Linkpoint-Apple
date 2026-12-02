@@ -37,9 +37,10 @@
 //   requires DISCONNECTED) and logout() (suspend, no-op when
 //   DISCONNECTED). ConnectionState: DISCONNECTED / CONNECTING /
 //   CONNECTED / LOGGING_OUT (Models.kt:99).
-// - createHttp() — the Apple actual is NSURLSession-backed
-//   (appleMain HttpNSURLSession.kt:140); ephemeral session, no
-//   cookies, no background sessions.
+// - createHttp() — the Apple actual is CFNetwork-backed
+//   (appleMain net/HttpCFNetwork.kt:266, `CFHTTPMessage` +
+//   `CFReadStream`, replacing the NSURLSession design); no cookie
+//   handling — CFHTTP streams keep no persistent cookie store.
 // - U-58 animesh (base-seed local HEAD 9942442, remote 2fe32317,
 //   LANDED — see docs/ANIMESH-IOS.md for the full table):
 //   ViewerSession.animesh (AnimeshStore), animeshSettings
@@ -2022,10 +2023,10 @@ final class SessionBridge: ObservableObject {
     /// idiom: no 1 Hz event flood, no new event kind); a live
     /// StateFlow collector is the follow-up.
     ///
-    /// TODO(first-Xcode-build): pin the `offers` `.value` read, the
-    /// `PendingOfferScriptDialog` subclass spelling, and the `Uuid`
-    /// → String conversion against the built framework's generated
-    /// header.
+    /// TODO(first-Xcode-build): pin the `offers` `.value` read and
+    /// the `Uuid` → String conversion against the built framework's
+    /// generated header. (The offer type is pinned: `be43fcad` —
+    /// `linkpoint_base.PendingOffer.ScriptDialog`.)
     func refreshScriptDialogs() {
         guard let session else {
             clearScriptDialogs()
@@ -2151,12 +2152,13 @@ final class SessionBridge: ObservableObject {
     /// 3D pick to fill a surface from yet (the Filament world view
     /// is a later milestone), so every touch/grab/release goes out
     /// with this surface.
-    /// TODO(first-Xcode-build): pin the flattened nested-class
-    /// spelling (`MessagesGrabSurfaceInfo`) and the companion's
-    /// `zero` property against the built framework's generated
-    /// header. If the export names it differently, this is the one
-    /// line that changes — the four verbs below pass the surface
-    /// through untouched.
+    /// Pinned (Appetize header dump, `4004641c`): the nested class
+    /// is `linkpoint_base.Messages.GrabSurfaceInfo` and the
+    /// companion's zero is `.companion.ZERO` — NOT the flattened
+    /// `MessagesGrabSurfaceInfo` / `.zero` spellings. If a later
+    /// framework export names it differently, this is the one line
+    /// that changes — the four verbs below pass the surface through
+    /// untouched.
     private var zeroSurface: linkpoint_base.Messages.GrabSurfaceInfo {
         linkpoint_base.Messages.GrabSurfaceInfo.companion.ZERO
     }

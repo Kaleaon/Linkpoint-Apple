@@ -22,14 +22,17 @@
 // place). They follow the Kotlin/Native conventions this repo already
 // uses elsewhere (SessionBridge.swift): a Kotlin `object` is reached
 // through `.shared` (cf. `LoginClient.shared.login`, `VoiceModeration
-// .shared.isNearbyChatModerator`); a nested Kotlin class flattens by
-// concatenation (cf. `MessagesGrabSurfaceInfo`, `MacroErrorParseError`);
-// an UPPER_SNAKE `const val` reads as lowerCamelCase (cf. the
-// companion's `ZERO` → `.zero`).
+// .shared.isNearbyChatModerator`); a nested Kotlin class usually
+// flattens by concatenation (cf. `MacroErrorParseError`) — but not
+// always: `Messages.GrabSurfaceInfo` stays nested (`4004641c`);
+// an UPPER_SNAKE `const val` keeps its spelling (cf. `JOIN_URL`,
+// `JOIN_FLOATER_WIDTH`; the companion's `ZERO` reads
+// `.companion.ZERO`, `4004641c`).
 //   - URLs + geometry: linkpoint_base.JoinFlow.shared.JOIN_URL /
-//     .termsOfServiceURL / .termsAndConditionsURL / .privacyPolicyURL /
-//     .forgotPasswordURL / .joinFloaterWidth / .joinFloaterHeight /
-//     .joinFloaterOverlayOpacity
+//     .TERMS_OF_SERVICE_URL / .TERMS_AND_CONDITIONS_URL /
+//     .PRIVACY_POLICY_URL / .FORGOT_PASSWORD_URL /
+//     .JOIN_FLOATER_WIDTH / .JOIN_FLOATER_HEIGHT /
+//     .JOIN_FLOATER_OVERLAY_OPACITY
 //   - Gate: linkpoint_base.JoinFlow.shared.isAccountCreationAvailable(grid:)
 //     and .isForgotPasswordAvailable(grid:); the login-URL form is
 //     linkpoint_base.LoginClient.shared.isSecondLifeLoginServer(loginUrl:)

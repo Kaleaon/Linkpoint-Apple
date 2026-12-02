@@ -148,10 +148,11 @@
 //
 // KOTLIN/NATIVE INTEROP — CONFIRM AT FIRST XCODE BUILD
 // (UNVERIFIED-ON-APPLE): Foundation only for the model + queue.
-// The bridge half pins the `session.offers.value` read, the
-// `PendingOfferScriptDialog` subclass spelling, and the `Uuid`
-// → String conversion (`"\(uuid)"`, the Kotlin `toString()`) —
-// all TODO(first-Xcode-build) in the bridge, not guessed here.
+// The bridge half pins the `session.offers.value` read and the
+// `Uuid` → String conversion (`"\(uuid)"`, the Kotlin
+// `toString()`) — TODO(first-Xcode-build) in the bridge, not
+// guessed here. The offer type is pinned (`be43fcad`):
+// `linkpoint_base.PendingOffer.ScriptDialog`.
 // The pure model + queue need no framework at all.
 //
 // LANDED IN THIS CHUNK (mirror cycle 37 — script dialogs,
@@ -290,8 +291,9 @@ struct ScriptDialog: Equatable, Identifiable {
     /// one, else the object itself — so it is NOT taken as the owner
     /// id; the offer's own `ownerId` is the only owner id used.
     ///
-    /// TODO(first-Xcode-build): pin the `PendingOfferScriptDialog`
-    /// subclass spelling, the `Uuid` → String conversion
+    /// Pinned (Appetize header dump, `be43fcad`): the offer type is
+    /// `linkpoint_base.PendingOffer.ScriptDialog`.
+    /// TODO(first-Xcode-build): pin the `Uuid` → String conversion
     /// (`"\(uuid)"`, the Kotlin `toString()`), and the `chatChannel`
     /// / `buttons` field spellings against the built framework's
     /// generated header.
