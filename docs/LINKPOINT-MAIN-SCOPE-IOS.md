@@ -75,8 +75,8 @@ independently by Apple loop session 398 (vectors 53/53) — same finding.
 |---|---|
 | Login | Fresh scope from `linkpointMainScope()` per `ViewerSession` |
 | Connected | Core launches all session work in it (`agentUpdateLoop`, `watchdog`, circuit collectors, caps job, director ticker, fetchers) |
-| Connect failure | `self.session = nil` — scope dropped with the session (SessionBridge.swift:1111) |
-| Logout | `session.logout { … self.session = nil … }` — scope dropped with the session (SessionBridge.swift:1269) |
+| Connect failure | `self.session = nil` — scope dropped with the session (SessionBridge.swift:1112) |
+| Logout | `session.logout { … self.session = nil … }` — scope dropped with the session (SessionBridge.swift:1270) |
 | Background | **Nothing**: the session is not torn down on backgrounding; no `UIBackgroundModes` in Info.plist |
 
 **O-MS-1 (OPEN — the scope is never explicitly cancelled).** Neither the
@@ -115,6 +115,6 @@ the helper returns — the shell does not choose it. Do not "fix" it.
   first Xcode build must confirm `ShellScopeKt.linkpointMainScope()`
   against the built framework's generated header.** Do not "correct" the
   spelling from first principles; the built header decides.
-- Framework module name `linkpoint_base` (SessionBridge.swift:337 banner,
-  :368-371 TODO) and the suspend → completion-handler pins are unchanged
+- Framework module name `linkpoint_base` (SessionBridge.swift:338 banner,
+  :369-372 TODO) and the suspend → completion-handler pins are unchanged
   by this adoption.

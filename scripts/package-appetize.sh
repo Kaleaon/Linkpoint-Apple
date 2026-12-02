@@ -9,10 +9,8 @@
 #   1. ensures Linkpoint/Frameworks/linkpoint_base.xcframework exists
 #      (building it from linkpoint-base when missing — see
 #       scripts/build-linkpoint-base-xcframework.sh)
-#   2. builds Linkpoint for the iOS Simulator, unsigned, arm64 only
-#      (CODE_SIGNING_ALLOWED=NO — Appetize runs simulator builds unsigned;
-#       ARCHS=arm64 — the XCFramework carries only the arm64 simulator
-#       slice, and an unpinned generic destination links x86_64)
+#   2. builds Linkpoint for the iOS Simulator, unsigned
+#      (CODE_SIGNING_ALLOWED=NO — Appetize runs simulator builds unsigned)
 #   3. zips the resulting Linkpoint.app at the TOP LEVEL of the zip
 #      (no wrapping folder — Appetize looks for the .app in the archive)
 #   4. verifies the zip with scripts/verify-appetize-zip.sh
@@ -55,8 +53,6 @@ xcodebuild \
   CODE_SIGNING_ALLOWED=NO \
   CODE_SIGNING_REQUIRED=NO \
   CODE_SIGN_IDENTITY="" \
-  ARCHS=arm64 \
-  ONLY_ACTIVE_ARCH=YES \
   build
 
 APP="$DERIVED/Build/Products/Debug-iphonesimulator/Linkpoint.app"
