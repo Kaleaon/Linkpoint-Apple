@@ -348,7 +348,9 @@ enum AccessibilityCueColors {
     /// the cue is unchanged by the preset: `.off` leaves
     /// every cue at its default token; `chatSystem` stays
     /// muted (italic carries it — never colour); `minimap`
-    /// is covered when U-79 lands and has no colour yet.
+    /// has no single colour — its markers paint through
+    /// `.radarFriend` / `.radarStranger` (see `MinimapView`);
+    /// the redundancy is shape + label per marker.
     static func color(
         for cue: AccessibilityCue,
         preset: AccessibilityColourblindPreset
@@ -388,16 +390,18 @@ enum AccessibilityCueColors {
         }
     }
 
-    /// The cues whose host exists in M2 on iOS. NONE yet:
-    /// this shell has no CHAT · 2010 screen (chat name
+    /// The cues whose host exists in M2 on iOS. The minimap
+    /// is the first cue host on iOS — its markers paint
+    /// through the radar cues, and the `.minimap` cue's
+    /// redundancy ("Shape + label per marker") is now live.
+    /// This shell has no CHAT · 2010 screen (chat name
     /// colours have nothing to paint on), the M2 radar is
     /// a text list (no dots — Windows K-U74-6), there are
-    /// no nameplates, no voice lists, no minimap. The
-    /// preset is stored and the resolver is tested; cues
-    /// apply per host as they land (O-U74-IOS-2). An empty
-    /// list here is the honest statement, not an omission
-    /// — a host that lands adds its cue and re-verifies it.
-    static let m2CuesWithIOSHost: [AccessibilityCue] = []
+    /// no nameplates, no voice lists. The preset is stored
+    /// and the resolver is tested; cues apply per host as
+    /// they land (O-U74-IOS-2). A host that lands adds its
+    /// cue and re-verifies it.
+    static let m2CuesWithIOSHost: [AccessibilityCue] = [.minimap]
 }
 
 extension Color {

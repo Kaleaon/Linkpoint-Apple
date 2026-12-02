@@ -53,6 +53,7 @@ struct TextModeView: View {
             List {
                 settingsSection
                 objectsSection
+                markersSection
                 moveSection
                 landmarksSection
                 gesturesSection
@@ -190,6 +191,36 @@ struct TextModeView: View {
         if object.isAvatar { parts.append("avatar") }
         if object.isAnimeshRoot { parts.append("animesh root") }
         return parts.joined(separator: ", ")
+    }
+
+    /// The MARKERS section (U-79 §10, mirror cycle 44): the
+    /// waypoint row + one row per marker with distance + bearing
+    /// as numbers — the text-mode form of the minimap. No
+    /// drawing, nothing invented as ASCII art. The rows reuse
+    /// the nearby list's line format. The section appears only
+    /// while connected; while disconnected it shows the honest
+    /// `Not connected` line.
+    private var markersSection: some View {
+        Section("Markers") {
+            if let snapshot = bridge.minimapSnapshot {
+                if let row = snapshot.waypointRowText() {
+                    Text(row)
+                        .accessibilityLabel("Waypoint: \(row)")
+                } else {
+                    Text("No waypoint — promote a ping from chat to set one.")
+                        .foregroundStyle(.secondary)
+                }
+                ForEach(snapshot.markers) { marker in
+                    if let row = marker.textModeRow {
+                        Text(row)
+                            .accessibilityLabel(row)
+                    }
+                }
+            } else {
+                Text("Not connected")
+                    .foregroundStyle(.secondary)
+            }
+        }
     }
 
     // MARK: - Move grabbed object

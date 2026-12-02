@@ -84,6 +84,7 @@ struct ConnectedView: View {
     @Environment(\.linkpointTheme) private var theme
     @State private var showingMacroConsole = false
     @State private var showingTextMode = false
+    @State private var showingMinimap = false
     @State private var showingCamera = false
     @State private var showingLodSettings = false
     @State private var showingVoiceModeration = false
@@ -161,6 +162,17 @@ struct ConnectedView: View {
                 // made tappable.
                 Button("Text mode") {
                     showingTextMode = true
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
+                // Minimap (U-79, mirror cycle 44): the live
+                // minimap strip + WAYPOINT row — the MAP-tab
+                // strip (D-U79-1). There is no MAP tab in the
+                // iOS shell yet, so the strip lives as its own
+                // sheet until the shell grows one — the same
+                // pattern as Text Mode and Camera.
+                Button("Minimap") {
+                    showingMinimap = true
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.large)
@@ -397,6 +409,10 @@ struct ConnectedView: View {
             }
             .sheet(isPresented: $showingTextMode) {
                 TextModeView()
+            }
+            .sheet(isPresented: $showingMinimap) {
+                MinimapView()
+                    .environmentObject(bridge)
             }
             .sheet(isPresented: $showingCamera) {
                 CameraView()

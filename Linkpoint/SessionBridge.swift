@@ -705,6 +705,14 @@ final class SessionBridge: ObservableObject {
     /// this (see AccessibilityRemapView). The effect waits
     /// on the keyboard/controller input path.
     @Published private(set) var remapTable: AccessibilityRemapTable = .default
+    /// The live minimap snapshot (U-79, mirror cycle 44): the
+    /// region, self position, markers, waypoint and vector-grid
+    /// flag the Minimap strip + the text-mode MARKERS section
+    /// render. Nil while disconnected — the views show the honest
+    /// `Not connected` state instead. Refreshed by
+    /// `refreshMinimap()` on appear + the 1 s poll (§4.7); a live
+    /// StateFlow collector is the follow-up.
+    @Published private(set) var minimapSnapshot: MinimapSnapshot?
     /// The Omnifilter preferences for the logged-in account (U-65):
     /// viewer defaults (OFF, "Default" set, zero rules) until a
     /// session loads the account's stored values. The Message Rules
@@ -858,6 +866,17 @@ final class SessionBridge: ObservableObject {
     /// The account the stored animesh preferences belong to, so an
     /// edit while connected persists under the right key.
     private var animeshAccount: (gridKey: String, name: String)?
+    /// The account the waypoint file belongs to (U-79): set on
+    /// login success, dropped on logout. The waypoint FILE
+    /// survives logout (per-account, NOT cleared) — only the
+    /// live binding, the in-memory waypoint and the snapshot
+    /// are dropped.
+    private var minimapAccount: (gridKey: String, name: String)?
+    /// The current waypoint (the one slot, §6.1) — in memory;
+    /// persisted per account through `WaypointStore` while
+    /// `WaypointStore.isPersistenceEnabled` holds (O353.5,
+    /// G-U79-4: the claim decides).
+    private var waypoint: MinimapWaypoint?
     /// The account the stored macro preferences and automation
     /// script belong to (U-59), so an edit while connected persists
     /// under the right key. Nil while logged out — the console can
@@ -1266,6 +1285,14 @@ final class SessionBridge: ObservableObject {
                     self.remapTable = AccessibilityRemapStore.load(
                         gridKey: grid.key, name: name
                     )
+                    // U-79 live minimap (mirror cycle 44): load
+                    // this account's waypoint. A missing file is
+                    // not an error — no waypoint set. A malformed
+                    // file parses to nil (fail-safe) — the waypoint
+                    // stays unset and the bad file is left in
+                    // place, never silently rewritten.
+                    self.minimapAccount = (gridKey: grid.key, name: name)
+                    self.waypoint = WaypointStore.load(gridKey: grid.key, name: name)
                     // Layout packs + theme (mirror cycle 35): load
                     // this account's stored appearance (a pending
                     // pre-login change wins for this login, per
@@ -1347,6 +1374,13 @@ final class SessionBridge: ObservableObject {
                 // registered callbacks on its own (`macros.clear()`).
                 self.macroAccount = nil
                 self.animeshAccount = nil
+                // U-79: the waypoint file survives logout
+                // (per-account, NOT cleared on connect/disconnect)
+                // — only the live account binding, the in-memory
+                // waypoint and the snapshot are dropped.
+                self.minimapAccount = nil
+                self.waypoint = nil
+                self.minimapSnapshot = nil
                 self.textModeAccount = nil
                 // The stored camera preset file survives logout
                 // (per-account, NOT cleared on connect/disconnect)
@@ -3680,6 +3714,169 @@ final class SessionBridge: ObservableObject {
     /// snapshot cadence — no new event kind, no poll beyond it.
     func refreshNearbyRecordingConsent() {
         nearbyRecordingConsent = []
+    }
+
+    // MARK: - Minimap + waypoint (U-79, mirror cycle 44)
+
+    /// Re-read the core's region + nearby + friends flows and
+    /// publish the minimap snapshot (§4.7). The shell re-reads
+    /// `lp_nearby_json` on `LP_EVENT_NEARBY`, `lp_region_json`
+    /// on `LP_EVENT_REGION`, `lp_ping_json` on `LP_EVENT_PING`,
+    /// and all three on its 1 s poll — no new event kind is
+    /// proposed for the minimap's refresh. The Minimap strip
+    /// calls this on appear + every second while visible; a live
+    /// StateFlow collector is the follow-up. No session → the
+    /// snapshot clears (the views show `Not connected`).
+    ///
+    /// TODO(first-Xcode-build): pin the three `.value_` reads
+    /// (`session.region` / `session.nearby` /
+    /// `session.friends`), the `RegionInfo` / `NearbyAvatar` /
+    /// `Friend` export spellings, `KotlinFloatArray.get(index:)`
+    /// for `RegionInfo.position`, and `Uuid.description` for the
+    /// friend-id join, against the built framework's generated
+    /// header — each follows the tree's established
+    /// `.value_`-cast pattern (`filterLog` :1718, `offers` :2102,
+    /// `teleportSession` :2524), but the mapping is unverified
+    /// until the first Xcode build.
+    func refreshMinimap() {
+        guard let session else {
+            minimapSnapshot = nil
+            return
+        }
+        let region = session.region.value_ as? linkpoint_base.RegionInfo
+        let nearby = (session.nearby.value_ as? [linkpoint_base.NearbyAvatar]) ?? []
+        let friends = (session.friends.value_ as? [linkpoint_base.Friend]) ?? []
+        let regionHandle = region?.handle ?? 0
+        let regionName = region?.name
+        // Self position from `RegionInfo.position` (Models.kt:86,
+        // FloatArray? [x, y, z] in metres). Nil → the self marker
+        // is omitted, never `128, 128, 26` by default (map spec
+        // §3 rule) — and the markers are omitted with it: without
+        // a self position there is no centre to place them around.
+        // The position arrives with the region handshake, so the
+        // window is the first moments after login only.
+        var selfPosition: (x: Double, y: Double, z: Double)?
+        if let position = region?.position, position.size >= 3 {
+            selfPosition = (
+                x: Double(position.get(index: 0)),
+                y: Double(position.get(index: 1)),
+                z: Double(position.get(index: 2))
+            )
+        }
+        // Arrival (§6.1): live distance below 4 m clears the
+        // waypoint (PROPOSED radius, O353.4). Cross-region
+        // waypoints never arrive — no position data.
+        if let waypoint, let selfPosition,
+           MinimapGeometry.hasArrived(selfPosition: selfPosition, waypoint: waypoint, currentHandle: regionHandle) {
+            self.waypoint = nil
+            if let account = minimapAccount {
+                WaypointStore.clear(gridKey: account.gridKey, name: account.name)
+            }
+        }
+        // Friend vs other (§5.2/§5.3): the friends flow is the
+        // source — a nearby avatar whose id is in it is a friend,
+        // otherwise another resident. Party + ping-pin kinds are
+        // NOT fed here: no U-78 party snapshot and no U-75 ping
+        // surface exist in this shell yet (the model supports the
+        // kinds; the bridge feeds none until they land).
+        let friendIds = Set(friends.map { $0.id.description })
+        var markers: [MinimapMarker] = []
+        if let selfPosition {
+            for avatar in nearby {
+                let dx = Double(avatar.x) - selfPosition.x
+                let dy = Double(avatar.y) - selfPosition.y
+                let dz = Double(avatar.z) - selfPosition.z
+                let distance = avatar.distance ?? MinimapGeometry.distanceMetres(dx: dx, dy: dy)
+                markers.append(MinimapMarker(
+                    id: avatar.id.description,
+                    name: avatar.name,
+                    kind: friendIds.contains(avatar.id.description) ? .friend : .other,
+                    x: Double(avatar.x), y: Double(avatar.y), z: Double(avatar.z),
+                    distanceMetres: distance,
+                    bearingDegrees: MinimapGeometry.bearingDegrees(dx: dx, dy: dy),
+                    altitudeMark: MinimapGeometry.altitudeMark(dz: dz),
+                    isLeader: false,
+                    pingType: nil
+                ))
+            }
+            // Sorted by distance, nearest first (§3); a marker
+            // without a distance sorts last.
+            markers.sort { ($0.distanceMetres ?? .greatestFiniteMagnitude) < ($1.distanceMetres ?? .greatestFiniteMagnitude) }
+        }
+        // Vector grid (§4.6): OpenSim grids never have map tiles
+        // — osgrid / kitely / mock + the DEBUG-only opensim-local.
+        // SL grids (agni / aditi) show the vector fallback too
+        // until the tile fetch lands (O-U79-4).
+        let gridKey = minimapAccount?.gridKey ?? ""
+        let isVectorGrid = ["osgrid", "kitely", "mock", "opensim-local"].contains(gridKey)
+        minimapSnapshot = MinimapSnapshot(
+            regionName: regionName,
+            regionHandle: regionHandle,
+            selfPosition: selfPosition,
+            markers: markers,
+            waypoint: waypoint,
+            isVectorGrid: isVectorGrid
+        )
+    }
+
+    /// Set the waypoint from a minimap tap (§6.2, map-tap path):
+    /// the tapped region-local (x, y) at the avatar's z.
+    /// Same-region only — the minimap shows only the current
+    /// region, so a tap can never set a cross-region waypoint.
+    /// Setting replaces the old waypoint (one slot, no queue).
+    func setWaypointFromMapTap(x: Double, y: Double, z: Double) {
+        guard let regionHandle = minimapSnapshot?.regionHandle else { return }
+        waypoint = MinimapWaypoint(
+            regionHandle: regionHandle,
+            regionName: minimapSnapshot?.regionName,
+            x: x, y: y, z: z,
+            source: .mapTap,
+            sender: nil,
+            pingType: nil,
+            createdAtMs: Int64(Date().timeIntervalSince1970 * 1000)
+        )
+        persistWaypoint()
+        refreshMinimap()
+    }
+
+    /// Set the waypoint from a chat SLURL link (§6.2, chat-link
+    /// path): any region. The HANDLE must arrive already resolved
+    /// — the caller resolves the region name with the existing
+    /// `lp_map_lookup` first (spec §12). The bridge never resolves
+    /// a name here and never synthesises a teleport from
+    /// `teleport(regionName, …)` (D-U79-S6). The chat screen +
+    /// teleport §4 resolver do not exist on iOS yet — this
+    /// function is the trigger's landing point.
+    func setWaypointFromChatLink(regionName: String, regionHandle: Int64, x: Double, y: Double, z: Double) {
+        waypoint = MinimapWaypoint(
+            regionHandle: regionHandle,
+            regionName: regionName,
+            x: x, y: y, z: z,
+            source: .chatLink,
+            sender: nil,
+            pingType: nil,
+            createdAtMs: Int64(Date().timeIntervalSince1970 * 1000)
+        )
+        persistWaypoint()
+        refreshMinimap()
+    }
+
+    /// Clear the waypoint (§6.1): memory + file + snapshot.
+    func clearWaypoint() {
+        waypoint = nil
+        if let account = minimapAccount {
+            WaypointStore.clear(gridKey: account.gridKey, name: account.name)
+        }
+        refreshMinimap()
+    }
+
+    /// Persist the in-memory waypoint to the account's file
+    /// (§6.6). A failed write leaves the in-memory waypoint in
+    /// place — the caller keeps it and the file stays stale
+    /// rather than the waypoint being dropped on a disk error.
+    private func persistWaypoint() {
+        guard let waypoint, let account = minimapAccount else { return }
+        _ = WaypointStore.save(waypoint, gridKey: account.gridKey, name: account.name)
     }
 
     /// The logged-in avatar's id, from the connected state — the

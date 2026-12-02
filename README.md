@@ -269,7 +269,17 @@ the trunk's 430/431 is wrong, see F393.1 in
 `docs/MIRROR-CYCLE-37.md` — and text-box replies wait on the base
 verb that does not exist yet, so they stay queued as
 `.pendingCoreVerb`, never claimed sent; see
-`docs/SCRIPT-DIALOGS-IOS.md`). It is a scaffold: it has never been
+`docs/SCRIPT-DIALOGS-IOS.md`), and the U-79 live minimap +
+waypoints shell-side piece (mirror cycle 44 — `Minimap` pure-Swift
+model + geometry (zoom spans 64/128/256, north-up projection, edge
+clamping, bearings, direction words, the one waypoint slot) +
+`WaypointStore` per-account `waypoint.txt` file + `MinimapView`
+strip (touch-first, 1 s poll while visible, ROTATE and TELEPORT TO
+WAYPOINT shown disabled) + the bridge's `refreshMinimap()` snapshot
+over the core's region + nearby + friends flows with arrival < 4 m
+clearing the waypoint + the text-mode MARKERS section; the 3D-view
+corner overlay, tile images, party markers and ping pins are
+specified-not-built; see `docs/MINIMAP-IOS.md`). It is a scaffold: it has never been
 compiled (no Xcode exists on the Linux VM), and the world view is
 still to come.
 

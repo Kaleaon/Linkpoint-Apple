@@ -1,0 +1,510 @@
+// Linkpoint for iOS — live minimap + waypoint model (U-79, design §14).
+//
+// The pure model + geometry for the live minimap: marker kinds, zoom
+// spans, north-up projection, edge clamping, bearings, the one
+// waypoint slot, and the snapshot the bridge publishes. No base
+// imports, no session — the bridge maps the core feeds onto this
+// shape (see SessionBridge Minimap section), and the views render it.
+//
+// Grounded in the Windows U-79 shell spec
+// (u79-shell-spec.md, 790 lines, §§0–17, session 222) — translated
+// to iOS parameters, never copied:
+// - The minimap is a SwiftUI strip at the top of the MAP tab
+//   (D-U79-1); on iOS there is no MAP tab yet, so the strip lives
+//   as its own sheet off ConnectedView until the shell grows one
+//   (same pattern as Text mode / Camera).
+// - Touch-first: tap sets the waypoint, tap a marker to select it
+//   (name + distance); there is no hover and no right-click.
+// - Safe areas: the strip sizes to the available width and never
+//   draws under the notch / Dynamic Island / Home indicator.
+// - Single-window, no background modes: the 1 s poll runs only
+//   while the strip is visible; nothing is polled in background.
+// - M3 3D-view overlay (D-U79-2, 256×256 corner overlay) is
+//   specified-not-built: no code claims it here.
+// - ROTATE is NOT wired (M3-gated, §4.3 — no verified heading
+//   source; `bodyYawRadians` exists in base at
+//   ViewerSession.kt:5132 but the compass convention is
+//   unverified). The toggle is shown disabled with the honest line.
+// - TELEPORT TO WAYPOINT is NOT wired (§6.5, claim-gated on the
+//   direct-handle verb, D-U79-S6). The shell never synthesises it
+//   from `teleport(regionName, …)` — the handle is already known
+//   and the round trip would re-resolve a name the waypoint
+//   already resolved. Double-tap sets the waypoint only (§6.4).
+// - No base half exists: zero waypoint / marker / ping types in
+//   base commonMain (re-grepped this leg at base-seed HEAD
+//   9ab9dd4), no U-79 WORK-QUEUE item. The C-ABI shape is
+//   PROPOSED-ONLY (§12: 0 events + 1 capabilities getter +
+//   3 actions, provisionally +4 → 177 / 243, NOT frozen here).
+// - Marker kinds are shapes-never-colour-only (U-74 cue table —
+//   the `.minimap` cue's redundancy is "Shape + label per marker").
+//
+// UNVERIFIED-ON-APPLE: no Xcode compile here — Apple proof pending.
+// The first Xcode build must confirm the bridge's `.value_` reads
+// (see SessionBridge Minimap section TODOs), not this file: this
+// file is pure Swift with no framework imports.
+
+import Foundation
+
+// MARK: - Zoom (spec §4.2, D-U79-3)
+
+/// The minimap zoom: three FIXED spans, default MEDIUM. The shell's
+/// steps are a stand-in, labelled as such — the exact SL
+/// Close/Medium/Far metre spans are unpinned (O353.2, G-U79-1);
+/// if the claim pins different values, these three steps change to
+/// the SL values and this enum is corrected then. The shell never
+/// presents its steps as the SL values.
+enum MinimapZoom: String, CaseIterable {
+    case close
+    case medium
+    case far
+
+    /// The span in metres shown across the minimap canvas.
+    var spanMetres: Double {
+        switch self {
+        case .close: return 64
+        case .medium: return 128
+        case .far: return 256
+        }
+    }
+
+    /// The segmented-control label.
+    var label: String {
+        switch self {
+        case .close: return "CLOSE"
+        case .medium: return "MEDIUM"
+        case .far: return "FAR"
+        }
+    }
+
+    static let `default`: MinimapZoom = .medium
+}
+
+// MARK: - Marker kinds (spec §5)
+
+/// A marker kind. Shapes, never colour-only (U-74 F347.5): the
+/// colour is the Ktheme/U-74 cue, the shape + label is the
+/// differentiator. The U-74 radar rows are the same two shapes,
+/// applied here.
+enum MinimapMarkerKind: String {
+    /// Self: filled circle with a white ring + `YOU` label (§5.1).
+    /// M2: a plain dot — no arrow, no FOV wedge (D-U79-5).
+    case selfMarker
+    /// Friend: filled circle + name on select (§5.2). The U-74
+    /// radar friend cue (bluishGreen #009E73) paints it; the
+    /// filled circle + label carries it with colour removed.
+    case friend
+    /// Other resident: hollow diamond + name on select (§5.3). The
+    /// U-74 radar stranger cue (vermillion #D55E00) paints it; the
+    /// hollow diamond carries it with colour removed.
+    case other
+    /// Party member: filled circle with a double ring + name, the
+    /// leader carries the `LEADER` word tag (§5.4, D-U78-S5). A
+    /// party member who is also a friend shows the party shape,
+    /// not the friend shape — one marker per avatar, the party
+    /// kind wins. Fed only once the U-78 party snapshot lands on
+    /// iOS (no party surface exists in this shell yet — see
+    /// docs/MINIMAP-IOS.md).
+    case party
+    /// Ping pin: pin glyph + the type word (§9, U-75 §6.3 adapter).
+    /// The type is a word, never colour alone. Fed only once the
+    /// U-75 ping surface lands on iOS (no ping surface exists in
+    /// this shell yet).
+    case pingPin
+    /// Waypoint flag: flag glyph + bearing line + distance (§6).
+    case waypointFlag
+}
+
+/// The altitude mark riding a marker (§4.5): `^` above / `v` below
+/// per the SL legend, threshold 10 m PROPOSED (O353.3, G-U79-2).
+/// The mark rides the marker shape, never colour alone. The
+/// threshold is the survey's proposal; the claim pins it.
+enum MinimapAltitudeMark: String {
+    /// Inside ±10 m: plain marker, no mark.
+    case none
+    /// dz ≥ +10 m: `^`.
+    case above
+    /// dz ≤ −10 m: `v`.
+    case below
+
+    var glyph: String {
+        switch self {
+        case .none: return ""
+        case .above: return "^"
+        case .below: return "v"
+        }
+    }
+}
+
+// MARK: - Waypoint (spec §6)
+
+/// How the waypoint was set (§6.2). One slot, shared by U-75 and
+/// U-79 (D-U79-S5) — there is no second waypoint surface and no
+/// per-sender waypoint row (K-U79-6).
+enum WaypointSource: String, Codable {
+    /// Tap the minimap canvas — same-region only.
+    case mapTap
+    /// Click a `secondlife://<region>/<x>/<y>/<z>` link in chat —
+    /// any region. The chat surface does not exist on iOS yet, so
+    /// this path is fed by `SessionBridge.setWaypointFromChatLink`
+    /// once the chat screen + teleport §4 resolver land.
+    case chatLink
+    /// PROMOTE TO WAYPOINT from a ping line (U-75 §5.3/§6.1) — a
+    /// ping becomes a waypoint only when the receiver promotes it.
+    /// Fed once the U-75 ping surface lands on iOS.
+    case promotedPing
+
+    /// The file-format word (`WaypointStore`).
+    var fileWord: String {
+        switch self {
+        case .mapTap: return "map-tap"
+        case .chatLink: return "chat-link"
+        case .promotedPing: return "promoted-ping"
+        }
+    }
+
+    static func from(fileWord: String) -> WaypointSource? {
+        switch fileWord {
+        case "map-tap": return .mapTap
+        case "chat-link": return .chatLink
+        case "promoted-ping": return .promotedPing
+        default: return nil
+        }
+    }
+}
+
+/// One waypoint: region handle + x/y/z + source + created time
+/// (spec §6.1 model, proposed v1 — the claim pins it). Persists
+/// until cleared, replaced, or arrival. Setting a new waypoint
+/// replaces the old one (FFXIV Flag rule — one at a time, no queue,
+/// no history). A waypoint is NOT a landmark (TELEPORT · 1040):
+/// landmarks are inventory items that teleport; waypoints are
+/// session-local pins that do not teleport — until the claim lands
+/// the direct-handle verb (§6.5).
+struct MinimapWaypoint: Codable, Equatable {
+    /// The region handle — the waypoint's region key. Grid coords
+    /// derive as `(handle ushr 32)/256`, `(handle and
+    /// 0xFFFFFFFF)/256` (map spec §3).
+    var regionHandle: Int64
+    /// The region name, when known. Carried for the row text; a
+    /// cross-region waypoint shows as region-name + bearing line,
+    /// never a dot (§6.3).
+    var regionName: String?
+    /// Region-local metres (float x/y/z).
+    var x: Double
+    var y: Double
+    var z: Double
+    /// How the waypoint was set.
+    var source: WaypointSource
+    /// The ping sender, for a promoted ping (`WAYPOINT ·
+    /// <sender> <TYPE> <x, y, z> · <N> m`). Nil otherwise.
+    var sender: String?
+    /// The ping type word (`GOING`, `DEFENDING`, … — the U-75
+    /// §2.1 enum, 0–6; the enum lives with U-75, this model takes
+    /// the word). Nil unless promoted from a ping.
+    var pingType: String?
+    /// When the waypoint was set (Unix milliseconds).
+    var createdAtMs: Int64
+
+    /// Whether the waypoint is in another region than the current
+    /// one (§6.3): it shows as region-name + bearing line, never
+    /// a dot. No position data exists for another region, so the
+    /// shell never draws a dot for it, never invents coordinates,
+    /// and never shows a distance more precise than the
+    /// region-to-region distance.
+    func isCrossRegion(currentHandle: Int64) -> Bool {
+        regionHandle != currentHandle
+    }
+}
+
+// MARK: - Markers
+
+/// One marker on the minimap. Region-local metres; z already in
+/// metres (the bridge converts CoarseLocation z ×4 — spec §4.1).
+struct MinimapMarker: Identifiable {
+    /// Stable id: the avatar's full id string, `waypoint` for the
+    /// flag, `ping-<n>` for a ping pin.
+    var id: String
+    /// Display name, when known. Shown on select (touch has no
+    /// hover); the edge-arrow label is the distance, not a name
+    /// (§5.5).
+    var name: String?
+    var kind: MinimapMarkerKind
+    /// Region-local metres.
+    var x: Double
+    var y: Double
+    var z: Double
+    /// Distance from self in metres, when the self position is
+    /// known. Nil → the marker carries no distance label.
+    var distanceMetres: Double?
+    /// Bearing from self in degrees, 0 = north, clockwise
+    /// (`atan2(dx, dy)` — spec §4.1). Nil when the self position
+    /// is unknown.
+    var bearingDegrees: Double?
+    /// The altitude mark (§4.5).
+    var altitudeMark: MinimapAltitudeMark
+    /// Party leader: carries the `LEADER` word tag (§5.4).
+    /// False for every non-party marker.
+    var isLeader: Bool
+    /// The ping type word, for a ping pin (§9). Nil otherwise.
+    var pingType: String?
+    // NOTE: whether the marker is clamped to the edge circle is
+    // NOT stored here — it depends on the view's zoom span, so the
+    // view computes it at render time from `clampedPoint` (§5.5).
+
+    /// The VoiceOver / text-mode kind word (§10).
+    var kindWord: String {
+        switch kind {
+        case .selfMarker: return "YOU"
+        case .friend: return "FRIEND"
+        case .other: return "RESIDENT"
+        case .party: return "PARTY"
+        case .pingPin: return "PING"
+        case .waypointFlag: return "WAYPOINT"
+        }
+    }
+
+    /// The text-mode row (§10): `<name> — <N> m away ·
+    /// <bearing>° <direction> · <KIND>` + altitude mark where it
+    /// applies. The self marker has no row (it is the centre).
+    var textModeRow: String? {
+        guard kind != .selfMarker else { return nil }
+        guard let distance = distanceMetres, let bearing = bearingDegrees else {
+            return "\(name ?? "Unknown") · \(kindWord)"
+        }
+        let direction = MinimapGeometry.directionWord(bearingDegrees: bearing)
+        let mark = altitudeMark.glyph.isEmpty ? "" : " \(altitudeMark.glyph)"
+        let type = pingType.map { " \($0)" } ?? ""
+        let leader = isLeader ? " LEADER" : ""
+        return "\(name ?? "Unknown") — \(Int(distance.rounded())) m away · \(Int(bearing.rounded()))° \(direction) · \(kindWord)\(type)\(leader)\(mark)"
+    }
+}
+
+// MARK: - Geometry (spec §4.1)
+
+/// Pure minimap geometry. Survey F353.6 / T1–T3, carried, not
+/// re-derived — the shell re-checks the ones with a UI face
+/// (vectors T1–T7 in docs/MINIMAP-IOS.md).
+enum MinimapGeometry {
+    /// A region is 256×256 m; CoarseLocation axes are u8 (0–255,
+    /// 1 m steps), z ×4 to metres.
+    static let regionSizeMetres: Double = 256
+
+    /// Arrival radius, PROPOSED 4 m (O353.4, G-U79-3): when the
+    /// live distance from `RegionInfo.position` drops below 4 m,
+    /// the waypoint clears (survey T7: 3.61 m → clear, 5 m →
+    /// keep). SL's world-map beacon clears "within a few meters"
+    /// — unpinned; the claim pins it.
+    static let arrivalRadiusMetres: Double = 4
+
+    /// Altitude-mark threshold, PROPOSED 10 m (O353.3, G-U79-2).
+    static let altitudeThresholdMetres: Double = 10
+
+    /// North-up mapping: `px = centre + dx*scale`, `py = centre −
+    /// dy*scale` (north is +y, screen y flips). Rotate mode (M3)
+    /// rotates the offset by −heading so facing is up (survey T2)
+    /// — NOT wired here (no heading source in M2).
+    static func point(
+        offsetDx: Double, offsetDy: Double,
+        spanMetres: Double, canvasSize: Double
+    ) -> (x: Double, y: Double) {
+        let scale = canvasSize / spanMetres
+        let centre = canvasSize / 2
+        return (centre + offsetDx * scale, centre - offsetDy * scale)
+    }
+
+    /// Bearing is `atan2(dx, dy)` from north, clockwise, in
+    /// degrees [0, 360) (survey T4: (128,128)→(200,200) =
+    /// 101.82 m, 45° NE; due-west = 270°).
+    static func bearingDegrees(dx: Double, dy: Double) -> Double {
+        var degrees = atan2(dx, dy) * 180 / Double.pi
+        if degrees < 0 { degrees += 360 }
+        return degrees
+    }
+
+    /// Straight-line distance in metres.
+    static func distanceMetres(dx: Double, dy: Double) -> Double {
+        (dx * dx + dy * dy).squareRoot()
+    }
+
+    /// The direction word from the bearing (§10): N/NE/E/SE/S/
+    /// SW/W/NW, 45° sectors centred on north.
+    static func directionWord(bearingDegrees: Double) -> String {
+        let sectors = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
+        let index = Int(((bearingDegrees + 22.5).truncatingRemainder(dividingBy: 360)) / 45)
+        return sectors[index]
+    }
+
+    /// The altitude mark for a dz in metres (§4.5).
+    static func altitudeMark(dz: Double) -> MinimapAltitudeMark {
+        if dz >= altitudeThresholdMetres { return .above }
+        if dz <= -altitudeThresholdMetres { return .below }
+        return .none
+    }
+
+    /// Off-map clamping (§5.5, survey T3): a marker outside the
+    /// current span clamps to the edge circle (radius =
+    /// canvasSize / 2) with the distance in the label. Returns
+    /// the clamped point and whether it clamped.
+    static func clampedPoint(
+        offsetDx: Double, offsetDy: Double,
+        spanMetres: Double, canvasSize: Double
+    ) -> (x: Double, y: Double, clamped: Bool) {
+        let point = point(offsetDx: offsetDx, offsetDy: offsetDy, spanMetres: spanMetres, canvasSize: canvasSize)
+        let centre = canvasSize / 2
+        let radius = canvasSize / 2
+        let rx = point.x - centre
+        let ry = point.y - centre
+        let r = (rx * rx + ry * ry).squareRoot()
+        guard r > radius else { return (point.x, point.y, false) }
+        let scale = radius / r
+        return (centre + rx * scale, centre + ry * scale, true)
+    }
+
+    /// Grid coords from a region handle (map spec §3):
+    /// `(handle ushr 32)/256`, `(handle and 0xFFFFFFFF)/256`.
+    static func regionGridXY(handle: Int64) -> (x: Int, y: Int) {
+        let blockX = Int((handle >> 32) / 256)
+        let blockY = Int((handle & 0xFFFF_FFFF) / 256)
+        return (blockX, blockY)
+    }
+
+    /// A region handle from grid coords (the inverse — spec §12:
+    /// the shell computes a handle from a `MapBlockInfo` with
+    /// `((x*256L)<<32)|(y*256L)`; no new lookup verb is needed).
+    static func regionHandle(gridX: Int, gridY: Int) -> Int64 {
+        ((Int64(gridX) * 256) << 32) | (Int64(gridY) * 256)
+    }
+
+    /// The cross-region bearing (§6.3): from the two regions'
+    /// grid positions — the line is a REGION bearing, not a
+    /// position bearing, and the row says so. Nil when the
+    /// handles are the same region.
+    static func regionBearingDegrees(fromHandle: Int64, toHandle: Int64) -> Double? {
+        guard fromHandle != toHandle else { return nil }
+        let from = regionGridXY(handle: fromHandle)
+        let to = regionGridXY(handle: toHandle)
+        let dx = Double(to.x - from.x) * regionSizeMetres
+        let dy = Double(to.y - from.y) * regionSizeMetres
+        return bearingDegrees(dx: dx, dy: dy)
+    }
+
+    /// The region-to-region distance in metres (§6.3) — never
+    /// more precise than this for a cross-region waypoint.
+    static func regionDistanceMetres(fromHandle: Int64, toHandle: Int64) -> Double? {
+        guard fromHandle != toHandle else { return nil }
+        let from = regionGridXY(handle: fromHandle)
+        let to = regionGridXY(handle: toHandle)
+        let dx = Double(to.x - from.x) * regionSizeMetres
+        let dy = Double(to.y - from.y) * regionSizeMetres
+        return distanceMetres(dx: dx, dy: dy)
+    }
+
+    /// Whether the avatar has arrived at the waypoint (§6.1):
+    /// live distance below the arrival radius. Same-region only —
+    /// a cross-region waypoint never arrives (no position data).
+    static func hasArrived(
+        selfPosition: (x: Double, y: Double, z: Double),
+        waypoint: MinimapWaypoint,
+        currentHandle: Int64
+    ) -> Bool {
+        guard !waypoint.isCrossRegion(currentHandle: currentHandle) else { return false }
+        let dx = waypoint.x - selfPosition.x
+        let dy = waypoint.y - selfPosition.y
+        let dz = waypoint.z - selfPosition.z
+        let distance = (dx * dx + dy * dy + dz * dz).squareRoot()
+        return distance < arrivalRadiusMetres
+    }
+}
+
+// MARK: - Snapshot (spec §3/§4.7)
+
+/// The minimap snapshot the bridge publishes (one read per
+/// refresh — the shell re-reads `lp_nearby_json` on
+/// `LP_EVENT_NEARBY`, `lp_region_json` on `LP_EVENT_REGION`,
+/// `lp_ping_json` on `LP_EVENT_PING`, and all three on its 1 s
+/// poll; no new event kind is proposed for the minimap's refresh).
+/// Nil while disconnected — the view shows the honest
+/// `Not connected` state instead (§2).
+struct MinimapSnapshot {
+    /// The current region name, when known.
+    var regionName: String?
+    /// The current region handle.
+    var regionHandle: Int64
+    /// The self position in region-local metres, from
+    /// `RegionInfo.position`. Nil → the self marker is omitted,
+    /// never `128, 128, 26` by default (map spec §3 rule).
+    var selfPosition: (x: Double, y: Double, z: Double)?
+    /// The markers, excluding self (self is always centred).
+    /// Sorted by distance, nearest first; a marker without a
+    /// distance sorts last.
+    var markers: [MinimapMarker]
+    /// The one waypoint slot, when set.
+    var waypoint: MinimapWaypoint?
+    /// Whether the grid has map tiles. OpenSim grids (osgrid,
+    /// kitely, mock, the DEBUG-only opensim-local) never do —
+    /// the vector fallback is the NORMAL rendering there, not an
+    /// error state (§4.6). On SL grids the tile fetch is the
+    /// follow-up (O-U79-4, the tile-host decision) — until it
+    /// lands the vector fallback shows with the honest line.
+    var isVectorGrid: Bool
+
+    /// The status line (§2): real text only. `live minimap ·
+    /// span 128 m · north-up` when live; `vector grid — no map
+    /// tiles on this grid` on OpenSim; never a mock count.
+    func statusLine(zoom: MinimapZoom) -> String {
+        let span = Int(zoom.spanMetres)
+        if isVectorGrid {
+            return "live minimap · span \(span) m · north-up · vector grid — no map tiles on this grid"
+        }
+        return "live minimap · span \(span) m · north-up · tile image not fetched yet"
+    }
+
+    /// The WAYPOINT row (§2/§6.5): the own-waypoint row, shared
+    /// with U-75. Same-region: `WAYPOINT · <x, y, z> · <N> m`
+    /// (+ sender + type for a promoted ping); cross-region:
+    /// `WAYPOINT · <region> · <N> m · <bearing>°` (§6.3).
+    /// Nil when no waypoint is set — the view shows the empty
+    /// state text instead (T8).
+    func waypointRowText() -> String? {
+        guard let waypoint else { return nil }
+        let coords = "\(Int(waypoint.x.rounded())), \(Int(waypoint.y.rounded())), \(Int(waypoint.z.rounded()))"
+        if waypoint.isCrossRegion(currentHandle: regionHandle) {
+            let region = waypoint.regionName ?? "Unknown region"
+            if let bearing = MinimapGeometry.regionBearingDegrees(fromHandle: regionHandle, toHandle: waypoint.regionHandle),
+               let distance = MinimapGeometry.regionDistanceMetres(fromHandle: regionHandle, toHandle: waypoint.regionHandle) {
+                return "WAYPOINT · \(region) · \(Int(distance.rounded())) m · \(Int(bearing.rounded()))°"
+            }
+            return "WAYPOINT · \(region)"
+        }
+        guard let selfPosition else {
+            return "WAYPOINT · \(coords)"
+        }
+        let dx = waypoint.x - selfPosition.x
+        let dy = waypoint.y - selfPosition.y
+        let distance = MinimapGeometry.distanceMetres(dx: dx, dy: dy)
+        let bearing = MinimapGeometry.bearingDegrees(dx: dx, dy: dy)
+        if let sender = waypoint.sender, let type = waypoint.pingType {
+            return "WAYPOINT · \(sender) \(type) \(coords) · \(Int(distance.rounded())) m · \(Int(bearing.rounded()))°"
+        }
+        return "WAYPOINT · \(coords) · \(Int(distance.rounded())) m · \(Int(bearing.rounded()))°"
+    }
+
+    /// The text-mode marker rows (§10): one row per marker —
+    /// the waypoint row first, then the markers. The narrator
+    /// announces the nearest marker + the waypoint distance on
+    /// change (the VoiceOver shape — the rows carry explicit
+    /// accessibility labels; the live-region mapping is the
+    /// text-mode spec §16 follow-up).
+    func textModeRows() -> [String] {
+        var rows: [String] = []
+        if let waypointRow = waypointRowText() {
+            rows.append(waypointRow)
+        }
+        for marker in markers {
+            if let row = marker.textModeRow {
+                rows.append(row)
+            }
+        }
+        return rows
+    }
+}
