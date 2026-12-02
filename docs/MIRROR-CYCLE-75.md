@@ -120,9 +120,13 @@ No Xcode compile — Apple proof pending.
 Code remote `487594b4068855a246d3c9323eab5110dea1c65f`
 (local `3bb1cb1`, tree
 `b1589b9cba9b6b362786b269309f65cbf6e61888`). Record remote
-TBD (local TBD, tree TBD, parent `487594b4`). Both pushes
-verified by independent gh.py readback (head + parent +
-tree). Remote Apple head is now TBD.
+`40be0bbc15757c0562f308611cbf65e0cd80d5ce` (local `d0a4387`,
+tree `d90e005549851c95aa54b2027035aaad9a58a74f`, parent
+`487594b4`). Both pushes verified by independent gh.py
+readback (head + parent + tree). A follow-up commit corrects
+this record's shas (this file, sha-correction only); its sha
+is recorded in STATE.md, not here — a record cannot name its
+own successor.
 
 ## Still open
 
@@ -143,10 +147,11 @@ delivery); base-seed refresh (voice-gate `5569886f`) owed to
 the main session.
 
 **Gate note for the 20-min loop:** remote Apple head is now
-TBD (cycle-75 iOS streaming-cache leg; code `487594b4`,
-tree `b1589b9c`); remote base head `f251ca87` (U-67 still IN
-PROGRESS, NOT landed); remote Android head `5de41303` (the
-cycle-75 target). Re-read remote heads before any push, per
-the push-race rule. The working iOS tree is
+the cycle-75 record-sha follow-up (code `487594b4`, tree
+`b1589b9c`); the exact head sha is recorded in STATE.md.
+Remote base head `f251ca87` (U-67 still IN PROGRESS, NOT
+landed); remote Android head `5de41303` (the cycle-75
+target). Re-read remote heads before any push, per the
+push-race rule. The working iOS tree is
 `~/workspace/linkpoint-apple` (86 Swift files, pbxproj live
 max `...60142`, next claim block from `...60143`).
