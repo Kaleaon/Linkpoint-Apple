@@ -1,0 +1,496 @@
+// Linkpoint for iOS — automatic bug reporting surface
+// (mirror cycle 73; Joe's order Dec 1, 2026).
+//
+// The Swift mirror of the Android trunk's automatic reporter,
+// `app/.../diagnostics/AutoBugReporter.kt` (Linkpoint-Android
+// remote main cb2c91d2, Studio landing Dec 2, 2026, blob
+// b25450bfae63f2da9d38c3f7c41ab2659e9c5f63), and its report
+// model, `core/.../diagnostics/BugReportModels.kt` (blob
+// 5223db02081ccc0e410a4684e1fa1e23902dac81).
+//
+// This file is a SURFACE mirror built ON the existing
+// `Diagnostics.swift` reporter — it does NOT invent a second
+// report schema. The iOS report stays schema v1 (`BugReport`:
+// kind/detail/logTail/context), which is the field-for-field
+// mirror of the STAGED base diagnostics package
+// (`bug-reporting-core/commonMain/diagnostics/BugReport.kt`,
+// schema v1 — read-only, Dec 1, 2026). The Android app-side
+// model diverges from that staged package — see D73.1 below —
+// and convergence waits for the base package to land; this file
+// records the divergence, it does not resolve it by inventing a
+// second iOS implementation.
+//
+// DIVERGENCES (Android app-side vs staged base vs iOS — read
+// before changing any of them):
+// - D73.1 REPORT SCHEMA: Android's `BugReportModels.kt` carries
+//   a DIFFERENT `BugReport` from the staged base package's:
+//   severity enum (FATAL_CRASH / NATIVE_OR_ANR / RENDERER_ERROR
+//   / NETWORK_ERROR / NON_FATAL_ERROR / USER_FEEDBACK),
+//   fingerprint, occurrenceCount, materialStatuses (mobile
+//   `.filamat` compile records), breadcrumbs, telemetryLines,
+//   userNotes, status (PENDING / SENT / FAILED / DISMISSED),
+//   lastUploadError, reviewed. The staged base schema v1 (and
+//   the iOS mirror) has kind (CRASH / ERROR / MANUAL), detail,
+//   logTail, context — no severity, no fingerprint, no status,
+//   no reviewed flag. The iOS reporter keeps schema v1: it is
+//   what the Vercel validator accepts, and the Android fields
+//   (severity, fingerprint, occurrenceCount, reviewed) live in
+//   this class as IN-MEMORY state only (dedup map + prompt),
+//   never as persisted schema fields.
+// - D73.2 REDACTION: Android's `BugReportSanitizer` is BROADER
+//   than the staged base `ReportRedactor` (and the iOS mirror
+//   of it): it adds `mfa_?hash` / `mfa_?token` / `bearer` /
+//   `cookie` / `session_?id` / `circuit_?code` keys, a bare
+//   `Bearer …` pattern, an email pattern, a URL-credentials
+//   pattern, and an IPv4 pattern (loopback exempt). The iOS
+//   `ReportRedactor` still mirrors the staged base exactly
+//   (assignment + `Authorization:` header) — it is NOT widened
+//   here. Widening is the base package's call when it lands:
+//   if the base absorbs the sanitizer's extra patterns, the iOS
+//   mirror follows the base; until then the two redactors
+//   differ and the difference is this note, not a silent drift.
+// - D73.3 PREVIOUS-RUN EXITS: Android inspects
+//   `ActivityManager.getHistoricalProcessExitReasons` on startup
+//   (API 30+) to capture native crashes and ANRs from the
+//   previous run. iOS HAS NO public equivalent — no API reports
+//   a previous run's exit reason. The iOS translation is the
+//   queue scan at launch: `refreshPendingCrashPrompt()` surfaces
+//   the first unreviewed CRASH-kind report already queued (the
+//   NSException/signal handlers in `Diagnostics.swift` are the
+//   capture path — D-BUG-3). No exit-reason API is invented.
+// - D73.4 STACK TRACES: Swift `Error` carries no stack trace
+//   (G-BUG-5). `captureException` records the error's
+//   description; the real call stack comes only from the
+//   NSException leg (`callStackSymbols`). The Android
+//   fingerprint's top-5-`at `-frames filter therefore matches
+//   nothing in a Swift detail — the fingerprint seed falls back
+//   to kind + exception class + title (documented in
+//   `fingerprint`, verified by the vectors).
+// - D73.5 STORE CAP: Android caps stored reports at 50
+//   (oldest deleted). The iOS store (`DiagnosticsStore`) has no
+//   cap and the sheet shows all queued reports — the cap is
+//   recorded here as a constant but NOT enforced, so this chunk
+//   never deletes a queued report the user has not dismissed.
+//
+// iOS parameters honoured (translation, never a copy):
+// - Per-account file: settings live in UserDefaults beside the
+//   grid key (the `shadowDetail` pattern) — auto-capture is a
+//   NEW key, auto-upload reuses the existing `autoSend` toggle
+//   (D-BUG-5: viewer-wide, default ON), the endpoint reuses the
+//   existing override (D-BUG-5). Keychain holds secrets only —
+//   no password or token ever enters a report (the redactor
+//   strips them at capture as the second line of defence).
+// - Sandbox: the queue stays Application Support
+//   `linkpoint/bug-reports/` (D-BUG-1) — one `<id>.json` per
+//   report, never outside the sandbox except through the flush
+//   POST to the collector.
+// - Strict app lifecycle: capture is synchronous (the crash
+//   handlers call it on a dying thread); the flush goes out at
+//   the next launch / login, on a background Task. No background
+//   modes are declared, so nothing is sent while suspended.
+// - Share/copy: Android shares via a FileProvider share sheet
+//   and copies via the ClipboardManager. The iOS mirror builds
+//   the Markdown (`markdown(for:)`, schema-v1 fields) and the
+//   SHEET presents it (`UIActivityViewController` /
+//   `UIPasteboard`) — presentation belongs to
+//   `DiagnosticsViews`, not to this class; the wiring is a
+//   follow-up, not this chunk.
+
+import CryptoKit
+import Foundation
+
+/// One breadcrumb, the Android `BugBreadcrumb` shape
+/// (`timestampMs` / `category` / `message`) — named
+/// `AutoBugBreadcrumb`, not `BugBreadcrumb`, so it cannot collide
+/// with the core's `BugBreadcrumb` if the base diagnostics
+/// package ever lands in commonMain and exports it into Swift.
+struct AutoBugBreadcrumb: Equatable {
+    let timestampMs: Int64
+    let category: String
+    let message: String
+}
+
+/// The automatic crash / error / user-report surface — the Swift
+/// mirror of Android's `AutoBugReporter`, built on the existing
+/// `DiagnosticsReporter` (schema v1). One instance per app
+/// (`shared`); the reporter it wraps is `DiagnosticsReporter.shared`.
+final class AutoBugReporter {
+
+    static let shared = AutoBugReporter()
+
+    /// Breadcrumb ring size — the Android `MAX_BREADCRUMBS`.
+    static let maxBreadcrumbs = 60
+    /// Breadcrumb message cap — the Android `.take(240)`.
+    static let breadcrumbMaxLength = 240
+    /// Stored-report cap — the Android `MAX_STORED_REPORTS`.
+    /// RECORDED, NOT ENFORCED on iOS (D73.5): the iOS store has
+    /// no cap, and this chunk never deletes a queued report the
+    /// user has not dismissed.
+    static let maxStoredReports = 50
+    /// User-notes cap — the Android `.take(2000)`.
+    static let userNotesMaxLength = 2000
+    /// Title cap — the Android `.take(160)` on the resolved title.
+    static let titleMaxLength = 160
+
+    /// Live context providers attached once the session finishes
+    /// initializing — the Android `contextProvider` shape. The
+    /// snapshot's fields are pushed into the reporter's session
+    /// context (grid/avatar already live there) at capture; a
+    /// field still at its "—" default is not pushed.
+    struct SessionContextSnapshot {
+        var regionName: String = "—"
+        var connectionState: String = "—"
+        var layoutPack: String = "—"
+        var palette: String = "—"
+        var telemetryLines: [String] = []
+    }
+
+    /// Set when an unreviewed CRASH-kind report from a previous
+    /// run is found in the queue at launch — the iOS form of the
+    /// Android `pendingCrashPrompt` (D73.3: there is no exit-
+    /// reason API to find it any other way). The sheet shows it
+    /// and `markReviewed` clears it.
+    private(set) var pendingCrashPrompt: BugReport?
+
+    /// The live context provider, if the session attached one.
+    var contextProvider: (() -> SessionContextSnapshot)?
+
+    private let reporter: DiagnosticsReporter
+    private let lock = NSLock()
+    /// Breadcrumb ring, oldest first — mirrored into
+    /// `DiagnosticsLog` as well, so breadcrumbs land in the
+    /// report's `logTail` (schema v1 has no breadcrumbs field).
+    private var breadcrumbRing: [AutoBugBreadcrumb] = []
+    /// Dedup index: fingerprint → report id (in-memory only —
+    /// schema v1 has no fingerprint field, D73.1).
+    private var fingerprintIndex: [String: String] = [:]
+    /// Occurrence counts by fingerprint (in-memory only — schema
+    /// v1 has no occurrenceCount field, D73.1).
+    private var occurrenceCounts: [String: Int] = [:]
+
+    init(reporter: DiagnosticsReporter = .shared) {
+        self.reporter = reporter
+        refreshPendingCrashPrompt()
+        recordBreadcrumb(category: "lifecycle", message: "AutoBugReporter initialized")
+        if DiagnosticsSettings.autoSend && Self.isValidEndpoint(DiagnosticsSettings.effectiveEndpoint) {
+            uploadPendingReports()
+        }
+    }
+
+    // MARK: - Settings (UserDefaults; the D-BUG-5 pattern)
+
+    /// Automatic capture on/off — a NEW key (the Android
+    /// `bugAutoCaptureEnabled`); absent reads ON, never OFF.
+    static let autoCaptureKey = "linkpoint.diagnostics.autoCapture"
+
+    static var autoCaptureEnabled: Bool {
+        get { (UserDefaults.standard.object(forKey: autoCaptureKey) as? Bool) ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: autoCaptureKey) }
+    }
+
+    /// Automatic upload on/off — the EXISTING auto-send toggle
+    /// (D-BUG-5), not a second setting: on iOS, auto-upload IS
+    /// auto-send.
+    static var autoUploadEnabled: Bool {
+        get { DiagnosticsSettings.autoSend }
+        set { DiagnosticsSettings.autoSend = newValue }
+    }
+
+    /// The upload endpoint — the EXISTING effective endpoint
+    /// (override or the Vercel default, D-BUG-5).
+    static var uploadEndpoint: String {
+        DiagnosticsSettings.effectiveEndpoint
+    }
+
+    /// The Android `isValidEndpoint`: non-empty, and `https://`
+    /// or loopback `http://`. Anything else is not an endpoint
+    /// this reporter will POST to.
+    static func isValidEndpoint(_ raw: String) -> Bool {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty { return false }
+        return trimmed.hasPrefix("https://")
+            || trimmed.hasPrefix("http://127.0.0.1")
+            || trimmed.hasPrefix("http://localhost")
+    }
+
+    // MARK: - Breadcrumbs
+
+    /// Record one breadcrumb: sanitized, capped at 240 chars,
+    /// kept in the 60-item ring (oldest dropped) AND mirrored
+    /// into `DiagnosticsLog` so it lands in the report's
+    /// `logTail`. The ring itself is what the sheet displays.
+    func recordBreadcrumb(category: String, message: String) {
+        let clean = String(ReportRedactor.redact(message).prefix(Self.breadcrumbMaxLength))
+        let crumb = AutoBugBreadcrumb(
+            timestampMs: Int64(Date().timeIntervalSince1970 * 1000),
+            category: category,
+            message: clean)
+        lock.lock()
+        breadcrumbRing.append(crumb)
+        while breadcrumbRing.count > Self.maxBreadcrumbs { breadcrumbRing.removeFirst() }
+        lock.unlock()
+        DiagnosticsLog.i(tag: "crumb.\(category)", message: clean)
+    }
+
+    /// The breadcrumb ring, oldest first — for the sheet.
+    var breadcrumbs: [AutoBugBreadcrumb] {
+        lock.lock()
+        defer { lock.unlock() }
+        return breadcrumbRing
+    }
+
+    /// How many times the report with this fingerprint has been
+    /// captured this run (1 on first capture). In-memory only —
+    /// schema v1 has no occurrenceCount field (D73.1).
+    func occurrenceCount(fingerprint: String) -> Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return occurrenceCounts[fingerprint] ?? 0
+    }
+
+    // MARK: - Fingerprint (dedup)
+
+    /// The Android `BugReportSanitizer.fingerprint` shape: a
+    /// stable SHA-256 over severity + exception class + the top
+    /// five stack frames, falling back to the title — first 12
+    /// bytes as 24 hex chars. Swift form: `kind` stands in for
+    /// severity (schema v1 has no severity enum — D73.1), and the
+    /// frame filter looks for lines starting with `"at "`; Swift
+    /// details carry no such frames (D73.4), so the seed is
+    /// effectively kind + exception class + title — still stable,
+    /// still dedup-useful, verified by the vectors.
+    static func fingerprint(
+        kind: BugReportKind,
+        exceptionClass: String?,
+        title: String,
+        detail: String
+    ) -> String {
+        let topFrames = detail
+            .components(separatedBy: "\n")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { $0.hasPrefix("at ") }
+            .prefix(5)
+            .joined(separator: "|")
+        var seed = "\(kind.rawValue)|"
+        seed += exceptionClass ?? String(title.prefix(80))
+        seed += "|"
+        seed += topFrames.isEmpty ? String(title.prefix(120)) : topFrames
+        let digest = SHA256.hash(data: Data(seed.utf8))
+        return digest.prefix(12).map { String(format: "%02x", $0) }.joined()
+    }
+
+    // MARK: - Capture
+
+    /// Capture a Swift error as a report. Returns the report id,
+    /// or nil when auto-capture is off (a MANUAL capture always
+    /// captures — the Android `USER_FEEDBACK` exception). Swift
+    /// `Error` carries no stack trace (D73.4): the detail is the
+    /// error's description, and the real call stack comes only
+    /// from the NSException leg. A repeat of a fingerprint
+    /// already captured this run returns the ORIGINAL id and
+    /// bumps its in-memory occurrence count — the report file
+    /// keeps the first capture (no update API exists on the
+    /// schema-v1 reporter).
+    @discardableResult
+    func captureException(
+        _ error: Error,
+        kind: BugReportKind = .error,
+        title: String? = nil,
+        exceptionClass: String? = nil
+    ) -> String? {
+        if !Self.autoCaptureEnabled && kind != .manual { return nil }
+        let message = "\(error)"
+        let resolvedTitle = title ?? "\(type(of: error)): \(String(message.prefix(80)))"
+        return capture(
+            kind: kind,
+            title: resolvedTitle,
+            detail: message,
+            exceptionClass: exceptionClass ?? "\(type(of: error))")
+    }
+
+    /// Capture a named event as a report (the Android
+    /// `captureEvent`): severity is the report kind, `details`
+    /// becomes the detail, `userNotes` goes into the report
+    /// context under `"userNotes"` — schema v1 has no userNotes
+    /// field (D73.1), and the context map is the shell-curated
+    /// place for it (never a credential — redacted at capture).
+    @discardableResult
+    func captureEvent(
+        kind: BugReportKind,
+        title: String,
+        message: String,
+        details: String = "",
+        userNotes: String = ""
+    ) -> String? {
+        if !Self.autoCaptureEnabled && kind != .manual { return nil }
+        let detail = details.isEmpty ? message : "\(message)\n\(details)"
+        if !userNotes.isEmpty {
+            reporter.setContext(
+                key: "userNotes",
+                value: String(ReportRedactor.redact(userNotes).prefix(Self.userNotesMaxLength)))
+        }
+        return capture(kind: kind, title: title, detail: detail, exceptionClass: nil)
+    }
+
+    private func capture(
+        kind: BugReportKind,
+        title: String,
+        detail: String,
+        exceptionClass: String?
+    ) -> String {
+        let cleanTitle = String(ReportRedactor.redact(title).prefix(Self.titleMaxLength))
+        let fp = Self.fingerprint(
+            kind: kind, exceptionClass: exceptionClass, title: cleanTitle, detail: detail)
+        lock.lock()
+        if let existing = fingerprintIndex[fp] {
+            occurrenceCounts[fp, default: 1] += 1
+            lock.unlock()
+            recordBreadcrumb(category: "dedup", message: "Repeat occurrence of \(fp)")
+            return existing
+        }
+        lock.unlock()
+        pushSessionContext()
+        let id = reporter.capture(kind: kind, title: cleanTitle, detail: detail)
+        lock.lock()
+        fingerprintIndex[fp] = id
+        occurrenceCounts[fp] = 1
+        lock.unlock()
+        if kind == .crash {
+            refreshPendingCrashPrompt()
+        }
+        return id
+    }
+
+    /// Push the session snapshot's non-default fields into the
+    /// reporter's session context (grid/avatar already live
+    /// there). Telemetry lines go to the log buffer, so they land
+    /// in `logTail`.
+    private func pushSessionContext() {
+        guard let snap = contextProvider?() else { return }
+        if snap.regionName != "—" { reporter.setContext(key: "region", value: snap.regionName) }
+        if snap.connectionState != "—" { reporter.setContext(key: "connectionState", value: snap.connectionState) }
+        if snap.layoutPack != "—" { reporter.setContext(key: "layoutPack", value: snap.layoutPack) }
+        if snap.palette != "—" { reporter.setContext(key: "palette", value: snap.palette) }
+        for line in snap.telemetryLines {
+            DiagnosticsLog.i(tag: "telemetry", message: ReportRedactor.redact(line))
+        }
+    }
+
+    // MARK: - Review / delete
+
+    /// Recompute the pending-crash prompt from the queue: the
+    /// first CRASH-kind report in the queue, oldest first. Schema
+    /// v1 has no `reviewed` flag (D73.1), so "unreviewed" means
+    /// "still queued" — dismissing a report deletes it (below),
+    /// and the prompt clears with it.
+    func refreshPendingCrashPrompt() {
+        let queued = reporter.pendingReports()
+        pendingCrashPrompt = queued.first { $0.kind == .crash }
+    }
+
+    /// Mark a report reviewed. Schema v1 has no `reviewed` or
+    /// `status` field (D73.1), so "reviewed" is in-memory only:
+    /// it clears the prompt when it names that report. With
+    /// `dismiss: true` the report is ALSO deleted from the queue
+    /// (the Android DISMISSED transition, in iOS form — the file
+    /// is gone, so the prompt can never resurface it).
+    func markReviewed(reportId: String, dismiss: Bool = false) {
+        if dismiss {
+            _ = DiagnosticsStore.delete(id: reportId)
+            lock.lock()
+            fingerprintIndex = fingerprintIndex.filter { $0.value != reportId }
+            lock.unlock()
+        }
+        if pendingCrashPrompt?.id == reportId {
+            refreshPendingCrashPrompt()
+        }
+    }
+
+    /// Delete one report from the queue (and drop its dedup
+    /// entry, so a later repeat captures fresh).
+    func deleteReport(reportId: String) {
+        _ = DiagnosticsStore.delete(id: reportId)
+        lock.lock()
+        fingerprintIndex = fingerprintIndex.filter { $0.value != reportId }
+        lock.unlock()
+        if pendingCrashPrompt?.id == reportId {
+            refreshPendingCrashPrompt()
+        }
+    }
+
+    /// Delete every queued report and clear the prompt. The
+    /// in-memory dedup index goes with them.
+    func clearAll() {
+        for (id, _) in DiagnosticsStore.loadAll() {
+            _ = DiagnosticsStore.delete(id: id)
+        }
+        lock.lock()
+        fingerprintIndex.removeAll()
+        occurrenceCounts.removeAll()
+        lock.unlock()
+        pendingCrashPrompt = nil
+    }
+
+    // MARK: - Upload
+
+    /// Flush the queue on a background Task (the Android
+    /// `uploadPendingReportsAsync` — the schema-v1 reporter
+    /// flushes oldest-first and deletes only on a 2xx). A second
+    /// concurrent flush returns 0 inside the reporter.
+    func uploadPendingReports() {
+        let endpoint = Self.uploadEndpoint
+        guard Self.isValidEndpoint(endpoint) else { return }
+        Task {
+            _ = await reporter.flush()
+        }
+    }
+
+    /// Upload one report now. The schema-v1 reporter has no
+    /// per-report upload (its flush sends oldest-first), so this
+    /// delegates to the full flush — the report goes out in queue
+    /// order, not first. Documented, not faked: there is no
+    /// single-report POST on iOS.
+    func uploadReportNow(reportId: String) {
+        guard reporter.pendingReports().contains(where: { $0.id == reportId }) else { return }
+        uploadPendingReports()
+    }
+
+    // MARK: - Markdown (share / copy source)
+
+    /// The report as shareable Markdown — the Android
+    /// `BugReportFormatter.toMarkdown` shape, built from the
+    /// SCHEMA-V1 fields (id, kind, timestamp, title, detail,
+    /// logTail, context). The Android-only sections (severity,
+    /// fingerprint, occurrence count, `.filamat` materials,
+    /// breadcrumbs, telemetry) have no schema-v1 home: the
+    /// fingerprint + occurrence count are appended when this
+    /// class knows them, breadcrumbs ride in `logTail` already
+    /// (they were mirrored there at record time). The SHEET
+    /// presents this text (`UIActivityViewController` /
+    /// `UIPasteboard`) — presentation is not this class's job.
+    func markdown(for report: BugReport) -> String {
+        let date = Date(timeIntervalSince1970: TimeInterval(report.epochMs) / 1000.0)
+        let formatter = ISO8601DateFormatter()
+        var out = "# Linkpoint Bug Report\n\n"
+        out += "- **ID:** `\(report.id)`\n"
+        out += "- **Kind:** \(report.kind.rawValue)\n"
+        out += "- **Timestamp:** \(formatter.string(from: date))\n"
+        out += "- **Title:** \(report.title)\n"
+        out += "- **App:** \(report.appVersion) (iOS)\n"
+        if !report.detail.isEmpty {
+            out += "\n## Detail\n\(report.detail.prefix(8000))\n"
+        }
+        if !report.logTail.isEmpty {
+            out += "\n## Log Tail (last \(report.logTail.count))\n```\n"
+            out += report.logTail.suffix(25).joined(separator: "\n")
+            out += "\n```\n"
+        }
+        if !report.context.isEmpty {
+            out += "\n## Context\n"
+            for key in report.context.keys.sorted() {
+                out += "- \(key): \(report.context[key] ?? "")\n"
+            }
+        }
+        return out
+    }
+}

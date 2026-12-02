@@ -132,6 +132,69 @@ shell's log lines through LpLog" therefore means `DiagnosticsLog`
 IS the shell's log facade from here on; existing surfaces gain no
 retroactive wiring because there is nothing to rewire.
 
+## Cycle 73 — AutoBugReporter surface (2026-12-02 ~12:20 CST)
+
+The Studio landing on Linkpoint-Android remote main `cb2c91d2`
+landed the Android automatic reporter,
+`AutoBugReporter.kt` (blob `b25450bfae63f2da9d38c3f7c41ab2659e9c5f63`),
+over its report model `BugReportModels.kt` (blob
+`5223db02081ccc0e410a4684e1fa1e23902dac81`). The iOS leg mirrors
+the SURFACE in `Linkpoint/AutoBugReporter.swift`, built on the
+existing `DiagnosticsReporter` (schema v1) — it does NOT invent
+a second report schema.
+
+What landed:
+
+- `AutoBugReporter` (`shared`): breadcrumbs (60-ring, 240-char
+  cap, sanitized, mirrored into `DiagnosticsLog` so they land in
+  the report's `logTail` — schema v1 has no breadcrumbs field);
+  `captureException` / `captureEvent` (MANUAL always captures);
+  SHA-256 fingerprint dedup (first 12 bytes, 24 hex chars —
+  in-memory index + occurrence counts only, never persisted
+  fields); `pendingCrashPrompt` (first CRASH-kind report in the
+  queue at launch — the iOS form of the previous-run crash
+  prompt, D73.3); `markReviewed` / `deleteReport` / `clearAll`;
+  auto-capture toggle (new UserDefaults key, default ON) +
+  auto-upload reusing the existing `autoSend` toggle + endpoint
+  validation (`https://` or loopback `http://`); `markdown(for:)`
+  (schema-v1 fields — the sheet presents it; presentation wiring
+  is a follow-up, not this chunk); session-context snapshot
+  (`regionName` / `connectionState` / `layoutPack` / `palette` /
+  `telemetryLines`, "—" defaults, pushed into the reporter's
+  context at capture).
+
+Divergences recorded (read before changing any of them):
+
+- **D73.1 REPORT SCHEMA:** Android's `BugReportModels.kt`
+  carries a DIFFERENT `BugReport` from the staged base package:
+  severity enum (6 cases), fingerprint, occurrenceCount,
+  materialStatuses (mobile `.filamat` records), breadcrumbs,
+  telemetryLines, userNotes, status (PENDING / SENT / FAILED /
+  DISMISSED), lastUploadError, reviewed. The staged base schema
+  v1 (and the iOS mirror) has kind / detail / logTail / context
+  only. iOS keeps schema v1 — it is what the Vercel validator
+  accepts. Convergence waits for the base package to land.
+- **D73.2 REDACTION:** Android's `BugReportSanitizer` is broader
+  than the staged base `ReportRedactor` (extra keys incl.
+  `mfa_?hash`, `bearer`, `cookie`, `circuit_?code`; bare
+  `Bearer …`; email; URL credentials; IPv4 with loopback
+  exempt). The iOS `ReportRedactor` still mirrors the staged
+  base exactly and is NOT widened here — widening is the base
+  package's call when it lands.
+- **D73.3 PREVIOUS-RUN EXITS:** Android inspects
+  `getHistoricalProcessExitReasons` (API 30+) for native crashes
+  and ANRs from the previous run. iOS has NO public equivalent;
+  the iOS translation is the queue scan at launch (first
+  CRASH-kind report queued). No exit-reason API is invented.
+- **D73.4 STACK TRACES:** Swift `Error` has no stack trace
+  (G-BUG-5); the fingerprint's top-5-`at `-frames filter matches
+  nothing in a Swift detail, so the seed falls back to kind +
+  exception class + title.
+- **D73.5 STORE CAP:** Android caps stored reports at 50. The
+  iOS store has no cap; the constant is recorded but NOT
+  enforced — this chunk never deletes a queued report the user
+  has not dismissed.
+
 ## Transport honesty — read before claiming a delivery
 
 **The Vercel ingest endpoint is NOT deployed yet (team-scope 403,

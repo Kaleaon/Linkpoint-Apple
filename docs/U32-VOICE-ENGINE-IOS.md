@@ -241,6 +241,71 @@ This chunk adds no new file format and no new store — the
 resolver reads the same landed `VoiceProcessingSettingsValue` the
 bridge already holds.
 
+## Cycle 73 — Android adapter mirror (2026-12-02 ~12:20 CST)
+
+The Studio landing on Linkpoint-Android remote main `cb2c91d2`
+(Dec 2, 2026, 12:14:01 CST) landed the Android adapter
+implementation, `AndroidWebRtcVoiceEngine.kt` (blob
+`55dd9ece9a1030adba25d6b537d0b03826087f42`). The iOS leg mirrors
+its shape in `Linkpoint/WebRtcVoiceAdapter.swift` — the
+adapter-implementation contract, NOT the adapter itself (no
+WebRTC framework on this VM, no engine binary — the adapter
+classes are the next chunk once the SDK lands).
+
+What the adapter file pins, from the trunk implementation:
+
+- `RTCConfiguration`: Unified Plan, `MAXBUNDLE`, `REQUIRE`
+  RTCP mux, `GATHER_ONCE` continual gathering — all four set
+  explicitly (the trunk sets all four; the iOS contract adds
+  gather-once to the cycle-70 three).
+- Data channel: ordered `"SLData"`, `negotiated = false`,
+  created before `createOffer` — the core's contract point 2,
+  now pinned with the concrete `Init` values.
+- Offer constraints: `OfferToReceiveAudio = true`,
+  `OfferToReceiveVideo = false` (voice is audio-only).
+- Mic track: permission-gated (listen-only without the mic —
+  no capture, still negotiates receive), APM constraint keys
+  `googEchoCancellation` / `googAutoGainControl` /
+  `googNoiseSuppression` (on exactly when NS level > NONE) /
+  `googHighpassFilter` (always true) — translated on iOS into
+  the resolved `VoiceApmConfig` plan, not into constraint
+  strings. Track id `"ARDAMSa0"`, stream `"ARDAMS"` — mirrored
+  for SDP-shape parity (the ids appear in the SDP `msid`).
+- Audio session: the trunk's `AudioManager.MODE_IN_COMMUNICATION`
+  becomes `AVAudioSession` category `.playAndRecord`, mode
+  `.voiceChat`, saved before the join and restored on `close`
+  (the `VoiceAdapterAudioSession` protocol).
+- `close()` ordering: listener nulled first, then data channel,
+  audio track (disabled + disposed), audio source, peer
+  connection, audio session restored — each step best-effort,
+  the whole close idempotent.
+- Observer mapping: `PeerConnection.Observer` →
+  `VoicePeerListenerAdapter` (ICE candidate / gathering-complete
+  / ICE-failed; the other eight callbacks are no-ops),
+  `DataChannel.Observer` → `VoiceDataChannelListenerAdapter`
+  (open / text-only UTF-8 message; binary frames ignored).
+- Creation order pinned as `["createDataChannel",
+  "addMicrophoneTrack", "createOffer"]` — the first engine build
+  enforces it with a `didCreateOffer` guard.
+
+SDK version: the trunk adapter is built on
+`io.getstream:stream-webrtc-android` **1.3.10**
+(`libs.versions.toml` @ `cb2c91d2`). The iOS SDK choice is
+still TODO(first-engine-build) — the cycle-70 default pins
+(BALANCED / REQUIRE / UNIFIED_PLAN, from WebRTC main tip + the
+shared native struct) STAND, re-pinned against the vendored iOS
+SDK version at the first engine build.
+
+DRIFT F73.1: the Studio landing REMOVED the 6-line Java-SDK
+bundle-policy KDoc note from `VoiceEngine.kt` (the session-272
+note cycle 70 pinned). The contract is unchanged — peer
+connections are still created with Unified Plan, max-bundle and
+require RTCP mux — and the note's substance lives in §3 above,
+pinned from the iOS framework itself rather than from the trunk
+KDoc. The core `VoiceEngine` interface signatures are otherwise
+byte-identical to cycle 70's pin (verified by diff against
+`aee881cb` — only the 6 KDoc lines differ).
+
 ## Verification
 
 - `python3 hidden_files/cycle70-ios-u32-vectors.py --landed` —
