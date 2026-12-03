@@ -84,20 +84,22 @@
 
 ## Shas
 
-- Code remote: TBD (local TBD, tree TBD, parent `0d258736`
-  re-read fresh immediately before pushing; remote tree == local
-  tree)
+- Code remote: `dfbcdeb2aac538b93e5c026ba5c32a1a50e71783` (local
+  `142707b`, tree `6aadbefd7ede3e9591ea48906470f82746fd617d`,
+  parent `0d258736` re-read fresh immediately before pushing;
+  remote tree == local tree)
 - Record remote: TBD (local TBD, tree TBD, parent = code remote)
 - Follow-up remote: TBD (local TBD, tree TBD, parent = record
   remote)
 
 All three pushes verified by independent gh.py readback (head +
-parent + tree). Remote Apple head is now TBD.
+parent + tree). Remote Apple head is now `dfbcdeb2`.
 
 ## Verification
 
 Cycle-82 iOS vectors (`vectors.py`, fixed name, R10 added)
-tree-mode TBD; `--landed` (after follow-up) TBD. R10 covers:
+tree-mode **251/0/1 ALL PASS** (1 pending = superseded R7 pin);
+`--landed` (after follow-up) TBD. R10 covers:
 PR #5 merge file list (+/− counts, live API), trunk reference
 blobs, Python mirrors of every pure function (asset labels 16,
 merge ×4, preview ×3, status ×2, ICS: event-hint ×6, ISO ×3,
@@ -124,10 +126,10 @@ Xcode compile — Apple proof pending.
 
 ## Gate note for the 20-min loop
 
-Remote Apple head is now TBD (cycle-82 follow-up; code TBD).
-Remote Android head `17a60179`; remote base head `f251ca87`
-(U-67 still IN PROGRESS, NOT landed). Cycle 81 CLOSED ~19:07
-CST; cycle 82 OPEN (coordinator's close). Re-read remote heads
-before any push, per the push-race rule. The working iOS tree
-is `~/workspace/linkpoint-apple` (98 Swift files on disk,
+Remote Apple head is now `dfbcdeb2` (cycle-82 code; record +
+follow-up TBD). Remote Android head `17a60179`; remote base head
+`f251ca87` (U-67 still IN PROGRESS, NOT landed). Cycle 81 CLOSED
+~19:07 CST; cycle 82 OPEN (coordinator's close). Re-read remote
+heads before any push, per the push-race rule. The working iOS
+tree is `~/workspace/linkpoint-apple` (98 Swift files on disk,
 pbxproj live max `...6015A`, next claim block from `...6015B`).
