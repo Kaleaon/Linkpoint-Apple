@@ -104,5 +104,7 @@ proof pending. No live login leg (Joe-gated).
 - Code commit: `7a31187d32a3d6c349695bdc5d94bf9ed5cda6ba` (local
   `4479bf963d6df476ecf1afe0227730dca6fb167e`, tree
   `5730f1e95322f092a14fdb005451a0015b8b9ffb`, parent `b78191e2`)
-- Record commit: TBD (local TBD, tree TBD, parent = code)
+- Record commit: `30eac0aa0de1e9f1ed0af74dceaa644f3c613c2d` (local
+  `2257beafe3571a52ff5d14e91f333bf8e1c0dc7a`, tree
+  `ec658666d4eeb2a800f9a474d00c55d34e8e2c15`, parent = code)
 - Follow-up: TBD
