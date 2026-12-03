@@ -113,8 +113,12 @@ No Xcode compile — Apple proof pending, as always.
 
 ## Push
 
-- Code: remote TBD (local TBD, tree TBD, parent `66da1f8d`
-  re-read fresh immediately before pushing).
+- Code: remote `8858bbb1` (full
+  `8858bbb153c7fd7cd590ee69407e8411cc81e885`, local `32357ab`,
+  tree `85a3a4883e8f818aedc435b542023a40efec909f`, parent
+  `66da1f8d` re-read fresh immediately before pushing;
+  remote tree verified == local tree; ref PATCHed after the
+  expected 422).
 - Record: remote TBD (local TBD, tree TBD).
 - Remote Apple head before this leg: `66da1f8d`
   (`66da1f8d082aff3f0137624c0683992107a75507`, tree
