@@ -91,5 +91,7 @@ pending. No live L$ leg (Joe-gated).
 - Code commit: `964e5ecc272b51d18b58ee75f2a2d96711469120` (local
   `22aa607f0756ab8238f804eaef99c8a35ff0df14`, tree
   `9c02d9fa24c1be92a9f68b2d8104e1d516e8128f`, parent `f227a7c3`)
-- Record commit: TBD
+- Record commit: `4f70890f1200351775aaa2a1c8ae25f063b6a139` (local
+  `15d0a243d60d2a466c1fc17f2bc9833bee89614b`, tree
+  `afa9b7d00a34c18004d587556183d94f33391818`, parent = code)
 - Follow-up: TBD
