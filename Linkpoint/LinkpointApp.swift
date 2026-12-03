@@ -113,6 +113,7 @@ struct ConnectedView: View {
     @State private var showingAppearance = false
     @State private var showingUpdates = false
     @State private var showingBalance = false
+    @State private var showingGroups = false
 
     /// Whether the bridge reports a connected session (for the
     /// teleport progress sheet's disconnected hint).
@@ -442,6 +443,29 @@ struct ConnectedView: View {
                 .buttonStyle(.bordered)
                 .controlSize(.large)
                 .accessibilityIdentifier("topbar_balance_pill")
+                // Groups (group chat sessions + notices, Android
+                // PR #5, mirror cycle 82): the Groups sheet — the
+                // group list, one open session (transcript +
+                // composer + notices panel), and the pending
+                // ChatterBox invitations. There is no CHAT · 2010
+                // screen in this shell yet, so Groups lives as its
+                // own sheet, the same pattern as Text Mode and
+                // Minimap. Sessions open lazily on demand, never at
+                // login.
+                Button("Groups") {
+                    showingGroups = true
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
+                // Pending offers (Android PR #5, mirror cycle 82):
+                // the interactive banner for teleport lures, friend
+                // requests, inventory offers and group invitations
+                // — first offer only, Accept / Decline. It sits
+                // above the chat composer, where the trunk puts it
+                // above its chat tabs. ScriptDialog offers never
+                // reach it (their sheet presents them); there is no
+                // Block button (O82-2: the base has no mute verb).
+                PendingOffersBannerView()
                 // Chat composer (U-65): the first iOS chat bar —
                 // trim → `/lua` macro first → the core's CmdLine
                 // word match (`sendChatLine`, channel 0) → Say.
@@ -483,6 +507,21 @@ struct ConnectedView: View {
                 // login surfaces here; the sheet presents while one
                 // waits.
                 bridge.refreshScriptDialogs()
+                // Group chat / notices / offers (mirror cycle 82,
+                // PR #5): re-read the core's group state now that
+                // the session view is on screen — the membership
+                // list, sessions, notices and offers usually land
+                // after the login returns, so the login-time read
+                // is stale.
+                bridge.refreshGroupChat()
+            }
+            .onChange(of: bridge.groupTarget) { target in
+                // A group opened from outside the Groups sheet
+                // (the trunk's ViewerHost.groupTarget): open the
+                // sheet; the sheet itself consumes the target.
+                if target != nil {
+                    showingGroups = true
+                }
             }
             .sheet(isPresented: $showingMacroConsole) {
                 MacroConsoleView()
@@ -552,6 +591,16 @@ struct ConnectedView: View {
             // presentation — see BalanceAndPaymentsView).
             .sheet(isPresented: $showingBalance) {
                 BalanceAndPaymentsView()
+            }
+            // Groups (group chat sessions + notices, mirror cycle
+            // 82, PR #5): the Groups sheet — the list, one open
+            // session, the notices panel and the ChatterBox
+            // invitations. It lives here until the iOS shell grows
+            // a CHAT · 2010 screen — the same pattern as Text Mode
+            // and Minimap.
+            .sheet(isPresented: $showingGroups) {
+                GroupChatView()
+                    .environmentObject(bridge)
             }
             // Teleport progress (mirror cycle 17): the sheet
             // presents whenever the bridge publishes a teleport

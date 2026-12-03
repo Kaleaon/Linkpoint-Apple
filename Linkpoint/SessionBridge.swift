@@ -1234,6 +1234,10 @@ final class SessionBridge: ObservableObject {
         // with an empty queue (the trunk's connect-clear) — a dialog
         // from the last session never survives into the next.
         clearScriptDialogs()
+        // Group chat / notices / offers (mirror cycle 82, PR #5):
+        // a new session starts with no groups, sessions, notices,
+        // invites, offers or transcript lines from the last one.
+        clearGroupChat()
         // L$ payments (mirror cycle 77): a new session starts with
         // no balance, no notices and no open payment target.
         clearPaymentState()
@@ -1513,6 +1517,11 @@ final class SessionBridge: ObservableObject {
                 // per-session state, cleared like the trunk's
                 // connect-clear.
                 self.clearScriptDialogs()
+                // Group chat / notices / offers (mirror cycle 82,
+                // PR #5): groups, sessions, notices, invites,
+                // offers, transcript lines and attachment answers
+                // never survive logout.
+                self.clearGroupChat()
                 // L$ payments (mirror cycle 77): balance, notices
                 // and any open payment target never survive logout.
                 self.clearPaymentState()
@@ -2300,6 +2309,317 @@ final class SessionBridge: ObservableObject {
         scriptDialogQueue = ScriptDialogQueue()
         scriptDialogs = []
         scriptDialogOffers = [:]
+    }
+
+    // MARK: - Group chat / notices / offers (mirror cycle 82, PR #5)
+
+    /// The membership list (`session.groups`), as shell rows.
+    @Published private(set) var groupMemberships: [GroupMembership] = []
+    /// The base's known group chat sessions (`groupStore.chats`).
+    @Published private(set) var groupChatSessions: [GroupChatSessionRow] = []
+    /// The base's full group notices (`groupStore.notices`), oldest
+    /// first (the base's map loses arrival order across the Swift
+    /// bridge, so the rows are ordered by timestamp — the arrival
+    /// order approximation, never claimed as exact).
+    @Published private(set) var groupNotices: [GroupNoticeRow] = []
+    /// Unanswered chat-session invitations (`groupStore.invites`).
+    @Published private(set) var groupChatInvites: [GroupChatInviteRow] = []
+    /// Answerable pending offers for the banner (Lure / Friend /
+    /// Inventory / GroupInvite only — see refreshGroupChat).
+    @Published private(set) var pendingOffers: [PendingOfferRow] = []
+    /// Group-chat transcript lines: the base `chat` flow filtered
+    /// to ChatKind.IM rows with a session id (the group id). The
+    /// 1-to-1 list never sees these rows — the view filters by
+    /// group, exactly as the trunk filters its groupChat map.
+    @Published private(set) var groupChatEntries: [GroupChatEntry] = []
+    /// A group to open from outside the Groups sheet (the trunk's
+    /// `ViewerHost.groupTarget`); the sheet consumes it on open.
+    @Published private(set) var groupTarget: GroupTarget?
+
+    /// The base offers behind the banner rows, keyed by the shell
+    /// row's id — the bridge answers through the offer object the
+    /// core already holds. Never exposed to a view.
+    private var pendingOfferBases: [String: linkpoint_base.PendingOffer] = [:]
+    /// The base notices behind the notice rows, keyed by notice id.
+    private var groupNoticeBases: [String: linkpoint_base.GroupNotice] = [:]
+    /// The base invites behind the invite rows, keyed by session id.
+    private var groupChatInviteBases: [String: linkpoint_base.GroupChatInvite] = [:]
+    /// Shell-local notice-attachment answers, keyed by notice id
+    /// string: the base `GroupNotice` carries NO attachment state
+    /// (B82-3), so the shell remembers what the resident tapped.
+    /// Cleared on logout with everything else per-session.
+    private var noticeAttachmentStates: [String: GroupNoticeAttachmentState] = [:]
+
+    /// Re-read the core's group state and publish it for the Groups
+    /// sheet + the offers banner. The core is the source of truth:
+    /// groups, sessions, notices, invites, chat lines and offers
+    /// are read from the base flows, never kept as a second decode.
+    /// Called when the connected view appears and when the Groups
+    /// sheet appears — the mirrors are polled, not pushed (the
+    /// `refreshFilterLog` idiom: no 1 Hz event flood, no new event
+    /// kind); a live StateFlow collector is the follow-up.
+    /// ScriptDialog offers never reach the banner (their sheet
+    /// already presents them); ScriptPermissions / LoadUrl offers
+    /// have no banner UI on iOS yet (O82-3) and are filtered out,
+    /// never rendered as another kind.
+    ///
+    /// TODO(first-Xcode-build): pin the `groups` / `groupStore` /
+    /// `chat` / `offers` `.value` reads, the `Uuid` → String
+    /// conversion (`"\(uuid)"`, the Kotlin `toString()`), the
+    /// `ChatKind.im` spelling, and the GroupNotice /
+    /// GroupChatSession / GroupChatInvite / PendingOffer field
+    /// spellings against the built framework's generated header.
+    func refreshGroupChat() {
+        guard let session else {
+            clearGroupChat()
+            return
+        }
+        // Memberships, in the base's order.
+        groupMemberships = ((session.groups.value_ as? [linkpoint_base.GroupInfo]) ?? []).map { info in
+            GroupMembership(
+                id: UUID(uuidString: "\(info.id)") ?? UUID(),
+                name: info.name,
+                acceptNotices: info.acceptNotices
+            )
+        }
+        let membershipNames: [String: String] = Dictionary(
+            uniqueKeysWithValues: groupMemberships.map { ($0.id.uuidString, $0.name) })
+        // Sessions, sorted by resolved name for a stable list (the
+        // base's map order does not survive the Swift bridge).
+        let chats = (session.groupStore.chats.value_ as? [linkpoint_base.Uuid: linkpoint_base.GroupChatSession]) ?? [:]
+        groupChatSessions = chats.map { key, value in
+            GroupChatSessionRow(
+                id: UUID(uuidString: "\(key)") ?? UUID(),
+                name: value.name.map { "\($0)" },
+                joined: value.joined
+            )
+        }.sorted { ($0.name ?? $0.id.uuidString) < ($1.name ?? $1.id.uuidString) }
+        // Notices, oldest first; the group name resolves from the
+        // membership list, "—" when unknown (the trunk's rule).
+        let notices = (session.groupStore.notices.value_ as? [linkpoint_base.Uuid: linkpoint_base.GroupNotice]) ?? [:]
+        var noticeBases: [String: linkpoint_base.GroupNotice] = [:]
+        groupNotices = notices.map { key, value in
+            let id = UUID(uuidString: "\(key)") ?? UUID()
+            noticeBases[id.uuidString] = value
+            return GroupNoticeRow(
+                id: id,
+                groupId: UUID(uuidString: "\(value.groupId)") ?? UUID(),
+                groupName: membershipNames["\(value.groupId)"] ?? "—",
+                fromName: value.fromName,
+                subject: value.subject,
+                body: value.body,
+                timestampMs: value.timestampSec * 1000,
+                hasAttachment: value.attachment != nil,
+                attachmentAssetType: value.attachment.map { Int($0.assetType) },
+                attachmentName: value.attachment.map { $0.name },
+                attachmentState: noticeAttachmentStates[id.uuidString] ?? .available
+            )
+        }.sorted {
+            if $0.timestampMs != $1.timestampMs { return $0.timestampMs < $1.timestampMs }
+            return $0.id.uuidString < $1.id.uuidString
+        }
+        groupNoticeBases = noticeBases
+        // Invites, in the base's order.
+        let invites = (session.groupStore.invites.value_ as? [linkpoint_base.GroupChatInvite]) ?? []
+        var inviteBases: [String: linkpoint_base.GroupChatInvite] = [:]
+        groupChatInvites = invites.map { invite in
+            let sessionId = UUID(uuidString: "\(invite.sessionId)") ?? UUID()
+            inviteBases[sessionId.uuidString] = invite
+            return GroupChatInviteRow(
+                id: sessionId,
+                sessionId: sessionId,
+                fromId: UUID(uuidString: "\(invite.fromId)") ?? UUID(),
+                fromName: invite.fromName,
+                text: invite.text,
+                voice: invite.voice
+            )
+        }
+        groupChatInviteBases = inviteBases
+        // Transcript lines: IM rows with a session id, in arrival order.
+        groupChatEntries = ((session.chat.value_ as? [linkpoint_base.ChatEntry]) ?? []).compactMap { entry in
+            guard entry.kind == linkpoint_base.ChatKind.im,
+                  let sessionId = entry.sessionId,
+                  let groupId = UUID(uuidString: "\(sessionId)") else { return nil }
+            return GroupChatEntry(
+                id: entry.id,
+                groupId: groupId,
+                fromId: entry.fromId.map { UUID(uuidString: "\($0)") } ?? nil,
+                fromName: entry.fromName,
+                text: entry.text,
+                outgoing: entry.outgoing,
+                timestampMs: entry.timestampMs,
+                offline: entry.offline
+            )
+        }
+        // Banner offers: the four answerable kinds only.
+        var offerBases: [String: linkpoint_base.PendingOffer] = [:]
+        var rows: [PendingOfferRow] = []
+        for offer in (session.offers.value_ as? [linkpoint_base.PendingOffer]) ?? [] {
+            guard let id = UUID(uuidString: "\(offer.id)") else { continue }
+            let fromId = UUID(uuidString: "\(offer.fromId)") ?? UUID()
+            if let lure = offer as? linkpoint_base.PendingOffer.Lure {
+                _ = lure
+                rows.append(.lure(id: id, fromId: fromId, fromName: offer.fromName, text: offer.text))
+            } else if let _ = offer as? linkpoint_base.PendingOffer.Friend {
+                rows.append(.friend(id: id, fromId: fromId, fromName: offer.fromName, text: offer.text))
+            } else if let inventory = offer as? linkpoint_base.PendingOffer.Inventory {
+                rows.append(.inventory(
+                    id: id, fromId: fromId, fromName: offer.fromName, text: offer.text,
+                    assetType: Int(inventory.assetType),
+                    objectId: inventory.objectId.map { UUID(uuidString: "\($0)") } ?? nil,
+                    fromTask: inventory.fromTask))
+            } else if let invite = offer as? linkpoint_base.PendingOffer.GroupInvite {
+                rows.append(.groupInvite(
+                    id: id, fromId: fromId, fromName: offer.fromName, text: offer.text,
+                    fee: Int(invite.fee),
+                    roleId: UUID(uuidString: "\(invite.roleId)") ?? UUID(),
+                    transactionId: invite.transactionId.map { UUID(uuidString: "\($0)") } ?? nil,
+                    offline: invite.offline))
+            } else {
+                // ScriptDialog (own sheet), ScriptPermissions and
+                // LoadUrl (no banner UI yet, O82-3): skipped.
+                continue
+            }
+            offerBases[id.uuidString] = offer
+        }
+        pendingOffers = rows
+        pendingOfferBases = offerBases
+    }
+
+    /// Clear the group mirrors (login / logout): groups, sessions,
+    /// notices, invites, offers, transcript lines, the target and
+    /// the shell-local attachment answers are per-session state —
+    /// none of them survives into the next session, like the
+    /// trunk's connect-clear.
+    func clearGroupChat() {
+        groupMemberships = []
+        groupChatSessions = []
+        groupNotices = []
+        groupChatInvites = []
+        pendingOffers = []
+        groupChatEntries = []
+        groupTarget = nil
+        pendingOfferBases = [:]
+        groupNoticeBases = [:]
+        groupChatInviteBases = [:]
+        noticeAttachmentStates = [:]
+    }
+
+    /// Open (join) a group's chat session — the base's
+    /// `openGroupChat` (SESSION_GROUP_START, dialog 15). The sim
+    /// confirms with a ChatterBoxSessionStartReply caps event; the
+    /// session row appears on the next refresh. Sessions are
+    /// opened lazily on demand, never at login.
+    func openGroupChat(groupId: UUID) {
+        guard let session, let id = Uuid.companion.parse(text: groupId.uuidString) else { return }
+        session.openGroupChat(groupId: id)
+        refreshGroupChat()
+    }
+
+    /// Send a line into a group chat session — the base's
+    /// `sendGroupChat` (SESSION_SEND, dialog 17; the base appends
+    /// the outgoing line to `chat` itself). Empty after trim, or
+    /// no session, returns false and the composer keeps the text
+    /// for retry. The session is opened first when it is not open
+    /// (the base's send does NOT auto-open; the trunk's lazy start
+    /// is the shell's call, made here).
+    @discardableResult
+    func sendGroupChat(groupId: UUID, text: String) -> Bool {
+        guard let session, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              let id = Uuid.companion.parse(text: groupId.uuidString) else { return false }
+        if !groupChatSessions.contains(where: { $0.id == groupId }) {
+            session.openGroupChat(groupId: id)
+        }
+        session.sendGroupChat(groupId: id, text: text)
+        refreshGroupChat()
+        return true
+    }
+
+    /// Leave a group chat session — the base's `leaveGroupChat`
+    /// (SESSION_DROP, dialog 18; the trunk calls the same value
+    /// SESSION_LEAVE). The base forgets the session locally.
+    func leaveGroupChat(groupId: UUID) {
+        guard let session, let id = Uuid.companion.parse(text: groupId.uuidString) else { return }
+        session.leaveGroupChat(groupId: id)
+        refreshGroupChat()
+    }
+
+    /// Ask for a group's notice summaries — the base's
+    /// `requestGroupNotices` (GroupNoticesListRequest, Low 58); the
+    /// answer fills `groupStore.noticeLists`.
+    func requestGroupNotices(groupId: UUID) {
+        guard let session, let id = Uuid.companion.parse(text: groupId.uuidString) else { return }
+        session.requestGroupNotices(groupId: id)
+    }
+
+    /// Ask for one notice's full text — the base's
+    /// `requestGroupNotice` (GroupNoticeRequest, Low 60); the
+    /// answer (dialog 37) fills `groupStore.notices`.
+    func requestGroupNotice(noticeId: UUID) {
+        guard let session, let id = Uuid.companion.parse(text: noticeId.uuidString) else { return }
+        session.requestGroupNotice(noticeId: id)
+    }
+
+    /// Answer a notice's attachment — the base's
+    /// `respondToGroupNoticeAttachment` (dialog 33 accept with the
+    /// destination folder's id in the bucket, dialog 34 decline
+    /// with an empty bucket). The shell records the answer locally
+    /// (the base keeps no attachment state) and refreshes so the
+    /// card shows it. A notice without an attachment, or one
+    /// already answered, answers nothing.
+    func answerGroupNoticeAttachment(notice: GroupNoticeRow, accept: Bool) {
+        guard notice.hasAttachment, notice.attachmentState == .available,
+              let session, let base = groupNoticeBases[notice.id.uuidString] else { return }
+        session.respondToGroupNoticeAttachment(notice: base, accept: accept)
+        noticeAttachmentStates[notice.id.uuidString] = accept ? .accepted : .declined
+        refreshGroupChat()
+    }
+
+    /// Answer a banner offer — the base's `acceptOffer` /
+    /// `declineOffer` (inventory → type folder / Trash on decline,
+    /// group invite → GROUP_INVITATION_ACCEPT 35 / DECLINE 36,
+    /// friend → accept/decline friendship, lure → accept teleports
+    /// / decline sends nothing). The core drops the offer from its
+    /// list either way; the banner refreshes on the next read.
+    func acceptPendingOffer(_ offer: PendingOfferRow) {
+        guard let session, let base = pendingOfferBases[offer.id.uuidString] else { return }
+        session.acceptOffer(offer: base)
+        refreshGroupChat()
+    }
+
+    func declinePendingOffer(_ offer: PendingOfferRow) {
+        guard let session, let base = pendingOfferBases[offer.id.uuidString] else { return }
+        session.declineOffer(offer: base)
+        refreshGroupChat()
+    }
+
+    /// Accept a chat-session invitation through the
+    /// ChatSessionRequest capability (the base's
+    /// `acceptGroupChatInvite`); without the capability the base
+    /// reports the error and the invite is still dismissed
+    /// locally. Declining has no wire form — dismiss is local-only
+    /// (the base's own comment).
+    func acceptGroupChatInvite(_ invite: GroupChatInviteRow) {
+        guard let session, let base = groupChatInviteBases[invite.sessionId.uuidString] else { return }
+        session.acceptGroupChatInvite(invite: base)
+        refreshGroupChat()
+    }
+
+    func dismissGroupChatInvite(_ invite: GroupChatInviteRow) {
+        guard let session, let base = groupChatInviteBases[invite.sessionId.uuidString] else { return }
+        session.dismissGroupChatInvite(invite: base)
+        refreshGroupChat()
+    }
+
+    /// Point the Groups sheet at a group from outside it (the
+    /// trunk's `ViewerHost.groupTarget`); the sheet opens the
+    /// group and clears the target.
+    func openGroupTarget(id: UUID, name: String) {
+        groupTarget = GroupTarget(id: id, name: name)
+    }
+
+    func consumeGroupTarget() {
+        groupTarget = nil
     }
 
     /// Answer a button dialog by choosing the button at
