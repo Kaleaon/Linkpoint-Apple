@@ -54,6 +54,7 @@
 // Apple build.
 
 import SwiftUI
+import UIKit
 
 /// The Groups sheet: the list, then one open session. The bridge
 /// owns the mirrors; this view only renders them and calls the
@@ -89,7 +90,7 @@ struct GroupChatView: View {
         .onAppear {
             bridge.refreshGroupChat()
         }
-        .onChange(of: bridge.groupTarget) { target in
+        .onChange(of: bridge.groupTarget) { _, target in
             if let target {
                 openGroupId = target.id
                 openGroupName = target.name
@@ -162,7 +163,7 @@ private struct GroupConversationRowView: View {
         Button(action: onOpen) {
             HStack(spacing: 12) {
                 Image(systemName: "person.3.fill")
-                    .foregroundStyle(isActive ? .accentColor : .secondary)
+                    .foregroundStyle(isActive ? Color.accentColor : Color.secondary)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(conversation.name.isEmpty ? "—" : conversation.name)
@@ -336,7 +337,7 @@ private struct GroupSessionView: View {
         .onAppear {
             bridge.openGroupChat(groupId: groupId)
         }
-        .onChange(of: hasPendingNoticeAttachment) { pending in
+        .onChange(of: hasPendingNoticeAttachment) { _, pending in
             if pending { showNotices = true }
         }
     }
@@ -413,9 +414,9 @@ private struct GroupTranscriptView: View {
                     proxy.scrollTo(last.id, anchor: .bottom)
                 }
             }
-            .onChange(of: lines.count) { _ in
+            .onChange(of: lines.count) { _, _ in
                 if let last = lines.last {
-                    if UIAccessibility.isReduceMotion {
+                    if UIAccessibility.isReduceMotionEnabled {
                         proxy.scrollTo(last.id, anchor: .bottom)
                     } else {
                         withAnimation {
@@ -496,7 +497,7 @@ struct GroupNoticeCardView: View {
                     .font(.subheadline)
                     .fontWeight(.bold)
                 Spacer()
-                Text(Date(timeIntervalSince1970: TimeInterval(notice.timestampMs) / 1000), format: .dateTime.dateTime)
+                Text(Date(timeIntervalSince1970: TimeInterval(notice.timestampMs) / 1000), format: .dateTime)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -513,16 +514,23 @@ struct GroupNoticeCardView: View {
             HStack {
                 Spacer()
                 if let url = icsFileURL(for: notice) {
-                    ShareLink(item: url) {
-                        Label(
-                            isEventLike ? "Add Event (.ics)" : "Export .ics",
-                            systemImage: "calendar"
-                        )
+                    if isEventLike {
+                        ShareLink(item: url) {
+                            Label("Add Event (.ics)", systemImage: "calendar")
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                        .frame(minHeight: 48)
+                        .accessibilityIdentifier("notice_export_ics_\(notice.id.uuidString)")
+                    } else {
+                        ShareLink(item: url) {
+                            Label("Export .ics", systemImage: "calendar")
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.large)
+                        .frame(minHeight: 48)
+                        .accessibilityIdentifier("notice_export_ics_\(notice.id.uuidString)")
                     }
-                    .buttonStyle(isEventLike ? .borderedProminent : .bordered)
-                    .controlSize(.large)
-                    .frame(minHeight: 48)
-                    .accessibilityIdentifier("notice_export_ics_\(notice.id.uuidString)")
                 }
             }
         }

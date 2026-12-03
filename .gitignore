@@ -12,6 +12,7 @@ xcuserdata/
 
 # Swift Package Manager
 .build/
+.swiftpm/
 Packages/
 Package.pins
 Package.resolved
@@ -34,4 +35,5 @@ local.properties
 # Appetize packaging (generated, never committed)
 Linkpoint/Frameworks/*.xcframework/
 build-appetize/
+build-test/
 *.appetize.zip

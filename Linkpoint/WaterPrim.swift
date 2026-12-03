@@ -100,7 +100,7 @@ enum WaterPrim {
     /// (spec §1).
     static func isWaterMarker(_ hoverText: String?) -> Bool {
         guard let hoverText else { return false }
-        let t = hoverText.trimmingCharacters(in: .whitespaces)
+        let t = hoverText.trimmingCharacters(in: .whitespacesAndNewlines)
         return t.count == 1 && t.first == marker
     }
 
@@ -156,7 +156,7 @@ enum WaterPrim {
     /// earlier ones for the same key.
     static func parseDescription(_ description: String) -> WaterPrimSettings {
         var s = WaterPrimSettings()
-        if description.trimmingCharacters(in: .whitespaces).isEmpty {
+        if description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return s
         }
         for token in description.split(whereSeparator: \.isWhitespace) {

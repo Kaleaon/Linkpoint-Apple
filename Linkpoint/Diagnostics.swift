@@ -45,6 +45,9 @@
 // real device.
 
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 /// The report kind, verbatim from the core BugReportKind
 /// (CRASH / ERROR / MANUAL). Raw values are the wire values.
@@ -283,7 +286,7 @@ enum DiagnosticsStore {
                 return true
             }
             let tmp = url.appendingPathExtension("tmp")
-            FileManager.default.createFile(atPath: tmp.path, contents: nil)
+            _ = FileManager.default.createFile(atPath: tmp.path, contents: nil)
             let handle = try FileHandle(forWritingTo: tmp)
             defer { try? handle.close() }
             try handle.truncate(atOffset: 0)
@@ -325,7 +328,7 @@ enum DiagnosticsStore {
                 try? FileManager.default.removeItem(at: url)
                 return true
             }
-            FileManager.default.createFile(atPath: url.path, contents: nil)
+            _ = FileManager.default.createFile(atPath: url.path, contents: nil)
             let handle = try FileHandle(forWritingTo: url)
             defer { try? handle.close() }
             try handle.truncate(atOffset: 0)
@@ -561,9 +564,7 @@ final class DiagnosticsReporter {
         }()
         if alreadyFlushing { return 0 }
         defer {
-            lock.lock()
-            flushing = false
-            lock.unlock()
+            clearFlushingFlag()
         }
         // Retry persisting any reports whose file write failed at
         // capture, before sending anything.
@@ -580,9 +581,7 @@ final class DiagnosticsReporter {
                 continue
             }
             if !DiagnosticsStore.save(id: report.id, json: json) {
-                lock.lock()
-                fallbackPending.append(json)
-                lock.unlock()
+                requeueFallback(json)
             }
         }
         var sent = 0
@@ -620,10 +619,26 @@ final class DiagnosticsReporter {
         } else {
             description = "Send failed — \(remaining) report(s) still queued"
         }
+        setLastFlushDescription(description)
+        return sent
+    }
+
+    private func clearFlushingFlag() {
+        lock.lock()
+        flushing = false
+        lock.unlock()
+    }
+
+    private func requeueFallback(_ json: String) {
+        lock.lock()
+        fallbackPending.append(json)
+        lock.unlock()
+    }
+
+    private func setLastFlushDescription(_ description: String) {
         lock.lock()
         _lastFlushDescription = description
         lock.unlock()
-        return sent
     }
 }
 
@@ -632,7 +647,9 @@ final class DiagnosticsReporter {
 /// built before LinkpointApp.init() runs, so this is the earliest
 /// hook the app has.
 func installDiagnosticsCrashHandlers() {
+    #if canImport(ObjectiveC)
     NSSetUncaughtExceptionHandler(linkpointUncaughtExceptionHandler)
+    #endif
     signal(SIGABRT, linkpointCrashSignalHandler)
     signal(SIGSEGV, linkpointCrashSignalHandler)
     signal(SIGBUS, linkpointCrashSignalHandler)
@@ -641,6 +658,7 @@ func installDiagnosticsCrashHandlers() {
     signal(SIGTRAP, linkpointCrashSignalHandler)
 }
 
+#if canImport(ObjectiveC)
 /// The NSException leg — the fully-supported one. The runtime
 /// terminates the app after this handler returns; there is no
 /// previous handler to chain to.
@@ -652,6 +670,7 @@ func linkpointUncaughtExceptionHandler(_ exception: NSException) {
         title: "Uncaught exception: \(exception.name.rawValue)",
         detail: detail)
 }
+#endif
 
 /// The signal leg — best-effort on a dying process. HONEST CAVEAT:
 /// a signal handler may only call async-signal-safe functions;

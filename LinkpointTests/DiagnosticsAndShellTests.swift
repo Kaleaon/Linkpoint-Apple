@@ -1,0 +1,539 @@
+import Foundation
+import XCTest
+#if canImport(LinkpointCore)
+@testable import LinkpointCore
+#else
+@testable import Linkpoint
+#endif
+
+final class DiagnosticsAndShellTests: XCTestCase {
+
+    // MARK: - ReportRedactor (docs/BUG-REPORTING-IOS.md T9 vectors)
+
+    func testReportRedactorScrubsCredentialsAndHeaders() {
+        let dirty = """
+        login password=superSecret123&session-id=abc-123
+        secure-session-id = 99887766
+        config api_key "k-1-secret"
+        Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.payload.sig
+        Authorization: Basic dXNlcjpwYXNz
+        GET https://grid.example/cap?session_id=deadbeef-0001 HTTP/1.1
+        frame #1 token: tok_live_987654
+        """
+        let clean = ReportRedactor.redact(dirty)
+        XCTAssertFalse(clean.contains("superSecret123"))
+        XCTAssertFalse(clean.contains("abc-123"))
+        XCTAssertFalse(clean.contains("99887766"))
+        XCTAssertFalse(clean.contains("k-1-secret"))
+        XCTAssertFalse(clean.contains("eyJhbGciOiJIUzI1NiJ9"))
+        XCTAssertFalse(clean.contains("dXNlcjpwYXNz"))
+        XCTAssertFalse(clean.contains("deadbeef-0001"))
+        XCTAssertFalse(clean.contains("tok_live_987654"))
+        XCTAssertTrue(clean.contains("REDACTED"))
+
+        let redactedContext = ReportRedactor.redactMap([
+            "grid": "agni",
+            "avatar": "Test Resident",
+            "sessionId": "sensitive-session-uuid",
+            "note": "password=myPass123"
+        ])
+        XCTAssertEqual(redactedContext["grid"], "agni")
+        XCTAssertEqual(redactedContext["avatar"], "Test Resident")
+        XCTAssertEqual(redactedContext["sessionId"], "REDACTED")
+        XCTAssertEqual(redactedContext["note"], "password=REDACTED")
+    }
+
+    // MARK: - DiagnosticsLogBuffer, AutoBugReporter & SHA-256 Fingerprints
+
+    func testDiagnosticsLogBufferRingAndBugReportSchemaV1() throws {
+        let buffer = DiagnosticsLogBuffer()
+        for i in 1...350 {
+            buffer.add("I/test: line \(i)")
+        }
+        XCTAssertEqual(buffer.size, 300)
+        let tail = buffer.tail(200)
+        XCTAssertEqual(tail.count, 200)
+        XCTAssertEqual(tail.first, "I/test: line 151")
+        XCTAssertEqual(tail.last, "I/test: line 350")
+
+        let report = BugReport(
+            id: "r-1",
+            epochMs: 1_700_000_000_000,
+            platform: "ios",
+            appVersion: "2.0.0",
+            kind: .manual,
+            title: "Test report",
+            detail: "Details",
+            logTail: ["I/app: started"],
+            context: ["grid": "agni"]
+        )
+        let encoded = try JSONEncoder().encode(report)
+        let decoded = try JSONDecoder().decode(BugReport.self, from: encoded)
+        XCTAssertEqual(decoded.schema, 1)
+        XCTAssertEqual(decoded.id, "r-1")
+        XCTAssertEqual(decoded.platform, "ios")
+        XCTAssertEqual(decoded.kind, .manual)
+    }
+
+    func testAutoBugReporterEndpointValidationFingerprintsAndBreadcrumbs() {
+        XCTAssertTrue(AutoBugReporter.isValidEndpoint("https://linkpoint-reports.vercel.app/report"))
+        XCTAssertTrue(AutoBugReporter.isValidEndpoint("http://127.0.0.1:8787/report"))
+        XCTAssertTrue(AutoBugReporter.isValidEndpoint("http://localhost:8787/report"))
+        XCTAssertFalse(AutoBugReporter.isValidEndpoint("http://example.com/report"))
+        XCTAssertFalse(AutoBugReporter.isValidEndpoint(""))
+
+        // Verify SHA-256 first-12-bytes (24 hex chars) matches reference SHA-256("ERROR|NSError|Socket closed").
+        let fp = AutoBugReporter.fingerprint(
+            kind: .error,
+            exceptionClass: "NSError",
+            title: "Socket closed",
+            detail: "Connection reset by peer"
+        )
+        XCTAssertEqual(fp.count, 24)
+        XCTAssertEqual(fp, "b7364ed65e4af485fe1fe28e")
+
+        let reporter = AutoBugReporter(reporter: .shared)
+        for i in 1...65 {
+            reporter.recordBreadcrumb(category: "test", message: "crumb \(i) token=secret\(i)")
+        }
+        let crumbs = reporter.breadcrumbs
+        XCTAssertEqual(crumbs.count, 60)
+        XCTAssertEqual(crumbs.first?.message, "crumb 6 token=REDACTED")
+        XCTAssertEqual(crumbs.last?.message, "crumb 65 token=REDACTED")
+
+        // Verify CrashDetectedDialog upload/dismiss entry points accept a non-queued report id cleanly.
+        reporter.uploadReportNow(reportId: "non-existent-report-id")
+        reporter.dismissCrashPrompt("non-existent-report-id")
+        XCTAssertTrue(reporter.reviewedReportIds.contains("non-existent-report-id"))
+    }
+
+    // MARK: - TeleportSession & AccessibilityRemap
+
+    func testTeleportSessionEpochGuardAndDisconnectedRetry() {
+        let store = TeleportSessionStore()
+        let first = store.startTeleportSession(destination: "Ahern (128, 128, 30)")
+        XCTAssertEqual(first.attemptId, 1)
+        XCTAssertEqual(first.phase, .initiating)
+
+        let second = store.startTeleportSession(destination: "Welcome Hub (100, 200, 35)")
+        XCTAssertEqual(second.attemptId, 2)
+
+        // Stale failure from attempt 1 must not clobber attempt 2.
+        store.failTeleportSession(reason: "Stale timeout", attemptId: first.attemptId)
+        XCTAssertEqual(store.session?.phase, .initiating)
+        XCTAssertEqual(store.session?.attemptId, second.attemptId)
+
+        // Matching attempt failure transitions to .failed; disconnected retry fails synchronously.
+        store.failTeleportSession(reason: "Region offline", attemptId: second.attemptId)
+        XCTAssertEqual(store.session?.phase, .failed)
+
+        var launched = false
+        store.retryTeleport(isConnected: false) { _, _ in launched = true }
+        XCTAssertFalse(launched)
+        XCTAssertEqual(store.session?.phase, .failed)
+    }
+
+    func testAccessibilityRemapConflictDetection() {
+        let forward = AccessibilityRemapAction.avatarActions[0]
+        let backward = AccessibilityRemapAction.avatarActions[1]
+        let table = AccessibilityRemapTable.default
+            .withKey("KeyW", for: forward)
+            .withKey("KeyW", for: backward)
+        XCTAssertTrue(table.hasConflict)
+        XCTAssertEqual(table.conflicts().first?.key, "KeyW")
+    }
+
+    // MARK: - WorldInputConfig & WorldInputController (Mirror Cycle 78)
+
+    func testWorldInputConfigRoundTripConflictAndTraversalGuard() {
+        let base = WorldInputConfig.default
+        XCTAssertEqual(WorldInputConfig.parse(base.serialize()), base)
+        XCTAssertEqual(WorldInputConfig.parse(nil), base)
+
+        // Shift+Tab is the traversal chord and must never be bindable (trap T13).
+        let shiftTab = WorldKeyChord(key: .tab, shift: true)
+        XCTAssertTrue(shiftTab.isTraversalChord)
+        let refused = base.withKeyBinding(action: .openQuickMenu, chord: shiftTab)
+        XCTAssertEqual(refused, base)
+
+        // Bare Tab CAN be bound deliberately; conflict replacement removes prior owner.
+        let bareTab = WorldKeyChord(key: .tab)
+        let tabBound = base.withKeyBinding(action: .openQuickMenu, chord: bareTab)
+        XCTAssertEqual(tabBound.keyBindings[.openQuickMenu]?.first, bareTab)
+        XCTAssertEqual(WorldInputConfig.parse(tabBound.serialize()), tabBound)
+
+        let wChord = WorldKeyChord(key: .w)
+        XCTAssertEqual(base.findKeyConflict(action: .jumpFlyUp, chord: wChord), .moveForward)
+        let replaced = base.withKeyBinding(action: .jumpFlyUp, chord: wChord, replaceConflict: true)
+        XCTAssertFalse(replaced.keyBindings[.moveForward]?.contains(wChord) ?? true)
+        XCTAssertEqual(replaced.keyBindings[.jumpFlyUp]?.first, wChord)
+
+        // Deadzone + quadratic smoothing.
+        XCTAssertEqual(WorldInputConfig.shapeAxis(0.10, deadzone: 0.15), 0)
+        XCTAssertEqual(WorldInputConfig.shapeAxis(-0.15, deadzone: 0.15), 0)
+        XCTAssertEqual(WorldInputConfig.shapeAxis(1.0, deadzone: 0.15), 1.0, accuracy: 0.0001)
+        XCTAssertEqual(WorldInputConfig.shapeAxis(-1.0, deadzone: 0.15), -1.0, accuracy: 0.0001)
+        let mid = WorldInputConfig.shapeAxis(0.575, deadzone: 0.15) // normalized 0.5 -> 0.25
+        XCTAssertEqual(mid, 0.25, accuracy: 0.001)
+    }
+
+    func testWorldInputControllerFocusGatesExactChordsAndCapture() {
+        let controller = WorldInputController()
+        // iOS defaults viewportFocused to false (D78.7 / trap T7).
+        XCTAssertFalse(controller.viewportFocused)
+
+        controller.worldActive = true
+        // Without viewportFocused, keyboard is NOT consumed, but gamepad bypasses viewportFocused (trap T8).
+        XCTAssertFalse(controller.dispatchKeyDirect(.w, down: true))
+        XCTAssertEqual(controller.axes.moveForward, 0)
+
+        var firedActions: [WorldAction] = []
+        controller.onAction = { firedActions.append($0) }
+        XCTAssertTrue(controller.dispatchGamepadButton(.buttonY, down: true))
+        XCTAssertTrue(controller.dispatchGamepadButton(.buttonY, down: false))
+        XCTAssertEqual(firedActions, [.toggleFly])
+
+        // Gaining viewport focus unlocks exact-chord keyboard input.
+        controller.viewportFocused = true
+        XCTAssertTrue(controller.dispatchKeyDirect(.a, down: true))
+        XCTAssertEqual(controller.axes.turnYaw, 1)
+        XCTAssertEqual(controller.axes.moveStrafe, 0)
+        XCTAssertTrue(controller.dispatchKeyDirect(.a, down: false))
+
+        XCTAssertTrue(controller.dispatchKeyDirect(.a, down: true, shift: true))
+        XCTAssertEqual(controller.axes.moveStrafe, 1)
+        XCTAssertEqual(controller.axes.turnYaw, 0)
+
+        // Opening an overlay or focusing text input clears held axes immediately (D78.5).
+        controller.overlayOpen = true
+        XCTAssertEqual(controller.axes.moveStrafe, 0)
+        controller.overlayOpen = false
+
+        // Even when bare Tab is bound, Shift+Tab passes through unconsumed so focus can leave the viewport.
+        controller.updateConfig(
+            controller.config.withKeyBinding(action: .openQuickMenu, chord: WorldKeyChord(key: .tab))
+        )
+        XCTAssertFalse(controller.dispatchKeyDirect(.tab, down: true, shift: true))
+        XCTAssertTrue(controller.dispatchKeyDirect(.tab, down: true))
+        XCTAssertEqual(firedActions.last, .openQuickMenu)
+
+        // Rebind capture: Escape cancels capture, non-exempt chord is captured.
+        var cancelled = false
+        var captured: WorldCapturedInput?
+        controller.captureListener = { captured = $0 }
+        controller.captureCancelListener = { cancelled = true }
+        XCTAssertTrue(controller.dispatchKeyDirect(.escape, down: true))
+        XCTAssertTrue(cancelled)
+        XCTAssertNil(captured)
+
+        controller.captureListener = { captured = $0 }
+        XCTAssertTrue(controller.dispatchKeyDirect(.g, down: true, ctrl: true))
+        XCTAssertEqual(captured, .keyboard(WorldKeyChord(key: .g, ctrl: true)))
+    }
+
+    // MARK: - GroupChat, PendingOffers & GroupIcs (Mirror Cycle 82)
+
+    func testGroupChatMergeOffersAndIcsGeneration() {
+        let g1 = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
+        let g2 = UUID(uuidString: "00000000-0000-0000-0000-000000000002")!
+        let nId = UUID(uuidString: "00000000-0000-0000-0000-000000000099")!
+
+        let notice = GroupNoticeRow(
+            id: nId,
+            groupId: g2,
+            groupName: "Builders Guild",
+            fromName: "Alice Resident",
+            subject: "Live DJ Party 2026-12-15 20:30 SLT",
+            body: "Join us at secondlife://Welcome%20Hub/128/128/25 for a very long description line that exceeds seventy-five octets to exercise RFC 5545 folding!",
+            timestampMs: 1_700_000_000_000,
+            hasAttachment: true,
+            attachmentAssetType: 3,
+            attachmentName: "Party Landmark",
+            attachmentState: .available
+        )
+
+        let merged = mergeGroupConversations(
+            memberships: [GroupMembership(id: g1, name: "Alpha Group", acceptNotices: true)],
+            activeSessionIds: [],
+            chatSessionIds: [],
+            notices: [notice]
+        )
+        XCTAssertEqual(merged.count, 2)
+        XCTAssertEqual(merged[0], GroupConversationRow(id: g1, name: "Alpha Group", isMember: true))
+        XCTAssertEqual(merged[1], GroupConversationRow(id: g2, name: "Builders Guild", isMember: false))
+
+        let paidInvite = PendingOfferRow.groupInvite(
+            id: nId, fromId: g1, fromName: "Bob", text: "Join!", fee: 50,
+            roleId: g2, transactionId: nil, offline: false
+        )
+        XCTAssertEqual(paidInvite.acceptLabel, "Pay L$50 & Join")
+        XCTAssertNil(paidInvite.blockableSenderId)
+
+        XCTAssertTrue(GroupIcs.looksLikeEventNotice(subject: notice.subject, body: notice.body))
+        let event = GroupIcs.event(for: notice, now: Date(timeIntervalSince1970: 1_700_000_000))
+        XCTAssertEqual(event.location, "secondlife://Welcome%20Hub/128/128/25")
+        let ics = GroupIcs.build(event)
+        XCTAssertNotNil(ics)
+        XCTAssertTrue(ics?.contains("BEGIN:VCALENDAR\r\n") == true)
+        XCTAssertTrue(ics?.contains("TRIGGER:-PT15M\r\n") == true)
+        for line in (ics ?? "").components(separatedBy: "\r\n") where !line.isEmpty {
+            XCTAssertLessThanOrEqual(line.utf8.count, 75)
+        }
+        XCTAssertEqual(GroupIcs.fileName(summary: "Live DJ Party!"), "Live-DJ-Party.ics")
+    }
+
+    // MARK: - Inventory Mutations & NotecardParser (Mirror Cycle 83)
+
+    func testInventorySnapshotActionCapabilitiesAndNotecardParser() {
+        let rootId = UUID(uuidString: "00000000-0000-0000-0000-000000000010")!
+        let trashId = UUID(uuidString: "00000000-0000-0000-0000-000000000014")!
+        let userFolderId = UUID(uuidString: "00000000-0000-0000-0000-000000000020")!
+        let subFolderId = UUID(uuidString: "00000000-0000-0000-0000-000000000021")!
+        let trashedFolderId = UUID(uuidString: "00000000-0000-0000-0000-000000000022")!
+        let cardId = UUID(uuidString: "00000000-0000-0000-0000-000000000030")!
+        let trashedItemId = UUID(uuidString: "00000000-0000-0000-0000-000000000031")!
+
+        let rootFolder = InventoryFolderInfo(id: rootId, parentId: nil, name: "My Inventory", typeDefault: 8, version: 1)
+        let trashFolder = InventoryFolderInfo(id: trashId, parentId: rootId, name: "Trash", typeDefault: 14, version: 1)
+        let userFolder = InventoryFolderInfo(id: userFolderId, parentId: rootId, name: "Projects", typeDefault: -1, version: 1)
+        let subFolder = InventoryFolderInfo(id: subFolderId, parentId: userFolderId, name: "Docs", typeDefault: -1, version: 1)
+        let trashedFolder = InventoryFolderInfo(id: trashedFolderId, parentId: trashId, name: "Old", typeDefault: -1, version: 1)
+
+        let cardItem = InventoryItemInfo(
+            id: cardId, parentId: subFolderId, name: "Readme", assetType: InventoryActionLogic.assetNotecard,
+            description: "Welcome instructions", assetId: rootId
+        )
+        let trashedItem = InventoryItemInfo(
+            id: trashedItemId, parentId: trashId, name: "Discarded", assetType: InventoryActionLogic.assetObject,
+            description: "", assetId: nil
+        )
+
+        let snap = InventorySnapshot(
+            rootId: rootId,
+            folders: [
+                rootId: rootFolder,
+                trashId: trashFolder,
+                userFolderId: userFolder,
+                subFolderId: subFolder,
+                trashedFolderId: trashedFolder,
+            ],
+            items: [subFolderId: [cardItem], trashId: [trashedItem]],
+            loaded: [rootId, userFolderId, subFolderId, trashId]
+        )
+
+        XCTAssertEqual(snap.trashFolderId(), trashId)
+        XCTAssertTrue(snap.isProtectedFolder(rootId))
+        XCTAssertTrue(snap.isProtectedFolder(trashId))
+        XCTAssertFalse(snap.isProtectedFolder(userFolderId))
+        XCTAssertEqual(snap.folderBreadcrumb(subFolderId), "My Inventory / Projects / Docs")
+        XCTAssertEqual(snap.navigationPathTo(subFolderId), [userFolderId, subFolderId])
+
+        // Move targets exclude Trash subtree AND the moving folder's own subtree (cycle guard).
+        let targetsForUser = snap.eligibleMoveTargets(movingFolderId: userFolderId).map(\.id)
+        XCTAssertEqual(targetsForUser, [rootId])
+
+        // Capabilities: protected system folders cannot rename/move/delete; user items trash first, delete permanently once in Trash.
+        let trashCaps = InventoryActionLogic.capabilitiesFor(state: snap, target: .folder(trashFolder))
+        XCTAssertFalse(trashCaps.canRename)
+        XCTAssertFalse(trashCaps.canMove)
+        XCTAssertTrue(trashCaps.canEmptyTrashWithConfirm)
+
+        let liveItemCaps = InventoryActionLogic.capabilitiesFor(state: snap, target: .item(cardItem))
+        XCTAssertTrue(liveItemCaps.canMoveToTrash)
+        XCTAssertFalse(liveItemCaps.canDeletePermanentlyWithConfirm)
+
+        let trashedItemCaps = InventoryActionLogic.capabilitiesFor(state: snap, target: .item(trashedItem))
+        XCTAssertFalse(trashedItemCaps.canMoveToTrash)
+        XCTAssertTrue(trashedItemCaps.canDeletePermanentlyWithConfirm)
+        XCTAssertEqual(InventoryActionLogic.primaryTapDecision(cardItem), .openNotecardReader)
+
+        // NotecardParser: multi-byte UTF-8 body round-trip + embedded SLurl extraction.
+        let body = "Hello 日本語 🎉\nVisit secondlife://Ahern/128/128/30, or (hop://osgrid.org/Plaza/64/64/22)."
+        let encoded = NotecardParser.encodeLindenNotecard(body)
+        XCTAssertEqual(NotecardParser.extractBodyText(encoded), body)
+        let slurls = NotecardParser.extractSlurls(body)
+        XCTAssertEqual(slurls.count, 2)
+        XCTAssertEqual(slurls[0].region, "Ahern")
+        XCTAssertEqual(slurls[1].gridHost, "osgrid.org")
+    }
+
+    // MARK: - CrashReportPopup & GitHubBugReportBuilder (Mirror Cycle 84)
+
+    func testGitHubBugReportBuilderTruncationRedactionAndCrashPromptLogic() {
+        let longStack = (1...250).map { "frame #\($0) at App.crash(token=secret\($0)) + 0x100" }.joined(separator: "\n")
+        let report = BugReport(
+            id: "1700000000000-ios-1-abc",
+            epochMs: 1_700_000_000_000,
+            platform: "ios",
+            appVersion: "2.0.0",
+            kind: .crash,
+            title: "SIGSEGV password=topSecret",
+            detail: longStack,
+            logTail: [],
+            context: ["grid": "agni", "session_id": "secret-session"]
+        )
+        let crumbs = [AutoBugBreadcrumb(timestampMs: 1_700_000_000_000, category: "nav", message: "opened world")]
+        let payload = GitHubBugReportBuilder.build(
+            report: report,
+            fingerprint: "deadbeef0011223344556677",
+            occurrenceCount: 2,
+            breadcrumbs: crumbs,
+            additionalNotes: "Happened right after login api_key=myKey123",
+            fullMarkdown: "# Full Markdown password=topSecret",
+            maxEncodedURLLength: 2_200
+        )
+
+        XCTAssertTrue(payload.issueUrl.hasPrefix("https://github.com/Kaleaon/Linkpoint-Apple/issues/new?title="))
+        XCTAssertLessThanOrEqual(payload.issueUrl.count, 2_200)
+        XCTAssertTrue(payload.isTruncated)
+        XCTAssertFalse(payload.issueUrl.contains("topSecret"))
+        XCTAssertFalse(payload.issueUrl.contains("myKey123"))
+        XCTAssertFalse(payload.issueUrl.contains("secret-session"))
+        XCTAssertFalse(payload.fullMarkdown.contains("topSecret"))
+
+        XCTAssertTrue(LoginCrashPromptLogic.shouldShowPostCrashPopup(
+            pendingCrash: report, isLoginWorking: false, isOverlayOpen: false, isUnacknowledged: true))
+        XCTAssertFalse(LoginCrashPromptLogic.shouldShowPostCrashPopup(
+            pendingCrash: report, isLoginWorking: true, isOverlayOpen: false, isUnacknowledged: true))
+        XCTAssertFalse(LoginCrashPromptLogic.shouldShowPostCrashPopup(
+            pendingCrash: report, isLoginWorking: false, isOverlayOpen: true, isUnacknowledged: true))
+        XCTAssertFalse(LoginCrashPromptLogic.shouldShowPostCrashPopup(
+            pendingCrash: report, isLoginWorking: false, isOverlayOpen: false, isUnacknowledged: false))
+        XCTAssertFalse(LoginCrashPromptLogic.shouldShowPostCrashPopup(pendingCrash: nil))
+    }
+
+    // MARK: - AccessibleControlsDefaults, TeleportMilestones & ChatAnnouncementCoalescer (Mirror Cycle 90)
+
+    func testAccessibleControlsFormattingMilestonesAndChatCoalescer() {
+        XCTAssertEqual(AccessibleControlsDefaults.minControlRowHeight, 44)
+        XCTAssertEqual(AccessibleControlsDefaults.formatSliderValue(0.754, unit: .percent), "75%")
+        XCTAssertEqual(AccessibleControlsDefaults.formatSliderValue(-28.2, unit: .degrees), "-28°")
+        XCTAssertEqual(AccessibleControlsDefaults.formatSliderValue(256.4, unit: .megabytes), "256 MB")
+        XCTAssertEqual(AccessibleControlsDefaults.formatSliderValue(64.0, unit: .millimeters), "64.0 mm")
+        XCTAssertEqual(AccessibleControlsDefaults.formatSliderValue(4.5, unit: .meters), "4.5 m")
+        XCTAssertEqual(AccessibleControlsDefaults.formatSliderValue(1.25, unit: .multiplier), "1.25x")
+        XCTAssertEqual(AccessibleControlsDefaults.formatSliderValue(120_000, unit: .integer), "120000")
+        XCTAssertEqual(AccessibleControlsDefaults.determinateProgressFraction(percent: 150), 1.0, accuracy: 1e-6)
+        XCTAssertEqual(AccessibleControlsDefaults.determinateProgressFraction(percent: -10), 0.0, accuracy: 1e-6)
+
+        // TeleportMilestones [15, 40, 65, 90]: Resolve / Contact / Prepare / Arrive.
+        let thresholds = TeleportMilestones.thresholds
+        XCTAssertEqual(thresholds, [15, 40, 65, 90])
+        XCTAssertEqual(
+            AccessibleControlsDefaults.resolveTeleportMilestoneState(
+                milestoneIndex: 0, thresholds: thresholds, percent: 0, isFailed: false),
+            "In progress"
+        )
+        XCTAssertEqual(
+            AccessibleControlsDefaults.resolveTeleportMilestoneState(
+                milestoneIndex: 1, thresholds: thresholds, percent: 50, isFailed: false),
+            "In progress"
+        )
+        XCTAssertEqual(
+            AccessibleControlsDefaults.resolveTeleportMilestoneState(
+                milestoneIndex: 0, thresholds: thresholds, percent: 50, isFailed: false),
+            "Completed"
+        )
+        XCTAssertEqual(
+            AccessibleControlsDefaults.resolveTeleportMilestoneState(
+                milestoneIndex: 1, thresholds: thresholds, percent: 50, isFailed: true),
+            "Failed"
+        )
+        XCTAssertEqual(
+            AccessibleControlsDefaults.resolveTeleportMilestoneState(
+                milestoneIndex: 3, thresholds: thresholds, percent: 100, isFailed: false),
+            "Completed"
+        )
+
+        // ChatAnnouncementCoalescer suppresses initial scrollback, filters outgoing & muted, and coalesces bursts.
+        let mutedSender = UUID(uuidString: "00000000-0000-0000-0000-000000000090")!
+        let liveSender = UUID(uuidString: "00000000-0000-0000-0000-000000000091")!
+        let coalescer = ChatAnnouncementCoalescer(throttleMs: 1_500)
+        let scrollback = [
+            AccessibleChatEntry(id: 1, kind: .local, fromName: "Old", fromId: liveSender, text: "Hello", outgoing: false, chatType: 1)
+        ]
+        XCTAssertFalse(coalescer.ingest(scrollback, mutedIds: [mutedSender]))
+        XCTAssertNil(coalescer.flush(nowMs: 1_000, force: true))
+
+        let burst = scrollback + [
+            AccessibleChatEntry(id: 2, kind: .local, fromName: "Me", fromId: nil, text: "Outgoing ignored", outgoing: true, chatType: 1),
+            AccessibleChatEntry(id: 3, kind: .local, fromName: "Muted", fromId: mutedSender, text: "Muted ignored", outgoing: false, chatType: 1),
+            AccessibleChatEntry(id: 4, kind: .local, fromName: "Alice", fromId: liveSender, text: "psst", outgoing: false, chatType: 0),
+            AccessibleChatEntry(id: 5, kind: .im, fromName: "Bob", fromId: liveSender, text: "Hey there", outgoing: false, chatType: 1),
+        ]
+        XCTAssertTrue(coalescer.ingest(burst, mutedIds: [mutedSender]))
+        XCTAssertEqual(coalescer.flush(nowMs: 2_000), "2 new messages. Latest from Bob: Hey there")
+        // Next arrival within 1500 ms window waits until window elapses.
+        let nextMsg = burst + [
+            AccessibleChatEntry(id: 6, kind: .local, fromName: "Alice", fromId: liveSender, text: "watch out", outgoing: false, chatType: 2)
+        ]
+        XCTAssertTrue(coalescer.ingest(nextMsg, mutedIds: [mutedSender]))
+        XCTAssertNil(coalescer.flush(nowMs: 2_500))
+        XCTAssertEqual(coalescer.remainingDelayMs(nowMs: 2_500), 1_000)
+        XCTAssertEqual(coalescer.flush(nowMs: 3_500), "Incoming from Alice: (shouts) watch out")
+    }
+
+    // MARK: - Simulator App-Host Integration Tests (Xcode Linkpoint.app Host)
+
+    #if !canImport(LinkpointCore) && canImport(UIKit)
+    @MainActor
+    func testAppBundleMetadataAndSessionBridgeInitialization() {
+        let info = Bundle.main.infoDictionary ?? [:]
+        XCTAssertEqual(info["CFBundleIdentifier"] as? String, "app.linkpoint.viewer")
+        XCTAssertEqual(info["CFBundleExecutable"] as? String, "Linkpoint")
+        XCTAssertEqual(info["CFBundleShortVersionString"] as? String, "2.0.0")
+        XCTAssertNotNil(info["UILaunchScreen"])
+
+        // Mirror Cycle 80 layout pack and palette catalog parity + Cycle 90 milestone WCAG contrast.
+        XCTAssertEqual(LayoutPacks.all.count, 8)
+        XCTAssertEqual(Palettes.all.count, 30)
+        let sampleTheme = LinkpointTheme.resolve(paletteKey: "emerald", layoutKey: "polished")
+        for reached in [false, true] {
+            let colors = AccessibleControlsDefaults.resolveTeleportMilestoneColors(
+                reached: reached,
+                isFailed: false,
+                surface: sampleTheme.scheme.surface,
+                surfaceVariant: sampleTheme.scheme.surfaceVariant,
+                onSurface: sampleTheme.scheme.onSurface,
+                onSurfaceVariant: sampleTheme.scheme.onSurfaceVariant,
+                primary: sampleTheme.scheme.primary,
+                error: sampleTheme.scheme.error,
+                outlineVariant: sampleTheme.scheme.outlineVariant
+            )
+            XCTAssertGreaterThanOrEqual(
+                ColorContrast.contrastRatio(colors.textTint, colors.effectiveBackground), 4.45)
+            XCTAssertGreaterThanOrEqual(
+                ColorContrast.contrastRatio(colors.iconTint, colors.effectiveBackground), 2.95)
+            XCTAssertGreaterThanOrEqual(
+                ColorContrast.contrastRatio(colors.borderColor, colors.effectiveBackground), 2.95)
+        }
+
+        // Mirror Cycle 81 map grid, radar compass, and logo scaling parity.
+        let tiles = MapGridAccessibility.tilesAround(gridX: 1000, gridY: 1000)
+        XCTAssertEqual(tiles.count, 25)
+        XCTAssertEqual(tiles.filter(\.center).count, 1)
+        XCTAssertEqual(RadarAccessibility.compassBearing(dx: 0, dy: 10), "North")
+        XCTAssertEqual(RadarAccessibility.compassBearing(dx: 10, dy: 0), "East")
+        XCTAssertEqual(LinkpointLogoSpec.scaledTextSize(20, dynamicTypeScale: 2.0), 40)
+
+        let bridge = SessionBridge()
+        XCTAssertEqual(bridge.state, .idle)
+        XCTAssertFalse(SessionBridge.grids.isEmpty)
+        XCTAssertFalse(bridge.worldInputController.viewportFocused)
+
+        // External SLurl while idle populates pendingLoginDestination and startLocation.
+        let handled = bridge.handleExternalSlurl("secondlife://Welcome%20Hub/100/200/35")
+        XCTAssertTrue(handled)
+        XCTAssertEqual(
+            bridge.pendingLoginDestination,
+            SlurlDestination(region: "Welcome Hub", x: 100, y: 200, z: 35, gridHost: nil)
+        )
+        XCTAssertEqual(bridge.startLocation, "uri:Welcome Hub&100&200&35")
+        bridge.consumePendingLoginDestination()
+        XCTAssertNil(bridge.pendingLoginDestination)
+
+        // Non-SLurl links are ignored cleanly.
+        XCTAssertFalse(bridge.handleExternalSlurl("https://example.com/not-a-slurl"))
+    }
+    #endif
+}

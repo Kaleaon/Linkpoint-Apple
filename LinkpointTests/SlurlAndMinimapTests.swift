@@ -1,0 +1,200 @@
+import Foundation
+import XCTest
+#if canImport(LinkpointCore)
+@testable import LinkpointCore
+#else
+@testable import Linkpoint
+#endif
+
+final class SlurlAndMinimapTests: XCTestCase {
+
+    // MARK: - SLurl Parser (Mirror Cycle 74 / docs/SLURL-IOS.md)
+
+    func testSlurlParseSecondLifeAndLegacySchemes() {
+        let dest = SlurlParser.parseUrl("secondlife://Welcome%20Hub/100/200/35")
+        XCTAssertEqual(
+            dest,
+            SlurlDestination(region: "Welcome Hub", x: 100, y: 200, z: 35, gridHost: nil)
+        )
+
+        let legacy = SlurlParser.parseUrl("sl://St.%20Martin%27s/64/32/28")
+        XCTAssertEqual(
+            legacy,
+            SlurlDestination(region: "St. Martin's", x: 64, y: 32, z: 28, gridHost: nil)
+        )
+    }
+
+    func testSlurlParseAppTeleportWorldmapWebAndHop() {
+        let appTeleport = SlurlParser.parseUrl("secondlife:///app/teleport/Sandbox%20Cordova/42/88/30")
+        XCTAssertEqual(
+            appTeleport,
+            SlurlDestination(region: "Sandbox Cordova", x: 42, y: 88, z: 30, gridHost: nil)
+        )
+
+        let appWorldmap = SlurlParser.parseUrl("secondlife:///app/worldmap/Ahern/10/20/25")
+        XCTAssertEqual(
+            appWorldmap,
+            SlurlDestination(region: "Ahern", x: 10, y: 20, z: 25, gridHost: nil)
+        )
+
+        let mapsWeb = SlurlParser.parseUrl("https://maps.secondlife.com/secondlife/Bay%20City%20-%20Morton/128/64/25?title=Bay#frag")
+        XCTAssertEqual(
+            mapsWeb?.region,
+            "Bay City - Morton"
+        )
+        XCTAssertEqual(mapsWeb?.x, 128)
+        XCTAssertEqual(mapsWeb?.y, 64)
+        XCTAssertEqual(mapsWeb?.z, 25)
+        XCTAssertNil(mapsWeb?.gridHost)
+
+        let agniHost = SlurlParser.parseUrl("secondlife://util.agni.lindenlab.com/secondlife/Ahern/128/128/30")
+        XCTAssertEqual(SlurlParser.matchKnownGridKey(agniHost?.gridHost), "agni")
+        let aditiHost = SlurlParser.parseUrl("secondlife://util.aditi.lindenlab.com/secondlife/Morris/64/64/25")
+        XCTAssertEqual(SlurlParser.matchKnownGridKey(aditiHost?.gridHost), "aditi")
+
+        let hop = SlurlParser.parseUrl("hop://grid.osgrid.org:8002/Wright%20Plaza/128/128/24")
+        XCTAssertEqual(
+            hop,
+            SlurlDestination(
+                region: "Wright Plaza",
+                x: 128,
+                y: 128,
+                z: 24,
+                gridHost: "grid.osgrid.org:8002"
+            )
+        )
+        XCTAssertEqual(SlurlParser.matchKnownGridKey(hop?.gridHost), "osgrid")
+    }
+
+    func testSlurlStrictVsLenientClampingAndRejections() {
+        // Strict parseUrl rejects plain region names; lenient parse accepts them with defaults.
+        XCTAssertNil(SlurlParser.parseUrl("Ahern"))
+        XCTAssertEqual(
+            SlurlParser.parse("Ahern"),
+            SlurlDestination(region: "Ahern", x: 128, y: 128, z: 30, gridHost: nil)
+        )
+
+        // Coordinate clamping (x/y 0...255, z 0...4095) and float rounding.
+        let clamped = SlurlParser.parse("Welcome%20Hub/999/-5/5000")
+        XCTAssertEqual(
+            clamped,
+            SlurlDestination(region: "Welcome Hub", x: 255, y: 0, z: 4095, gridHost: nil)
+        )
+
+        let rounded = SlurlParser.parse("Ahern/64.6/31.4/25.5")
+        XCTAssertEqual(
+            rounded,
+            SlurlDestination(region: "Ahern", x: 65, y: 31, z: 26, gridHost: nil)
+        )
+
+        // Round-trip start location URI.
+        let startUri = "uri:Kitely Welcome Center&128&64&30"
+        let parsedStart = SlurlParser.parse(startUri)
+        XCTAssertEqual(parsedStart?.toStartLocationUri(), startUri)
+        XCTAssertEqual(SlurlParser.parse(parsedStart!.toStartLocationUri()), parsedStart)
+
+        // Malformed / non-location / unsafe inputs must return nil.
+        XCTAssertNil(SlurlParser.parseUrl("secondlife:///app/agent/00000000-0000-0000-0000-000000000000/about"))
+        XCTAssertNil(SlurlParser.parseUrl("javascript:alert(1)"))
+        XCTAssertNil(SlurlParser.parse("Ahern//30"))
+        XCTAssertNil(SlurlParser.parse("Bad%2GRegion/128/128/30"))
+        XCTAssertNil(SlurlParser.parse("Ahern/10/20/30/40"))
+
+        // Hashable conformance: identical destinations deduplicate; differing gridHost stays distinct even with identical display label.
+        let agniAhern = SlurlDestination(region: "Ahern", x: 128, y: 128, z: 30, gridHost: nil)
+        let duplicateAhern = SlurlDestination(region: "Ahern", x: 128, y: 128, z: 30, gridHost: nil)
+        let osgridAhern = SlurlDestination(region: "Ahern", x: 128, y: 128, z: 30, gridHost: "grid.osgrid.org:8002")
+        XCTAssertEqual(agniAhern.toDisplayLabel(), osgridAhern.toDisplayLabel())
+        let destSet: Set<SlurlDestination> = [agniAhern, duplicateAhern, osgridAhern]
+        XCTAssertEqual(destSet.count, 2)
+    }
+
+    // MARK: - Minimap Geometry & Waypoint Store (U-79 / docs/MINIMAP-IOS.md)
+
+    func testMinimapNorthUpProjectionAndEdgeClamping() {
+        // T1: avatar at (128,128), canvas 200 px, span 256 -> marker (192,64) => dx +64, dy -64 => (150, 150).
+        let pt = MinimapGeometry.point(offsetDx: 64, offsetDy: -64, spanMetres: 256, canvasSize: 200)
+        XCTAssertEqual(pt.x, 150, accuracy: 1e-6)
+        XCTAssertEqual(pt.y, 150, accuracy: 1e-6)
+
+        // T3: span 64, marker 100 m east -> clamped at (200, 100); 20 m east -> (162.5, 100) unclamped.
+        let clamped = MinimapGeometry.clampedPoint(offsetDx: 100, offsetDy: 0, spanMetres: 64, canvasSize: 200)
+        XCTAssertTrue(clamped.clamped)
+        XCTAssertEqual(clamped.x, 200, accuracy: 1e-6)
+        XCTAssertEqual(clamped.y, 100, accuracy: 1e-6)
+
+        let inside = MinimapGeometry.clampedPoint(offsetDx: 20, offsetDy: 0, spanMetres: 64, canvasSize: 200)
+        XCTAssertFalse(inside.clamped)
+        XCTAssertEqual(inside.x, 162.5, accuracy: 1e-6)
+        XCTAssertEqual(inside.y, 100, accuracy: 1e-6)
+    }
+
+    func testMinimapBearingsDirectionWordsAndUnsignedRegionHandles() {
+        // T4: (128,128) -> (200,200): distance ~ 101.823 m, bearing 45 deg NE; due-west = 270 deg W.
+        let dist = MinimapGeometry.distanceMetres(dx: 72, dy: 72)
+        XCTAssertEqual(dist, 101.823376, accuracy: 1e-4)
+        let bearing = MinimapGeometry.bearingDegrees(dx: 72, dy: 72)
+        XCTAssertEqual(bearing, 45, accuracy: 1e-6)
+        XCTAssertEqual(MinimapGeometry.directionWord(bearingDegrees: bearing), "NE")
+
+        let west = MinimapGeometry.bearingDegrees(dx: -50, dy: 0)
+        XCTAssertEqual(west, 270, accuracy: 1e-6)
+        XCTAssertEqual(MinimapGeometry.directionWord(bearingDegrees: west), "W")
+
+        // Negative bearings must normalize safely without out-of-bounds traps.
+        XCTAssertEqual(MinimapGeometry.directionWord(bearingDegrees: -90), "W")
+        XCTAssertEqual(MinimapGeometry.directionWord(bearingDegrees: -45), "NW")
+        XCTAssertEqual(MinimapGeometry.directionWord(bearingDegrees: -0.1), "N")
+
+        // T6: block (1000, 1000) -> 1099511628032000; also verify high-bit handles (gridX >= 8388608).
+        let handle = MinimapGeometry.regionHandle(gridX: 1000, gridY: 1000)
+        XCTAssertEqual(handle, 1_099_511_628_032_000)
+        let grid = MinimapGeometry.regionGridXY(handle: handle)
+        XCTAssertEqual(grid.x, 1000)
+        XCTAssertEqual(grid.y, 1000)
+
+        let highBitHandle = Int64(bitPattern: (UInt64(9_000_000 * 256) << 32) | UInt64(1000 * 256))
+        let highGrid = MinimapGeometry.regionGridXY(handle: highBitHandle)
+        XCTAssertEqual(highGrid.x, 9_000_000)
+        XCTAssertEqual(highGrid.y, 1000)
+    }
+
+    func testMinimapArrivalAltitudeAndWaypointSerialization() {
+        let handle = MinimapGeometry.regionHandle(gridX: 1000, gridY: 1000)
+        let wp = MinimapWaypoint(
+            regionHandle: handle,
+            regionName: "Ahern",
+            x: 130,
+            y: 131,
+            z: 25,
+            source: .mapTap,
+            sender: nil,
+            pingType: nil,
+            createdAtMs: 1_700_000_000_000
+        )
+
+        // T7: 3.61 m (< 4 m) -> arrived; 5 m -> not arrived.
+        XCTAssertTrue(
+            MinimapGeometry.hasArrived(
+                selfPosition: (x: 128, y: 128, z: 25),
+                waypoint: wp,
+                currentHandle: handle
+            )
+        )
+        XCTAssertFalse(
+            MinimapGeometry.hasArrived(
+                selfPosition: (x: 125, y: 131, z: 25),
+                waypoint: wp,
+                currentHandle: handle
+            )
+        )
+
+        XCTAssertEqual(MinimapGeometry.altitudeMark(dz: 12), .above)
+        XCTAssertEqual(MinimapGeometry.altitudeMark(dz: -15), .below)
+        XCTAssertEqual(MinimapGeometry.altitudeMark(dz: 5), .none)
+
+        let serialized = WaypointStore.serialize(wp)
+        XCTAssertTrue(serialized.hasPrefix(WaypointStore.formatHeader))
+        XCTAssertEqual(WaypointStore.parse(serialized), wp)
+    }
+}

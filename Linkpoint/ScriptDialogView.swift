@@ -108,7 +108,7 @@ struct ScriptDialogView: View {
                 .navigationTitle(dialog.displayObjectName)
                 .navigationBarTitleDisplayMode(.inline)
             }
-            .onChange(of: dialog.id) { _ in reset() }
+            .onChange(of: dialog.id) { _, _ in reset() }
         }
     }
 

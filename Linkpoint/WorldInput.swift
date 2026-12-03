@@ -73,6 +73,16 @@
 // pins (T78.1–T78.3).
 
 import Foundation
+#if canImport(Combine)
+import Combine
+#else
+protocol ObservableObject: AnyObject {}
+@propertyWrapper
+struct Published<Value> {
+    var wrappedValue: Value
+    init(wrappedValue: Value) { self.wrappedValue = wrappedValue }
+}
+#endif
 
 /// Logical action categories for the Controls & Keybindings settings screen.
 enum WorldActionCategory: String {
@@ -325,14 +335,38 @@ struct WorldKeyChord: Equatable, Hashable {
         return parts.joined(separator: "+")
     }
 
-    /// Shell-owned wire format `key:shift:ctrl:alt` (key = `WorldKey` raw value).
+    /// Shell-owned wire format `key:shift:ctrl:alt`.
+    /// Printable tokens are used for whitespace/control keys (`space`, `tab`,
+    /// `enter`, `escape`) so line splitting and whitespace trimming never drop
+    /// bindings on reload; `parse` accepts both printable tokens and raw values.
     func serialize() -> String {
-        "\(key.rawValue):\(shift ? 1 : 0):\(ctrl ? 1 : 0):\(alt ? 1 : 0)"
+        let token: String
+        switch key {
+        case .escape: token = "escape"
+        case .space: token = "space"
+        case .enter: token = "enter"
+        case .tab: token = "tab"
+        default: token = key.rawValue
+        }
+        return "\(token):\(shift ? 1 : 0):\(ctrl ? 1 : 0):\(alt ? 1 : 0)"
     }
 
     static func parse(_ raw: String) -> WorldKeyChord? {
         let parts = raw.split(separator: ":", omittingEmptySubsequences: false)
-        guard parts.count == 4, let key = WorldKey(rawValue: String(parts[0])) else { return nil }
+        guard parts.count == 4 else { return nil }
+        let keyPart = String(parts[0])
+        let resolvedKey: WorldKey?
+        switch keyPart {
+        case "escape": resolvedKey = .escape
+        case "space": resolvedKey = .space
+        case "enter": resolvedKey = .enter
+        case "tab": resolvedKey = .tab
+        default: resolvedKey = WorldKey(rawValue: keyPart)
+        }
+        guard let key = resolvedKey,
+              !(key == .tab && parts[1] == "1" && parts[2] != "1" && parts[3] != "1") else {
+            return nil
+        }
         return WorldKeyChord(
             key: key,
             shift: parts[1] == "1",
@@ -455,12 +489,16 @@ struct WorldInputConfig: Equatable {
 
     func withGamepadBinding(action: WorldAction, button: WorldGamepadButton?, replaceConflict: Bool = true) -> WorldInputConfig {
         var updated = gamepadBindings
-        if let button, replaceConflict {
-            for (act, bound) in updated where act != action && bound == button {
-                updated[act] = nil
+        if let button {
+            if replaceConflict {
+                for (act, bound) in updated where act != action && bound == button {
+                    updated.removeValue(forKey: act)
+                }
             }
+            updated[action] = button
+        } else {
+            updated.removeValue(forKey: action)
         }
-        updated[action] = button
         var copy = self
         copy.gamepadBindings = updated
         return copy
@@ -499,7 +537,8 @@ struct WorldInputConfig: Equatable {
         for line in raw.split(separator: "\n", omittingEmptySubsequences: false) {
             guard let eq = line.firstIndex(of: "=") else { continue }
             let k = String(line[line.startIndex..<eq]).trimmingCharacters(in: .whitespaces)
-            let v = String(line[line.index(after: eq)...]).trimmingCharacters(in: .whitespaces)
+            let rawValueSlice = String(line[line.index(after: eq)...])
+            let v = rawValueSlice.trimmingCharacters(in: .whitespacesAndNewlines)
             switch k {
             case "deadzone": deadzone = Float(v).map { min(max($0, 0.02), 0.5) } ?? deadzone
             case "sensitivity": sensitivity = Float(v).map { min(max($0, 0.2), 3.0) } ?? sensitivity
@@ -511,10 +550,17 @@ struct WorldInputConfig: Equatable {
             default:
                 if k.hasPrefix("k.") {
                     guard let act = WorldAction(rawValue: String(k.dropFirst(2))) else { continue }
-                    keys[act] = v.isEmpty ? [] : v.split(separator: ",").compactMap { WorldKeyChord.parse(String($0)) }
+                    let chordList = rawValueSlice.hasSuffix("\r") ? String(rawValueSlice.dropLast()) : rawValueSlice
+                    keys[act] = chordList.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        ? []
+                        : chordList.split(separator: ",").compactMap { WorldKeyChord.parse(String($0)) }
                 } else if k.hasPrefix("g.") {
                     guard let act = WorldAction(rawValue: String(k.dropFirst(2))) else { continue }
-                    pads[act] = v.isEmpty ? nil : WorldGamepadButton(rawValue: v)
+                    if !v.isEmpty, let btn = WorldGamepadButton(rawValue: v) {
+                        pads[act] = btn
+                    } else {
+                        pads.removeValue(forKey: act)
+                    }
                 }
             }
         }

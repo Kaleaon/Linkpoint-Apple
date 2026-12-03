@@ -116,7 +116,22 @@
 		A1B2C3D4E5F60179 /* WaterTurbulence.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60180 /* WaterTurbulence.swift */; };
 		A1B2C3D4E5F600A3 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600A4 /* Localizable.xcstrings */; };
 		A1B2C3D4E5F600D2 /* linkpoint_base.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600D1 /* linkpoint_base.xcframework */; };
+		A1B2C3D4E5F60201 /* SlurlAndMinimapTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60202 /* SlurlAndMinimapTests.swift */; };
+		A1B2C3D4E5F60203 /* RenderingAndSceneTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60204 /* RenderingAndSceneTests.swift */; };
+		A1B2C3D4E5F60205 /* CameraXrAndVoiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60206 /* CameraXrAndVoiceTests.swift */; };
+		A1B2C3D4E5F60207 /* DiagnosticsAndShellTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60208 /* DiagnosticsAndShellTests.swift */; };
+		A1B2C3D4E5F60209 /* CacheUpdatesAndPaymentsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6020A /* CacheUpdatesAndPaymentsTests.swift */; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		A1B2C3D4E5F60210 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A1B2C3D4E5F60052 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A1B2C3D4E5F60051;
+			remoteInfo = Linkpoint;
+		};
+/* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
 		A1B2C3D4E5F60011 /* LinkpointApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkpointApp.swift; sourceTree = "<group>"; };
@@ -230,6 +245,12 @@
 		A1B2C3D4E5F60014 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A1B2C3D4E5F60021 /* Linkpoint.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Linkpoint.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A1B2C3D4E5F600D1 /* linkpoint_base.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = Frameworks/linkpoint_base.xcframework; sourceTree = "<group>"; };
+		A1B2C3D4E5F60202 /* SlurlAndMinimapTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SlurlAndMinimapTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60204 /* RenderingAndSceneTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenderingAndSceneTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60206 /* CameraXrAndVoiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraXrAndVoiceTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60208 /* DiagnosticsAndShellTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticsAndShellTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6020A /* CacheUpdatesAndPaymentsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CacheUpdatesAndPaymentsTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6020B /* LinkpointTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LinkpointTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -238,6 +259,13 @@
 			buildActionMask = 2147483647;
 			files = (
 				A1B2C3D4E5F600D2 /* linkpoint_base.xcframework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A1B2C3D4E5F6020E /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -365,14 +393,29 @@
 			isa = PBXGroup;
 			children = (
 				A1B2C3D4E5F60021 /* Linkpoint.app */,
+				A1B2C3D4E5F6020B /* LinkpointTests.xctest */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		A1B2C3D4E5F6020C /* LinkpointTests */ = {
+			isa = PBXGroup;
+			children = (
+				A1B2C3D4E5F60202 /* SlurlAndMinimapTests.swift */,
+				A1B2C3D4E5F60204 /* RenderingAndSceneTests.swift */,
+				A1B2C3D4E5F60206 /* CameraXrAndVoiceTests.swift */,
+				A1B2C3D4E5F60208 /* DiagnosticsAndShellTests.swift */,
+				A1B2C3D4E5F6020A /* CacheUpdatesAndPaymentsTests.swift */,
+			);
+			name = LinkpointTests;
+			path = ../LinkpointTests;
 			sourceTree = "<group>";
 		};
 		A1B2C3D4E5F60043 = {
 			isa = PBXGroup;
 			children = (
 				A1B2C3D4E5F60041 /* Linkpoint */,
+				A1B2C3D4E5F6020C /* LinkpointTests */,
 				A1B2C3D4E5F60042 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -397,6 +440,24 @@
 			productReference = A1B2C3D4E5F60021 /* Linkpoint.app */;
 			productType = "com.apple.product-type.application";
 		};
+		A1B2C3D4E5F60212 /* LinkpointTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A1B2C3D4E5F60213 /* Build configuration list for PBXNativeTarget "LinkpointTests" */;
+			buildPhases = (
+				A1B2C3D4E5F6020D /* Sources */,
+				A1B2C3D4E5F6020E /* Frameworks */,
+				A1B2C3D4E5F6020F /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				A1B2C3D4E5F60211 /* PBXTargetDependency */,
+			);
+			name = LinkpointTests;
+			productName = LinkpointTests;
+			productReference = A1B2C3D4E5F6020B /* LinkpointTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -406,6 +467,11 @@
 				BuildIndependentTargetsInParallel = 1;
 				LastSwiftUpdateCheck = 1600;
 				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					A1B2C3D4E5F60212 = {
+						TestTargetID = A1B2C3D4E5F60051;
+					};
+				};
 			};
 			buildConfigurationList = A1B2C3D4E5F60062 /* Build configuration list for PBXProject "Linkpoint" */;
 			compatibilityVersion = "Xcode 14.0";
@@ -420,6 +486,7 @@
 			projectRoot = "";
 			targets = (
 				A1B2C3D4E5F60051 /* Linkpoint */,
+				A1B2C3D4E5F60212 /* LinkpointTests */,
 			);
 		};
 /* End PBXProject section */
@@ -430,6 +497,13 @@
 			buildActionMask = 2147483647;
 			files = (
 				A1B2C3D4E5F600A3 /* Localizable.xcstrings in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A1B2C3D4E5F6020F /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -550,7 +624,27 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A1B2C3D4E5F6020D /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A1B2C3D4E5F60201 /* SlurlAndMinimapTests.swift in Sources */,
+				A1B2C3D4E5F60203 /* RenderingAndSceneTests.swift in Sources */,
+				A1B2C3D4E5F60205 /* CameraXrAndVoiceTests.swift in Sources */,
+				A1B2C3D4E5F60207 /* DiagnosticsAndShellTests.swift in Sources */,
+				A1B2C3D4E5F60209 /* CacheUpdatesAndPaymentsTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		A1B2C3D4E5F60211 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A1B2C3D4E5F60051 /* Linkpoint */;
+			targetProxy = A1B2C3D4E5F60210 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		A1B2C3D4E5F60071 /* Debug */ = {
@@ -718,6 +812,74 @@
 			};
 			name = Release;
 		};
+		A1B2C3D4E5F60214 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				"FRAMEWORK_SEARCH_PATHS[sdk=iphoneos*]" = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/ios-arm64",
+				);
+				"FRAMEWORK_SEARCH_PATHS[sdk=iphonesimulator*]" = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/ios-arm64-simulator",
+				);
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				MARKETING_VERSION = 2.0.0;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = app.linkpoint.viewer.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Linkpoint.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Linkpoint";
+			};
+			name = Debug;
+		};
+		A1B2C3D4E5F60215 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				"FRAMEWORK_SEARCH_PATHS[sdk=iphoneos*]" = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/ios-arm64",
+				);
+				"FRAMEWORK_SEARCH_PATHS[sdk=iphonesimulator*]" = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/ios-arm64-simulator",
+				);
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				MARKETING_VERSION = 2.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = app.linkpoint.viewer.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Linkpoint.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Linkpoint";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -735,6 +897,15 @@
 			buildConfigurations = (
 				A1B2C3D4E5F60073 /* Debug */,
 				A1B2C3D4E5F60074 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A1B2C3D4E5F60213 /* Build configuration list for PBXNativeTarget "LinkpointTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A1B2C3D4E5F60214 /* Debug */,
+				A1B2C3D4E5F60215 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

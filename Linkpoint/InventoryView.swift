@@ -105,7 +105,6 @@ struct InventoryView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 4)
-                        .accessibilityLiveRegion(.polite)
                 }
                 if visible.folders.isEmpty && visible.items.isEmpty && !loading && error == nil {
                     emptyState
@@ -121,7 +120,7 @@ struct InventoryView: View {
         .task(id: "\(readingNotecard?.id.uuidString ?? "none")-\(notecardReloadNonce)") {
             await loadNotecardIfNeeded()
         }
-        .onChange(of: bridge.inventorySnapshot) { snap in
+        .onChange(of: bridge.inventorySnapshot) { _, snap in
             // Keep the navigation path valid if a parent folder
             // was moved or deleted (trunk LaunchedEffect).
             let validPrefix = Array(path.prefix(while: { snap.folders[$0] != nil }))
@@ -278,7 +277,7 @@ struct InventoryView: View {
         .sheet(item: $readingNotecard) { notecard in
             InventoryNotecardReaderView(
                 notecard: notecard,
-                body: notecardBody,
+                bodyText: notecardBody,
                 loading: notecardLoading,
                 error: notecardError,
                 onRetry: { notecardReloadNonce += 1 },
@@ -459,7 +458,7 @@ struct InventoryView: View {
     private func loadNotecardIfNeeded() async {
         guard let card = readingNotecard, let assetId = card.assetId else {
             notecardBody = nil
-            notecardError = card == nil ? nil : "This notecard has no readable asset ID."
+            notecardError = readingNotecard == nil ? nil : "This notecard has no readable asset ID."
             return
         }
         notecardLoading = true
@@ -823,7 +822,7 @@ private struct InventoryMovePickerView: View {
 /// queueTeleportPrompt (the ConnectedView alert presents it).
 private struct InventoryNotecardReaderView: View {
     let notecard: InventoryItemInfo
-    let body: String?
+    let bodyText: String?
     let loading: Bool
     let error: String?
     let onRetry: () -> Void
@@ -831,7 +830,7 @@ private struct InventoryNotecardReaderView: View {
     let onClose: () -> Void
 
     private var slurls: [SlurlDestination] {
-        NotecardParser.extractSlurls(body ?? "")
+        NotecardParser.extractSlurls(bodyText ?? "")
     }
 
     var body: some View {
@@ -846,20 +845,19 @@ private struct InventoryNotecardReaderView: View {
                         Text(error)
                             .font(.body)
                             .foregroundStyle(.red)
-                            .accessibilityLiveRegion(.polite)
                         Button("Retry") { onRetry() }
                             .buttonStyle(.bordered)
                             .controlSize(.large)
                     } else {
-                        Text((body ?? "").isEmpty ? "This notecard is empty." : body!)
+                        Text((bodyText ?? "").isEmpty ? "This notecard is empty." : bodyText!)
                             .font(.body)
-                            .foregroundStyle((body ?? "").isEmpty ? .secondary : .primary)
+                            .foregroundStyle((bodyText ?? "").isEmpty ? .secondary : .primary)
                             .textSelection(.enabled)
                         if !slurls.isEmpty {
                             Divider()
                             Text("Embedded SLurl Destinations")
                                 .font(.headline)
-                            ForEach(slurls, id: \.toDisplayLabel()) { dest in
+                            ForEach(slurls, id: \.self) { dest in
                                 Button {
                                     onOpenSlurl(dest)
                                 } label: {

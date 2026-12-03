@@ -332,7 +332,7 @@ enum LinkpointLogoSpec {
     }
 
     /// The live reduced-motion value for the gate above.
-    static var reduceMotionEnabled: Bool { UIAccessibility.isReduceMotion }
+    static var reduceMotionEnabled: Bool { UIAccessibility.isReduceMotionEnabled }
 
     /// Resolves the accessible description for a variant:
     /// - nil stays nil, so a decorative logo beside a "Linkpoint"
@@ -414,8 +414,8 @@ enum LinkpointLogoVariant {
 struct LinkpointLogoLockupView: View {
     var contentDescription: String? = LinkpointLogoSpec.defaultContentDescription
 
-    @ScaledMetric(relativeTo: .title) private var titleSize: CGFloat
-    @ScaledMetric(relativeTo: .subheadline) private var subtitleSize: CGFloat
+    @ScaledMetric(relativeTo: .title) private var titleSize: CGFloat = 20
+    @ScaledMetric(relativeTo: .subheadline) private var subtitleSize: CGFloat = 12
 
     @Environment(\.linkpointTheme) private var theme
 

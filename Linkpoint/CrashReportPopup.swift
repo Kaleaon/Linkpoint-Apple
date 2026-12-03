@@ -125,8 +125,13 @@
 // long trace, "Not now" suppresses the popup across relaunch,
 // the "Send bug report (N saved)" count matches the queue.
 
+import Foundation
+#if canImport(SwiftUI)
 import SwiftUI
+#endif
+#if canImport(UIKit)
 import UIKit
+#endif
 
 /// One pre-filled GitHub issue — the Swift mirror of the core
 /// `GitHubIssuePayload` (BugReportModels.kt, PR #20). `body` is
@@ -363,9 +368,13 @@ enum GitHubBugReportBuilder {
         }
         out += "- **Timestamp:** \(timestamp)\n"
         out += "\n## Environment\n"
-        let device = UIDevice.current
         out += "- **App Version:** \(report.appVersion.isEmpty ? "—" : report.appVersion) (Filament \(FilamentVersion.target))\n"
+        #if canImport(UIKit)
+        let device = UIDevice.current
         out += "- **Device:** \(device.model) (\(device.systemName) \(device.systemVersion))\n"
+        #else
+        out += "- **Device:** Headless (\(ProcessInfo.processInfo.operatingSystemVersionString))\n"
+        #endif
         let context = report.context
         let connection = context["connectionState"] ?? "—"
         let region = context["region"] ?? "—"
@@ -423,6 +432,11 @@ enum LoginCrashPromptLogic {
     }
 }
 
+extension GitHubIssuePayload: Identifiable {
+    var id: String { issueUrl }
+}
+
+#if canImport(SwiftUI) && canImport(UIKit) && canImport(linkpoint_base)
 /// The post-crash "Send bug report" popup — the SwiftUI mirror of
 /// Android's `CrashDetectedDialog` (BugReportUi.kt, PR #20). A
 /// sheet over LoginView, shown when
@@ -523,7 +537,7 @@ struct CrashDetectedDialog: View {
                         .buttonStyle(.bordered)
                         .accessibilityIdentifier("crash_dialog_share")
                         Button {
-                            AutoBugReporter.shared.uploadReportNow(report.id)
+                            AutoBugReporter.shared.uploadReportNow(reportId: report.id)
                             AutoBugReporter.shared.dismissCrashPrompt(report.id)
                             bridge.refreshDiagnosticsState()
                             onClose()
@@ -615,10 +629,6 @@ struct CrashDetectedDialog: View {
     }
 }
 
-extension GitHubIssuePayload: Identifiable {
-    var id: String { issueUrl }
-}
-
 /// The share-sheet fallback — `UIActivityViewController` over
 /// the full sanitized Markdown (the Android `shareReport`
 /// FileProvider sheet, in iOS form). Presented when the GitHub
@@ -632,3 +642,4 @@ struct CrashReportShareSheet: UIViewControllerRepresentable {
 
     func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
 }
+#endif

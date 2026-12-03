@@ -82,16 +82,7 @@ struct AppUpdateGateModifier: ViewModifier {
                 }
                 .accessibilityIdentifier("update_later_button")
             } message: { release in
-                var parts = ["Linkpoint \(release.version) is ready on the App Store."]
-                if let name = release.name, name != release.version {
-                    parts.append(name)
-                }
-                if let current = availableCurrentVersion {
-                    parts.append(
-                        "You're on \(current). The App Store downloads and installs the update — your settings are kept."
-                    )
-                }
-                Text(parts.joined(separator: "\n"))
+                Text(availableMessageText(for: release))
             }
             // "Update failed" (Android `UpdateGate` Failed dialog):
             // plain-language message, Retry re-runs the check.
@@ -114,6 +105,19 @@ struct AppUpdateGateModifier: ViewModifier {
             } message: { message in
                 Text(message)
             }
+    }
+
+    private func availableMessageText(for release: AppStoreRelease) -> String {
+        var parts = ["Linkpoint \(release.version) is ready on the App Store."]
+        if let name = release.name, name != release.version {
+            parts.append(name)
+        }
+        if let current = availableCurrentVersion {
+            parts.append(
+                "You're on \(current). The App Store downloads and installs the update — your settings are kept."
+            )
+        }
+        return parts.joined(separator: "\n")
     }
 }
 

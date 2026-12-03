@@ -25,6 +25,9 @@
 // Apple build.
 
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 /// Thin URLSession wrapper over the iTunes Lookup API for this
 /// bundle (public API — no auth, no key). Every failure is an

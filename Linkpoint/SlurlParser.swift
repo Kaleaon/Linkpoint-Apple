@@ -58,7 +58,7 @@ import Foundation
 /// `uri:Region&x&y&z` login start location, or a `Region/x/y/z` /
 /// plain region string. Mirrors `SlurlDestination`
 /// (SlurlParser.kt:14-27, 9fc18230).
-struct SlurlDestination: Equatable {
+struct SlurlDestination: Equatable, Hashable {
     let region: String
     let x: Int
     let y: Int

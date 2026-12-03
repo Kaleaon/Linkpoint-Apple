@@ -57,9 +57,9 @@ BUNDLE_ID="$(plist_get CFBundleIdentifier)"
 [ "$BUNDLE_ID" = "$EXPECTED_ID" ] || { echo "FAIL: CFBundleIdentifier is '$BUNDLE_ID', expected '$EXPECTED_ID'" >&2; exit 1; }
 echo "OK: CFBundleIdentifier = $BUNDLE_ID"
 
-for key in CFBundleShortVersionString CFBundleVersion; do
+for key in CFBundleShortVersionString CFBundleVersion CFBundleExecutable CFBundlePackageType; do
   v="$(plist_get $key)"
-  [ -n "$v" ] || { echo "FAIL: Info.plist is missing $key (Appetize keys builds by it)" >&2; exit 1; }
+  [ -n "$v" ] || { echo "FAIL: Info.plist is missing $key" >&2; exit 1; }
   echo "OK: $key = $v"
 done
 
@@ -69,7 +69,6 @@ case "$CAPS" in
 esac
 
 EXEC_NAME="$(plist_get CFBundleExecutable)"
-[ -n "$EXEC_NAME" ] || EXEC_NAME="$(basename "$APP" .app)"
 EXEC="$APP/$EXEC_NAME"
 [ -f "$EXEC" ] || { echo "FAIL: executable '$EXEC_NAME' not found in the .app bundle" >&2; ls "$APP" >&2; exit 1; }
 [ -x "$EXEC" ] || echo "WARN: executable is not marked +x inside the zip (zip should preserve it)"

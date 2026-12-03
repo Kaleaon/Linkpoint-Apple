@@ -1,0 +1,191 @@
+import Foundation
+import XCTest
+#if canImport(LinkpointCore)
+@testable import LinkpointCore
+#else
+@testable import Linkpoint
+#endif
+
+final class CameraXrAndVoiceTests: XCTestCase {
+
+    // MARK: - Camera Presets & LEAP Dispatch (U-61)
+
+    func testCameraPresetsBuiltInsSerializationAndLeapDispatch() {
+        XCTAssertEqual(CameraPresetValue.builtIns.count, 6)
+        let settings = CameraPresetSettingsValue.default
+        XCTAssertEqual(settings.activeName, "Rear View")
+
+        let custom = CameraPresetValue(
+            name: "Cinema Wide",
+            cameraOffset: CameraVec3(x: -4.0, y: 0.5, z: 1.2),
+            focusOffset: CameraVec3(x: 1.0, y: 0.0, z: 1.0),
+            fovRadians: 1.1,
+            offsetScale: 1.0,
+            zoomFraction: 0.85
+        )
+        let updated = settings.withCustom(custom)
+        let serialized = updated.serialize()
+        let parsed = CameraPresetSettingsValue.parse(serialized)
+        XCTAssertEqual(parsed.presetByName("Cinema Wide")?.name, "Cinema Wide")
+
+        let state = updated.resolve(avatarPosition: CameraVec3(x: 128, y: 128, z: 25), avatarRotation: .identity)
+        let reply = LeapCameraReply.dispatch(api: "LLAgent", op: "getCamera", state: state)
+        XCTAssertNotNil(reply)
+        XCTAssertEqual(reply?.position.count, 3)
+        XCTAssertNil(LeapCameraReply.dispatch(api: "OtherAPI", op: "getCamera", state: state))
+    }
+
+    // MARK: - Director Sampler & Persistence (U-66)
+
+    func testDirectorTrackSamplingAndPersistenceRejectsNumericBooleans() throws {
+        let kf0 = DirectorKeyframeValue(
+            id: "kf-0",
+            timeSeconds: 0.0,
+            position: CameraVec3(x: 100, y: 100, z: 30),
+            rotation: .identity,
+            durationSeconds: 4.0
+        )
+        let kf1 = DirectorKeyframeValue(
+            id: "kf-1",
+            timeSeconds: 4.0,
+            position: CameraVec3(x: 120, y: 100, z: 30),
+            rotation: .identity,
+            durationSeconds: 4.0
+        )
+        let track = DirectorTrackValue(
+            name: "Flyover",
+            keyframes: [kf0, kf1],
+            evenSpeed: true,
+            smoothStartEnd: false
+        )
+        XCTAssertTrue(track.isValid())
+
+        let mid = DirectorSampler.sampleAt(track: track, timeSeconds: 2.0)
+        XCTAssertNotNil(mid)
+        XCTAssertEqual(mid!.position.x, 110.0, accuracy: 1e-4)
+
+        let json = try XCTUnwrap(DirectorPersistence.saveTrackJSON(track))
+        let roundTrip = try XCTUnwrap(DirectorPersistence.loadTrackJSON(json))
+        XCTAssertEqual(roundTrip.name, "Flyover")
+        XCTAssertTrue(roundTrip.evenSpeed)
+        XCTAssertEqual(roundTrip.keyframes.count, 2)
+
+        // Verify JSON boolean vs number discrimination:
+        // numeric `1` for `even_speed` must NOT parse as `true`, and boolean `true`
+        // for a numeric coordinate must reject the keyframe rather than coerce to 1.0.
+        let numericBoolJson = """
+        {
+          "format": "linkpoint-director",
+          "version": 1,
+          "name": "StrictTypes",
+          "even_speed": 1,
+          "keyframes": [
+            { "id": "a", "time": 0.0, "position": [10, 20, 30], "rotation": [0, 0, 0, 1], "duration": 2.0 },
+            { "id": "b", "time": 2.0, "position": [20, 20, 30], "rotation": [0, 0, 0, 1], "duration": 2.0 }
+          ]
+        }
+        """
+        let strictParsed = try XCTUnwrap(DirectorPersistence.loadTrackJSON(numericBoolJson))
+        XCTAssertFalse(strictParsed.evenSpeed)
+
+        let booleanCoordJson = """
+        {
+          "format": "linkpoint-director",
+          "version": 1,
+          "name": "BadCoords",
+          "keyframes": [
+            { "id": "a", "time": 0.0, "position": [true, 20, 30], "rotation": [0, 0, 0, 1], "duration": 2.0 },
+            { "id": "b", "time": 2.0, "position": [20, 20, 30], "rotation": [0, 0, 0, 1], "duration": 2.0 }
+          ]
+        }
+        """
+        XCTAssertNil(DirectorPersistence.loadTrackJSON(booleanCoordJson))
+    }
+
+    // MARK: - XR Camera Rig & Session Controller (U-33 / Cycle 71–73)
+
+    func testXrCameraRigNormalizesScaledQuaternionsAndProjectsStereoEyes() {
+        // Cycle 73 T12: scaled 90-deg yaw quaternion (0, 0, 2s, 2s) must normalize first and rotate +X -> +Y.
+        let s = (0.5).squareRoot()
+        let scaledYaw = [0.0, 0.0, 2.0 * s, 2.0 * s]
+        let rotated = XrCameraRig.rotateVector(scaledYaw, [1.0, 0.0, 0.0])
+        XCTAssertEqual(rotated[0], 0.0, accuracy: 1e-9)
+        XCTAssertEqual(rotated[1], 1.0, accuracy: 1e-9)
+        XCTAssertEqual(rotated[2], 0.0, accuracy: 1e-9)
+
+        let unitLeft = XrCameraRig.eyeView(
+            headPosition: [128.0, 128.0, 25.0],
+            headOrientation: [0.0, 0.0, s, s],
+            eye: .left
+        )
+        let scaledLeft = XrCameraRig.eyeView(
+            headPosition: [128.0, 128.0, 25.0],
+            headOrientation: scaledYaw,
+            eye: .left
+        )
+        for i in 0..<3 {
+            XCTAssertEqual(unitLeft.eye[i], scaledLeft.eye[i], accuracy: 1e-9)
+            XCTAssertEqual(unitLeft.target[i], scaledLeft.target[i], accuracy: 1e-9)
+            XCTAssertEqual(unitLeft.up[i], scaledLeft.up[i], accuracy: 1e-9)
+        }
+    }
+
+    func testXrSessionControllerLifecycleTransitions() {
+        let absentController = XrSessionController(probe: NoRuntimeXrProbe())
+        XCTAssertEqual(absentController.state, .idle)
+        absentController.probeRuntime()
+        XCTAssertEqual(absentController.state, .noRuntime)
+        absentController.reset()
+        XCTAssertEqual(absentController.state, .idle)
+
+        struct StubPresentProbe: XrRuntimeProbe {
+            func probe() -> XrProbeResult { .present(runtimeName: "VisionOS Mock Runtime") }
+        }
+        let controller = XrSessionController(probe: StubPresentProbe())
+        controller.probeRuntime()
+        XCTAssertEqual(controller.state, .ready)
+        XCTAssertEqual(controller.runtimeName, "VisionOS Mock Runtime")
+        controller.beginSession()
+        XCTAssertEqual(controller.state, .sessionRunning)
+        controller.endSession()
+        XCTAssertEqual(controller.state, .sessionStopped)
+        controller.reset()
+        XCTAssertEqual(controller.state, .idle)
+        XCTAssertNil(controller.runtimeName)
+    }
+
+    // MARK: - Voice APM, Moderation & WebRTC Contracts (U-32 / U-62)
+
+    func testVoiceApmConfigModerationAndWebRtcContracts() {
+        let defaultApm = VoiceApmConfig.fromSettings(.default)
+        XCTAssertTrue(defaultApm.echoCancellerEnabled)
+        XCTAssertTrue(defaultApm.gainController2Enabled)
+        XCTAssertTrue(defaultApm.noiseSuppressionEnabled)
+        XCTAssertEqual(defaultApm.noiseSuppressionLevel, .veryHigh)
+        XCTAssertEqual(defaultApm.sampleRateHz, 48_000)
+        XCTAssertEqual(defaultApm.channels, 2)
+
+        let disabledNs = VoiceProcessingSettingsValue(
+            echoCancellation: false,
+            automaticGainControl: false,
+            noiseSuppressionLevel: 0
+        )
+        let disabledApm = VoiceApmConfig.fromSettings(disabledNs)
+        XCTAssertFalse(disabledApm.echoCancellerEnabled)
+        XCTAssertFalse(disabledApm.noiseSuppressionEnabled)
+        XCTAssertNil(disabledApm.noiseSuppressionLevel)
+
+        XCTAssertEqual(WebRtcAdapterContract.requiredBundlePolicy, VoiceEngineContract.requiredBundlePolicy)
+        XCTAssertEqual(WebRtcAdapterContract.dataChannelLabel, "SLData")
+        XCTAssertEqual(WebRtcAdapterContract.creationOrder, ["createDataChannel", "addMicrophoneTrack", "createOffer"])
+
+        XCTAssertEqual(
+            TrustRankValue.forAvatar(ageDays: 400, isFriend: true, sharedGroupCount: 0, locallyBlockedOrMuted: false),
+            .trustedUser
+        )
+        XCTAssertEqual(
+            TrustRankValue.forAvatar(ageDays: 400, isFriend: true, sharedGroupCount: 2, locallyBlockedOrMuted: true),
+            .nuisance
+        )
+    }
+}

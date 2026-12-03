@@ -336,12 +336,14 @@ struct MinimapView: View {
             // Hollow diamond (§5.3).
             shape = AnyView(
                 Rectangle()
-                    .rotationEffect(.degrees(45))
                     .stroke(strangerColor, lineWidth: 2)
                     .frame(width: 10, height: 10)
+                    .rotationEffect(.degrees(45))
                     .overlay {
                         if selected {
-                            Rectangle().rotationEffect(.degrees(45)).stroke(Color.white, lineWidth: 1)
+                            Rectangle()
+                                .stroke(Color.white, lineWidth: 1)
+                                .rotationEffect(.degrees(45))
                         }
                     }
             )

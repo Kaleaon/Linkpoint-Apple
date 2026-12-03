@@ -364,6 +364,7 @@
 import Foundation
 import Security
 import SwiftUI
+import UIKit
 
 // TODO(first-Xcode-build): confirm the framework module name
 // against the linkpoint-base XCFramework produced from
@@ -373,7 +374,7 @@ import linkpoint_base
 
 /// The login state machine, mirroring Android's LoginUi
 /// (Idle / Working / NeedsMfa / Failed) plus the connected state.
-enum LoginState {
+enum LoginState: Equatable {
     case idle
     case working
     case needsMfa(message: String)
@@ -384,7 +385,7 @@ enum LoginState {
 /// What the connected screen needs from a LoginResult. The full
 /// result (circuit, seed capability, inventory skeleton) stays with
 /// the ViewerSession inside the bridge.
-struct ConnectedSession {
+struct ConnectedSession: Equatable {
     let agentId: String
     let sessionId: String
     let displayName: String
@@ -1111,6 +1112,8 @@ final class SessionBridge: ObservableObject {
         self.shadowDetail = shadowDetailClamped(
             (defaults.object(forKey: Prefs.shadowDetail) as? Int) ?? shadowDetailDefault
         )
+        self.glowPreferences = GlowPreferences.load()
+        self.glowOn = self.glowPreferences.enabled
         // GPU texture eviction (design §6): `didReceiveMemoryWarning`
         // is the iOS-only ADDITIONAL eviction trigger alongside the
         // budget rule — the OS tells us memory is scarce, so the
@@ -1133,6 +1136,7 @@ final class SessionBridge: ObservableObject {
         // on a background Task when automatic sending is on.
         // Never blocks launch — the flush is fire-and-forget.
         _ = DiagnosticsReporter.shared.restorePending()
+        _ = AutoBugReporter.shared
         refreshDiagnosticsState()
         flushBugReportsIfAutoSend()
     }
@@ -1254,9 +1258,11 @@ final class SessionBridge: ObservableObject {
         // starts with no marker tracker, settings or plans from the
         // last one.
         clearWaterPrimPlans()
+        clearEnvironmentState()
         // L$ payments (mirror cycle 77): a new session starts with
         // no balance, no notices and no open payment target.
         clearPaymentState()
+        inventorySnapshot = InventorySnapshot()
         // connect/logout return Unit, so their exported completion
         // handlers carry only the error (no result parameter).
         session.connect(result: result) { [weak self] error in
@@ -1551,6 +1557,7 @@ final class SessionBridge: ObservableObject {
                 // L$ payments (mirror cycle 77): balance, notices
                 // and any open payment target never survive logout.
                 self.clearPaymentState()
+                self.inventorySnapshot = InventorySnapshot()
                 // GPU texture eviction (design §6): a texture never
                 // survives logout into the next region — the store
                 // is per-session state.
@@ -2027,7 +2034,7 @@ final class SessionBridge: ObservableObject {
                 Task { @MainActor in
                     if error != nil {
                         completion(.notConnected)
-                    } else if consumed == true {
+                    } else if consumed?.boolValue == true {
                         completion(.consumed)
                     } else {
                         completion(.sent)
@@ -2296,7 +2303,7 @@ final class SessionBridge: ObservableObject {
     private var objectOwnerIds: [UUID: UUID] = [:]
     private var groupOwnedObjectIds: Set<UUID> = []
     private var groupNamesById: [UUID: String] = [:]
-    private var requestedGroupNames: Set<UUID> = [:]
+    private var requestedGroupNames: Set<UUID> = []
 
     /// This session's own agent id for the payment self-transfer
     /// guard — the connected session's agentId, or nil when not
@@ -2763,7 +2770,7 @@ final class SessionBridge: ObservableObject {
         eep: WaterPrimEepWater = .defaultWater,
         normalMapAvailable: (UUID) -> Bool = { _ in false }
     ) {
-        guard session != nil else { return }
+        guard case .connected = state, session != nil else { return }
         var entries: [WaterPrimRendererEntry] = []
         var displacers: [WaterPrimRender.WaterPrimDisplacerCutGeometry] = []
         var hidden: Set<String> = []
@@ -2792,6 +2799,7 @@ final class SessionBridge: ObservableObject {
                     worldPosition: supply.worldPosition,
                     worldRotation: supply.worldRotation,
                     scale: supply.input.scale)
+                if geometry.indexCount == 0 || geometry.indexCount > WaterPrimRenderer.maxIndexCount { continue }
                 // The finite-box side walls (cycle 88, Android
                 // b8e4fb27): built from the mesh's local bounds, bottom
                 // to the plan's water level; empty for non-finite
@@ -2967,7 +2975,7 @@ final class SessionBridge: ObservableObject {
         engine: ReflectionsEngine?,
         flatSky: [Double]
     ) -> Bool {
-        guard session != nil else { return false }
+        guard case .connected = state, session != nil else { return false }
         guard isEnvironmentSyncDue(now: now) else { return false }
         lastEnvironmentSync = now
         guard let engine else {
@@ -3031,7 +3039,7 @@ final class SessionBridge: ObservableObject {
     /// session row appears on the next refresh. Sessions are
     /// opened lazily on demand, never at login.
     func openGroupChat(groupId: UUID) {
-        guard let session, let id = Uuid.companion.parse(text: groupId.uuidString) else { return }
+        guard case .connected = state, let session, let id = Uuid.companion.parse(text: groupId.uuidString) else { return }
         session.openGroupChat(groupId: id)
         refreshGroupChat()
     }
@@ -3045,7 +3053,8 @@ final class SessionBridge: ObservableObject {
     /// is the shell's call, made here).
     @discardableResult
     func sendGroupChat(groupId: UUID, text: String) -> Bool {
-        guard let session, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+        guard case .connected = state, let session,
+              !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               let id = Uuid.companion.parse(text: groupId.uuidString) else { return false }
         if !groupChatSessions.contains(where: { $0.id == groupId }) {
             session.openGroupChat(groupId: id)
@@ -3059,7 +3068,7 @@ final class SessionBridge: ObservableObject {
     /// (SESSION_DROP, dialog 18; the trunk calls the same value
     /// SESSION_LEAVE). The base forgets the session locally.
     func leaveGroupChat(groupId: UUID) {
-        guard let session, let id = Uuid.companion.parse(text: groupId.uuidString) else { return }
+        guard case .connected = state, let session, let id = Uuid.companion.parse(text: groupId.uuidString) else { return }
         session.leaveGroupChat(groupId: id)
         refreshGroupChat()
     }
@@ -3068,7 +3077,7 @@ final class SessionBridge: ObservableObject {
     /// `requestGroupNotices` (GroupNoticesListRequest, Low 58); the
     /// answer fills `groupStore.noticeLists`.
     func requestGroupNotices(groupId: UUID) {
-        guard let session, let id = Uuid.companion.parse(text: groupId.uuidString) else { return }
+        guard case .connected = state, let session, let id = Uuid.companion.parse(text: groupId.uuidString) else { return }
         session.requestGroupNotices(groupId: id)
     }
 
@@ -3076,7 +3085,7 @@ final class SessionBridge: ObservableObject {
     /// `requestGroupNotice` (GroupNoticeRequest, Low 60); the
     /// answer (dialog 37) fills `groupStore.notices`.
     func requestGroupNotice(noticeId: UUID) {
-        guard let session, let id = Uuid.companion.parse(text: noticeId.uuidString) else { return }
+        guard case .connected = state, let session, let id = Uuid.companion.parse(text: noticeId.uuidString) else { return }
         session.requestGroupNotice(noticeId: id)
     }
 
@@ -3088,7 +3097,7 @@ final class SessionBridge: ObservableObject {
     /// card shows it. A notice without an attachment, or one
     /// already answered, answers nothing.
     func answerGroupNoticeAttachment(notice: GroupNoticeRow, accept: Bool) {
-        guard notice.hasAttachment, notice.attachmentState == .available,
+        guard case .connected = state, notice.hasAttachment, notice.attachmentState == .available,
               let session, let base = groupNoticeBases[notice.id.uuidString] else { return }
         session.respondToGroupNoticeAttachment(notice: base, accept: accept)
         noticeAttachmentStates[notice.id.uuidString] = accept ? .accepted : .declined
@@ -3102,13 +3111,13 @@ final class SessionBridge: ObservableObject {
     /// / decline sends nothing). The core drops the offer from its
     /// list either way; the banner refreshes on the next read.
     func acceptPendingOffer(_ offer: PendingOfferRow) {
-        guard let session, let base = pendingOfferBases[offer.id.uuidString] else { return }
+        guard case .connected = state, let session, let base = pendingOfferBases[offer.id.uuidString] else { return }
         session.acceptOffer(offer: base)
         refreshGroupChat()
     }
 
     func declinePendingOffer(_ offer: PendingOfferRow) {
-        guard let session, let base = pendingOfferBases[offer.id.uuidString] else { return }
+        guard case .connected = state, let session, let base = pendingOfferBases[offer.id.uuidString] else { return }
         session.declineOffer(offer: base)
         refreshGroupChat()
     }
@@ -3120,7 +3129,7 @@ final class SessionBridge: ObservableObject {
     /// locally. Declining has no wire form — dismiss is local-only
     /// (the base's own comment).
     func acceptGroupChatInvite(_ invite: GroupChatInviteRow) {
-        guard let session, let base = groupChatInviteBases[invite.sessionId.uuidString] else { return }
+        guard case .connected = state, let session, let base = groupChatInviteBases[invite.sessionId.uuidString] else { return }
         session.acceptGroupChatInvite(invite: base)
         refreshGroupChat()
     }
@@ -3248,7 +3257,7 @@ final class SessionBridge: ObservableObject {
     /// framework's generated header (Kotlin `Int?` exports as
     /// `NSNumber?` in the handler idiom, SessionBridge.swift:4439).
     func refreshLindenBalance() {
-        guard let session else { return }
+        guard let session, case .connected = state else { return }
         session.refreshBalance()
         lindenBalance = (session.balance.value_ as? NSNumber)?.intValue
     }
@@ -3445,7 +3454,7 @@ final class SessionBridge: ObservableObject {
     /// disconnected. `localId` is the object's region-local id
     /// from `nearbyObjects()`.
     func touchObject(localId: Int64) {
-        guard let session else { return }
+        guard case .connected = state, let session else { return }
         session.touchObject(localId: localId, surface: zeroSurface)
     }
 
@@ -3468,7 +3477,7 @@ final class SessionBridge: ObservableObject {
     /// from the Appetize header dump; the constructor is
     /// the standard Kotlin/Native data-class mapping).
     func touchObject(localId: Int64, face: Int, uv: (Float, Float), st: (Float, Float)) {
-        guard let session else { return }
+        guard case .connected = state, let session else { return }
         let surface = linkpoint_base.Messages.GrabSurfaceInfo(
             uvCoord: floatArray([uv.0, uv.1, 0]),
             stCoord: floatArray([st.0, st.1, 0]),
@@ -3483,7 +3492,7 @@ final class SessionBridge: ObservableObject {
     /// The grab is held until `releaseGrab`; drag updates go
     /// through `moveGrabbedObject`. No-op while disconnected.
     func grabObject(localId: Int64) {
-        guard let session else { return }
+        guard case .connected = state, let session else { return }
         session.grabObject(localId: localId, grabOffset: nil, surface: zeroSurface)
     }
 
@@ -3498,7 +3507,7 @@ final class SessionBridge: ObservableObject {
     /// region-space LLVector3s. No-op while disconnected.
     @discardableResult
     func moveGrabbedObject(localId: Int64, offset: [Float], position: [Float], timeSinceLastMs: Int64) -> Bool {
-        guard let session else { return false }
+        guard case .connected = state, let session else { return false }
         guard
             let object = session.scene.snapshot().first(where: { $0.localId == localId }),
             let fullId = object.fullId
@@ -3517,7 +3526,7 @@ final class SessionBridge: ObservableObject {
     /// The same (zero) surface that went out with the grab goes
     /// out here. No-op while disconnected.
     func releaseGrab(localId: Int64) {
-        guard let session else { return }
+        guard case .connected = state, let session else { return }
         session.releaseGrab(localId: localId, surface: zeroSurface)
     }
 
@@ -3555,7 +3564,7 @@ final class SessionBridge: ObservableObject {
     /// fetch — never invented. No-op while disconnected.
     @discardableResult
     func createLandmark(name: String, description: String = "") -> Bool {
-        guard let session else { return false }
+        guard case .connected = state, let session else { return false }
         return session.createLandmark(name: name, description: description)
     }
 
@@ -3573,7 +3582,7 @@ final class SessionBridge: ObservableObject {
     /// UUID string from `landmarks()`; anything else is ignored.
     /// No-op while disconnected.
     func teleportToLandmark(id: String) {
-        guard let session, let landmarkId = Uuid.companion.parse(text: id) else { return }
+        guard case .connected = state, let session, let landmarkId = Uuid.companion.parse(text: id) else { return }
         // Mirror cycle 15: stamp the shell-side session before the
         // core verb runs — the base's `teleportHome()` stamps first
         // the same way (`ViewerSession.kt:1039`), and the offer path
@@ -3620,7 +3629,7 @@ final class SessionBridge: ObservableObject {
     /// that in the view. No-op while disconnected.
     @discardableResult
     func playGesture(itemId: String) -> Bool {
-        guard let session, let id = Uuid.companion.parse(text: itemId) else { return false }
+        guard case .connected = state, let session, let id = Uuid.companion.parse(text: itemId) else { return false }
         return session.playGesture(itemId: id)
     }
 
@@ -3629,7 +3638,7 @@ final class SessionBridge: ObservableObject {
     /// ViewerAsset cap yet). No-op while disconnected.
     @discardableResult
     func playGestureAsset(assetId: String) -> Bool {
-        guard let session, let id = Uuid.companion.parse(text: assetId) else { return false }
+        guard case .connected = state, let session, let id = Uuid.companion.parse(text: assetId) else { return false }
         return session.playGestureAsset(assetId: id)
     }
 
@@ -3638,14 +3647,14 @@ final class SessionBridge: ObservableObject {
     /// the core so `stopAllAnimations` can stop it later.
     /// No-op while disconnected.
     func startAnimation(id: String) {
-        guard let session, let animId = Uuid.companion.parse(text: id) else { return }
+        guard case .connected = state, let session, let animId = Uuid.companion.parse(text: id) else { return }
         session.startAnimation(animId: animId)
     }
 
     /// Stop an animation on our own avatar (U-60): one
     /// AgentAnimation toggle out. No-op while disconnected.
     func stopAnimation(id: String) {
-        guard let session, let animId = Uuid.companion.parse(text: id) else { return }
+        guard case .connected = state, let session, let animId = Uuid.companion.parse(text: id) else { return }
         session.stopAnimation(animId: animId)
     }
 
@@ -3655,28 +3664,28 @@ final class SessionBridge: ObservableObject {
     /// currently playing, and each animation the sim last signaled.
     /// A pulse, not an AO disable. No-op while disconnected.
     func stopAllAnimations() {
-        guard let session else { return }
+        guard case .connected = state, let session else { return }
         session.stopAllAnimations()
     }
 
     /// Sit on the ground (U-60, Radegast's World-menu "ground
     /// sit"). No-op while disconnected.
     func sitOnGround() {
-        guard let session else { return }
+        guard case .connected = state, let session else { return }
         session.sitOnGround()
     }
 
     /// Stand up (U-60, Radegast's World-menu "stand"). No-op
     /// while disconnected.
     func standUp() {
-        guard let session else { return }
+        guard case .connected = state, let session else { return }
         session.standUp()
     }
 
     /// Teleport home (U-60, Radegast's World-menu "teleport
     /// home"). No-op while disconnected.
     func teleportHome() {
-        guard let session else { return }
+        guard case .connected = state, let session else { return }
         // Mirror cycle 15: stamp the shell-side session before the
         // core verb runs, as the base does (`ViewerSession.kt:1039`
         // — `startTeleportSession("Home")` before the request).
@@ -3720,7 +3729,7 @@ final class SessionBridge: ObservableObject {
     /// precedent (connect/logout) is Unit-returning, carrying
     /// only the error; this follows that spelling.
     func fetchInventoryFolder(id: UUID, completion: @escaping (Error?) -> Void) {
-        guard let session, let folderId = Uuid.companion.parse(text: id.uuidString) else {
+        guard case .connected = state, let session, let folderId = Uuid.companion.parse(text: id.uuidString) else {
             completion(InventoryBridgeError.noSession)
             return
         }
@@ -3735,11 +3744,11 @@ final class SessionBridge: ObservableObject {
     /// re-reads the snapshot rather than trusting the return).
     /// The name is trimmed to 63 characters by the base.
     func createInventoryFolder(parentId: UUID, name: String, completion: @escaping (Error?) -> Void) {
-        guard let session, let parent = Uuid.companion.parse(text: parentId.uuidString) else {
+        guard case .connected = state, let session, let parent = Uuid.companion.parse(text: parentId.uuidString) else {
             completion(InventoryBridgeError.noSession)
             return
         }
-        session.createInventoryFolder(parentId: parent, name: name) { _, error in
+        session.createInventoryFolder(parentId: parent, name: name, typeDefault: -1) { _, error in
             completion(error)
         }
     }
@@ -3748,7 +3757,7 @@ final class SessionBridge: ObservableObject {
     /// AIS3 PATCH, else the full-record UDP update). The base
     /// refuses protected system folders; the error surfaces.
     func renameInventoryFolder(folderId: UUID, newName: String, completion: @escaping (Error?) -> Void) {
-        guard let session, let folder = Uuid.companion.parse(text: folderId.uuidString) else {
+        guard case .connected = state, let session, let folder = Uuid.companion.parse(text: folderId.uuidString) else {
             completion(InventoryBridgeError.noSession)
             return
         }
@@ -3760,7 +3769,7 @@ final class SessionBridge: ObservableObject {
     /// Renames an item (base suspend `renameInventoryItem`:
     /// AIS3 PATCH, else the full-record UDP update).
     func renameInventoryItem(itemId: UUID, newName: String, completion: @escaping (Error?) -> Void) {
-        guard let session, let item = Uuid.companion.parse(text: itemId.uuidString) else {
+        guard case .connected = state, let session, let item = Uuid.companion.parse(text: itemId.uuidString) else {
             completion(InventoryBridgeError.noSession)
             return
         }
@@ -3776,7 +3785,7 @@ final class SessionBridge: ObservableObject {
     /// folder into itself or its subtree) is the view's
     /// eligible-targets list; the base re-parents on send.
     func moveInventoryFolder(folderId: UUID, newParentId: UUID, completion: @escaping (Error?) -> Void) {
-        guard let session, state == .connected,
+        guard case .connected = state, let session,
               let folder = Uuid.companion.parse(text: folderId.uuidString),
               let parent = Uuid.companion.parse(text: newParentId.uuidString) else {
             completion(InventoryBridgeError.noSession)
@@ -3792,7 +3801,7 @@ final class SessionBridge: ObservableObject {
     /// renames in the same message). The local model follows at
     /// send time.
     func moveInventoryItem(itemId: UUID, newFolderId: UUID, newName: String = "", completion: @escaping (Error?) -> Void) {
-        guard let session, state == .connected,
+        guard case .connected = state, let session,
               let item = Uuid.companion.parse(text: itemId.uuidString),
               let folder = Uuid.companion.parse(text: newFolderId.uuidString) else {
             completion(InventoryBridgeError.noSession)
@@ -3830,7 +3839,7 @@ final class SessionBridge: ObservableObject {
     /// `deleteInventoryFolder`; a 410 already-gone is reconciled
     /// by the base, not an error).
     func removeInventoryFolder(folderId: UUID, completion: @escaping (Error?) -> Void) {
-        guard let session, let folder = Uuid.companion.parse(text: folderId.uuidString) else {
+        guard case .connected = state, let session, let folder = Uuid.companion.parse(text: folderId.uuidString) else {
             completion(InventoryBridgeError.noSession)
             return
         }
@@ -3843,7 +3852,7 @@ final class SessionBridge: ObservableObject {
     /// `deleteInventoryItem`; a 410 already-gone is reconciled
     /// by the base, not an error).
     func removeInventoryItem(itemId: UUID, completion: @escaping (Error?) -> Void) {
-        guard let session, let item = Uuid.companion.parse(text: itemId.uuidString) else {
+        guard case .connected = state, let session, let item = Uuid.companion.parse(text: itemId.uuidString) else {
             completion(InventoryBridgeError.noSession)
             return
         }
@@ -4936,7 +4945,7 @@ final class SessionBridge: ObservableObject {
         session.voice.moderateMute(agentId: id) { [weak self] success, _ in
             guard let self else { return }
             Task { @MainActor in
-                self.voiceModerationStatus = (success == true)
+                self.voiceModerationStatus = (success?.boolValue == true)
                     ? VoiceModerationStatus.success(operand: .mute, displayName: displayName)
                     : VoiceModerationStatus.unavailable
                 self.refreshModerationContext()
@@ -4955,7 +4964,7 @@ final class SessionBridge: ObservableObject {
         session.voice.moderateUnmute(agentId: id) { [weak self] success, _ in
             guard let self else { return }
             Task { @MainActor in
-                self.voiceModerationStatus = (success == true)
+                self.voiceModerationStatus = (success?.boolValue == true)
                     ? VoiceModerationStatus.success(operand: .unmute, displayName: displayName)
                     : VoiceModerationStatus.unavailable
                 self.refreshModerationContext()
@@ -4976,7 +4985,7 @@ final class SessionBridge: ObservableObject {
         session.voice.moderateMuteAll { [weak self] success, _ in
             guard let self else { return }
             Task { @MainActor in
-                self.voiceModerationStatus = (success == true)
+                self.voiceModerationStatus = (success?.boolValue == true)
                     ? VoiceModerationStatus.success(operand: .muteAll, displayName: "")
                     : VoiceModerationStatus.unavailable
                 self.refreshModerationContext()
@@ -4996,7 +5005,7 @@ final class SessionBridge: ObservableObject {
         session.voice.moderateUnmuteAll { [weak self] success, _ in
             guard let self else { return }
             Task { @MainActor in
-                self.voiceModerationStatus = (success == true)
+                self.voiceModerationStatus = (success?.boolValue == true)
                     ? VoiceModerationStatus.success(operand: .unmuteAll, displayName: "")
                     : VoiceModerationStatus.unavailable
                 self.refreshModerationContext()
@@ -5282,7 +5291,7 @@ final class SessionBridge: ObservableObject {
                 let dx = Double(avatar.x) - selfPosition.x
                 let dy = Double(avatar.y) - selfPosition.y
                 let dz = Double(avatar.z) - selfPosition.z
-                let distance = avatar.distance ?? MinimapGeometry.distanceMetres(dx: dx, dy: dy)
+                let distance = avatar.distance?.doubleValue ?? MinimapGeometry.distanceMetres(dx: dx, dy: dy)
                 markers.append(MinimapMarker(
                     id: avatar.id.description,
                     name: avatar.name,

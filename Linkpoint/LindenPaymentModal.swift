@@ -86,7 +86,10 @@
 // been compiled here. Do not present a Linux-side check as an
 // Apple build.
 
+import Foundation
+#if canImport(SwiftUI) && canImport(linkpoint_base)
 import SwiftUI
+#endif
 
 /// Target of an in-viewer L$ transfer opened via
 /// `SessionBridge.openPaymentModal` — the trunk's `PaymentTarget`.
@@ -564,6 +567,7 @@ private extension Array {
     }
 }
 
+#if canImport(SwiftUI) && canImport(linkpoint_base)
 /// Confirmed L$ payment sheet for both residents (`TRANS_GIFT =
 /// 5001`) and scripted in-world vendors (`TRANS_PAY_OBJECT =
 /// 5008`). Enforces `PayPriceReply` button/custom visibility,
@@ -728,8 +732,8 @@ struct LindenPaymentView: View {
             }
         }
         .onAppear { load() }
-        .onChange(of: retryToken) { _ in load() }
-        .onChange(of: target) { _ in
+        .onChange(of: retryToken) { _, _ in load() }
+        .onChange(of: target) { _, _ in
             step = .entry
             payPrice = nil
             selectedPreset = nil
@@ -768,7 +772,7 @@ struct LindenPaymentView: View {
                     .textInputAutocapitalization(.never)
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("payment_custom_amount_input")
-                    .onChange(of: customInput) { newValue in
+                    .onChange(of: customInput) { _, newValue in
                         let clean = LindenPaymentModalDefaults.sanitizeDigitsInput(newValue)
                         if clean != newValue { customInput = clean }
                         if !clean.isEmpty { selectedPreset = nil }
@@ -781,7 +785,7 @@ struct LindenPaymentView: View {
                     .autocorrectionDisabled()
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("payment_description_input")
-                    .onChange(of: paymentNote) { newValue in
+                    .onChange(of: paymentNote) { _, newValue in
                         let clean = PaymentValidator.sanitizeDescription(newValue)
                         if clean != newValue { paymentNote = clean }
                     }
@@ -1044,7 +1048,7 @@ struct BalanceAndPaymentsView: View {
                 Spacer()
                 Text(signedAmount)
                     .font(.headline)
-                    .foregroundStyle(notice.status == .failed ? .red : .primary)
+                    .foregroundStyle(notice.status == .failed ? Color.red : Color.primary)
             }
             HStack {
                 Text(statusLabel + ownerSuffix(notice) + balanceSuffix(notice))
@@ -1085,3 +1089,4 @@ struct BalanceAndPaymentsView: View {
         return " · Bal: L$ \(after)"
     }
 }
+#endif

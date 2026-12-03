@@ -88,7 +88,9 @@
 // Apple build.
 
 import Foundation
+#if canImport(linkpoint_base)
 import linkpoint_base
+#endif
 
 // MARK: - Shell snapshot of the base inventory state
 
@@ -147,6 +149,7 @@ struct InventorySnapshot: Equatable {
         self.loaded = loaded
     }
 
+    #if canImport(linkpoint_base)
     /// Builds the snapshot from a live base `InventoryState`.
     /// Entries whose ids do not parse as canonical UUIDs are
     /// skipped, never invented — a base Uuid always renders
@@ -174,13 +177,14 @@ struct InventorySnapshot: Equatable {
                     parentId: folderId,
                     name: item.name,
                     assetType: Int(item.assetType),
-                    description: item.description,
+                    description: item.description_,
                     assetId: item.assetId.map { UUID(uuidString: "\($0)") } ?? nil)
             }
         }
         self.items = items
         loaded = Set(base.loaded.compactMap { UUID(uuidString: "\($0)") })
     }
+    #endif
 
     // MARK: InventoryState helpers (trunk Models.kt, verbatim)
 

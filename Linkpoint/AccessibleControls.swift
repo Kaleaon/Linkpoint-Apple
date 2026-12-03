@@ -65,8 +65,11 @@
 // first-Xcode-build pass confirms the file and the view wiring.
 // No live VoiceOver leg — Joe-gated.
 
+import Foundation
+#if canImport(SwiftUI) && canImport(UIKit)
 import SwiftUI
 import UIKit
+#endif
 
 /// The domain value units a labeled slider announces, mirroring
 /// the trunk's SliderValueUnit one-to-one (same order, same
@@ -81,6 +84,7 @@ enum SliderValueUnit {
     case integer
 }
 
+#if canImport(SwiftUI) && canImport(UIKit)
 /// Contrast-verified foreground, icon, and border colours for a
 /// teleport milestone card — the trunk's MilestoneAccessibleColors,
 /// in LinkpointRGB.
@@ -91,6 +95,7 @@ struct MilestoneAccessibleColors {
     let iconTint: LinkpointRGB
     let textTint: LinkpointRGB
 }
+#endif
 
 /// Pure, testable formatting, semantics, live-region coalescing,
 /// and contrast helpers for Linkpoint's accessible form controls
@@ -209,6 +214,7 @@ enum AccessibleControlsDefaults {
         }
     }
 
+#if canImport(SwiftUI) && canImport(UIKit)
     /// Computes contrast-safe colours (>= 4.5:1 text, >= 3.0:1
     /// border and icon) for a teleport milestone tile against
     /// the modal surface — the trunk's
@@ -255,6 +261,7 @@ enum AccessibleControlsDefaults {
             iconTint: safeIcon,
             textTint: safeText)
     }
+#endif
 
     /// Non-colour authorship prefix ("You" vs "Incoming") so
     /// sender identity is never conveyed by colour alone
@@ -434,6 +441,8 @@ final class ChatAnnouncementCoalescer {
     }
 }
 
+#if canImport(SwiftUI) && canImport(UIKit)
+
 // MARK: - Live-region announcements (D90.2)
 
 /// The announcement priority a call site expresses. iOS has no
@@ -489,7 +498,7 @@ private struct LinkpointLiveRegionModifier: ViewModifier {
                         announcement, priority: priority)
                 }
             }
-            .onChange(of: announcement ?? "") { newValue in
+            .onChange(of: announcement ?? "") { _, newValue in
                 if !newValue.isEmpty {
                     LinkpointAccessibilityAnnouncer.announce(
                         newValue, priority: priority)
@@ -746,3 +755,5 @@ struct AccessibleLabeledSlider: View {
         }
     }
 }
+
+#endif

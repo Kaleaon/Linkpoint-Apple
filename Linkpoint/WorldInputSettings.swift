@@ -355,7 +355,7 @@ struct WorldInputSettingsView: View {
                 },
                 secondaryButton: .cancel())
         }
-        .onChange(of: capture.captured) { captured in
+        .onChange(of: capture.captured) { _, captured in
             guard let captured, let action = capture.action else { return }
             applyCaptured(captured, action: action, slot: capture.slot)
         }
@@ -478,10 +478,10 @@ struct WorldInputSettingsView: View {
                 capture.stop()
                 showingCapture = false
             }
-            .onChange(of: captureButtonFocus) { focused in
+            .onChange(of: captureButtonFocus) { _, focused in
                 controller.captureDialogButtonFocused = focused != nil
             }
-            .onChange(of: capture.cancelled) { cancelled in
+            .onChange(of: capture.cancelled) { _, cancelled in
                 if cancelled { showingCapture = false }
             }
         }

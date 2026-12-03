@@ -941,8 +941,8 @@ final class WaterPrimRenderer {
             windSpeed: p.windSpeed,
             windRotation: p.windRotation,
             timeScale: p.timeScale)
-        let rough = WaterGlint.glintRoughness(Double(p.blurMultiplier))
-        let lod = WaterGlint.probeLod(rough, levels: WaterGlint.cubemapLevels())
+        let rough = WaterGlint.glintRoughness(blurMultiplier: Double(p.blurMultiplier))
+        let lod = WaterGlint.probeLod(roughness: rough, levels: WaterGlint.cubemapLevels())
         let spec = WaterGlint.waterSpecular(
             lightDiffuse: light.lightDiffuse, lightDirection: light.lightDirection)
         // Displacer cuts (spec §3 d/x/k): the displacers whose Z

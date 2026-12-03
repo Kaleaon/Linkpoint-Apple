@@ -330,7 +330,9 @@ enum MinimapGeometry {
     /// SW/W/NW, 45° sectors centred on north.
     static func directionWord(bearingDegrees: Double) -> String {
         let sectors = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
-        let index = Int(((bearingDegrees + 22.5).truncatingRemainder(dividingBy: 360)) / 45)
+        var normalized = bearingDegrees.truncatingRemainder(dividingBy: 360)
+        if normalized < 0 { normalized += 360 }
+        let index = Int(((normalized + 22.5).truncatingRemainder(dividingBy: 360)) / 45)
         return sectors[index]
     }
 
@@ -363,8 +365,9 @@ enum MinimapGeometry {
     /// Grid coords from a region handle (map spec §3):
     /// `(handle ushr 32)/256`, `(handle and 0xFFFFFFFF)/256`.
     static func regionGridXY(handle: Int64) -> (x: Int, y: Int) {
-        let blockX = Int((handle >> 32) / 256)
-        let blockY = Int((handle & 0xFFFF_FFFF) / 256)
+        let unsigned = UInt64(bitPattern: handle)
+        let blockX = Int((unsigned >> 32) / 256)
+        let blockY = Int((unsigned & 0xFFFF_FFFF) / 256)
         return (blockX, blockY)
     }
 

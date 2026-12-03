@@ -48,7 +48,9 @@ import Foundation
 // TODO(first-Xcode-build): confirm the framework module name
 // against the linkpoint-base XCFramework produced from
 // iosArm64 / iosSimulatorArm64 (see SessionBridge.swift).
+#if canImport(linkpoint_base)
 import linkpoint_base
+#endif
 
 // MARK: - Operands (VoiceModeration.Operand, :55-59)
 
@@ -373,6 +375,7 @@ struct VoiceProcessingSettingsValue: Equatable {
         self.noiseSuppressionLevel = noiseSuppressionLevel
     }
 
+    #if canImport(linkpoint_base)
     /// Convert to the core model for `updateVoiceProcessingSettings`.
     /// All three values are passed explicitly — Kotlin data-class
     /// default arguments do not cross into Swift.
@@ -385,6 +388,7 @@ struct VoiceProcessingSettingsValue: Equatable {
             noiseSuppressionLevel: Int32(noiseSuppressionLevel)
         )
     }
+    #endif
 
     /// Serializes to the shell's per-account file format — the
     /// core's `# linkpoint-voice-processing-settings v1` text

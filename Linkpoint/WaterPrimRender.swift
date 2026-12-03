@@ -508,14 +508,14 @@ enum WaterPrimRender {
         worldRotation: CameraQuat,
         scale: CameraVec3
     ) -> WaterPrimSurfaceGeometry {
-        guard case let .water(_, surfaceFaceIndices: wanted, _, _, _, _) = plan else {
+        guard case let .water(_, surfaceFaceIndices: wanted, _, _, _, _, _) = plan else {
             return WaterPrimSurfaceGeometry(positions: [], indexCount: 0)
         }
         let wantedSet = Set(wanted)
         var positions: [Float] = []
         for face in mesh.faces where wantedSet.contains(face.faceIndex) {
             let idx = face.indices.isEmpty ? Array(0..<face.vertexCount) : face.indices
-            for vi in idx {
+            for vi in idx where vi >= 0 && (vi * 3 + 2) < face.positions.count {
                 let local = CameraVec3(x: face.positions[vi * 3],
                                        y: face.positions[vi * 3 + 1],
                                        z: face.positions[vi * 3 + 2])
