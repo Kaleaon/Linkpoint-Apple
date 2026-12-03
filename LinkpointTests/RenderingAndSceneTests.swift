@@ -460,6 +460,43 @@ final class RenderingAndSceneTests: XCTestCase {
         XCTAssertEqual(scrollCoords!.bigWave[0], 4.0, accuracy: 1e-4)
         XCTAssertEqual(scrollCoords!.bigWave[1], 8.275, accuracy: 1e-4)
 
+        // Mirror Cycle 96: WaterTurbulence (T key) resolution, clamping, relative small-wave boost, and analytic slope.
+        XCTAssertEqual(WaterTurbulence.regionWater, 0.0, accuracy: 1e-6)
+        XCTAssertEqual(WaterTurbulence.resolved(nil), 0.0, accuracy: 1e-6)
+        XCTAssertEqual(WaterTurbulence.resolved(-0.5), 0.0, accuracy: 1e-6)
+        XCTAssertEqual(WaterTurbulence.resolved(2.0), 1.0, accuracy: 1e-6)
+        XCTAssertEqual(WaterTurbulence.turbulence(for: swoUniforms), 0.0, accuracy: 1e-6)
+        let baseWave = WaterTurbulence.combinedWave(wave1: [1, 0, 2], wave2: [0.5, 1, 0], wave3: [0, 0.5, 1], turbulence: 0)
+        XCTAssertEqual(baseWave[0], 0.6, accuracy: 1e-5)
+        XCTAssertEqual(baseWave[1], 0.35, accuracy: 1e-5)
+        XCTAssertEqual(baseWave[2], 1.3, accuracy: 1e-5)
+        let boostedWave = WaterTurbulence.combinedWave(wave1: [1, 0, 2], wave2: [0.5, 1, 0], wave3: [0, 0.5, 1], turbulence: 1.0)
+        XCTAssertEqual(boostedWave[0], 0.7, accuracy: 1e-5)
+        XCTAssertEqual(boostedWave[1], 0.7, accuracy: 1e-5)
+        XCTAssertEqual(boostedWave[2], 1.6, accuracy: 1e-5)
+        XCTAssertEqual(WaterTurbulence.analyticSlope([0.25, -0.5], turbulence: 1.0), [0.5, -1.0])
+
+        let turbPlan = WaterPrimRender.planFor(
+            input,
+            settings: WaterPrim.parseDescription("T0.75"),
+            mesh: .unitBox(),
+            eep: .defaultWater
+        )
+        let turbUniforms = WaterPrimRenderer.resolveUniforms(
+            entry: WaterPrimRendererEntry(
+                plan: turbPlan,
+                geometry: footprint,
+                walls: walls,
+                rotation: .identity,
+                underwater: false
+            ),
+            light: light,
+            camera: [128, 128, 30],
+            timeSeconds: 1.0,
+            pixelAngle: 0.001
+        )
+        XCTAssertEqual(WaterTurbulence.turbulence(for: turbUniforms), 0.75, accuracy: 1e-5)
+
         let wallCmds = renderer.wallDrawCommands()
         XCTAssertEqual(wallCmds.count, 1)
         XCTAssertEqual(wallCmds[0].bounds, [128, 128, 22, 5, 5, 2])
