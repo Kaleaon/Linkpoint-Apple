@@ -394,6 +394,40 @@ enum PaletteFamily: String, CaseIterable {
         case .daylight: return "Daylight"
         }
     }
+
+    /// The trunk test-tag name (`preset_group_toggle_<name>`) —
+    /// the enum case in snake_case, matching Android's
+    /// `PaletteFamily.name.lowercase()`.
+    var tagName: String {
+        switch self {
+        case .all: return "all"
+        case .terminalNeon: return "terminal_neon"
+        case .consoleAmber: return "console_amber"
+        case .metalJewel: return "metal_jewel"
+        case .daylight: return "daylight"
+        }
+    }
+
+    /// The preset-group tagline — the Android
+    /// `SettingsThemeStyle.presetGroupTagline` strings, verbatim
+    /// (mirror cycle 115: collapsible preset groups).
+    var tagline: String {
+        switch self {
+        case .all: return "All curated colour packs across every preset group"
+        case .terminalNeon: return "High-contrast telemetry, phosphor & neon dark themes"
+        case .consoleAmber: return "LCARS, warm amber, crimson & tactical command palettes"
+        case .metalJewel: return "Deep jewel tones paired with gold, silver, bronze & platinum"
+        case .daylight: return "High-legibility paper, aero, civic & glacial light themes"
+        }
+    }
+
+    /// The preset-group render order — the trunk
+    /// `PRESET_GROUP_ORDER`: Terminal & Neon, Console & Amber,
+    /// Metal & Jewel, Daylight (`.all` is the filter, never a
+    /// group; it renders all four in this order).
+    static let presetGroupOrder: [PaletteFamily] = [
+        .terminalNeon, .consoleAmber, .metalJewel, .daylight,
+    ]
 }
 
 /// One Ktheme colour pack — the Android PaletteDef class: key,
@@ -707,6 +741,22 @@ enum LinkpointAccent {
     /// shout; the rest use the text as written).
     func header(_ text: String) -> String {
         layout.uppercaseHeaders ? text.uppercased() : text
+    }
+
+    /// The accent for one preset group — the Android
+    /// `SettingsThemeStyle.presetGroupAccent` mapping, verbatim
+    /// (mirror cycle 115: collapsible preset groups): All and
+    /// Console & Amber take the primary, Terminal & Neon the
+    /// extra `info` token, Metal & Jewel the tertiary, Daylight
+    /// the secondary.
+    func presetGroupAccent(_ family: PaletteFamily) -> LinkpointRGB {
+        switch family {
+        case .all: return scheme.primary
+        case .terminalNeon: return extra.info
+        case .consoleAmber: return scheme.primary
+        case .metalJewel: return scheme.tertiary
+        case .daylight: return scheme.secondary
+        }
     }
 
     /// The foreground token the theme pairs with `accent` when it

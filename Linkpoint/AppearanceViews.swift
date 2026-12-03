@@ -1,11 +1,17 @@
-// Linkpoint for iOS — Theme & Layout picker (mirror cycle 35).
+// Linkpoint for iOS — Theme & Layout picker (mirror cycle 35,
+// collapsible preset groups in mirror cycle 115).
 //
 // The SwiftUI mirror of Android's AppearancePicker.kt: a
 // Layout Pack + Colour Pack switcher, accessible from the Login
 // screen and the ConnectedView button list so users can test any
 // of the 8 layout packs × 30 colour packs live in place. Layout
 // packs (8) in a two-column tile grid; colour packs (30,
-// filterable by family) as rows with token swatches.
+// filterable by family) in collapsible preset groups — every
+// group starts minimized (cycle 115), with an Expand all /
+// Minimize all toggle, an always-visible active-preset summary
+// card, and per-group header strips (label, tagline, preview
+// swatches while minimized, "N presets" count, active-preset
+// badge) over the palette rows.
 //
 // iOS parameters honoured (translation, never an Android copy):
 // - Touch input, single-window phone/tablet form factor: a
@@ -35,8 +41,30 @@ struct AppearanceView: View {
     @Environment(\.linkpointTheme) private var theme
     @State private var family: PaletteFamily = .all
 
-    private var filteredPalettes: [PaletteDef] {
-        family == .all ? Palettes.all : Palettes.all.filter { $0.family == family }
+    /// Which preset groups are expanded — empty at first, so all
+    /// colour preset groups start minimized and clearly labelled,
+    /// exactly as the trunk's `rememberSaveable {
+    /// mutableStateOf(emptyList<String>()) }` (mirror cycle 115).
+    /// Plain `@State`: the sheet re-opens minimized, the same
+    /// scope the trunk's saved state has across a sheet
+    /// re-creation — expansion is never persisted to the account
+    /// file, only the selected palette is.
+    @State private var expandedGroups: Set<PaletteFamily> = []
+
+    /// The groups this sheet renders: all four in trunk order
+    /// when the filter is All, the single selected family
+    /// otherwise — the trunk `groupsToRender` rule.
+    private var groupsToRender: [PaletteFamily] {
+        family == .all ? PaletteFamily.presetGroupOrder : [family]
+    }
+
+    private var activePalette: PaletteDef {
+        Palettes.byKey(bridge.appearancePaletteKey)
+    }
+
+    private var allVisibleExpanded: Bool {
+        !groupsToRender.isEmpty
+            && groupsToRender.allSatisfy { expandedGroups.contains($0) }
     }
 
     var body: some View {
@@ -65,10 +93,37 @@ struct AppearanceView: View {
                     }
                     Divider()
                         .background(theme.scheme.outlineVariant.color)
-                    Text(theme.header("Colour pack"))
-                        .font(.headline)
-                        .fontWeight(.semibold)
+                    // Colour Presets — collapsible preset groups
+                    // (mirror cycle 115): the section title carries
+                    // the pack count, the Expand all / Minimize
+                    // all toggle flips every visible group, the
+                    // active-preset summary stays visible even when
+                    // every group is minimized, and each group is a
+                    // DisclosureGroup whose rows appear only while
+                    // it is expanded.
+                    HStack(alignment: .center) {
+                        Text(theme.header("Colour Presets (\(Palettes.all.count))"))
+                            .font(.headline)
+                            .fontWeight(.semibold)
+                            .foregroundStyle(theme.scheme.primary.color)
+                        Spacer()
+                        Button(allVisibleExpanded ? "Minimize all" : "Expand all") {
+                            if allVisibleExpanded {
+                                expandedGroups.subtract(groupsToRender)
+                            } else {
+                                expandedGroups.formUnion(groupsToRender)
+                            }
+                        }
+                        .font(.subheadline)
                         .foregroundStyle(theme.scheme.primary.color)
+                        .frame(minHeight: 44)
+                        .accessibilityIdentifier("colour_presets_expand_all_toggle")
+                    }
+                    ActivePresetSummaryCard(
+                        palette: activePalette,
+                        group: activePalette.family
+                    )
+                    .accessibilityIdentifier("colour_presets_active_summary")
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
                             ForEach(PaletteFamily.allCases, id: \.self) { fam in
@@ -82,13 +137,22 @@ struct AppearanceView: View {
                             }
                         }
                     }
-                    ForEach(filteredPalettes, id: \.key) { palette in
-                        PaletteRow(
-                            palette: palette,
-                            selected: bridge.appearancePaletteKey == palette.key
-                        ) {
-                            bridge.setPalette(palette.key)
-                        }
+                    ForEach(groupsToRender, id: \.self) { group in
+                        PresetGroupSection(
+                            group: group,
+                            palettes: Palettes.all.filter { $0.family == group },
+                            activePalette: activePalette,
+                            isExpanded: expandedGroups.contains(group),
+                            onToggle: {
+                                if expandedGroups.contains(group) {
+                                    expandedGroups.remove(group)
+                                } else {
+                                    expandedGroups.insert(group)
+                                }
+                            },
+                            onSelectPalette: { bridge.setPalette($0) },
+                            selectedKey: bridge.appearancePaletteKey
+                        )
                     }
                     // The honest limit, carried on the sheet itself:
                     // the full nav shells (a dock / rail / pivot bar
@@ -264,6 +328,210 @@ private struct LayoutWireframePreview: View {
                 }
                 .padding(2)
             }
+        }
+    }
+}
+
+/// The compact active-preset indicator, visible even when all
+/// preset groups are minimized — the trunk's
+/// `colour_presets_active_summary` card (mirror cycle 115): the
+/// active palette's five token swatches (bg / surf / pri / sec /
+/// sec2), its name, and its group label with the expand hint.
+private struct ActivePresetSummaryCard: View {
+    var palette: PaletteDef
+    var group: PaletteFamily
+
+    @Environment(\.linkpointTheme) private var theme
+
+    private static let summaryTokens = ["bg", "surf", "pri", "sec", "sec2"]
+
+    var body: some View {
+        HStack(spacing: 8) {
+            HStack(spacing: 3) {
+                ForEach(Self.summaryTokens, id: \.self) { token in
+                    RoundedRectangle(cornerRadius: 3)
+                        .fill(palette.color(token).color)
+                        .frame(width: 14, height: 14)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 3)
+                                .stroke(theme.scheme.outlineVariant.color, lineWidth: 0.75))
+                }
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Active: \(palette.name)")
+                    .font(.subheadline)
+                    .fontWeight(.medium)
+                    .foregroundStyle(theme.scheme.onSurface.color)
+                    .lineLimit(1)
+                Text("\(group.label) · Tap any preset group below to expand")
+                    .font(.caption)
+                    .foregroundStyle(theme.scheme.onSurfaceVariant.color)
+                    .lineLimit(1)
+            }
+            Spacer()
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(theme.scheme.surfaceContainerLow.color)
+        .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
+        .overlay(
+            RoundedRectangle(cornerRadius: theme.layout.cornerSmall)
+                .stroke(theme.scheme.outlineVariant.color.opacity(0.7), lineWidth: 1))
+    }
+}
+
+/// One collapsible preset group — the SwiftUI translation of the
+/// trunk's `AppearancePicker` group card (mirror cycle 115): a
+/// `DisclosureGroup` (the native expand/collapse control — its
+/// chevron replaces Android's ExpandLess / ExpandMore icons and
+/// its expanded state is VoiceOver-visible, replacing the trunk's
+/// `stateDescription`) whose label is the group header strip
+/// (label, active-preset badge, tagline, minimized preview
+/// swatches, preset-count badge). The group card takes the
+/// container surface when expanded and the low container when
+/// minimized; its border is the group accent when the group holds
+/// the active preset or is expanded, the outline variant
+/// otherwise. All groups start minimized; the picker never
+/// expands one on its own.
+private struct PresetGroupSection: View {
+    var group: PaletteFamily
+    var palettes: [PaletteDef]
+    var activePalette: PaletteDef
+    var isExpanded: Bool
+    var onToggle: () -> Void
+    var onSelectPalette: (String) -> Void
+    var selectedKey: String
+
+    @Environment(\.linkpointTheme) private var theme
+
+    private var containsActive: Bool { activePalette.family == group }
+    private var groupAccent: Color { theme.presetGroupAccent(group).color }
+
+    /// The header preview swatches — the trunk rule: the active
+    /// palette's five tokens when this group holds the active
+    /// preset, else the first six palettes' primary tokens.
+    /// Shown only while the group is minimized.
+    private var previewSwatches: [Color] {
+        if containsActive {
+            return ["bg", "surf", "pri", "sec", "sec2"].map { activePalette.color($0).color }
+        }
+        return palettes.prefix(6).map { $0.color("pri").color }
+    }
+
+    var body: some View {
+        DisclosureGroup(
+            isExpanded: Binding(
+                get: { isExpanded },
+                set: { _ in onToggle() }
+            )
+        ) {
+            VStack(alignment: .leading, spacing: 8) {
+                Divider()
+                    .background(theme.scheme.outlineVariant.color.opacity(0.6))
+                ForEach(palettes, id: \.key) { palette in
+                    PaletteRow(
+                        palette: palette,
+                        selected: selectedKey == palette.key
+                    ) {
+                        onSelectPalette(palette.key)
+                    }
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.bottom, 10)
+        } label: {
+            PresetGroupHeaderStrip(
+                group: group,
+                count: palettes.count,
+                isExpanded: isExpanded,
+                activePresetName: containsActive ? activePalette.name : nil,
+                previewColors: isExpanded ? [] : previewSwatches
+            )
+            .frame(minHeight: 56)
+        }
+        .accessibilityIdentifier("preset_group_toggle_\(group.tagName)")
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(
+            (isExpanded ? theme.scheme.surfaceContainer : theme.scheme.surfaceContainerLow).color)
+        .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
+        .overlay(
+            RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
+                .stroke(
+                    (containsActive || isExpanded)
+                        ? groupAccent.opacity(0.72)
+                        : theme.scheme.outlineVariant.color,
+                    lineWidth: (containsActive || isExpanded) ? 1.5 : 1)
+        )
+    }
+}
+
+/// The group header strip — the trunk `PresetGroupHeaderStrip`
+/// in SwiftUI shapes: the group accent mark, the label with an
+/// optional active-preset badge, the tagline, the minimized
+/// preview swatches, and the preset-count badge. The
+/// expand/collapse chevron is the `DisclosureGroup`'s own — no
+/// custom chevron is drawn. The count reads "N presets" (the
+/// trunk's cycle-115 wording, replacing the bare count).
+private struct PresetGroupHeaderStrip: View {
+    var group: PaletteFamily
+    var count: Int
+    var isExpanded: Bool
+    var activePresetName: String?
+    var previewColors: [Color]
+
+    @Environment(\.linkpointTheme) private var theme
+
+    private var groupAccent: Color { theme.presetGroupAccent(group).color }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            RoundedRectangle(cornerRadius: 3)
+                .fill(groupAccent)
+                .frame(width: 10, height: 10)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Text(theme.header(group.label))
+                        .font(.subheadline)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(groupAccent)
+                        .lineLimit(1)
+                    if let name = activePresetName {
+                        Text(name)
+                            .font(.caption2)
+                            .fontWeight(.semibold)
+                            .foregroundStyle(theme.scheme.primary.color)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(theme.scheme.primary.color.opacity(0.15), in: Capsule())
+                    }
+                }
+                Text(group.tagline)
+                    .font(.caption)
+                    .foregroundStyle(theme.scheme.onSurfaceVariant.color)
+                    .lineLimit(2)
+                if !isExpanded && !previewColors.isEmpty {
+                    HStack(spacing: 4) {
+                        ForEach(Array(previewColors.prefix(6).enumerated()), id: \.offset) { _, swatch in
+                            RoundedRectangle(cornerRadius: 2)
+                                .fill(swatch)
+                                .frame(width: 16, height: 8)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 2)
+                                        .stroke(theme.scheme.outlineVariant.color, lineWidth: 0.75))
+                        }
+                    }
+                    .padding(.top, 2)
+                }
+            }
+            Spacer()
+            Text("\(count) presets")
+                .font(.caption2)
+                .fontWeight(.semibold)
+                .foregroundStyle(groupAccent)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(groupAccent.opacity(0.15), in: Capsule())
         }
     }
 }
