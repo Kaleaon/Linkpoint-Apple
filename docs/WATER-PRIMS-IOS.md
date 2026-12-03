@@ -1,4 +1,4 @@
-# Killer Frost water prims — iOS parity spec (mirror cycle 85)
+# Killer Frost water prims — iOS parity spec (mirror cycles 85 + 87)
 
 Target: Android `0fb524a8f02df3c08520afb84b7bda44a147d68b`
 ("Killer Frost water prims — render-decision half", parent `474f28cf`,
@@ -169,4 +169,202 @@ above plus the format doc they cite
   Python box/cylinder mesh builders; plus source pins, base pins
   (BF-85-1), pbxproj wiring, balance scan. Tree-mode **469/0/1 ALL
   PASS** (1 pending = superseded R7 pin); `--landed` after the push.
+- No Xcode compile — Apple proof pending.
+
+## Mirror cycle 87 — draw half
+
+Target: Android `7e523fd1ed6e6c5c991bd3c61cf251af612d8de0`
+("feat(app): Killer Frost water prims — draw surface water, hide
+marked prim faces", parent `36ff94f7`, tree `49d47df3`, committed
+2026-12-03T04:05:29Z; 5 files +453/−21). Read from the GitHub API
+only (compare `36ff94f7...7e523fd1`, ahead 1 / behind 0).
+
+Trunk sources read via the GitHub API only (SHA-verified blobs):
+- `app/.../world/WaterPrimRenderer.kt` — blob
+  `18e66eca59857f8f8a3532014a2889d4380a2993` (260 lines, NEW)
+- `app/.../world/WorldRenderer.kt` — blob
+  `0e585a7da44c7f88d08163a4390d84915ef5eea4` (2,218 lines, +74)
+- `app/.../world/EnvironmentRenderer.kt` — blob
+  `c76098a7bb2a36733135384b9b2188d4181d581a` (698 lines, +24/−16)
+- `core/.../scene/WaterPrimRender.kt` — blob
+  `d1707145450f1a3ef612094c7f8d4a8ff076b11a` (292 lines, +42/−5)
+- `core/.../WaterPrimRenderTest.kt` — blob
+  `96518a16cf9718d60605822b4cc63e3c7ad70dab` (243 lines, +53)
+
+s287 honoured: PR #6 merge `9d206282` was NOT fetched, checked
+out, read into a tree, built, or mirrored (no Joe go-ahead yet);
+only this commit's own delta (`36ff94f7...7e523fd1`) was read.
+PR #12 is the next cycle's target; PR #19 is CI/lint-only —
+neither was mirrored.
+
+## What landed on iOS this cycle
+
+1. **`WaterPrimRender.swift` (+~95)** — the core delta: `planFor`
+   returns `.notWater` for ANY sculpt (`hasSculpt`, replacing the
+   cycle-85 mesh-only `isMeshSculpt` — the trunk's
+   `obj.sculpt != null` gate, answering the cycle-85 D1/F85-3
+   sculpt-gate gap); NEW `surfaceFootprint(plan:mesh:worldPosition:
+   worldRotation:scale:)` returning `WaterPrimSurfaceGeometry`
+   (de-indexed triangle soup, world XY at z = 0, identity entity
+   transform — the water material lifts vertices to
+   `waterLevel`); `WaterPrimMeshFace` gains `indices: [Int] = []`
+   (empty = vertex order, as the trunk falls back), and
+   `unitBox()` / `unitCylinder()` populate them (fan for the caps,
+   quads for the sides).
+2. **NEW `Linkpoint/WaterPrimRenderer.swift`** — the draw-half
+   model + Filament bind seam (no engine handle, no Filament
+   entity yet): `WaterPrimRendererEntry` (plan + geometry +
+   rotation), `WaterPrimRenderer` reconcile (`sync` — create /
+   rebuild-on-geometry-change / destroy-stale, skips empty and
+   >65,535 footprints, `drawnCount`), `resolveUniforms` (fog
+   colour/density, fresnel, light dir/colour + surface ambient
+   from `EnvironmentLight`, camera, time, pixel angle, water
+   height, yaw-rotated wave dirs, normal scale map, `uWaterBlend`
+   0, glint roughness/lod/specular via `WaterGlint`,
+   applied-id-gated normal-map bind), `footprintBounds` (Filament
+   `Box` as [centre, half-extents]), `drawCommands()` for the
+   Filament-on-Metal view, and the wave tables verbatim from the
+   trunk (`uFrequency` / `uPhase` / `uAmplitude` /
+   `uDirection01` / `uDirection23`, `uNormalScale` 0.06).
+3. **`WaterPrimAtmosphereUniforms`** (in `WaterPrimRenderer.swift`)
+   — the shared atmosphere block, lifted to ONE definition (the
+   trunk's `setAtmosphereUniforms` lift at 7e523fd1): iOS has no
+   `EnvironmentRenderer` / atmosphere block to lift from, so the
+   shared function lives here and the region-water renderer
+   reuses it when it lands. `uLightNorm` resolves today from
+   `EnvironmentLight.lightDirection`; the 12 sky-sourced entries
+   resolve only when `WaterPrimSkyAtmosphere` is supplied (nil
+   until the environment sync exposes them — the material default
+   / analytic fallback applies, nothing invented).
+4. **`SessionBridge.swift` (+~95)** — the feed point (the trunk's
+   `WorldRenderer.syncWaterPrims`): `syncWaterPrimDraws(supplyFor:
+   light:sky:camera:timeSeconds:pixelAngle:eep:normalMapAvailable:)`
+   iterates the tracker's marked ids, skips avatars/attachments,
+   plans each prim, builds its footprint, feeds the renderer, and
+   records `waterHiddenObjectIds` (UUID strings) + the published
+   `waterPrimDrawCount` (the trunk's `WorldStats.waterPrims`).
+   `clearWaterPrimPlans()` also destroys the renderer and resets
+   the hidden set + count.
+5. **`WaterPrim.swift` (+6)** — `WaterPrimTracker.markedIds`
+   (the trunk's `_waterPrims` map keys): the draw sync iterates
+   marked ids even before the description lands.
+6. **pbxproj +2** — ids `…60165` build / `…60166` ref
+   (`WaterPrimRenderer.swift`); live max now `…60166`.
+7. **Vectors R15** — Python mirrors of the draw half (see
+   `vectors.py`).
+
+## Decisions (D87)
+
+- **D87.1 — NO finite-box side walls this cycle.** The brief
+  listed them as deliverable, but the trunk commit explicitly
+  excludes them ("Not done here, by design: finite-box side
+  walls (water.mat flattens z)"). Mirroring the actual delta
+  wins over the brief: the plan's `isFiniteBox` / `boxBounds`
+  stay the plan surface for the walls, the renderer draws the
+  surface footprint only, and the walls are the next chunk on
+  the trunk too (O87-1). The design doc §4 still describes the
+  finite box with visible side walls — the trunk deferred the
+  draw, not the rule.
+- **D87.2 — `hasSculpt` replaces `isMeshSculpt`.** The trunk gate
+  is `obj.sculpt != null` (any sculpt); the cycle-85 input field
+  named the mesh-only case. No Swift call site constructed the
+  old field (the bridge builds inputs from the caller), so the
+  rename is a clean swap, documented in the field comment.
+- **D87.3 — the renderer is a pure model + command seam, not a
+  Filament class.** iOS has no Filament world view, no engine,
+  no scene, no `GpuTextures`. Porting the trunk's Filament calls
+  1:1 would be dead code against imports that do not exist; the
+  model carries every value the Filament bind needs
+  (`WaterPrimDrawCommand`: footprint + bounds + uniforms) and
+  the view creates the entities from it when it lands.
+- **D87.4 — the hidden set is keyed by UUID string, not local
+  id.** The trunk's `waterHiddenLocalIds` keys on the region
+  local id; the base `SimObject` local id is not stable across
+  sessions on iOS, the full id is — and every other water-prims
+  map in this shell already keys on the canonical UUID string.
+- **D87.5 — the atmosphere lift lands as the shared definition,
+  not as a refactor.** There is no iOS `atmosphere()` to lift;
+  inventing a region-water renderer to lift from would be scope
+  invention. The shared function is written once here, and the
+  region-water renderer calls it when it lands (O87-4).
+- **D87.6 — normal-map availability is a caller seam, default
+  false.** iOS has no GPU texture cache; the default
+  `normalMapAvailable` answers false (analytic waves) until the
+  texture cache lands (O87-5). The applied-id gating logic is
+  still pinned, so the bind cannot double-apply.
+
+## Findings (F87)
+
+- **F87.1 — brief-premise correction: side walls are NOT in
+  7e523fd1.** See D87.1. The brief's "finite-box side walls"
+  line describes the design-doc rule, not this commit's delta.
+- **F87.2 — base-seed has NO water-prims module at all
+  (BF-87-1, BF-87-2).** No `WaterPrimRender.kt`, no `WaterPrim.kt`
+  anywhere under base-seed — the whole draw-half core
+  (`surfaceFootprint`, the any-sculpt gate) is trunk-only, as
+  the decision half was. The base follow-up is the water-prims
+  module port, not a two-line patch. BF-85-1 (base `Water`
+  stale) is still open.
+- **F87.3 — no iOS `EnvironmentRenderer` / atmosphere block
+  exists.** The trunk's +24/−16 is a lift of its private
+  `atmosphere()` to a shared top-level function; on iOS there
+  is no region-water renderer and no `uBlueHorizon` anywhere in
+  the tree, so there is nothing to lift (D87.5).
+- **F87.4 — the trunk's `syncWaterPrims` pre-check
+  `o.sculpt != null` is subsumed by `planFor`.** The bridge
+  does not repeat it; the plan gate answers it. The avatar /
+  attachment pre-checks are NOT subsumed (`planFor` does not
+  know avatars) and are pinned in `syncWaterPrimDraws` via the
+  supply struct.
+- **F87.5 — disk 53 GB free (BELOW the 55 GB floor; source-only,
+  no downloads; already reported once — do not re-report).**
+
+## Divergences recorded, not papered over
+
+- **D87.1** — no side-wall draw this cycle (trunk-deferred).
+- **D87.4** — hidden set keyed by UUID string, not local id.
+- **D87.3** — renderer is a pure model + command seam; no
+  Filament entity exists on iOS yet (first Xcode build pending).
+- **D87.6** — normal-map bind defaults to unavailable (no GPU
+  texture cache on iOS yet).
+- **O85-2 still open** — attachment exclusion is a `Bool` on the
+  supply struct, fed by the world view once the attachment root
+  is pinned; the bridge does not guess it.
+- **O85-4 still open** — `syncWaterPrimDraws` defaults `eep` to
+  `.defaultWater` and `sky` to nil; the region/parcel EEP water
+  + sky sample feed in when the environment sync exposes them.
+
+## Open items (O87)
+
+- **O87-1** — finite-box side walls (own material; the trunk's
+  next chunk too — the water material flattens z).
+- **O87-2** — displacer cuts of region water / other prim water.
+- **O87-3** — per-face hide application (`INVISIBLE_APPEARANCE`)
+  in the Filament view from `waterHiddenObjectIds`; the
+  reflections cubemap bind (`uUseEnvironmentMap` → 1); the
+  underwater variant (camera-inside parity).
+- **O87-4** — `WaterPrimSkyAtmosphere` feed from the environment
+  sync (the 12 sky-sourced atmosphere uniforms); region-water
+  renderer reuses `WaterPrimAtmosphereUniforms.resolve`.
+- **O87-5** — GPU texture cache + `normalMapAvailable` feed so
+  the description's normal map binds (analytic waves until then).
+- **O87-6** — `PrimVolume` port / LlMesh→PrimMesh supply (O85-6
+  carries over); world-transform / linkset resolution + mesh
+  supply feed into `syncWaterPrimDraws` via `WaterPrimDrawSupply`.
+- **O87-7** — live call site for `syncWaterPrimDraws` on the
+  object-sync cadence (renderer remainder, with O85-3).
+
+## Verification (cycle 87)
+
+- Cycle-87 iOS vectors (`vectors.py`, R15): the Android target
+  commit + SHA-verified trunk blobs (5 files), all 4 new Android
+  `WaterPrimRenderTest` vectors (box footprint shape, yaw-rotated
+  footprint, sculpt-is-NotWater, mesh-is-NotWater) against the
+  Python footprint mirror, the renderer reconcile (create /
+  rebuild / destroy-stale / 65,535 cap / empty skip), footprint
+  bounds, wave-dir yaw rotation, uniform resolution (fog,
+  fresnel, glint), normal-map id gating, the hidden set + draw
+  count, source pins, base pins (BF-87-1/2), pbxproj wiring,
+  balance scan. Tree-mode **568/0/1 ALL PASS** (1 pending =
+  superseded R7 pin); `--landed` after the push.
 - No Xcode compile — Apple proof pending.

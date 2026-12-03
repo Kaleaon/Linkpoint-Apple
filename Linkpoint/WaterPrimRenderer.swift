@@ -1,0 +1,434 @@
+// Killer Frost water prims — draw half (mirror cycle 87;
+// Android 7e523fd1, WaterPrimRenderer.kt,
+// blob 18e66eca59857f8f8a3532014a2889d4380a2993, +260 lines;
+// WorldRenderer.kt,
+// blob 0e585a7da44c7f88d08163a4390d84915ef5eea4, +74 lines;
+// EnvironmentRenderer.kt,
+// blob c76098a7bb2a36733135384b9b2188d4181d581a, +24/−16 lines;
+// core WaterPrimRender.kt,
+// blob d1707145450f1a3ef612094c7f8d4a8ff076b11a, +42/−5 lines).
+//
+// The `WaterPrimRender.Plan.water` half of the render decision,
+// drawn: each marked prim gets one water entity — its surface
+// footprint (world XY at z = 0; the water material's vertex stage
+// lifts every vertex to `waterLevel`, exactly like the region
+// water quad) with its own water material instance, driven by the
+// plan's resolved parameters — face-0 colour as the fog colour,
+// clarity-derived fog density, description-over-EEP fresnel /
+// wave directions / normal scale / blur, and the description's
+// normal map when it has landed (analytic four-wave fallback
+// until then, same as the region water). The prim's own faces are
+// hidden by the world renderer (the `INVISIBLE_APPEARANCE` path);
+// the prim entity itself stays in the scene graph, so picking
+// still hits it — touch, edit and right-click keep working.
+//
+// This file is the PURE model + the Filament bind seam — no
+// Filament entity exists on iOS yet (no Filament world view;
+// first Xcode build pending), so nothing on screen changes from
+// this file alone. `WaterPrimRenderer` owns the reconcile
+// (create / rebuild-on-geometry-change / destroy-stale), the
+// per-sync uniform resolution, and the per-prim draw commands
+// (`WaterPrimDrawCommand`) the Filament-on-Metal view consumes
+// when it lands. `SessionBridge.syncWaterPrimDraws` is the feed
+// point (the trunk's `WorldRenderer.syncWaterPrims`).
+//
+// Not drawn here, by design (the trunk's own "Not done here" list
+// at 7e523fd1 — mirrored, not invented around): finite-box side
+// walls (the water material flattens z; they need their own
+// material), displacer cuts of the region water / other prim
+// water, the reflections cubemap bind (`uUseEnvironmentMap` stays
+// 0, analytic atmosphere colour), and the underwater variant when
+// the eye drops below a prim's level (the "camera inside" parity
+// from the decision half). All four are follow-ups, recorded in
+// docs/WATER-PRIMS-IOS.md (O87).
+//
+// Shared atmosphere uniforms (the trunk's `EnvironmentRenderer`
+// lift at 7e523fd1: the private `atmosphere()` becomes the shared
+// top-level `setAtmosphereUniforms`, called for the sky, cloud,
+// region-water and prim-water instances alike): iOS has no
+// `EnvironmentRenderer` and no atmosphere block yet — there is
+// nothing to lift from — so the shared definition lives here
+// (`WaterPrimAtmosphereUniforms.resolve`, one function, consumed
+// by the prim-water uniforms and by the region-water renderer
+// when it lands). The sky-sourced values arrive via
+// `WaterPrimSkyAtmosphere`; until the environment sync exposes
+// them they stay nil (the material default / analytic fallback
+// applies — nothing is invented). The one value the shell already
+// has, `uLightNorm`, resolves from `EnvironmentLight` today.
+//
+// iOS notes:
+// - `EnvironmentLight` (EnvironmentLight.swift, E-1) is the one
+//   scene light: its `lightDirection` / `lightDiffuse` are the
+//   trunk's `state.lightDirection` / `state.lightDiffuse`, and its
+//   `ambient` already resolves the trunk's `sunUp ? sunAmbient :
+//   moonAmbient` branch, so the water surface ambient reads it
+//   directly.
+// - `WaterGlint` (WaterGlint.swift, session 249, E-4) supplies
+//   the glint chain: `glintRoughness` (2x the blur multiplier),
+//   `probeLod` (cubemap levels from the 64px default), and
+//   `waterSpecular` (WATER_SPECULAR colour).
+// - The wave tables (`uFrequency` / `uPhase` / `uAmplitude` /
+//   `uDirection01` / `uDirection23`, `uNormalScale` 0.06) are the
+//   trunk's constants from the web renderer (`WATER_WAVES` in
+//   sky.ts) — the same constants the region water takes; the
+//   analytic fallback path needs them.
+// - The normal-map bind is applied-id gated: a map that has not
+//   landed yet keeps the analytic waves (`useNormalMap` false);
+//   the texture lookup itself (`normalMapAvailable`) is a caller
+//   seam — iOS has no GPU texture cache yet, so the default
+//   answers false until the texture cache lands (O87-5).
+// - Index counts above 65,535 are skipped (the trunk's USHORT
+//   index-buffer limit); an empty footprint is skipped the same
+//   way — the prim is not drawn and leaves the hidden set.
+// - `uWaterBlend` stays 0 (the description's single normal map
+//   goes in both slots — no cross-fade); `uUseEnvironmentMap`
+//   stays 0 until the cubemap bind lands.
+//
+// Unverified until a device/CI run proves it: no Filament entity
+// for a water prim has ever rendered on screen. No Xcode compile
+// — Apple proof pending.
+
+import Foundation
+
+/// The sky-sourced half of the shared atmosphere block (the
+/// trunk's `EnvSample.sky` + `EnvSample.state` fields
+/// `setAtmosphereUniforms` reads). The environment sync does not
+/// expose these on iOS yet — this struct is the shape it feeds in
+/// when it lands (O87-4).
+struct WaterPrimSkyAtmosphere: Equatable {
+    var blueHorizon: [Double]
+    var blueDensity: [Double]
+    /// The sky ambient (NOT the scene-light ambient — the trunk's
+    /// `sky.ambient`, distinct from `EnvironmentLight.ambient`).
+    var ambient: [Double]
+    var sunlightColor: [Double]
+    var glow: [Double]
+    var hazeHorizon: Double
+    var hazeDensity: Double
+    var densityMultiplier: Double
+    var maxY: Double
+    var cloudShadow: Double
+    var sunUp: Bool
+    var sunMoonGlowFactor: Double
+}
+
+/// The shared atmosphere uniforms (the `uBlueHorizon` …
+/// `uSunMoonGlow` parameters all the water/sky/cloud materials
+/// take): one definition, bound everywhere from the same sample,
+/// so the region water and the prim water can never disagree.
+/// A nil entry is not bound — the material default / analytic
+/// fallback applies — until the environment sync supplies it.
+struct WaterPrimAtmosphereUniforms: Equatable {
+    var blueHorizon: [Float]?
+    var blueDensity: [Float]?
+    var ambient: [Float]?
+    var sunlight: [Float]?
+    var glow: [Float]?
+    /// From the state light direction — the one value the shell
+    /// already has (`EnvironmentLight.lightDirection`).
+    var lightNorm: [Float]?
+    var hazeHorizon: Float?
+    var hazeDensity: Float?
+    var densityMultiplier: Float?
+    var maxY: Float?
+    var cloudShadow: Float?
+    var sunUp: Float?
+    var sunMoonGlow: Float?
+
+    /// The trunk's `setAtmosphereUniforms` (7e523fd1), as a pure
+    /// value: `lightDirection` always resolves (`uLightNorm`); the
+    /// sky-sourced entries resolve only when `sky` is supplied.
+    static func resolve(lightDirection: [Double], sky: WaterPrimSkyAtmosphere?) -> WaterPrimAtmosphereUniforms {
+        func f3(_ a: [Double]) -> [Float] {
+            [Float(a[0]), Float(a[1]), Float(a[2])]
+        }
+        return WaterPrimAtmosphereUniforms(
+            blueHorizon: sky.map { f3($0.blueHorizon) },
+            blueDensity: sky.map { f3($0.blueDensity) },
+            ambient: sky.map { f3($0.ambient) },
+            sunlight: sky.map { f3($0.sunlightColor) },
+            glow: sky.map { f3($0.glow) },
+            lightNorm: f3(lightDirection),
+            hazeHorizon: sky.map { Float($0.hazeHorizon) },
+            hazeDensity: sky.map { Float($0.hazeDensity) },
+            densityMultiplier: sky.map { Float($0.densityMultiplier) },
+            maxY: sky.map { Float($0.maxY) },
+            cloudShadow: sky.map { Float($0.cloudShadow) },
+            sunUp: sky.map { $0.sunUp ? 1 : 0 },
+            sunMoonGlow: sky.map { Float($0.sunMoonGlowFactor) }
+        )
+    }
+}
+
+/// The per-prim water uniforms for one sync, resolved from the
+/// plan + the environment light + the camera — the values the
+/// trunk's `WaterPrimRenderer.updateUniforms` sets on the prim's
+/// water material instance (7e523fd1).
+struct WaterPrimDrawUniforms: Equatable {
+    /// Face-0 colour as the fog tint (spec §2).
+    var fogColor: [Float]
+    /// Clarity-derived fog density.
+    var fogDensity: Float
+    var fresnelScale: Float
+    var fresnelOffset: Float
+    var lightDir: [Float]
+    var lightColor: [Float]
+    /// The water surface ambient (design §6, E-6 — the raised sun
+    /// ambient; `EnvironmentLight.ambient` already resolves the
+    /// sun/moon branch).
+    var surfaceAmbient: [Float]
+    var cameraPos: [Float]
+    var timeSeconds: Float
+    var pixelAngle: Float
+    /// The plan's water level (`uWaterHeight`).
+    var waterHeight: Float
+    /// Prim-local wave directions rotated into world frame by the
+    /// prim's yaw (spec §3, "rotates with prim yaw").
+    var waveDir1: [Float]
+    var waveDir2: [Float]
+    var normalScaleMap: [Float]
+    /// Always 0: the description's single normal map goes in both
+    /// slots — no cross-fade.
+    var waterBlend: Float
+    /// PBR glint (design §6, E-4): effective roughness (2x the
+    /// blur multiplier), probe mip level, WATER_SPECULAR colour.
+    var roughness: Float
+    var reflectionLod: Float
+    var specular: [Float]
+    /// The description's normal map is bound (its texture landed).
+    var useNormalMap: Bool
+    var normalMapId: UUID
+    /// The shared atmosphere block (one definition for region +
+    /// prim water).
+    var atmosphere: WaterPrimAtmosphereUniforms
+}
+
+/// One drawn water prim: the plan, its footprint, and the prim's
+/// world rotation — the trunk's `WaterPrimRenderer.Entry`.
+struct WaterPrimRendererEntry {
+    var plan: WaterPrimPlan
+    var geometry: WaterPrimRender.WaterPrimSurfaceGeometry
+    /// The prim's world rotation: the description's wave
+    /// directions are prim-local (spec §3, "rotates with prim
+    /// yaw") and must be rotated into world frame before they
+    /// reach the shader's world-XY scroll.
+    var rotation: CameraQuat
+}
+
+/// What the world view supplies per marked object on the
+/// object-sync cadence — the trunk's `WorldRenderer.syncWaterPrims`
+/// inputs, as Swift values (the world view owns the meshes +
+/// transforms; the bridge only reconciles them).
+struct WaterPrimDrawSupply {
+    var input: WaterPrimObjectInput
+    var mesh: WaterPrimMesh
+    /// Avatars never carry a marker (the trunk skips them).
+    var isAvatar: Bool
+    /// The prim is worn (attachment root resolved) — the trunk
+    /// skips attachments; the world view reports this once the
+    /// attachment root is pinned on iOS (O85-2).
+    var isAttachment: Bool
+    /// The linkset-resolved world transform (root prims: the
+    /// object's own position/rotation; children: resolved through
+    /// the linkset chain).
+    var worldPosition: CameraVec3
+    var worldRotation: CameraQuat
+}
+
+/// One draw command for the Filament-on-Metal view: the footprint
+/// to build the vertex/index buffers from, the bounding box, and
+/// the uniforms for this sync. The view creates one water entity
+/// per command (its own water material instance) and destroys it
+/// when the command disappears from `sync` output.
+struct WaterPrimDrawCommand: Equatable {
+    var objectId: UUID
+    var geometry: WaterPrimRender.WaterPrimSurfaceGeometry
+    /// Filament `Box` as [centreX, centreY, waterLevel,
+    /// halfX, halfY, 1] (see `WaterPrimRenderer.footprintBounds`).
+    var bounds: [Float]
+    var uniforms: WaterPrimDrawUniforms
+}
+
+/// Killer Frost water prims, app renderer (studio-plan/
+/// water-prims-format.md §4; Phase 5 track, steps (c)+(d)) — the
+/// pure reconcile + uniform resolution. The Filament entity
+/// lifecycle (create / setGeometryAt / destroy) is the view's job
+/// from the `WaterPrimDrawCommand`s this class emits; the class
+/// itself holds no engine handle, so it stays testable without a
+/// renderer.
+final class WaterPrimRenderer {
+    /// One drawn water prim: the last geometry + uniforms, and the
+    /// normal-map bind state (applied-id gated, as on the trunk).
+    struct DrawnPrim {
+        var objectId: UUID
+        var positions: [Float]
+        var appliedNormalMap: UUID?
+        var normalMapEnabled: Bool
+        var uniforms: WaterPrimDrawUniforms
+    }
+
+    /// The USHORT index-buffer limit (the trunk skips footprints
+    /// over this count — they cannot be drawn).
+    static let maxIndexCount = 65_535
+
+    /// Wave tables from the web renderer (`WATER_WAVES` in
+    /// sky.ts) — the same constants the region water sets on its
+    /// instance; the analytic fallback path needs them.
+    static let waveFrequency: [Float] = [17.951958, 12.566371, 8.975979, 15.707963]
+    static let wavePhase: [Float] = [1.73, 0.64, 1.27, 0.9]
+    static let waveAmplitude: [Float] = [0.5, 0.5, 0.3, 0.4]
+    static let waveDirection01: [Float] = [1, 0.3, 0.4, 0.75]
+    static let waveDirection23: [Float] = [-0.5, 0.7, 0.63, -0.3]
+    static let waveNormalScale: Float = 0.06
+
+    private(set) var prims: [UUID: DrawnPrim] = [:]
+
+    /// Marked water prims currently drawn (the trunk's
+    /// `WorldStats.waterPrims`).
+    var drawnCount: Int { prims.count }
+
+    /// Reconcile the drawn water prims with the current plans and
+    /// push the per-sync uniforms. Runs on the object-sync
+    /// cadence (scene version change or 500 ms), like the region
+    /// water's ~1/s cadence — the time and camera uniforms ride
+    /// every sync, so the waves keep moving. Uniform sets are
+    /// unconditional per sync (the region water does the same);
+    /// only the normal-map bind is applied-id gated.
+    func sync(
+        entries: [WaterPrimRendererEntry],
+        light: EnvironmentLight,
+        sky: WaterPrimSkyAtmosphere? = nil,
+        camera: [Float],
+        timeSeconds: Float,
+        pixelAngle: Float,
+        normalMapAvailable: (UUID) -> Bool = { _ in false }
+    ) {
+        var keep: Set<UUID> = []
+        for entry in entries {
+            guard case let .water(objectId: objectId, _, _, params: _, _, _, _) = entry.plan,
+                  let id = objectId else { continue }
+            if entry.geometry.indexCount == 0 || entry.geometry.indexCount > Self.maxIndexCount { continue }
+            keep.insert(id)
+            let available = normalMapAvailable(entry.planNormalMapId)
+            if var drawn = prims[id] {
+                if entry.geometry.positions != drawn.positions {
+                    drawn.positions = entry.geometry.positions
+                }
+                drawn.uniforms = Self.resolveUniforms(
+                    entry: entry, light: light, sky: sky, camera: camera,
+                    timeSeconds: timeSeconds, pixelAngle: pixelAngle,
+                    normalMapIsAvailable: available)
+                drawn.normalMapEnabled = available
+                drawn.appliedNormalMap = available ? entry.planNormalMapId : nil
+                prims[id] = drawn
+            } else {
+                let uniforms = Self.resolveUniforms(
+                    entry: entry, light: light, sky: sky, camera: camera,
+                    timeSeconds: timeSeconds, pixelAngle: pixelAngle,
+                    normalMapIsAvailable: available)
+                prims[id] = DrawnPrim(
+                    objectId: id,
+                    positions: entry.geometry.positions,
+                    appliedNormalMap: available ? entry.planNormalMapId : nil,
+                    normalMapEnabled: available,
+                    uniforms: uniforms)
+            }
+        }
+        for id in prims.keys where !keep.contains(id) {
+            prims.removeValue(forKey: id)
+        }
+    }
+
+    /// The draw commands for the Filament-on-Metal view, one per
+    /// drawn prim, in object-id order (deterministic for the view).
+    func drawCommands() -> [WaterPrimDrawCommand] {
+        prims.values.sorted { $0.objectId.uuidString < $1.objectId.uuidString }.map {
+            WaterPrimDrawCommand(
+                objectId: $0.objectId,
+                geometry: WaterPrimRender.WaterPrimSurfaceGeometry(
+                    positions: $0.positions, indexCount: $0.positions.count / 3),
+                bounds: Self.footprintBounds(positions: $0.positions, waterLevel: $0.uniforms.waterHeight),
+                uniforms: $0.uniforms)
+        }
+    }
+
+    /// The footprint's bounding box as [centreX, centreY,
+    /// waterLevel, halfX, halfY, 1] (the trunk's
+    /// `footprintBounds`, a Filament `Box`).
+    static func footprintBounds(positions: [Float], waterLevel: Float) -> [Float] {
+        var minX = Float.greatestFiniteMagnitude
+        var minY = Float.greatestFiniteMagnitude
+        var maxX = -Float.greatestFiniteMagnitude
+        var maxY = -Float.greatestFiniteMagnitude
+        for i in stride(from: 0, to: positions.count, by: 3) {
+            if positions[i] < minX { minX = positions[i] }
+            if positions[i] > maxX { maxX = positions[i] }
+            if positions[i + 1] < minY { minY = positions[i + 1] }
+            if positions[i + 1] > maxY { maxY = positions[i + 1] }
+        }
+        return [(minX + maxX) / 2, (minY + maxY) / 2, waterLevel,
+                (maxX - minX) / 2, (maxY - minY) / 2, 1]
+    }
+
+    /// The per-sync uniforms for one entry (the trunk's
+    /// `updateUniforms`, as a pure value).
+    static func resolveUniforms(
+        entry: WaterPrimRendererEntry,
+        light: EnvironmentLight,
+        sky: WaterPrimSkyAtmosphere? = nil,
+        camera: [Float],
+        timeSeconds: Float,
+        pixelAngle: Float,
+        normalMapIsAvailable: Bool = false
+    ) -> WaterPrimDrawUniforms {
+        guard case let .water(_, _, waterLevel: level, params: p, _, _, _) = entry.plan else {
+            preconditionFailure("resolveUniforms needs a .water plan")
+        }
+        let w1 = entry.rotation.rotate(CameraVec3(
+            x: p.largeWaveDirection[0], y: p.largeWaveDirection[1], z: 0))
+        let w2 = entry.rotation.rotate(CameraVec3(
+            x: p.smallWaveDirection[0], y: p.smallWaveDirection[1], z: 0))
+        let rough = WaterGlint.glintRoughness(blurMultiplier: Double(p.blurMultiplier))
+        let lod = WaterGlint.probeLod(roughness: rough, levels: WaterGlint.cubemapLevels())
+        let spec = WaterGlint.waterSpecular(
+            lightDiffuse: light.lightDiffuse, lightDirection: light.lightDirection)
+        return WaterPrimDrawUniforms(
+            fogColor: [p.colour.r, p.colour.g, p.colour.b],
+            fogDensity: p.fogDensity,
+            fresnelScale: p.fresnelScale,
+            fresnelOffset: p.fresnelOffset,
+            lightDir: light.lightDirection.map { Float($0) },
+            lightColor: light.lightDiffuse.map { Float($0) },
+            surfaceAmbient: light.ambient.map { Float($0) },
+            cameraPos: camera,
+            timeSeconds: timeSeconds,
+            pixelAngle: pixelAngle,
+            waterHeight: level,
+            waveDir1: [w1.x, w1.y],
+            waveDir2: [w2.x, w2.y],
+            normalScaleMap: p.waveletNormalScale,
+            waterBlend: 0,
+            roughness: Float(rough),
+            reflectionLod: Float(lod),
+            specular: spec.map { Float($0) },
+            useNormalMap: normalMapIsAvailable,
+            normalMapId: p.normalMapId,
+            atmosphere: WaterPrimAtmosphereUniforms.resolve(
+                lightDirection: light.lightDirection, sky: sky))
+    }
+
+    func destroy() {
+        prims.removeAll()
+    }
+}
+
+extension WaterPrimRendererEntry {
+    /// The plan's resolved normal-map id (`.water` only — the
+    /// sync loop never calls this on another plan).
+    var planNormalMapId: UUID {
+        guard case let .water(_, _, _, params: p, _, _, _) = plan else {
+            preconditionFailure("planNormalMapId needs a .water plan")
+        }
+        return p.normalMapId
+    }
+}

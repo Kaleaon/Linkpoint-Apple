@@ -236,5 +236,62 @@ final class RenderingAndSceneTests: XCTestCase {
         XCTAssertEqual(bounds, [123, 123, 20, 133, 133, 24])
         XCTAssertEqual(params.colour, WaterPrimRgb(0.1, 0.4, 0.6))
         XCTAssertEqual(params.fogModifier, 0.8, accuracy: 1e-5)
+
+        // Any sculpt prim returns .notWater (Mirror Cycle 87).
+        var sculptInput = input
+        sculptInput.hasSculpt = true
+        XCTAssertEqual(
+            WaterPrimRender.planFor(sculptInput, settings: parsed, mesh: .unitBox(), eep: .defaultWater),
+            .notWater
+        )
+
+        // Surface footprint projects top face to world XY at z = 0 (3 fan triangles = 9 vertices).
+        let footprint = WaterPrimRender.surfaceFootprint(
+            plan: plan,
+            mesh: .unitBox(),
+            worldPosition: input.position,
+            worldRotation: .identity,
+            scale: input.scale
+        )
+        XCTAssertEqual(footprint.indexCount, 9)
+        XCTAssertEqual(footprint.positions.count, 27)
+        for i in stride(from: 2, to: footprint.positions.count, by: 3) {
+            XCTAssertEqual(footprint.positions[i], 0, accuracy: 1e-6)
+        }
+
+        // WaterPrimRenderer reconcile, normal-map gating, 90° yaw wave rotation, and USHORT cap.
+        let halfSqrt2 = Float(0.5.squareRoot())
+        let yaw90 = CameraQuat(x: 0, y: 0, z: halfSqrt2, w: halfSqrt2)
+        let light = EnvironmentLight(
+            sunDirection: [0, 0, 1],
+            moonDirection: [0, 0, -1],
+            sunDiffuse: [0.8, 0.8, 0.7],
+            moonDiffuse: [0.1, 0.1, 0.15],
+            sunAmbient: [0.25, 0.25, 0.25],
+            moonAmbient: [0.05, 0.05, 0.08]
+        )
+        let renderer = WaterPrimRenderer()
+        renderer.sync(
+            entries: [WaterPrimRendererEntry(plan: plan, geometry: footprint, rotation: yaw90)],
+            light: light,
+            camera: [128, 120, 26],
+            timeSeconds: 12.5,
+            pixelAngle: 0.001,
+            normalMapAvailable: { _ in true }
+        )
+        XCTAssertEqual(renderer.drawnCount, 1)
+        let cmds = renderer.drawCommands()
+        XCTAssertEqual(cmds.count, 1)
+        XCTAssertEqual(cmds[0].bounds, [128, 128, 24, 5, 5, 1])
+        XCTAssertTrue(cmds[0].uniforms.useNormalMap)
+        // (1.5, -0.5) rotated +90° around Z -> (0.5, 1.5)
+        XCTAssertEqual(cmds[0].uniforms.waveDir1[0], 0.5, accuracy: 1e-4)
+        XCTAssertEqual(cmds[0].uniforms.waveDir1[1], 1.5, accuracy: 1e-4)
+        XCTAssertNil(cmds[0].uniforms.atmosphere.blueHorizon)
+        XCTAssertEqual(cmds[0].uniforms.atmosphere.lightNorm, [0, 0, 1])
+
+        // Empty sync destroys stale drawn prims.
+        renderer.sync(entries: [], light: light, camera: [0, 0, 0], timeSeconds: 13, pixelAngle: 0.001)
+        XCTAssertEqual(renderer.drawnCount, 0)
     }
 }
