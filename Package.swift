@@ -6,75 +6,12 @@
 // builds via `Linkpoint/Linkpoint.xcodeproj` (including app-hosted simulator
 // tests in `LinkpointTests`). This SwiftPM manifest compiles all pure-Swift
 // model, geometry, rendering-policy, camera, XR, voice, SLurl, cache, update,
-// payment, and diagnostics sources directly from `Linkpoint/` as `LinkpointCore`,
+// payment, and diagnostics sources directly from `Linkpoint/` as `LinkpointCore`
+// (excluding only bundle metadata and app-only SwiftUI/UIKit/`linkpoint_base`
+// view/bridge files so newly mirrored pure-Swift files are discovered automatically),
 // enabling fast `swift build` and `swift test` verification without booting a simulator.
 
 import PackageDescription
-
-let pureSwiftSources: [String] = [
-    "AccessibilityRemap.swift",
-    "AccessibleControls.swift",
-    "AppUpdateChecker.swift",
-    "AppUpdateInfo.swift",
-    "AssetStreaming.swift",
-    "AutoBugReporter.swift",
-    "CacheSettingsView.swift",
-    "CachingHttp.swift",
-    "CameraPresetStore.swift",
-    "CameraPresets.swift",
-    "CrashReportPopup.swift",
-    "Diagnostics.swift",
-    "Director.swift",
-    "DirectorPersistence.swift",
-    "DirectorPlayback.swift",
-    "DirectorSampler.swift",
-    "DirectorStore.swift",
-    "DynamicCubemap.swift",
-    "EnvironmentLight.swift",
-    "EnvironmentMapBind.swift",
-    "FilamentLights.swift",
-    "FilamentVersion.swift",
-    "Glow.swift",
-    "GroupChat.swift",
-    "Inventory.swift",
-    "LanguagePreferenceStore.swift",
-    "LightFade.swift",
-    "LindenPaymentModal.swift",
-    "LodPreferences.swift",
-    "MacroScriptStore.swift",
-    "MeshLod.swift",
-    "Minimap.swift",
-    "MotionInterpolation.swift",
-    "PunctualLight.swift",
-    "RecordingConsent.swift",
-    "ReflectionsManager.swift",
-    "SlurlParser.swift",
-    "SpotProjector.swift",
-    "SpotShadow.swift",
-    "StreamingCache.swift",
-    "StreamingCacheController.swift",
-    "SunShadow.swift",
-    "TeleportSession.swift",
-    "TextureEviction.swift",
-    "VoiceApmConfig.swift",
-    "VoiceEngine.swift",
-    "VoiceGate.swift",
-    "VoiceModeration.swift",
-    "VoiceProcessingSettingsStore.swift",
-    "WaterFog.swift",
-    "WaterGlint.swift",
-    "WaterMaterialScroll.swift",
-    "WaterPrim.swift",
-    "WaterPrimRender.swift",
-    "WaterPrimRenderer.swift",
-    "WaterPrimWind.swift",
-    "WaypointStore.swift",
-    "WebRtcVoiceAdapter.swift",
-    "WorldInput.swift",
-    "XrCameraRig.swift",
-    "XrRuntimeProbe.swift",
-    "XrSessionController.swift",
-]
 
 let package = Package(
     name: "LinkpointApple",
@@ -93,6 +30,7 @@ let package = Package(
             name: "LinkpointCore",
             path: "Linkpoint",
             exclude: [
+                "Frameworks",
                 "Info.plist",
                 "Localizable.xcstrings",
                 "Linkpoint.xcodeproj",
@@ -140,8 +78,7 @@ let package = Package(
                 "WorldAccessibility.swift",
                 "WorldInputFocus.swift",
                 "WorldInputSettings.swift",
-            ],
-            sources: pureSwiftSources
+            ]
         ),
         .testTarget(
             name: "LinkpointTests",
