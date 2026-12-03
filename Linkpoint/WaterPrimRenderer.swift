@@ -33,12 +33,17 @@
 // point (the trunk's `WorldRenderer.syncWaterPrims`).
 //
 // Not drawn here, by design (the trunk's own "Not done here" list
-// at 7e523fd1 — mirrored, not invented around): the reflections
-// cubemap bind (`uUseEnvironmentMap` stays 0, analytic atmosphere
-// colour), and the underwater variant when the eye drops below a
-// prim's level (the "camera inside" parity from the decision
-// half). Both are follow-ups, recorded in
-// docs/WATER-PRIMS-IOS.md (O87). The finite-box side walls ARE
+// at 7e523fd1 — mirrored, not invented around): the underwater
+// variant when the eye drops below a prim's level (the "camera
+// inside" parity from the decision half). It is the remaining
+// follow-up, recorded in docs/WATER-PRIMS-IOS.md (O87). The
+// reflections cubemap bind IS done here since cycle 91 (Android
+// 0985e441): `bindEnvironmentMap` (same policy as the region
+// water's, design §6 W-3) puts the reflections texture on every
+// live prim-water instance, and a prim created after the cubemap
+// landed starts in the bound state — see `WaterPrimRenderer
+// .bindEnvironmentMap` and `EnvironmentMapBind.swift`. The
+// finite-box side walls ARE
 // drawn here since cycle 88 (Android b8e4fb27): one `prim_blend`
 // wall set per finite-box prim — the water material flattens z,
 // so the walls reuse the plain-prim material with the face-0
@@ -93,7 +98,10 @@
 //   way — the prim is not drawn and leaves the hidden set.
 // - `uWaterBlend` stays 0 (the description's single normal map
 //   goes in both slots — no cross-fade); `uUseEnvironmentMap`
-//   stays 0 until the cubemap bind lands.
+//   resolves from the applied cubemap bind (cycle 91): 1 once
+//   `bindEnvironmentMap` has bound a texture, 0 on the analytic
+//   path until then — a prim created after the cubemap landed
+//   starts bound, never analytic.
 //
 // Unverified until a device/CI run proves it: no Filament entity
 // for a water prim has ever rendered on screen. No Xcode compile
@@ -209,6 +217,13 @@ struct WaterPrimDrawUniforms: Equatable {
     /// The description's normal map is bound (its texture landed).
     var useNormalMap: Bool
     var normalMapId: UUID
+    /// The reflections cubemap is bound to this instance
+    /// (`uUseEnvironmentMap` 1, cycle 91, Android 0985e441): the
+    /// instance samples `uEnvironmentMap` (the renderer's
+    /// `appliedEnvironmentMap`) instead of the analytic
+    /// atmosphereColor. False keeps the analytic path — the
+    /// white placeholder is never sampled either way.
+    var useEnvironmentMap: Bool
     /// The shared atmosphere block (one definition for region +
     /// prim water).
     var atmosphere: WaterPrimAtmosphereUniforms
@@ -471,6 +486,59 @@ final class WaterPrimRenderer {
     /// `WorldStats.waterPrims`).
     var drawnCount: Int { prims.count }
 
+    /// Reflections cubemap currently bound to prim water's
+    /// `uEnvironmentMap` (cycle 91, Android 0985e441; design §6,
+    /// W-3; same applied-id pattern as the region water's bind):
+    /// the cubemap is rebuilt as a fresh texture object when the
+    /// SH fingerprint moves, so an identity check is the rebind
+    /// trigger. Nil while the analytic atmosphereColor path is in
+    /// use. No separate enabled flag: the identity gate in
+    /// `resolveEnvironmentMapBind` subsumes it — a null bind
+    /// after a null bind is a no-change, never a re-set. The
+    /// handle is opaque `AnyObject` — no Filament Texture type
+    /// exists on iOS yet; the Filament-on-Metal view supplies
+    /// the real reflections texture when it lands, and binds
+    /// this one texture to every prim-water instance (the
+    /// per-instance flag rides in
+    /// `WaterPrimDrawUniforms.useEnvironmentMap`).
+    private(set) var appliedEnvironmentMap: AnyObject? = nil
+
+    /// Bind the reflections cubemap into every live prim-water
+    /// instance (cycle 91, Android 0985e441; design §6, W-3;
+    /// Killer Frost water prims, spec §3, Phase 5 track, step
+    /// (c)+(d)). The caller is
+    /// `SessionBridge.syncWaterPrimEnvironmentMap`, beside the
+    /// region water's bind when the region-water renderer lands,
+    /// so both water kinds always see the same cubemap:
+    /// `texture` is the reflections cubemap, or nil when the
+    /// cubemap was torn down (dynamic-sky IBL flag off) or never
+    /// built (format unsupported). A null bind restores the white
+    /// placeholder and flips the flag back to 0, so the analytic
+    /// path resumes. Rebinds only when the texture identity
+    /// moves; a prim created after a bind starts in the bound
+    /// state — see `sync`.
+    func bindEnvironmentMap(_ texture: AnyObject?) {
+        let bind = resolveEnvironmentMapBind(texture: texture, applied: appliedEnvironmentMap)
+        if bind.changed {
+            for id in prims.keys {
+                applyEnvironmentMapBind(&prims[id]!.uniforms, bind: bind)
+            }
+        }
+        appliedEnvironmentMap = texture
+    }
+
+    /// Apply one resolved cubemap bind to a single water
+    /// material instance's uniforms (the trunk's
+    /// `applyEnvironmentMapBind`, as data: the texture itself is
+    /// the renderer's `appliedEnvironmentMap`, bound by the view
+    /// — only the flag rides per instance).
+    private func applyEnvironmentMapBind(
+        _ uniforms: inout WaterPrimDrawUniforms,
+        bind: EnvironmentMapBind<AnyObject>
+    ) {
+        uniforms.useEnvironmentMap = bind.useEnvironmentMap
+    }
+
     /// Reconcile the drawn water prims with the current plans and
     /// push the per-sync uniforms. Runs on the object-sync
     /// cadence (scene version change or 500 ms), like the region
@@ -494,6 +562,13 @@ final class WaterPrimRenderer {
         normalMapAvailable: (UUID) -> Bool = { _ in false }
     ) {
         var keep: Set<UUID> = []
+        // Reflection env (cycle 91, Android 0985e441): the
+        // current applied bind, as the flag every sync passes in
+        // — a prim created after the cubemap landed resolves
+        // against this state and starts in the bound state (the
+        // trunk's `create()` initial-bind resolution), never on
+        // the analytic path until a rebind that may never come.
+        let environmentMapBound = appliedEnvironmentMap != nil
         for entry in entries {
             guard case let .water(objectId: objectId, _, _, params: _, _, _, _) = entry.plan,
                   let id = objectId else { continue }
@@ -508,7 +583,8 @@ final class WaterPrimRenderer {
                     entry: entry, displacers: displacers,
                     light: light, sky: sky, camera: camera,
                     timeSeconds: timeSeconds, pixelAngle: pixelAngle,
-                    normalMapIsAvailable: available)
+                    normalMapIsAvailable: available,
+                    useEnvironmentMap: environmentMapBound)
                 drawn.normalMapEnabled = available
                 drawn.appliedNormalMap = available ? entry.planNormalMapId : nil
                 Self.syncWall(&drawn, entry: entry, light: light, camera: camera)
@@ -518,7 +594,8 @@ final class WaterPrimRenderer {
                     entry: entry, displacers: displacers,
                     light: light, sky: sky, camera: camera,
                     timeSeconds: timeSeconds, pixelAngle: pixelAngle,
-                    normalMapIsAvailable: available)
+                    normalMapIsAvailable: available,
+                    useEnvironmentMap: environmentMapBound)
                 var drawn = DrawnPrim(
                     objectId: id,
                     positions: entry.geometry.positions,
@@ -659,7 +736,10 @@ final class WaterPrimRenderer {
     }
 
     /// The per-sync uniforms for one entry (the trunk's
-    /// `updateUniforms`, as a pure value).
+    /// `updateUniforms`, as a pure value). `useEnvironmentMap`
+    /// is the current applied cubemap bind (cycle 91): the
+    /// caller passes the renderer's applied state, so a prim
+    /// created after the cubemap landed starts bound.
     static func resolveUniforms(
         entry: WaterPrimRendererEntry,
         displacers: [WaterPrimRender.WaterPrimDisplacerCutGeometry] = [],
@@ -668,7 +748,8 @@ final class WaterPrimRenderer {
         camera: [Float],
         timeSeconds: Float,
         pixelAngle: Float,
-        normalMapIsAvailable: Bool = false
+        normalMapIsAvailable: Bool = false,
+        useEnvironmentMap: Bool = false
     ) -> WaterPrimDrawUniforms {
         guard case let .water(_, _, waterLevel: level, params: p, _, _, _) = entry.plan else {
             preconditionFailure("resolveUniforms needs a .water plan")
@@ -709,6 +790,7 @@ final class WaterPrimRenderer {
             specular: spec.map { Float($0) },
             useNormalMap: normalMapIsAvailable,
             normalMapId: p.normalMapId,
+            useEnvironmentMap: useEnvironmentMap,
             atmosphere: WaterPrimAtmosphereUniforms.resolve(
                 lightDirection: light.lightDirection, sky: sky),
             displacers: WaterPrimDisplacerUniforms.pack(cuts: primCuts))
@@ -716,6 +798,10 @@ final class WaterPrimRenderer {
 
     func destroy() {
         prims.removeAll()
+        // The cubemap is torn down with the world (the trunk
+        // recreates the renderer per world); the next world
+        // starts analytic until its environment sync binds again.
+        appliedEnvironmentMap = nil
     }
 }
 

@@ -2778,6 +2778,36 @@ final class SessionBridge: ObservableObject {
         waterPrimDrawCount = waterPrimRenderer.drawnCount
     }
 
+    /// The reflections-cubemap bind for prim water (mirror cycle
+    /// 91, Android 0985e441, `WorldRenderer.syncEnvironment`):
+    /// the feed point the environment sync calls, beside the
+    /// region-water bind, so both water kinds always see the same
+    /// cubemap — in BOTH branches: teardown-null (dynamic-sky
+    /// IBL flag off, or the cubemap never built) and rebuild (a
+    /// fresh texture after the SH fingerprint moved). A null bind
+    /// restores the white placeholder + flag 0 on every live
+    /// prim-water instance, so the analytic path resumes; a
+    /// rebind only happens when the texture identity moves.
+    /// iOS has no `syncEnvironment` and no region-water renderer
+    /// yet, so this is the seam the environment sync calls when
+    /// it lands (O91.2); until then the applied state stays nil
+    /// and prim water stays on the analytic path. The texture
+    /// handle is opaque (`AnyObject`) — no Filament Texture type
+    /// exists on iOS yet; the Filament-on-Metal view supplies
+    /// the real reflections texture when it lands.
+    func syncWaterPrimEnvironmentMap(_ texture: AnyObject?) {
+        waterPrimRenderer.bindEnvironmentMap(texture)
+    }
+
+    /// The reflections cubemap currently applied to prim water
+    /// (nil while the analytic path is in use) — the view binds
+    /// this one texture to every prim-water material instance,
+    /// with the per-command `useEnvironmentMap` flag from
+    /// `WaterPrimDrawCommand.uniforms`.
+    var waterPrimAppliedEnvironmentMap: AnyObject? {
+        waterPrimRenderer.appliedEnvironmentMap
+    }
+
     /// Clear the water-prim mirrors (login / logout): the tracker,
     /// the parsed settings, the plan cache and the pending fetches
     /// are per-session state — none of them survives into the next

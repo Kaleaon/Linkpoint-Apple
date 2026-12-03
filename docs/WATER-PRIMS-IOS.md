@@ -1,4 +1,4 @@
-# Killer Frost water prims — iOS parity spec (mirror cycles 85 + 87 + 88 + 89)
+# Killer Frost water prims — iOS parity spec (mirror cycles 85 + 87 + 88 + 89 + 91)
 
 Target: Android `0fb524a8f02df3c08520afb84b7bda44a147d68b`
 ("Killer Frost water prims — render-decision half", parent `474f28cf`,
@@ -695,3 +695,178 @@ Trunk sources read via the GitHub API only (SHA-verified blobs):
   recorded only), balance scan. Tree-mode result recorded in
   `docs/MIRROR-CYCLE-89.md`; `--landed` after the push.
 - No Xcode compile — Apple proof pending.
+
+## Mirror cycle 91 — reflections cubemap bind for prim water
+
+Target: Linkpoint-Android `0985e441` ("feat(app): Killer Frost
+water prims — reflections cubemap bind for prim water",
+committed 2026-12-03T06:38:23Z, single parent `dedb0723`,
+tree `6ecf5b0b`, 4 files, +193/−13). The region water already
+reflects the reflections cubemap (design §6 W-3); prim water
+fell back to the analytic atmosphereColor. Now the same
+cubemap feeds every prim-water instance.
+
+## What landed on iOS this cycle (cycle 91)
+
+- NEW `Linkpoint/EnvironmentMapBind.swift` — the trunk's NEW
+  `:core` `EnvironmentMapBind.kt` (blob `37b1c087…`, 2,695
+  bytes) in iOS parameters: generic `EnvironmentMapBind
+  <Texture>` (`changed` / `texture` / `useEnvironmentMap`)
+  + `resolveEnvironmentMapBind(texture:applied:)` — the pure
+  resolver, identity-gated, null restores the white
+  placeholder + flag 0. Swift has no `===` on an
+  unconstrained generic, so the resolver constrains
+  `Texture: AnyObject` — the trunk's Kotlin `===` reference
+  identity, verbatim (D91.1).
+- `Linkpoint/WaterPrimRenderer.swift` — the trunk's
+  `WaterPrimRenderer` delta (blob `78825e27…`, 21,688 bytes):
+  `appliedEnvironmentMap` (opaque `AnyObject` — no Filament
+  Texture type exists on iOS yet) + `bindEnvironmentMap(_:)`
+  (resolves, applies to every live instance only when
+  changed, stores applied unconditionally) +
+  `WaterPrimDrawUniforms.useEnvironmentMap` (the per-instance
+  flag; the texture handle rides on the renderer, the flag
+  rides per command) + `sync` passes the current applied
+  state into `resolveUniforms`, so a prim created after the
+  cubemap landed starts in the bound state + `destroy`
+  resets the applied state with the world.
+- `Linkpoint/SessionBridge.swift` —
+  `syncWaterPrimEnvironmentMap(_:)` (the trunk's
+  `WorldRenderer.syncEnvironment` call site: teardown-null
+  AND rebuild branch, beside the region-water bind) +
+  `waterPrimAppliedEnvironmentMap` (the one texture the view
+  binds to every prim-water instance). iOS has no
+  `syncEnvironment` and no region-water renderer yet, so
+  this is the seam the environment sync calls when it lands
+  (O91.2).
+- `Linkpoint/Linkpoint.xcodeproj/project.pbxproj` — +2 ids
+  (...60169 build / ...60170 ref) for
+  EnvironmentMapBind.swift.
+- `docs/MIRROR-CYCLE-91.md` — the record doc for this leg.
+
+## Decisions (D91)
+
+- **D91.1 — the resolver constrains `Texture: AnyObject`.**
+  The trunk's resolver is generic over the texture type so
+  `:core` stays Filament-free, with Kotlin `===` reference
+  identity as the rebind trigger. Swift cannot `===` an
+  unconstrained generic, so the iOS resolver takes
+  `Texture: AnyObject` — the same identity semantics, not a
+  value-equality substitute: a value-type handle (a UUID, as
+  the normal-map gate uses) would compare equal-by-value and
+  could skip a rebind after a cubemap rebuild. The renderer
+  and the bridge carry the handle as opaque `AnyObject`
+  until the Filament Texture type lands.
+- **D91.2 — the texture rides on the renderer, the flag rides
+  per command.** The trunk sets `uEnvironmentMap` +
+  `uUseEnvironmentMap` on each material instance. On iOS the
+  view owns the instances, so the split is: the renderer
+  exposes the one applied texture
+  (`appliedEnvironmentMap`, via
+  `waterPrimAppliedEnvironmentMap`), and each draw command's
+  uniforms carry `useEnvironmentMap`. The view sets both per
+  instance; the flag alone never invents a texture.
+- **D91.3 — `destroy` resets the applied bind.** The trunk
+  recreates its renderer per world, so the bind dies with
+  the world. The iOS renderer persists in the bridge across
+  sessions, so `destroy` (called from
+  `clearWaterPrimPlans`) clears `appliedEnvironmentMap` —
+  the next world starts analytic until its environment sync
+  binds again. No separate bridge reset is needed.
+- **D91.4 — no region-water bind rides along.** The trunk
+  calls the prim-water bind beside the region-water bind in
+  `syncEnvironment`. iOS has no region-water renderer yet,
+  so there is nothing to bind beside — the bridge seam is
+  the call site, and the region-water bind joins it when
+  the region-water renderer lands (O91.2). The prim-water
+  half is not held hostage to the region half.
+
+## Findings (F91)
+
+- **F91.1 — the identity gate subsumes the enabled flag.**
+  The trunk keeps no separate enabled flag: null-after-null
+  is a no-change, never a re-set, and the flag is only ever
+  written when `changed` is true. iOS copies this — the
+  resolver returns `changed: false` for same-identity
+  (including null-to-null) and the renderer writes nothing
+  in that case.
+- **F91.2 — create-after-bind is the same resolver, not a
+  second path.** The trunk's `create()` resolves the fresh
+  instance against "nothing applied" (`applied = nil`). iOS
+  `sync` passes the current applied state into every
+  `resolveUniforms` call, so create and update take the
+  same flag from the same state — a prim that appears after
+  the cubemap landed never shows the analytic path until a
+  (possibly never-coming) rebind.
+- **F91.3 — the underwater variant is explicitly NOT in this
+  commit.** The 4-file diff touches only the bind
+  (WaterPrimRenderer / WorldRenderer / EnvironmentMapBind +
+  test) — no underwater code was mirrored, and no underwater
+  string appears in the new resolver file. Brief-premise
+  correction (caught by the R19 vector run): the trunk
+  message never mentions the underwater variant — the
+  "remaining follow-up" phrasing is the coordinator brief's,
+  not the message's. The underwater variant is the remaining
+  follow-up, not part of this commit (O91.1).
+- **F91.4 — base follow-ups are base sessions' work —
+  recorded only, no base work landed here (base-seed
+  untouched; U-67 in flight, NOT landed, no WORK-QUEUE
+  claim).**
+- **F91.5 — disk 53 GB free (BELOW the 55 GB floor;
+  source-only, no downloads; already reported once — do not
+  re-report).**
+
+## Divergences recorded, not papered over (D91)
+
+- **D91.1** — renderer is still a pure model + command seam;
+  no Filament entity exists on iOS yet (first Xcode build
+  pending) — the cubemap bind is a flag + an opaque handle,
+  not a live material parameter set.
+- **D91.2** — no water.mat on iOS: `uEnvironmentMap` /
+  `uUseEnvironmentMap` exist on iOS only as the uniform-name
+  + flag contract and this spec — the shader half is
+  unlanded until the Filament material lands.
+- **D91.3** — no live caller for
+  `syncWaterPrimEnvironmentMap` yet: iOS has no
+  `syncEnvironment` and no reflections-cubemap source, so
+  the applied state stays nil (analytic) until the
+  environment sync lands. The seam is the contract, not a
+  dead call — it is wired the day the cubemap source lands
+  (O91.2).
+- **D91.4** — the underwater variant is unchanged from cycle
+  87/88/89 (O87-3 still open); the cubemap piece closes
+  O87-2's second half (the bind itself — the underwater
+  variant stays open).
+
+## Open items (O91)
+
+- **O91.1** — underwater variant (the remaining follow-up;
+  the "camera inside" parity from the decision half). Not in
+  `0985e441`, not mirrored here.
+- **O91.2** — live environment-sync caller for
+  `syncWaterPrimEnvironmentMap` + the region-water bind
+  beside it (needs the environment sync / reflections
+  cubemap source + the region-water renderer).
+- **O91.3** — Filament material landing (`uEnvironmentMap` /
+  `uUseEnvironmentMap` as live parameters; the view binds
+  `waterPrimAppliedEnvironmentMap` per instance).
+
+## Verification (cycle 91)
+
+- Cycle-91 iOS vectors (`vectors.py`, R19): the Android
+  target commit (single parent `dedb0723`, tree `6ecf5b0b`,
+  4 files) + SHA-verified trunk blobs (all 4 files,
+  recomputed hashes), all 7 new Android
+  `EnvironmentMapBindTest` vectors (same-identity no-change,
+  null-to-null no-change, null-to-texture binds + flag 1,
+  texture-to-other rebinds, texture-to-null unbinds to
+  placeholder + flag 0, fresh instance takes an already-bound
+  cubemap, fresh instance with no cubemap stays analytic)
+  against the Python resolver mirror, the renderer-state
+  vectors (bind flips live prims, same-identity rebind is a
+  no-op, teardown null flips back, create-after-bind starts
+  bound, destroy resets), source pins, pbxproj wiring,
+  balance scan. Tree-mode result recorded in
+  `docs/MIRROR-CYCLE-91.md`; `--landed` after the push.
+- No Xcode compile — Apple proof pending.
+
