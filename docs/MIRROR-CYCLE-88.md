@@ -91,6 +91,10 @@ live login leg (Joe-gated).
 
 ## Landing
 
-- Code commit: TBD (local TBD, tree TBD, parent `e21f7d80`)
-- Record commit: TBD (local TBD, tree TBD, parent = code)
+- Code commit: `c2609f3b7dc80ead601f9cf0ccd85204ee2bec88` (local
+  `05131dafe3d8434d7056768ce05e8644fee1d95c`, tree
+  `63de6b3a79da104f61b0f0ea1110f937568213b3`, parent `e21f7d80`)
+- Record commit: `bcca3f034afc31934d6d82e5f78ac41a704ecf81` (local
+  `29af1ec67712208609e33b8cdaea84c1dba9960a`, tree
+  `8317a0b8d3a5f245f865f8cebcc38a67370250c1`, parent = code)
 - Follow-up: TBD
