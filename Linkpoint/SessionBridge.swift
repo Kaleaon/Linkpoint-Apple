@@ -2720,8 +2720,17 @@ final class SessionBridge: ObservableObject {
                 worldPosition: supply.worldPosition,
                 worldRotation: supply.worldRotation,
                 scale: supply.input.scale)
+            // The finite-box side walls (cycle 88, Android
+            // b8e4fb27): built from the mesh's local bounds, bottom
+            // to the plan's water level; empty for non-finite
+            // plans, pitched boxes and cylinders.
+            let walls = WaterPrimRender.wallGeometry(
+                plan: plan, mesh: supply.mesh,
+                worldPosition: supply.worldPosition,
+                worldRotation: supply.worldRotation,
+                scale: supply.input.scale)
             entries.append(WaterPrimRendererEntry(
-                plan: plan, geometry: geometry, rotation: supply.worldRotation))
+                plan: plan, geometry: geometry, walls: walls, rotation: supply.worldRotation))
             hidden.insert(id.uuidString)
         }
         waterHiddenObjectIds = hidden

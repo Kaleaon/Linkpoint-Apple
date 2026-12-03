@@ -1,4 +1,4 @@
-# Killer Frost water prims — iOS parity spec (mirror cycles 85 + 87)
+# Killer Frost water prims — iOS parity spec (mirror cycles 85 + 87 + 88)
 
 Target: Android `0fb524a8f02df3c08520afb84b7bda44a147d68b`
 ("Killer Frost water prims — render-decision half", parent `474f28cf`,
@@ -321,7 +321,10 @@ neither was mirrored.
 
 ## Divergences recorded, not papered over
 
-- **D87.1** — no side-wall draw this cycle (trunk-deferred).
+- **D87.1** — no side-wall draw this cycle (trunk-deferred) —
+  CLOSED by cycle 88 (Android `b8e4fb27`): the walls land below
+  as a model + `prim_blend` command seam; no Filament entity
+  exists on iOS yet (D87.3 still stands).
 - **D87.4** — hidden set keyed by UUID string, not local id.
 - **D87.3** — renderer is a pure model + command seam; no
   Filament entity exists on iOS yet (first Xcode build pending).
@@ -337,7 +340,9 @@ neither was mirrored.
 ## Open items (O87)
 
 - **O87-1** — finite-box side walls (own material; the trunk's
-  next chunk too — the water material flattens z).
+  next chunk too — the water material flattens z) — CLOSED by
+  cycle 88 (see below); the Filament wall entity itself is still
+  pending the first Xcode build / world view (D87.3).
 - **O87-2** — displacer cuts of region water / other prim water.
 - **O87-3** — per-face hide application (`INVISIBLE_APPEARANCE`)
   in the Filament view from `waterHiddenObjectIds`; the
@@ -367,4 +372,139 @@ neither was mirrored.
   count, source pins, base pins (BF-87-1/2), pbxproj wiring,
   balance scan. Tree-mode **568/0/1 ALL PASS** (1 pending =
   superseded R7 pin); `--landed` after the push.
+- No Xcode compile — Apple proof pending.
+
+## Mirror cycle 88 — finite-box side walls
+
+Target: Android `b8e4fb27e052b7c0338d402544640d9562e0dd33`
+("feat(app): Killer Frost water prims — finite-box side walls",
+parent `7e523fd1`, tree `37549b5d`, committed
+2026-12-03T04:46:13Z; 5 files +329/−14). Read from the GitHub API
+only (compare `7e523fd1...b8e4fb27`, ahead 1 / behind 0).
+
+Trunk sources read via the GitHub API only (SHA-verified blobs):
+- `core/.../scene/WaterPrimRender.kt` — blob
+  `98fd63645cfe62d85bfd521dce6b6638b46bdd6e` (18,515 bytes, +92)
+- `core/.../WaterPrimRenderTest.kt` — blob
+  `8bbcb72d28094c0cda1ab3ed3ac886682e5f81ac` (17,287 bytes, +98)
+- `app/.../world/WaterPrimRenderer.kt` — blob
+  `b7f91da2d8721341adf6ca0296c572395094ee72` (17,803 bytes, +114/−8)
+- `app/.../world/Materials.kt` — blob
+  `f3365de88e0ee137a49f324b44456bd8c9bcd429` (33,547 bytes, +22/−4)
+- `app/.../world/WorldRenderer.kt` — blob
+  `50d206cc248585f83c8bbfb49f98eb1c81d34411` (115,427 bytes, +3/−2)
+
+s287 honoured: PR #6 merge `9d206282` was NOT fetched, checked
+out, read into a tree, built, or mirrored (no Joe go-ahead yet);
+only this commit's own delta (`7e523fd1...b8e4fb27`) was read.
+
+## What landed on iOS this cycle (cycle 88)
+
+1. **`WaterPrimRender.swift` (+~130)** — `wallGeometry`
+   (the trunk's `WaterPrimRender.wallGeometry`, verbatim port):
+   the four vertical side walls of an untortured yaw-only water
+   box, from the mesh's LOCAL bounds (not the world AABB, which
+   is wider than a yaw-rotated box), bottom (`worldPosition.z +
+   local minZ * scale.z`) to the plan's water level, with
+   outward normals and 0..1 UVs, as a de-indexed triangle soup
+   (24 vertices max, 6 per wall, triangles (bl, br, tr) +
+   (bl, tr, tl); wall order y-min, y-max, x-max, x-min gives
+   outward normals −Y, +Y, +X, −X). `WaterPrimResolvedParams`
+   gains `wallAlpha` (face-0 alpha — `WaterPrim.faceZeroAlpha`,
+   already on iOS since cycle 85). `WaterPrimWallGeometry`
+   carries positions / normals / uvs / `indexCount` (a VERTEX
+   count, same naming trap as the surface geometry, T87-4).
+2. **`WaterPrimRenderer.swift` (+~190)** — the wall seam:
+   `WaterPrimRendererEntry` gains `walls`;
+   `WaterPrimWallUniforms` (face-0 colour + `wallAlpha` as the
+   `prim_blend` `uColor`, the live lighting, and the prim's OWN
+   water fog — `fogUniforms` is the `applyPrimWaterFog`
+   assignment list: `uWaterFogColor` / `uWaterFogDensity` /
+   `uWaterFogKS` / `uWaterHeight` / `uEyePos`, with `fogKS =
+   1 / max(lightDir.z, 0.3)`); `syncWall` (create on first
+   walls-carrying sync, rebuild on geometry change, destroy
+   when the walls empty or exceed the 65,535 cap — the trunk's
+   `syncWall`, as pure state on `DrawnPrim`); `wallDrawCommands`
+   (one `prim_blend` wall command per finite-box prim, in
+   object-id order) + `wallBounds` (Filament `Box`).
+3. **`SessionBridge.swift` (+11)** — `syncWaterPrimDraws`
+   computes `wallGeometry` per entry and hands it to the
+   renderer; nothing else changes (the hidden set, the
+   footprint, the surface uniforms are untouched).
+4. **No pbxproj change** — no new files this cycle (all edits
+   to existing files).
+5. **Vectors R16** — Python mirrors of `wallGeometry` plus all
+   5 new Android test vectors (see `vectors.py`).
+
+## Decisions (D88)
+
+- **D88.1 — walls are renderer data, no UI.** The walls carry
+  no settings, no toggles, no scene — they are geometry +
+  uniforms the Filament view consumes, like the footprint.
+- **D88.2 — `applyPrimWaterFog` is data, not a call.** iOS has
+  no `Materials` cache and no Filament instances yet, so the
+  fog bind lands as `WaterPrimWallUniforms.fogUniforms` (the
+  five uniforms in push order), reusing the existing
+  `WaterFogUniform` enum — the view pushes them into the wall
+  instance only, never into an opaque lit instance (the same
+  rule `WaterFogBinding` pins).
+- **D88.3 — trunk fog density passes through unmodified.**
+  `applyPrimWaterFog` takes the clarity density as-is; the
+  region-fog `WaterFogParameters` underwater modification
+  (`fogMod` when the eye is below the plane) is NOT applied
+  here — the trunk does not apply it to wall fog either.
+
+## Findings (F88)
+
+- **F88.1 — the trunk's wall normals are midpoint-minus-centre.**
+  The outward normal is the wall midpoint minus the footprint
+  centroid, normalised — so a mirrored (negative-scale) box
+  still gets outward normals; the port copies the formula, not
+  just the four golden directions.
+- **F88.2 — degenerate skips are twofold.** A zero-width wall
+  is skipped at build time (squared length < 1e-12) and a
+  zero-length normal (midpoint == centroid) is skipped too;
+  a zero-height box is skipped by the `bottomZ >= topZ` gate,
+  not by a separate height test.
+- **F88.3 — the wall entity never outlives the surface entry.**
+  The trunk's `sync` skips the whole entry when the footprint
+  is empty or over the cap, so `syncWall` never runs for such
+  a prim; the iOS `sync` keeps the same guard — walls ride
+  inside the surface entry's loop.
+- **F88.4 — base follow-ups BF-WPD-1..5 / BF-87-1 (base `Water`
+  stale, no normalMap, `DEFAULT_WATER` normal scale (2,2,2)
+  vs trunk (1.75,1.75,1.75)) are base sessions' work — recorded
+  only, no base work landed here (base-seed untouched; U-67 in
+  flight).**
+- **F88.5 — disk 53 GB free (BELOW the 55 GB floor; source-only,
+  no downloads; already reported once — do not re-report).**
+
+## Divergences recorded, not papered over (D88)
+
+- **D88.1** — renderer is still a pure model + command seam;
+  no Filament entity exists on iOS yet (first Xcode build
+  pending) — the wall entity is a `WaterPrimWallDrawCommand`,
+  not a live entity.
+- **D88.2** — `wallBounds` is computed from the wall vertices
+  on iOS; the trunk takes the bounds from `Geometry.upload`
+  (`GpuFace.bounds`) — same box, different provenance.
+- **D88.3** — the sculpt gate (`planFor` returns NotWater for
+  ANY sculpt) and the displacer / cubemap / underwater
+  follow-ups are unchanged from cycle 87 (O87-2/3 still open).
+
+## Verification (cycle 88)
+
+- Cycle-88 iOS vectors (`vectors.py`, R16): the Android target
+  commit + SHA-verified trunk blobs (5 files), all 5 new Android
+  `WaterPrimRenderTest` vectors (box walls span bottom→level
+  with the −Y/+Y/+X/−X golden normals and 0..1 UVs,
+  yaw-rotated walls follow the box not the AABB, pitched box /
+  cylinder have no walls, `wallAlpha` comes from face 0)
+  against the Python wall mirror, the wall reconcile
+  (create / rebuild / destroy-stale / 65,535 cap / empty skip),
+  wall bounds, wall uniforms (colour+alpha, live lighting,
+  prim-own fog, `fogKS` formula), source pins, base pins
+  (BF-87-1/2 recorded only), balance scan. Tree-mode result
+  recorded in `docs/MIRROR-CYCLE-88.md`; `--landed` after the
+  push.
 - No Xcode compile — Apple proof pending.

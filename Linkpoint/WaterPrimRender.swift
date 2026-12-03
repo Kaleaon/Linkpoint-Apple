@@ -24,12 +24,17 @@
 // Draw-half note (cycle 87): the trunk's draw half does NOT draw
 // the finite-box side walls — its commit message says so
 // explicitly ("Not done here, by design: finite-box side walls
-// (water.mat flattens z)"). The side walls need their own
-// material and are the next chunk on the trunk too; this file's
-// `isFiniteBox` / `boxBounds` stay the plan surface for them, and
-// the renderer draws the surface footprint only. The design doc
-// (§4) still describes the finite box with visible side walls —
-// the trunk deferred the draw, not the rule.
+// (water.mat flattens z)"). The side walls are the cycle-88
+// piece (Android b8e4fb27): `wallGeometry` below builds them from
+// the mesh's LOCAL bounds (not the world AABB, which is wider
+// than a yaw-rotated box), bottom to the plan's water level, with
+// outward normals and 0..1 UVs; `WaterPrimResolvedParams`
+// gains `wallAlpha` (face-0 alpha); the renderer draws one
+// `prim_blend` entity per finite-box prim (`WaterPrimRenderer`
+// wall seam), tinted with the face-0 colour/alpha and fogged by
+// the prim's own water. The design doc (§4) describes the finite
+// box with visible side walls — the trunk deferred the draw to
+// b8e4fb27, not the rule.
 //
 // The mesh handed in is the prim's local-frame geometry
 // (`PrimVolume.build` for parametric prims on the trunk). ANY
@@ -270,6 +275,10 @@ struct WaterPrimEepWater: Equatable {
 /// grow into them without a second parse.
 struct WaterPrimResolvedParams: Equatable {
     var colour: WaterPrimRgb
+    /// Face-0 alpha (spec §2): the wall colour's alpha — the plain
+    /// prim's own side faces, as other viewers see them (cycle 88,
+    /// Android b8e4fb27 — `ResolvedWaterParams.wallAlpha`).
+    var wallAlpha: Float
     var clarity: Float
     var fogDensity: Float
     var fogModifier: Float
@@ -502,6 +511,120 @@ enum WaterPrimRender {
         return WaterPrimSurfaceGeometry(positions: positions, indexCount: positions.count / 3)
     }
 
+    /// The four side walls of a finite water box, as a de-indexed
+    /// triangle soup in world space — the trunk's `WallGeometry`
+    /// (cycle 88, Android b8e4fb27). `indexCount` is a VERTEX
+    /// count (`positions.count / 3`), not an index count — the
+    /// same naming trap as `WaterPrimSurfaceGeometry.indexCount`
+    /// (T87-4).
+    struct WaterPrimWallGeometry: Equatable {
+        /// Flat xyz triples, one per triangle vertex.
+        var positions: [Float]
+        /// Flat xyz triples, one per triangle vertex (unit length,
+        /// horizontal — z is 0).
+        var normals: [Float]
+        /// Flat uv pairs, one per triangle vertex (0..1).
+        var uvs: [Float]
+        /// Triangle-vertex count (`positions.count / 3`).
+        var indexCount: Int
+
+        static let empty = WaterPrimWallGeometry(positions: [], normals: [], uvs: [], indexCount: 0)
+    }
+
+    /// The side walls of a finite water box (spec §4: "visible
+    /// side walls"): the four vertical faces of the box, from its
+    /// bottom to the water level, in world space. Only
+    /// `.water` plans with `isFiniteBox` have walls — any other
+    /// shape returns an empty geometry (indexCount 0): non-finite
+    /// plans, pitched boxes and cylinders get no walls.
+    ///
+    /// The walls are built from the mesh's LOCAL bounds, NOT the
+    /// plan's world AABB: a yaw-rotated box's AABB is wider than
+    /// the box itself, so AABB walls would float outside the prim.
+    /// Each wall is two triangles (6 vertices, 24 total); the top
+    /// edge sits at the plan's water level and the bottom edge at
+    /// the box's world-space bottom; UVs run 0..1 across each wall
+    /// and 0 at the bottom to 1 at the top. Normals point outward
+    /// from the box centre, so the lighting stays right under a
+    /// mirrored (negative-scale) box too. Walls whose width or
+    /// height is ~0 are skipped — they are invisible anyway — and
+    /// a box whose bottom is at or above its water level (a
+    /// mirrored box) has no walls at all.
+    static func wallGeometry(
+        plan: WaterPrimPlan,
+        mesh: WaterPrimMesh,
+        worldPosition: CameraVec3,
+        worldRotation: CameraQuat,
+        scale: CameraVec3
+    ) -> WaterPrimWallGeometry {
+        guard case let .water(_, _, waterLevel: topZ, _, isFiniteBox: finite, _, _) = plan,
+              finite else { return .empty }
+        guard let b = mesh.bounds() else { return .empty }
+        let bottomZ = worldPosition.z + b[2] * scale.z
+        if bottomZ >= topZ { return .empty }
+        // Footprint corners in world space (yaw-only rotation
+        // leaves z alone, so the corners are computed at local
+        // z = 0 and take their z from bottomZ/topZ):
+        // (minX,minY), (maxX,minY), (maxX,maxY), (minX,maxY).
+        // The full world rotation is applied (T87-5: wave dirs
+        // rotate by the FULL world rotation, not yaw only) — for
+        // a finite box the rotation is yaw-only anyway.
+        let corners: [(Float, Float)] = [
+            (b[0], b[1]), (b[3], b[1]), (b[3], b[4]), (b[0], b[4]),
+        ]
+        var footprint: [CameraVec3] = []
+        for (lx, ly) in corners {
+            let w = worldPosition + worldRotation.rotate(
+                CameraVec3(x: lx * scale.x, y: ly * scale.y, z: 0))
+            footprint.append(CameraVec3(x: w.x, y: w.y, z: 0))
+        }
+        let cx = footprint.map { $0.x }.reduce(0, +) / 4
+        let cy = footprint.map { $0.y }.reduce(0, +) / 4
+        // Walls as (from, to) footprint pairs for the bottom edge,
+        // ordered so the quad is CCW seen from outside: y=min
+        // (fp0→fp1), y=max (fp2→fp3), x=max (fp1→fp2), x=min
+        // (fp3→fp0). Each wall's four vertices are (from,bottom),
+        // (to,bottom), (to,top), (from,top).
+        let walls = [(0, 1), (2, 3), (1, 2), (3, 0)]
+        var positions: [Float] = []
+        var normals: [Float] = []
+        var uvs: [Float] = []
+        for (from, to) in walls {
+            let c0 = footprint[from]
+            let c1 = footprint[to]
+            // Skip a degenerate wall (zero width): it has no
+            // visible area and its outward normal would be
+            // undefined.
+            let wdx = c1.x - c0.x
+            let wdy = c1.y - c0.y
+            if wdx * wdx + wdy * wdy < 1e-12 { continue }
+            let midX = (c0.x + c1.x) / 2
+            let midY = (c0.y + c1.y) / 2
+            var nx = midX - cx
+            var ny = midY - cy
+            let len = (nx * nx + ny * ny).squareRoot()
+            if len < 1e-6 { continue }
+            nx /= len
+            ny /= len
+            // (bottom-left, bottom-right, top-right, top-left) as
+            // (bl, br, tr, tl); triangles (bl, br, tr) + (bl, tr, tl).
+            let verts: [(Float, Float, Float)] = [
+                (c0.x, c0.y, bottomZ), (c1.x, c1.y, bottomZ),
+                (c1.x, c1.y, topZ), (c0.x, c0.y, topZ),
+            ]
+            let vertUvs: [(Float, Float)] = [(0, 0), (1, 0), (1, 1), (0, 1)]
+            for vi in [0, 1, 2, 0, 2, 3] {
+                let v = verts[vi]
+                positions += [v.0, v.1, v.2]
+                normals += [nx, ny, 0]
+                uvs += [vertUvs[vi].0, vertUvs[vi].1]
+            }
+        }
+        return WaterPrimWallGeometry(
+            positions: positions, normals: normals, uvs: uvs,
+            indexCount: positions.count / 3)
+    }
+
     /// World-space AABB of the mesh: the 8 corners of the local
     /// bounds, scaled, rotated, translated.
     static func worldBounds(
@@ -548,6 +671,7 @@ enum WaterPrimRender {
         let clarity = WaterPrim.clarityFromEntry(face0Color)
         return WaterPrimResolvedParams(
             colour: WaterPrim.faceZeroRgb(face0Color),
+            wallAlpha: WaterPrim.faceZeroAlpha(face0Color),
             clarity: clarity,
             fogDensity: WaterPrim.fogDensityFromClarity(clarity),
             fogModifier: Float(settings.underwaterFogModifier ?? Float(eep.fogMod)),
