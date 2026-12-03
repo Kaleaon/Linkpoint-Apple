@@ -174,6 +174,7 @@ enum TeleportProgressLogic {
 /// time ticks through a `TimelineView`, not a `Timer` the view
 /// owns.
 struct TeleportProgressView: View {
+    @Environment(\.linkpointTheme) private var theme
     /// The session to display. The parent passes the bridge's
     /// published `teleportSession`; a nil session never reaches
     /// this view (the sheet presents only while it is non-nil).
@@ -213,7 +214,58 @@ struct TeleportProgressView: View {
                 }
                 if !session.phase.isTerminal {
                     ProgressView(value: Double(session.stepPercent), total: 100)
-                        .accessibilityLabel("Teleport progress, \(session.stepPercent) percent")
+                        // Mirror cycle 90 (PR #12): the trunk's
+                        // determinate progress semantics
+                        // (contentDescription "Teleport progress" +
+                        // ProgressBarRangeInfo current = percent /
+                        // 100) — the iOS translation is the label
+                        // + the percent value.
+                        .accessibilityLabel("Teleport progress")
+                        .accessibilityValue("\(session.stepPercent)%")
+                }
+                // Milestones (mirror cycle 90, PR #12): the trunk's
+                // four TELEPORT_MILESTONES stages (Resolve /
+                // Contact / Prepare / Arrive, thresholds 15 / 40 /
+                // 65 / 90) with resolveTeleportMilestoneState state
+                // descriptions + contrast-verified colours. Each
+                // row is ONE combined VoiceOver stop ("Milestone
+                // Resolve, In progress"). `reached` is the trunk's
+                // rule (percent >= the stage's minPercent); the
+                // error colour is the scheme error (the trunk's
+                // errColor = cs.error).
+                VStack(spacing: 8) {
+                    ForEach(Array(TeleportMilestones.all.enumerated()), id: \.element.key) { index, milestone in
+                        let state = AccessibleControlsDefaults.resolveTeleportMilestoneState(
+                            milestoneIndex: index,
+                            thresholds: TeleportMilestones.thresholds,
+                            percent: session.stepPercent,
+                            isFailed: session.phase == .failed)
+                        let colors = AccessibleControlsDefaults.resolveTeleportMilestoneColors(
+                            reached: session.stepPercent >= milestone.minPercent,
+                            isFailed: session.phase == .failed,
+                            surface: theme.scheme.surface,
+                            surfaceVariant: theme.scheme.surfaceVariant,
+                            onSurface: theme.scheme.onSurface,
+                            onSurfaceVariant: theme.scheme.onSurfaceVariant,
+                            primary: theme.scheme.primary,
+                            error: theme.scheme.error,
+                            outlineVariant: theme.scheme.outlineVariant)
+                        HStack {
+                            Text(milestone.label)
+                                .font(.subheadline)
+                            Spacer()
+                            Text(state)
+                                .font(.subheadline)
+                                .fontWeight(.semibold)
+                        }
+                        .padding(.horizontal, 10)
+                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                        .background(colors.itemBackground.color, in: RoundedRectangle(cornerRadius: 8))
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(colors.borderColor.color, lineWidth: 1))
+                        .foregroundStyle(colors.textTint.color)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityLabel("Milestone \(milestone.label), \(state)")
+                    }
                 }
                 // Destination: the region once known, else the
                 // starting destination (region / landmark / Home).
@@ -248,12 +300,19 @@ struct TeleportProgressView: View {
                     Text(session.statusText)
                         .font(.body)
                         .accessibilityLabel("Status: \(session.statusText)")
+                        // Mirror cycle 90 (PR #12): the status
+                        // text is a polite live region on the trunk.
+                        .linkpointPoliteStatus(session.statusText)
                 }
                 if let error = session.error {
                     Text(error)
                         .font(.body)
                         .foregroundStyle(.red)
                         .accessibilityLabel("Error: \(error)")
+                        // Mirror cycle 90 (PR #12): the error
+                        // banner is an assertive live region on
+                        // the trunk.
+                        .linkpointAssertiveAlert(error)
                 }
                 // Elapsed time, ticking once a second. The end is
                 // `completedAt` for a finished attempt, else now.

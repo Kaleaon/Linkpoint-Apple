@@ -48,7 +48,12 @@ struct BugReportsView: View {
                     }
                 }
                 Section("Automatic sending") {
-                    Toggle(DiagnosticsSettings.toggleLabel, isOn: Binding(
+                    // Mirror cycle 90 (PR #12): the trunk's bug-
+                    // report switch is a ThemedSwitchRow — one
+                    // merged Role.Switch stop. The iOS row is the
+                    // native-Toggle equivalent (44pt floor,
+                    // combined label + value).
+                    AccessibleSwitchRow(title: DiagnosticsSettings.toggleLabel, isOn: Binding(
                         get: { bridge.diagnosticsAutoSend },
                         set: { bridge.setDiagnosticsAutoSend($0) }
                     ))
