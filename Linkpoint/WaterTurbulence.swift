@@ -83,6 +83,19 @@
 // satisfy when it lands, not a shader. No Filament
 // entity on iOS yet — pure model + command seam,
 // labelled so.
+//
+// Cycle 97 (D96-3 — the Windows bridge has no
+// analytic fallback at all): the analytic four-wave
+// fallback itself is pinned here, not just the (1 +
+// T) factor on it. The wave tables, the footprint
+// fade, the four-wave slope loop, the normal build
+// and the analytic fresnel are read from the fetched
+// water.mat blob (water.mat :222–254, same blob as
+// cycle 96 — the trunk made no .mat change), and the
+// wake slope is pinned as AFTER both branches, never
+// scaled by T (water.mat :256–262). `WaterPrimRenderer`'s
+// wave tables delegate to the tables below, so the
+// constants exist once.
 
 import Foundation
 
@@ -175,6 +188,195 @@ enum WaterTurbulence {
     ) -> [Float] {
         let factor = scaleFactor(turbulence)
         return [slope[0] * factor, slope[1] * factor]
+    }
+
+    /// The analytic four-wave fallback's wave tables
+    /// (cycle 97, D96-3 — the Windows bridge has none;
+    /// the trunk's `WaterPrimRenderer.create`, :312–317,
+    /// from the web renderer's `WATER_WAVES` in sky.ts —
+    /// the same constants `EnvironmentRenderer` sets on
+    /// the region water). `WaterPrimRenderer`'s
+    /// `waveFrequency` / `wavePhase` / `waveAmplitude` /
+    /// `waveDirection01` / `waveDirection23` /
+    /// `waveNormalScale` delegate to these, so the tables
+    /// exist once. The directions are packed two per
+    /// vec4, exactly as the material's `uDirection01` /
+    /// `uDirection23` uniforms: direction[0] =
+    /// `uDirection01.xy`, [1] = `.zw`, [2] =
+    /// `uDirection23.xy`, [3] = `.zw`.
+    static let analyticFrequency: [Float] =
+        [17.951958, 12.566371, 8.975979, 15.707963]
+    static let analyticPhase: [Float] = [1.73, 0.64, 1.27, 0.9]
+    static let analyticAmplitude: [Float] = [0.5, 0.5, 0.3, 0.4]
+    static let analyticDirection01: [Float] = [1, 0.3, 0.4, 0.75]
+    static let analyticDirection23: [Float] = [-0.5, 0.7, 0.63, -0.3]
+    static let analyticNormalScale: Float = 0.06
+
+    /// One wave's world-XY direction, unpacked from the
+    /// two packed vec4s (`analyticDirection01` /
+    /// `analyticDirection23`): [0] = (1, 0.3), [1] =
+    /// (0.4, 0.75), [2] = (-0.5, 0.7), [3] = (0.63, -0.3).
+    static func analyticDirection(_ index: Int) -> [Float] {
+        switch index {
+        case 0: return [analyticDirection01[0], analyticDirection01[1]]
+        case 1: return [analyticDirection01[2], analyticDirection01[3]]
+        case 2: return [analyticDirection23[0], analyticDirection23[1]]
+        default: return [analyticDirection23[2], analyticDirection23[3]]
+        }
+    }
+
+    /// The ground footprint of one pixel, stretched at
+    /// grazing angles (water.mat :234):
+    /// `distanceToCamera * uPixelAngle / max(viewDir.z,
+    /// 0.1)` — the 0.1 floor is the trunk's, not a clamp
+    /// iOS invents. `viewDir` is the normalised
+    /// fragment-to-camera direction (`(uCameraPos -
+    /// vWorld) / max(distance, 0.0001)`, water.mat
+    /// :140–142).
+    static func analyticFootprint(
+        distanceToCamera: Float,
+        pixelAngle: Float,
+        viewDirZ: Float
+    ) -> Float {
+        distanceToCamera * pixelAngle / max(viewDirZ, 0.1)
+    }
+
+    /// One wave's footprint fade (water.mat :237):
+    /// `clamp(1.0 - footprint * frequency[i] / PI, 0, 1)`
+    /// — a wave whose wavelength is shorter than two
+    /// footprints fades out instead of aliasing into
+    /// speckle. PI here is the trunk's 3.14159 literal.
+    static func analyticWaveWeight(
+        footprint: Float,
+        frequency: Float
+    ) -> Float {
+        min(max(1 - footprint * frequency / 3.14159, 0), 1)
+    }
+
+    /// The analytic four-wave fallback's slope (water.mat
+    /// :233–246), as a pure value: per wave i 0..3,
+    /// `slope += direction[i] * amplitude[i] *
+    /// frequency[i] * cos(arg) * weight` with `arg =
+    /// dot(direction[i], worldXY) * frequency[i] +
+    /// uTime * phase[i]`, then `slope *= 1.0 + T` (the
+    /// cycle-96 `analyticSlope` rule — the (1 + T)
+    /// factor rides the slope AFTER the loop, never a
+    /// single wave). `timeSeconds` is the S-scaled uTime
+    /// (`WaterPrimWind.scaledTime`, cycle 94), so S moves
+    /// the analytic phase with everything else; `T` is
+    /// the resolved turbulence (0–1). T = 0 reproduces
+    /// today's surface exactly. No wake term lives here
+    /// — see `applyWakeSlope`.
+    static func analyticSlopeFourWave(
+        worldXY: [Float],
+        distanceToCamera: Float,
+        pixelAngle: Float,
+        viewDirZ: Float,
+        timeSeconds: Float,
+        turbulence: Float
+    ) -> [Float] {
+        let footprint = analyticFootprint(
+            distanceToCamera: distanceToCamera,
+            pixelAngle: pixelAngle, viewDirZ: viewDirZ)
+        var slope: [Float] = [0, 0]
+        for i in 0..<4 {
+            let direction = analyticDirection(i)
+            let weight = analyticWaveWeight(
+                footprint: footprint,
+                frequency: analyticFrequency[i])
+            let arg = (direction[0] * worldXY[0]
+                + direction[1] * worldXY[1])
+                * analyticFrequency[i]
+                + timeSeconds * analyticPhase[i]
+            let term = analyticAmplitude[i] * analyticFrequency[i]
+                * cos(arg) * weight
+            slope[0] += direction[0] * term
+            slope[1] += direction[1] * term
+        }
+        return analyticSlope(slope, turbulence: turbulence)
+    }
+
+    /// The analytic fallback's surface normal (water.mat
+    /// :247): `normalize(vec3(-slope * uNormalScale,
+    /// 1.0))` — the IBL normal is the same vector
+    /// (`normalIbl = normal`, :248), so this one value
+    /// serves both.
+    static func analyticNormal(slope: [Float]) -> [Float] {
+        let x = -slope[0] * analyticNormalScale
+        let y = -slope[1] * analyticNormalScale
+        let length = sqrt(x * x + y * y + 1)
+        return [x / length, y / length, 1 / length]
+    }
+
+    /// The analytic fallback's fresnel (water.mat
+    /// :250–253): `cosV = max(dot(normal, viewDir), 0)`;
+    /// `f1 = clamp(uFresnelOffset - uFresnelScale *
+    /// cosV, 0, 1)`; `reflectance = clamp(f1 * f1 * 4, 0,
+    /// 1)`; `radianceScale = 1.0` — the analytic branch
+    /// has no per-layer fresnel to scale, so the
+    /// radiance is unscaled by definition. Returns
+    /// [reflectance, radianceScale].
+    static func analyticFresnel(
+        normal: [Float],
+        viewDir: [Float],
+        fresnelOffset: Float,
+        fresnelScale: Float
+    ) -> [Float] {
+        let cosV = max(normal[0] * viewDir[0]
+            + normal[1] * viewDir[1]
+            + normal[2] * viewDir[2], 0)
+        let f1 = min(max(fresnelOffset - fresnelScale * cosV, 0), 1)
+        return [min(max(f1 * f1 * 4, 0), 1), 1]
+    }
+
+    /// The whole analytic fallback branch (water.mat
+    /// :222–254) as one pure value: the four-wave slope
+    /// with the (1 + T) factor, the normal (+ IBL normal,
+    /// the same vector), and the analytic fresnel. The
+    /// wake slope is deliberately NOT a parameter — the
+    /// trunk applies it AFTER both branches (water.mat
+    /// :256–262), so the caller adds it with
+    /// `applyWakeSlope` once the branch is chosen, never
+    /// scaled by T. Returns (normal, normalIbl,
+    /// reflectance, radianceScale).
+    static func analyticSurface(
+        worldXY: [Float],
+        distanceToCamera: Float,
+        pixelAngle: Float,
+        viewDir: [Float],
+        timeSeconds: Float,
+        turbulence: Float,
+        fresnelOffset: Float,
+        fresnelScale: Float
+    ) -> (normal: [Float], normalIbl: [Float], reflectance: Float, radianceScale: Float) {
+        let slope = analyticSlopeFourWave(
+            worldXY: worldXY, distanceToCamera: distanceToCamera,
+            pixelAngle: pixelAngle, viewDirZ: viewDir[2],
+            timeSeconds: timeSeconds, turbulence: turbulence)
+        let normal = analyticNormal(slope: slope)
+        let fresnel = analyticFresnel(
+            normal: normal, viewDir: viewDir,
+            fresnelOffset: fresnelOffset, fresnelScale: fresnelScale)
+        return (normal: normal, normalIbl: normal,
+                reflectance: fresnel[0], radianceScale: fresnel[1])
+    }
+
+    /// The displacer wake ripple (water.mat :256–262),
+    /// applied AFTER both branches — never scaled by T,
+    /// never folded into the slope loop: `normal =
+    /// normalize(vec3(normal.xy + wakeSlope, normal.z))`
+    /// (and the same for `normalIbl`). The wake slope
+    /// itself comes from `displacerCut` with uTime only;
+    /// T never touches it. A zero wake returns the
+    /// normal untouched.
+    static func applyWakeSlope(
+        normal: [Float],
+        wakeSlope: [Float]
+    ) -> [Float] {
+        let x = normal[0] + wakeSlope[0]
+        let y = normal[1] + wakeSlope[1]
+        let length = sqrt(x * x + y * y + normal[2] * normal[2])
+        return [x / length, y / length, normal[2] / length]
     }
 
     /// The per-sync feed, from a prim's resolved

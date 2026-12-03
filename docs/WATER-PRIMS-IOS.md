@@ -1948,3 +1948,265 @@ Recorded, not diagnosed, not re-landed.
 - OpenSim probe: passed (grid answering HTTP 404; dotnet
   OpenSim.dll listening on 127.0.0.1:9000).
 - No Xcode compile — Apple proof pending.
+
+## Mirror cycle 97 — Killer Frost water prims: D96-3 analytic four-wave fallback port
+
+Target: Linkpoint-Android remote main `20ed5243`
+(tree `5f55d3f4`, parent `1e424b26`, committed
+2026-12-03T09:45:26Z = 03:45:26 CST) — the SAME
+trunk head as cycle 96; no new trunk commit. The
+cycle-96 finding D96-3: the trunk HAS an analytic
+four-wave fallback for prim water (water.mat
+:222–254) and the Windows bridge has NONE — this
+cycle pins that fallback as an iOS contract so the
+iOS shell can express it when its Filament material
+lands. Trunk source (SHA-verified by recomputing
+the git blob hash of the fetched content — the
+same blobs as cycle 96, unchanged):
+`materials/water.mat` (blob `8f354694…`, 19,686
+bytes), app `WaterPrimRenderer.kt` (blob
+`165842ea…`, 26,760 bytes), core
+`WaterPrimRender.kt` (blob `4baba386…`, 24,945
+bytes). CI NOTE (session 314, carried): BOTH CI
+run #42 and Publish run #65 FAILED on `20ed5243`
+— no v2.0.0.65; latest release still v2.0.0.64.
+Recorded, not diagnosed, not re-landed.
+
+## What landed on iOS this cycle (cycle 97)
+
+- `Linkpoint/WaterTurbulence.swift` (+202) — the
+  analytic four-wave fallback contract, pure Swift,
+  no Filament: the wave tables
+  (`analyticFrequency` (17.951958, 12.566371,
+  8.975979, 15.707963), `analyticPhase` (1.73,
+  0.64, 1.27, 0.9), `analyticAmplitude` (0.5, 0.5,
+  0.3, 0.4), `analyticDirection01` (1, 0.3, 0.4,
+  0.75), `analyticDirection23` (-0.5, 0.7, 0.63,
+  -0.3), `analyticNormalScale` 0.06 — the trunk's
+  `WaterPrimRenderer.create` :312–317, from the web
+  renderer's `WATER_WAVES` in sky.ts, the same
+  constants `EnvironmentRenderer` sets on the
+  region water), the unpacked per-wave directions
+  (`analyticDirection`: [0] = (1, 0.3), [1] =
+  (0.4, 0.75), [2] = (-0.5, 0.7), [3] = (0.63,
+  -0.3)), the footprint (`analyticFootprint`:
+  distanceToCamera * uPixelAngle / max(viewDir.z,
+  0.1)) and its per-wave fade
+  (`analyticWaveWeight`: clamp(1.0 - footprint *
+  frequency[i] / PI, 0, 1), PI the trunk's 3.14159
+  literal), the four-wave slope loop
+  (`analyticSlopeFourWave`: per wave i 0..3, slope
+  += direction[i] * amplitude[i] * frequency[i] *
+  cos(arg) * weight with arg =
+  dot(direction[i], worldXY) * frequency[i] +
+  uTime * phase[i], then slope *= 1.0 + T via the
+  cycle-96 `analyticSlope`), the normal build
+  (`analyticNormal`: normalize(vec3(-slope *
+  uNormalScale, 1.0)); `normalIbl` is the same
+  vector), the analytic fresnel
+  (`analyticFresnel`: cosV = max(dot(normal,
+  viewDir), 0); f1 = clamp(uFresnelOffset -
+  uFresnelScale * cosV, 0, 1); reflectance =
+  clamp(f1 * f1 * 4, 0, 1); radianceScale = 1.0),
+  the whole branch as one value (`analyticSurface`:
+  slope → normal → fresnel, returning normal,
+  normalIbl, reflectance, radianceScale), and the
+  wake rule (`applyWakeSlope`: normal =
+  normalize(vec3(normal.xy + wakeSlope,
+  normal.z)) — applied AFTER both branches, never
+  scaled by T; the wake slope itself comes from
+  `displacerCut` with uTime only).
+- `Linkpoint/WaterPrimRenderer.swift` — the wave
+  tables now delegate to `WaterTurbulence`'s
+  analytic tables (`waveFrequency` /
+  `wavePhase` / `waveAmplitude` /
+  `waveDirection01` / `waveDirection23` /
+  `waveNormalScale` = the `WaterTurbulence.analytic*`
+  values), so the constants exist once; header
+  comment cross-references the cycle-97 contract.
+  No uniform or seam change — `resolveUniforms`
+  already feeds `uTime` (S-scaled, cycle 94),
+  `uPixelAngle`, the fresnel pair and `uTurbulence`
+  (cycle 96) per sync, which are exactly the inputs
+  the fallback consumes.
+
+## Decisions (D97)
+
+- **D97.1** — the fallback is pinned as a CONSUMER
+  contract, not a shader (D96.1, extended): iOS
+  has no water.mat and no Filament entity
+  (D93.2/D94.1, unchanged), so the pure model
+  computes the slope, normal and fresnel the
+  material must produce and the vectors prove the
+  numbers — the material, when it lands, satisfies
+  the contract instead of re-deriving it.
+- **D97.2** — the wave tables exist ONCE:
+  `WaterTurbulence` owns them and
+  `WaterPrimRenderer` delegates, instead of a
+  second literal copy that could drift (the
+  cycle-87 literals are gone from the renderer;
+  the vectors pin the delegation).
+- **D97.3** — the wake slope is a separate function
+  with no T parameter (`applyWakeSlope`), not a
+  step inside `analyticSlopeFourWave` or
+  `analyticSurface`: the trunk applies it after
+  BOTH branches (water.mat :256–262), so no
+  caller can scale it by T by accident — the
+  brief's "Wake slope AFTER both branches, NEVER
+  scaled by T" is structural, not a comment.
+- **D97.4** — the S-scaled uTime feeds the analytic
+  phase (cycle 94's `scaledTime`): S moves the
+  four-wave phase with everything else, by
+  construction — no separate S term lives in the
+  fallback.
+
+## Findings (F97)
+
+- F97.1 — the analytic fallback read from the
+  fetched .mat blob, not the brief: the `else`
+  branch opens at water.mat :222; the footprint
+  line is exactly `float footprint =
+  distanceToCamera * materialParams.uPixelAngle /
+  max(viewDir.z, 0.1);` (:234); the weight line is
+  exactly `float weight = clamp(1.0 - footprint *
+  frequency[i] / 3.14159, 0.0, 1.0);` (:237); the
+  arg line is exactly `float arg =
+  dot(direction[i], vWorld.xy) * frequency[i] +
+  materialParams.uTime * phase[i];` (:238); the
+  slope line is exactly `slope += direction[i] *
+  amplitude[i] * frequency[i] * cos(arg) * weight;`
+  (:239); the slope scale is exactly `slope *=
+  1.0 + materialParams.uTurbulence;` (:246) before
+  the normal is built (:247); the fresnel lines
+  are exactly `float cosV = max(dot(normal,
+  viewDir), 0.0);` (:250), `float f1 =
+  clamp(materialParams.uFresnelOffset -
+  materialParams.uFresnelScale * cosV, 0.0, 1.0);`
+  (:251), `reflectance = clamp(f1 * f1 * 4.0, 0.0,
+  1.0);` (:252), `radianceScale = 1.0;` (:253).
+- F97.2 — the wave tables read from the fetched
+  renderer blob (WaterPrimRenderer.kt :312–317),
+  not the brief: `uFrequency` (17.951958,
+  12.566371, 8.975979, 15.707963), `uPhase` (1.73,
+  0.64, 1.27, 0.9), `uAmplitude` (0.5, 0.5, 0.3,
+  0.4), `uDirection01` (1, 0.3, 0.4, 0.75),
+  `uDirection23` (-0.5, 0.7, 0.63, -0.3),
+  `uNormalScale` 0.06 — the same constants the
+  region water takes (F96-era header note,
+  verified against the blob this cycle).
+- F97.3 — `viewDir` is the normalised
+  fragment-to-camera direction (water.mat :140–142:
+  `toCamera = uCameraPos - vWorld`,
+  `distanceToCamera = length(toCamera)`,
+  `viewDir = toCamera / max(distanceToCamera,
+  0.0001)`) — the same vector the fresnel and the
+  footprint denominator read; the 0.1 floor in
+  the footprint is the trunk's, not an iOS clamp.
+- F97.4 — the wake slope is applied after BOTH
+  branches (water.mat :256–262: `if (wakeSlope.x
+  != 0.0 || wakeSlope.y != 0.0) { normal =
+  normalize(vec3(normal.xy + wakeSlope,
+  normal.z)); normalIbl = normalize(vec3(
+  normalIbl.xy + wakeSlope, normalIbl.z)); }`) —
+  it perturbs the normal AND the IBL normal, it
+  is never scaled by T, and its own source
+  (`displacerCut`, :149–152) takes uTime only.
+  D96.4's "wake does not move with T" is now the
+  `applyWakeSlope` function, not just a note.
+- F97.5 — T = 0 reproduces today's surface exactly
+  in the fallback too: the (1 + T) factor is 1, so
+  the slope loop is the pre-cycle-96 analytic
+  slope and the normal/fresnel are untouched; T =
+  1 doubles the slope (direction preserved). The
+  R25 vectors prove both numerically.
+- F97.6 — no base-seed touch (U-67 in flight, NOT
+  landed; no WORK-QUEUE claim this cycle).
+- F97.7 — s287 honoured: PR #6 merge `9d206282`
+  NOT fetched / checked out / mirrored (Joe's
+  go-ahead still pending); only the `20ed5243`
+  head state was read via API.
+- F97.8 — CI NOTE (session 314, carried from
+  cycle 96): BOTH CI run #42 and Publish run #65
+  FAILED on `20ed5243` — no v2.0.0.65; latest
+  release still v2.0.0.64. Recorded here; not
+  diagnosed, not re-landed by this leg.
+
+## Divergences (D97, recorded not papered over)
+
+- **D97.1** — renderer still a pure model + command
+  seam, no Filament entity on iOS yet (D96.1,
+  unchanged).
+- **D97.2** — no water.mat on iOS: the wave tables,
+  footprint fade, slope loop, normal, fresnel and
+  wake rule exist only as the uniform-name + value
+  contract (D96.2, extended to the fallback).
+- **D97.3** — no live caller for the analytic
+  functions yet (D96.3, unchanged): no world view
+  feeds supplies; the Filament material, when it
+  lands (O95.1/O96.1), consumes the contract
+  instead of re-deriving it — the fallback path is
+  taken exactly when `useNormalMap` is false.
+- **D97.4** — the displacer wake ripple still moves
+  with S only through `uTime` (D96.4, unchanged):
+  the wake slope is computed by `displacerCut`
+  from uTime, and `applyWakeSlope` adds it after
+  the branch — S reaches it only when the material
+  lands.
+
+## Open items (O97)
+
+- **O97.1** — Filament material landing (O96.1,
+  unchanged, now with the analytic fallback
+  contract pinned here alongside the T consumer
+  contract): water.mat / underwater.mat as live
+  parameters (wave tables `uFrequency` /
+  `uPhase` / `uAmplitude` / `uDirection01` /
+  `uDirection23`, `uNormalScale` 0.06,
+  `uPixelAngle`, S-scaled `uTime`, analytic
+  fresnel `uFresnelOffset` / `uFresnelScale`,
+  `uTurbulence` 0–1 default 0, wake AFTER both
+  branches unscaled by T) — the material must
+  satisfy `WaterTurbulence.analyticSlopeFourWave`
+  (footprint fade + four-wave loop + (1 + T)),
+  `analyticNormal`, `analyticFresnel` and
+  `applyWakeSlope` as well as `WaterMaterialScroll`.
+- **O97.2** — the DynamicSH supply (O96.2, unchanged).
+- **O97.3** — the IndirectLight manager (O96.3,
+  unchanged).
+- **O97.4** — the live world view (O96.4, unchanged):
+  1 Hz environment sync + per-sync prim-water sync
+  with real S/W/O/T keys; first Xcode build +
+  Simulator / device leg.
+- **O97.5** — the region-water renderer (O96.5,
+  unchanged).
+- **O97.6** — Swift-side hollow mesh builder (O96.6,
+  unchanged).
+
+## Verification (cycle 97)
+
+- Cycle-97 iOS vectors (`vectors.py`, R25): the
+  trunk water.mat + renderer blobs SHA-verified
+  (water.mat blob `8f354694…`, 19,686 bytes;
+  WaterPrimRenderer.kt blob `165842ea…`, 26,760
+  bytes; WaterPrimRender.kt blob `4baba386…`,
+  24,945 bytes; recomputed hashes — same blobs as
+  cycle 96, trunk unchanged) + the analytic
+  fallback pinned line by line from the fetched
+  .mat text (footprint, weight, arg, slope, slope
+  scale before the normal, fresnel lines,
+  radianceScale 1.0, wake after both branches) +
+  the wave tables pinned from the fetched renderer
+  blob (:312–317) + the consumer vectors (tables;
+  footprint + grazing floor; per-wave weights;
+  four-wave slope at T = 0 / 0.5 / 1; T = 1 doubles
+  the slope, direction preserved; far distance
+  fades all four waves to a flat normal; normal =
+  IBL normal; analytic fresnel head-on / grazing /
+  60°; radianceScale always 1.0; wake added after,
+  never scaled by T; T = 0 identity; S-scaled uTime
+  moves the phase) + source pins, balance scan.
+  Tree-mode result recorded in
+  `docs/MIRROR-CYCLE-97.md`; `--landed` after the
+  push.
+- OpenSim probe: passed (grid answering HTTP 404).
+- No Xcode compile — Apple proof pending.

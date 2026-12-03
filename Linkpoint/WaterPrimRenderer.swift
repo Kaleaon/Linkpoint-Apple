@@ -98,7 +98,11 @@
 //   `uDirection01` / `uDirection23`, `uNormalScale` 0.06) are the
 //   trunk's constants from the web renderer (`WATER_WAVES` in
 //   sky.ts) — the same constants the region water takes; the
-//   analytic fallback path needs them.
+//   analytic fallback path needs them. Since cycle 97 (D96-3)
+//   the tables live in `WaterTurbulence` (with the footprint
+//   fade, four-wave slope loop, normal, analytic fresnel and
+//   the wake-after-both-branches rule) and these delegate to
+//   them, so the constants exist once.
 // - The normal-map bind is applied-id gated: a map that has not
 //   landed yet keeps the analytic waves (`useNormalMap` false);
 //   the texture lookup itself (`normalMapAvailable`) is a caller
@@ -564,13 +568,17 @@ final class WaterPrimRenderer {
 
     /// Wave tables from the web renderer (`WATER_WAVES` in
     /// sky.ts) — the same constants the region water sets on its
-    /// instance; the analytic fallback path needs them.
-    static let waveFrequency: [Float] = [17.951958, 12.566371, 8.975979, 15.707963]
-    static let wavePhase: [Float] = [1.73, 0.64, 1.27, 0.9]
-    static let waveAmplitude: [Float] = [0.5, 0.5, 0.3, 0.4]
-    static let waveDirection01: [Float] = [1, 0.3, 0.4, 0.75]
-    static let waveDirection23: [Float] = [-0.5, 0.7, 0.63, -0.3]
-    static let waveNormalScale: Float = 0.06
+    /// instance; the analytic fallback path needs them. They
+    /// delegate to `WaterTurbulence`'s analytic tables (cycle
+    /// 97, D96-3), so the constants exist once — the full
+    /// four-wave fallback contract (footprint fade, slope loop,
+    /// normal, fresnel, wake-after-both-branches) lives there.
+    static let waveFrequency: [Float] = WaterTurbulence.analyticFrequency
+    static let wavePhase: [Float] = WaterTurbulence.analyticPhase
+    static let waveAmplitude: [Float] = WaterTurbulence.analyticAmplitude
+    static let waveDirection01: [Float] = WaterTurbulence.analyticDirection01
+    static let waveDirection23: [Float] = WaterTurbulence.analyticDirection23
+    static let waveNormalScale: Float = WaterTurbulence.analyticNormalScale
 
     private(set) var prims: [UUID: DrawnPrim] = [:]
 
