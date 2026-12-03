@@ -7,9 +7,10 @@ Marker + parser half: Android `d24b2cb3` (v2.0.0.53).
 
 **Code remote:** 307964e63ce27da48241a0b52f9fa5586058cc2b (local `620fac5`, tree `1b23e036`, parent `c2b6d00c` = exact previous head)
 **Code tree:** 1b23e036fee7d8c628882b340c6a1c82db18d8e6
-**Record remote:** TBD (filled by the follow-up commit)
-**Record tree:** TBD
-**Follow-up remote:** TBD
+**Record remote:** 24c4843603c52aba6fc169a69fc2b0125709cb4a (local `da368fc`, tree `a0348100`, parent = code)
+**Record tree:** a03481007f10828c4c29c702e6f7b94e04ffa527
+**Follow-up remote:** TBD (filled after this push; the follow-up only
+fills the record sha above into this doc)
 **Follow-up tree:** TBD
 
 **Lock:** session 485 COMPLETE ~21:17 CST; cycle-84 iOS leg COMPLETE
@@ -84,8 +85,8 @@ were read, via the GitHub API.
 ## Verification
 
 Cycle-85 iOS vectors tree-mode: **469/0/1 ALL PASS** (1 pending =
-superseded R7 pin). `--landed` after the push. No Xcode compile —
-Apple proof pending.
+superseded R7 pin). `--landed` **TBD** (run after the follow-up
+push). No Xcode compile — Apple proof pending.
 
 ## Still open
 
@@ -98,7 +99,8 @@ Vercel ingest function deploy.
 
 ## Gate note for the 20-min loop
 
-Remote Apple head after this leg: TBD (code remote above).
+Remote Apple head after this leg: TBD (follow-up remote above;
+code `307964e6`, record `24c48436`).
 Remote Android head `0fb524a8` (water-prims render decision).
 Remote base head `f251ca87` (U-67 still IN PROGRESS, NOT landed).
 Re-read remote heads before any push, per the push-race rule.
