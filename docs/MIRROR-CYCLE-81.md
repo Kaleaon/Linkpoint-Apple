@@ -9,7 +9,9 @@ trunk at `9caf359c`.
 **Shas:** code remote `e61a7bf8904b8ece78e0b0ef2caf96615d495eea` (local
 `acab366a0cdcf0c8b2ccea6826122c740f99765e`, tree
 `660dccc5b1f463021eb3a19296fbdccd025b5bc6`, parent `1b98471e`)
-→ record remote TBD (local TBD, tree TBD) → follow-up remote TBD
+→ record remote `da6cc001d9cb46dbc7dcba3c3a471e6e51e4e621` (local
+`3dc7bbc5e53a402780a3081caf776a6ad62e1925`, tree
+`4e6d3a17951861fd73705ef084110ec72ac5d07f`) → follow-up remote TBD
 (local TBD, tree TBD). Remote Apple head was `1b98471e` (cycle-80
 follow-up) at leg start; re-read fresh immediately before pushing.
 
@@ -72,7 +74,11 @@ in pbxproj as `...60155` build / `...60156` ref):**
 Cycle-81 iOS vectors (`vectors.py`, fixed name, R9 added on top of
 the cycle-78 R1–R6 regression + cycle-80 R7–R8): tree-mode **197/0/1
 ALL PASS** (1 pending = R7.iosNoStatusToken, superseded by R9) /
-landed-mode TBD. R9 covers: PR #7 merge file list (+/− counts,
+landed-mode **193/1/2 at follow-up time** (the 1 failure is
+R4.gitCleanExceptStaged — this doc's own uncommitted edit, cleared
+by the follow-up commit; 2 pending = superseded R7 pin + follow-up
+tree, which the post-push re-run closes; final count in STATE.md
+session 480). R9 covers: PR #7 merge file list (+/− counts,
 live API), trio reference blobs, Python mirrors of every pure
 function (map description ×3, tiles 25/centre/corners, compass
 12 cases, radar 6 vectors, lockup sizes/scaling/gates/descriptions),
