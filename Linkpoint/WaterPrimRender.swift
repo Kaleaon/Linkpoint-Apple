@@ -36,6 +36,16 @@
 // box with visible side walls — the trunk deferred the draw to
 // b8e4fb27, not the rule.
 //
+// The displacer cuts are the cycle-89 piece (Android
+// dedb0723): `displacerCut` below resolves a displacer prim to
+// a world-space footprint + Z range, `cutsForLevel` picks the
+// cuts straddling one water level (largest first, capped at
+// `maxDisplacers`), and the renderers take REGION/BOTH cuts
+// for the region water and PRIMS/BOTH cuts for prim water. The
+// displacer prim's own faces stay drawn and it stays pickable;
+// sculpt displacers wait on the LlMesh→PrimMesh supply like
+// sculpt water.
+//
 // The mesh handed in is the prim's local-frame geometry
 // (`PrimVolume.build` for parametric prims on the trunk). ANY
 // sculpt prim is `.notWater` (cycle 87: `planFor` returns
@@ -623,6 +633,82 @@ enum WaterPrimRender {
         return WaterPrimWallGeometry(
             positions: positions, normals: normals, uvs: uvs,
             indexCount: positions.count / 3)
+    }
+
+    /// Water.mat carries this many displacer slots
+    /// (`uDisplacerRect0..3`, spec §3 `d`/`x`/`k`).
+    static let maxDisplacers = 4
+
+    /// One displacer cut, resolved to world space: the prim's
+    /// world-space XY footprint as an AABB (minX, minY, maxX,
+    /// maxY), its world Z range, what it cuts, and its wake
+    /// strength (spec §3, `d`/`x`/`k`).
+    ///
+    /// The footprint is the world AABB of the prim's mesh bounds
+    /// — for a yaw-rotated box that is wider than the box itself,
+    /// so the cut covers a slightly larger rectangle than the prim
+    /// (same caveat as `Plan.Water.boxBounds`; the walls in
+    /// `wallGeometry` are built from the true corners instead).
+    /// The cut applies to a water surface at level L only when
+    /// the prim's Z range straddles L (`zMin < L < zMax`): a hull
+    /// sitting in the water cuts it, a prim floating above it or
+    /// sunk below it does not. The displacer prim's own faces
+    /// stay drawn — it is a normal prim, not water — and it stays
+    /// pickable.
+    struct WaterPrimDisplacerCutGeometry: Equatable {
+        /// World XY AABB as (minX, minY, maxX, maxY).
+        var rect: [Float]
+        var zMin: Float
+        var zMax: Float
+        var cut: WaterPrimDisplacerCut
+        /// Wake strength `k` (spec §3, 0..10); 0 when the
+        /// description has no `k`.
+        var wakeStrength: Float
+    }
+
+    /// World-space cut geometry for a displacer prim, or nil
+    /// when the prim has no usable bounds.
+    static func displacerCut(
+        input: WaterPrimObjectInput,
+        settings: WaterPrimSettings,
+        mesh: WaterPrimMesh,
+        worldPosition: CameraVec3? = nil,
+        worldRotation: CameraQuat? = nil
+    ) -> WaterPrimDisplacerCutGeometry? {
+        let position = worldPosition ?? input.position
+        let rotation = worldRotation ?? input.rotation
+        guard let b = worldBounds(
+            mesh: mesh, scale: input.scale,
+            worldPosition: position, worldRotation: rotation) else { return nil }
+        return WaterPrimDisplacerCutGeometry(
+            rect: [b[0], b[1], b[3], b[4]],
+            zMin: b[2], zMax: b[5],
+            cut: settings.displacerCut,
+            wakeStrength: settings.wakeStrength ?? 0)
+    }
+
+    /// The displacers that cut the water surface at `waterLevel`,
+    /// most significant first (largest footprint area), capped at
+    /// `max` (`maxDisplacers` — the water.mat uniform slots).
+    /// `want` is the water kind: REGION takes cuts of
+    /// REGION/BOTH, PRIMS takes PRIMS/BOTH (BOTH and NONE are not
+    /// valid `want` values and match nothing). A displacer counts
+    /// only when its Z range straddles the level.
+    static func cutsForLevel(
+        cuts: [WaterPrimDisplacerCutGeometry],
+        waterLevel: Float,
+        want: WaterPrimDisplacerCut,
+        max: Int = maxDisplacers
+    ) -> [WaterPrimDisplacerCutGeometry] {
+        cuts.filter { c in
+            (want == .region && (c.cut == .region || c.cut == .both))
+                || (want == .prims && (c.cut == .prims || c.cut == .both))
+        }.filter { $0.zMin < waterLevel && $0.zMax > waterLevel }
+            .sorted { a, b in
+                (a.rect[2] - a.rect[0]) * (a.rect[3] - a.rect[1])
+                    > (b.rect[2] - b.rect[0]) * (b.rect[3] - b.rect[1])
+            }
+            .prefix(max).map { $0 }
     }
 
     /// World-space AABB of the mesh: the 8 corners of the local

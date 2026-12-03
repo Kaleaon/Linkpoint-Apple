@@ -1,4 +1,4 @@
-# Killer Frost water prims — iOS parity spec (mirror cycles 85 + 87 + 88)
+# Killer Frost water prims — iOS parity spec (mirror cycles 85 + 87 + 88 + 89)
 
 Target: Android `0fb524a8f02df3c08520afb84b7bda44a147d68b`
 ("Killer Frost water prims — render-decision half", parent `474f28cf`,
@@ -507,4 +507,191 @@ only this commit's own delta (`7e523fd1...b8e4fb27`) was read.
   (BF-87-1/2 recorded only), balance scan. Tree-mode result
   recorded in `docs/MIRROR-CYCLE-88.md`; `--landed` after the
   push.
+- No Xcode compile — Apple proof pending.
+
+## Mirror cycle 89 — displacer cuts
+
+Target: Android `dedb0723809d329594ec1ca9cd5e55e1ada68dcb`
+("feat(app): Killer Frost water prims — displacer cuts of
+region + prim water", parent `b8e4fb27`, tree `fa77115e`,
+committed 2026-12-03T05:49:32Z; 9 files +329/−16). Diff
+verified via the GitHub API (compare `b8e4fb27...dedb0723`,
+ahead 1, behind 0). All eight text trunk blobs SHA-verified
+(vectors R17); `water.filamat` is binary — its blob sha
+(`65e37e07…`) is taken from the commit file list.
+
+Trunk sources read via the GitHub API only (SHA-verified blobs):
+- `core/.../scene/WaterPrimRender.kt` — blob `2a993d44…` (21,921 bytes)
+- `core/.../WaterPrimRenderTest.kt` — blob `fcddbefc…` (21,317 bytes, 29/29)
+- `app/.../world/WaterDisplacerMaterialTest.kt` — blob `d7f8b29d…` (5,572 bytes, 5/5, NEW)
+- `materials/water.mat` — blob `293ad0ba…` (17,743 bytes)
+- `app/.../world/Materials.kt` — blob `4fa84b62…` (35,136 bytes)
+- `app/.../world/WaterPrimRenderer.kt` — blob `b08fefa6…` (18,824 bytes)
+- `app/.../world/EnvironmentRenderer.kt` — blob `c58130bc…` (45,209 bytes)
+- `app/.../world/WorldRenderer.kt` — blob `b51281d0…` (116,370 bytes)
+
+## What landed on iOS this cycle (cycle 89)
+
+1. **`Linkpoint/WaterPrimRender.swift` (+~100)** — the trunk's
+   `WaterPrimRender` displacer half, verbatim port:
+   `maxDisplacers` (4), `WaterPrimDisplacerCutGeometry`
+   (world XY AABB rect + Z range + cut kind + wake strength),
+   `displacerCut` (world AABB of the mesh bounds — rect is
+   [minX, minY, maxX, maxY], zMin/zMax from the bounds; wake
+   is the description's `k` or 0; nil when the mesh has no
+   usable bounds) and `cutsForLevel` (kind filter — REGION
+   takes REGION/BOTH, PRIMS takes PRIMS/BOTH, BOTH/NONE as
+   `want` match nothing — strict straddle `zMin < L < zMax`,
+   largest footprint area first, capped at `maxDisplacers`).
+2. **`Linkpoint/WaterPrimRenderer.swift` (+~110)** — the
+   displacer seam: `WaterPrimDisplacerUniforms` (the trunk's
+   `Materials.applyDisplacers` as data — `uDisplacerCount` +
+   `uDisplacerRect0..3` + `uDisplacerWake0..3`, `pack(cuts:)`
+   in order with missing slots zeroed, count = min(cuts, 4));
+   `WaterPrimDrawUniforms` gains `displacers` (resolved per
+   prim from `cutsForLevel(..., want: .prims)` at the prim's
+   own level, unconditionally every sync);
+   `WaterPrimRenderer.sync` gains a `displacers:` parameter
+   (the region's full list, world space — the trunk's
+   `WaterPrimRenderer.sync` signature change);
+   `WaterPrimRegionDisplacerState` (the trunk's
+   `EnvironmentRenderer.regionDisplacers` +
+   `setRegionWaterDisplacers` as pure state — the region-water
+   renderer filters it against the live level via
+   `uniforms(waterHeight:)` when it lands; iOS has no
+   `EnvironmentRenderer` yet, so the state lives here).
+3. **`Linkpoint/SessionBridge.swift` (+~40)** —
+   `syncWaterPrimDraws` switches on the plan (the trunk's
+   `WorldRenderer.syncWaterPrims` `when`): `.displacer` plans
+   resolve to cut geometries and never join `entries` or the
+   hidden set (their faces stay drawn, they stay pickable);
+   `.water` plans are unchanged; the cuts are stored in
+   `regionWaterDisplacers` (the trunk's
+   `setRegionWaterDisplacers` call) and passed to the
+   prim-water `sync`; `clearWaterPrimPlans` clears the stored
+   cuts.
+4. **No pbxproj change** — no new files this cycle (all edits
+   to existing files).
+5. **Vectors R17** — Python mirrors of `displacerCut` /
+   `cutsForLevel` / `pack` plus all 7 new Android
+   `WaterPrimRenderTest` vectors and the 5
+   `WaterDisplacerMaterialTest` vectors (see `vectors.py`).
+
+## Decisions (D89)
+
+- **D89.1 — the wake formula is recorded as a trunk choice,
+  not a viewer behaviour.** The spec gives no wake formula;
+  the trunk's water.mat uses a 1 m band with slope up to 0.15
+  at k = 10, fading to nothing at the band's outer edge
+  (`wakeSlope += dir * (wake / 10.0) * 0.15 * falloff *
+  sin(sd * 6.0 - time * 3.0)`), perturbing both the surface
+  normal and the IBL normal after they are computed. iOS
+  records the nine uniform names + the band + the slope in
+  this spec and in `WaterPrimDisplacerUniforms`; there is no
+  water.mat on iOS yet to carry the shader half (D89.2).
+- **D89.2 — the water.mat half is spec, not code.** iOS has no
+  Filament material files and no Filament world view yet, so
+  the discard-before-normal-fetch, the `displacerCut` GLSL
+  helper, and the count-gated slots cannot land as a shader;
+  they land as the uniform-name + pack contract above plus
+  the R17 material vectors (which pin the trunk's water.mat
+  text). The view binds `uDisplacerCount` / `uDisplacerRect*`
+  / `uDisplacerWake*` from `WaterPrimDisplacerUniforms` when
+  it lands — the names are pinned in the struct, not
+  re-typed at the call site.
+- **D89.3 — `cutsForLevel` is the only selection point.**
+  Both water kinds select through it (region: want `.region`
+  at the live level; prims: want `.prims` at the prim's own
+  level); the shader never sees a Z range and never tests
+  one (the trunk's `noZRangeTestInTheShader` vector is
+  mirrored in R17 as a source pin on the spec text).
+- **D89.4 — the displacer prim is never hidden.** The trunk
+  keeps the displacer prim's faces drawn and the prim
+  pickable; iOS keeps it out of `waterHiddenObjectIds`
+  entirely — the hidden set is water prims only, by
+  construction of the `switch` in `syncWaterPrimDraws`.
+
+## Findings (F89)
+
+- **F89.1 — the straddle test is strict on both ends.** A
+  cut counts only when `zMin < L < zMax`; a water level
+  exactly at the displacer's top or bottom does NOT cut
+  (the trunk's `cutsForLevelNeedsStraddlingZ` vector pins
+  both boundary cases). iOS copies the strict inequalities,
+  not `<=`.
+- **F89.2 — the footprint is the world AABB, wider than a
+  yaw-rotated box.** A 45° yaw on a 2×4 box widens the cut
+  rect to ±3/√2 around the centre (the trunk's
+  `displacerCutYawRotatedBoxWidensRect` vector) — the same
+  widening as the water box bounds, and deliberately NOT the
+  true-corner footprint the cycle-88 walls use. The cut
+  covers a slightly larger rectangle than the prim; that is
+  the trunk's choice, recorded here.
+- **F89.3 — the count gates every slot, so unused slots are
+  never read.** `applyDisplacers` sets `uDisplacerCount` =
+  min(cuts, 4) and zeroes the missing slots; the shader
+  tests `uDisplacerCount > 0.5 / 1.5 / 2.5 / 3.5` per slot.
+  The iOS `pack` mirrors both halves (count + zeroing), so a
+  stale slot can never be read even if the view binds late.
+- **F89.4 — the cut discards before the normal fetch.**
+  The displacer block sits above the normal branch in
+  water.mat, so cut fragments skip the texture work; the
+  wake slope perturbs both normals after they are computed.
+  On iOS this is ordering the future view must preserve when
+  it binds the material — recorded, not yet enforceable.
+- **F89.5 — sculpt displacers wait on the same supply as
+  sculpt water.** The trunk skips sculpt displacers in
+  `syncWaterPrims` (their footprint needs the LlMesh→PrimMesh
+  supply); `planFor` already returns `.notWater` for ANY
+  sculpt, so a sculpt displacer never reaches the cut
+  collection on iOS either — the gate is the plan, not a
+  second check in the bridge.
+- **F89.6 — base follow-ups BF-WPD-1..5 / BF-87-1 / BF-89-1
+  are base sessions' work — recorded only, no base work
+  landed here (base-seed untouched; U-67 in flight).**
+- **F89.7 — disk 53 GB free (BELOW the 55 GB floor;
+  source-only, no downloads; already reported once — do not
+  re-report).**
+
+## Divergences recorded, not papered over (D89)
+
+- **D89.1** — renderer is still a pure model + command seam;
+  no Filament entity exists on iOS yet (first Xcode build
+  pending) — the displacer uniforms are
+  `WaterPrimDisplacerUniforms` data, not live material
+  instances.
+- **D89.2** — no water.mat on iOS: the 9 displacer uniforms,
+  the discard-before-normal-fetch ordering, and the 1 m wake
+  band exist on iOS only as the uniform-name + pack contract
+  and this spec — the shader half is unlanded until the
+  Filament material lands.
+- **D89.3** — the region-water selection lives as
+  `WaterPrimRegionDisplacerState` beside the prim-water
+  uniforms; the trunk keeps it in `EnvironmentRenderer`
+  (which iOS does not have) and applies it in `update()`.
+  Same selection, different owner — it moves when the
+  region-water renderer lands.
+- **D89.4** — the reflections cubemap bind and the underwater
+  variant are unchanged from cycle 87/88 (O87-2/3 still
+  open); the displacer piece closes O87-2's first half only
+  (the cut itself — the cubemap bind and underwater variant
+  stay open).
+
+## Verification (cycle 89)
+
+- Cycle-89 iOS vectors (`vectors.py`, R17): the Android target
+  commit + SHA-verified trunk blobs (8 text files + the binary
+  `water.filamat` sha from the commit file list), all 7 new
+  Android `WaterPrimRenderTest` vectors (world-AABB footprint,
+  wake default 0, yaw-widened rect, null without bounds,
+  strict straddle incl. both boundary cases, kind filter,
+  largest-first + 4-cap) and all 5
+  `WaterDisplacerMaterialTest` vectors (uniform declarations,
+  discard inside the footprint, cut before the normal fetch,
+  wake ripples both normals, no Z test in the shader) against
+  the Python displacer mirrors, the pack + region/prims
+  routing, the bridge switch (displacer never hidden, region
+  state stored + cleared), source pins, base pins (BF-89-1
+  recorded only), balance scan. Tree-mode result recorded in
+  `docs/MIRROR-CYCLE-89.md`; `--landed` after the push.
 - No Xcode compile — Apple proof pending.

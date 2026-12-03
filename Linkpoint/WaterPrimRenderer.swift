@@ -33,19 +33,25 @@
 // point (the trunk's `WorldRenderer.syncWaterPrims`).
 //
 // Not drawn here, by design (the trunk's own "Not done here" list
-// at 7e523fd1 — mirrored, not invented around): displacer cuts of
-// the region water / other prim water, the reflections cubemap
-// bind (`uUseEnvironmentMap` stays 0, analytic atmosphere
+// at 7e523fd1 — mirrored, not invented around): the reflections
+// cubemap bind (`uUseEnvironmentMap` stays 0, analytic atmosphere
 // colour), and the underwater variant when the eye drops below a
 // prim's level (the "camera inside" parity from the decision
-// half). All three are follow-ups, recorded in
+// half). Both are follow-ups, recorded in
 // docs/WATER-PRIMS-IOS.md (O87). The finite-box side walls ARE
 // drawn here since cycle 88 (Android b8e4fb27): one `prim_blend`
 // wall set per finite-box prim — the water material flattens z,
 // so the walls reuse the plain-prim material with the face-0
 // colour/alpha, lit by the live lighting and fogged by the
 // prim's own water (D87.1 / O87-1 closed as a model + command
-// seam; no Filament entity exists on iOS yet).
+// seam; no Filament entity exists on iOS yet). Displacer cuts of
+// the region water / other prim water ARE cut here since cycle 89
+// (Android dedb0723): the caller passes the region's displacers
+// and each prim water instance takes the ones whose Z range
+// straddles its own level (`WaterPrimDisplacerUniforms`, packed
+// by `cutsForLevel`); the region water takes its own selection
+// (`WaterPrimRegionDisplacerState`) when the region-water
+// renderer lands.
 //
 // Shared atmosphere uniforms (the trunk's `EnvironmentRenderer`
 // lift at 7e523fd1: the private `atmosphere()` becomes the shared
@@ -206,6 +212,107 @@ struct WaterPrimDrawUniforms: Equatable {
     /// The shared atmosphere block (one definition for region +
     /// prim water).
     var atmosphere: WaterPrimAtmosphereUniforms
+    /// The displacer cuts for this prim's water (cycle 89,
+    /// Android dedb0723): the `uDisplacerCount` / `uDisplacerRect*`
+    /// / `uDisplacerWake*` uniforms, packed from the cuts whose Z
+    /// range straddles this prim's level and whose `x` cuts prims
+    /// (`WaterPrimRender.cutsForLevel`, want `.prims`). The water
+    /// material discards cut fragments before the normal fetch
+    /// and ripples both normals within a 1 m wake band — the band
+    /// and the slope are a trunk choice (the spec gives no wake
+    /// formula), recorded in docs/WATER-PRIMS-IOS.md.
+    var displacers: WaterPrimDisplacerUniforms
+}
+
+/// The displacer-cut uniforms for one water.mat instance
+/// (Killer Frost water prims, spec §3 `d`/`x`/`k`; Phase 5
+/// track, step (c)+(d)) — the trunk's `Materials.applyDisplacers`
+/// as data: the caller passes the cuts already selected for this
+/// water's level (`WaterPrimRender.cutsForLevel`) — the Z-range
+/// straddle test is CPU-side, so the shader tests XY only. The
+/// list is packed into the `WaterPrimRender.maxDisplacers` slots
+/// in order; missing slots are zeroed, and `uDisplacerCount`
+/// gates every slot in the shader, so a stale slot is never read.
+/// Set unconditionally per sync, like the other water uniforms —
+/// the same contract as the fog uniforms.
+struct WaterPrimDisplacerUniforms: Equatable {
+    /// `uDisplacerCount` — the number of live slots (0...4).
+    var count: Int
+    /// `uDisplacerRect0..3` — one (minX, minY, maxX, maxY) per
+    /// slot; unused slots are [0, 0, 0, 0].
+    var rects: [[Float]]
+    /// `uDisplacerWake0..3` — one wake strength `k` (0..10) per
+    /// slot; unused slots are 0.
+    var wakes: [Float]
+
+    static let countName = "uDisplacerCount"
+    static let rectNames = ["uDisplacerRect0", "uDisplacerRect1",
+                            "uDisplacerRect2", "uDisplacerRect3"]
+    static let wakeNames = ["uDisplacerWake0", "uDisplacerWake1",
+                            "uDisplacerWake2", "uDisplacerWake3"]
+
+    /// The empty pack — no displacers (count 0, all slots zeroed).
+    static let empty = WaterPrimDisplacerUniforms(
+        count: 0,
+        rects: [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]],
+        wakes: [0, 0, 0, 0])
+
+    /// Pack the cuts into the four slots in order (the trunk's
+    /// `applyDisplacers`); cuts past the fourth are dropped — the
+    /// caller caps with `cutsForLevel` first.
+    static func pack(
+        cuts: [WaterPrimRender.WaterPrimDisplacerCutGeometry]
+    ) -> WaterPrimDisplacerUniforms {
+        let n = min(cuts.count, WaterPrimRender.maxDisplacers)
+        var rects: [[Float]] = []
+        var wakes: [Float] = []
+        for i in 0..<WaterPrimRender.maxDisplacers {
+            if i < n {
+                rects.append(cuts[i].rect)
+                wakes.append(cuts[i].wakeStrength)
+            } else {
+                rects.append([0, 0, 0, 0])
+                wakes.append(0)
+            }
+        }
+        return WaterPrimDisplacerUniforms(count: n, rects: rects, wakes: wakes)
+    }
+}
+
+/// The displacer cuts for the region water (Killer Frost water
+/// prims, spec §3 `d`/`x`/`k`; Phase 5 track, step (c)+(d)) — the
+/// trunk's `EnvironmentRenderer.regionDisplacers` +
+/// `setRegionWaterDisplacers` as pure state: the latest
+/// world-space cut geometries, stored here so the region-water
+/// renderer can filter them against the live region water level
+/// when it lands (the Z-range straddle test needs the level,
+/// which only the region water's update knows). Empty until the
+/// first sync that finds a displacer. iOS has no
+/// `EnvironmentRenderer` yet, so this state lives here beside
+/// the prim-water uniforms until the region-water renderer
+/// lands — the selection itself (`uniforms(waterHeight:)`) is
+/// the trunk's `update()` call, as a pure value.
+struct WaterPrimRegionDisplacerState: Equatable {
+    var cuts: [WaterPrimRender.WaterPrimDisplacerCutGeometry] = []
+
+    /// Push the latest displacer cuts for the region water
+    /// (called from `SessionBridge.syncWaterPrimDraws` on the
+    /// object-sync cadence). The uniforms themselves are applied
+    /// by `uniforms(waterHeight:)`, filtered by the live water
+    /// level — a stored list is never applied stale, because the
+    /// selection re-filters every sync.
+    mutating func set(_ cuts: [WaterPrimRender.WaterPrimDisplacerCutGeometry]) {
+        self.cuts = cuts
+    }
+
+    /// The region-water cuts at this level, largest first, capped
+    /// at the water.mat slots — set unconditionally every sync
+    /// like the other water uniforms, so a displacer that moves
+    /// or leaves takes effect on the next sync.
+    func uniforms(waterHeight: Float) -> WaterPrimDisplacerUniforms {
+        WaterPrimDisplacerUniforms.pack(cuts: WaterPrimRender.cutsForLevel(
+            cuts: cuts, waterLevel: waterHeight, want: .region))
+    }
 }
 
 /// The per-prim wall uniforms for one sync, resolved from the
@@ -371,8 +478,14 @@ final class WaterPrimRenderer {
     /// every sync, so the waves keep moving. Uniform sets are
     /// unconditional per sync (the region water does the same);
     /// only the normal-map bind is applied-id gated.
+    /// `displacers` is the region's full displacer list (world
+    /// space); each prim water instance takes the ones whose Z
+    /// range straddles its own level and whose `x` cuts prims —
+    /// the region water takes its own selection from
+    /// `WaterPrimRegionDisplacerState` when it lands.
     func sync(
         entries: [WaterPrimRendererEntry],
+        displacers: [WaterPrimRender.WaterPrimDisplacerCutGeometry] = [],
         light: EnvironmentLight,
         sky: WaterPrimSkyAtmosphere? = nil,
         camera: [Float],
@@ -392,7 +505,8 @@ final class WaterPrimRenderer {
                     drawn.positions = entry.geometry.positions
                 }
                 drawn.uniforms = Self.resolveUniforms(
-                    entry: entry, light: light, sky: sky, camera: camera,
+                    entry: entry, displacers: displacers,
+                    light: light, sky: sky, camera: camera,
                     timeSeconds: timeSeconds, pixelAngle: pixelAngle,
                     normalMapIsAvailable: available)
                 drawn.normalMapEnabled = available
@@ -401,7 +515,8 @@ final class WaterPrimRenderer {
                 prims[id] = drawn
             } else {
                 let uniforms = Self.resolveUniforms(
-                    entry: entry, light: light, sky: sky, camera: camera,
+                    entry: entry, displacers: displacers,
+                    light: light, sky: sky, camera: camera,
                     timeSeconds: timeSeconds, pixelAngle: pixelAngle,
                     normalMapIsAvailable: available)
                 var drawn = DrawnPrim(
@@ -547,6 +662,7 @@ final class WaterPrimRenderer {
     /// `updateUniforms`, as a pure value).
     static func resolveUniforms(
         entry: WaterPrimRendererEntry,
+        displacers: [WaterPrimRender.WaterPrimDisplacerCutGeometry] = [],
         light: EnvironmentLight,
         sky: WaterPrimSkyAtmosphere? = nil,
         camera: [Float],
@@ -565,6 +681,13 @@ final class WaterPrimRenderer {
         let lod = WaterGlint.probeLod(rough, levels: WaterGlint.cubemapLevels())
         let spec = WaterGlint.waterSpecular(
             lightDiffuse: light.lightDiffuse, lightDirection: light.lightDirection)
+        // Displacer cuts (spec §3 d/x/k): the displacers whose Z
+        // range straddles this prim's own water level and whose
+        // `x` cuts prims — set unconditionally every sync like
+        // the other water uniforms, so a displacer that moves or
+        // leaves takes effect on the next sync.
+        let primCuts = WaterPrimRender.cutsForLevel(
+            cuts: displacers, waterLevel: level, want: .prims)
         return WaterPrimDrawUniforms(
             fogColor: [p.colour.r, p.colour.g, p.colour.b],
             fogDensity: p.fogDensity,
@@ -587,7 +710,8 @@ final class WaterPrimRenderer {
             useNormalMap: normalMapIsAvailable,
             normalMapId: p.normalMapId,
             atmosphere: WaterPrimAtmosphereUniforms.resolve(
-                lightDirection: light.lightDirection, sky: sky))
+                lightDirection: light.lightDirection, sky: sky),
+            displacers: WaterPrimDisplacerUniforms.pack(cuts: primCuts))
     }
 
     func destroy() {
