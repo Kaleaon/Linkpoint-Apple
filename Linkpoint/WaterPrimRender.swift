@@ -3,25 +3,43 @@
 // blob 25b95048834809fa9a4f62c6737adf11ead38f1a, +254 lines;
 // test goldens: WaterPrimRenderTest.kt,
 // blob 95ff7ed248f7035b6221f45d1e912315211d6964, +189 lines,
-// 13/13 on Android).
+// 13/13 on Android) + draw half (mirror cycle 87; Android
+// 7e523fd1, WaterPrimRender.kt,
+// blob d1707145450f1a3ef612094c7f8d4a8ff076b11a, +42/−5;
+// test goldens: WaterPrimRenderTest.kt,
+// blob 96518a16cf9718d60605822b4cc63e3c7ad70dab, +53 lines,
+// 4 new tests).
 //
 // The pure render decision for a marked prim, computed from the
 // prim's transform + params, its parsed `WaterPrimSettings`, and the
 // region/parcel EEP water the settings fall back to. The app
-// renderer consumes `WaterPrimPlan.water`: it hides the marked
-// prim's own faces, draws water on the surface faces at
-// `waterLevel`, and — for an untortured yaw-only box
-// (`isFiniteBox`) — draws the finite water box with visible side
-// walls down to the prim's bottom. The prim itself stays in the
-// scene graph for picking (touch/edit/right-click still hit it);
-// only its faces are hidden.
+// renderer (`WaterPrimRenderer.swift`) consumes
+// `WaterPrimPlan.water`: it hides the marked prim's own faces,
+// draws water on the surface faces at `waterLevel`, and — for an
+// untortured yaw-only box (`isFiniteBox`) — draws the finite water
+// box with visible side walls down to the prim's bottom. The prim
+// itself stays in the scene graph for picking (touch/edit/
+// right-click still hit it); only its faces are hidden.
+//
+// Draw-half note (cycle 87): the trunk's draw half does NOT draw
+// the finite-box side walls — its commit message says so
+// explicitly ("Not done here, by design: finite-box side walls
+// (water.mat flattens z)"). The side walls need their own
+// material and are the next chunk on the trunk too; this file's
+// `isFiniteBox` / `boxBounds` stay the plan surface for them, and
+// the renderer draws the surface footprint only. The design doc
+// (§4) still describes the finite box with visible side walls —
+// the trunk deferred the draw, not the rule.
 //
 // The mesh handed in is the prim's local-frame geometry
-// (`PrimVolume.build` for parametric prims on the trunk). Mesh/sculpt
-// prims are `.notWater` for now: the spec says any shape works, but
-// supplying a mesh as a `PrimMesh` needs the LlMesh→PrimMesh
-// conversion, which is a follow-up — the surface/level math here is
-// shape-agnostic once the mesh arrives.
+// (`PrimVolume.build` for parametric prims on the trunk). ANY
+// sculpt prim is `.notWater` (cycle 87: `planFor` returns
+// NotWater for `obj.sculpt != null`, not just mesh kind — the
+// drawn shape is the sculpt, not the parametric volume, so the
+// parametric surface math does not apply). Supplying a sculpt as
+// a `PrimMesh` needs the LlMesh→PrimMesh conversion, which is a
+// follow-up — the surface/level math here is shape-agnostic once
+// the mesh arrives.
 //
 // "Scaled normal" (spec §4) is the face normal transformed by the
 // inverse-transpose of the prim's (diagonal) scale — the geometrically
@@ -56,7 +74,11 @@
 // - `WaterPrimMesh.unitBox()` / `.unitCylinder()` supply the
 //   parametric box/cylinder meshes in `PrimVolume.build` face order
 //   (0 top, 1...m sides, m+1 bottom) until the `PrimVolume` port
-//   lands; they are NOT a general mesh supply.
+//   lands; they are NOT a general mesh supply. Cycle 87 adds the
+//   per-face `indices` (fan triangulation for the caps, quad
+//   triangulation for the sides) so `surfaceFootprint` can emit the
+//   de-indexed triangle soup the renderer draws; an empty index
+//   list falls back to vertex order, exactly as the trunk does.
 
 import Foundation
 
@@ -90,14 +112,18 @@ struct WaterPrimParams: Equatable {
 /// Geometry for one face of a prim, in the prim's unit space
 /// (multiply by the object scale to place it) — the trunk's
 /// `MeshFace`, minus the rigging fields (water prims are never
-/// rigged) and the UV/index arrays (the decision needs positions
-/// and normals only).
+/// rigged) and the UV arrays (the decision needs positions and
+/// normals only). `indices` triangulates the face (fan for the
+/// caps, quads for the sides); empty means vertex order, exactly
+/// as the trunk's `surfaceFootprint` falls back.
 struct WaterPrimMeshFace {
     var faceIndex: Int
     /// Flat xyz triples, one per vertex.
     var positions: [Float]
     /// Flat xyz triples, one per vertex (unit length).
     var normals: [Float]
+    /// Triangle indices into the vertex list, or [] for vertex order.
+    var indices: [Int] = []
 
     var vertexCount: Int { positions.count / 3 }
 }
@@ -145,12 +171,18 @@ struct WaterPrimMesh {
         let (s3p, s3n) = side([0.5, 0.5, -0.5, -0.5, 0.5, -0.5, -0.5, 0.5, 0.5, 0.5, 0.5, 0.5], [0, 1, 0])
         let (s4p, s4n) = side([-0.5, 0.5, -0.5, -0.5, -0.5, -0.5, -0.5, -0.5, 0.5, -0.5, 0.5, 0.5], [-1, 0, 0])
         return WaterPrimMesh(faces: [
-            WaterPrimMeshFace(faceIndex: 0, positions: top, normals: topN),
-            WaterPrimMeshFace(faceIndex: 1, positions: s1p, normals: s1n),
-            WaterPrimMeshFace(faceIndex: 2, positions: s2p, normals: s2n),
-            WaterPrimMeshFace(faceIndex: 3, positions: s3p, normals: s3n),
-            WaterPrimMeshFace(faceIndex: 4, positions: s4p, normals: s4n),
-            WaterPrimMeshFace(faceIndex: 5, positions: bottom, normals: bottomN),
+            WaterPrimMeshFace(faceIndex: 0, positions: top, normals: topN,
+                              indices: [0, 1, 2, 0, 2, 3, 0, 3, 4]),
+            WaterPrimMeshFace(faceIndex: 1, positions: s1p, normals: s1n,
+                              indices: [0, 1, 2, 0, 2, 3]),
+            WaterPrimMeshFace(faceIndex: 2, positions: s2p, normals: s2n,
+                              indices: [0, 1, 2, 0, 2, 3]),
+            WaterPrimMeshFace(faceIndex: 3, positions: s3p, normals: s3n,
+                              indices: [0, 1, 2, 0, 2, 3]),
+            WaterPrimMeshFace(faceIndex: 4, positions: s4p, normals: s4n,
+                              indices: [0, 1, 2, 0, 2, 3]),
+            WaterPrimMeshFace(faceIndex: 5, positions: bottom, normals: bottomN,
+                              indices: [0, 1, 2, 0, 2, 3, 0, 3, 4]),
         ])
     }
 
@@ -176,10 +208,25 @@ struct WaterPrimMesh {
             side += [x, y, -0.5, x, y, 0.5]
             sideN += [cos(a), sin(a), 0, cos(a), sin(a), 0]
         }
+        // Fan triangulation for the caps (centre + ring), quad
+        // triangulation for the side (vertex pairs per segment).
+        var topIdx: [Int] = []
+        var bottomIdx: [Int] = []
+        for i in 1..<segments {
+            topIdx += [0, i, i + 1]
+            bottomIdx += [0, i, i + 1]
+        }
+        topIdx += [0, segments, 1]
+        bottomIdx += [0, segments, 1]
+        var sideIdx: [Int] = []
+        for i in 0..<segments {
+            let j = (i + 1) % segments
+            sideIdx += [2 * i, 2 * i + 1, 2 * j + 1, 2 * i, 2 * j + 1, 2 * j]
+        }
         return WaterPrimMesh(faces: [
-            WaterPrimMeshFace(faceIndex: 0, positions: top, normals: topN),
-            WaterPrimMeshFace(faceIndex: 1, positions: side, normals: sideN),
-            WaterPrimMeshFace(faceIndex: 2, positions: bottom, normals: bottomN),
+            WaterPrimMeshFace(faceIndex: 0, positions: top, normals: topN, indices: topIdx),
+            WaterPrimMeshFace(faceIndex: 1, positions: side, normals: sideN, indices: sideIdx),
+            WaterPrimMeshFace(faceIndex: 2, positions: bottom, normals: bottomN, indices: bottomIdx),
         ])
     }
 }
@@ -256,9 +303,14 @@ struct WaterPrimObjectInput {
     var position: CameraVec3
     var rotation: CameraQuat
     var params: WaterPrimParams
-    /// The prim's sculpt kind is MESH (sculpt type 5) — mesh/sculpt
-    /// prims are `.notWater` until the LlMesh→PrimMesh supply lands.
-    var isMeshSculpt: Bool
+    /// The prim carries ANY sculpt (map or mesh — trunk
+    /// `obj.sculpt != null`): any sculpt prim is `.notWater`, not
+    /// just mesh kind (cycle 87, 7e523fd1 — the drawn shape is the
+    /// sculpt, not the parametric volume). Cycle 85 named this
+    /// `isMeshSculpt` (mesh kind only); the trunk's sculpt gate
+    /// widened at 7e523fd1 and this field follows it, answering the
+    /// cycle-85 D1/F85-3 sculpt-gate gap.
+    var hasSculpt: Bool
     var isFlexible: Bool
     /// Face-0 RGBA (each 0...1), or nil when the object has no
     /// texture entry yet.
@@ -269,7 +321,7 @@ struct WaterPrimObjectInput {
          position: CameraVec3 = .zero,
          rotation: CameraQuat = .identity,
          params: WaterPrimParams = WaterPrimParams(),
-         isMeshSculpt: Bool = false,
+         hasSculpt: Bool = false,
          isFlexible: Bool = false,
          face0Color: [Float]? = nil) {
         self.objectId = objectId
@@ -277,7 +329,7 @@ struct WaterPrimObjectInput {
         self.position = position
         self.rotation = rotation
         self.params = params
-        self.isMeshSculpt = isMeshSculpt
+        self.hasSculpt = hasSculpt
         self.isFlexible = isFlexible
         self.face0Color = face0Color
     }
@@ -326,9 +378,12 @@ enum WaterPrimRender {
         if settings.isDisplacer {
             return .displacer(cut: settings.displacerCut, wakeStrength: settings.wakeStrength)
         }
-        // Mesh/sculpt prims: the surface math is shape-agnostic, but
-        // this module only receives parametric-prim meshes today.
-        if input.isMeshSculpt { return .notWater }
+        // Any sculpt (map or mesh): the drawn shape is the sculpt,
+        // not the parametric volume, so the parametric surface math
+        // does not apply. Supplying a sculpt as a PrimMesh
+        // (LlMesh→PrimMesh) is the follow-up that lifts this; until
+        // then sculpt prims are NotWater.
+        if input.hasSculpt { return .notWater }
         let surface = surfaceFaceIndices(mesh: mesh, scale: input.scale)
         if surface.isEmpty { return .notWater }
         let position = worldPosition ?? input.position
@@ -399,6 +454,52 @@ enum WaterPrimRender {
             }
         }
         return top
+    }
+
+    /// World-space XY footprint of the water surface, as a
+    /// de-indexed triangle soup at z = 0 — the trunk's
+    /// `SurfaceGeometry` (cycle 87, 7e523fd1).
+    struct WaterPrimSurfaceGeometry: Equatable {
+        /// Flat xyz triples, one per triangle vertex (z is 0).
+        var positions: [Float]
+        /// Triangle-vertex count (`positions.count / 3`).
+        var indexCount: Int
+    }
+
+    /// The surface faces' triangles in world space, projected to
+    /// the XY plane at z = 0: the water material's vertex stage
+    /// lifts every vertex to the plan's `waterLevel`, so the mesh
+    /// carries world XY only and the entity transform stays
+    /// identity (the region water quad works the same way). A
+    /// tilted top face projects to its footprint — the water
+    /// surface is flat at the plan's level by the spec's rule,
+    /// whatever the prim's tilt; overlapping projected triangles
+    /// blend like the region water's single quad. Empty indices
+    /// fall back to the face's vertex order. A non-`.water` plan
+    /// yields an empty geometry.
+    static func surfaceFootprint(
+        plan: WaterPrimPlan,
+        mesh: WaterPrimMesh,
+        worldPosition: CameraVec3,
+        worldRotation: CameraQuat,
+        scale: CameraVec3
+    ) -> WaterPrimSurfaceGeometry {
+        guard case let .water(_, surfaceFaceIndices: wanted, _, _, _, _) = plan else {
+            return WaterPrimSurfaceGeometry(positions: [], indexCount: 0)
+        }
+        let wantedSet = Set(wanted)
+        var positions: [Float] = []
+        for face in mesh.faces where wantedSet.contains(face.faceIndex) {
+            let idx = face.indices.isEmpty ? Array(0..<face.vertexCount) : face.indices
+            for vi in idx {
+                let local = CameraVec3(x: face.positions[vi * 3],
+                                       y: face.positions[vi * 3 + 1],
+                                       z: face.positions[vi * 3 + 2])
+                let world = worldPosition + worldRotation.rotate(scaled(local, scale: scale))
+                positions += [world.x, world.y, 0]
+            }
+        }
+        return WaterPrimSurfaceGeometry(positions: positions, indexCount: positions.count / 3)
     }
 
     /// World-space AABB of the mesh: the 8 corners of the local

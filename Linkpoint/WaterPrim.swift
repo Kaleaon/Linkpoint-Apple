@@ -314,6 +314,11 @@ final class WaterPrimTracker {
         marked.contains(objectId)
     }
 
+    /// The marked ids (the trunk's `_waterPrims` map keys): the
+    /// draw sync iterates these — the description may not have
+    /// landed yet, and the plan still resolves from the defaults.
+    var markedIds: Set<UUID> { marked }
+
     /// Drop tracked ids for objects that left the region.
     func prune(_ knownIds: Set<UUID>) {
         marked.formIntersection(knownIds)

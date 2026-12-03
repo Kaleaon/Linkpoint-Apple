@@ -2554,7 +2554,8 @@ final class SessionBridge: ObservableObject {
         noticeAttachmentStates = [:]
     }
 
-    // MARK: - Killer Frost water prims (mirror cycle 85, Android 0fb524a8)
+    // MARK: - Killer Frost water prims (mirror cycle 85, Android 0fb524a8;
+    // draw half mirror cycle 87, Android 7e523fd1)
 
     /// The render plan per marked object, keyed by the object's
     /// canonical UUID string — the shell-side decision cache the
@@ -2657,6 +2658,80 @@ final class SessionBridge: ObservableObject {
         return plan
     }
 
+    /// The draw-half reconcile (mirror cycle 87, Android 7e523fd1,
+    /// `WorldRenderer.syncWaterPrims`): the `WaterPrimRenderer`
+    /// model the Filament-on-Metal view reads its draw commands
+    /// from when it lands. No engine handle lives here — the view
+    /// owns the entities.
+    private var waterPrimRenderer = WaterPrimRenderer()
+
+    /// Marked water prims currently drawn (the trunk's
+    /// `WorldStats.waterPrims`).
+    @Published private(set) var waterPrimDrawCount = 0
+
+    /// Canonical UUID strings of the marked prims whose own faces
+    /// are hidden because the prim is drawn as water (the trunk's
+    /// `waterHiddenLocalIds`, keyed by UUID string like
+    /// `waterPrimPlans` — the base `SimObject` local id is not
+    /// stable across sessions, the full id is). The world view
+    /// hides these prims' faces (the `INVISIBLE_APPEARANCE` path)
+    /// while the entity stays in the scene graph, so picking still
+    /// hits the prim; un-hiding re-applies through the normal path
+    /// when the id leaves this set. The per-face application
+    /// itself is the Filament view's job (O87-3) — this set is the
+    /// contract it reads.
+    private(set) var waterHiddenObjectIds: Set<String> = []
+
+    /// Compute the render plan for every marked in-world prim,
+    /// hand the `.water` entries to the `WaterPrimRenderer` for
+    /// drawing, and record the hidden set. Runs on the
+    /// object-sync cadence, so the hide is in place when the
+    /// prims' faces refresh. The world view supplies each marked
+    /// object's mesh + world transform through `supplyFor` (the
+    /// bridge owns neither); unmarked objects, avatars, and
+    /// attachments never reach the plan. Only parametric prims
+    /// reach the plan today: sculpt prims are `.notWater` until
+    /// the LlMesh→PrimMesh supply lands (the plan gate answers
+    /// that, so no separate sculpt check is needed here), and
+    /// displacers are tracked by the plan but not drawn yet (the
+    /// region-water cut is the next chunk). No-op while
+    /// disconnected.
+    func syncWaterPrimDraws(
+        supplyFor: (UUID) -> WaterPrimDrawSupply?,
+        light: EnvironmentLight,
+        sky: WaterPrimSkyAtmosphere? = nil,
+        camera: [Float],
+        timeSeconds: Float,
+        pixelAngle: Float,
+        eep: WaterPrimEepWater = .defaultWater,
+        normalMapAvailable: (UUID) -> Bool = { _ in false }
+    ) {
+        guard session != nil else { return }
+        var entries: [WaterPrimRendererEntry] = []
+        var hidden: Set<String> = []
+        for id in waterPrimTracker.markedIds {
+            guard let supply = supplyFor(id) else { continue }
+            if supply.isAvatar || supply.isAttachment { continue }
+            let plan = planWaterPrim(objectId: id, input: supply.input,
+                                     mesh: supply.mesh, eep: eep)
+            guard case .water = plan else { continue }
+            let geometry = WaterPrimRender.surfaceFootprint(
+                plan: plan, mesh: supply.mesh,
+                worldPosition: supply.worldPosition,
+                worldRotation: supply.worldRotation,
+                scale: supply.input.scale)
+            entries.append(WaterPrimRendererEntry(
+                plan: plan, geometry: geometry, rotation: supply.worldRotation))
+            hidden.insert(id.uuidString)
+        }
+        waterHiddenObjectIds = hidden
+        waterPrimRenderer.sync(
+            entries: entries, light: light, sky: sky, camera: camera,
+            timeSeconds: timeSeconds, pixelAngle: pixelAngle,
+            normalMapAvailable: normalMapAvailable)
+        waterPrimDrawCount = waterPrimRenderer.drawnCount
+    }
+
     /// Clear the water-prim mirrors (login / logout): the tracker,
     /// the parsed settings, the plan cache and the pending fetches
     /// are per-session state — none of them survives into the next
@@ -2666,6 +2741,9 @@ final class SessionBridge: ObservableObject {
         waterPrimSettings = [:]
         waterPrimPlans = [:]
         waterPrimPendingFetches = []
+        waterPrimRenderer.destroy()
+        waterHiddenObjectIds = []
+        waterPrimDrawCount = 0
     }
 
     /// Open (join) a group's chat session — the base's
