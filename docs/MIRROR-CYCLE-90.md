@@ -9,9 +9,9 @@ semantics across Compose UI", PR #12, merged 2026-12-03T03:27:03Z;
 ## Push
 
 - Parent (cycle-89 follow-up): `34f80b59`
-- Code: `730d3e78` (local `a633339`, tree `11c91f49`)
-- Record: `c96ebe1d` (local `57f519b`, tree `477b3333`)
-- Follow-up: TBD
+- Code: `730d3e785fc6b6ac44869427065c2fa932190511` (local `a633339a29ea11cdf9014b836e240835fced23ef`, tree `11c91f493fa3da6845c50a5de14665d013616ece`)
+- Record: `c96ebe1de56b0a94e773bde9b694278b38d3ed83` (local `57f519bfe496a5bab6b99f8a0693f20ee4fff548`, tree `477b3333186427f22510c6221eccea95dc98ba97`)
+- Follow-up: `bb430951b33b358077daed4ac37e35b857b6f348` (local `d1e7c08d8df09ee4291a942bc9443450cb3752c2`, tree `e308ac1270682b11a0eb003abb179376849e9a69`)
 
 ## Landed
 
