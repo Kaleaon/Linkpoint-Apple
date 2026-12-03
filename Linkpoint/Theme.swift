@@ -610,23 +610,37 @@ func buildLinkpointScheme(palette: PaletteDef, layout: LayoutPack = LayoutPacks.
 
 /// Pure, unit-testable extra-tokens builder — a direct
 /// transliteration of Android's `buildLinkpointExtraColors`.
+/// Cycle 81 (PR #7 follow-up) lands the `1440e2c4` status-token
+/// pass: `ok`/`warn`/`info`/`badge` are enforced to 3.0 chrome
+/// against the elevated panel container `surf2`
+/// (`surfaceContainerHigh`) as well as `bg` and `surf` — three
+/// surfaces, not two. The enforcement is sequential, exactly as
+/// Android's `statusToken` does it: `ensureMinContrastAgainstBoth`
+/// over bg/surf first, then `ensureMinContrast` over surf2.
 func buildLinkpointExtraColors(palette: PaletteDef, layout: LayoutPack = LayoutPacks.default) -> LinkpointExtraColors {
     let forceVoid = layout.useVoidBackground
     let effectiveLight = palette.light && !forceVoid
     let bg: LinkpointRGB = forceVoid ? .black : palette.color("bg")
     let surf: LinkpointRGB = forceVoid ? LinkpointRGB(hex: 0xFF0E0E14) : palette.color("surf")
+    // The elevated panel container (== the scheme's
+    // surfaceContainerHigh): status tokens are drawn as text and
+    // accents on tool-panel containers, not only on bg/surf, so
+    // they must hold chrome contrast against this third surface too.
+    let surf2: LinkpointRGB = forceVoid ? LinkpointRGB(hex: 0xFF1A1A24) : palette.color("surf2")
     let ink = ColorContrast.ensureMinContrastAgainstBoth(
         (forceVoid && palette.light) ? LinkpointRGB(hex: 0xFFF4F6FA) : palette.color("ink"),
         bg1: bg, bg2: surf)
 
-    let ok = ColorContrast.ensureMinContrastAgainstBoth(
-        palette.color("ok"), bg1: bg, bg2: surf, minRatio: ColorContrast.wcagAAChrome)
-    let warn = ColorContrast.ensureMinContrastAgainstBoth(
-        palette.color("warn"), bg1: bg, bg2: surf, minRatio: ColorContrast.wcagAAChrome)
-    let info = ColorContrast.ensureMinContrastAgainstBoth(
-        palette.color("info"), bg1: bg, bg2: surf, minRatio: ColorContrast.wcagAAChrome)
-    let badge = ColorContrast.ensureMinContrastAgainstBoth(
-        palette.color("bdg"), bg1: bg, bg2: surf, minRatio: ColorContrast.wcagAAChrome)
+    func statusToken(_ raw: LinkpointRGB) -> LinkpointRGB {
+        ColorContrast.ensureMinContrast(
+            fg: ColorContrast.ensureMinContrastAgainstBoth(
+                raw, bg1: bg, bg2: surf, minRatio: ColorContrast.wcagAAChrome),
+            bg: surf2, minRatio: ColorContrast.wcagAAChrome)
+    }
+    let ok = statusToken(palette.color("ok"))
+    let warn = statusToken(palette.color("warn"))
+    let info = statusToken(palette.color("info"))
+    let badge = statusToken(palette.color("bdg"))
     let onBadge = ColorContrast.bestOnColor(
         container: badge, preferred: palette.color("onbdg"), alternate: ink)
     let onOk = ColorContrast.bestOnColor(container: ok, preferred: bg, alternate: ink)
@@ -670,10 +684,52 @@ struct LinkpointTheme {
             extra: buildLinkpointExtraColors(palette: palette, layout: layout))
     }
 
+/// The accent slots a matched on-colour can be resolved for —
+/// the Android `ThemedToolChrome.onColorFor` mapping, as an enum
+/// instead of a colour-equality match (Swift has no cheap
+/// `Color`-identity for these slots, and an enum cannot be
+/// misread). Primary and any custom accent fall back to
+/// `onPrimary`, exactly as Android does.
+enum LinkpointAccent {
+    case primary
+    case secondary
+    case tertiary
+    case error
+    case ok
+    case warn
+    case info
+    case badge
+    /// Any accent that is none of the slots above.
+    case custom
+}
+
     /// A section header in the pack's casing (uppercase packs
     /// shout; the rest use the text as written).
     func header(_ text: String) -> String {
         layout.uppercaseHeaders ? text.uppercased() : text
+    }
+
+    /// The foreground token the theme pairs with `accent` when it
+    /// is one of the scheme's or Linkpoint's accent slots
+    /// (secondary / tertiary / error / ok / warn / info / badge).
+    /// Falls back to `onPrimary` for the primary slot and any
+    /// custom accent. Never put `onPrimary` over a non-primary
+    /// accent: pre-`1440e2c4` the worst case was 1.73:1 (onPrimary
+    /// vs tertiary at 90% alpha); the matched colour holds ≥3.92:1
+    /// at 90% alpha and ≥4.5:1 solid. Call sites: HUD-chip active
+    /// labels and tool-panel (LCARS) titles — the iOS equivalents
+    /// of Android's `ThemedHudChip` / `ThemedToolPanel`.
+    func onColor(for accent: LinkpointAccent) -> LinkpointRGB {
+        switch accent {
+        case .secondary: return scheme.onSecondary
+        case .tertiary: return scheme.onTertiary
+        case .error: return scheme.onError
+        case .ok: return extra.onOk
+        case .warn: return extra.onWarn
+        case .info: return extra.onInfo
+        case .badge: return extra.onBadge
+        case .primary, .custom: return scheme.onPrimary
+        }
     }
 }
 

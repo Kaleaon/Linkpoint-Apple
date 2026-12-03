@@ -155,9 +155,33 @@ struct LoginView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("LINKPOINT")
-                        .font(.largeTitle)
-                        .fontWeight(.bold)
+                    // PR #7 logo lockup (mirror cycle 81): the
+                    // title/subtitle colours resolve through the
+                    // lockup spec (ink/ink2 enforced to WCAG AA
+                    // 4.5:1 against bg and surf), and the pair is
+                    // ONE image-role VoiceOver stop carrying the
+                    // Full-variant description. The version line
+                    // stays a separate, ordinary text stop below
+                    // it. Text styles scale with Dynamic Type, so
+                    // the lockup holds at 200% with no font-scale
+                    // division anywhere (the Android bug PR #7
+                    // fixes has no iOS analogue).
+                    let lockupColours = LinkpointLogoSpec.resolveLockupTextColours(
+                        ink: theme.scheme.onSurface, ink2: theme.scheme.onSurfaceVariant,
+                        bg: theme.scheme.background, surf: theme.scheme.surface)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(LinkpointLogoSpec.lockupTitle)
+                            .font(.largeTitle)
+                            .fontWeight(.bold)
+                            .foregroundStyle(lockupColours.title.color)
+                        Text(LinkpointLogoSpec.lockupSubtitle)
+                            .font(.subheadline)
+                            .fontWeight(.medium)
+                            .foregroundStyle(lockupColours.subtitle.color)
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(LinkpointLogoSpec.defaultFullContentDescription)
+                    .accessibilityAddTraits(.isImage)
                     Text("Linkpoint Viewer 2.0.0")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)

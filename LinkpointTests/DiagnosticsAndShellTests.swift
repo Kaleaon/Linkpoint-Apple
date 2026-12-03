@@ -226,6 +226,57 @@ final class DiagnosticsAndShellTests: XCTestCase {
         XCTAssertEqual(captured, .keyboard(WorldKeyChord(key: .g, ctrl: true)))
     }
 
+    // MARK: - GroupChat, PendingOffers & GroupIcs (Mirror Cycle 82)
+
+    func testGroupChatMergeOffersAndIcsGeneration() {
+        let g1 = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
+        let g2 = UUID(uuidString: "00000000-0000-0000-0000-000000000002")!
+        let nId = UUID(uuidString: "00000000-0000-0000-0000-000000000099")!
+
+        let notice = GroupNoticeRow(
+            id: nId,
+            groupId: g2,
+            groupName: "Builders Guild",
+            fromName: "Alice Resident",
+            subject: "Live DJ Party 2026-12-15 20:30 SLT",
+            body: "Join us at secondlife://Welcome%20Hub/128/128/25 for a very long description line that exceeds seventy-five octets to exercise RFC 5545 folding!",
+            timestampMs: 1_700_000_000_000,
+            hasAttachment: true,
+            attachmentAssetType: 3,
+            attachmentName: "Party Landmark",
+            attachmentState: .available
+        )
+
+        let merged = mergeGroupConversations(
+            memberships: [GroupMembership(id: g1, name: "Alpha Group", acceptNotices: true)],
+            activeSessionIds: [],
+            chatSessionIds: [],
+            notices: [notice]
+        )
+        XCTAssertEqual(merged.count, 2)
+        XCTAssertEqual(merged[0], GroupConversationRow(id: g1, name: "Alpha Group", isMember: true))
+        XCTAssertEqual(merged[1], GroupConversationRow(id: g2, name: "Builders Guild", isMember: false))
+
+        let paidInvite = PendingOfferRow.groupInvite(
+            id: nId, fromId: g1, fromName: "Bob", text: "Join!", fee: 50,
+            roleId: g2, transactionId: nil, offline: false
+        )
+        XCTAssertEqual(paidInvite.acceptLabel, "Pay L$50 & Join")
+        XCTAssertNil(paidInvite.blockableSenderId)
+
+        XCTAssertTrue(GroupIcs.looksLikeEventNotice(subject: notice.subject, body: notice.body))
+        let event = GroupIcs.event(for: notice, now: Date(timeIntervalSince1970: 1_700_000_000))
+        XCTAssertEqual(event.location, "secondlife://Welcome%20Hub/128/128/25")
+        let ics = GroupIcs.build(event)
+        XCTAssertNotNil(ics)
+        XCTAssertTrue(ics?.contains("BEGIN:VCALENDAR\r\n") == true)
+        XCTAssertTrue(ics?.contains("TRIGGER:-PT15M\r\n") == true)
+        for line in (ics ?? "").components(separatedBy: "\r\n") where !line.isEmpty {
+            XCTAssertLessThanOrEqual(line.utf8.count, 75)
+        }
+        XCTAssertEqual(GroupIcs.fileName(summary: "Live DJ Party!"), "Live-DJ-Party.ics")
+    }
+
     // MARK: - Simulator App-Host Integration Tests (Xcode Linkpoint.app Host)
 
     #if !canImport(LinkpointCore) && canImport(UIKit)
@@ -240,6 +291,14 @@ final class DiagnosticsAndShellTests: XCTestCase {
         // Mirror Cycle 80 layout pack and palette catalog parity.
         XCTAssertEqual(LayoutPacks.all.count, 8)
         XCTAssertEqual(Palettes.all.count, 30)
+
+        // Mirror Cycle 81 map grid, radar compass, and logo scaling parity.
+        let tiles = MapGridAccessibility.tilesAround(gridX: 1000, gridY: 1000)
+        XCTAssertEqual(tiles.count, 25)
+        XCTAssertEqual(tiles.filter(\.center).count, 1)
+        XCTAssertEqual(RadarAccessibility.compassBearing(dx: 0, dy: 10), "North")
+        XCTAssertEqual(RadarAccessibility.compassBearing(dx: 10, dy: 0), "East")
+        XCTAssertEqual(LinkpointLogoSpec.scaledTextSize(20, dynamicTypeScale: 2.0), 40)
 
         let bridge = SessionBridge()
         XCTAssertEqual(bridge.state, .idle)

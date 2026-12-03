@@ -1,0 +1,752 @@
+// Linkpoint for iOS — Groups tab: group chat sessions, group
+// notices, and the pending-offers banner (Android PR #5 mirror,
+// cycle 82).
+//
+// The trunk's `GroupsChat` (ChatScreen.kt) is a third chat tab
+// (Local / Messages / Groups) with a group list → session view
+// (transcript + composer + notices panel) and the trunk's
+// `GroupsScreen` (InfoScreens.kt) hosts the notice cards; the
+// trunk's `OffersBanner` sits above the tab content. iOS has no
+// CHAT · 2010 screen yet (the local composer is a bar on the
+// connected view), so the Groups piece lives as its own sheet
+// from the connected view — the same sheet pattern as Text Mode,
+// Minimap and Camera — and the banner sits above the local
+// composer bar, exactly where the trunk puts it above its tabs.
+//
+// What this sheet does, in trunk order:
+// - List: memberships first, then groups known only from an
+//   active session / chat traffic / a notice (merge rule in
+//   GroupChat.swift); each row shows the last message preview
+//   ("from: text"), a "Live" badge while the session is open,
+//   and a notice-count chip. Tapping a row opens the session
+//   view and starts the session lazily on demand — sessions are
+//   NEVER auto-joined at login (the trunk's guardrail, its
+//   GroupAndOffersTest pins it).
+// - Session view: back, group name, "Group session active" /
+//   "Starting group session…", a Notices toggle with the count,
+//   Leave while active; the notices panel (max 260 pt, like the
+//   trunk's 260 dp) auto-opens when a notice carries an
+//   unanswered attachment; the transcript auto-scrolls to the
+//   newest line; the composer sends through the bridge and clears
+//   only once the line is accepted.
+// - Notice cards: subject + time, "Group · From sender", body,
+//   attachment block with Save Attachment / Decline (or the
+//   answered state), and .ics export — a filled "Add Event
+//   (.ics)" button when the notice looks like an event, a plain
+//   "Export .ics" otherwise. Export shares a temp .ics file
+//   (ShareLink); nothing is written to the calendar unasked.
+// - Session invitations (ChatterBox): Join / Dismiss rows above
+//   the list. Declining has no wire form (the base says so) —
+//   dismiss is local-only, and the row says so nowhere because
+//   the action is the same either way; the parity spec records it.
+//
+// iOS parameters: 48 pt minimum touch targets on every button
+// (the trunk's 48 dp); Dynamic Type honest (no fixed heights on
+// text rows); reduced motion respected (no animated scroll when
+// UIAccessibility.isReduceMotion); VoiceOver labels on the icon
+// + badge rows. The transcript is a plain list — no bubble
+// geometry is invented (the trunk renders plain rows too).
+//
+// UNVERIFIED-ON-APPLE: no Xcode, macOS SDK or iOS simulator exists
+// on the Linux VM where this was written. This file compiles under
+// Xcode when the linkpoint-base XCFramework is linked — it has never
+// been compiled here. Do not present a Linux-side check as an
+// Apple build.
+
+import SwiftUI
+import UIKit
+
+/// The Groups sheet: the list, then one open session. The bridge
+/// owns the mirrors; this view only renders them and calls the
+/// verbs. `groupTarget` (set from outside the sheet) opens that
+/// group and clears, exactly like the trunk's LaunchedEffect on
+/// `groupTarget`.
+struct GroupChatView: View {
+    @EnvironmentObject private var bridge: SessionBridge
+    @State private var openGroupId: UUID?
+    @State private var openGroupName = ""
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if let groupId = openGroupId {
+                    GroupSessionView(
+                        groupId: groupId,
+                        groupName: openGroupName,
+                        onBack: { openGroupId = nil }
+                    )
+                } else {
+                    GroupConversationListView(
+                        onOpen: { id, name in
+                            openGroupId = id
+                            openGroupName = name
+                        }
+                    )
+                }
+            }
+            .navigationTitle("Groups")
+            .navigationBarTitleDisplayMode(.inline)
+        }
+        .onAppear {
+            bridge.refreshGroupChat()
+        }
+        .onChange(of: bridge.groupTarget) { _, target in
+            if let target {
+                openGroupId = target.id
+                openGroupName = target.name
+                bridge.consumeGroupTarget()
+            }
+        }
+    }
+}
+
+/// The group list: invitations first, then the merged
+/// conversations. Empty state mirrors the trunk's wording.
+private struct GroupConversationListView: View {
+    @EnvironmentObject private var bridge: SessionBridge
+    let onOpen: (UUID, String) -> Void
+
+    private var conversations: [GroupConversationRow] {
+        mergeGroupConversations(
+            memberships: bridge.groupMemberships,
+            activeSessionIds: bridge.groupChatSessions.map(\.id),
+            chatSessionIds: bridge.groupChatEntries.map(\.groupId),
+            notices: bridge.groupNotices
+        )
+    }
+
+    var body: some View {
+        List {
+            if !bridge.groupChatInvites.isEmpty {
+                Section("Session invitations") {
+                    ForEach(bridge.groupChatInvites) { invite in
+                        GroupChatInviteRowView(invite: invite)
+                    }
+                }
+            }
+            if conversations.isEmpty {
+                Text("No groups yet. Join a group or wait for the grid to send your group list.")
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(conversations) { conversation in
+                    GroupConversationRowView(
+                        conversation: conversation,
+                        lastMessage: bridge.groupChatEntries
+                            .filter { $0.groupId == conversation.id }.last,
+                        isActive: bridge.groupChatSessions.contains { $0.id == conversation.id },
+                        noticeCount: bridge.groupNotices.filter { $0.groupId == conversation.id }.count,
+                        onOpen: { onOpen(conversation.id, conversation.name) }
+                    )
+                }
+            }
+        }
+        .listStyle(.plain)
+        .accessibilityIdentifier("group_conversations_list")
+        .refreshable {
+            bridge.refreshGroupChat()
+        }
+    }
+}
+
+/// One group row: name, preview, Live badge, notice chip.
+/// The trunk's leading icon is the Groups glyph; iOS uses the
+/// SF Symbol person.3.fill — the same meaning, the platform's
+/// own glyph, never a copied asset.
+private struct GroupConversationRowView: View {
+    let conversation: GroupConversationRow
+    let lastMessage: GroupChatEntry?
+    let isActive: Bool
+    let noticeCount: Int
+    let onOpen: () -> Void
+
+    var body: some View {
+        Button(action: onOpen) {
+            HStack(spacing: 12) {
+                Image(systemName: "person.3.fill")
+                    .foregroundStyle(isActive ? .accentColor : .secondary)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(conversation.name.isEmpty ? "—" : conversation.name)
+                        .fontWeight(.semibold)
+                        .lineLimit(1)
+                    Text(groupChatPreview(lastMessage: lastMessage, isActive: isActive))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+                Spacer()
+                if noticeCount > 0 {
+                    Text("\(noticeCount) notice\(noticeCount == 1 ? "" : "s")")
+                        .font(.caption)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Color.secondary.opacity(0.2))
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                        .accessibilityLabel("\(noticeCount) group notices")
+                }
+                if isActive {
+                    Text("Live")
+                        .font(.caption)
+                        .fontWeight(.bold)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Color.accentColor.opacity(0.2))
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                        .accessibilityLabel("Group session live")
+                }
+            }
+            .contentShape(Rectangle())
+            .frame(minHeight: 48)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("group_chat_item_\(conversation.id.uuidString)")
+    }
+}
+
+/// One unanswered ChatterBox invitation: Join sends the accept
+/// through the ChatSessionRequest capability (the base's
+/// `acceptGroupChatInvite`); Dismiss removes it locally —
+//  the protocol has no decline form for a session invitation,
+//  so dismiss sends nothing (the base's own comment).
+private struct GroupChatInviteRowView: View {
+    @EnvironmentObject private var bridge: SessionBridge
+    let invite: GroupChatInviteRow
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Group chat invitation")
+                .fontWeight(.semibold)
+            Text(invite.fromName.isEmpty
+                 ? "From an unknown resident"
+                 : "From \(invite.fromName)")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            if !invite.text.isEmpty {
+                Text(invite.text)
+                    .font(.subheadline)
+                    .lineLimit(3)
+            }
+            HStack(spacing: 10) {
+                Button("Join") {
+                    bridge.acceptGroupChatInvite(invite)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .frame(minHeight: 48)
+                Button("Dismiss") {
+                    bridge.dismissGroupChatInvite(invite)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
+                .frame(minHeight: 48)
+            }
+        }
+        .padding(.vertical, 4)
+    }
+}
+
+/// One open group session: header (back / name / status /
+/// Notices toggle / Leave), the notices panel, the transcript,
+/// and the composer. Opening the view starts the session lazily
+/// (the trunk's LaunchedEffect(gid)); leaving closes the view.
+private struct GroupSessionView: View {
+    @EnvironmentObject private var bridge: SessionBridge
+    let groupId: UUID
+    let groupName: String
+    let onBack: () -> Void
+
+    @State private var showNotices = false
+    @State private var text = ""
+
+    private var isActive: Bool {
+        bridge.groupChatSessions.contains { $0.id == groupId }
+    }
+
+    private var resolvedName: String {
+        bridge.groupMemberships.first { $0.id == groupId }?.name
+            ?? (groupName.isEmpty ? "—" : groupName)
+    }
+
+    private var lines: [GroupChatEntry] {
+        bridge.groupChatEntries.filter { $0.groupId == groupId }
+    }
+
+    private var sessionNotices: [GroupNoticeRow] {
+        bridge.groupNotices.filter { $0.groupId == groupId }
+    }
+
+    private var hasPendingNoticeAttachment: Bool {
+        sessionNotices.contains { $0.hasAttachment && $0.attachmentState == .available }
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Button(action: onBack) {
+                    Image(systemName: "chevron.backward")
+                        .frame(minWidth: 48, minHeight: 48)
+                }
+                .accessibilityLabel("Back to groups")
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(resolvedName)
+                        .font(.headline)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    Text(groupSessionStatus(isActive: isActive))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button(action: { showNotices.toggle() }) {
+                    Label("Notices (\(sessionNotices.count))", systemImage: "megaphone")
+                        .labelStyle(.titleAndIcon)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
+                .frame(minHeight: 48)
+                .accessibilityIdentifier("group_session_notices_toggle")
+                if isActive {
+                    Button("Leave") {
+                        bridge.leaveGroupChat(groupId: groupId)
+                        onBack()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+                    .frame(minHeight: 48)
+                    .accessibilityIdentifier("group_session_leave_button")
+                }
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+
+            if showNotices {
+                GroupSessionNoticeListView(notices: sessionNotices, groupName: resolvedName)
+                    .frame(maxHeight: 260)
+                    .accessibilityIdentifier("group_session_notice_list")
+                Divider()
+            }
+
+            GroupTranscriptView(lines: lines)
+            GroupSessionComposerView(
+                hint: "Message \(resolvedName)",
+                onSend: { line in bridge.sendGroupChat(groupId: groupId, text: line) }
+            )
+        }
+        .accessibilityIdentifier("group_session_view")
+        .onAppear {
+            bridge.openGroupChat(groupId: groupId)
+        }
+        .onChange(of: hasPendingNoticeAttachment) { _, pending in
+            if pending { showNotices = true }
+        }
+    }
+}
+
+/// The notices panel inside a session: the group's notices, or
+/// the empty line (verbatim trunk wording).
+private struct GroupSessionNoticeListView: View {
+    let notices: [GroupNoticeRow]
+    let groupName: String
+
+    var body: some View {
+        Group {
+            if notices.isEmpty {
+                Text("No notices received in \(groupName) during this session.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .padding(14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 8) {
+                        ForEach(notices) { notice in
+                            GroupNoticeCardView(notice: notice, showGroupName: false)
+                        }
+                    }
+                    .padding(10)
+                }
+            }
+        }
+        .background(Color.secondary.opacity(0.08))
+    }
+}
+
+/// The transcript: one plain row per line (sender + time, then
+/// text — the trunk's GroupTranscript, no bubbles invented),
+/// auto-scrolled to the newest line. Outgoing lines use the
+/// accent colour for the name, incoming the secondary colour —
+/// the trunk's primary / tertiary split, translated to the iOS
+/// theme (no palette values invented).
+private struct GroupTranscriptView: View {
+    let lines: [GroupChatEntry]
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 6) {
+                    if lines.isEmpty {
+                        Text("Group session joined. Messages sent while you are connected appear here.")
+                            .foregroundStyle(.secondary)
+                            .padding(12)
+                    } else {
+                        ForEach(lines) { line in
+                            VStack(alignment: .leading, spacing: 2) {
+                                HStack(spacing: 8) {
+                                    Text(line.fromName)
+                                        .fontWeight(.bold)
+                                        .foregroundStyle(line.outgoing ? Color.accentColor : Color.secondary)
+                                    Text(Date(timeIntervalSince1970: TimeInterval(line.timestampMs) / 1000), format: .dateTime.hour().minute())
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                Text(line.text)
+                            }
+                            .id(line.id)
+                            .padding(.horizontal, 12)
+                        }
+                    }
+                }
+                .padding(.vertical, 6)
+            }
+            .onAppear {
+                if let last = lines.last {
+                    proxy.scrollTo(last.id, anchor: .bottom)
+                }
+            }
+            .onChange(of: lines.count) { _, _ in
+                if let last = lines.last {
+                    if UIAccessibility.isReduceMotionEnabled {
+                        proxy.scrollTo(last.id, anchor: .bottom)
+                    } else {
+                        withAnimation {
+                            proxy.scrollTo(last.id, anchor: .bottom)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The session composer: a text field + Send button. The field
+/// clears only when the bridge accepts the line (empty lines
+/// and no-session sends return false and leave the text in place
+/// for retry — the local composer's rule, same as ChatComposer).
+private struct GroupSessionComposerView: View {
+    let hint: String
+    let onSend: (String) -> Bool
+
+    @State private var text = ""
+
+    var body: some View {
+        HStack(spacing: 8) {
+            TextField(hint, text: $text)
+                .textFieldStyle(.roundedBorder)
+                .submitLabel(.send)
+                .onSubmit { send() }
+            Button("Send") { send() }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .frame(minHeight: 48)
+                .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+    }
+
+    private func send() {
+        if onSend(text) {
+            text = ""
+        }
+    }
+}
+
+// MARK: - Group notice card
+
+/// One received group notice (dialog 32), verbatim from the
+/// trunk's `GroupNoticeCard`: subject + time, "Group · From
+/// sender", body, the attachment block (Save Attachment /
+/// Decline while available, the answered state after), and the
+/// .ics export row — filled "Add Event (.ics)" when the notice
+/// looks like an event, plain "Export .ics" otherwise. Export
+/// shares a temp .ics file through ShareLink; the file is written
+/// fresh on every tap, never cached as a calendar event.
+struct GroupNoticeCardView: View {
+    @EnvironmentObject private var bridge: SessionBridge
+    let notice: GroupNoticeRow
+    var showGroupName: Bool = true
+
+    private var isEventLike: Bool {
+        GroupIcs.looksLikeEventNotice(subject: notice.subject, body: notice.body)
+    }
+
+    private var metaLine: String {
+        var parts = ""
+        if showGroupName {
+            parts += (notice.groupName.isEmpty ? "—" : notice.groupName) + " · "
+        }
+        parts += "From " + (notice.fromName.isEmpty ? "—" : notice.fromName)
+        return parts
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(notice.subject.isEmpty ? "Group Notice" : notice.subject)
+                    .font(.subheadline)
+                    .fontWeight(.bold)
+                Spacer()
+                Text(Date(timeIntervalSince1970: TimeInterval(notice.timestampMs) / 1000), format: .dateTime)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Text(metaLine)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            if !notice.body.isEmpty {
+                Text(notice.body)
+                    .font(.body)
+            }
+            if notice.hasAttachment {
+                GroupNoticeAttachmentView(notice: notice)
+            }
+            HStack {
+                Spacer()
+                if let url = icsFileURL(for: notice) {
+                    if isEventLike {
+                        ShareLink(item: url) {
+                            Label("Add Event (.ics)", systemImage: "calendar")
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                        .frame(minHeight: 48)
+                        .accessibilityIdentifier("notice_export_ics_\(notice.id.uuidString)")
+                    } else {
+                        ShareLink(item: url) {
+                            Label("Export .ics", systemImage: "calendar")
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.large)
+                        .frame(minHeight: 48)
+                        .accessibilityIdentifier("notice_export_ics_\(notice.id.uuidString)")
+                    }
+                }
+            }
+        }
+        .padding(14)
+        .background(Color.secondary.opacity(0.12))
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .accessibilityIdentifier("group_notice_card_\(notice.id.uuidString)")
+    }
+
+    /// Write the notice's .ics text to a temp file for the
+    /// ShareLink. A nil build (unbuildable event) hides the
+    /// export button rather than sharing a broken file.
+    private func icsFileURL(for notice: GroupNoticeRow) -> URL? {
+        let event = GroupIcs.event(for: notice)
+        guard let text = GroupIcs.build(event) else { return nil }
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent(GroupIcs.fileName(summary: event.summary))
+        do {
+            try text.write(to: url, atomically: true, encoding: .utf8)
+            return url
+        } catch {
+            return nil
+        }
+    }
+}
+
+/// The attachment block of a notice card: the item name + type,
+/// then Save Attachment / Decline while the attachment is
+/// available, or the answered state ("Saved to Inventory" /
+/// "Declined") after. The answer goes through the base's
+/// `respondToGroupNoticeAttachment` (dialog 33 / 34); the state
+/// shown is the shell-local one (the base keeps none).
+private struct GroupNoticeAttachmentView: View {
+    @EnvironmentObject private var bridge: SessionBridge
+    let notice: GroupNoticeRow
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Image(systemName: "paperclip")
+                    .accessibilityHidden(true)
+                Text("\(notice.attachmentName ?? notice.attachmentTypeLabel ?? "Attachment") (\(notice.attachmentTypeLabel ?? "Item"))")
+                    .font(.subheadline)
+                    .fontWeight(.semibold)
+                Spacer()
+                switch notice.attachmentState {
+                case .accepted:
+                    Text("Saved to Inventory")
+                        .font(.caption)
+                        .fontWeight(.bold)
+                        .foregroundStyle(Color.accentColor)
+                case .declined:
+                    Text("Declined")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                case .available:
+                    EmptyView()
+                }
+            }
+            if notice.attachmentState == .available {
+                HStack(spacing: 8) {
+                    Button("Save Attachment") {
+                        bridge.answerGroupNoticeAttachment(notice: notice, accept: true)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .frame(minHeight: 48)
+                    .accessibilityIdentifier("notice_accept_attachment_\(notice.id.uuidString)")
+                    Button("Decline") {
+                        bridge.answerGroupNoticeAttachment(notice: notice, accept: false)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+                    .frame(minHeight: 48)
+                    .accessibilityIdentifier("notice_decline_attachment_\(notice.id.uuidString)")
+                }
+            }
+        }
+        .padding(10)
+        .background(Color.secondary.opacity(0.15))
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+    }
+}
+
+private extension GroupNoticeRow {
+    /// The attachment's type word (nil when there is no
+    /// attachment) — the trunk's `attachmentTypeLabel`.
+    var attachmentTypeLabel: String? {
+        guard hasAttachment else { return nil }
+        return assetTypeLabel(for: attachmentAssetType ?? -1)
+    }
+}
+
+// MARK: - Pending offers banner
+
+/// The interactive pending-offers banner, verbatim from the
+/// trunk's `OffersBanner` (InfoScreens.kt): the first waiting
+/// offer, its badge title, its per-kind body, the fee badge on a
+/// paid invitation, "1 of N" when more wait, and Accept /
+/// Decline. There is NO Block button on iOS (O82-2): the base
+/// has no mute-entity verb, so declining is the only honest
+/// action the banner can offer; the trunk's Block (decline +
+/// mute) is a base follow-up, not a button that does half its job.
+/// ScriptDialog offers never reach this banner — their sheet
+/// already presents them; ScriptPermissions / LoadUrl offers
+/// have no banner UI yet (O82-3) and are filtered out by the
+/// bridge, never rendered as another kind.
+struct PendingOffersBannerView: View {
+    @EnvironmentObject private var bridge: SessionBridge
+
+    var body: some View {
+        if let first = bridge.pendingOffers.first {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    if first.assetTypeChip != nil {
+                        Image(systemName: "shippingbox")
+                            .accessibilityHidden(true)
+                    } else if case .groupInvite = first {
+                        Image(systemName: "person.3.fill")
+                            .accessibilityHidden(true)
+                    }
+                    Text(first.badgeTitle)
+                        .font(.subheadline)
+                        .fontWeight(.bold)
+                    if let chip = first.assetTypeChip {
+                        Text(chip)
+                            .font(.caption)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Color.secondary.opacity(0.2))
+                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                    }
+                    Spacer()
+                    if bridge.pendingOffers.count > 1 {
+                        Text("1 of \(bridge.pendingOffers.count)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                PendingOfferBodyView(offer: first)
+                HStack(spacing: 10) {
+                    Button(first.acceptLabel) {
+                        bridge.acceptPendingOffer(first)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .frame(minHeight: 48)
+                    .accessibilityIdentifier("offer_accept_button")
+                    Button("Decline") {
+                        bridge.declinePendingOffer(first)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+                    .frame(minHeight: 48)
+                    .accessibilityIdentifier("offer_decline_button")
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .background(Color.accentColor.opacity(0.15))
+            .accessibilityIdentifier("pending_offers_banner")
+        }
+    }
+}
+
+/// The banner's per-kind body, verbatim from the trunk:
+/// inventory offers name the sender + the item + the footnote;
+/// invitations name the group + the inviter + the fee badge +
+/// the message; lures and friend requests are one line.
+private struct PendingOfferBodyView: View {
+    @EnvironmentObject private var bridge: SessionBridge
+    let offer: PendingOfferRow
+
+    var body: some View {
+        switch offer {
+        case .inventory(_, _, let fromName, let text, let assetType, _, let fromTask):
+            Text("From: \(fromName.isEmpty ? "—" : fromName)\(fromTask ? " (scripted object)" : "")")
+                .font(.subheadline)
+            Text(text.isEmpty ? assetTypeLabel(for: assetType) : text)
+                .font(.subheadline)
+                .fontWeight(.semibold)
+            if let footnote = offer.inventoryFootnote {
+                Text(footnote)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        case .groupInvite(_, let groupId, let fromName, let text, _, _, _, _):
+            // The invited group's resolved name, or "—" when the
+            // membership list does not know it yet — the trunk's
+            // rule (its resolveGroupNameOrNull falls back to "—").
+            Text(bridge.groupMemberships.first { $0.id == groupId }?.name ?? "—")
+                .font(.headline)
+                .fontWeight(.bold)
+            Text("Invited by \(fromName.isEmpty ? "—" : fromName)")
+                .font(.body)
+            if let fee = offer.feeBadgeText {
+                Text(fee)
+                    .font(.subheadline)
+                    .fontWeight(.bold)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(Color.secondary.opacity(0.2))
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .accessibilityIdentifier("group_invite_fee_badge")
+            }
+            if !text.isEmpty {
+                Text(text)
+                    .font(.subheadline)
+                    .lineLimit(3)
+            }
+        case .lure(_, _, let fromName, let text):
+            Text("\(fromName.isEmpty ? "—" : fromName): teleport offer\(text.isEmpty ? "" : " — \(text)")")
+                .font(.body)
+        case .friend(_, _, let fromName, let text):
+            Text("\(fromName.isEmpty ? "—" : fromName): friend request\(text.isEmpty ? "" : " — \(text)")")
+                .font(.body)
+        }
+    }
+}

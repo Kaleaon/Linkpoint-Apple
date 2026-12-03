@@ -1,0 +1,720 @@
+// Linkpoint for iOS — group chat sessions, group notices, and
+// interactive pending offer cards (Android PR #5 mirror, cycle 82).
+//
+// PR #5 ("feat: group chat sessions, group notices, and interactive
+// pending offer cards", Linkpoint-Android merge 0637ec86, parents
+// 1440e2c4 + 92215f6c, merged 2026-12-02T20:37:27Z) landed its core
+// half in the ANDROID TRUNK core (ViewerSession.kt / Models.kt /
+// Messages.kt / Wire.kt / Caps.kt / Ics.kt), NOT in linkpoint-base
+// commonMain — so this shell wires against the BASE surface that
+// already exists, and records the trunk-only core behaviour as base
+// follow-ups (B82-1…B82-4 in docs/GROUP-CHAT-NOTICES-OFFERS-IOS.md).
+// Nothing here re-implements the core in Swift: the session, the
+// group store and the wire verbs all live in linkpoint-base.
+//
+// BASE SURFACE THIS SHELL USES (verified read-only against
+// base-seed, NOT assumed — see the parity spec for file:line pins):
+// - `session.groups` — [GroupInfo] membership list (id / name /
+//   acceptNotices / powers / insigniaId / contribution /
+//   listInProfile).
+// - `session.groupStore.chats` — [Uuid: GroupChatSession]; a group
+//   session's id IS its group id; `joined` is true once the sim
+//   confirmed the start (ChatterBoxSessionStartReply).
+// - `session.groupStore.notices` — [Uuid: GroupNotice] full notices
+//   by notice id; the pushed-notice IM path (dialog 32) and the
+//   requested-notice path (dialog 37) feed this ONE store,
+//   deduplicated by id. `session.groupStore.noticeLists` holds the
+//   per-group summaries (GroupNoticesListReply, Low 59).
+// - `session.groupStore.invites` — unanswered ChatterBox
+//   invitations (GroupChatInvite).
+// - `session.chat` — [ChatEntry]; group traffic lands here as
+//   ChatKind.IM with sessionId == the group id (dialog 17
+//   SESSION_SEND, and fromGroup dialog 0) — there is NO separate
+//   base groupChat flow. The transcript filters `chat` by
+//   sessionId, exactly as the trunk's GroupsChat filters its own
+//   groupChat map; a group line NEVER appears in the 1-to-1 list.
+// - `session.offers` — [PendingOffer]; the base subclasses are
+//   Lure / Friend / Inventory / GroupInvite / ScriptDialog /
+//   ScriptPermissions / LoadUrl. The trunk's names differ:
+//   InventoryOffer == base Inventory, GroupInvitation == base
+//   GroupInvite (the trunk's `fromAgentId` == base `fromId`).
+// - Verbs: openGroupChat / sendGroupChat / leaveGroupChat /
+//   requestGroupNotices / requestGroupNotice / sendGroupNotice /
+//   respondToGroupNoticeAttachment / acceptOffer / declineOffer /
+//   acceptGroupChatInvite / dismissGroupChatInvite /
+//   setGroupAcceptNotices. Dialog numbers (base ImDialog, the
+//   trunk's values match): SESSION_GROUP_START 15, SESSION_SEND
+//   17, SESSION_DROP 18 (the trunk calls it SESSION_LEAVE —
+//   same value), GROUP_NOTICE 32, GROUP_NOTICE_INVENTORY_ACCEPTED
+//   33, GROUP_NOTICE_INVENTORY_DECLINED 34, GROUP_INVITATION 3,
+//   INVENTORY_OFFERED 4, TASK_INVENTORY_OFFERED 9,
+//   FRIENDSHIP_OFFERED 38, LURE_USER 22.
+// - The base has NO attachment state on GroupNotice (the trunk's
+//   NoticeAttachmentState AVAILABLE/ACCEPTED/DECLINED is
+//   trunk-side): the shell tracks accepted/declined notice ids
+//   locally in the bridge (see SessionBridge.groupChat), never
+//   claimed as core state.
+//
+// iOS parameters honoured here (never a copy of the Android UI):
+// - Touch-first, single-window phone/tablet: the Groups tab is a
+//   NavigationStack list → session view (no multi-window, no
+//   desktop menu bar — contrast macOS, which gets its own shell).
+// - Safe areas: the session view lays out inside the safe area;
+//   only the theme background extends under it.
+// - Lifecycle: no background keepalive is assumed — a group
+//   session opened here is re-opened on return when the bridge
+//   re-reads session state; the view never claims a session is
+//   live while the app was suspended.
+// - .ics export is a ShareLink over a temp file (no EventKit
+//   dependency, no calendar write without the resident's tap).
+//
+// UNVERIFIED-ON-APPLE: no Xcode, macOS SDK or iOS simulator exists
+// on the Linux VM where this was written. This file compiles under
+// Xcode when the linkpoint-base XCFramework is linked — it has never
+// been compiled here. Do not present a Linux-side check as an
+// Apple build.
+
+import Foundation
+
+// MARK: - Trunk bounds (documented, NOT enforced here)
+
+/// The trunk's bound on simultaneously open group sessions
+/// (`MAX_ACTIVE_GROUP_SESSIONS = 16`, ViewerSession.kt): opening a
+/// 17th evicts the oldest via SESSION_LEAVE (dialog 18). The BASE
+/// has no cap — `openGroupChat` just notes the session — so this
+/// shell cannot enforce it; the eviction is base follow-up B82-1.
+/// The constant is pinned here so the bound is visible to the
+/// shell and the vectors, not silently dropped.
+enum GroupChatBounds {
+    /// Trunk cap on open group sessions (see B82-1).
+    static let maxActiveGroupSessions = 16
+    /// Trunk cap on stored notices (`MAX_GROUP_NOTICES = 100`,
+    /// drop-oldest; base GroupStore is unbounded — B82-1).
+    static let maxGroupNotices = 100
+    /// Trunk cap on lines kept per group session
+    /// (`MAX_GROUP_CHAT_PER_SESSION = 500`; base `chat` is capped
+    /// at 1000 lines TOTAL — B82-1).
+    static let maxGroupChatPerSession = 500
+}
+
+// MARK: - Shell models (mirrors of the base rows)
+
+/// One line of a group chat session, built from a base `ChatEntry`
+/// whose sessionId is the group id. The trunk's `GroupChatEntry`
+/// (Models.kt) has the same fields; the id is the base chat row's
+/// id (a chat-row sequence number, NOT a UUID — the trunk's
+/// GroupChatEntry.id is a Long for the same reason).
+struct GroupChatEntry: Identifiable, Equatable {
+    let id: Int64
+    let groupId: UUID
+    let fromId: UUID?
+    let fromName: String
+    let text: String
+    let outgoing: Bool
+    let timestampMs: Int64
+    /// True when the grid held the message for offline delivery.
+    let offline: Bool
+}
+
+/// A group chat session the base knows about, from
+/// `groupStore.chats`: the session id IS the group id, and `joined`
+/// is true once the simulator confirmed the start.
+struct GroupChatSessionRow: Identifiable, Equatable {
+    /// The session id — for a group session, the group id.
+    let id: UUID
+    let name: String?
+    let joined: Bool
+}
+
+/// Whether the resident has answered a notice's attachment. The
+/// base `GroupNotice` carries NO attachment state, so this is
+/// shell-local (SessionBridge keeps the accepted/declined notice
+/// ids; the trunk's NoticeAttachmentState is the same three
+/// values, trunk-side).
+enum GroupNoticeAttachmentState: Equatable {
+    case available
+    case accepted
+    case declined
+}
+
+/// One full group notice for the card, built from a base
+/// `GroupNotice` (dialog 32 pushed / dialog 37 requested — the
+/// subject + "|" + body text split and the attachment bucket
+/// decode already happened in the base's `groupNoticeFromIm`).
+/// `groupName` is resolved by the bridge from the membership
+/// list, "—" when the group is unknown; `timestampMs` is the
+/// base's `timestampSec` × 1000 (the trunk's GroupNotice carries
+/// milliseconds).
+struct GroupNoticeRow: Identifiable, Equatable {
+    /// The notice id (the IM session id).
+    let id: UUID
+    let groupId: UUID
+    let groupName: String
+    let fromName: String
+    let subject: String
+    let body: String
+    let timestampMs: Int64
+    let hasAttachment: Bool
+    let attachmentAssetType: Int?
+    let attachmentName: String?
+    /// Shell-local answer state (see GroupNoticeAttachmentState).
+    var attachmentState: GroupNoticeAttachmentState
+}
+
+/// One unanswered chat-session invitation, from
+/// `groupStore.invites`. A group session's invite has a sessionId
+/// that is one of our groups; a conference invite's is not.
+/// `voice` marks the voice-session form (no instantmessage block).
+struct GroupChatInviteRow: Identifiable, Equatable {
+    let id: UUID
+    let sessionId: UUID
+    let fromId: UUID
+    let fromName: String
+    let text: String
+    let voice: Bool
+}
+
+/// One group from the membership list (`session.groups`).
+struct GroupMembership: Identifiable, Equatable {
+    let id: UUID
+    let name: String
+    let acceptNotices: Bool
+}
+
+/// One row of the Groups list: a member group, or a group the
+/// shell knows only from an active session / chat traffic / a
+/// notice (the trunk synthesises the same rows with the fallback
+/// name from the notice, else "—", acceptNotices true).
+struct GroupConversationRow: Identifiable, Equatable {
+    let id: UUID
+    let name: String
+    /// True when the row came from the membership list.
+    let isMember: Bool
+}
+
+/// A group the resident opened from outside the Groups sheet
+/// (the trunk's `ViewerHost.groupTarget`): the sheet switches to
+/// Groups and starts that session, then clears the target.
+struct GroupTarget: Equatable {
+    let id: UUID
+    let name: String
+}
+
+// MARK: - Asset type labels (verbatim trunk mapping)
+
+/// The offered item's type word, verbatim from the trunk's
+/// `PendingOffer.assetTypeLabelFor` (Models.kt): 0 Texture,
+/// 1 Sound, 2 Calling Card, 3 Landmark, 5 Clothing, 6 Object,
+/// 7 Notecard, 8 Folder, 10 Script, 13 Body Part, 20 Animation,
+/// 21 Gesture, 49 Mesh, 56 Settings, 57 Material, else "Item".
+/// The base's `destinationFolderId` uses the same asset-type
+/// numbers; the label is display-only and never drives a folder.
+func assetTypeLabel(for assetType: Int) -> String {
+    switch assetType {
+    case 0: return "Texture"
+    case 1: return "Sound"
+    case 2: return "Calling Card"
+    case 3: return "Landmark"
+    case 5: return "Clothing"
+    case 6: return "Object"
+    case 7: return "Notecard"
+    case 8: return "Folder"
+    case 10: return "Script"
+    case 13: return "Body Part"
+    case 20: return "Animation"
+    case 21: return "Gesture"
+    case 49: return "Mesh"
+    case 56: return "Settings"
+    case 57: return "Material"
+    default: return "Item"
+    }
+}
+
+// MARK: - Groups list merge + preview (verbatim trunk rules)
+
+/// Merge the membership list with the groups the shell knows from
+/// an active session, group-chat traffic, or a received notice —
+/// verbatim from the trunk's `GroupsChat` (`allGroups`):
+/// memberships first, in membership order; then every extra id
+/// (active sessions, then chat session ids, then notice group
+/// ids) not already listed, with the fallback name taken from the
+/// first notice for that group, else "—". The caller supplies
+/// the extra ids in display order (the trunk's order is
+/// session-start order; the bridge orders extras by resolved
+/// name — the base's Swift maps lose insertion order, so arrival
+/// order is NOT claimable here).
+func mergeGroupConversations(
+    memberships: [GroupMembership],
+    activeSessionIds: [UUID],
+    chatSessionIds: [UUID],
+    notices: [GroupNoticeRow]
+) -> [GroupConversationRow] {
+    var rows: [GroupConversationRow] = []
+    var seen: Set<UUID> = []
+    for membership in memberships {
+        rows.append(GroupConversationRow(id: membership.id, name: membership.name, isMember: true))
+        seen.insert(membership.id)
+    }
+    for extraId in activeSessionIds + chatSessionIds + notices.map(\.groupId) {
+        guard !seen.contains(extraId) else { continue }
+        seen.insert(extraId)
+        let fallbackName = notices.first(where: { $0.groupId == extraId })?.groupName ?? "—"
+        rows.append(GroupConversationRow(id: extraId, name: fallbackName, isMember: false))
+    }
+    return rows
+}
+
+/// The list row's preview line, verbatim from the trunk's
+/// `GroupsChat`: the last message ("from: text"), else the
+/// live-session line, else the join-on-demand line.
+func groupChatPreview(lastMessage: GroupChatEntry?, isActive: Bool) -> String {
+    if let last = lastMessage {
+        return "\(last.fromName): \(last.text)"
+    }
+    if isActive {
+        return "Session active — tap to send a message"
+    }
+    return "Tap to join group chat on demand"
+}
+
+/// The session header's status line, verbatim from the trunk:
+/// "Group session active" once the session is in the active set,
+/// "Starting group session…" while the start is in flight.
+func groupSessionStatus(isActive: Bool) -> String {
+    isActive ? "Group session active" : "Starting group session…"
+}
+
+// MARK: - Pending offers (shell enum over the base subclasses)
+
+/// One answerable pending offer for the banner, built from a base
+/// `PendingOffer`. The trunk's `OffersBanner` handles exactly
+/// these four kinds (Lure / Friend / InventoryOffer /
+/// GroupInvitation); the base's ScriptDialog offers have their own
+/// sheet already, and ScriptPermissions / LoadUrl have no banner
+/// UI on iOS yet (O82-3) — they are filtered out by the bridge,
+/// never silently rendered as another kind.
+enum PendingOfferRow: Identifiable, Equatable {
+    /// A teleport lure (IM dialog 22). Accept teleports; decline
+    /// sends nothing (the trunk's decline arm removes it cleanly).
+    case lure(id: UUID, fromId: UUID, fromName: String, text: String)
+    /// A friendship offer (IM dialog 38).
+    case friend(id: UUID, fromId: UUID, fromName: String, text: String)
+    /// An inventory offer: dialog 4 from an agent (`fromTask`
+    /// false, `objectId` the offered item/folder) or dialog 9
+    /// from a scripted object (`fromTask` true, no item id).
+    case inventory(id: UUID, fromId: UUID, fromName: String, text: String, assetType: Int, objectId: UUID?, fromTask: Bool)
+    /// A group invitation (IM dialog 3): `fromId` is the GROUP
+    /// id, `fee` the enrollment fee in L$ decoded from the
+    /// binary bucket (0 = free to join), `transactionId` nil for
+    /// an offline invitation (its answer goes by capability).
+    case groupInvite(id: UUID, fromId: UUID, fromName: String, text: String, fee: Int, roleId: UUID, transactionId: UUID?, offline: Bool)
+
+    var id: UUID {
+        switch self {
+        case .lure(let id, _, _, _): return id
+        case .friend(let id, _, _, _): return id
+        case .inventory(let id, _, _, _, _, _, _): return id
+        case .groupInvite(let id, _, _, _, _, _, _, _): return id
+        }
+    }
+
+    /// The sender id the Block button would mute — nil for a group
+    /// invitation (there is no resident to block; the trunk sets
+    /// the same nil). The iOS banner has NO Block button at all
+    /// (O82-2: the base has no mute-entity verb); this is kept so
+    /// the rule stays visible to the next leg.
+    var blockableSenderId: UUID? {
+        switch self {
+        case .groupInvite: return nil
+        case .lure(_, let fromId, _, _): return fromId
+        case .friend(_, let fromId, _, _): return fromId
+        case .inventory(_, let fromId, _, _, _, _, _): return fromId
+        }
+    }
+
+    /// The banner's badge title, verbatim from the trunk.
+    var badgeTitle: String {
+        switch self {
+        case .lure: return "Teleport Offer"
+        case .friend: return "Friendship Offer"
+        case .inventory(_, _, _, _, _, _, let fromTask):
+            return fromTask ? "Object Inventory Offer" : "Inventory Offer"
+        case .groupInvite: return "Group Invitation"
+        }
+    }
+
+    /// The Accept button's label, verbatim from the trunk: a paid
+    /// invitation discloses the fee on the button itself.
+    var acceptLabel: String {
+        switch self {
+        case .groupInvite(_, _, _, _, let fee, _, _, _):
+            return fee > 0 ? "Pay L$\(fee) & Join" : "Join Group"
+        default:
+            return "Accept"
+        }
+    }
+
+    /// The fee badge line for a group invitation, verbatim from
+    /// the trunk (nil for every other kind).
+    var feeBadgeText: String? {
+        switch self {
+        case .groupInvite(_, _, _, _, let fee, _, _, _):
+            return fee > 0
+                ? "Enrollment fee: L$\(fee) (charged upon joining)"
+                : "Enrollment fee: L$0 (Free to join)"
+        default:
+            return nil
+        }
+    }
+
+    /// The asset-type chip for an inventory offer (nil otherwise).
+    var assetTypeChip: String? {
+        switch self {
+        case .inventory(_, _, _, _, let assetType, _, _):
+            return assetTypeLabel(for: assetType)
+        default:
+            return nil
+        }
+    }
+
+    /// The inventory offer's footnote, verbatim from the trunk:
+    /// accepting files the item into its type's folder; declining
+    /// an agent offer moves the pre-placed item to Trash.
+    var inventoryFootnote: String? {
+        switch self {
+        case .inventory(_, _, _, _, let assetType, _, let fromTask):
+            if fromTask {
+                return "Accepting saves this \(assetTypeLabel(for: assetType).lowercased()) to your inventory."
+            }
+            return "Declining moves refused items safely to Trash."
+        default:
+            return nil
+        }
+    }
+}
+
+// MARK: - Group notices → .ics (verbatim trunk Ics rules)
+
+/// One calendar event built from a group notice, for the .ics
+/// share. The trunk's `IcsEvent` (Ics.kt) has the same fields;
+/// the iOS translation keeps the values and the RFC 5545 output
+/// byte-for-byte where the format pins them (PRODID, VALARM,
+/// 75-octet fold, CRLF).
+struct GroupNoticeIcsEvent: Equatable {
+    let uid: String
+    let summary: String
+    let start: Date
+    let end: Date
+    let description: String?
+    let location: String?
+    let stamp: Date
+    /// Minutes before the start for popup reminders (15, trunk).
+    let reminders: [Int]
+}
+
+/// The trunk's `Ics` object (Ics.kt), ported verbatim: the same
+/// regexes, the same SLT zone (America/Los_Angeles), the same
+/// parse order (ISO → US → bare time → next upcoming hour), the
+/// same 60-minute default duration (minimum 15), the same 15-minute
+/// reminder, the same escape / fold / file-name rules. The only
+/// deliberate divergence is failure reporting: the trunk's `build`
+/// throws on a bad event; Swift returns nil (see `build`).
+enum GroupIcs {
+    /// SLT is America/Los_Angeles (PST in December, PDT in
+    /// summer) — the trunk's `SLT_ZONE`.
+    static let sltTimeZone = TimeZone(identifier: "America/Los_Angeles")!
+
+    private static let isoDateTime = try! NSRegularExpression(
+        pattern: #"\b(20\d{2})-(\d{1,2})-(\d{1,2})(?:[T\s]+(\d{1,2}):(\d{2}))?\b"#)
+    private static let usDateTime = try! NSRegularExpression(
+        pattern: #"\b(\d{1,2})/(\d{1,2})/(20\d{2})(?:\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm|AM|PM)?)?\b"#)
+    private static let timeAmpm = try! NSRegularExpression(
+        pattern: #"\b(\d{1,2})(?::(\d{2}))?\s*(am|pm|AM|PM)\s*(SLT|PST|PDT|UTC|GMT)?\b"#)
+    private static let slurlPattern = try! NSRegularExpression(
+        pattern: #"secondlife://[^\s<>"]+"#, options: .caseInsensitive)
+    private static let eventHint = try! NSRegularExpression(
+        pattern: #"\b(event|party|dj|live|meeting|class|show|concert|set|slt|am|pm|20\d{2}-\d{1,2}-\d{1,2})\b"#,
+        options: .caseInsensitive)
+    private static let zoneToken = try! NSRegularExpression(
+        pattern: #"\b(SLT|PST|PDT)\b"#, options: .caseInsensitive)
+    private static let utcToken = try! NSRegularExpression(
+        pattern: #"\b(UTC|GMT)\b"#, options: .caseInsensitive)
+
+    /// Heuristic for highlighting calendar export on
+    /// event-oriented notices, verbatim from the trunk's
+    /// `looksLikeEventNotice`: an event word, or a SLurl.
+    static func looksLikeEventNotice(subject: String, body: String) -> Bool {
+        let combined = "\(subject)\n\(body)"
+        return eventHint.firstMatch(in: combined) != nil
+            || slurlPattern.firstMatch(in: combined) != nil
+    }
+
+    /// Build an event from a notice, verbatim from the trunk's
+    /// `fromGroupNotice`: the zone is SLT when the text names
+    /// SLT/PST/PDT, UTC when it names UTC/GMT, else the caller's
+    /// default (the trunk passes the system zone from the UI);
+    /// the start is the first date/time the text carries, else the
+    /// next upcoming hour; the location is the first SLurl; the
+    /// description is "Group: …" + "From: …" + the body.
+    static func event(
+        for notice: GroupNoticeRow,
+        now: Date = Date(),
+        defaultTimeZone: TimeZone = .current,
+        durationMinutes: Int = 60
+    ) -> GroupNoticeIcsEvent {
+        let combined = "\(notice.subject)\n\(notice.body)"
+        let effectiveZone: TimeZone
+        if zoneToken.firstMatch(in: combined) != nil {
+            effectiveZone = sltTimeZone
+        } else if utcToken.firstMatch(in: combined) != nil {
+            effectiveZone = TimeZone(secondsFromGMT: 0)!
+        } else {
+            effectiveZone = defaultTimeZone
+        }
+        let start = parseNoticeStartInstant(combined, now: now, zone: effectiveZone)
+        var header = ""
+        if !notice.groupName.isEmpty && notice.groupName != "—" {
+            header += "Group: \(notice.groupName)\n"
+        }
+        if !notice.fromName.isEmpty {
+            header += "From: \(notice.fromName)\n"
+        }
+        if !notice.body.isEmpty {
+            if !header.isEmpty { header += "\n" }
+            header += notice.body.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return GroupNoticeIcsEvent(
+            uid: "\(notice.id.uuidString)@linkpoint",
+            summary: notice.subject.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                ? (notice.groupName != "—" && !notice.groupName.isEmpty ? notice.groupName : "Second Life group notice")
+                : notice.subject,
+            start: start,
+            end: start.addingTimeInterval(TimeInterval(max(durationMinutes, 15) * 60)),
+            description: header.isEmpty ? nil : header,
+            location: slurlPattern.firstMatch(in: combined).map { match(in: combined, $0) },
+            stamp: now,
+            reminders: [15]
+        )
+    }
+
+    /// The trunk's `parseNoticeStartInstant`, in the same order:
+    /// ISO date (time optional, default 12:00), US date (time +
+    /// am/pm optional, default 12:00), bare time with am/pm (today
+    /// in the token's zone, tomorrow when already past), else the
+    /// next upcoming hour. An out-of-range date falls through to
+    /// the next pattern, exactly as the trunk's runCatching does.
+    static func parseNoticeStartInstant(_ text: String, now: Date, zone: TimeZone) -> Date {
+        if let match = isoDateTime.firstMatch(in: text) {
+            let groups = groupsOf(match, in: text)
+            if let year = Int(groups[1]), let month = Int(groups[2]), let day = Int(groups[3]),
+               (1...12).contains(month), (1...31).contains(day) {
+                let hour = Int(groups[4]) ?? 12
+                let minute = Int(groups[5]) ?? 0
+                if (0...23).contains(hour), (0...59).contains(minute),
+                   let date = dateInZone(year: year, month: month, day: day, hour: hour, minute: minute, zone: zone) {
+                    return date
+                }
+            }
+        }
+        if let match = usDateTime.firstMatch(in: text) {
+            let groups = groupsOf(match, in: text)
+            if let month = Int(groups[1]), let day = Int(groups[2]), let year = Int(groups[3]),
+               (1...12).contains(month), (1...31).contains(day) {
+                let rawHour = Int(groups[4])
+                let minute = Int(groups[5]) ?? 0
+                let hour = rawHour.map { to24Hour($0, ampm: groups[6]) } ?? 12
+                if (0...23).contains(hour), (0...59).contains(minute),
+                   let date = dateInZone(year: year, month: month, day: day, hour: hour, minute: minute, zone: zone) {
+                    return date
+                }
+            }
+        }
+        if let match = timeAmpm.firstMatch(in: text) {
+            let groups = groupsOf(match, in: text)
+            if let rawHour = Int(groups[1]), (1...12).contains(rawHour) {
+                let minute = Int(groups[2]) ?? 0
+                let hour = to24Hour(rawHour, ampm: groups[3])
+                let token = groups[4].uppercased()
+                let tokenZone: TimeZone
+                switch token {
+                case "SLT", "PST", "PDT": tokenZone = sltTimeZone
+                case "UTC", "GMT": tokenZone = TimeZone(secondsFromGMT: 0)!
+                default: tokenZone = zone
+                }
+                if (0...59).contains(minute) {
+                    var calendar = Calendar(identifier: .gregorian)
+                    calendar.timeZone = tokenZone
+                    let today = calendar.dateComponents([.year, .month, .day], from: now)
+                    var components = DateComponents()
+                    components.year = today.year
+                    components.month = today.month
+                    components.day = today.day
+                    components.hour = hour
+                    components.minute = minute
+                    if let candidate = calendar.date(from: components) {
+                        if candidate > now { return candidate }
+                        if let tomorrow = calendar.date(byAdding: .day, value: 1, to: candidate) {
+                            return tomorrow
+                        }
+                    }
+                }
+            }
+        }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let truncated = calendar.date(
+            from: calendar.dateComponents([.year, .month, .day, .hour], from: now))!
+        return truncated.addingTimeInterval(3600)
+    }
+
+    /// The trunk's `to24Hour`: no am/pm → clamp 0...23; else the
+    /// 12-hour value, pm adding 12 (12 pm stays 12, 12 am is 0).
+    static func to24Hour(_ hour: Int, ampm: String) -> Int {
+        if ampm.isEmpty { return min(max(hour, 0), 23) }
+        let h = hour % 12
+        return ampm.lowercased() == "pm" ? h + 12 : h
+    }
+
+    /// The UTC `yyyyMMdd'T'HHmmss'Z'` stamp, verbatim from the
+    /// trunk's `FORMAT`.
+    static func dateString(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyyMMdd'T'HHmmss'Z'"
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        return formatter.string(from: date)
+    }
+
+    /// Escape one content value, verbatim from the trunk's
+    /// `escape`: backslash first, then ; and ,, then line breaks
+    /// become \n.
+    static func escape(_ text: String) -> String {
+        text
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: ";", with: "\\;")
+            .replacingOccurrences(of: ",", with: "\\,")
+            .replacingOccurrences(of: "\r\n", with: "\\n")
+            .replacingOccurrences(of: "\r", with: "\\n")
+            .replacingOccurrences(of: "\n", with: "\\n")
+    }
+
+    /// Fold a content line to 75 octets (not characters);
+    /// continuation lines start with a space — verbatim from the
+    /// trunk's `fold`.
+    static func fold(_ line: String) -> String {
+        guard line.utf8.count > 75 else { return line }
+        var out: [String] = []
+        var current = ""
+        var size = 0
+        for scalar in line.unicodeScalars {
+            let bytes = scalar.utf8.count
+            if size + bytes > 75 {
+                out.append(current)
+                current = " "
+                size = 1
+            }
+            current.unicodeScalars.append(scalar)
+            size += bytes
+        }
+        out.append(current)
+        return out.joined(separator: "\r\n")
+    }
+
+    /// Build the .ics text (RFC 5545), verbatim from the trunk's
+    /// `build`: VCALENDAR 2.0, PRODID
+    /// "-//Linkpoint Viewer//Group notices//EN", one VEVENT with
+    /// a 15-minute VALARM, CRLF line ends. Returns nil when the
+    /// event is unbuildable (empty uid, a newline in the uid, or
+    /// end not after start) — the trunk throws there; Swift has
+    /// no throwing caller, so the failure is a nil, never a crash.
+    static func build(_ event: GroupNoticeIcsEvent) -> String? {
+        guard !event.uid.isEmpty,
+              !event.uid.contains("\r"), !event.uid.contains("\n"),
+              event.end > event.start else { return nil }
+        var lines: [String] = [
+            "BEGIN:VCALENDAR",
+            "VERSION:2.0",
+            "PRODID:-//Linkpoint Viewer//Group notices//EN",
+            "CALSCALE:GREGORIAN",
+            "BEGIN:VEVENT",
+            "UID:\(event.uid)",
+            "DTSTAMP:\(dateString(event.stamp))",
+            "DTSTART:\(dateString(event.start))",
+            "DTEND:\(dateString(event.end))",
+            "SUMMARY:\(escape(event.summary.isEmpty ? "Second Life notice" : event.summary))",
+        ]
+        if let description = event.description, !description.isEmpty {
+            lines.append("DESCRIPTION:\(escape(description))")
+        }
+        if let location = event.location, !location.isEmpty {
+            lines.append("LOCATION:\(escape(location))")
+        }
+        for minutes in event.reminders where (0...40320).contains(minutes) {
+            lines += [
+                "BEGIN:VALARM",
+                "ACTION:DISPLAY",
+                "DESCRIPTION:Reminder",
+                "TRIGGER:-PT\(minutes)M",
+                "END:VALARM",
+            ]
+        }
+        lines += ["END:VEVENT", "END:VCALENDAR"]
+        return lines.map(fold).joined(separator: "\r\n") + "\r\n"
+    }
+
+    /// The share file name, verbatim from the trunk's `fileName`:
+    /// non-alphanumerics become "-", trimmed, at most 40 chars,
+    /// "notice" when nothing is left, plus ".ics".
+    static func fileName(summary: String) -> String {
+        let base = summary
+            .components(separatedBy: CharacterSet.alphanumerics.inverted)
+            .filter { !$0.isEmpty }
+            .joined(separator: "-")
+            .trimmingCharacters(in: CharacterSet(charactersIn: "-"))
+        let trimmed = String(base.prefix(40))
+        return "\(trimmed.isEmpty ? "notice" : trimmed).ics"
+    }
+
+    // MARK: - Private helpers
+
+    private static func dateInZone(year: Int, month: Int, day: Int, hour: Int, minute: Int, zone: TimeZone) -> Date? {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        var components = DateComponents()
+        components.year = year
+        components.month = month
+        components.day = day
+        components.hour = hour
+        components.minute = minute
+        return calendar.date(from: components)
+    }
+
+    /// Capture groups of a match as strings ("" when a group did
+    /// not participate), indexed from 1 like the trunk's
+    /// `groupValues`.
+    private static func groupsOf(_ match: NSTextCheckingResult, in text: String) -> [String] {
+        var out: [String] = [""]
+        for index in 1..<match.numberOfRanges {
+            let range = match.range(at: index)
+            if range.location != NSNotFound, let swiftRange = Range(range, in: text) {
+                out.append(String(text[swiftRange]))
+            } else {
+                out.append("")
+            }
+        }
+        return out
+    }
+
+    private static func match(in text: String, _ result: NSTextCheckingResult) -> String {
+        guard let swiftRange = Range(result.range, in: text) else { return "" }
+        return String(text[swiftRange])
+    }
+}
+
+private extension NSRegularExpression {
+    /// The first match in `text`, or nil — the trunk's
+    /// `Regex.find` / `containsMatchIn` shape.
+    func firstMatch(in text: String) -> NSTextCheckingResult? {
+        firstMatch(in: text, options: [], range: NSRange(text.startIndex..., in: text))
+    }
+}

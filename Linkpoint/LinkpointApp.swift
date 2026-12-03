@@ -114,6 +114,7 @@ struct ConnectedView: View {
     @State private var showingAppearance = false
     @State private var showingUpdates = false
     @State private var showingBalance = false
+    @State private var showingGroups = false
 
     /// Whether the bridge reports a connected session (for the
     /// teleport progress sheet's disconnected hint).
@@ -146,6 +147,11 @@ struct ConnectedView: View {
             .background(theme.scheme.background.color)
             .navigationTitle(theme.header("Linkpoint"))
             .onAppear(perform: refreshSessionStateOnAppear)
+            .onChange(of: bridge.groupTarget) { _, target in
+                if target != nil {
+                    showingGroups = true
+                }
+            }
         }
         return applySessionPrompts(
             to: applySettingsSheets(
@@ -259,6 +265,10 @@ struct ConnectedView: View {
         .buttonStyle(.bordered)
         .controlSize(.large)
         .accessibilityIdentifier("topbar_balance_pill")
+        Button("Groups") { showingGroups = true }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
+        PendingOffersBannerView()
         ChatComposerView()
         Spacer()
         Button("Log out", role: .destructive) {
@@ -275,6 +285,7 @@ struct ConnectedView: View {
         bridge.refreshVoiceParticipants()
         bridge.refreshNearbyRecordingConsent()
         bridge.refreshScriptDialogs()
+        bridge.refreshGroupChat()
     }
 
     private func applyPrimarySheets<V: View>(to content: V) -> some View {
@@ -319,6 +330,10 @@ struct ConnectedView: View {
             .sheet(isPresented: $showingAppearance) { AppearanceView() }
             .sheet(isPresented: $showingUpdates) { UpdateSettingsView(controller: bridge.updates) }
             .sheet(isPresented: $showingBalance) { BalanceAndPaymentsView() }
+            .sheet(isPresented: $showingGroups) {
+                GroupChatView()
+                    .environmentObject(bridge)
+            }
     }
 
     private func applySessionPrompts<V: View>(to content: V) -> some View {
