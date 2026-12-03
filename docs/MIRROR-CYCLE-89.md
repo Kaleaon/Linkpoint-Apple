@@ -111,5 +111,7 @@ pending. No live login leg (Joe-gated).
 - Code commit: `39eacf2afe63f6584d25024ad1190e7938b66a99` (local
   `dd9745b0e183fb79e2c10b77eaa91b0b6d66625e`, tree
   `16a32d0df5af00693f16fd7bcfa19332a9def835`, parent `4ce0481a`)
-- Record commit: TBD
+- Record commit: `cf6dc4d8538de8b34d165a0b6260667baa282ea7` (local
+  `68008cbcd50ddbb66cdcc870aeed067b975d3876`, tree
+  `1ab58b126dd22634b1bcdea518adfceb84e6be7c`, parent = code)
 - Follow-up: TBD
