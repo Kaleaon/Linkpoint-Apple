@@ -528,6 +528,11 @@ struct MinimapView: View {
         if let nearest = snapshot.markers.first, let label = nearest.textModeRow {
             parts.append("nearest marker: \(label)")
         }
+        // PR #7 radar spatial summary (mirror cycle 81): the same
+        // spoken string Android announces from its radar canvas —
+        // count + nearest distance + compass bearing, never a
+        // bearing when the self position is unknown.
+        parts.append(RadarAccessibility.summarizeMinimap(snapshot))
         if let row = snapshot.waypointRowText() {
             parts.append(row)
         }
