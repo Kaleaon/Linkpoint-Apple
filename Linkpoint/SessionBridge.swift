@@ -1166,6 +1166,30 @@ final class SessionBridge: ObservableObject {
         grids.first { $0.key == key } ?? grids[0]
     }
 
+    /// The real build version of this shell (Info.plist
+    /// CFBundleShortVersionString via `installedAppVersion()`,
+    /// the same source Diagnostics reports) — the value the
+    /// login path sends as `version` once base-seed LoginRequest
+    /// gains the `viewerVersion` field (base follow-up F110.1;
+    /// base-seed Login.kt:210 still sends ViewerIdentity.VERSION
+    /// "2.0.0" today). Never a hardcoded string: the plist value
+    /// is what Xcode stamps at build time.
+    static var viewerVersion: String { installedAppVersion() }
+
+    /// Grid key whose critical login message has actually been
+    /// shown to the user this session (Android ViewerHost
+    /// `criticalMessageSeenGridKey`, 41e8d244). The next login
+    /// attempt for that grid may honestly assert `read_critical`
+    /// — once base-seed LoginRequest gains the `criticalRead`
+    /// field (base follow-up F110.2).
+    private var criticalMessageSeenGridKey: String?
+
+    /// True when this session has shown the user the grid's
+    /// critical login message (see criticalMessageSeenGridKey).
+    func criticalMessageSeen(forGridKey gridKey: String) -> Bool {
+        criticalMessageSeenGridKey == gridKey
+    }
+
     // MARK: - Login / logout
 
     /// Mirrors ViewerHost.login: guard against a double login, build
@@ -1174,7 +1198,25 @@ final class SessionBridge: ObservableObject {
     /// with the authenticator-code field (see LoginView).
     func login(grid: linkpoint_base.Grid, name: String, password: String, start: String, mfaToken: String) {
         guard case .idle = state, session == nil else { return }
+        // TPV compliance (mirror cycle 110, Android
+        // ViewerHost.login, 41e8d244): never assert agree_to_tos
+        // on the user's behalf. Login may proceed only after the
+        // user accepted THIS grid's Terms of Service in-app
+        // (TosAcceptance, per grid, persisted); the login screen
+        // collects it, this gate is the backstop.
+        guard TosAcceptance.isAccepted(gridKey: grid.key) else {
+            state = .failed(message: "Please read and accept \(grid.label)'s Terms of Service on the login screen before logging in.")
+            return
+        }
         state = .working
+        // TPV compliance (mirror cycle 110): the request carries
+        // no viewerVersion / tosAccepted / criticalRead yet —
+        // base-seed LoginRequest (Login.kt:33-53) has no such
+        // fields, so there is nothing to pass (base follow-ups
+        // F110.1/F110.2). When base lands them, this call site
+        // passes viewerVersion + TosAcceptance.isAccepted(gridKey:)
+        // + criticalMessageSeen(forGridKey:) here; until then the
+        // shell's honest half is the UI gate + bridge gate above.
         let request = LoginRequest(
             grid: grid,
             username: name,
@@ -1195,7 +1237,21 @@ final class SessionBridge: ObservableObject {
                     // TODO(first-Xcode-build): pin the LoginFailure
                     // passthrough against the built framework — see
                     // the header comment. Fallback below covers a
-                    // wrapped NSError.
+                    // wrapped NSError. `failure.code` (used for the
+                    // critical-message tracking just below) is
+                    // pinned at the same build: base-seed Login.kt
+                    // declares LoginFailure with a `code` String
+                    // property (Login.kt:25-31).
+                    //
+                    // A critical-message refusal has now actually
+                    // displayed the grid's message to the user
+                    // (the failure state shows it), so the next
+                    // attempt for this grid may honestly assert
+                    // read_critical once base lands the field
+                    // (F110.2) — Android ViewerHost.login, 41e8d244.
+                    if failure.code == "critical_message" {
+                        self.criticalMessageSeenGridKey = grid.key
+                    }
                     self.state = failure.mfaRequired
                         ? .needsMfa(message: failure.message)
                         : .failed(message: failure.message)

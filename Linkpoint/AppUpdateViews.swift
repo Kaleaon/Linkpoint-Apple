@@ -146,6 +146,12 @@ struct UpdateSettingsView: View {
                 Text("Version \(installedAppVersion()) (build \(installedBuildNumber()))")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
+                // Not-Linden-Lab disclosure (TPV compliance,
+                // mirror cycle 110, Android MoreScreens.kt,
+                // 41e8d244 — same wording as the repo README).
+                Text(TpvDisclosure.text)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
                 // The App Store is the only update channel on iOS:
                 // there is no in-app download, so there is no
                 // progress UI and no install-permission step here.

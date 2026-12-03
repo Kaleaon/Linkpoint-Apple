@@ -536,4 +536,50 @@ final class DiagnosticsAndShellTests: XCTestCase {
         XCTAssertFalse(bridge.handleExternalSlurl("https://example.com/not-a-slurl"))
     }
     #endif
+
+    // MARK: - TPV 3-gap fix, shell side (mirror cycle 110, Android 41e8d244)
+
+    func testTpvTosAcceptanceIsPerGridPersistedAndBlankKeySafe() {
+        let suiteName = "linkpoint.test.tpv.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        // Nothing accepted anywhere to start.
+        XCTAssertFalse(TosAcceptance.isAccepted(gridKey: "agni", defaults: defaults))
+        XCTAssertFalse(TosAcceptance.isAccepted(gridKey: "aditi", defaults: defaults))
+        // Accepting Agni accepts Agni only — Aditi stays blocked.
+        TosAcceptance.setAccepted(true, gridKey: "agni", defaults: defaults)
+        XCTAssertTrue(TosAcceptance.isAccepted(gridKey: "agni", defaults: defaults))
+        XCTAssertFalse(TosAcceptance.isAccepted(gridKey: "aditi", defaults: defaults))
+        // Un-accepting restores the block.
+        TosAcceptance.setAccepted(false, gridKey: "agni", defaults: defaults)
+        XCTAssertFalse(TosAcceptance.isAccepted(gridKey: "agni", defaults: defaults))
+        // A blank grid key accepts nothing and stores nothing.
+        XCTAssertFalse(TosAcceptance.isAccepted(gridKey: "", defaults: defaults))
+        TosAcceptance.setAccepted(true, gridKey: "", defaults: defaults)
+        XCTAssertFalse(TosAcceptance.isAccepted(gridKey: "", defaults: defaults))
+    }
+
+    func testTpvGridTermsUrls() {
+        // Agni + Aditi share Linden Lab's Second Life terms
+        // (Android 41e8d244, Login.kt Grid termsUrl).
+        XCTAssertEqual(
+            GridTerms.termsUrl(forGridKey: "agni")?.absoluteString,
+            "https://lindenlab.com/legal/second-life-terms-and-conditions")
+        XCTAssertEqual(
+            GridTerms.termsUrl(forGridKey: "aditi")?.absoluteString,
+            "https://lindenlab.com/legal/second-life-terms-and-conditions")
+        // Every other grid has no known terms URL — the login
+        // screen falls back to telling the user to read the terms
+        // published by that grid on its own website.
+        XCTAssertNil(GridTerms.termsUrl(forGridKey: "osgrid"))
+        XCTAssertNil(GridTerms.termsUrl(forGridKey: "kitely"))
+        XCTAssertNil(GridTerms.termsUrl(forGridKey: "opensim-local"))
+        XCTAssertNil(GridTerms.termsUrl(forGridKey: "custom-grid"))
+    }
+
+    func testTpvDisclosureNamesNoAffiliation() {
+        XCTAssertTrue(TpvDisclosure.text.contains("not made by, affiliated with, or endorsed by Linden Lab"))
+        XCTAssertTrue(TpvDisclosure.text.contains("Second Life is a trademark of Linden Lab"))
+        XCTAssertTrue(TpvDisclosure.text.hasPrefix("Linkpoint is an open-source third-party viewer."))
+    }
 }

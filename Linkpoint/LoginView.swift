@@ -47,6 +47,14 @@ struct LoginView: View {
     @State private var password = ""
     @State private var mfaCode = ""
     @State private var start = "last"
+    /// TPV compliance (mirror cycle 110, Android LoginScreen.kt,
+    /// 41e8d244): the grid's Terms of Service must be presented
+    /// and explicitly accepted before login may assert
+    /// agree_to_tos. Acceptance is per grid and persisted
+    /// (TosAcceptance); switching grids reloads that grid's
+    /// stored acceptance, so accepting on one grid never accepts
+    /// on another.
+    @State private var tosAccepted: Bool
     /// Custom start mode (mirror cycle 74): the "Custom region
     /// or SLurl" start choice, mirroring Android LoginScreen's
     /// `customStartMode` (LoginScreen.kt:60-80, 9fc18230). When on,
@@ -87,6 +95,7 @@ struct LoginView: View {
         _grid = State(initialValue: SessionBridge.grid(forKey: gridKey))
         _name = State(initialValue: defaults.string(forKey: SessionBridge.Prefs.rememberedName) ?? "")
         _remember = State(initialValue: defaults.bool(forKey: SessionBridge.Prefs.rememberName))
+        _tosAccepted = State(initialValue: TosAcceptance.isAccepted(gridKey: gridKey))
         let storedStart = defaults.string(forKey: SessionBridge.Prefs.startLocation) ?? "last"
         _start = State(initialValue: storedStart)
         // Custom start seeding (mirror cycle 74, Android
@@ -191,7 +200,7 @@ struct LoginView: View {
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(LinkpointLogoSpec.defaultFullContentDescription)
                     .accessibilityAddTraits(.isImage)
-                    Text("Linkpoint Viewer 2.0.0")
+                    Text("Linkpoint Viewer \(installedAppVersion())")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
@@ -405,6 +414,43 @@ struct LoginView: View {
                     .accessibilityLabel("Remember my name on this device")
                     .accessibilityValue(remember ? "On" : "Off")
 
+                // Terms of Service presentation + explicit
+                // acceptance (TPV compliance, mirror cycle 110,
+                // Android LoginScreen.kt, 41e8d244). Login stays
+                // blocked until the user accepts THIS grid's terms;
+                // acceptance is persisted per grid and is the only
+                // source of the agree_to_tos assertion (base
+                // follow-up F110.2 — base still hardcodes it, so
+                // this gate is the shell's honest half until base
+                // lands the field). The ToS link opens EXTERNALLY
+                // via openURL — never in a floater or WKWebView
+                // sheet (the U-64 rule, same as FORGOT PASSWORD?).
+                VStack(alignment: .leading, spacing: 8) {
+                    if let termsUrl = GridTerms.termsUrl(forGridKey: grid.key) {
+                        Button("Read the \(grid.label) Terms of Service") {
+                            openURL(termsUrl)
+                        }
+                        .font(.subheadline)
+                        .disabled(working)
+                        .frame(minHeight: 44)
+                        .accessibilityIdentifier("login_tos_link")
+                    } else {
+                        Text("Before logging in, read the Terms of Service published by \(grid.label) on its website.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    Toggle("I agree to the Terms of Service of the grid I'm logging into", isOn: Binding(
+                        get: { tosAccepted },
+                        set: { accepted in
+                            tosAccepted = accepted
+                            TosAcceptance.setAccepted(accepted, gridKey: grid.key)
+                        }
+                    ))
+                    .disabled(working)
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("login_tos_checkbox")
+                }
+
                 if let failureMessage {
                     Text(failureMessage)
                         .font(.subheadline)
@@ -438,7 +484,7 @@ struct LoginView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
-                .disabled(working || name.trimmingCharacters(in: .whitespaces).isEmpty || password.isEmpty)
+                .disabled(working || name.trimmingCharacters(in: .whitespaces).isEmpty || password.isEmpty || !tosAccepted)
 
                 // Language (U-63 LANGUAGE section, mirror cycle
                 // 27): the pre-login entry to the Settings
@@ -490,6 +536,14 @@ struct LoginView: View {
                 Text("Passwords are sent only to the grid's login service and are never stored.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
+
+                // Not-Linden-Lab disclosure (TPV compliance,
+                // mirror cycle 110, Android LoginScreen.kt,
+                // 41e8d244 — same wording as the repo README).
+                Text(TpvDisclosure.text)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("login_linden_disclosure")
             }
             .padding(.horizontal, 24)
             .padding(.bottom, 24)
@@ -500,6 +554,15 @@ struct LoginView: View {
         // here and is consumed — the grid + start switch to it.
         .onChange(of: bridge.pendingLoginDestination) { _, dest in
             if let dest { applyPendingLoginDestination(dest) }
+        }
+        // TPV compliance (mirror cycle 110): switching grids
+        // reloads THAT grid's stored ToS acceptance — accepting
+        // on one grid never accepts on another. Keyed on
+        // grid.key (String, Equatable) rather than the Grid
+        // itself: a Kotlin data class carries no Swift
+        // Equatable conformance to hang onChange on.
+        .onChange(of: grid.key) { _, newGridKey in
+            tosAccepted = TosAcceptance.isAccepted(gridKey: newGridKey)
         }
         // Layout packs + theme (mirror cycle 35): the login screen
         // wears the current theme — background from the scheme,
