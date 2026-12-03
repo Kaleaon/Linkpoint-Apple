@@ -190,7 +190,16 @@ struct TextModeView: View {
                             Button("Pay") {
                                 paymentTarget = object.isAvatar
                                     ? .resident(id: uuid, name: "")
-                                    : .inWorldObject(id: uuid, name: "", localId: object.localId, ownerId: nil)
+                                    // Mirror cycle 86 (PR #18): the
+                                    // target goes through the
+                                    // zero-UUID owner fallback — the
+                                    // base SimObject carries no owner
+                                    // id yet, so both ids are nil
+                                    // today (BF-86-2); the rule is
+                                    // vector-pinned in the factory.
+                                    : PaymentTarget.objectTarget(
+                                        id: uuid, name: "", localId: object.localId,
+                                        knownOwnerId: nil, objectOwnerId: nil)
                             }
                             .buttonStyle(.bordered)
                             .accessibilityLabel("Pay L$ to object \(object.localId)")

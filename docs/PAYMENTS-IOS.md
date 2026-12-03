@@ -143,6 +143,78 @@ Reference: official viewer `llfloaterpay.cpp` / `llpayinfo.h`.
   (Kotlin `Int?` exports as `NSNumber?` per the SessionBridge
   handler idiom) — pinned for the first Xcode build (T77.1).
 
+## Cycle 86 — PR #18 group-owned owner resolution (2026-12-02)
+
+Mirror of Android merge `15ea10ce` ("fix(payments): resolve PR
+#3 post-merge regressions cleanly against latest main", parents
+`6f17fea9` + `663ab92c`, tree `2afd49a8`; merge diff vs first
+parent = 3 files: `WorldActionSheet.kt` +1/−1,
+`ViewerSession.kt` +9/−4, `LindenPaymentTest.kt` +65). All
+three trunk blobs SHA-verified (vectors R14).
+
+What landed (shell-local only — no base touch, U-67 in flight):
+
+- `GroupOwnedObjectOwnerResolver` (NEW in
+  `LindenPaymentModal.swift`) — pure mirror of the trunk's
+  `knownObjectOwnerName` / `resolveGroupNameOrNull` /
+  `requestGroupNames` as PR #18 left them: zero-UUID owner
+  fallback (`resolveOwnerId`), group-name resolution
+  (reply-fed map, then membership list; blank / "—" counts as
+  unknown), the payment-confirmation owner label
+  ("Group-owned" until the name arrives, "<Group Name>
+  (Group)" after), and the `requestGroupNames` demand
+  selection (non-zero, unknown, not already requested,
+  distinct, first-seen order; 50 per request).
+- `PaymentTarget.objectTarget(...)` — object pay-target
+  construction through the zero-UUID fallback (the
+  `WorldActionSheet.kt` delta). The Text Mode Pay button uses
+  it; both ids are nil there today (the base `SimObject`
+  carries no owner id — BF-86-2).
+- `SessionBridge` — shell-local `_objectOwners` /
+  `_groupOwnedObjects` / `groupNames` / `requestedGroupNames`
+  equivalents; `paymentOwnerName(for:)` now resolves through
+  the resolver instead of returning nil; `noteGroupOwnedObject`
+  / `noteObjectOwner` / `requestGroupNamesIfNeeded` are the
+  ObjectProperties / ObjectUpdate arm hookups (no live call
+  site until the base exposes the owner feed — BF-86-2); the
+  membership list feeds `groupNamesById` in `refreshGroupChat`.
+- Doc correction: the pay-price request is
+  RequestObjectPropertiesFamily (Medium 5) → ObjectPropertiesFamily
+  reply **Medium 10** (PR #18's doc fix; base `Wire.kt` agrees).
+
+Findings:
+
+- F86.1 **Trunk Wire.kt contradicts its own PR #18 doc fix:**
+  trunk `Wire.kt` still pins `ObjectPropertiesFamily =
+  medium(9)` while the PR #18 doc says Medium 10 and base
+  `Wire.kt` pins `medium(10)`. iOS pins the base's Medium 10
+  (the base is the authority under this shell). The trunk's
+  `medium(9)` needs a trunk-side ruling — recorded, not
+  papered over.
+- F86.2 **The brief's "base already has UUIDGroupNameRequest
+  Low 237/238" was WRONG.** Base-seed `Wire.kt` has only
+  `UUIDNameRequest`/`Reply` Low 235/236 — no 237/238, no
+  `requestGroupNames`, no `groupNames` feed, no
+  `knownObjectOwnerName` / `objectOwners` / `groupOwnedObjects`.
+  Cycle-82's B82-4 said only that the base "has the messages"
+  (the group-notice wire + `AgentGroupDataUpdate` feeds) — the
+  on-demand group-name request was never there. Recorded as
+  BF-86-1; the shell records demand and sends nothing.
+- F86.3 The PR #18 fix itself: group-ownership is tested on
+  the OBJECT id, not the owner id — the pre-PR #18
+  `knownObjectOwnerName` (`ownerId in _groupOwnedObjects`)
+  mislabelled any object whose owner id happened to be a
+  group-owned object's id. The iOS resolver pins this with a
+  regression vector (R14.3).
+- F86.4 The trunk's `_knownNames.value = HashMap(names)` →
+  `names.toMap()` hunk is a Kotlin-idiom no-op with no Swift
+  counterpart — noted, not ported.
+- F86.5 The trunk test's wire layout (ObjectPropertiesFamily
+  body: OwnerID nil + GroupID set; `UUIDGroupNameReply` with
+  "Creators Guild") is mirrored behaviourally in R14, not as
+  wire bytes — iOS has no packet path to inject (no live-socket
+  MockGrid tests in this sandbox).
+
 ## Base follow-ups (recorded, NOT claimed — U-67 in flight)
 
 - O-PAY-1: linkpoint-base commonMain payment package —
@@ -151,7 +223,26 @@ Reference: official viewer `llfloaterpay.cpp` / `llpayinfo.h`.
   `submitConfirmedPayment` + `paymentNotices` feed. The shell
   wrappers then thin out to it.
 - O-PAY-2: `knownObjectOwnerName` / `objectOwners` feed for the
-  owner line (today "—").
+  owner line (today "—" for non-group objects; group-owned
+  objects resolve shell-locally since cycle 86).
+- BF-86-1: base `UUIDGroupNameRequest` / `UUIDGroupNameReply`
+  (Low 237/238, trunk `Wire.kt` :131–132) + `requestGroupNames`
+  + `groupNames` feed + `UUIDGroupNameReply` decode — the
+  shell records demand (`requestGroupNamesIfNeeded`) and sends
+  nothing until this lands.
+- BF-86-2: base ObjectProperties / ObjectUpdate owner feed —
+  `objectOwners` + `groupOwnedObjects` + `knownObjectOwnerName`
+  in commonMain, and an owner id on the scene object (base
+  `SimObject` has none) so the Text Mode Pay site can pass a
+  real `objectOwnerId` into `PaymentTarget.objectTarget`. The
+  bridge's `noteGroupOwnedObject` / `noteObjectOwner` are the
+  hookup points.
+- BF-86-3: trunk `Wire.kt` `ObjectPropertiesFamily = medium(9)`
+  vs base `medium(10)` + PR #18 doc (F86.1) — needs a
+  trunk-side ruling on the true reply number.
+- BF-86-4: base `knownNames` agent-name feed — the resolver's
+  `knownAgentNames` is `[:]` on iOS today, so non-group
+  objects still resolve to nil.
 - O-PAY-3: iOS People/profile view (Friends/Radar) to host the
   resident Pay entry.
 

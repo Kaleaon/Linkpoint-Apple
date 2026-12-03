@@ -2274,6 +2274,24 @@ final class SessionBridge: ObservableObject {
     /// by ConnectedView's payment sheet, cleared on dismiss/logout.
     @Published private(set) var paymentTarget: PaymentTarget?
 
+    /// Shell-local group-owned object state (mirror cycle 86,
+    /// PR #18): the trunk keeps `_objectOwners`,
+    /// `_groupOwnedObjects` and `groupNames` in `ViewerSession`;
+    /// the base exposes none of them yet (BF-86-2), so this shell
+    /// keeps the same four maps until the feed lands. `objectOwners`
+    /// is the known owner id per object (group id for group-owned
+    /// objects); `groupOwnedObjectIds` is the set of objects the
+    /// grid reported as group-owned; `groupNamesById` is fed from
+    /// the membership list in `refreshGroupChat` (a
+    /// `UUIDGroupNameReply`-fed map is the base follow-up);
+    /// `requestedGroupNames` records ids already demanded so a
+    /// later send never re-asks. All four are per-session state,
+    /// cleared with the payment state on login/logout.
+    private var objectOwnerIds: [UUID: UUID] = [:]
+    private var groupOwnedObjectIds: Set<UUID> = []
+    private var groupNamesById: [UUID: String] = [:]
+    private var requestedGroupNames: Set<UUID> = [:]
+
     /// This session's own agent id for the payment self-transfer
     /// guard — the connected session's agentId, or nil when not
     /// connected (the validator then skips the self check, exactly
@@ -2404,6 +2422,17 @@ final class SessionBridge: ObservableObject {
         }
         let membershipNames: [String: String] = Dictionary(
             uniqueKeysWithValues: groupMemberships.map { ($0.id.uuidString, $0.name) })
+        // Group-name source for the payment owner line (mirror
+        // cycle 86, PR #18): the membership list is the trunk's
+        // `_groups` fallback in `resolveGroupNameOrNull` — a
+        // `UUIDGroupNameReply`-fed map is the base follow-up
+        // (BF-86-1). Blank / "—" names count as unknown, exactly
+        // as the resolver requires.
+        groupNamesById = Dictionary(
+            uniqueKeysWithValues: groupMemberships.compactMap { membership in
+                membership.name.isEmpty || membership.name == "—"
+                    ? nil : (membership.id, membership.name)
+            })
         // Sessions, sorted by resolved name for a stable list (the
         // base's map order does not survive the Swift bridge).
         let chats = (session.groupStore.chats.value_ as? [linkpoint_base.Uuid: linkpoint_base.GroupChatSession]) ?? [:]
@@ -2831,6 +2860,10 @@ final class SessionBridge: ObservableObject {
         lindenBalance = nil
         paymentNotices = []
         paymentTarget = nil
+        objectOwnerIds = [:]
+        groupOwnedObjectIds = []
+        groupNamesById = [:]
+        requestedGroupNames = []
     }
 
     /// Open the confirmed L$ payment sheet for `target` — the
@@ -2870,18 +2903,89 @@ final class SessionBridge: ObservableObject {
     /// honest load-failed state with a retry — the object presets
     /// stay hidden until the verb lands. The signature already
     /// carries the trunk's shape (`objectId` + known `ownerId`) so
-    /// the call site does not change when the verb lands.
+    /// the call site does not change when the verb lands. The
+    /// trunk's request is RequestObjectPropertiesFamily (Medium 5)
+    /// + RequestPayPrice (Low 161); PR #18 corrected the reply to
+    /// ObjectPropertiesFamily Medium 10 (base `Wire.kt` agrees —
+    /// the trunk's own `Wire.kt` still pins `medium(9)`, F86.1).
     func requestObjectPayPrice(objectId: UUID, ownerId: UUID?) -> PaymentPayPriceOutcome {
         guard session != nil else { return .pendingCoreVerb }
         return .pendingCoreVerb
     }
 
     /// The best known owner name for an object, or nil when not yet
-    /// reported. The base has NO owner feed yet (O-PAY-2: no
-    /// `knownObjectOwnerName`, no `objectOwners` flow) — the sheet
-    /// shows "—" and the submit passes nil, never a guessed name.
+    /// reported. Mirror cycle 86 (PR #18): the group-owned path
+    /// now resolves shell-locally through
+    /// `GroupOwnedObjectOwnerResolver` — a group-owned object
+    /// shows "Group-owned" until its group name arrives, then
+    /// "<Group Name> (Group)" — while a non-group object still
+    /// shows "—" (nil) until an agent-name feed lands (the
+    /// O-PAY-2 remainder: no `knownNames` feed in base yet, so
+    /// never a guessed name). The owner id is the shell-local
+    /// `objectOwners` map first, then the target's own owner id
+    /// (already zero-UUID-filtered at construction) — the trunk's
+    /// `knownObjectOwnerName` chain, minus its scene lookup, which
+    /// the base `SimObject` cannot supply (no owner id — BF-86-2).
     func paymentOwnerName(for target: PaymentTarget) -> String? {
-        nil
+        guard case .inWorldObject(let objectId, _, _, let targetOwnerId) = target else {
+            return nil
+        }
+        let ownerId = objectOwnerIds[objectId] ?? targetOwnerId
+        return GroupOwnedObjectOwnerResolver.knownObjectOwnerName(
+            objectId: objectId,
+            ownerId: ownerId,
+            groupOwnedObjectIds: groupOwnedObjectIds,
+            groupNames: groupNamesById,
+            membershipNames: Dictionary(
+                uniqueKeysWithValues: groupMemberships.map { ($0.id, $0.name) }),
+            knownAgentNames: [:]
+        )
+    }
+
+    /// Record a group-owned object (mirror cycle 86, PR #18,
+    /// `ViewerSession` ObjectProperties arm): the object's owner
+    /// is its group id, and the group name is demanded when
+    /// unknown. Returns the group ids newly demanded — the actual
+    /// `UUIDGroupNameRequest` (Low 237) send is base-gated
+    /// (BF-86-1), so today the demand is only recorded. No live
+    /// call site yet: the base exposes no ObjectProperties /
+    /// ObjectUpdate owner feed (BF-86-2) — this is the hookup
+    /// point for it, vector-pinned.
+    @discardableResult
+    func noteGroupOwnedObject(objectId: UUID, groupId: UUID) -> [UUID] {
+        guard groupId != GroupOwnedObjectOwnerResolver.nilUUID else { return [] }
+        objectOwnerIds[objectId] = groupId
+        groupOwnedObjectIds.insert(objectId)
+        return requestGroupNamesIfNeeded([groupId])
+    }
+
+    /// Record a valid (non-zero) owner for an object (mirror cycle
+    /// 86, PR #18, ObjectProperties arm): a valid owner REMOVES
+    /// the object from the group-owned set — an object the grid
+    /// once reported group-owned is not group-owned anymore once
+    /// a real owner appears. No live call site yet (BF-86-2).
+    func noteObjectOwner(objectId: UUID, ownerId: UUID) {
+        guard ownerId != GroupOwnedObjectOwnerResolver.nilUUID else { return }
+        objectOwnerIds[objectId] = ownerId
+        groupOwnedObjectIds.remove(objectId)
+    }
+
+    /// Demand group names for `wanted`, once each (mirror cycle
+    /// 86, PR #18, `requestGroupNames`): the pure selection —
+    /// non-zero, unknown, not already requested — is recorded so
+    /// a later send never re-asks. The send itself is base-gated
+    /// (BF-86-1: base has no `UUIDGroupNameRequest` Low 237 verb);
+    /// the returned ids are the demand, chunked at 50 per request
+    /// by the sender when the verb lands.
+    @discardableResult
+    func requestGroupNamesIfNeeded(_ wanted: [UUID]) -> [UUID] {
+        let fresh = GroupOwnedObjectOwnerResolver.freshGroupNameRequests(
+            wanted: wanted,
+            knownGroupIds: Set(groupNamesById.keys),
+            alreadyRequested: requestedGroupNames
+        )
+        requestedGroupNames.formUnion(fresh)
+        return fresh
     }
 
     /// Submit a CONFIRMED payment: re-validates the draft against
