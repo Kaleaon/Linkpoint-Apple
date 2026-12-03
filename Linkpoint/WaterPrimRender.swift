@@ -344,10 +344,14 @@ struct WaterPrimEepWater: Equatable {
 /// face 0 (spec §2). The renderer-specific keys S/W/O are
 /// consumed by WaterPrimRenderer via WaterPrimWind (time scale
 /// on uTime, wind speed/rotation on the wave directions,
-/// cycle 94, Android 1e424b26); R/D/P/T/C/V/Y pass through
-/// as-is — water.mat has no consumer for them yet, and they
-/// are recorded here so the renderer can grow into them
-/// without a second parse.
+/// cycle 94, Android 1e424b26); T is consumed as uTurbulence
+/// (small-wave boost in water.mat, both paths, cycle 96,
+/// Android 20ed5243); Y is consumed as uDynamicWaves
+/// (wave-time gate in water.mat, both paths — Y = 0 freezes
+/// the wave field, cycle 105, Android e32ae6d3); R/D/P/C/V
+/// pass through as-is — water.mat has no consumer for them
+/// yet, and they are recorded here so the renderer can grow
+/// into them without a second parse.
 struct WaterPrimResolvedParams: Equatable {
     var colour: WaterPrimRgb
     /// Face-0 alpha (spec §2): the wall colour's alpha — the plain

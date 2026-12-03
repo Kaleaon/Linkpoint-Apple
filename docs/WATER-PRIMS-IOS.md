@@ -2441,3 +2441,267 @@ trunk as on iOS.
   push.
 - OpenSim probe: passed (grid answering HTTP 404).
 - No Xcode compile — Apple proof pending.
+
+## Mirror cycle 105 — Killer Frost water prims: Y dynamic waves on prim water
+
+Target: Linkpoint-Android remote main `e32ae6d3`
+(tree `7984769a`, parent `3b0b7c70`, committed
+2026-12-03T15:22:38Z = 09:22:38 CST) — "feat(app):
+Killer Frost water prims — Y dynamic waves freeze the
+wave field". Trunk source (SHA-verified by recomputing
+the git blob hash of the fetched content):
+`materials/water.mat` (blob `781e1434…`, 21,397
+bytes), `WaterDynamicWavesMaterialTest.kt` (blob
+`7ef32320…`, 5,558 bytes, exactly 5 `@Test`
+methods), core `WaterPrimRender.kt` (blob
+`34a5df4e…`, 25,769 bytes), app
+`WaterPrimRenderer.kt` (blob `275644ab…`, 27,386
+bytes), app `EnvironmentRenderer.kt` (blob
+`cff4f24a…`, 45,733 bytes), app
+`WaterNormalMapTest.kt` (blob `d717c4a3…`, 6,032
+bytes). Tests on the trunk:
+`WaterDynamicWavesMaterialTest` 5/5 (new);
+`WaterNormalMapTest` updated to pin the gated `t`
+line. CI run #45 + Publish run #68 green —
+v2.0.0.68 LIVE. Unverified until a device/CI run
+proves it, on the trunk as on iOS.
+
+## What landed on iOS this cycle (cycle 105)
+
+- `Linkpoint/WaterDynamicWaves.swift` (NEW) — the
+  Filament material consumer contract for the Y
+  dynamic waves, pure Swift, no Filament: uniform name
+  `uDynamicWaves` (float, range 0–1, default 1.0),
+  the resolved value (`resolved`: false → 0, nil/true
+  → 1 — the trunk's `if (p.dynamicWaves == false)
+  0f else 1f`), the wave-time gate (`gatedTime`:
+  time * Y), the normal-mapped gated wave time
+  (`waveTime`: uTime * 0.5 * Y), the analytic gated
+  phase term (`analyticPhase`: uTime * Y * phase[i])
+  and full `arg` (`analyticArg`), the gated scroll
+  coordinates (`scrollCoordinates`, delegating to
+  `WaterMaterialScroll` with the gated uTime) and
+  the gated analytic slope/surface
+  (`analyticSlopeFourWave` / `analyticSurface`,
+  delegating to `WaterTurbulence` with the gated
+  time), the region-water 1 (`regionWater`), and the
+  per-sync feed (`dynamicWaves(for:)` reading the
+  resolved uniforms).
+- `Linkpoint/WaterPrimRenderer.swift` — the per-sync
+  feed: `WaterPrimDrawUniforms` gains `dynamicWaves:
+  Float`, set in `resolveUniforms` from the prim's
+  already-parsed `Y` key
+  (`WaterDynamicWaves.resolved(p.dynamicWaves)`,
+  false → 0, nil/true → 1), unconditionally every
+  sync like the other water uniforms — the trunk's
+  `mi.setParameter("uDynamicWaves", if
+  (p.dynamicWaves == false) 0f else 1f)`
+  (WaterPrimRenderer.kt:444). The file header now
+  reads S/W/O/T/Y.
+- `Linkpoint/WaterPrimRender.swift` — the
+  `WaterPrimResolvedParams` KDoc now records Y as
+  consumed (`uDynamicWaves`, wave-time gate in
+  water.mat, both paths) alongside T (`uTurbulence`,
+  cycle 96); R/D/P/C/V still pass through as-is.
+- `Linkpoint/Linkpoint.xcodeproj/project.pbxproj` —
+  `WaterDynamicWaves.swift` wired (`...60218`
+  build / `...60219` ref; live max now `...60219`).
+
+## Decisions (D105)
+
+- **D105.1** — Y is pinned as a CONSUMER contract,
+  not a shader: iOS has no water.mat and no
+  Filament entity (D93.2/D94.1, unchanged), so the
+  pure model computes the gated wave time, the gated
+  phase and the gated slope/surface the material
+  must apply and the vectors prove the numbers —
+  the material, when it lands, satisfies the
+  contract instead of re-deriving it.
+- **D105.2** — Y composes with the cycle-94–97
+  contracts instead of duplicating them: the gated
+  scroll coordinates delegate to
+  `WaterMaterialScroll.coordinates` with the gated
+  uTime (so `t` inside is exactly the gated wave
+  time), and the gated analytic slope/surface
+  delegate to `WaterTurbulence` with the gated time
+  (so the tables, the footprint fade and the (1 + T)
+  factor are the cycle-97 contract's, unchanged).
+  `WaterTurbulence.swift` and
+  `WaterMaterialScroll.swift` are NOT touched this
+  cycle — their R24/R25 pins still hold verbatim.
+- **D105.3** — the exclusions are constants and doc,
+  not branches a caller must remember: region water
+  is `WaterDynamicWaves.regionWater` (= 1, never
+  lowered — it has no description, so it is always
+  animated); underwater.mat and the walls do not
+  consume Y, so no underwater/wall code path reads
+  `dynamicWaves` at all; the wake is NOT gated —
+  there is deliberately no wake-gating function in
+  `WaterDynamicWaves`, because the wake slope comes
+  from `displacerCut` with raw uTime and is applied
+  after both branches by
+  `WaterTurbulence.applyWakeSlope`, which never sees
+  Y.
+- **D105.4** — the frozen pattern is NOT a flat
+  normal (trunk choice, ported as a model fact): at
+  Y = 0 the spatial terms still vary across the
+  surface, only the phase stops — so the gated
+  functions keep the full wave shape and zero only
+  the time-driven term. The glint/fresnel are not
+  gated separately either: they derive from the same
+  normal, so they freeze with it for free.
+
+## Findings (F105)
+
+- F105.1 — the trunk Y rule read from the fetched
+  .mat blob, not the brief: `uDynamicWaves`
+  declared float with default 1.0 (water.mat :109);
+  the gated wave-time line is exactly `float t =
+  materialParams.uTime * 0.5 *
+  materialParams.uDynamicWaves;` (:189); the gated
+  phase line is exactly `float arg =
+  dot(direction[i], vWorld.xy) * frequency[i] +
+  materialParams.uTime * materialParams.uDynamicWaves
+  * phase[i];` (:261); `uDynamicWaves` is read
+  exactly twice in water.mat (wave time + phase) —
+  the trunk test's 5/5 pins all of it, including
+  the wake call sites still passing raw
+  `materialParams.uTime` (:154–157).
+- F105.2 — the trunk renderer sets uDynamicWaves
+  per sync (WaterPrimRenderer.kt:444, fetched blob
+  `275644ab…`): `mi.setParameter("uDynamicWaves",
+  if (p.dynamicWaves == false) 0f else 1f)` — the
+  exact seam the iOS `resolveUniforms` mirrors this
+  cycle (the cycle-94 seam, extended, not
+  replaced). The region water sets it to 1 at
+  creation (EnvironmentRenderer.kt:186, fetched
+  blob `cff4f24a…`): `waterMi.setParameter(
+  "uDynamicWaves", 1f)` — with the comment that the
+  .mat default cannot be confirmed from matc's
+  reflection output, so the instance sets it
+  explicitly rather than relying on it.
+- F105.3 — the `Y` key was already parsed on iOS
+  (`WaterPrim.swift`:88, :225–226, `parseBool01`)
+  and already carried on
+  `ResolvedWaterParams.dynamicWaves`
+  (`WaterPrimRender.swift`:378, :930) — this cycle
+  wires it in, it does not re-parse it (same shape
+  as F94.1 for S/W/O and F96.3 for T).
+- F105.4 — Y = 1 reproduces today's surface exactly:
+  the gated wave time is `uTime * 0.5` and the
+  gated phase is `uTime * phase[i]`, so the scroll
+  coordinates and the analytic slope are the
+  cycle-95/97 values; Y = 0 holds the t = 0 shape
+  (wave time 0, phase term 0). The R27 vectors
+  prove the identity numerically, in both paths.
+- F105.5 — missing keys reproduce today's values:
+  absent `Y` resolves to 1 (the .mat default), so
+  a prim without the key renders exactly as before,
+  animated; region water stays at 1 by construction.
+  S = 0 still freezes everything including the
+  wake (S scales uTime itself), while Y = 0 freezes
+  only the waves — the two freezes compose, they do
+  not overlap.
+- F105.6 — no base-seed touch (U-67 in flight, NOT
+  landed; no WORK-QUEUE claim this cycle).
+- F105.7 — s287 honoured: PR #6 merge `9d206282`
+  NOT fetched / checked out / mirrored (Joe's
+  go-ahead still pending); only the `e32ae6d3`
+  head state was read via API.
+- F105.8 — the gate session 522 was in flight when
+  this leg started (gate re-verification,
+  verify-only, no repo writes — its heads.py
+  docstring already reads "Session 522", no
+  STATE.md entry yet) — the leg proceeded on the
+  repo files, which 522 does not touch; the shared
+  STATE.md edit is this leg's (iOS owns it this
+  cycle) and is written last, after re-reading
+  STATE.md. This leg is therefore Session 523.
+
+## Divergences (D105, recorded not papered over)
+
+- **D105.1** — renderer still a pure model + command
+  seam, no Filament entity on iOS yet (D95.1,
+  unchanged).
+- **D105.2** — no water.mat on iOS: `uDynamicWaves`,
+  the gated wave time and the gated phase exist only
+  as the uniform-name + value contract (D95.2,
+  extended to Y).
+- **D105.3** — no live caller for `resolveUniforms`
+  with real `Y` keys yet (D95.3, unchanged): no
+  world view feeds supplies; the first prim with a
+  `Y` key exercises the seam on the first sync.
+- **D105.4** — the region-water renderer does not
+  exist on iOS yet, so the region-water 1 is a
+  constant (`WaterDynamicWaves.regionWater`), not a
+  live `setParameter` call — the trunk's
+  EnvironmentRenderer.kt:186 call is the shape it
+  must take when the renderer lands (D96.3, same
+  shape as T's region-water 0).
+- **D105.5** — the displacer wake ripple does not
+  freeze with Y (trunk: the wake call sites pass raw
+  uTime); S still reaches it only through uTime when
+  the material lands (D95.4, unchanged).
+
+## Open items (O105)
+
+- **O105.1** — Filament material landing (O95.1,
+  unchanged, now with the Y consumer contract
+  pinned here alongside the T contract and the W/O
+  scroll contract): water.mat / underwater.mat as
+  live parameters (`uDynamicWaves` 0–1 default 1,
+  `uTurbulence` 0–1 default 0, `uTime` S-scaled,
+  `uWaveDir1` / `uWaveDir2` wind-resolved,
+  `uEnvironmentMap` samplerCube,
+  `uUseEnvironmentMap`, `uReflectionLod` probe
+  mip, linear sample, tone-mapped like the
+  analytic path) — the material must satisfy
+  `WaterDynamicWaves` (gated wave time in the
+  normal-mapped path, gated phase in the analytic
+  fallback, exactly two `uDynamicWaves` reads, wake
+  on raw uTime) as well as `WaterTurbulence` and
+  `WaterMaterialScroll`.
+- **O105.2** — the DynamicSH supply (O95.2, unchanged).
+- **O105.3** — the IndirectLight manager (O95.3,
+  unchanged).
+- **O105.4** — the live world view (O95.4, unchanged):
+  1 Hz environment sync + per-sync prim-water sync
+  with real S/W/O/T/Y keys; first Xcode build +
+  Simulator / device leg.
+- **O105.5** — the region-water renderer (O95.5,
+  unchanged).
+- **O105.6** — Swift-side hollow mesh builder (O95.6,
+  unchanged).
+
+## Verification (cycle 105)
+
+- Cycle-105 iOS vectors (`vectors.py`, R27): the
+  trunk commit `e32ae6d3` (parent `3b0b7c70`, tree
+  `7984769a`) + the six file blobs SHA-verified
+  (water.mat blob `781e1434…`, 21,397 bytes;
+  WaterDynamicWavesMaterialTest.kt blob
+  `7ef32320…`, 5,558 bytes; WaterPrimRender.kt blob
+  `34a5df4e…`, 25,769 bytes; WaterPrimRenderer.kt
+  blob `275644ab…`, 27,386 bytes;
+  EnvironmentRenderer.kt blob `cff4f24a…`, 45,733
+  bytes; WaterNormalMapTest.kt blob `d717c4a3…`,
+  6,032 bytes) + the Y rule pinned line by line
+  from the fetched .mat text (float declaration
+  default 1.0, gated `t` line, gated `arg` line,
+  exactly two reads, wake on raw uTime) + the 5
+  `WaterDynamicWavesMaterialTest` methods counted +
+  all 5 trunk test vectors transliterated
+  (declaration, region water sets 1f, normal path
+  gates wave time, analytic path gates phase, two
+  reads + wake not gated) + the consumer vectors
+  (Y = 1 identity in both paths; Y = 0 holds the
+  t = 0 shape; resolved nil/false/true; gated
+  scroll coordinates; gated analytic slope/surface;
+  per-sync feed from the existing seam; region
+  water stays 1; fresnel/glint freeze for free;
+  wake never gated) + source pins, balance scan,
+  pbxproj validation. Tree-mode result recorded in
+  `docs/MIRROR-CYCLE-105.md`; `--landed` after the
+  push.
+- OpenSim probe: passed (grid answering HTTP 404).
+- No Xcode compile — Apple proof pending.
