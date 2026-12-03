@@ -1250,6 +1250,10 @@ final class SessionBridge: ObservableObject {
         // a new session starts with no groups, sessions, notices,
         // invites, offers or transcript lines from the last one.
         clearGroupChat()
+        // Killer Frost water prims (mirror cycle 85): a new session
+        // starts with no marker tracker, settings or plans from the
+        // last one.
+        clearWaterPrimPlans()
         // L$ payments (mirror cycle 77): a new session starts with
         // no balance, no notices and no open payment target.
         clearPaymentState()
@@ -1534,6 +1538,10 @@ final class SessionBridge: ObservableObject {
                 // offers, transcript lines and attachment answers
                 // never survive logout.
                 self.clearGroupChat()
+                // Killer Frost water prims (mirror cycle 85): the
+                // marker tracker, parsed settings, plan cache and
+                // pending fetches never survive logout.
+                self.clearWaterPrimPlans()
                 // L$ payments (mirror cycle 77): balance, notices
                 // and any open payment target never survive logout.
                 self.clearPaymentState()
@@ -2515,6 +2523,120 @@ final class SessionBridge: ObservableObject {
         groupNoticeBases = [:]
         groupChatInviteBases = [:]
         noticeAttachmentStates = [:]
+    }
+
+    // MARK: - Killer Frost water prims (mirror cycle 85, Android 0fb524a8)
+
+    /// The render plan per marked object, keyed by the object's
+    /// canonical UUID string — the shell-side decision cache the
+    /// Filament view reads when it hides a marked prim's faces and
+    /// draws water in their place. Plans are computed on demand
+    /// (`planWaterPrim`) from a supplied mesh; the cache is
+    /// per-session state, cleared with the settings below.
+    @Published private(set) var waterPrimPlans: [String: WaterPrimPlan] = [:]
+
+    /// Parsed description settings per marked object full id (the
+    /// trunk's `_waterPrims`). The renderer reads the face-0
+    /// colour/alpha live from the `SimObject` itself, so only the
+    /// settings are stored here.
+    private(set) var waterPrimSettings: [String: WaterPrimSettings] = [:]
+
+    /// Marker appearances whose description fetch is still owed (the
+    /// trunk sends `RequestObjectPropertiesFamily` here, bounded to
+    /// 8 per object batch). The send itself is the next chunk (O85-1:
+    /// `SessionBridge` exposes no such send today); the set is kept
+    /// so the fetch is not dropped when the send lands.
+    private var waterPrimPendingFetches: Set<String> = []
+
+    private var waterPrimTracker = WaterPrimTracker()
+
+    /// Note the water-prim markers in the current scene snapshot
+    /// (the trunk's `checkWaterPrimMarkers`, minus the send): any
+    /// in-world prim whose hover text is exactly one U+2800 marker
+    /// gets its description fetch queued; clearing the marker drops
+    /// its settings and plan. Called by the world/object sync on its
+    /// object cadence (O85-3) — not from the light sync, which ticks
+    /// every frame. No-op while disconnected.
+    ///
+    /// TODO(first-Xcode-build): pin the exported base `SimObject`
+    /// spellings this reads (`text` is a base field, `Objects.kt:82`,
+    /// but its Kotlin/Native export is unconfirmed here).
+    func refreshWaterPrimMarkers() {
+        guard let session else { return }
+        var live: Set<UUID> = []
+        var liveStrings: Set<String> = []
+        for object in session.scene.snapshot() {
+            guard let fullId = object.fullId else { continue }
+            guard let id = UUID(uuidString: fullId.description) else { continue }
+            live.insert(id)
+            liveStrings.insert(fullId.description)
+            // O85-2: the trunk also ignores attachments
+            // (`attachmentPoint != 0 || attachmentRoot != null`);
+            // the base exposes no attachment root/point on iOS yet,
+            // so avatars are the only exclusion pinned here.
+            switch waterPrimTracker.note(objectId: id,
+                                         isMarker: WaterPrim.isWaterMarker(object.text),
+                                         isInWorld: !object.isAvatar) {
+            case .fetch(let fetched):
+                waterPrimPendingFetches.insert(fetched.uuidString)
+            case .clear(let cleared):
+                waterPrimSettings.removeValue(forKey: cleared.uuidString)
+                waterPrimPlans.removeValue(forKey: cleared.uuidString)
+                waterPrimPendingFetches.remove(cleared.uuidString)
+            case .none:
+                break
+            }
+        }
+        for key in waterPrimSettings.keys where !liveStrings.contains(key) {
+            waterPrimSettings.removeValue(forKey: key)
+        }
+        for key in waterPrimPlans.keys where !liveStrings.contains(key) {
+            waterPrimPlans.removeValue(forKey: key)
+        }
+        waterPrimPendingFetches.formIntersection(liveStrings)
+        waterPrimTracker.prune(live)
+    }
+
+    /// A marked prim's description arrived (the trunk's
+    /// `ObjectPropertiesFamily` branch): parse it only for objects
+    /// whose marker the tracker saw — replies for other objects are
+    /// ignored here. The description fetch send is O85-1; until it
+    /// lands this is called by whatever supplies descriptions.
+    func noteWaterPrimDescription(objectId: UUID, description: String) {
+        guard waterPrimTracker.isMarked(objectId) else { return }
+        waterPrimSettings[objectId.uuidString] = WaterPrim.parseDescription(description)
+    }
+
+    /// Compute (and cache) the render plan for a marked object from
+    /// a supplied mesh — the renderer calls this per marked object
+    /// once its mesh exists. `eep` defaults to the trunk's default
+    /// water; the region/parcel EEP water feeds in here when the
+    /// environment sync exposes it (O85-4). Unmarked objects have no
+    /// settings and plan `.notWater` only through the mesh/surface
+    /// rules — the marker gate itself lives in
+    /// `refreshWaterPrimMarkers`, as on the trunk.
+    @discardableResult
+    func planWaterPrim(
+        objectId: UUID,
+        input: WaterPrimObjectInput,
+        mesh: WaterPrimMesh,
+        eep: WaterPrimEepWater = .defaultWater
+    ) -> WaterPrimPlan {
+        let settings = waterPrimSettings[objectId.uuidString] ?? WaterPrimSettings()
+        let plan = WaterPrimRender.planFor(input, settings: settings, mesh: mesh, eep: eep)
+        waterPrimPlans[objectId.uuidString] = plan
+        return plan
+    }
+
+    /// Clear the water-prim mirrors (login / logout): the tracker,
+    /// the parsed settings, the plan cache and the pending fetches
+    /// are per-session state — none of them survives into the next
+    /// session, like the trunk's connect-clear.
+    func clearWaterPrimPlans() {
+        waterPrimTracker.clear()
+        waterPrimSettings = [:]
+        waterPrimPlans = [:]
+        waterPrimPendingFetches = []
     }
 
     /// Open (join) a group's chat session — the base's
