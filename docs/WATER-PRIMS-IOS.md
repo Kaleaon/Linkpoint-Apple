@@ -3241,3 +3241,166 @@ O111, test vectors V1–V20).
   push.
 - OpenSim probe: passed (grid answering HTTP 404).
 - No Xcode compile — Apple proof pending.
+
+## Mirror cycle 112 — Killer Frost water prims: R/D/P refraction resolution (contract for the screen-sample pass)
+
+Target: Linkpoint-Android remote main `d7fb4747`
+(tree `da2c1c12`, parent `09a2beda`, committed
+2026-12-03T20:41:11Z = 14:41:11 CST) —
+"feat(water): R/D/P refraction resolution — :core
+contract for the screen-sample pass". Trunk source
+(SHA-verified by recomputing the git blob hash of
+the fetched content): core
+`WaterPrimRefraction.kt` (blob `a255a7eb…`, 4,770
+bytes, +99/−0, new), core `WaterPrimRender.kt`
+(blob `90851560…`, 26,174 bytes, +4/−2), test
+`WaterPrimRefractionTest.kt` (blob `88f27b1e…`,
+4,056 bytes, +107/−0, new, exactly 10 `@Test`
+methods). Tests on the trunk:
+`WaterPrimRefractionTest` 10/10 (new) + 165 core +
+50 material tests + WORLD COMPILE OK. Unverified
+until a device/CI run proves it, on the trunk as
+on iOS — and no shell has drawn a live refraction
+leg on screen yet. Full parity spec:
+`docs/R-D-P-REFRACTION-IOS.md` (F112/D112/O112,
+test vectors R1–R20).
+
+## What landed on iOS this cycle (cycle 112)
+
+- `Linkpoint/WaterPrimRefraction.swift` (NEW) — the
+  Swift mirror of the trunk `WaterPrimRefraction`,
+  pure Swift, no Filament: `ior` (1.33),
+  `defaultDepthMeters` (1.0), `RefractionPlan`
+  (mode, offsetScale, depthMeters, dispersion, eta,
+  channelScales), `resolve` (mode nil → SIMPLE; p
+  clamped 0–1; offset scale from the eye side,
+  clamped 0–3; depth nil → 1.0, clamped 0.1–50; eta
+  1/1.33 in IOR mode, nil in SIMPLE; channel scales
+  (1+p, 1, 1−p)), and the per-sync feed
+  `plan(for:eyeBelowWater:)` from a prim's
+  already-resolved params.
+- `Linkpoint/WaterPrimRender.swift` — the
+  `WaterPrimResolvedParams` KDoc now records R/D/P/a/b
+  as resolved by `WaterPrimRefraction` into the plan
+  the screen-sample pass will consume (contract-only
+  — water.mat has no consumer for them yet),
+  mirroring the trunk's `WaterPrimRender.kt` +4/−2;
+  R/D/P still pass through the resolved params, now
+  with the resolver beside them.
+- `Linkpoint/Linkpoint.xcodeproj/project.pbxproj` —
+  `WaterPrimRefraction.swift` wired (`...60226`
+  build / `...60227` ref; live max now `...60227`).
+- `docs/R-D-P-REFRACTION-IOS.md` (NEW) — the R/D/P
+  parity spec (F112/D112/O112, test vectors R1–R20).
+
+## Decisions (D112)
+
+- **D112.1** — R/D/P is pinned as a CONTRACT (a pure
+  resolver), not a shader (see
+  `docs/R-D-P-REFRACTION-IOS.md` D112.1).
+- **D112.2** — The Swift mirror keeps the trunk's
+  names and semantics; the one rename is the mode
+  enum — the trunk's `RefractionMode.IOR/SIMPLE` is
+  iOS's existing `WaterPrimRefractionMode.ior/.simple`
+  (see `docs/R-D-P-REFRACTION-IOS.md` D112.2).
+- **D112.3** — The per-sync feed is
+  `plan(for:eyeBelowWater:)` on already-resolved
+  params; no renderer struct change — the trunk
+  wired nothing into its renderer either (see
+  `docs/R-D-P-REFRACTION-IOS.md` D112.3).
+- **D112.4** — The KDoc records R/D/P as
+  resolved-by-resolver (contract-only), not consumed
+  (see `docs/R-D-P-REFRACTION-IOS.md` D112.4).
+- **D112.5** — iOS parameters: nothing in this chunk
+  touches UI, input, or lifecycle (see
+  `docs/R-D-P-REFRACTION-IOS.md` D112.5).
+
+## Findings (F112)
+
+- **F112.1** — The trunk R/D/P rule, pinned from the
+  fetched `WaterPrimRefraction.kt` (blob `a255a7eb…`,
+  4,769 bytes, SHA-verified): R default SIMPLE; IOR
+  eta 1/1.33, SIMPLE eta nil; a/b 0–3 with the eye
+  side picking which is active; D 0.1–50 m, default
+  1.0; P 0–1, channel scales (1+P, 1, 1−P); EEP
+  defaults a 0.0299 / b 0.2.
+- **F112.2** — Scope, proven by grep on the trunk
+  blobs at d7fb4747: water.mat (blob `d7b21dda…`,
+  22,874 bytes) and underwater.mat (blob `b04a2dce…`,
+  6,247 bytes — the cycle-111 one) contain ZERO
+  "refraction" mentions — no consumer for R/D/P/a/b
+  in either material today.
+- **F112.3** — The trunk's `WaterPrimRender.kt`
+  change is KDoc-only (+4/−2): R/D/P/a/b are resolved
+  by `WaterPrimRefraction` into the plan the
+  screen-sample pass will consume; the resolved
+  params carry R/D/P beside the resolved a/b —
+  exactly the shape iOS already has.
+- **F112.4** — iOS already parses R/D/P/a/b
+  (`WaterPrim.swift:193–209`, clamps match the trunk)
+  and carries them on `ResolvedWaterParams` — wired
+  in, not re-parsed.
+- **F112.5** — Defaults are no-change defaults: no
+  keys → SIMPLE, the EEP scales, depth 1.0 m, P 0,
+  eta nil, channel scales (1, 1, 1).
+- **F112.6** — The eye side is a caller input
+  (`eyeBelowWater`); the renderer entry already
+  knows whether the eye is inside a prim's volume.
+- **F112.7** — P = 1 is the full split (2, 1, 0);
+  P = 0 is no split (1, 1, 1); green is always 1.
+- **F112.8** — The trunk test's 10 methods are all
+  transliterated (R1–R10); R11–R20 pin the feed,
+  the identity plan, the full split, and the
+  no-consumer scope.
+- **F112.9** — No base-seed touch (U-67 in flight),
+  no WORK-QUEUE claim; s287 honoured (PR #6 never
+  fetched); disk 53 GB, BELOW the 55 GB floor — no
+  downloads, trunk blobs via the GitHub API only
+  (already reported once — do not re-report).
+
+## Divergences (D112, recorded not papered over)
+
+- **Div-1** — The iOS KDoc edit is +1 line net (the
+  trunk's is +2): the iOS wording wraps one line
+  tighter. The meaning is identical and the R31
+  check pins the iOS text.
+- **Div-2** — The trunk's `RefractionPlan` is a
+  Kotlin `data class` with a `FloatArray`; iOS uses
+  a Swift struct with `[Float]` and synthesised
+  `Equatable`.
+- **Div-3** — The trunk test asserts with JUnit at
+  1e-6; iOS has no XCTest run in this sandbox (no
+  Xcode), so the vectors live in vectors.py (R31)
+  as the runnable pin.
+
+## Open items (O112)
+
+- **O112.1** — The screen-sample pass itself: a
+  render target + scene-behind-water sample on iOS
+  (Filament Metal), consuming `RefractionPlan` once
+  per sync per prim.
+- **O112.2** — water.mat / underwater.mat landing
+  on iOS (D93.2, unchanged).
+- **O112.3** — The eye-below-water signal: wire the
+  renderer entry's eye-inside-volume into the
+  `plan(for:eyeBelowWater:)` call when the pass lands.
+- **O112.4** — First Xcode build + Simulator/device
+  leg (Apple proof pending, unchanged).
+- **O112.5** — Cycle 112 close (coordinator's).
+- **O112.6** — O111.1–O111.6 (carried); O110.1–
+  O110.5; O105.1–O105.6; O104.1–O104.5; O97.1–O97.6;
+  O96.1–O96.6; O95.1–O95.6; O92.2–O92.4; O87-4…O87-7;
+  O90.1–O90.6; BF-89-1 + BF-87-1/2 + BF-85-1;
+  O-SD-1/O-SD-2; O-MS-1/O-MS-2.
+
+## Verification (cycle 112)
+
+- Vectors: tree `1548 passed, 0 failed, 1 pending`
+  (vectors.py R31, run before the push); `--landed`
+  TBD after the push.
+- Swift brace/paren balance: clean on every file
+  touched (vectors.py R31T balance + R3 balanceAll).
+- pbxproj referential validation: passed (R4, live
+  max `...60227`).
+- OpenSim probe: passed (grid answering HTTP 404).
+- No Xcode compile — Apple proof pending.

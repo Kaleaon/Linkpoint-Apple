@@ -355,10 +355,11 @@ struct WaterPrimEepWater: Equatable {
 /// V is consumed as uVolumetric (sun-direction brightening
 /// of the underwater fog in underwater.mat — the surface
 /// does not consume V, cycle 111, Android 09a2beda);
-/// R/D/P pass through as-is — water.mat has no
-/// consumer for them yet, and they are recorded here
-/// so the renderer can grow into them without a
-/// second parse.
+/// R/D/P/a/b are resolved by WaterPrimRefraction into the
+/// refraction plan the screen-sample pass will consume —
+/// water.mat has no consumer for them yet (the trunk has
+/// no screen sample), and they are recorded here so the
+/// renderer can grow into them without a second parse.
 struct WaterPrimResolvedParams: Equatable {
     var colour: WaterPrimRgb
     /// Face-0 alpha (spec §2): the wall colour's alpha — the plain
