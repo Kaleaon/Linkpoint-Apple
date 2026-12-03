@@ -25,7 +25,9 @@ trunk as on iOS. Full parity spec:
 - Code: `8cf063d2f18fabb5740ef89a3c229238625117c6` (local
   `0d8cbd3a18be7f20c80db18ff226b8eeccf7ca50`, tree
   `d1f19567e0bd7cf9796290fde9356eaf068cbe94`)
-- Record: TBD (local TBD, tree TBD)
+- Record: `19fb9014ea1e7a63ecc78961cd30781f4accc56d` (local
+  `58dcf2fb903f02ef1d8403159ffe49079cfb5a6d`, tree
+  `535fe2744418bf450bfdf1e07a389761e7e2f472`)
 - Follow-up: TBD (local TBD, tree TBD)
 
 ## Landed
