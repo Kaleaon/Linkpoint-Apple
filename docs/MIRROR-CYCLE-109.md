@@ -34,7 +34,7 @@ has drawn a live C-caustics leg on screen yet.
   `db3f739624e42934293a32be05ae1f3d5ff9920f`,
   tree `467e789a`)
 - Code: `1053a39f8a2c7f873c174f889fc1633acb176ccb` (local `a63444a2e478c3861833ce24bf9489be23d25767`, tree `971492dc`)
-- Record: TBD (local TBD, tree TBD)
+- Record: `45dcaab8df5753f36df62886c2c43f287f6d1e60` (local `0fa4f19b930abf672d88d0115e11c87b77ddec8f`, tree `ef4341c5`)
 - Follow-up: TBD (local TBD, tree TBD)
 
 ## Landed
