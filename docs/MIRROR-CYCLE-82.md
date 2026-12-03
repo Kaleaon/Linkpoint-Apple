@@ -88,12 +88,14 @@
   `142707b`, tree `6aadbefd7ede3e9591ea48906470f82746fd617d`,
   parent `0d258736` re-read fresh immediately before pushing;
   remote tree == local tree)
-- Record remote: TBD (local TBD, tree TBD, parent = code remote)
+- Record remote: `12b7a5812ff6d185b81ff16a81baf06244dffa8a` (local
+  `400a2b2`, tree `c4ba7762d60d343931bb463328b7ffcd1b099f69`,
+  parent = code remote)
 - Follow-up remote: TBD (local TBD, tree TBD, parent = record
   remote)
 
 All three pushes verified by independent gh.py readback (head +
-parent + tree). Remote Apple head is now `dfbcdeb2`.
+parent + tree). Remote Apple head is now `12b7a581`.
 
 ## Verification
 
@@ -126,8 +128,8 @@ Xcode compile — Apple proof pending.
 
 ## Gate note for the 20-min loop
 
-Remote Apple head is now `dfbcdeb2` (cycle-82 code; record +
-follow-up TBD). Remote Android head `17a60179`; remote base head
+Remote Apple head is now `12b7a581` (cycle-82 record; follow-up
+TBD). Remote Android head `17a60179`; remote base head
 `f251ca87` (U-67 still IN PROGRESS, NOT landed). Cycle 81 CLOSED
 ~19:07 CST; cycle 82 OPEN (coordinator's close). Re-read remote
 heads before any push, per the push-race rule. The working iOS
