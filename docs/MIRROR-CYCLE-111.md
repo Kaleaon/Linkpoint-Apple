@@ -35,7 +35,7 @@ V-volumetric leg on screen yet.
 - Parent (cycle-110 head): `a77e1dbb` (local HEAD
   `8c01eae`, tree `4d7816d3`)
 - Code: `dcace49d1a76522515f790d60d1e797e0a64b741` (local `b533575d3e43a8375351eb100a0f757722f5c736`, tree `4b7c776635f416ea62da2f201786c7b0c27b20e2`)
-- Record: TBD (local TBD, tree TBD)
+- Record: `9e7b7c01d04bd1c51f2b31c0aae51d766aa2708c` (local `5ac5da2af50f4f2740f26c5b82fb0061f1e2f573`, tree `9d717cf1fd0746cfa566d282f1979c896845cd54`)
 - Follow-up: TBD (local TBD, tree TBD)
 
 ## Landed
