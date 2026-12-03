@@ -3089,6 +3089,224 @@ final class SessionBridge: ObservableObject {
         session.teleportHome()
     }
 
+    // MARK: - Inventory workspace (Android PR #15 mirror, cycle 83)
+
+    /// The shell's read of the base inventory state, published so
+    /// InventoryView re-renders when the base state moves. The
+    /// base is the authority; the snapshot is a read — the view
+    /// re-reads it after every fetch and every mutation.
+    @Published private(set) var inventorySnapshot = InventorySnapshot()
+
+    /// The base has NO purge verb (no `purgeInventoryFolder` in
+    /// ViewerSession, no `purgeFolder` in InventoryRepository /
+    /// UdpInventoryDataSource — BF-83-1). The trunk's Empty Trash
+    /// (AIS DELETE `category/{id}/children`, else UDP
+    /// PurgeInventoryDescendents) has no honest shell path until
+    /// the base lands it, so the view shows no Empty Trash row
+    /// and this stays false. Flip it only when the base verb
+    /// exists and `purgeInventoryFolder` below is wired to it.
+    let supportsPurgeInventoryFolder = false
+
+    /// Re-reads the live base inventory state into the published
+    /// snapshot. No-op while disconnected (the snapshot keeps
+    /// its last value; the view shows the empty state).
+    func refreshInventorySnapshot() {
+        guard let session, let inv = session.inventory.value_ as? InventoryState else { return }
+        inventorySnapshot = InventorySnapshot(inv)
+    }
+
+    /// Fetches one folder's contents (FetchInventoryDescendents2
+    /// / AIS3, base `fetchInventoryFolder`, suspend). The caller
+    /// refreshes the snapshot on success. Error carries the
+    /// base's failure (HTTP status / not connected).
+    ///
+    /// TODO(first-Xcode-build): pin the completion-handler shape
+    /// for a Unit-returning suspend — the tree's only suspend
+    /// precedent (connect/logout) is Unit-returning, carrying
+    /// only the error; this follows that spelling.
+    func fetchInventoryFolder(id: UUID, completion: @escaping (Error?) -> Void) {
+        guard let session, let folderId = Uuid.companion.parse(text: id.uuidString) else {
+            completion(InventoryBridgeError.noSession)
+            return
+        }
+        session.fetchInventoryFolder(folderId: folderId) { error in
+            completion(error)
+        }
+    }
+
+    /// Creates a folder under [parentId] (base suspend
+    /// `createInventoryFolder`, AIS3 POST then UDP fallback; the
+    /// server-assigned id lands in the base model — the shell
+    /// re-reads the snapshot rather than trusting the return).
+    /// The name is trimmed to 63 characters by the base.
+    func createInventoryFolder(parentId: UUID, name: String, completion: @escaping (Error?) -> Void) {
+        guard let session, let parent = Uuid.companion.parse(text: parentId.uuidString) else {
+            completion(InventoryBridgeError.noSession)
+            return
+        }
+        session.createInventoryFolder(parentId: parent, name: name) { _, error in
+            completion(error)
+        }
+    }
+
+    /// Renames a folder (base suspend `renameInventoryFolder`:
+    /// AIS3 PATCH, else the full-record UDP update). The base
+    /// refuses protected system folders; the error surfaces.
+    func renameInventoryFolder(folderId: UUID, newName: String, completion: @escaping (Error?) -> Void) {
+        guard let session, let folder = Uuid.companion.parse(text: folderId.uuidString) else {
+            completion(InventoryBridgeError.noSession)
+            return
+        }
+        session.renameInventoryFolder(folderId: folder, newName: newName) { error in
+            completion(error)
+        }
+    }
+
+    /// Renames an item (base suspend `renameInventoryItem`:
+    /// AIS3 PATCH, else the full-record UDP update).
+    func renameInventoryItem(itemId: UUID, newName: String, completion: @escaping (Error?) -> Void) {
+        guard let session, let item = Uuid.companion.parse(text: itemId.uuidString) else {
+            completion(InventoryBridgeError.noSession)
+            return
+        }
+        session.renameInventoryItem(itemId: item, newName: newName) { error in
+            completion(error)
+        }
+    }
+
+    /// Moves a folder under a new parent (base sync
+    /// `moveInventoryFolder`: UDP MoveInventoryFolder — moves
+    /// are never AIS3 by the base's rule 4; the local model
+    /// follows at send time). The cycle guard (never move a
+    /// folder into itself or its subtree) is the view's
+    /// eligible-targets list; the base re-parents on send.
+    func moveInventoryFolder(folderId: UUID, newParentId: UUID, completion: @escaping (Error?) -> Void) {
+        guard let session, state == .connected,
+              let folder = Uuid.companion.parse(text: folderId.uuidString),
+              let parent = Uuid.companion.parse(text: newParentId.uuidString) else {
+            completion(InventoryBridgeError.noSession)
+            return
+        }
+        session.moveInventoryFolder(folderId: folder, targetParentId: parent)
+        completion(nil)
+    }
+
+    /// Moves an item into another folder (base sync
+    /// `moveInventoryItem`: UDP MoveInventoryItem — moves are
+    /// never AIS3 by the base's rule 4; a non-empty [newName]
+    /// renames in the same message). The local model follows at
+    /// send time.
+    func moveInventoryItem(itemId: UUID, newFolderId: UUID, newName: String = "", completion: @escaping (Error?) -> Void) {
+        guard let session, state == .connected,
+              let item = Uuid.companion.parse(text: itemId.uuidString),
+              let folder = Uuid.companion.parse(text: newFolderId.uuidString) else {
+            completion(InventoryBridgeError.noSession)
+            return
+        }
+        session.moveInventoryItem(itemId: item, targetFolderId: folder, newName: newName)
+        completion(nil)
+    }
+
+    /// Moves a folder to Trash (the trunk's
+    /// `trashInventoryFolderAsync` — a move into the Trash
+    /// folder, which the base's move verb performs). Errors when
+    /// the grid has no Trash folder.
+    func trashInventoryFolder(folderId: UUID, completion: @escaping (Error?) -> Void) {
+        guard let trash = inventorySnapshot.trashFolderId() else {
+            completion(InventoryBridgeError.noTrashFolder)
+            return
+        }
+        moveInventoryFolder(folderId: folderId, newParentId: trash, completion: completion)
+    }
+
+    /// Moves an item to Trash (the trunk's
+    /// `trashInventoryItemAsync` — a move into the Trash
+    /// folder). Errors when the grid has no Trash folder.
+    func trashInventoryItem(itemId: UUID, completion: @escaping (Error?) -> Void) {
+        guard let trash = inventorySnapshot.trashFolderId() else {
+            completion(InventoryBridgeError.noTrashFolder)
+            return
+        }
+        moveInventoryItem(itemId: itemId, newFolderId: trash, completion: completion)
+    }
+
+    /// Permanently deletes a folder and everything the local
+    /// model knows is inside it (base suspend
+    /// `deleteInventoryFolder`; a 410 already-gone is reconciled
+    /// by the base, not an error).
+    func removeInventoryFolder(folderId: UUID, completion: @escaping (Error?) -> Void) {
+        guard let session, let folder = Uuid.companion.parse(text: folderId.uuidString) else {
+            completion(InventoryBridgeError.noSession)
+            return
+        }
+        session.deleteInventoryFolder(folderId: folder) { error in
+            completion(error)
+        }
+    }
+
+    /// Permanently deletes an item (base suspend
+    /// `deleteInventoryItem`; a 410 already-gone is reconciled
+    /// by the base, not an error).
+    func removeInventoryItem(itemId: UUID, completion: @escaping (Error?) -> Void) {
+        guard let session, let item = Uuid.companion.parse(text: itemId.uuidString) else {
+            completion(InventoryBridgeError.noSession)
+            return
+        }
+        session.deleteInventoryItem(itemId: item) { error in
+            completion(error)
+        }
+    }
+
+    /// Fetches a notecard asset (`AT_NOTECARD = 7`) through the
+    /// region's `ViewerAsset` capability
+    /// (`?notecard_id=<assetId>`) and extracts its UTF-8 body
+    /// text via NotecardParser — the trunk's `fetchNotecardText`
+    /// (ViewerSession.kt), spelled shell-side because the base
+    /// has no fetchNotecardText (BF-83-4). No disk cache: the
+    /// trunk caches in its asset disk cache; the shell re-fetches
+    /// on open / retry. The URLSession request is foreground
+    /// only (no background session), matching the base Apple
+    /// HTTP actual's foreground-only rule.
+    func fetchNotecardText(assetId: UUID, completion: @escaping (String?, Error?) -> Void) {
+        guard let session else {
+            completion(nil, InventoryBridgeError.noSession)
+            return
+        }
+        guard let cap = (session.capabilities.value_ as? [String: String])?["ViewerAsset"],
+              !cap.isEmpty else {
+            completion(nil, InventoryBridgeError.noViewerAssetCap)
+            return
+        }
+        let separator = cap.contains("?") ? "&" : "?"
+        guard let url = URL(string: "\(cap)\(separator)notecard_id=\(assetId.uuidString)") else {
+            completion(nil, InventoryBridgeError.badCapUrl(cap))
+            return
+        }
+        URLSession.shared.dataTask(with: url) { data, response, error in
+            if let error {
+                completion(nil, error)
+                return
+            }
+            guard let http = response as? HTTPURLResponse,
+                  (200...299).contains(http.statusCode),
+                  let data else {
+                completion(nil, InventoryBridgeError.notecardFetchFailed(
+                    (response as? HTTPURLResponse)?.statusCode ?? 0))
+                return
+            }
+            completion(NotecardParser.extractBodyText([UInt8](data)), nil)
+        }.resume()
+    }
+
+    /// Queues an in-session teleport confirmation for a SLurl
+    /// destination — the trunk's `host.pendingTeleportPrompt =
+    /// dest` assignment from the notecard reader. The existing
+    /// ConnectedView alert presents it; confirm / dismiss clear
+    /// it through the methods already there.
+    func queueTeleportPrompt(_ dest: SlurlDestination) {
+        pendingTeleportPrompt = dest
+    }
+
     // MARK: - SLurl deep links (mirror cycle 74)
 
     /// The SLurl destination the login screen should prefill from
@@ -6507,6 +6725,35 @@ final class SessionBridge: ObservableObject {
             var attributes = query
             attributes[kSecValueData as String] = data
             SecItemAdd(attributes as CFDictionary, nil)
+        }
+    }
+}
+
+/// Failures the inventory bridge can report on its own, before
+/// the base is involved (no session, no Trash folder, no
+/// ViewerAsset cap). Base failures arrive as the Kotlin error in
+/// the completion handler, never wrapped — the view shows the
+/// base's own message, exactly as the trunk shows the
+/// repository's.
+enum InventoryBridgeError: LocalizedError {
+    case noSession
+    case noTrashFolder
+    case noViewerAssetCap
+    case badCapUrl(String)
+    case notecardFetchFailed(Int)
+
+    var errorDescription: String? {
+        switch self {
+        case .noSession:
+            return "Not connected to Second Life"
+        case .noTrashFolder:
+            return "This grid has no Trash folder."
+        case .noViewerAssetCap:
+            return "This region does not offer the ViewerAsset capability."
+        case .badCapUrl(let cap):
+            return "The ViewerAsset capability URL is not usable: \(cap)"
+        case .notecardFetchFailed(let status):
+            return "Could not download notecard (HTTP \(status))."
         }
     }
 }

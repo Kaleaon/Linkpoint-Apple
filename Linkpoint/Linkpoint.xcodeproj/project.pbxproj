@@ -101,6 +101,8 @@
 		A1B2C3D4E5F60155 /* MapRadarLogoAccessibility.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60156 /* MapRadarLogoAccessibility.swift */; };
 		A1B2C3D4E5F60157 /* GroupChat.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60158 /* GroupChat.swift */; };
 		A1B2C3D4E5F60159 /* GroupChatView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6015A /* GroupChatView.swift */; };
+		A1B2C3D4E5F6015B /* Inventory.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6015C /* Inventory.swift */; };
+		A1B2C3D4E5F6015D /* InventoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6015E /* InventoryView.swift */; };
 		A1B2C3D4E5F600A3 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600A4 /* Localizable.xcstrings */; };
 		A1B2C3D4E5F600D2 /* linkpoint_base.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600D1 /* linkpoint_base.xcframework */; };
 /* End PBXBuildFile section */
@@ -200,6 +202,8 @@
 		A1B2C3D4E5F60156 /* MapRadarLogoAccessibility.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapRadarLogoAccessibility.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60158 /* GroupChat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroupChat.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6015A /* GroupChatView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroupChatView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6015C /* Inventory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Inventory.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6015E /* InventoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600A4 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		A1B2C3D4E5F60014 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A1B2C3D4E5F60021 /* Linkpoint.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Linkpoint.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -315,6 +319,8 @@
 				A1B2C3D4E5F60156 /* MapRadarLogoAccessibility.swift */,
 				A1B2C3D4E5F60158 /* GroupChat.swift */,
 				A1B2C3D4E5F6015A /* GroupChatView.swift */,
+				A1B2C3D4E5F6015C /* Inventory.swift */,
+				A1B2C3D4E5F6015E /* InventoryView.swift */,
 				A1B2C3D4E5F600A4 /* Localizable.xcstrings */,
 				A1B2C3D4E5F60014 /* Info.plist */,
 				A1B2C3D4E5F600D1 /* linkpoint_base.xcframework */,
@@ -495,6 +501,8 @@
 				A1B2C3D4E5F60155 /* MapRadarLogoAccessibility.swift in Sources */,
 				A1B2C3D4E5F60157 /* GroupChat.swift in Sources */,
 				A1B2C3D4E5F60159 /* GroupChatView.swift in Sources */,
+				A1B2C3D4E5F6015B /* Inventory.swift in Sources */,
+				A1B2C3D4E5F6015D /* InventoryView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

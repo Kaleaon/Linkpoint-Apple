@@ -114,6 +114,7 @@ struct ConnectedView: View {
     @State private var showingUpdates = false
     @State private var showingBalance = false
     @State private var showingGroups = false
+    @State private var showingInventory = false
 
     /// Whether the bridge reports a connected session (for the
     /// teleport progress sheet's disconnected hint).
@@ -457,6 +458,22 @@ struct ConnectedView: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.large)
+                // Inventory (AISv3 mutations + item actions, Android
+                // PR #15, mirror cycle 83): the inventory workspace
+                // — folder navigation, global search, and the
+                // organisation actions (create / rename / move /
+                // trash / delete, landmark teleport confirm,
+                // notecard reader). There is no INVENTORY screen in
+                // this shell yet, so Inventory lives as its own
+                // sheet, the same pattern as Text Mode and Groups.
+                // Empty Trash is not wired (the base has no purge
+                // verb — BF-83-1); Wear / Attach / Rez / Activate
+                // are not wired (no base verbs — BF-83-6).
+                Button("Inventory") {
+                    showingInventory = true
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
                 // Pending offers (Android PR #5, mirror cycle 82):
                 // the interactive banner for teleport lures, friend
                 // requests, inventory offers and group invitations
@@ -600,6 +617,16 @@ struct ConnectedView: View {
             // and Minimap.
             .sheet(isPresented: $showingGroups) {
                 GroupChatView()
+                    .environmentObject(bridge)
+            }
+            // Inventory (AISv3 mutations + item actions, mirror
+            // cycle 83, PR #15): the inventory workspace — folder
+            // navigation, global search, organisation actions,
+            // landmark teleport confirm, notecard reader. It lives
+            // here until the iOS shell grows an INVENTORY screen —
+            // the same pattern as Text Mode and Groups.
+            .sheet(isPresented: $showingInventory) {
+                InventoryView()
                     .environmentObject(bridge)
             }
             // Teleport progress (mirror cycle 17): the sheet
