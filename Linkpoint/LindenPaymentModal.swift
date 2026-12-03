@@ -52,12 +52,17 @@
 // primitives with the money-safety rules (positive amount,
 // non-null destination, send-once, never retried) plus
 // `balance` + `refreshBalance()`. The trunk's
-// `requestObjectPayPrice` sends ObjectPropertiesFamily (Medium 5)
-// + RequestPayPrice (Low 161) with a 4 s timeout and resolves the
-// owner first; its `submitConfirmedPayment` is the ONLY sender of
-// `MoneyTransferRequest` (and refreshes the balance right after),
-// and the old `payObject` is re-gated through it (throws on a
-// local rejection). The base does NOT have `ObjectPayPrice`,
+// `requestObjectPayPrice` sends RequestObjectPropertiesFamily
+// (Medium 5) + RequestPayPrice (Low 161) with a 4 s timeout and
+// resolves the owner first; its `submitConfirmedPayment` is the
+// ONLY sender of `MoneyTransferRequest` (and refreshes the
+// balance right after), and the old `payObject` is re-gated
+// through it (throws on a local rejection). PR #18 corrected
+// the doc to ObjectPropertiesFamily reply Medium 10 (base
+// `Wire.kt` agrees: `ObjectPropertiesFamily = medium(10)`);
+// the trunk's own `Wire.kt` still pins the reply at
+// `medium(9)` — a trunk/base divergence, F86.1, recorded not
+// papered over. The base does NOT have `ObjectPayPrice`,
 // `PaymentValidator`, `PaymentNotice`, `requestObjectPayPrice`,
 // `submitConfirmedPayment`, or a `paymentNotices` feed — so this
 // shell carries its own Swift model (below) and the bridge returns
@@ -65,7 +70,12 @@
 // `.transferGated` for the submit. The base follow-up (O-PAY-1)
 // is a commonMain payment package carrying the model + the
 // PayPriceReply decode + the notices feed; the shell wrappers
-// then thin out to it. Balance rule order (load-bearing, trunk
+// then thin out to it. Cycle 86 adds the shell-local half of
+// PR #18's group-owned owner resolution
+// (`GroupOwnedObjectOwnerResolver`, below): the "Group-owned"
+// fallback label and the "<Group Name> (Group)" label once the
+// group name arrives, fed from the membership list until the
+// base lands the owner feed (BF-86-2). Balance rule order (load-bearing, trunk
 // `PaymentValidator.validate`): self-transfer → object
 // payability → amount null/invalid → balance null → over-balance
 // → Valid.
@@ -128,6 +138,32 @@ enum PaymentTarget: Identifiable, Equatable {
     var ownerId: UUID? {
         if case .inWorldObject(_, _, _, let ownerId) = self { return ownerId }
         return nil
+    }
+
+    /// Object pay-target construction with the trunk's zero-UUID
+    /// owner fallback (mirror cycle 86, PR #18 WorldActionSheet.kt
+    /// delta): a known owner id of all-zeros is NOT an owner — the
+    /// object's own owner id wins instead. The base `SimObject`
+    /// carries no owner id yet, so the Text Mode site passes nil
+    /// for both today; the rule lives here (and is vector-pinned)
+    /// so the call site does not change when the feed lands
+    /// (BF-86-2).
+    static func objectTarget(
+        id: UUID,
+        name: String,
+        localId: Int64?,
+        knownOwnerId: UUID?,
+        objectOwnerId: UUID?
+    ) -> PaymentTarget {
+        .inWorldObject(
+            id: id,
+            name: name,
+            localId: localId,
+            ownerId: GroupOwnedObjectOwnerResolver.resolveOwnerId(
+                knownOwnerId: knownOwnerId,
+                objectOwnerId: objectOwnerId
+            )
+        )
     }
 }
 
@@ -256,6 +292,114 @@ enum PaymentValidator {
             used += bytes
         }
         return out
+    }
+}
+
+/// Group-owned object owner resolution for the payment
+/// confirmation path (mirror cycle 86, Android PR #18
+/// `15ea10ce`, `ViewerSession.kt` + `LindenPaymentTest.kt` delta).
+/// Pure logic — no session, no packets — mirroring the trunk's
+/// `knownObjectOwnerName` / `resolveGroupNameOrNull` /
+/// `requestGroupNames` exactly as PR #18 left them, including the
+/// PR #18 fix itself: group-ownership is tested on the OBJECT id
+/// (`objectId in _groupOwnedObjects`), NOT on the owner id — the
+/// pre-PR #18 test (`ownerId in _groupOwnedObjects`) mislabelled
+/// any object whose owner id happened to be a group-owned
+/// object's id. The trunk keeps this state in `ViewerSession`
+/// (`_objectOwners`, `_groupOwnedObjects`, `groupNames`,
+/// `_groups`); this shell keeps the same four maps shell-locally
+/// in `SessionBridge` until the base exposes the feed (BF-86-2),
+/// and the bridge's `paymentOwnerName(for:)` reads them through
+/// this resolver.
+enum GroupOwnedObjectOwnerResolver {
+    /// The all-zeros UUID — "no id", never an owner or a group.
+    static let nilUUID = UUID(uuidString: "00000000-0000-0000-0000-000000000000")!
+
+    /// Shown on the confirmation sheet while the object is known
+    /// group-owned but the group name has not arrived yet.
+    static let groupOwnedFallbackLabel = "Group-owned"
+
+    /// The trunk's `requestGroupNames` send chunk: 50 ids per
+    /// `UUIDGroupNameRequest` (Low 237).
+    static let groupNameRequestChunkSize = 50
+
+    /// The trunk's `"$it (Group)"` label once the group name is
+    /// known.
+    static func groupDisplayName(_ name: String) -> String { "\(name) (Group)" }
+
+    /// Zero-UUID owner fallback (PR #18, `WorldActionSheet.kt`):
+    /// a known owner id of all-zeros falls back to the object's
+    /// own owner id; a real known id wins; nil stays nil.
+    static func resolveOwnerId(knownOwnerId: UUID?, objectOwnerId: UUID?) -> UUID? {
+        if let knownOwnerId, knownOwnerId != nilUUID { return knownOwnerId }
+        return objectOwnerId
+    }
+
+    /// The trunk's `resolveGroupNameOrNull`: the
+    /// `UUIDGroupNameReply`-fed map first, then the membership
+    /// list — a blank name or the "—" placeholder counts as
+    /// unknown in both, exactly as the trunk's
+    /// `takeIf { it.isNotBlank() && it != "—" }`.
+    static func resolveGroupNameOrNull(
+        groupId: UUID,
+        groupNames: [UUID: String],
+        membershipNames: [UUID: String]
+    ) -> String? {
+        if let name = groupNames[groupId], !name.isEmpty, name != "—" {
+            return name
+        }
+        if let name = membershipNames[groupId], !name.isEmpty, name != "—" {
+            return name
+        }
+        return nil
+    }
+
+    /// The trunk's `knownObjectOwnerName` (PR #18 shape): nil
+    /// owner → nil; a group-owned OBJECT id → "<Group Name>
+    /// (Group)" once the name is known, "Group-owned" until then;
+    /// any other object → the known agent name for its owner, or
+    /// nil when nothing is known. `knownAgentNames` is empty on
+    /// iOS today (no agent-name feed yet — the O-PAY-2 remainder),
+    /// so non-group objects still resolve to nil honestly.
+    static func knownObjectOwnerName(
+        objectId: UUID,
+        ownerId: UUID?,
+        groupOwnedObjectIds: Set<UUID>,
+        groupNames: [UUID: String],
+        membershipNames: [UUID: String],
+        knownAgentNames: [UUID: String]
+    ) -> String? {
+        guard let ownerId else { return nil }
+        if groupOwnedObjectIds.contains(objectId) {
+            return resolveGroupNameOrNull(
+                groupId: ownerId,
+                groupNames: groupNames,
+                membershipNames: membershipNames
+            ).map(groupDisplayName) ?? groupOwnedFallbackLabel
+        }
+        return knownAgentNames[ownerId]
+    }
+
+    /// The trunk's `requestGroupNames` demand selection: only
+    /// ids that are non-zero, not already known, and not already
+    /// requested — distinct, in first-seen order. The actual
+    /// send is base-gated (BF-86-1: no `UUIDGroupNameRequest`
+    /// verb in base); this pure selection is what the bridge
+    /// records as requested, so a later send never re-asks.
+    static func freshGroupNameRequests(
+        wanted: [UUID],
+        knownGroupIds: Set<UUID>,
+        alreadyRequested: Set<UUID>
+    ) -> [UUID] {
+        var seen = Set<UUID>()
+        var fresh: [UUID] = []
+        for id in wanted where id != nilUUID {
+            guard !knownGroupIds.contains(id),
+                  !alreadyRequested.contains(id),
+                  seen.insert(id).inserted else { continue }
+            fresh.append(id)
+        }
+        return fresh
     }
 }
 

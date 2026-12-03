@@ -62,6 +62,15 @@ struct LoginView: View {
     @State private var joinSheetOpen = false
     @State private var languageSheetOpen = false
     @State private var appearanceSheetOpen = false
+    /// The "Bug reports" sheet, opened from the login screen's
+    /// "Send bug report" button (mirror cycle 84, PR #20).
+    @State private var bugReportsSheetOpen = false
+    /// The post-crash dialog, driven by LOCAL state (D84.9):
+    /// set on appear when the prompt logic holds, cleared by
+    /// the dialog's own onClose — never bound directly to the
+    /// prompt, so a cleared prompt cannot tear a nested share
+    /// sheet down mid-share.
+    @State private var crashDialogReport: BugReport?
 
     @FocusState private var focusedField: Field?
 
@@ -423,6 +432,23 @@ struct LoginView: View {
                 .disabled(working)
                 .accessibilityIdentifier("appearance-settings")
 
+                // "Send bug report" (mirror cycle 84, Android PR
+                // #20): opens the Bug reports sheet directly; the
+                // label counts the saved crash reports so a
+                // previous crash is visible before login, and the
+                // post-crash popup (below) offers the same flow
+                // unprompted when a crash awaits review.
+                Button(bridge.diagnosticsCrashCount > 0
+                       ? "Send bug report (\(bridge.diagnosticsCrashCount) saved)"
+                       : "Send bug report") {
+                    bugReportsSheetOpen = true
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
+                .frame(maxWidth: .infinity)
+                .disabled(working)
+                .accessibilityIdentifier("login_send_bug_report_button")
+
                 Text("Passwords are sent only to the grid's login service and are never stored.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
@@ -455,6 +481,42 @@ struct LoginView: View {
         .sheet(isPresented: $appearanceSheetOpen) {
             AppearanceView()
         }
+        .sheet(isPresented: $bugReportsSheetOpen) {
+            BugReportsView()
+        }
+        // Post-crash popup (mirror cycle 84, Android PR #20):
+        // the dialog appears on login-screen appearance when an
+        // unacknowledged crash awaits review — never while a
+        // login is in flight, never over another open sheet.
+        .sheet(item: $crashDialogReport) { report in
+            CrashDetectedDialog(report: report) { crashDialogReport = nil }
+        }
+        .onAppear {
+            bridge.refreshDiagnosticsState()
+            refreshCrashDialog()
+        }
+        .onChange(of: bridge.diagnosticsPendingCrashPrompt) { _, _ in
+            refreshCrashDialog()
+        }
+    }
+
+    /// Present the post-crash dialog when the pure prompt logic
+    /// holds (Android `LoginCrashPromptLogic`, PR #20). The
+    /// dialog is presented once per prompt: `crashDialogReport`
+    /// stays set until the dialog closes it, so a state refresh
+    /// cannot re-present it underneath the user.
+    private func refreshCrashDialog() {
+        guard crashDialogReport == nil else { return }
+        guard let prompt = bridge.diagnosticsPendingCrashPrompt else { return }
+        let overlayOpen = joinSheetOpen || languageSheetOpen
+            || appearanceSheetOpen || bugReportsSheetOpen
+        guard LoginCrashPromptLogic.shouldShowPostCrashPopup(
+            pendingCrash: prompt,
+            isLoginWorking: working,
+            isOverlayOpen: overlayOpen,
+            isUnacknowledged: AutoBugReporter.shared.isUnacknowledgedCrash(prompt)
+        ) else { return }
+        crashDialogReport = prompt
     }
 
     /// Credential prefill from a valid `join` handoff (U-64 §6):

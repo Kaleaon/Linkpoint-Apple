@@ -601,6 +601,18 @@ final class SessionBridge: ObservableObject {
     /// report(s)", "Send failed — 1 report(s) still queued",
     /// "Nothing to send", "Never flushed").
     @Published private(set) var diagnosticsLastFlush: String = "Never flushed"
+    /// The pending post-crash prompt (mirror cycle 84, PR #20):
+    /// the first unacknowledged CRASH-kind report in the queue,
+    /// re-read with the rest of the diagnostics state. LoginView
+    /// shows the CrashDetectedDialog sheet over it; nil means
+    /// no popup this launch.
+    @Published private(set) var diagnosticsPendingCrashPrompt: BugReport?
+    /// How many CRASH-kind reports are queued — the login
+    /// screen's "Send bug report (N saved)" count (PR #20).
+    @Published private(set) var diagnosticsCrashCount: Int = 0
+    /// Ids already sent to GitHub (persisted reviewed/sent
+    /// lists, D84.2) — the Bug reports sheet badges them "Sent".
+    @Published private(set) var diagnosticsSentReportIds: [String] = []
     /// The auto-send toggle (default ON, Joe's order) — viewer-wide,
     /// read from DiagnosticsSettings at launch, written on flip.
     @Published private(set) var diagnosticsAutoSend: Bool = DiagnosticsSettings.autoSend
@@ -1242,9 +1254,14 @@ final class SessionBridge: ObservableObject {
         // a new session starts with no groups, sessions, notices,
         // invites, offers or transcript lines from the last one.
         clearGroupChat()
+        // Killer Frost water prims (mirror cycle 85): a new session
+        // starts with no marker tracker, settings or plans from the
+        // last one.
+        clearWaterPrimPlans()
         // L$ payments (mirror cycle 77): a new session starts with
         // no balance, no notices and no open payment target.
         clearPaymentState()
+        inventorySnapshot = InventorySnapshot()
         // connect/logout return Unit, so their exported completion
         // handlers carry only the error (no result parameter).
         session.connect(result: result) { [weak self] error in
@@ -1526,9 +1543,14 @@ final class SessionBridge: ObservableObject {
                 // offers, transcript lines and attachment answers
                 // never survive logout.
                 self.clearGroupChat()
+                // Killer Frost water prims (mirror cycle 85): the
+                // marker tracker, parsed settings, plan cache and
+                // pending fetches never survive logout.
+                self.clearWaterPrimPlans()
                 // L$ payments (mirror cycle 77): balance, notices
                 // and any open payment target never survive logout.
                 self.clearPaymentState()
+                self.inventorySnapshot = InventorySnapshot()
                 // GPU texture eviction (design §6): a texture never
                 // survives logout into the next region — the store
                 // is per-session state.
@@ -2005,7 +2027,7 @@ final class SessionBridge: ObservableObject {
                 Task { @MainActor in
                     if error != nil {
                         completion(.notConnected)
-                    } else if consumed == true {
+                    } else if consumed?.boolValue == true {
                         completion(.consumed)
                     } else {
                         completion(.sent)
@@ -2258,6 +2280,24 @@ final class SessionBridge: ObservableObject {
     /// by ConnectedView's payment sheet, cleared on dismiss/logout.
     @Published private(set) var paymentTarget: PaymentTarget?
 
+    /// Shell-local group-owned object state (mirror cycle 86,
+    /// PR #18): the trunk keeps `_objectOwners`,
+    /// `_groupOwnedObjects` and `groupNames` in `ViewerSession`;
+    /// the base exposes none of them yet (BF-86-2), so this shell
+    /// keeps the same four maps until the feed lands. `objectOwners`
+    /// is the known owner id per object (group id for group-owned
+    /// objects); `groupOwnedObjectIds` is the set of objects the
+    /// grid reported as group-owned; `groupNamesById` is fed from
+    /// the membership list in `refreshGroupChat` (a
+    /// `UUIDGroupNameReply`-fed map is the base follow-up);
+    /// `requestedGroupNames` records ids already demanded so a
+    /// later send never re-asks. All four are per-session state,
+    /// cleared with the payment state on login/logout.
+    private var objectOwnerIds: [UUID: UUID] = [:]
+    private var groupOwnedObjectIds: Set<UUID> = []
+    private var groupNamesById: [UUID: String] = [:]
+    private var requestedGroupNames: Set<UUID> = [:]
+
     /// This session's own agent id for the payment self-transfer
     /// guard — the connected session's agentId, or nil when not
     /// connected (the validator then skips the self check, exactly
@@ -2388,6 +2428,17 @@ final class SessionBridge: ObservableObject {
         }
         let membershipNames: [String: String] = Dictionary(
             uniqueKeysWithValues: groupMemberships.map { ($0.id.uuidString, $0.name) })
+        // Group-name source for the payment owner line (mirror
+        // cycle 86, PR #18): the membership list is the trunk's
+        // `_groups` fallback in `resolveGroupNameOrNull` — a
+        // `UUIDGroupNameReply`-fed map is the base follow-up
+        // (BF-86-1). Blank / "—" names count as unknown, exactly
+        // as the resolver requires.
+        groupNamesById = Dictionary(
+            uniqueKeysWithValues: groupMemberships.compactMap { membership in
+                membership.name.isEmpty || membership.name == "—"
+                    ? nil : (membership.id, membership.name)
+            })
         // Sessions, sorted by resolved name for a stable list (the
         // base's map order does not survive the Swift bridge).
         let chats = (session.groupStore.chats.value_ as? [linkpoint_base.Uuid: linkpoint_base.GroupChatSession]) ?? [:]
@@ -2507,6 +2558,120 @@ final class SessionBridge: ObservableObject {
         groupNoticeBases = [:]
         groupChatInviteBases = [:]
         noticeAttachmentStates = [:]
+    }
+
+    // MARK: - Killer Frost water prims (mirror cycle 85, Android 0fb524a8)
+
+    /// The render plan per marked object, keyed by the object's
+    /// canonical UUID string — the shell-side decision cache the
+    /// Filament view reads when it hides a marked prim's faces and
+    /// draws water in their place. Plans are computed on demand
+    /// (`planWaterPrim`) from a supplied mesh; the cache is
+    /// per-session state, cleared with the settings below.
+    @Published private(set) var waterPrimPlans: [String: WaterPrimPlan] = [:]
+
+    /// Parsed description settings per marked object full id (the
+    /// trunk's `_waterPrims`). The renderer reads the face-0
+    /// colour/alpha live from the `SimObject` itself, so only the
+    /// settings are stored here.
+    private(set) var waterPrimSettings: [String: WaterPrimSettings] = [:]
+
+    /// Marker appearances whose description fetch is still owed (the
+    /// trunk sends `RequestObjectPropertiesFamily` here, bounded to
+    /// 8 per object batch). The send itself is the next chunk (O85-1:
+    /// `SessionBridge` exposes no such send today); the set is kept
+    /// so the fetch is not dropped when the send lands.
+    private var waterPrimPendingFetches: Set<String> = []
+
+    private var waterPrimTracker = WaterPrimTracker()
+
+    /// Note the water-prim markers in the current scene snapshot
+    /// (the trunk's `checkWaterPrimMarkers`, minus the send): any
+    /// in-world prim whose hover text is exactly one U+2800 marker
+    /// gets its description fetch queued; clearing the marker drops
+    /// its settings and plan. Called by the world/object sync on its
+    /// object cadence (O85-3) — not from the light sync, which ticks
+    /// every frame. No-op while disconnected.
+    ///
+    /// TODO(first-Xcode-build): pin the exported base `SimObject`
+    /// spellings this reads (`text` is a base field, `Objects.kt:82`,
+    /// but its Kotlin/Native export is unconfirmed here).
+    func refreshWaterPrimMarkers() {
+        guard let session else { return }
+        var live: Set<UUID> = []
+        var liveStrings: Set<String> = []
+        for object in session.scene.snapshot() {
+            guard let fullId = object.fullId else { continue }
+            guard let id = UUID(uuidString: fullId.description) else { continue }
+            live.insert(id)
+            liveStrings.insert(fullId.description)
+            // O85-2: the trunk also ignores attachments
+            // (`attachmentPoint != 0 || attachmentRoot != null`);
+            // the base exposes no attachment root/point on iOS yet,
+            // so avatars are the only exclusion pinned here.
+            switch waterPrimTracker.note(objectId: id,
+                                         isMarker: WaterPrim.isWaterMarker(object.text),
+                                         isInWorld: !object.isAvatar) {
+            case .fetch(let fetched):
+                waterPrimPendingFetches.insert(fetched.uuidString)
+            case .clear(let cleared):
+                waterPrimSettings.removeValue(forKey: cleared.uuidString)
+                waterPrimPlans.removeValue(forKey: cleared.uuidString)
+                waterPrimPendingFetches.remove(cleared.uuidString)
+            case .none:
+                break
+            }
+        }
+        for key in waterPrimSettings.keys where !liveStrings.contains(key) {
+            waterPrimSettings.removeValue(forKey: key)
+        }
+        for key in waterPrimPlans.keys where !liveStrings.contains(key) {
+            waterPrimPlans.removeValue(forKey: key)
+        }
+        waterPrimPendingFetches.formIntersection(liveStrings)
+        waterPrimTracker.prune(live)
+    }
+
+    /// A marked prim's description arrived (the trunk's
+    /// `ObjectPropertiesFamily` branch): parse it only for objects
+    /// whose marker the tracker saw — replies for other objects are
+    /// ignored here. The description fetch send is O85-1; until it
+    /// lands this is called by whatever supplies descriptions.
+    func noteWaterPrimDescription(objectId: UUID, description: String) {
+        guard waterPrimTracker.isMarked(objectId) else { return }
+        waterPrimSettings[objectId.uuidString] = WaterPrim.parseDescription(description)
+    }
+
+    /// Compute (and cache) the render plan for a marked object from
+    /// a supplied mesh — the renderer calls this per marked object
+    /// once its mesh exists. `eep` defaults to the trunk's default
+    /// water; the region/parcel EEP water feeds in here when the
+    /// environment sync exposes it (O85-4). Unmarked objects have no
+    /// settings and plan `.notWater` only through the mesh/surface
+    /// rules — the marker gate itself lives in
+    /// `refreshWaterPrimMarkers`, as on the trunk.
+    @discardableResult
+    func planWaterPrim(
+        objectId: UUID,
+        input: WaterPrimObjectInput,
+        mesh: WaterPrimMesh,
+        eep: WaterPrimEepWater = .defaultWater
+    ) -> WaterPrimPlan {
+        let settings = waterPrimSettings[objectId.uuidString] ?? WaterPrimSettings()
+        let plan = WaterPrimRender.planFor(input, settings: settings, mesh: mesh, eep: eep)
+        waterPrimPlans[objectId.uuidString] = plan
+        return plan
+    }
+
+    /// Clear the water-prim mirrors (login / logout): the tracker,
+    /// the parsed settings, the plan cache and the pending fetches
+    /// are per-session state — none of them survives into the next
+    /// session, like the trunk's connect-clear.
+    func clearWaterPrimPlans() {
+        waterPrimTracker.clear()
+        waterPrimSettings = [:]
+        waterPrimPlans = [:]
+        waterPrimPendingFetches = []
     }
 
     /// Open (join) a group's chat session — the base's
@@ -2702,6 +2867,10 @@ final class SessionBridge: ObservableObject {
         lindenBalance = nil
         paymentNotices = []
         paymentTarget = nil
+        objectOwnerIds = [:]
+        groupOwnedObjectIds = []
+        groupNamesById = [:]
+        requestedGroupNames = []
     }
 
     /// Open the confirmed L$ payment sheet for `target` — the
@@ -2741,18 +2910,89 @@ final class SessionBridge: ObservableObject {
     /// honest load-failed state with a retry — the object presets
     /// stay hidden until the verb lands. The signature already
     /// carries the trunk's shape (`objectId` + known `ownerId`) so
-    /// the call site does not change when the verb lands.
+    /// the call site does not change when the verb lands. The
+    /// trunk's request is RequestObjectPropertiesFamily (Medium 5)
+    /// + RequestPayPrice (Low 161); PR #18 corrected the reply to
+    /// ObjectPropertiesFamily Medium 10 (base `Wire.kt` agrees —
+    /// the trunk's own `Wire.kt` still pins `medium(9)`, F86.1).
     func requestObjectPayPrice(objectId: UUID, ownerId: UUID?) -> PaymentPayPriceOutcome {
         guard session != nil else { return .pendingCoreVerb }
         return .pendingCoreVerb
     }
 
     /// The best known owner name for an object, or nil when not yet
-    /// reported. The base has NO owner feed yet (O-PAY-2: no
-    /// `knownObjectOwnerName`, no `objectOwners` flow) — the sheet
-    /// shows "—" and the submit passes nil, never a guessed name.
+    /// reported. Mirror cycle 86 (PR #18): the group-owned path
+    /// now resolves shell-locally through
+    /// `GroupOwnedObjectOwnerResolver` — a group-owned object
+    /// shows "Group-owned" until its group name arrives, then
+    /// "<Group Name> (Group)" — while a non-group object still
+    /// shows "—" (nil) until an agent-name feed lands (the
+    /// O-PAY-2 remainder: no `knownNames` feed in base yet, so
+    /// never a guessed name). The owner id is the shell-local
+    /// `objectOwners` map first, then the target's own owner id
+    /// (already zero-UUID-filtered at construction) — the trunk's
+    /// `knownObjectOwnerName` chain, minus its scene lookup, which
+    /// the base `SimObject` cannot supply (no owner id — BF-86-2).
     func paymentOwnerName(for target: PaymentTarget) -> String? {
-        nil
+        guard case .inWorldObject(let objectId, _, _, let targetOwnerId) = target else {
+            return nil
+        }
+        let ownerId = objectOwnerIds[objectId] ?? targetOwnerId
+        return GroupOwnedObjectOwnerResolver.knownObjectOwnerName(
+            objectId: objectId,
+            ownerId: ownerId,
+            groupOwnedObjectIds: groupOwnedObjectIds,
+            groupNames: groupNamesById,
+            membershipNames: Dictionary(
+                uniqueKeysWithValues: groupMemberships.map { ($0.id, $0.name) }),
+            knownAgentNames: [:]
+        )
+    }
+
+    /// Record a group-owned object (mirror cycle 86, PR #18,
+    /// `ViewerSession` ObjectProperties arm): the object's owner
+    /// is its group id, and the group name is demanded when
+    /// unknown. Returns the group ids newly demanded — the actual
+    /// `UUIDGroupNameRequest` (Low 237) send is base-gated
+    /// (BF-86-1), so today the demand is only recorded. No live
+    /// call site yet: the base exposes no ObjectProperties /
+    /// ObjectUpdate owner feed (BF-86-2) — this is the hookup
+    /// point for it, vector-pinned.
+    @discardableResult
+    func noteGroupOwnedObject(objectId: UUID, groupId: UUID) -> [UUID] {
+        guard groupId != GroupOwnedObjectOwnerResolver.nilUUID else { return [] }
+        objectOwnerIds[objectId] = groupId
+        groupOwnedObjectIds.insert(objectId)
+        return requestGroupNamesIfNeeded([groupId])
+    }
+
+    /// Record a valid (non-zero) owner for an object (mirror cycle
+    /// 86, PR #18, ObjectProperties arm): a valid owner REMOVES
+    /// the object from the group-owned set — an object the grid
+    /// once reported group-owned is not group-owned anymore once
+    /// a real owner appears. No live call site yet (BF-86-2).
+    func noteObjectOwner(objectId: UUID, ownerId: UUID) {
+        guard ownerId != GroupOwnedObjectOwnerResolver.nilUUID else { return }
+        objectOwnerIds[objectId] = ownerId
+        groupOwnedObjectIds.remove(objectId)
+    }
+
+    /// Demand group names for `wanted`, once each (mirror cycle
+    /// 86, PR #18, `requestGroupNames`): the pure selection —
+    /// non-zero, unknown, not already requested — is recorded so
+    /// a later send never re-asks. The send itself is base-gated
+    /// (BF-86-1: base has no `UUIDGroupNameRequest` Low 237 verb);
+    /// the returned ids are the demand, chunked at 50 per request
+    /// by the sender when the verb lands.
+    @discardableResult
+    func requestGroupNamesIfNeeded(_ wanted: [UUID]) -> [UUID] {
+        let fresh = GroupOwnedObjectOwnerResolver.freshGroupNameRequests(
+            wanted: wanted,
+            knownGroupIds: Set(groupNamesById.keys),
+            alreadyRequested: requestedGroupNames
+        )
+        requestedGroupNames.formUnion(fresh)
+        return fresh
     }
 
     /// Submit a CONFIRMED payment: re-validates the draft against
@@ -2965,7 +3205,7 @@ final class SessionBridge: ObservableObject {
     /// fetch — never invented. No-op while disconnected.
     @discardableResult
     func createLandmark(name: String, description: String = "") -> Bool {
-        guard let session else { return false }
+        guard case .connected = state, let session else { return false }
         return session.createLandmark(name: name, description: description)
     }
 
@@ -2983,7 +3223,7 @@ final class SessionBridge: ObservableObject {
     /// UUID string from `landmarks()`; anything else is ignored.
     /// No-op while disconnected.
     func teleportToLandmark(id: String) {
-        guard let session, let landmarkId = Uuid.companion.parse(text: id) else { return }
+        guard case .connected = state, let session, let landmarkId = Uuid.companion.parse(text: id) else { return }
         // Mirror cycle 15: stamp the shell-side session before the
         // core verb runs — the base's `teleportHome()` stamps first
         // the same way (`ViewerSession.kt:1039`), and the offer path
@@ -3030,7 +3270,7 @@ final class SessionBridge: ObservableObject {
     /// that in the view. No-op while disconnected.
     @discardableResult
     func playGesture(itemId: String) -> Bool {
-        guard let session, let id = Uuid.companion.parse(text: itemId) else { return false }
+        guard case .connected = state, let session, let id = Uuid.companion.parse(text: itemId) else { return false }
         return session.playGesture(itemId: id)
     }
 
@@ -3039,7 +3279,7 @@ final class SessionBridge: ObservableObject {
     /// ViewerAsset cap yet). No-op while disconnected.
     @discardableResult
     func playGestureAsset(assetId: String) -> Bool {
-        guard let session, let id = Uuid.companion.parse(text: assetId) else { return false }
+        guard case .connected = state, let session, let id = Uuid.companion.parse(text: assetId) else { return false }
         return session.playGestureAsset(assetId: id)
     }
 
@@ -3048,14 +3288,14 @@ final class SessionBridge: ObservableObject {
     /// the core so `stopAllAnimations` can stop it later.
     /// No-op while disconnected.
     func startAnimation(id: String) {
-        guard let session, let animId = Uuid.companion.parse(text: id) else { return }
+        guard case .connected = state, let session, let animId = Uuid.companion.parse(text: id) else { return }
         session.startAnimation(animId: animId)
     }
 
     /// Stop an animation on our own avatar (U-60): one
     /// AgentAnimation toggle out. No-op while disconnected.
     func stopAnimation(id: String) {
-        guard let session, let animId = Uuid.companion.parse(text: id) else { return }
+        guard case .connected = state, let session, let animId = Uuid.companion.parse(text: id) else { return }
         session.stopAnimation(animId: animId)
     }
 
@@ -3065,33 +3305,251 @@ final class SessionBridge: ObservableObject {
     /// currently playing, and each animation the sim last signaled.
     /// A pulse, not an AO disable. No-op while disconnected.
     func stopAllAnimations() {
-        guard let session else { return }
+        guard case .connected = state, let session else { return }
         session.stopAllAnimations()
     }
 
     /// Sit on the ground (U-60, Radegast's World-menu "ground
     /// sit"). No-op while disconnected.
     func sitOnGround() {
-        guard let session else { return }
+        guard case .connected = state, let session else { return }
         session.sitOnGround()
     }
 
     /// Stand up (U-60, Radegast's World-menu "stand"). No-op
     /// while disconnected.
     func standUp() {
-        guard let session else { return }
+        guard case .connected = state, let session else { return }
         session.standUp()
     }
 
     /// Teleport home (U-60, Radegast's World-menu "teleport
     /// home"). No-op while disconnected.
     func teleportHome() {
-        guard let session else { return }
+        guard case .connected = state, let session else { return }
         // Mirror cycle 15: stamp the shell-side session before the
         // core verb runs, as the base does (`ViewerSession.kt:1039`
         // — `startTeleportSession("Home")` before the request).
         teleportSession = teleportSessionStore.startTeleportSession(destination: "Home")
         session.teleportHome()
+    }
+
+    // MARK: - Inventory workspace (Android PR #15 mirror, cycle 83)
+
+    /// The shell's read of the base inventory state, published so
+    /// InventoryView re-renders when the base state moves. The
+    /// base is the authority; the snapshot is a read — the view
+    /// re-reads it after every fetch and every mutation.
+    @Published private(set) var inventorySnapshot = InventorySnapshot()
+
+    /// The base has NO purge verb (no `purgeInventoryFolder` in
+    /// ViewerSession, no `purgeFolder` in InventoryRepository /
+    /// UdpInventoryDataSource — BF-83-1). The trunk's Empty Trash
+    /// (AIS DELETE `category/{id}/children`, else UDP
+    /// PurgeInventoryDescendents) has no honest shell path until
+    /// the base lands it, so the view shows no Empty Trash row
+    /// and this stays false. Flip it only when the base verb
+    /// exists and `purgeInventoryFolder` below is wired to it.
+    let supportsPurgeInventoryFolder = false
+
+    /// Re-reads the live base inventory state into the published
+    /// snapshot. No-op while disconnected (the snapshot keeps
+    /// its last value; the view shows the empty state).
+    func refreshInventorySnapshot() {
+        guard let session, let inv = session.inventory.value_ as? InventoryState else { return }
+        inventorySnapshot = InventorySnapshot(inv)
+    }
+
+    /// Fetches one folder's contents (FetchInventoryDescendents2
+    /// / AIS3, base `fetchInventoryFolder`, suspend). The caller
+    /// refreshes the snapshot on success. Error carries the
+    /// base's failure (HTTP status / not connected).
+    ///
+    /// TODO(first-Xcode-build): pin the completion-handler shape
+    /// for a Unit-returning suspend — the tree's only suspend
+    /// precedent (connect/logout) is Unit-returning, carrying
+    /// only the error; this follows that spelling.
+    func fetchInventoryFolder(id: UUID, completion: @escaping (Error?) -> Void) {
+        guard case .connected = state, let session, let folderId = Uuid.companion.parse(text: id.uuidString) else {
+            completion(InventoryBridgeError.noSession)
+            return
+        }
+        session.fetchInventoryFolder(folderId: folderId) { error in
+            completion(error)
+        }
+    }
+
+    /// Creates a folder under [parentId] (base suspend
+    /// `createInventoryFolder`, AIS3 POST then UDP fallback; the
+    /// server-assigned id lands in the base model — the shell
+    /// re-reads the snapshot rather than trusting the return).
+    /// The name is trimmed to 63 characters by the base.
+    func createInventoryFolder(parentId: UUID, name: String, completion: @escaping (Error?) -> Void) {
+        guard case .connected = state, let session, let parent = Uuid.companion.parse(text: parentId.uuidString) else {
+            completion(InventoryBridgeError.noSession)
+            return
+        }
+        session.createInventoryFolder(parentId: parent, name: name, typeDefault: -1) { _, error in
+            completion(error)
+        }
+    }
+
+    /// Renames a folder (base suspend `renameInventoryFolder`:
+    /// AIS3 PATCH, else the full-record UDP update). The base
+    /// refuses protected system folders; the error surfaces.
+    func renameInventoryFolder(folderId: UUID, newName: String, completion: @escaping (Error?) -> Void) {
+        guard case .connected = state, let session, let folder = Uuid.companion.parse(text: folderId.uuidString) else {
+            completion(InventoryBridgeError.noSession)
+            return
+        }
+        session.renameInventoryFolder(folderId: folder, newName: newName) { error in
+            completion(error)
+        }
+    }
+
+    /// Renames an item (base suspend `renameInventoryItem`:
+    /// AIS3 PATCH, else the full-record UDP update).
+    func renameInventoryItem(itemId: UUID, newName: String, completion: @escaping (Error?) -> Void) {
+        guard case .connected = state, let session, let item = Uuid.companion.parse(text: itemId.uuidString) else {
+            completion(InventoryBridgeError.noSession)
+            return
+        }
+        session.renameInventoryItem(itemId: item, newName: newName) { error in
+            completion(error)
+        }
+    }
+
+    /// Moves a folder under a new parent (base sync
+    /// `moveInventoryFolder`: UDP MoveInventoryFolder — moves
+    /// are never AIS3 by the base's rule 4; the local model
+    /// follows at send time). The cycle guard (never move a
+    /// folder into itself or its subtree) is the view's
+    /// eligible-targets list; the base re-parents on send.
+    func moveInventoryFolder(folderId: UUID, newParentId: UUID, completion: @escaping (Error?) -> Void) {
+        guard case .connected = state, let session,
+              let folder = Uuid.companion.parse(text: folderId.uuidString),
+              let parent = Uuid.companion.parse(text: newParentId.uuidString) else {
+            completion(InventoryBridgeError.noSession)
+            return
+        }
+        session.moveInventoryFolder(folderId: folder, targetParentId: parent)
+        completion(nil)
+    }
+
+    /// Moves an item into another folder (base sync
+    /// `moveInventoryItem`: UDP MoveInventoryItem — moves are
+    /// never AIS3 by the base's rule 4; a non-empty [newName]
+    /// renames in the same message). The local model follows at
+    /// send time.
+    func moveInventoryItem(itemId: UUID, newFolderId: UUID, newName: String = "", completion: @escaping (Error?) -> Void) {
+        guard case .connected = state, let session,
+              let item = Uuid.companion.parse(text: itemId.uuidString),
+              let folder = Uuid.companion.parse(text: newFolderId.uuidString) else {
+            completion(InventoryBridgeError.noSession)
+            return
+        }
+        session.moveInventoryItem(itemId: item, targetFolderId: folder, newName: newName)
+        completion(nil)
+    }
+
+    /// Moves a folder to Trash (the trunk's
+    /// `trashInventoryFolderAsync` — a move into the Trash
+    /// folder, which the base's move verb performs). Errors when
+    /// the grid has no Trash folder.
+    func trashInventoryFolder(folderId: UUID, completion: @escaping (Error?) -> Void) {
+        guard let trash = inventorySnapshot.trashFolderId() else {
+            completion(InventoryBridgeError.noTrashFolder)
+            return
+        }
+        moveInventoryFolder(folderId: folderId, newParentId: trash, completion: completion)
+    }
+
+    /// Moves an item to Trash (the trunk's
+    /// `trashInventoryItemAsync` — a move into the Trash
+    /// folder). Errors when the grid has no Trash folder.
+    func trashInventoryItem(itemId: UUID, completion: @escaping (Error?) -> Void) {
+        guard let trash = inventorySnapshot.trashFolderId() else {
+            completion(InventoryBridgeError.noTrashFolder)
+            return
+        }
+        moveInventoryItem(itemId: itemId, newFolderId: trash, completion: completion)
+    }
+
+    /// Permanently deletes a folder and everything the local
+    /// model knows is inside it (base suspend
+    /// `deleteInventoryFolder`; a 410 already-gone is reconciled
+    /// by the base, not an error).
+    func removeInventoryFolder(folderId: UUID, completion: @escaping (Error?) -> Void) {
+        guard case .connected = state, let session, let folder = Uuid.companion.parse(text: folderId.uuidString) else {
+            completion(InventoryBridgeError.noSession)
+            return
+        }
+        session.deleteInventoryFolder(folderId: folder) { error in
+            completion(error)
+        }
+    }
+
+    /// Permanently deletes an item (base suspend
+    /// `deleteInventoryItem`; a 410 already-gone is reconciled
+    /// by the base, not an error).
+    func removeInventoryItem(itemId: UUID, completion: @escaping (Error?) -> Void) {
+        guard case .connected = state, let session, let item = Uuid.companion.parse(text: itemId.uuidString) else {
+            completion(InventoryBridgeError.noSession)
+            return
+        }
+        session.deleteInventoryItem(itemId: item) { error in
+            completion(error)
+        }
+    }
+
+    /// Fetches a notecard asset (`AT_NOTECARD = 7`) through the
+    /// region's `ViewerAsset` capability
+    /// (`?notecard_id=<assetId>`) and extracts its UTF-8 body
+    /// text via NotecardParser — the trunk's `fetchNotecardText`
+    /// (ViewerSession.kt), spelled shell-side because the base
+    /// has no fetchNotecardText (BF-83-4). No disk cache: the
+    /// trunk caches in its asset disk cache; the shell re-fetches
+    /// on open / retry. The URLSession request is foreground
+    /// only (no background session), matching the base Apple
+    /// HTTP actual's foreground-only rule.
+    func fetchNotecardText(assetId: UUID, completion: @escaping (String?, Error?) -> Void) {
+        guard let session else {
+            completion(nil, InventoryBridgeError.noSession)
+            return
+        }
+        guard let cap = (session.capabilities.value_ as? [String: String])?["ViewerAsset"],
+              !cap.isEmpty else {
+            completion(nil, InventoryBridgeError.noViewerAssetCap)
+            return
+        }
+        let separator = cap.contains("?") ? "&" : "?"
+        guard let url = URL(string: "\(cap)\(separator)notecard_id=\(assetId.uuidString)") else {
+            completion(nil, InventoryBridgeError.badCapUrl(cap))
+            return
+        }
+        URLSession.shared.dataTask(with: url) { data, response, error in
+            if let error {
+                completion(nil, error)
+                return
+            }
+            guard let http = response as? HTTPURLResponse,
+                  (200...299).contains(http.statusCode),
+                  let data else {
+                completion(nil, InventoryBridgeError.notecardFetchFailed(
+                    (response as? HTTPURLResponse)?.statusCode ?? 0))
+                return
+            }
+            completion(NotecardParser.extractBodyText([UInt8](data)), nil)
+        }.resume()
+    }
+
+    /// Queues an in-session teleport confirmation for a SLurl
+    /// destination — the trunk's `host.pendingTeleportPrompt =
+    /// dest` assignment from the notecard reader. The existing
+    /// ConnectedView alert presents it; confirm / dismiss clear
+    /// it through the methods already there.
+    func queueTeleportPrompt(_ dest: SlurlDestination) {
+        pendingTeleportPrompt = dest
     }
 
     // MARK: - SLurl deep links (mirror cycle 74)
@@ -4128,7 +4586,7 @@ final class SessionBridge: ObservableObject {
         session.voice.moderateMute(agentId: id) { [weak self] success, _ in
             guard let self else { return }
             Task { @MainActor in
-                self.voiceModerationStatus = (success == true)
+                self.voiceModerationStatus = (success?.boolValue == true)
                     ? VoiceModerationStatus.success(operand: .mute, displayName: displayName)
                     : VoiceModerationStatus.unavailable
                 self.refreshModerationContext()
@@ -4147,7 +4605,7 @@ final class SessionBridge: ObservableObject {
         session.voice.moderateUnmute(agentId: id) { [weak self] success, _ in
             guard let self else { return }
             Task { @MainActor in
-                self.voiceModerationStatus = (success == true)
+                self.voiceModerationStatus = (success?.boolValue == true)
                     ? VoiceModerationStatus.success(operand: .unmute, displayName: displayName)
                     : VoiceModerationStatus.unavailable
                 self.refreshModerationContext()
@@ -4168,7 +4626,7 @@ final class SessionBridge: ObservableObject {
         session.voice.moderateMuteAll { [weak self] success, _ in
             guard let self else { return }
             Task { @MainActor in
-                self.voiceModerationStatus = (success == true)
+                self.voiceModerationStatus = (success?.boolValue == true)
                     ? VoiceModerationStatus.success(operand: .muteAll, displayName: "")
                     : VoiceModerationStatus.unavailable
                 self.refreshModerationContext()
@@ -4188,7 +4646,7 @@ final class SessionBridge: ObservableObject {
         session.voice.moderateUnmuteAll { [weak self] success, _ in
             guard let self else { return }
             Task { @MainActor in
-                self.voiceModerationStatus = (success == true)
+                self.voiceModerationStatus = (success?.boolValue == true)
                     ? VoiceModerationStatus.success(operand: .unmuteAll, displayName: "")
                     : VoiceModerationStatus.unavailable
                 self.refreshModerationContext()
@@ -6398,6 +6856,55 @@ final class SessionBridge: ObservableObject {
         diagnosticsPendingReports = DiagnosticsReporter.shared.pendingReports()
         diagnosticsPendingCount = DiagnosticsReporter.shared.pendingCount
         diagnosticsLastFlush = DiagnosticsReporter.shared.lastFlushDescription
+        diagnosticsPendingCrashPrompt = AutoBugReporter.shared.pendingCrashPrompt
+        diagnosticsCrashCount = diagnosticsPendingReports.filter { $0.kind == .crash }.count
+        diagnosticsSentReportIds = AutoBugReporter.shared.sentReportIds
+    }
+
+    /// Dismiss the post-crash popup (PR #20): marks every
+    /// unacknowledged crash reviewed so it never re-prompts,
+    /// then republishes the diagnostics state for the login
+    /// screen and the sheet.
+    func dismissCrashPrompt(reportId: String? = nil) {
+        AutoBugReporter.shared.dismissCrashPrompt(reportId)
+        refreshDiagnosticsState()
+    }
+
+    /// Reopen a dismissed crash prompt (PR #20) — the Bug
+    /// reports sheet's "Details" path back to the dialog.
+    func reopenCrashPrompt(reportId: String) {
+        AutoBugReporter.shared.reopenCrashPrompt(reportId)
+        refreshDiagnosticsState()
+    }
+
+    /// Send one queued report to GitHub (PR #20): builds the
+    /// payload, copies the full Markdown to the pasteboard,
+    /// opens the pre-filled issue URL through `urlOpener`, and
+    /// marks the report SENT. Returns the payload and whether
+    /// the URL was handed to the system opener — the caller
+    /// offers the share sheet when it was not.
+    func sendCrashReportToGitHub(
+        report: BugReport,
+        additionalNotes: String = "",
+        urlOpener: ((URL) -> Void)? = nil
+    ) -> (payload: GitHubIssuePayload, launched: Bool) {
+        let result = AutoBugReporter.shared.sendBugReportToGitHub(
+            report: report, additionalNotes: additionalNotes, urlOpener: urlOpener)
+        refreshDiagnosticsState()
+        return result
+    }
+
+    /// Create a manual report and send it to GitHub (PR #20) —
+    /// the Bug reports sheet's "Send bug report" composer path.
+    func createAndSendManualBugReportToGitHub(
+        summary: String,
+        notes: String,
+        urlOpener: ((URL) -> Void)? = nil
+    ) -> (payload: GitHubIssuePayload, launched: Bool)? {
+        let result = AutoBugReporter.shared.createAndSendManualBugReportToGitHub(
+            summary: summary, notes: notes, urlOpener: urlOpener)
+        refreshDiagnosticsState()
+        return result
     }
 
     /// Flush the queued reports on a background Task, then refresh
@@ -6512,6 +7019,35 @@ final class SessionBridge: ObservableObject {
             var attributes = query
             attributes[kSecValueData as String] = data
             SecItemAdd(attributes as CFDictionary, nil)
+        }
+    }
+}
+
+/// Failures the inventory bridge can report on its own, before
+/// the base is involved (no session, no Trash folder, no
+/// ViewerAsset cap). Base failures arrive as the Kotlin error in
+/// the completion handler, never wrapped — the view shows the
+/// base's own message, exactly as the trunk shows the
+/// repository's.
+enum InventoryBridgeError: LocalizedError {
+    case noSession
+    case noTrashFolder
+    case noViewerAssetCap
+    case badCapUrl(String)
+    case notecardFetchFailed(Int)
+
+    var errorDescription: String? {
+        switch self {
+        case .noSession:
+            return "Not connected to Second Life"
+        case .noTrashFolder:
+            return "This grid has no Trash folder."
+        case .noViewerAssetCap:
+            return "This region does not offer the ViewerAsset capability."
+        case .badCapUrl(let cap):
+            return "The ViewerAsset capability URL is not usable: \(cap)"
+        case .notecardFetchFailed(let status):
+            return "Could not download notecard (HTTP \(status))."
         }
     }
 }

@@ -60,8 +60,10 @@ enum BugReportKind: String, Codable {
 /// One bug report, schema v1 — field-for-field with the core
 /// BugReport (BugReport.kt). JSON keys are exactly the core's, so
 /// the Vercel validator accepts the Swift encoding verbatim.
-/// Field order matches the core's declaration order.
-struct BugReport: Codable, Identifiable {
+/// Field order matches the core's declaration order. Equatable
+/// so LoginView can `.onChange` on the pending-crash prompt
+/// (mirror cycle 84, PR #20).
+struct BugReport: Codable, Identifiable, Equatable {
     var schema: Int = 1
     var id: String
     var epochMs: Int64
@@ -261,9 +263,17 @@ enum DiagnosticsStore {
 
     /// Save one report's JSON. Returns false when the save failed
     /// — the caller keeps the JSON in the in-memory fallback so
-    /// the report is not silently lost.
+    /// the report is not silently lost. With `forceSync`, the
+    /// bytes are flushed to disk with `FileHandle.synchronize()`
+    /// (fsync) before the call returns — the iOS form of
+    /// Android's `FileOutputStream.fd.sync()` (PR #20): a crash
+    /// report must be durable before the dying process goes
+    /// down. The rename of the temp file into place is the
+    /// atomicity; the directory entry itself is best-effort
+    /// (no directory-fsync API is exposed — documented, not
+    /// claimed).
     @discardableResult
-    static func save(id: String, json: String) -> Bool {
+    static func save(id: String, json: String, forceSync: Bool = false) -> Bool {
         guard let url = fileURL(id: id),
               let directory = bugReportsDirectory() else {
             return false
@@ -271,11 +281,72 @@ enum DiagnosticsStore {
         do {
             try FileManager.default.createDirectory(
                 at: directory, withIntermediateDirectories: true)
-            try json.write(to: url, atomically: true, encoding: .utf8)
+            if !forceSync {
+                try json.write(to: url, atomically: true, encoding: .utf8)
+                return true
+            }
+            let tmp = url.appendingPathExtension("tmp")
+            _ = FileManager.default.createFile(atPath: tmp.path, contents: nil)
+            let handle = try FileHandle(forWritingTo: tmp)
+            defer { try? handle.close() }
+            try handle.truncate(atOffset: 0)
+            try handle.write(contentsOf: Data(json.utf8))
+            try handle.synchronize()
+            try? FileManager.default.removeItem(at: url)
+            try FileManager.default.moveItem(at: tmp, to: url)
             return true
         } catch {
             return false
         }
+    }
+
+    /// The unacknowledged-crash id file — the iOS form of
+    /// Android's `bug_unacknowledged_crash_id` SharedPreference
+    /// written with `commit=true` inside the uncaught handler
+    /// (PR #20, D84.3). iOS has no synchronous UserDefaults
+    /// flush, so the id lives in this tiny file in the
+    /// bug-reports dir, written with fsync; the queue scan is
+    /// the durable fallback if it is ever lost. `nil` removes
+    /// the file (the crash was reviewed, sent, or dismissed).
+    static let unacknowledgedCrashIdFileName = "unacknowledged-crash-id.txt"
+
+    static func unacknowledgedCrashIdURL() -> URL? {
+        bugReportsDirectory()?
+            .appendingPathComponent(unacknowledgedCrashIdFileName, isDirectory: false)
+    }
+
+    @discardableResult
+    static func saveUnacknowledgedCrashId(_ id: String?) -> Bool {
+        guard let url = unacknowledgedCrashIdURL(),
+              let directory = bugReportsDirectory() else {
+            return false
+        }
+        do {
+            try FileManager.default.createDirectory(
+                at: directory, withIntermediateDirectories: true)
+            guard let id else {
+                try? FileManager.default.removeItem(at: url)
+                return true
+            }
+            _ = FileManager.default.createFile(atPath: url.path, contents: nil)
+            let handle = try FileHandle(forWritingTo: url)
+            defer { try? handle.close() }
+            try handle.truncate(atOffset: 0)
+            try handle.write(contentsOf: Data(id.utf8))
+            try handle.synchronize()
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    static func loadUnacknowledgedCrashId() -> String? {
+        guard let url = unacknowledgedCrashIdURL(),
+              let text = try? String(contentsOf: url, encoding: .utf8) else {
+            return nil
+        }
+        let id = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return id.isEmpty ? nil : id
     }
 
     /// All queued report JSON texts, oldest first (ids start with
@@ -391,8 +462,11 @@ final class DiagnosticsReporter {
     /// Title is capped at 300 characters, detail at 24,000 — the
     /// core's limits (Swift `prefix` counts grapheme clusters, the
     /// core's `take` counts UTF-16 units; identical for ASCII, the
-    /// common case — see docs/BUG-REPORTING-IOS.md).
-    func capture(kind: BugReportKind, title: String, detail: String? = nil, error: Error? = nil) -> String {
+    /// common case — see docs/BUG-REPORTING-IOS.md). With
+    /// `syncToDisk` (crash captures, PR #20) the file write is
+    /// fsynced before this returns, so the report is durable
+    /// before a dying process goes down.
+    func capture(kind: BugReportKind, title: String, detail: String? = nil, error: Error? = nil, syncToDisk: Bool = false) -> String {
         let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
         let id: String = {
             lock.lock()
@@ -428,7 +502,7 @@ final class DiagnosticsReporter {
             // so a reviewer does not hunt for a missing fallback).
             return id
         }
-        if !DiagnosticsStore.save(id: id, json: json) {
+        if !DiagnosticsStore.save(id: id, json: json, forceSync: syncToDisk) {
             lock.lock()
             fallbackPending.append(json)
             if fallbackPending.count > 50 { fallbackPending.removeFirst() }

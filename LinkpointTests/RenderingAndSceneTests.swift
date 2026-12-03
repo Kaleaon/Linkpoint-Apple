@@ -182,4 +182,59 @@ final class RenderingAndSceneTests: XCTestCase {
             .stopped
         )
     }
+
+    // MARK: - Killer Frost Water Prims (Mirror Cycle 85)
+
+    func testWaterPrimMarkerParserTrackerAndRenderPlan() {
+        XCTAssertTrue(WaterPrim.isWaterMarker("\u{2800}"))
+        XCTAssertTrue(WaterPrim.isWaterMarker("  \u{2800}\n"))
+        XCTAssertFalse(WaterPrim.isWaterMarker("\u{2800}\u{2800}"))
+        XCTAssertFalse(WaterPrim.isWaterMarker(nil))
+
+        XCTAssertEqual(WaterPrim.clarityFromFaceAlpha(0.0), 12.5, accuracy: 1e-5)
+        XCTAssertEqual(WaterPrim.clarityFromFaceAlpha(1.0), WaterPrim.minClarity, accuracy: 1e-5)
+
+        let parsed = WaterPrim.parseDescription("u0.8 w1.5,-0.5 r0.4,0.6 O-90 V1 Y0 c999")
+        XCTAssertFalse(parsed.isDisplacer)
+        XCTAssertEqual(parsed.underwaterFogModifier ?? -1, 0.8, accuracy: 1e-5)
+        XCTAssertEqual(parsed.largeWaveDirection, [1.5, -0.5])
+        XCTAssertEqual(parsed.fresnel, [0.4, 0.6])
+        XCTAssertEqual(parsed.windRotation ?? -1, 270, accuracy: 1e-5)
+        XCTAssertEqual(parsed.volumetricLighting, true)
+        XCTAssertEqual(parsed.dynamicWaves, false)
+
+        let displacer = WaterPrim.parseDescription("d xr k4.5")
+        XCTAssertTrue(displacer.isDisplacer)
+        XCTAssertEqual(displacer.displacerCut, .region)
+        XCTAssertEqual(
+            WaterPrimRender.planFor(WaterPrimObjectInput(), settings: displacer, mesh: .unitBox(), eep: .defaultWater),
+            .displacer(cut: .region, wakeStrength: 4.5)
+        )
+
+        let primId = UUID(uuidString: "00000000-0000-0000-0000-000000000085")!
+        let tracker = WaterPrimTracker()
+        XCTAssertEqual(tracker.note(objectId: primId, isMarker: true, isInWorld: true), .fetch(primId))
+        tracker.markFetched(primId)
+        XCTAssertEqual(tracker.note(objectId: primId, isMarker: true, isInWorld: true), .none)
+        XCTAssertEqual(tracker.note(objectId: primId, isMarker: false, isInWorld: true), .clear(primId))
+
+        let input = WaterPrimObjectInput(
+            objectId: primId,
+            scale: CameraVec3(x: 10, y: 10, z: 4),
+            position: CameraVec3(x: 128, y: 128, z: 22),
+            rotation: .identity,
+            face0Color: [0.1, 0.4, 0.6, 0.2]
+        )
+        let plan = WaterPrimRender.planFor(input, settings: parsed, mesh: .unitBox(), eep: .defaultWater)
+        guard case .water(let id, let surfaceFaces, let level, let params, let isFiniteBox, let bounds, _) = plan else {
+            return XCTFail("Expected .water plan, got \(plan)")
+        }
+        XCTAssertEqual(id, primId)
+        XCTAssertEqual(surfaceFaces, [0])
+        XCTAssertEqual(level, 24.0, accuracy: 1e-4)
+        XCTAssertTrue(isFiniteBox)
+        XCTAssertEqual(bounds, [123, 123, 20, 133, 133, 24])
+        XCTAssertEqual(params.colour, WaterPrimRgb(0.1, 0.4, 0.6))
+        XCTAssertEqual(params.fogModifier, 0.8, accuracy: 1e-5)
+    }
 }

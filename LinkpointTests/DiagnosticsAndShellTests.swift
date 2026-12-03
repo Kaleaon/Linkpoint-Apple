@@ -277,6 +277,126 @@ final class DiagnosticsAndShellTests: XCTestCase {
         XCTAssertEqual(GroupIcs.fileName(summary: "Live DJ Party!"), "Live-DJ-Party.ics")
     }
 
+    // MARK: - Inventory Mutations & NotecardParser (Mirror Cycle 83)
+
+    func testInventorySnapshotActionCapabilitiesAndNotecardParser() {
+        let rootId = UUID(uuidString: "00000000-0000-0000-0000-000000000010")!
+        let trashId = UUID(uuidString: "00000000-0000-0000-0000-000000000014")!
+        let userFolderId = UUID(uuidString: "00000000-0000-0000-0000-000000000020")!
+        let subFolderId = UUID(uuidString: "00000000-0000-0000-0000-000000000021")!
+        let trashedFolderId = UUID(uuidString: "00000000-0000-0000-0000-000000000022")!
+        let cardId = UUID(uuidString: "00000000-0000-0000-0000-000000000030")!
+        let trashedItemId = UUID(uuidString: "00000000-0000-0000-0000-000000000031")!
+
+        let rootFolder = InventoryFolderInfo(id: rootId, parentId: nil, name: "My Inventory", typeDefault: 8, version: 1)
+        let trashFolder = InventoryFolderInfo(id: trashId, parentId: rootId, name: "Trash", typeDefault: 14, version: 1)
+        let userFolder = InventoryFolderInfo(id: userFolderId, parentId: rootId, name: "Projects", typeDefault: -1, version: 1)
+        let subFolder = InventoryFolderInfo(id: subFolderId, parentId: userFolderId, name: "Docs", typeDefault: -1, version: 1)
+        let trashedFolder = InventoryFolderInfo(id: trashedFolderId, parentId: trashId, name: "Old", typeDefault: -1, version: 1)
+
+        let cardItem = InventoryItemInfo(
+            id: cardId, parentId: subFolderId, name: "Readme", assetType: InventoryActionLogic.assetNotecard,
+            description: "Welcome instructions", assetId: rootId
+        )
+        let trashedItem = InventoryItemInfo(
+            id: trashedItemId, parentId: trashId, name: "Discarded", assetType: InventoryActionLogic.assetObject,
+            description: "", assetId: nil
+        )
+
+        let snap = InventorySnapshot(
+            rootId: rootId,
+            folders: [
+                rootId: rootFolder,
+                trashId: trashFolder,
+                userFolderId: userFolder,
+                subFolderId: subFolder,
+                trashedFolderId: trashedFolder,
+            ],
+            items: [subFolderId: [cardItem], trashId: [trashedItem]],
+            loaded: [rootId, userFolderId, subFolderId, trashId]
+        )
+
+        XCTAssertEqual(snap.trashFolderId(), trashId)
+        XCTAssertTrue(snap.isProtectedFolder(rootId))
+        XCTAssertTrue(snap.isProtectedFolder(trashId))
+        XCTAssertFalse(snap.isProtectedFolder(userFolderId))
+        XCTAssertEqual(snap.folderBreadcrumb(subFolderId), "My Inventory / Projects / Docs")
+        XCTAssertEqual(snap.navigationPathTo(subFolderId), [userFolderId, subFolderId])
+
+        // Move targets exclude Trash subtree AND the moving folder's own subtree (cycle guard).
+        let targetsForUser = snap.eligibleMoveTargets(movingFolderId: userFolderId).map(\.id)
+        XCTAssertEqual(targetsForUser, [rootId])
+
+        // Capabilities: protected system folders cannot rename/move/delete; user items trash first, delete permanently once in Trash.
+        let trashCaps = InventoryActionLogic.capabilitiesFor(state: snap, target: .folder(trashFolder))
+        XCTAssertFalse(trashCaps.canRename)
+        XCTAssertFalse(trashCaps.canMove)
+        XCTAssertTrue(trashCaps.canEmptyTrashWithConfirm)
+
+        let liveItemCaps = InventoryActionLogic.capabilitiesFor(state: snap, target: .item(cardItem))
+        XCTAssertTrue(liveItemCaps.canMoveToTrash)
+        XCTAssertFalse(liveItemCaps.canDeletePermanentlyWithConfirm)
+
+        let trashedItemCaps = InventoryActionLogic.capabilitiesFor(state: snap, target: .item(trashedItem))
+        XCTAssertFalse(trashedItemCaps.canMoveToTrash)
+        XCTAssertTrue(trashedItemCaps.canDeletePermanentlyWithConfirm)
+        XCTAssertEqual(InventoryActionLogic.primaryTapDecision(cardItem), .openNotecardReader)
+
+        // NotecardParser: multi-byte UTF-8 body round-trip + embedded SLurl extraction.
+        let body = "Hello 日本語 🎉\nVisit secondlife://Ahern/128/128/30, or (hop://osgrid.org/Plaza/64/64/22)."
+        let encoded = NotecardParser.encodeLindenNotecard(body)
+        XCTAssertEqual(NotecardParser.extractBodyText(encoded), body)
+        let slurls = NotecardParser.extractSlurls(body)
+        XCTAssertEqual(slurls.count, 2)
+        XCTAssertEqual(slurls[0].region, "Ahern")
+        XCTAssertEqual(slurls[1].gridHost, "osgrid.org")
+    }
+
+    // MARK: - CrashReportPopup & GitHubBugReportBuilder (Mirror Cycle 84)
+
+    func testGitHubBugReportBuilderTruncationRedactionAndCrashPromptLogic() {
+        let longStack = (1...250).map { "frame #\($0) at App.crash(token=secret\($0)) + 0x100" }.joined(separator: "\n")
+        let report = BugReport(
+            id: "1700000000000-ios-1-abc",
+            epochMs: 1_700_000_000_000,
+            platform: "ios",
+            appVersion: "2.0.0",
+            kind: .crash,
+            title: "SIGSEGV password=topSecret",
+            detail: longStack,
+            logTail: [],
+            context: ["grid": "agni", "session_id": "secret-session"]
+        )
+        let crumbs = [AutoBugBreadcrumb(timestampMs: 1_700_000_000_000, category: "nav", message: "opened world")]
+        let payload = GitHubBugReportBuilder.build(
+            report: report,
+            fingerprint: "deadbeef0011223344556677",
+            occurrenceCount: 2,
+            breadcrumbs: crumbs,
+            additionalNotes: "Happened right after login api_key=myKey123",
+            fullMarkdown: "# Full Markdown password=topSecret",
+            maxEncodedURLLength: 2_200
+        )
+
+        XCTAssertTrue(payload.issueUrl.hasPrefix("https://github.com/Kaleaon/Linkpoint-Apple/issues/new?title="))
+        XCTAssertLessThanOrEqual(payload.issueUrl.count, 2_200)
+        XCTAssertTrue(payload.isTruncated)
+        XCTAssertFalse(payload.issueUrl.contains("topSecret"))
+        XCTAssertFalse(payload.issueUrl.contains("myKey123"))
+        XCTAssertFalse(payload.issueUrl.contains("secret-session"))
+        XCTAssertFalse(payload.fullMarkdown.contains("topSecret"))
+
+        XCTAssertTrue(LoginCrashPromptLogic.shouldShowPostCrashPopup(
+            pendingCrash: report, isLoginWorking: false, isOverlayOpen: false, isUnacknowledged: true))
+        XCTAssertFalse(LoginCrashPromptLogic.shouldShowPostCrashPopup(
+            pendingCrash: report, isLoginWorking: true, isOverlayOpen: false, isUnacknowledged: true))
+        XCTAssertFalse(LoginCrashPromptLogic.shouldShowPostCrashPopup(
+            pendingCrash: report, isLoginWorking: false, isOverlayOpen: true, isUnacknowledged: true))
+        XCTAssertFalse(LoginCrashPromptLogic.shouldShowPostCrashPopup(
+            pendingCrash: report, isLoginWorking: false, isOverlayOpen: false, isUnacknowledged: false))
+        XCTAssertFalse(LoginCrashPromptLogic.shouldShowPostCrashPopup(pendingCrash: nil))
+    }
+
     // MARK: - Simulator App-Host Integration Tests (Xcode Linkpoint.app Host)
 
     #if !canImport(LinkpointCore) && canImport(UIKit)

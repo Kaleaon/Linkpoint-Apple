@@ -201,4 +201,63 @@ final class CacheUpdatesAndPaymentsTests: XCTestCase {
         XCTAssertLessThanOrEqual(truncated.utf8.count, PaymentValidator.maxDescriptionBytes)
         XCTAssertEqual(truncated.utf8.count % 4, 0)
     }
+
+    // MARK: - Group-Owned Object Owner Resolution (Mirror Cycle 86, PR #18)
+
+    func testGroupOwnedObjectOwnerResolverAndZeroUuidFallback() {
+        let nilId = GroupOwnedObjectOwnerResolver.nilUUID
+        let objId = UUID(uuidString: "33333333-3333-3333-3333-333333333333")!
+        let otherObjId = UUID(uuidString: "44444444-4444-4444-4444-444444444444")!
+        let groupId = UUID(uuidString: "55555555-5555-5555-5555-555555555555")!
+
+        // Zero-UUID knownOwnerId falls back to objectOwnerId.
+        let target = PaymentTarget.objectTarget(
+            id: objId, name: "Donation Jar", localId: 42, knownOwnerId: nilId, objectOwnerId: groupId
+        )
+        XCTAssertEqual(target.ownerId, groupId)
+
+        // Group-owned object shows "Group-owned" before name arrives, then "<Group Name> (Group)".
+        XCTAssertEqual(
+            GroupOwnedObjectOwnerResolver.knownObjectOwnerName(
+                objectId: objId,
+                ownerId: groupId,
+                groupOwnedObjectIds: [objId],
+                groupNames: [:],
+                membershipNames: [groupId: "—"],
+                knownAgentNames: [:]
+            ),
+            "Group-owned"
+        )
+        XCTAssertEqual(
+            GroupOwnedObjectOwnerResolver.knownObjectOwnerName(
+                objectId: objId,
+                ownerId: groupId,
+                groupOwnedObjectIds: [objId],
+                groupNames: [:],
+                membershipNames: [groupId: "Creators Guild"],
+                knownAgentNames: [:]
+            ),
+            "Creators Guild (Group)"
+        )
+
+        // PR #18 regression: group-ownership is checked on objectId, NEVER on ownerId!
+        XCTAssertNil(
+            GroupOwnedObjectOwnerResolver.knownObjectOwnerName(
+                objectId: otherObjId,
+                ownerId: objId,
+                groupOwnedObjectIds: [objId],
+                groupNames: [objId: "Wrong Group"],
+                membershipNames: [:],
+                knownAgentNames: [:]
+            )
+        )
+
+        // Fresh demand selection skips nilUUID, known groups, already requested, and duplicates.
+        let fresh = GroupOwnedObjectOwnerResolver.freshGroupNameRequests(
+            wanted: [nilId, groupId, otherObjId, groupId],
+            knownGroupIds: [otherObjId],
+            alreadyRequested: []
+        )
+        XCTAssertEqual(fresh, [groupId])
+    }
 }
