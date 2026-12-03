@@ -414,8 +414,8 @@ enum LinkpointLogoVariant {
 struct LinkpointLogoLockupView: View {
     var contentDescription: String? = LinkpointLogoSpec.defaultContentDescription
 
-    @ScaledMetric(relativeTo: .title) private var titleSize: CGFloat
-    @ScaledMetric(relativeTo: .subheadline) private var subtitleSize: CGFloat
+    @ScaledMetric(relativeTo: .title) private var titleSize: CGFloat = 20
+    @ScaledMetric(relativeTo: .subheadline) private var subtitleSize: CGFloat = 12
 
     @Environment(\.linkpointTheme) private var theme
 

@@ -852,7 +852,7 @@ final class WorldSurfaceView: UIView {
     /// or pans the HUD when one is (`WorldRenderer.kt`
     /// `Touch` ACTION_MOVE, spec S9). The drag is
     /// renderer-owned; the view only reports the delta.
-    var onWorldDragDelta: ((dx: CGFloat, dy: CGFloat) -> Void)?
+    var onWorldDragDelta: ((_ dx: CGFloat, _ dy: CGFloat) -> Void)?
 
     /// Invoked while two touches are down, with the pinch
     /// scale factor for this move (current spread / last
@@ -1047,7 +1047,7 @@ final class WorldSurfaceView: UIView {
             dragged = true
         }
         if dragged {
-            onWorldDragDelta?(dx: point.x - previous.x, dy: point.y - previous.y)
+            onWorldDragDelta?(point.x - previous.x, point.y - previous.y)
         }
     }
 

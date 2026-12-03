@@ -2296,7 +2296,7 @@ final class SessionBridge: ObservableObject {
     private var objectOwnerIds: [UUID: UUID] = [:]
     private var groupOwnedObjectIds: Set<UUID> = []
     private var groupNamesById: [UUID: String] = [:]
-    private var requestedGroupNames: Set<UUID> = [:]
+    private var requestedGroupNames: Set<UUID> = []
 
     /// This session's own agent id for the payment self-transfer
     /// guard — the connected session's agentId, or nil when not
