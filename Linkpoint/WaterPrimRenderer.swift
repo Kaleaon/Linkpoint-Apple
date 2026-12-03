@@ -41,7 +41,10 @@
 // instance (underwater.mat with the prim's own fog: face-0
 // colour, clarity density modified by the `u` fog modifier),
 // exactly the region water's swap in `EnvironmentRenderer`, per
-// prim. The description's `U0` disables the effect for that
+// prim. V rides as uVolumetric on the underwater instance, the
+// sun-direction brightening of the underwater fog (see the
+// .mat comment for the trunk choice) — the surface itself
+// does not consume V (cycle 111, Android 09a2beda). The description's `U0` disables the effect for that
 // prim; an absent `U` leaves it on. The finite-box walls keep
 // drawing while underwater and take the same modified fog
 // density. The reflections cubemap bind IS done here since cycle
@@ -468,6 +471,25 @@ struct WaterPrimUnderwaterUniforms: Equatable {
     var surfaceAmbient: [Float]
     /// `uLightColor` — the live light colour.
     var lightColor: [Float]
+    /// `uLightDir` — the scene light direction TOWARD the
+    /// sun (`EnvironmentLight.lightDirection`), set beside
+    /// `uVolumetric` every sync (cycle 111, Android 09a2beda):
+    /// the shader normalises it inside the V gate, so it only
+    /// ever runs on a real sun direction.
+    var lightDir: [Float]
+    /// `uVolumetric` — the V volumetric lighting (spec §3,
+    /// cycle 111, Android 09a2beda — `WaterVolumetric`):
+    /// the sun-direction brightening of the underwater fog,
+    /// resolved once per sync from the prim's `V` key (1 when
+    /// the description sets V, else 0). The material brightens
+    /// the fog term where the eye looks toward the sun —
+    /// `volumetric = max(dot(view, lightDir), 0)^2` — so V = 1
+    /// doubles the fog contribution looking straight at the
+    /// sun and V = 0 is today's fog exactly. Only the fog term
+    /// is modulated — the refracted surface tint is not.
+    /// Region water never sets it (stays at the .mat default
+    /// 0); water.mat and the walls do not consume it.
+    var volumetric: Float
 
     static let fogColorName = "uFogColor"
     static let fogDensityName = "uFogDensity"
@@ -476,6 +498,8 @@ struct WaterPrimUnderwaterUniforms: Equatable {
     static let cameraPosName = "uCameraPos"
     static let surfaceAmbientName = "uSurfaceAmbient"
     static let lightColorName = "uLightColor"
+    static let lightDirName = "uLightDir"
+    static let volumetricName = "uVolumetric"
 }
 
 /// One drawn water prim: the plan, its footprint, and the prim's
@@ -874,7 +898,19 @@ final class WaterPrimRenderer {
             waterHeight: level,
             cameraPos: camera,
             surfaceAmbient: light.ambient.map { Float($0) },
-            lightColor: light.lightDiffuse.map { Float($0) })
+            lightColor: light.lightDiffuse.map { Float($0) },
+            // Volumetric lighting (spec §3 `V`, 0/1, cycle 111):
+            // the sun direction rides beside uVolumetric every
+            // sync, so the shader's normalize only ever runs on
+            // a real direction. The trunk's
+            // `uwMi.setParameter("uLightDir", st.lightDirection
+            // [0..2])` + `uwMi.setParameter("uVolumetric", if
+            // (p.volumetricLighting == true) 1f else 0f)`
+            // (WaterPrimRenderer.kt:502-512). Absent = 0 =
+            // today's fog exactly; the region water never sets
+            // either and stays at the .mat defaults.
+            lightDir: light.lightDirection.map { Float($0) },
+            volumetric: WaterVolumetric.resolved(p.volumetricLighting))
     }
 
     /// The wall bounding box as [centreX, centreY, centreZ,

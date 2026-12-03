@@ -2974,3 +2974,270 @@ has drawn a live C-caustics leg on screen yet.
   push.
 - OpenSim probe: passed (grid answering HTTP 404).
 - No Xcode compile — Apple proof pending.
+
+## Mirror cycle 111 — Killer Frost water prims: V volumetric lighting (sun-direction brightening of the underwater fog)
+
+Target: Linkpoint-Android remote main `09a2beda`
+(tree `b5f4218f`, parent `7d63ca88`, committed
+2026-12-03T19:51:15Z = 13:51:15 CST) — "feat(water):
+V volumetric lighting — sun-direction brightening
+of the underwater fog". Trunk source (SHA-verified
+by recomputing the git blob hash of the fetched
+content): `materials/underwater.mat` (blob
+`b04a2dce…`, 6,247 bytes),
+`WaterVolumetricMaterialTest.kt` (blob `076d04f8…`,
+5,995 bytes, exactly 5 `@Test` methods), core
+`WaterPrimRender.kt` (blob `1a7fa384…`, 26,045
+bytes), app `WaterPrimRenderer.kt` (blob
+`6bf64893…`, 29,013 bytes), app
+`underwater.filamat` (blob `74fd4929…`, 19,173
+bytes, recompiled with matc 1.81, same flags),
+`WaterUnderwaterMaterialTest.kt` (blob `d3a15785…`,
+4,745 bytes). Tests on the trunk:
+`WaterVolumetricMaterialTest` 5/5 (new) + 205
+scoped runs OK + WORLD COMPILE OK. Unverified
+until a device/CI run proves it, on the trunk as
+on iOS — and no shell has drawn a live
+V-volumetric leg on screen yet. Full parity spec:
+`docs/V-VOLUMETRIC-LIGHTING-IOS.md` (F111/D111/
+O111, test vectors V1–V20).
+
+## What landed on iOS this cycle (cycle 111)
+
+- `Linkpoint/WaterVolumetric.swift` (NEW) — the
+  Filament material consumer contract for the V
+  volumetric lighting, pure Swift, no Filament:
+  uniform names `uVolumetric` (float, 0/1,
+  default 0.0) and `uLightDir` (float3, set
+  beside it every sync), the resolved value
+  (`resolved`: nil/false → 0, true → 1), the
+  volumetric factor from the eye→fragment ray
+  and the sun direction (`volumetric(view:
+  lightDir:)`: `pow(max(dot(view, normalize
+  (lightDir)), 0), 2)` — straight at the sun
+  gives 1, 90° and beyond gives 0), the gate
+  (`gatedVolumetric`: 0 unless V > 0.5), the
+  fog-term modulation (`modulatedFog`: `fogTerm
+  * (1.0 + uVolumetric * volumetric)` per
+  component, so V = 0 is today's fog exactly
+  and V = 1 doubles the fog contribution looking
+  straight at the sun), the region-water 0
+  (`regionWater`), and the per-sync feed
+  (`volumetric(for:)` reading the resolved
+  underwater uniforms).
+- `Linkpoint/WaterPrimRenderer.swift` — the
+  per-sync feed: `WaterPrimUnderwaterUniforms`
+  gains `lightDir: [Float]` + `volumetric:
+  Float`, set in `resolveUnderwaterUniforms`
+  from the live scene light and the prim's
+  already-parsed `V` key, unconditionally every
+  sync like the other underwater uniforms — the
+  trunk's `uwMi.setParameter("uLightDir", ...)` +
+  `uwMi.setParameter("uVolumetric", if
+  (p.volumetricLighting == true) 1f else 0f)`
+  (WaterPrimRenderer.kt:502-512). The file header
+  now records V on the underwater variant.
+- `Linkpoint/WaterPrimRender.swift` — the
+  `WaterPrimResolvedParams` KDoc now records V as
+  consumed (`uVolumetric`, sun-direction
+  brightening of the underwater fog in
+  underwater.mat — the surface does not consume
+  V) alongside C (`uCaustics`, cycle 109), Y
+  (`uDynamicWaves`, cycle 105) and T
+  (`uTurbulence`, cycle 96); R/D/P still pass
+  through as-is.
+- `Linkpoint/Linkpoint.xcodeproj/project.pbxproj` —
+  `WaterVolumetric.swift` wired (`...60224`
+  build / `...60225` ref; live max now `...60225`).
+- `docs/V-VOLUMETRIC-LIGHTING-IOS.md` (NEW) —
+  the V parity spec (F111/D111/O111, test
+  vectors V1–V20).
+
+## Decisions (D111)
+
+- **D111.1** — V is pinned as a CONSUMER contract,
+  not a shader (see `docs/V-VOLUMETRIC-LIGHTING-
+  IOS.md` D111.1).
+- **D111.2** — the surface form, not the
+  light-shaft form (trunk choice, ported as a
+  model fact — D111.2): the fog brightens where
+  the eye→fragment ray aligns with the sun
+  direction, in the one underwater path from the
+  one site.
+- **D111.3** — fog-only modulation, exactly one
+  application site (D111.3): the refracted
+  surface tint is not a parameter of
+  `modulatedFog`; `uVolumetric` is read exactly
+  twice in underwater.mat (gate + modulation).
+- **D111.4** — the exclusions are constants and
+  doc (D111.4): region water is
+  `WaterVolumetric.regionWater` (= 0); water.mat
+  and the walls do not consume V.
+- **D111.5** — the sun direction is the scene
+  light direction TOWARD the sun
+  (`EnvironmentLight.lightDirection`), carried
+  verbatim — including the neither-up
+  `(0, 0, -1)` (D111.5/D111.6 in the parity
+  spec).
+
+## Findings (F111)
+
+- F111.1 — the trunk V rule read from the fetched
+  .mat blob, not the brief: `uLightDir` float3
+  (underwater.mat :47); `uVolumetric` float
+  default 0.0 (:48); fog terms :86–88; gate
+  :106; term :107; modulation :109; exactly two
+  `uVolumetric` reads. The trunk test's 5/5 pins
+  all of it, including the ordering (fog terms
+  before gate before term before modulation).
+- F111.2 — the trunk renderer sets uVolumetric +
+  uLightDir per sync (WaterPrimRenderer.kt:
+  502–512, fetched blob `6bf64893…`) — the exact
+  seam the iOS `resolveUnderwaterUniforms`
+  mirrors this cycle. The region water sets
+  neither and stays at the .mat defaults.
+- F111.3 — the `V` key was already parsed on iOS
+  (`WaterPrim.swift`:87, :223–224, `parseBool01`)
+  and already carried on
+  `ResolvedWaterParams.volumetricLighting`
+  (`WaterPrimRender.swift`:385, :937) — this cycle
+  wires it in, it does not re-parse it (same shape
+  as F109.3 for C).
+- F111.4 — V = 0 reproduces today's fog exactly
+  (factor 1 at every view direction); V = 1
+  looking straight at the sun doubles the fog
+  term; looking away gives volumetric 0 at every
+  V. The R30 vectors prove the identity
+  numerically.
+- F111.5 — missing keys reproduce today's values:
+  absent `V` resolves to 0; region water stays
+  at 0 by construction. V composes with the fog
+  instead of overlapping it: the fog terms are
+  computed first, V scales only the fog term.
+- F111.6 — `view` is the eye→fragment ray, not
+  the fragment→camera direction (underwater.mat
+  :77, `view = -viewDir`; the same ray
+  `WaterFog.waterFogViewNoClip` computes). A
+  caller passing the fragment→camera direction
+  would get the factor backwards — the Swift
+  model's parameter is named `view` and the doc
+  pins the direction.
+- F111.7 — no base-seed touch (U-67 in flight, NOT
+  landed; no WORK-QUEUE claim this cycle).
+  Base-seed is read-only reference (and STALE —
+  lacks voice-gate `5569886f`).
+- F111.8 — s287 honoured: PR #6 merge `9d206282`
+  NOT fetched / checked out / mirrored (Joe's
+  go-ahead still pending); only the `09a2beda`
+  head state was read via API.
+- F111.9 — the gate session 537 was COMPLETE
+  ~14:15 CST (verify-only, no repo writes) when
+  this leg started — the lock did not apply. The
+  shared STATE.md edit is this leg's (iOS owns
+  it this cycle) and is written last, after
+  re-reading STATE.md. This leg is Session 538.
+  Disk: 53 GB free, BELOW the 55 GB floor — no
+  downloads of any kind this cycle; the trunk
+  blobs were read through the GitHub API only
+  (already reported once — do not re-report).
+
+## Divergences (D111, recorded not papered over)
+
+- **D111.1** — renderer still a pure model + command
+  seam, no Filament entity on iOS yet (D95.1,
+  unchanged).
+- **D111.2** — no underwater.mat on iOS: `uVolumetric`,
+  `uLightDir`, the volumetric term and the fog
+  modulation exist only as the uniform-name +
+  value contract (D95.2, extended to V).
+- **D111.3** — no live caller for
+  `resolveUnderwaterUniforms` with real `V` keys
+  yet (D95.3, unchanged): no world view feeds
+  supplies; the first prim with a `V` key
+  exercises the seam on the first sync.
+- **D111.4** — the region-water renderer does not
+  exist on iOS yet, so the region-water 0 is a
+  constant (`WaterVolumetric.regionWater`), not a
+  live `setParameter` call — and on the trunk the
+  region water sets nothing at all, so there is no
+  trunk call to mirror when the renderer lands
+  (D96.3, same shape as T's region-water 0).
+- **D111.5** — no underwater.filamat on iOS: the
+  trunk's recompiled artifact (matc 1.81, same
+  flags) has no iOS counterpart; the .filamat is
+  a build artifact of the trunk's material
+  pipeline, not a mirrorable source (D105.3,
+  unchanged).
+- **D111.6** — the neither-up light direction
+  `(0, 0, -1)` is carried into the underwater
+  uniforms verbatim, exactly as the trunk sets
+  `st.lightDirection` beside the uniform (see the
+  parity spec D111.6) — recorded, not fixed here.
+
+## Open items (O111)
+
+- **O111.1** — Filament material landing (O95.1,
+  unchanged, now with the V consumer contract
+  pinned here alongside the C, Y, T and W/O
+  contracts): water.mat / underwater.mat as
+  live parameters (`uVolumetric` 0/1 default 0,
+  `uLightDir` float3, `uCaustics` 0–10 default 0,
+  `uDynamicWaves` 0–1 default 1, `uTurbulence`
+  0–1 default 0, `uTime` S-scaled, `uWaveDir1` /
+  `uWaveDir2` wind-resolved, `uEnvironmentMap`
+  samplerCube, `uUseEnvironmentMap`,
+  `uReflectionLod` probe mip, linear sample,
+  tone-mapped like the analytic path) — the
+  material must satisfy `WaterVolumetric`
+  (volumetric from the eye→fragment ray and the
+  sun direction, fog-only modulation, exactly
+  two `uVolumetric` reads) as well as
+  `WaterCaustics`, `WaterDynamicWaves`,
+  `WaterTurbulence` and `WaterMaterialScroll`.
+- **O111.2** — the DynamicSH supply (O95.2, unchanged).
+- **O111.3** — the IndirectLight manager (O95.3,
+  unchanged).
+- **O111.4** — the live world view (O95.4, unchanged):
+  1 Hz environment sync + per-sync prim-water sync
+  with real S/W/O/T/Y/C/V keys; first Xcode build +
+  Simulator / device leg. No shell has drawn a
+  live V-volumetric leg on screen yet.
+- **O111.5** — the region-water renderer (O95.5,
+  unchanged).
+- **O111.6** — Swift-side hollow mesh builder (O95.6,
+  unchanged).
+
+## Verification (cycle 111)
+
+- Cycle-111 iOS vectors (`vectors.py`, R30): the
+  trunk commit `09a2beda` (parent `7d63ca88`, tree
+  `b5f4218f`) + the six file blobs SHA-verified
+  (underwater.mat blob `b04a2dce…`, 6,247 bytes;
+  WaterVolumetricMaterialTest.kt blob `076d04f8…`,
+  5,995 bytes; WaterPrimRender.kt blob
+  `1a7fa384…`, 26,045 bytes; WaterPrimRenderer.kt
+  blob `6bf64893…`, 29,013 bytes;
+  underwater.filamat blob `74fd4929…`, 19,173
+  bytes; WaterUnderwaterMaterialTest.kt blob
+  `d3a15785…`, 4,745 bytes) + the V rule pinned
+  line by line from the fetched .mat text
+  (float3 + float declarations, gate, term,
+  modulation, ordering fog < gate < term <
+  modulation, exactly two reads, fog terms
+  survive) + the 5 `WaterVolumetricMaterialTest`
+  methods counted + all 5 trunk test vectors
+  transliterated (declaration, sun-direction
+  term, fog modulation + ordering, exactly two
+  reads, prim renderer sets uVolumetric +
+  uLightDir) + the consumer vectors (V = 0
+  identity at every view; V = 1 straight-at-sun
+  doubling; looking away → zero; 45°/30°
+  falloff; non-unit/zero light direction; gate;
+  hue preserved; resolved nil/false/true;
+  per-sync feed; region water stays 0) + source
+  pins, balance scan, pbxproj validation.
+  Tree-mode result recorded in
+  `docs/MIRROR-CYCLE-111.md`; `--landed` after the
+  push.
+- OpenSim probe: passed (grid answering HTTP 404).
+- No Xcode compile — Apple proof pending.
