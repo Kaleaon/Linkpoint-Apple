@@ -24,7 +24,7 @@ bytes) + `WaterReflectionEnvTest.kt` (blob `bf6f23d7…`,
 ## Push
 
 - Parent (cycle-92 follow-up): `ad3dad1f`
-- Code: TBD (local TBD, tree TBD)
+- Code: `8454310e55f6befad6a629bfc60a2a437cea23bf` (local `4a4e64a4d66e469a23819144104d28058167792a`, tree `8b643104ad67e1abb904dd616f47b734d47cb9d5`)
 - Record: TBD (local TBD, tree TBD)
 - Follow-up: TBD (local TBD, tree TBD)
 
@@ -100,10 +100,9 @@ bytes) + `WaterReflectionEnvTest.kt` (blob `bf6f23d7…`,
 
 ## Verification
 
-- Cycle-93 iOS vectors tree-mode: TBD passed, 0 failed,
-  1 pending (1 pending = superseded R7 pin; new
-  baseline; cycle-92's 798/0/1 survives in history).
-  --landed: TBD
+- Cycle-93 iOS vectors tree-mode: **902 passed, 0 failed, 1
+  pending** (1 pending = superseded R7 pin; new baseline;
+  cycle-92's 798/0/1 survives in history). --landed: TBD
 - R21 covers the Android head commit (single parent,
   tree), SHA-verified trunk blobs (all 6 files + the
   `WorldRenderer.kt` call-site blob), the
