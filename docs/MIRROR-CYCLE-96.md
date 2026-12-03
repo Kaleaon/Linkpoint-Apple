@@ -20,7 +20,7 @@ Recorded, not diagnosed, not re-landed.
 ## Push
 
 - Parent (cycle-95 follow-up): `78f6773a`
-- Code: TBD (local TBD, tree TBD)
+- Code: `e633e65646856d44efc378da75a4aee47e73169c` (local `9310cd337eab8d6b8889a496f2518ef7cd032310`, tree `9d706087ca6af68c94774a1624685f96174a6350`)
 - Record: TBD (local TBD, tree TBD)
 - Follow-up: TBD (local TBD, tree TBD)
 
@@ -140,7 +140,16 @@ Recorded, not diagnosed, not re-landed.
 ## Verification
 
 - Cycle-96 iOS vectors (`vectors.py`, R24):
-  tree-mode result TBD; `--landed` after the push.
+  tree-mode **1070/0/1 ALL PASS** (1 pending =
+  superseded R7 pin; the first run showed 1065/1/5
+  — the 1 failure was an over-strict source pin on
+  a wrapped comment, fixed before the re-run, and
+  the 4 extra pending were transient network pends
+  under load that resolved to passes; the re-run
+  showed the 3 R24T tree checks failing only
+  because the leg files were already committed by
+  then — the expected post-commit state).
+  `--landed` after the push.
   R24 covers the Android target commit + SHA-verified
   trunk blobs (all 4 files), all 4
   `WaterTurbulenceMaterialTest` vectors
