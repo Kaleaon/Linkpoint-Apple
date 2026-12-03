@@ -281,10 +281,13 @@ struct WaterPrimEepWater: Equatable {
 /// Effective water parameters for one prim: the description tokens
 /// win where present, everything else falls back to the
 /// region/parcel EEP water. Colour and clarity always come from
-/// face 0 (spec §2). The renderer-specific keys (R/D/P/W/O/T/S/
-/// C/V/Y/U) pass through as-is; the trunk water.mat does not
-/// consume them yet — they are recorded here so the renderer can
-/// grow into them without a second parse.
+/// face 0 (spec §2). The renderer-specific keys S/W/O are
+/// consumed by WaterPrimRenderer via WaterPrimWind (time scale
+/// on uTime, wind speed/rotation on the wave directions,
+/// cycle 94, Android 1e424b26); R/D/P/T/C/V/Y pass through
+/// as-is — water.mat has no consumer for them yet, and they
+/// are recorded here so the renderer can grow into them
+/// without a second parse.
 struct WaterPrimResolvedParams: Equatable {
     var colour: WaterPrimRgb
     /// Face-0 alpha (spec §2): the wall colour's alpha — the plain

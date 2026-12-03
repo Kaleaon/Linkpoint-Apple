@@ -857,7 +857,7 @@ private struct InventoryNotecardReaderView: View {
                             Divider()
                             Text("Embedded SLurl Destinations")
                                 .font(.headline)
-                            ForEach(slurls, id: \.toDisplayLabel()) { dest in
+                            ForEach(slurls, id: \.self) { dest in
                                 Button {
                                     onOpenSlurl(dest)
                                 } label: {

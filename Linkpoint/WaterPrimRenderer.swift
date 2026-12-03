@@ -50,7 +50,11 @@
 // texture on every live prim-water instance, and a prim
 // created after the cubemap landed starts in the bound state —
 // see `WaterPrimRenderer.bindEnvironmentMap` and
-// `EnvironmentMapBind.swift`. The finite-box side walls ARE
+// `EnvironmentMapBind.swift`. The renderer-specific keys S/W/O
+// (spec §3) ARE done here too since cycle 94 (Android
+// 1e424b26), via `WaterPrimWind`: the time scale S scales
+// uTime, the wind rotation O turns the wave directions in world
+// frame, and the wind speed W scales their scroll rate. The finite-box side walls ARE
 // drawn here since cycle 88 (Android b8e4fb27): one `prim_blend`
 // wall set per finite-box prim — the water material flattens z,
 // so the walls reuse the plain-prim material with the face-0
@@ -208,8 +212,14 @@ struct WaterPrimDrawUniforms: Equatable {
     var pixelAngle: Float
     /// The plan's water level (`uWaterHeight`).
     var waterHeight: Float
-    /// Prim-local wave directions rotated into world frame by the
-    /// prim's yaw (spec §3, "rotates with prim yaw").
+    /// Prim-local wave directions rotated into world frame by
+    /// the prim's yaw (spec §3, "rotates with prim yaw"),
+    /// then by the wind rotation O and scaled by the wind
+    /// speed W (cycle 94, Android 1e424b26 — `WaterPrimWind`).
+    /// `timeSeconds` above is the elapsed time scaled by the
+    /// time scale S, so it moves every time-driven term in
+    /// water.mat at once. With no S/W/O keys the resolved
+    /// values are today's values.
     var waveDir1: [Float]
     var waveDir2: [Float]
     var normalScaleMap: [Float]
@@ -898,10 +908,23 @@ final class WaterPrimRenderer {
         guard case let .water(_, _, waterLevel: level, params: p, _, _, _) = entry.plan else {
             preconditionFailure("resolveUniforms needs a .water plan")
         }
-        let w1 = entry.rotation.rotate(CameraVec3(
-            x: p.largeWaveDirection[0], y: p.largeWaveDirection[1], z: 0))
-        let w2 = entry.rotation.rotate(CameraVec3(
-            x: p.smallWaveDirection[0], y: p.smallWaveDirection[1], z: 0))
+        // Wind + time scale (spec §3 S/W/O, :core
+        // WaterPrimWind, cycle 94): the description's wave
+        // directions are prim-local (rotate with prim yaw);
+        // the resolver turns them into world frame, rotates
+        // them by the wind rotation O, and scales their
+        // scroll rate by the wind speed W. The time scale S
+        // scales uTime, so it moves every time-driven term
+        // in water.mat at once (normal-map scroll, analytic
+        // phase, displacer wake). With no keys the resolved
+        // values are today's values.
+        let wind = WaterPrimWind.resolve(
+            largeLocal: p.largeWaveDirection,
+            smallLocal: p.smallWaveDirection,
+            rotation: entry.rotation,
+            windSpeed: p.windSpeed,
+            windRotation: p.windRotation,
+            timeScale: p.timeScale)
         let rough = WaterGlint.glintRoughness(blurMultiplier: Double(p.blurMultiplier))
         let lod = WaterGlint.probeLod(roughness: rough, levels: WaterGlint.cubemapLevels())
         let spec = WaterGlint.waterSpecular(
@@ -922,11 +945,11 @@ final class WaterPrimRenderer {
             lightColor: light.lightDiffuse.map { Float($0) },
             surfaceAmbient: light.ambient.map { Float($0) },
             cameraPos: camera,
-            timeSeconds: timeSeconds,
+            timeSeconds: WaterPrimWind.scaledTime(timeSeconds, timeScale: p.timeScale),
             pixelAngle: pixelAngle,
             waterHeight: level,
-            waveDir1: [w1.x, w1.y],
-            waveDir2: [w2.x, w2.y],
+            waveDir1: wind.largeDirection,
+            waveDir2: wind.smallDirection,
             normalScaleMap: p.waveletNormalScale,
             waterBlend: 0,
             roughness: Float(rough),

@@ -403,11 +403,52 @@ final class RenderingAndSceneTests: XCTestCase {
         XCTAssertTrue(cmds[0].uniforms.useEnvironmentMap)
         XCTAssertEqual(cmds[0].uniforms.displacers.count, 1)
         XCTAssertTrue(cmds[0].underwater)
-        // (1.5, -0.5) rotated +90° around Z -> (0.5, 1.5)
-        XCTAssertEqual(cmds[0].uniforms.waveDir1[0], 0.5, accuracy: 1e-4)
-        XCTAssertEqual(cmds[0].uniforms.waveDir1[1], 1.5, accuracy: 1e-4)
+        // (1.5, -0.5) rotated +90° around Z by yaw90 -> (0.5, 1.5), then O-90 (270° CCW) -> (1.5, -0.5) (Mirror Cycle 94).
+        XCTAssertEqual(cmds[0].uniforms.waveDir1[0], 1.5, accuracy: 1e-4)
+        XCTAssertEqual(cmds[0].uniforms.waveDir1[1], -0.5, accuracy: 1e-4)
         XCTAssertNil(cmds[0].uniforms.atmosphere.blueHorizon)
         XCTAssertEqual(cmds[0].uniforms.atmosphere.lightNorm, [0, 0, 1])
+
+        // Mirror Cycle 94: WaterPrimWind S/W/O resolution and clamping (without O key, yaw90 alone produces (0.5, 1.5)).
+        let noWindResolved = WaterPrimWind.resolve(
+            largeLocal: [1.5, -0.5],
+            smallLocal: [1.0, 0.0],
+            rotation: yaw90,
+            windSpeed: nil,
+            windRotation: nil,
+            timeScale: nil
+        )
+        XCTAssertEqual(noWindResolved.largeDirection[0], 0.5, accuracy: 1e-4)
+        XCTAssertEqual(noWindResolved.largeDirection[1], 1.5, accuracy: 1e-4)
+        XCTAssertEqual(noWindResolved.smallDirection[0], 0.0, accuracy: 1e-4)
+        XCTAssertEqual(noWindResolved.smallDirection[1], 1.0, accuracy: 1e-4)
+        XCTAssertEqual(noWindResolved.timeScale, 1.0, accuracy: 1e-5)
+
+        let swoPlan = WaterPrimRender.planFor(
+            input,
+            settings: WaterPrim.parseDescription("w1,0 O90 W2 S0.5"),
+            mesh: .unitBox(),
+            eep: .defaultWater
+        )
+        let swoUniforms = WaterPrimRenderer.resolveUniforms(
+            entry: WaterPrimRendererEntry(
+                plan: swoPlan,
+                geometry: footprint,
+                walls: walls,
+                rotation: .identity,
+                underwater: false
+            ),
+            light: light,
+            camera: [128, 128, 30],
+            timeSeconds: 10.0,
+            pixelAngle: 0.001
+        )
+        // (1, 0) rotated +90° CCW -> (0, 1), scaled by W=2 -> (0, 2); timeSeconds=10 * S=0.5 -> 5.0.
+        XCTAssertEqual(swoUniforms.waveDir1[0], 0.0, accuracy: 1e-4)
+        XCTAssertEqual(swoUniforms.waveDir1[1], 2.0, accuracy: 1e-4)
+        XCTAssertEqual(swoUniforms.timeSeconds, 5.0, accuracy: 1e-4)
+        XCTAssertEqual(WaterPrimWind.scaledTime(10.0, timeScale: 0), 0.0, accuracy: 1e-5)
+        XCTAssertEqual(WaterPrimWind.scaledTime(10.0, timeScale: 99), 40.0, accuracy: 1e-5)
 
         let wallCmds = renderer.wallDrawCommands()
         XCTAssertEqual(wallCmds.count, 1)

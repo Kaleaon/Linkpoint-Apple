@@ -66,6 +66,7 @@ let pureSwiftSources: [String] = [
     "WaterPrim.swift",
     "WaterPrimRender.swift",
     "WaterPrimRenderer.swift",
+    "WaterPrimWind.swift",
     "WaypointStore.swift",
     "WebRtcVoiceAdapter.swift",
     "WorldInput.swift",

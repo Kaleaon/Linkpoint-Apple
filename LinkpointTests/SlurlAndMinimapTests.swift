@@ -99,6 +99,14 @@ final class SlurlAndMinimapTests: XCTestCase {
         XCTAssertNil(SlurlParser.parse("Ahern//30"))
         XCTAssertNil(SlurlParser.parse("Bad%2GRegion/128/128/30"))
         XCTAssertNil(SlurlParser.parse("Ahern/10/20/30/40"))
+
+        // Hashable conformance: identical destinations deduplicate; differing gridHost stays distinct even with identical display label.
+        let agniAhern = SlurlDestination(region: "Ahern", x: 128, y: 128, z: 30, gridHost: nil)
+        let duplicateAhern = SlurlDestination(region: "Ahern", x: 128, y: 128, z: 30, gridHost: nil)
+        let osgridAhern = SlurlDestination(region: "Ahern", x: 128, y: 128, z: 30, gridHost: "grid.osgrid.org:8002")
+        XCTAssertEqual(agniAhern.toDisplayLabel(), osgridAhern.toDisplayLabel())
+        let destSet: Set<SlurlDestination> = [agniAhern, duplicateAhern, osgridAhern]
+        XCTAssertEqual(destSet.count, 2)
     }
 
     // MARK: - Minimap Geometry & Waypoint Store (U-79 / docs/MINIMAP-IOS.md)
