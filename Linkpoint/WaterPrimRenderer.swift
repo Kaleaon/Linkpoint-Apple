@@ -226,6 +226,15 @@ struct WaterPrimDrawUniforms: Equatable {
     /// Always 0: the description's single normal map goes in both
     /// slots — no cross-fade.
     var waterBlend: Float
+    /// The T turbulence (spec §3, cycle 96, Android 20ed5243 —
+    /// `WaterTurbulence`): the small-wave boost, resolved once
+    /// per sync from the prim's `T` key (0–1, default 0). The
+    /// material scales the 0.4/0.6 small-wave weights by (1 + T)
+    /// in the normal-mapped path and the analytic slope by (1 + T)
+    /// in the fallback; T = 0 reproduces today's surface exactly.
+    /// Region water never sets it (stays at the .mat default 0);
+    /// underwater.mat and the walls do not consume it.
+    var turbulence: Float
     /// PBR glint (design §6, E-4): effective roughness (2x the
     /// blur multiplier), probe mip level, WATER_SPECULAR colour.
     var roughness: Float
@@ -918,6 +927,13 @@ final class WaterPrimRenderer {
         // in water.mat at once (normal-map scroll, analytic
         // phase, displacer wake). With no keys the resolved
         // values are today's values.
+        // Turbulence (spec §3 `T`, 0-1, cycle 96): the small-wave
+        // boost, set unconditionally every sync like the other
+        // water uniforms — the trunk's `mi.setParameter(
+        // "uTurbulence", p.turbulence ?: 0f)` (WaterPrimRenderer.kt
+        // :431-435). Absent = 0 = today's surface exactly; the
+        // region water never sets it and stays at the .mat
+        // default 0.
         let wind = WaterPrimWind.resolve(
             largeLocal: p.largeWaveDirection,
             smallLocal: p.smallWaveDirection,
@@ -952,6 +968,7 @@ final class WaterPrimRenderer {
             waveDir2: wind.smallDirection,
             normalScaleMap: p.waveletNormalScale,
             waterBlend: 0,
+            turbulence: WaterTurbulence.resolved(p.turbulence),
             roughness: Float(rough),
             reflectionLod: Float(lod),
             specular: spec.map { Float($0) },

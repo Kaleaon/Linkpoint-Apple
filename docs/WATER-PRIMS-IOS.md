@@ -1745,3 +1745,206 @@ bytes), app `WaterPrimRenderer.kt` (blob `f2664418…`,
 - OpenSim probe: passed (grid answering HTTP 404; dotnet
   OpenSim.dll listening on 127.0.0.1:9000).
 - No Xcode compile — Apple proof pending.
+
+## Mirror cycle 96 — Killer Frost water prims: T turbulence on prim water
+
+Target: Linkpoint-Android remote main `20ed5243`
+(tree `5f55d3f4`, parent `1e424b26`, committed
+2026-12-03T09:45:26Z = 03:45:26 CST) — "feat(app):
+Killer Frost water prims — T turbulence on prim
+water". Trunk source (SHA-verified by recomputing
+the git blob hash of the fetched content):
+`materials/water.mat` (blob `8f354694…`, 19,686
+bytes), `WaterTurbulenceMaterialTest.kt` (blob
+`a87a1325…`, 4,402 bytes, exactly 4 `@Test`
+methods), core `WaterPrimRender.kt` (blob
+`4baba386…`, 24,945 bytes), app
+`WaterPrimRenderer.kt` (blob `165842ea…`, 26,760
+bytes). CI NOTE (session 314): BOTH CI run #42 and
+Publish run #65 FAILED on `20ed5243` — no
+v2.0.0.65; latest release still v2.0.0.64.
+Recorded, not diagnosed, not re-landed.
+
+## What landed on iOS this cycle (cycle 96)
+
+- `Linkpoint/WaterTurbulence.swift` (NEW) — the
+  Filament material consumer contract for the T
+  turbulence, pure Swift, no Filament: uniform name
+  `uTurbulence` (float, range 0–1, default 0),
+  the (1 + T) factor (`scaleFactor`), the small-wave
+  weights with T applied (`smallWaveWeight`, base
+  0.4 / 0.6 from `WaterMaterialScroll` times
+  (1 + T)), the combined wave field
+  (`combinedWave`: (wave1 + wave2 * 0.4 * (1 + T) +
+  wave3 * 0.6 * (1 + T)) * 0.5), the analytic slope
+  with T applied (`analyticSlope`: slope *= 1 + T),
+  the region-water 0 (`regionWater`), and the
+  per-sync feed (`turbulence(for:)` reading the
+  resolved uniforms).
+- `Linkpoint/WaterPrimRenderer.swift` — the per-sync
+  feed: `WaterPrimDrawUniforms` gains `turbulence:
+  Float`, set in `resolveUniforms` from the prim's
+  already-parsed `T` key
+  (`WaterTurbulence.resolved(p.turbulence)`, nil →
+  0), unconditionally every sync like the other
+  water uniforms — the trunk's
+  `mi.setParameter("uTurbulence", p.turbulence ?:
+  0f)` (WaterPrimRenderer.kt:431-435).
+- `Linkpoint/Linkpoint.xcodeproj/project.pbxproj` —
+  `WaterTurbulence.swift` wired (`...60179`
+  build / `...60180` ref; live max now `...60180`).
+
+## Decisions (D96)
+
+- **D96.1** — T is pinned as a CONSUMER contract,
+  not a shader: iOS has no water.mat and no
+  Filament entity (D93.2/D94.1, unchanged), so the
+  pure model computes the (1 + T) weights and the
+  (1 + T) slope the material must apply and the
+  vectors prove the numbers — the material, when it
+  lands, satisfies the contract instead of
+  re-deriving it.
+- **D96.2** — the (1 + T) rule is the whole T rule:
+  the small-wave weights carry it in the
+  normal-mapped path and the analytic slope carries
+  it in the fallback. No direction is rotated, no
+  phase is shifted, no frequency is changed by T —
+  the fixed uDirection01/23 tables are untouched
+  beyond the slope rule (the brief's "do NOT apply
+  T to the analytic fallback's fixed direction
+  tables beyond the slope rule").
+- **D96.3** — the exclusions are constants and doc,
+  not branches a caller must remember: region
+  water is `WaterTurbulence.regionWater` (= 0, never
+  set); underwater.mat and the walls do not consume
+  T, so no underwater/wall code path reads
+  `turbulence` at all.
+- **D96.4** — the per-layer fresnel does NOT move
+  with T (trunk choice, ported as a model fact): it
+  uses the raw layers, so only the surface normal,
+  the IBL normal and the glint (which derives from
+  the surface normal) move. The vectors pin the
+  raw-layer fresnel as T-invariant.
+
+## Findings (F96)
+
+- F96.1 — the trunk T rule read from the fetched
+  .mat blob, not the brief: `uTurbulence` declared
+  float with default 0; the wavef line is exactly
+  `vec3 wavef = (wave1 + wave2 * 0.4 * (1.0 +
+  materialParams.uTurbulence) + wave3 * 0.6 * (1.0
+  + materialParams.uTurbulence)) * 0.5;`; the
+  analytic slope line is exactly `slope *= 1.0 +
+  materialParams.uTurbulence;` before the normal
+  is built; `uTurbulence` is read exactly three
+  times in water.mat (two small-wave weights +
+  slope) — the trunk test's 4/4 pins all of it.
+- F96.2 — the trunk renderer sets uTurbulence per
+  sync (WaterPrimRenderer.kt:431-435, fetched blob
+  `165842ea…`): `mi.setParameter("uTurbulence",
+  p.turbulence ?: 0f)` — the exact seam the iOS
+  `resolveUniforms` mirrors this cycle (the
+  cycle-94 seam, extended, not replaced).
+- F96.3 — the `T` key was already parsed on iOS
+  (`WaterPrim.swift`:218, clamped 0–1) and already
+  carried on `ResolvedWaterParams.turbulence`
+  (`WaterPrimRender.swift`:314, :857) — this cycle
+  wires it in, it does not re-parse it (same shape
+  as F94.1 for S/W/O).
+- F96.4 — T = 0 reproduces today's surface exactly:
+  the (1 + T) factor is 1, so the wavef line is the
+  cycle-95 combination and the analytic slope is
+  untouched; T = 1 doubles the small-wave count.
+  The R24 vectors prove the identity numerically.
+- F96.5 — missing keys reproduce today's values:
+  absent `T` resolves to 0 (the .mat default), so
+  a prim without the key renders exactly as
+  before; region water stays at 0 by construction.
+- F96.6 — no base-seed touch (U-67 in flight, NOT
+  landed; no WORK-QUEUE claim this cycle).
+- F96.7 — s287 honoured: PR #6 merge `9d206282`
+  NOT fetched / checked out / mirrored (Joe's
+  go-ahead still pending); only the `20ed5243`
+  head state was read via API.
+- F96.8 — CI NOTE (session 314, briefed): BOTH CI
+  run #42 and Publish run #65 FAILED on
+  `20ed5243` — no v2.0.0.65; latest release still
+  v2.0.0.64. Recorded here; not diagnosed, not
+  re-landed by this leg.
+
+## Divergences (D96, recorded not papered over)
+
+- **D96.1** — renderer still a pure model + command
+  seam, no Filament entity on iOS yet (D95.1,
+  unchanged).
+- **D96.2** — no water.mat on iOS: `uTurbulence`,
+  the (1 + T) weights and the (1 + T) slope exist
+  only as the uniform-name + value contract
+  (D95.2, extended to T).
+- **D96.3** — no live caller for `resolveUniforms`
+  with real `T` keys yet (D95.3, unchanged): no
+  world view feeds supplies; the first prim with a
+  `T` key exercises the seam on the first sync.
+- **D96.4** — the displacer wake ripple does not
+  move with T (trunk: the wake slope is added
+  after the normal is computed, independent of
+  `uTurbulence`); S still reaches it only through
+  `uTime` when the material lands (D95.4,
+  unchanged).
+
+## Open items (O96)
+
+- **O96.1** — Filament material landing (O95.1,
+  unchanged, now with the T consumer contract
+  pinned here alongside the W/O scroll contract):
+  water.mat / underwater.mat as live parameters
+  (`uTurbulence` 0–1 default 0, `uTime` S-scaled,
+  `uWaveDir1` / `uWaveDir2` wind-resolved,
+  `uEnvironmentMap` samplerCube,
+  `uUseEnvironmentMap`, `uReflectionLod` probe
+  mip, linear sample, tone-mapped like the
+  analytic path) — the material must satisfy
+  `WaterTurbulence` (weights 0.4 / 0.6 times
+  (1 + T), analytic slope times (1 + T),
+  exactly three `uTurbulence` reads) as well as
+  `WaterMaterialScroll`.
+- **O96.2** — the DynamicSH supply (O95.2, unchanged).
+- **O96.3** — the IndirectLight manager (O95.3,
+  unchanged).
+- **O96.4** — the live world view (O95.4, unchanged):
+  1 Hz environment sync + per-sync prim-water sync
+  with real S/W/O/T keys; first Xcode build +
+  Simulator / device leg.
+- **O96.5** — the region-water renderer (O95.5,
+  unchanged).
+- **O96.6** — Swift-side hollow mesh builder (O95.6,
+  unchanged).
+
+## Verification (cycle 96)
+
+- Cycle-96 iOS vectors (`vectors.py`, R24): the
+  trunk water.mat + test + renderer blobs
+  SHA-verified (water.mat blob `8f354694…`,
+  19,686 bytes; test blob `a87a1325…`, 4,402
+  bytes; WaterPrimRender.kt blob `4baba386…`,
+  24,945 bytes; WaterPrimRenderer.kt blob
+  `165842ea…`, 26,760 bytes; recomputed hashes) +
+  the T rule pinned line by line from the fetched
+  .mat text (float declaration, wavef line,
+  slope line, exactly three reads) + the 4
+  `WaterTurbulenceMaterialTest` methods counted +
+  all 4 trunk test vectors transliterated
+  (declaration, small-wave boost, slope scale,
+  three-read count) + the consumer vectors
+  (T = 0 identity; T = 1 doubles the small-wave
+  count; clamp 0–1; missing keys reproduce
+  today's values; per-sync feed from the
+  existing seam; region water stays 0;
+  per-layer fresnel T-invariant; analytic
+  direction tables untouched) + source pins,
+  balance scan. Tree-mode result recorded in
+  `docs/MIRROR-CYCLE-96.md`; `--landed` after the
+  push.
+- OpenSim probe: passed (grid answering HTTP 404; dotnet
+  OpenSim.dll listening on 127.0.0.1:9000).
+- No Xcode compile — Apple proof pending.
