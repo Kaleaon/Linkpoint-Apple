@@ -46,8 +46,8 @@
 
 ## Shas
 
-- Code: local `329ef760` → remote `1c33a77f` (tree `0639b802`, parent `04631ff3`)
-- Record: local TBD → remote TBD (tree TBD, parent = code)
+- Code: local `329ef760` → remote `1c33a77f9a9a69b44ff59d5e9b2a41286a02143b` (tree `0639b8022e103dd2022c42f833ae5fc0299ff0fb`, parent `04631ff3`)
+- Record: local `aa7c24b` → remote `158ffd13dc2627ab93c4b937e443a16e73d6f1de` (tree `3e5725201563cbd8fa9d056359f4beb7d0a26c29`, parent = code `1c33a77f9a9a69b44ff59d5e9b2a41286a02143b`)
 - Follow-up: local TBD → remote TBD (tree TBD, parent = record)
 - Remote Apple head after this leg: TBD
 
