@@ -1542,6 +1542,12 @@ final class SessionBridge: ObservableObject {
                 // marker tracker, parsed settings, plan cache and
                 // pending fetches never survive logout.
                 self.clearWaterPrimPlans()
+                // Reflections cubemap (mirror cycle 93): the
+                // manager, the region-water bind and the sync
+                // throttle never survive logout — a cubemap
+                // built for one region must never rebind into
+                // the next.
+                self.clearEnvironmentState()
                 // L$ payments (mirror cycle 77): balance, notices
                 // and any open payment target never survive logout.
                 self.clearPaymentState()
@@ -2693,6 +2699,39 @@ final class SessionBridge: ObservableObject {
     /// they stay pickable.
     private(set) var regionWaterDisplacers = WaterPrimRegionDisplacerState()
 
+    /// The reflections cubemap currently bound to the region
+    /// water (mirror cycle 93 — the trunk's
+    /// `EnvironmentRenderer.appliedEnvironmentMap` +
+    /// `environmentMapEnabled`, design §6, W-3): iOS has no
+    /// region-water renderer yet, so the bind lives here as
+    /// applied state the renderer reads when it lands — the
+    /// same `resolveEnvironmentMapBind` identity gate the prim
+    /// water uses, so both water kinds always see the same
+    /// cubemap. Null while the analytic path is in use; the
+    /// flag flips only on a real bind/unbind, never per sync.
+    private var regionWaterEnvironmentMap: AnyObject? = nil
+    private var regionWaterEnvironmentMapEnabledState = false
+
+    /// The reflections cubemap source (mirror cycle 93,
+    /// Android 84017d51 — the trunk's `ReflectionsManager`,
+    /// app/.../world): the SH-fingerprint-gated rebuild of
+    /// the cubemap + skybox from the resolved sky. The
+    /// manager owns no engine — the Filament-on-Metal view
+    /// supplies a `ReflectionsEngine` per sync — and the
+    /// bridge owns no texture: the handles are opaque
+    /// `AnyObject`, rebound through the cycle-91 identity
+    /// gate. Fresh instance per session (see
+    /// `clearEnvironmentState`): a cubemap built for one
+    /// region must never rebind into the next.
+    private var reflectionsManager = ReflectionsManager()
+
+    /// The last environment-sync clock (seconds, the
+    /// caller's clock) — the trunk's `WorldRenderer
+    /// .syncEnvironment` 1 Hz throttle (`lastEnv`): a sync
+    /// runs at most once per second, and the first sync
+    /// after connect always runs.
+    private var lastEnvironmentSync: TimeInterval? = nil
+
     /// Compute the render plan for every marked in-world prim,
     /// hand the `.water` entries to the `WaterPrimRenderer` for
     /// drawing, and record the hidden set. Runs on the
@@ -2805,13 +2844,13 @@ final class SessionBridge: ObservableObject {
     /// restores the white placeholder + flag 0 on every live
     /// prim-water instance, so the analytic path resumes; a
     /// rebind only happens when the texture identity moves.
-    /// iOS has no `syncEnvironment` and no region-water renderer
-    /// yet, so this is the seam the environment sync calls when
-    /// it lands (O91.2); until then the applied state stays nil
-    /// and prim water stays on the analytic path. The texture
-    /// handle is opaque (`AnyObject`) — no Filament Texture type
-    /// exists on iOS yet; the Filament-on-Metal view supplies
-    /// the real reflections texture when it lands.
+    /// The live caller is `syncEnvironmentReflections` (cycle
+    /// 93 — O91.2 closed): it feeds this beside
+    /// `syncRegionWaterEnvironmentMap` on every due sync. The
+    /// texture handle is opaque (`AnyObject`) — no Filament
+    /// Texture type exists on iOS yet; the Filament-on-Metal
+    /// view supplies the real reflections texture when it
+    /// lands.
     func syncWaterPrimEnvironmentMap(_ texture: AnyObject?) {
         waterPrimRenderer.bindEnvironmentMap(texture)
     }
@@ -2823,6 +2862,152 @@ final class SessionBridge: ObservableObject {
     /// `WaterPrimDrawCommand.uniforms`.
     var waterPrimAppliedEnvironmentMap: AnyObject? {
         waterPrimRenderer.appliedEnvironmentMap
+    }
+
+    /// The reflections-cubemap bind for the region water
+    /// (mirror cycle 93, Android 84017d51 — the trunk's
+    /// `EnvironmentRenderer.bindEnvironmentMap`, design §6,
+    /// W-3): the same cubemap the prim water binds, fed by
+    /// the same environment sync (`syncEnvironmentReflections`),
+    /// in BOTH branches. The region-water renderer does not
+    /// exist on iOS yet, so the bind is applied state this
+    /// bridge holds — `regionWaterAppliedEnvironmentMap` +
+    /// `regionWaterEnvironmentMapEnabled` — which the
+    /// renderer reads when it lands (it binds the texture to
+    /// water.mat's `uEnvironmentMap` and flips
+    /// `uUseEnvironmentMap` on the flag, exactly as the
+    /// trunk does; a null bind restores the white
+    /// placeholder and the analytic path). The identity gate
+    /// is the cycle-91 resolver: a rebind only when the
+    /// texture identity moves, a null-after-null is a
+    /// no-change.
+    func syncRegionWaterEnvironmentMap(_ texture: AnyObject?) {
+        let bind = resolveEnvironmentMapBind(texture: texture, applied: regionWaterEnvironmentMap)
+        if bind.changed {
+            regionWaterEnvironmentMap = texture
+            regionWaterEnvironmentMapEnabledState = bind.useEnvironmentMap
+        }
+    }
+
+    /// The reflections cubemap currently applied to the
+    /// region water (nil while the analytic path is in use).
+    var regionWaterAppliedEnvironmentMap: AnyObject? {
+        regionWaterEnvironmentMap
+    }
+
+    /// Whether the region water samples the cubemap
+    /// (`uUseEnvironmentMap` 1) or the analytic
+    /// atmosphereColor path (0).
+    var regionWaterEnvironmentMapEnabled: Bool {
+        regionWaterEnvironmentMapEnabledState
+    }
+
+    /// Cubemap rebuilds since the session started (the
+    /// trunk's `WorldStats.reflectionsRebuilds`).
+    var reflectionsRebuilds: Int {
+        reflectionsManager.rebuilds
+    }
+
+    /// True once a cubemap skybox has replaced the initial
+    /// flat-colour skybox.
+    var reflectionsInstalled: Bool {
+        reflectionsManager.installed
+    }
+
+    /// Whether an environment sync is due at `now` (the
+    /// trunk's `WorldRenderer.syncEnvironment` 1 Hz
+    /// throttle): the first sync after connect always runs,
+    /// then at most once per second. The world view checks
+    /// this before generating the cubemap, so a throttled
+    /// sync costs no sky evaluation.
+    func isEnvironmentSyncDue(now: TimeInterval) -> Bool {
+        guard let last = lastEnvironmentSync else { return true }
+        return now - last >= 1.0
+    }
+
+    /// The live environment-sync caller (mirror cycle 93,
+    /// Android 84017d51, `WorldRenderer.syncEnvironment`,
+    /// 1 Hz throttle): feeds the fresh reflections texture
+    /// to BOTH water binds — region water beside prim water
+    /// — in BOTH branches, mirroring the trunk's call site
+    /// exactly. `now` is the caller's clock (seconds);
+    /// `fingerprint` is the sample's SH fingerprint (the
+    /// same value the IndirectLight rebuild uses, so SH,
+    /// reflections and background all change on the same
+    /// sync); `skyRadiance` is the sky function (see
+    /// `DynamicCubemap.generate`); `size` is the level-0
+    /// cubemap edge (64 by default); `flatSky` is the
+    /// horizon colour (`Lighting.sky`) for the flag-off
+    /// flat skybox; `engine` is the Filament-on-Metal
+    /// view's engine, or nil while no view exists. Returns
+    /// true when the cubemap (and the skybox built from it)
+    /// was rebuilt this sync. No-op while disconnected, and
+    /// no-op when the sync is not due (the throttle);
+    /// either way the waters keep their current bind. The
+    /// ordering mirrors the trunk: teardown first on the
+    /// flag-off branch (uninstall, then null to both
+    /// waters); on the flag-on branch rebuild, then bind
+    /// the (possibly unchanged) cubemap to both waters,
+    /// then destroy the retired texture once both have
+    /// rebound — so the water uses the previous sync's
+    /// cubemap for one sync after a rebuild, the same sky
+    /// either way, no pop. With no engine the waters fall
+    /// back to the analytic path (null to both) and the
+    /// manager is left alone — the view calls
+    /// `clearEnvironmentState` when its engine goes away,
+    /// so a dead handle can never rebind.
+    @discardableResult
+    func syncEnvironmentReflections(
+        now: TimeInterval,
+        fingerprint: Int64,
+        skyRadiance: (Double, Double, Double) -> (Double, Double, Double),
+        size: Int = DynamicCubemap.baseSize,
+        dynamicSkyIbl: Bool,
+        formatSupported: Bool,
+        engine: ReflectionsEngine?,
+        flatSky: [Double]
+    ) -> Bool {
+        guard session != nil else { return false }
+        guard isEnvironmentSyncDue(now: now) else { return false }
+        lastEnvironmentSync = now
+        guard let engine else {
+            syncRegionWaterEnvironmentMap(nil)
+            syncWaterPrimEnvironmentMap(nil)
+            return false
+        }
+        if !dynamicSkyIbl {
+            if reflectionsManager.installed {
+                _ = reflectionsManager.uninstall(flatSky: flatSky, engine: engine)
+            }
+            syncRegionWaterEnvironmentMap(nil)
+            syncWaterPrimEnvironmentMap(nil)
+            return false
+        }
+        let rebuilt = reflectionsManager.update(
+            fingerprint: fingerprint, skyRadiance: skyRadiance,
+            size: size, formatSupported: formatSupported, engine: engine)
+        syncRegionWaterEnvironmentMap(reflectionsManager.reflections)
+        syncWaterPrimEnvironmentMap(reflectionsManager.reflections)
+        reflectionsManager.destroyRetired(engine: engine)
+        return rebuilt
+    }
+
+    /// Clear the environment state (logout): the reflections
+    /// manager is dropped for a fresh instance, the
+    /// region-water bind returns to the analytic path, and
+    /// the sync throttle resets — a cubemap built for one
+    /// region must never rebind into the next (the
+    /// fingerprint gate would otherwise see the same sky
+    /// and hand the new session the old session's texture).
+    /// The view destroys the engine-side textures at its
+    /// own teardown; this only drops the bridge's
+    /// references (`ReflectionsManager.forget`).
+    func clearEnvironmentState() {
+        reflectionsManager.forget()
+        reflectionsManager = ReflectionsManager()
+        regionWaterEnvironmentMap = nil
+        regionWaterEnvironmentMapEnabledState = false
+        lastEnvironmentSync = nil
     }
 
     /// Clear the water-prim mirrors (login / logout): the tracker,

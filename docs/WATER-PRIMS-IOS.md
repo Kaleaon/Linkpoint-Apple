@@ -1068,3 +1068,314 @@ per prim — mirroring the region water's swap in
   Tree-mode result recorded in `docs/MIRROR-CYCLE-92.md`;
   `--landed` after the push.
 - No Xcode compile — Apple proof pending.
+
+## Mirror cycle 93 — Killer Frost water prims: reflections cubemap source
+
+Target: Linkpoint-Android remote main `84017d51`
+(tree `993924d9`). The cubemap source itself did NOT
+change in `84017d51` (that commit carried only the
+underwater variant, cycle 92); this cycle mirrors the
+source at the head state because it is the live texture
+feed for the cycle-91 bind seam — the iOS catch-up
+O91.2: the live environment-sync caller + the
+region-water bind beside the prim-water bind. Trunk
+sources (all SHA-verified by recomputing the git blob
+hash of the fetched content): core
+`DynamicCubemap.kt` (blob `8cf2fe1c…`, 12,818 bytes,
+last moved in `4a80bc16`), app `ReflectionsManager.kt`
+(blob `d0709bbf…`, 9,275 bytes, last moved in
+`f2016b31`), core `EnvironmentMapBind.kt` (blob
+`37b1c087…`, 2,695 bytes — already mirrored in cycle
+91), tests `DynamicCubemapTest.kt` (blob `5e242663…`,
+13,450 bytes) + `WaterReflectionEnvTest.kt` (blob
+`bf6f23d7…`, 6,949 bytes), consumer
+`EnvironmentRenderer.kt` (blob `c58130bc…`, 45,209
+bytes) + the `WorldRenderer.syncEnvironment` call site
+(blob `8691321d…`, 117,299 bytes).
+
+## What landed on iOS this cycle (cycle 93)
+
+- `Linkpoint/DynamicCubemap.swift` (NEW) — the trunk's
+  `:core` `DynamicCubemap` (blob `8cf2fe1c…`): face
+  constants (+X -X +Y -Y +Z -Z, `baseSize` 64,
+  `levelsFor` = log2(size) + 1), `faceDirection` (the
+  OpenGL cubemap convention, verbatim), the R11F_G11F_B10F
+  pack/unpack (`packChannel` / `maxField` / `packPixel` /
+  `unpackChannel` / `unpackPixel` — 5-bit exponent bias
+  15, 6-bit R/G and 5-bit B mantissa, zero/negative/NaN
+  to zero, infinities and over-range clamped to the
+  largest finite field), `Cubemap` (`levelSize` /
+  `faceBytes` / `totalBytes` / `faceOffsets` /
+  `faceBuffer` / `levelBuffer` / `packedTexel` /
+  `unpackTexel` / `texelDirection`), `generate` (level 0
+  from the sky function, linearised; the mip chain is
+  the 2x2 box average of the parent in linear space).
+  The sky arrives as a closure returning sRGB display
+  values in a world-space direction (see D93.1); the
+  buffers return packed words (`[UInt32]`, native order)
+  instead of the trunk's `ByteBuffer` (see D93.3).
+- `Linkpoint/ReflectionsManager.swift` (NEW) — the
+  trunk's app `ReflectionsManager` (blob `d0709bbf…`):
+  `reflections` (the cubemap texture, nil while
+  unavailable), `installed`, `rebuilds`
+  (`WorldStats.reflectionsRebuilds`), `skybox`,
+  `lastFingerprint`, `update` (fingerprint gate →
+  format check once, cached → generate → build texture
+  → build skybox → install, old skybox destroyed,
+  old texture retired; false on unchanged sky,
+  unsupported format, or failed build, without
+  consuming the fingerprint), `destroyRetired`,
+  `uninstall` (flag-off: flat-colour skybox, fingerprint
+  reset, returns the flat skybox), `destroy`, `forget`
+  (drop without destroying — engine already gone).
+  The engine calls travel through `ReflectionsEngine`
+  (closures the Filament-on-Metal view fills in); the
+  fingerprint is an input (see D93.1). The fresh-texture
+  rule — trap T91-2 — is answered in the file header
+  and pinned in the vectors (see F93.1).
+- `Linkpoint/SessionBridge.swift` — the trunk's
+  `WorldRenderer.syncEnvironment` call site (blob
+  `8691321d…`): `syncEnvironmentReflections` (the live
+  caller — 1 Hz throttle via `isEnvironmentSyncDue`,
+  flag-off branch uninstalls then nulls both waters,
+  flag-on branch rebuilds then binds the cubemap to
+  both waters then destroys the retired texture;
+  no-op while disconnected, not due, or with no
+  engine), `syncRegionWaterEnvironmentMap` (the
+  region-water bind beside the prim-water bind — the
+  trunk's `EnvironmentRenderer.bindEnvironmentMap`,
+  same cycle-91 identity gate, applied state held in
+  the bridge until the region-water renderer lands) +
+  `regionWaterAppliedEnvironmentMap` /
+  `regionWaterEnvironmentMapEnabled`, `reflectionsRebuilds`
+  / `reflectionsInstalled`, `clearEnvironmentState`
+  (logout: fresh manager, region bind to analytic,
+  throttle reset), and the logout call. The cycle-91
+  comment on `syncWaterPrimEnvironmentMap` now names
+  the landed caller (O91.2 closed).
+- `Linkpoint/WaterPrimRenderer.swift` — one comment
+  line: the prim-water bind now names the landed
+  region-water bind beside it
+  (`SessionBridge.syncRegionWaterEnvironmentMap`).
+- `Linkpoint/Linkpoint.xcodeproj/project.pbxproj` — 4
+  new ids (`...60171` build / `...60172` ref for
+  `DynamicCubemap.swift`, `...60173` build / `...60174`
+  ref for `ReflectionsManager.swift`).
+- `docs/MIRROR-CYCLE-93.md` — the record doc for this leg.
+
+## Decisions (D93)
+
+- **D93.1 — the sky and the fingerprint arrive as inputs,
+  not as a ported DynamicSH.** The trunk's `generate`
+  takes (`Sky`, `SkyState`) and calls
+  `DynamicSH.skyRadiance` + `DynamicSH.srgbToLinear`;
+  the trunk's `update` computes the fingerprint from the
+  SH. iOS has no DynamicSH, no `Sky`, no `SkyState` yet,
+  so `generate` takes a sky closure returning sRGB values
+  (linearised here with `WaterFog.srgbToLinear`, the
+  trunk formula verbatim) and `update` takes the
+  fingerprint as an `Int64`. When the sky model lands
+  (O87-4), the closure body becomes
+  `DynamicSH.skyRadiance` and the caller passes
+  `DynamicSH.fingerprint` — the gate semantics are the
+  model's, not the fingerprint's, and the vectors pin
+  them against supplied fingerprints.
+- **D93.2 — the manager never touches the scene.** The
+  trunk installs `scene.skybox` inside `update` before
+  destroying the old skybox, and nulls it in `destroy`.
+  On iOS the manager has no scene: after `update`
+  returns true the caller installs `skybox` on the
+  scene itself, after `uninstall` it installs the
+  returned flat skybox, and on `destroy` it nulls the
+  scene skybox first. The old skybox is therefore
+  destroyed one call earlier than on the trunk — the
+  view must install from `skybox` immediately after
+  `update` returns true, before the next frame.
+- **D93.3 — packed words, not byte buffers.** The trunk's
+  `faceBuffer` / `levelBuffer` return `ByteBuffer`s in
+  native order. Swift returns `[UInt32]` words in face
+  order — the same words, the same order — and the
+  Filament-on-Metal view builds its upload `Data` from
+  them when it lands. `faceOffsets` stays byte offsets,
+  as on the trunk.
+- **D93.4 — `generate` returns nil for a bad size instead
+  of throwing.** The trunk's `require` throws
+  `IllegalArgumentException` for a non-power-of-two size.
+  The Swift model returns nil (no-throw model seam) —
+  the manager treats it as a failed build, the
+  fingerprint unconsumed, the next sync retries.
+- **D93.5 — the region-water bind is bridge-held state,
+  not a renderer.** The trunk's region bind lives in
+  `EnvironmentRenderer` with its own material instance.
+  iOS has no region-water renderer yet, so the bind
+  lives in the bridge beside `regionWaterDisplacers`
+  (the same pattern cycle 89 used): applied texture +
+  enabled flag, the same `resolveEnvironmentMapBind`
+  gate the prim water uses. The renderer reads the
+  applied state when it lands; nothing invents a
+  material instance.
+- **D93.6 — logout forgets, it does not destroy.** The
+  trunk destroys the reflections + IBL through the
+  engine at `WorldRenderer.destroy`. On iOS the view
+  owns the engine and destroys at its own teardown; the
+  bridge only drops its references (`forget` + a fresh
+  manager) so a dead handle can never rebind into the
+  next session — the fingerprint gate would otherwise
+  see the same sky and hand the new session the old
+  session's texture.
+- **D93.7 — the engine-nil sync binds null, it does not
+  forget.** With no Filament view the waters fall back
+  to the analytic path (null to both) and the manager
+  is left alone: the engine may simply not have been
+  passed this sync while still alive, and its texture
+  is still valid. The view calls `clearEnvironmentState`
+  when its engine actually goes away.
+
+## Findings (F93)
+
+- **F93.1 — trap T91-2, answered.** The identity gate
+  assumes the cubemap is rebuilt as a FRESH texture
+  object on SH-fingerprint change. iOS answers it on
+  both halves: the manager calls `buildTexture` once
+  per rebuild and the engine returns a new object each
+  time (the vectors pin two successive rebuilds to
+  distinct identities), and the bind side uses the
+  cycle-91 resolver (`Texture: AnyObject`, the trunk's
+  Kotlin `===` verbatim) — the same object passed every
+  sync costs nothing, a fresh object rebinds. A UUID
+  handle would compare equal-by-value and is NOT a
+  substitute.
+- **F93.2 — the cubemap source did NOT change in
+  `84017d51`.** The brief's trunk reference is the
+  cycle-92 target commit, but the compare
+  `0985e441...84017d51` is exactly the 4 underwater
+  files; `DynamicCubemap.kt` last moved in `4a80bc16`
+  and `ReflectionsManager.kt` in `f2016b31`. This cycle
+  mirrors them at the head state, not as a delta — the
+  record doc says so, and R21 pins the head tree, not
+  a 6-file diff.
+- **F93.3 — the throttle boundary is `>= 1.0`.** The
+  trunk returns early while `now - lastEnv < 1s` and
+  proceeds at exactly 1s; `isEnvironmentSyncDue`
+  mirrors it (`now - last >= 1.0`), and the first sync
+  after connect always runs (`lastEnvironmentSync`
+  nil). The view checks it before generating, so a
+  throttled sync costs no sky evaluation.
+- **F93.4 — a failed build never consumes the
+  fingerprint.** Format unsupported, bad size, texture
+  build failure, skybox build failure — all four return
+  false before `lastFingerprint` moves, so the next
+  sync retries from the same sky. The vectors pin each
+  path.
+- **F93.5 — the retired texture is destroyed only after
+  both waters rebound.** The trunk's `syncEnvironment`
+  calls `destroyRetired` after the two binds; the
+  bridge mirrors the ordering (`update` → bind region
+  → bind prim → `destroyRetired`). The water uses the
+  previous sync's cubemap for one sync after a rebuild
+  — the same sky either way, no pop.
+- **F93.6 — `WaterFog.srgbToLinear` is the trunk formula
+  verbatim.** `DynamicSH.srgbToLinear` (`c <= 0.04045 ?
+  c / 12.92 : ((c + 0.055) / 1.055)^2.4`) matches the
+  existing `WaterFog.srgbToLinear` exactly, so the
+  cubemap reuses it instead of duplicating the EOTF —
+  the linearise call stays when the DynamicSH supply
+  lands.
+- **F93.7 — no base-seed touch (U-67 in flight, NOT
+  landed; no WORK-QUEUE claim this cycle).**
+- **F93.8 — disk 53 GB free (BELOW the 55 GB floor;
+  source-only, no downloads; already reported once —
+  do not re-report).**
+- **F93.9 — s287 honoured:** PR #6 merge `9d206282`
+  NOT fetched / checked out / mirrored (Joe's go-ahead
+  still pending); only the `84017d51` head state was
+  read via API.
+
+## Divergences recorded, not papered over (D93)
+
+- **D93.1** — renderer is still a pure model + command
+  seam; no Filament entity exists on iOS yet (first
+  Xcode build pending) — the cubemap is generated
+  words + a fresh-texture rule, not a live texture
+  upload.
+- **D93.2** — no water.mat on iOS: `uEnvironmentMap` /
+  `uUseEnvironmentMap` / `uReflectionLod` exist only as
+  the uniform-name + flag contract and this spec — the
+  `WaterReflectionEnvTest` shader facts (samplerCube,
+  `textureLod` with the probe mip, linear sample with no sRGB decode,
+  tone-mapped like the analytic path,
+  analytic fallback behind the flag, the mix shape) are
+  pinned in the vectors as the contract the material
+  must satisfy when it lands (O91.3).
+- **D93.3** — no live caller for
+  `syncEnvironmentReflections` yet: iOS has no world
+  view feeding an environment sample, so the sync is
+  the contract the view calls at 1 Hz when it lands —
+  the throttle, the flag branches and the bind ordering
+  are the model's, not a live call.
+- **D93.4** — no IndirectLight rebuild rides along: the
+  trunk's `syncEnvironment` rebuilds the scene's
+  IndirectLight from the same sample in the same sync;
+  iOS has no IBL manager yet, so the fingerprint the
+  manager takes is the one the IBL rebuild will share
+  when it lands.
+- **D93.5** — no region-water underwater swap rides
+  along (D92.4, unchanged): the region-water renderer
+  still does not exist; only its environment-map bind
+  lands this cycle.
+- **D93.6** — the scene-skybox install ordering (D93.2
+  above): the old skybox is destroyed one call earlier
+  than on the trunk; the view must install from
+  `skybox` immediately after `update` returns true.
+
+## Open items (O93)
+
+- **O93.1** — Filament material landing (O91.3,
+  unchanged): water.mat / underwater.mat as live
+  parameters (`uEnvironmentMap` samplerCube,
+  `uUseEnvironmentMap`, `uReflectionLod` probe mip,
+  linear sample, tone-mapped like the analytic path).
+- **O93.2** — the DynamicSH supply (O87-4): `Sky` /
+  `SkyState` + `skyRadiance` + `srgbToLinear` (already
+  in `WaterFog`) + `fingerprint`, so the sky closure
+  and the fingerprint input become the real sky.
+- **O93.3** — the IndirectLight manager (step 2): the
+  SH-fingerprint-gated rebuild sharing the fingerprint
+  with the reflections manager in the same sync.
+- **O93.4** — the live world view (1 Hz environment
+  sync calling `syncEnvironmentReflections` with a
+  `ReflectionsEngine`; first Xcode build + Simulator /
+  device leg).
+- **O93.5** — the region-water renderer (reads
+  `regionWaterAppliedEnvironmentMap` /
+  `regionWaterEnvironmentMapEnabled` + the
+  displacer state; the region-water underwater swap,
+  O92.3, joins it).
+- **O93.6** — Swift-side hollow mesh builder (O92.4,
+  unchanged).
+
+## Verification (cycle 93)
+
+- Cycle-93 iOS vectors (`vectors.py`, R21): the Android
+  head commit (single parent `0985e441`, tree `993924d9`)
+  + SHA-verified trunk blobs (all 6 files + the
+  `WorldRenderer.kt` call-site blob, recomputed hashes),
+  the `DynamicCubemapTest` vectors transliterated
+  (face-centre directions, corner direction, packing
+  round-trip, sizes + accounting, determinism, day/night
+  difference, texel-agrees-with-sky-function,
+  mip-chain averages parent, brightest texel near sun,
+  rejects bad size, packed-buffers words,
+  level-buffer matches faces + offsets) + the
+  `WaterReflectionEnvTest` shader facts pinned as the
+  material contract + the manager-state vectors
+  (fingerprint gate, fresh-texture identity, format
+  unsupported, build failures, teardown-null,
+  uninstall, destroy, forget) + the bridge-seam vectors
+  (throttle, both branches bind both waters, ordering,
+  engine-nil, logout reset) + source pins, balance scan.
+  Tree-mode result recorded in `docs/MIRROR-CYCLE-93.md`;
+  `--landed` after the push.
+- OpenSim probe: passed (grid answering HTTP 404; dotnet
+  OpenSim.dll listening on 127.0.0.1:9000).
+- No Xcode compile — Apple proof pending.
