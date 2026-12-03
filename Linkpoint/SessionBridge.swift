@@ -2688,6 +2688,17 @@ final class SessionBridge: ObservableObject {
     /// contract it reads.
     private(set) var waterHiddenObjectIds: Set<String> = []
 
+    /// The displacer cuts for the region water (cycle 89, Android
+    /// dedb0723 — the trunk's `EnvironmentRenderer` stored list,
+    /// `setRegionWaterDisplacers`): the latest world-space cut
+    /// geometries from `syncWaterPrimDraws`, as a
+    /// `WaterPrimRegionDisplacerState` the region-water renderer
+    /// reads when it lands (it filters them against the live
+    /// region water level itself). The displacer prims are NOT in
+    /// `waterHiddenObjectIds` — their own faces stay drawn and
+    /// they stay pickable.
+    private(set) var regionWaterDisplacers = WaterPrimRegionDisplacerState()
+
     /// Compute the render plan for every marked in-world prim,
     /// hand the `.water` entries to the `WaterPrimRenderer` for
     /// drawing, and record the hidden set. Runs on the
@@ -2699,9 +2710,16 @@ final class SessionBridge: ObservableObject {
     /// reach the plan today: sculpt prims are `.notWater` until
     /// the LlMesh→PrimMesh supply lands (the plan gate answers
     /// that, so no separate sculpt check is needed here), and
-    /// displacers are tracked by the plan but not drawn yet (the
-    /// region-water cut is the next chunk). No-op while
-    /// disconnected.
+    /// Displacers (`WaterPrimRender.Plan.Displacer`) are collected
+    /// into world-space cut geometries and handed to both water
+    /// renderers — the region water takes the cuts straddling its
+    /// level (`regionWaterDisplacers`), each prim water instance
+    /// takes the ones straddling its own level — while the
+    /// displacer prim's own faces stay drawn (it is a normal prim,
+    /// not water) and it stays pickable. Sculpt displacers are
+    /// skipped with the other sculpt prims: their footprint needs
+    /// the same LlMesh→PrimMesh supply as sculpt water. No-op
+    /// while disconnected.
     func syncWaterPrimDraws(
         supplyFor: (UUID) -> WaterPrimDrawSupply?,
         light: EnvironmentLight,
@@ -2714,29 +2732,104 @@ final class SessionBridge: ObservableObject {
     ) {
         guard case .connected = state, session != nil else { return }
         var entries: [WaterPrimRendererEntry] = []
+        var displacers: [WaterPrimRender.WaterPrimDisplacerCutGeometry] = []
         var hidden: Set<String> = []
         for id in waterPrimTracker.markedIds {
             guard let supply = supplyFor(id) else { continue }
             if supply.isAvatar || supply.isAttachment { continue }
             let plan = planWaterPrim(objectId: id, input: supply.input,
                                      mesh: supply.mesh, eep: eep)
-            guard case .water = plan else { continue }
-            let geometry = WaterPrimRender.surfaceFootprint(
-                plan: plan, mesh: supply.mesh,
-                worldPosition: supply.worldPosition,
-                worldRotation: supply.worldRotation,
-                scale: supply.input.scale)
-            if geometry.indexCount == 0 || geometry.indexCount > WaterPrimRenderer.maxIndexCount { continue }
-            entries.append(WaterPrimRendererEntry(
-                plan: plan, geometry: geometry, rotation: supply.worldRotation))
-            hidden.insert(id.uuidString)
+            switch plan {
+            case .displacer:
+                // A displacer, not water: resolve it to a
+                // world-space footprint + Z range (cycle 89,
+                // Android dedb0723). Its own faces stay drawn —
+                // it never joins `entries` or `hidden`.
+                let settings = waterPrimSettings[id.uuidString] ?? WaterPrimSettings()
+                if let cut = WaterPrimRender.displacerCut(
+                    input: supply.input, settings: settings, mesh: supply.mesh,
+                    worldPosition: supply.worldPosition,
+                    worldRotation: supply.worldRotation) {
+                    displacers.append(cut)
+                }
+            case .water:
+                guard case let .water(_, _, waterLevel: level, _, _, _, _) = plan else { break }
+                let geometry = WaterPrimRender.surfaceFootprint(
+                    plan: plan, mesh: supply.mesh,
+                    worldPosition: supply.worldPosition,
+                    worldRotation: supply.worldRotation,
+                    scale: supply.input.scale)
+                if geometry.indexCount == 0 || geometry.indexCount > WaterPrimRenderer.maxIndexCount { continue }
+                // The finite-box side walls (cycle 88, Android
+                // b8e4fb27): built from the mesh's local bounds, bottom
+                // to the plan's water level; empty for non-finite
+                // plans, pitched boxes and cylinders.
+                let walls = WaterPrimRender.wallGeometry(
+                    plan: plan, mesh: supply.mesh,
+                    worldPosition: supply.worldPosition,
+                    worldRotation: supply.worldRotation,
+                    scale: supply.input.scale)
+                // The underwater variant (cycle 92, Android
+                // 84017d51; spec §4 "camera inside"): decided here
+                // at plan time, while the mesh is in hand — the eye
+                // is in this prim's water when it is inside the
+                // closed mesh (ray parity) and below the water
+                // level. The renderer swaps this prim's surface to
+                // the underwater variant while it holds, unless
+                // the description sets `U0`. `camera` is [x, y, z],
+                // as the uniforms already assume.
+                let eye = CameraVec3(x: camera[0], y: camera[1], z: camera[2])
+                let underwater = WaterPrimRender.isEyeInsideVolume(
+                    mesh: supply.mesh, eye: eye, waterLevel: level,
+                    worldPosition: supply.worldPosition,
+                    worldRotation: supply.worldRotation,
+                    scale: supply.input.scale)
+                entries.append(WaterPrimRendererEntry(
+                    plan: plan, geometry: geometry, walls: walls,
+                    rotation: supply.worldRotation, underwater: underwater))
+                hidden.insert(id.uuidString)
+            case .notWater:
+                break
+            }
         }
         waterHiddenObjectIds = hidden
+        regionWaterDisplacers.set(displacers)
         waterPrimRenderer.sync(
-            entries: entries, light: light, sky: sky, camera: camera,
+            entries: entries, displacers: displacers,
+            light: light, sky: sky, camera: camera,
             timeSeconds: timeSeconds, pixelAngle: pixelAngle,
             normalMapAvailable: normalMapAvailable)
         waterPrimDrawCount = waterPrimRenderer.drawnCount
+    }
+
+    /// The reflections-cubemap bind for prim water (mirror cycle
+    /// 91, Android 0985e441, `WorldRenderer.syncEnvironment`):
+    /// the feed point the environment sync calls, beside the
+    /// region-water bind, so both water kinds always see the same
+    /// cubemap — in BOTH branches: teardown-null (dynamic-sky
+    /// IBL flag off, or the cubemap never built) and rebuild (a
+    /// fresh texture after the SH fingerprint moved). A null bind
+    /// restores the white placeholder + flag 0 on every live
+    /// prim-water instance, so the analytic path resumes; a
+    /// rebind only happens when the texture identity moves.
+    /// iOS has no `syncEnvironment` and no region-water renderer
+    /// yet, so this is the seam the environment sync calls when
+    /// it lands (O91.2); until then the applied state stays nil
+    /// and prim water stays on the analytic path. The texture
+    /// handle is opaque (`AnyObject`) — no Filament Texture type
+    /// exists on iOS yet; the Filament-on-Metal view supplies
+    /// the real reflections texture when it lands.
+    func syncWaterPrimEnvironmentMap(_ texture: AnyObject?) {
+        waterPrimRenderer.bindEnvironmentMap(texture)
+    }
+
+    /// The reflections cubemap currently applied to prim water
+    /// (nil while the analytic path is in use) — the view binds
+    /// this one texture to every prim-water material instance,
+    /// with the per-command `useEnvironmentMap` flag from
+    /// `WaterPrimDrawCommand.uniforms`.
+    var waterPrimAppliedEnvironmentMap: AnyObject? {
+        waterPrimRenderer.appliedEnvironmentMap
     }
 
     /// Clear the water-prim mirrors (login / logout): the tracker,
@@ -2750,6 +2843,7 @@ final class SessionBridge: ObservableObject {
         waterPrimPendingFetches = []
         waterPrimRenderer.destroy()
         waterHiddenObjectIds = []
+        regionWaterDisplacers.set([])
         waterPrimDrawCount = 0
     }
 

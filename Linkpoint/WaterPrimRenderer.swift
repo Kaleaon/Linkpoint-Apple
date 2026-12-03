@@ -32,15 +32,38 @@
 // when it lands. `SessionBridge.syncWaterPrimDraws` is the feed
 // point (the trunk's `WorldRenderer.syncWaterPrims`).
 //
-// Not drawn here, by design (the trunk's own "Not done here" list
-// at 7e523fd1 — mirrored, not invented around): finite-box side
-// walls (the water material flattens z; they need their own
-// material), displacer cuts of the region water / other prim
-// water, the reflections cubemap bind (`uUseEnvironmentMap` stays
-// 0, analytic atmosphere colour), and the underwater variant when
-// the eye drops below a prim's level (the "camera inside" parity
-// from the decision half). All four are follow-ups, recorded in
-// docs/WATER-PRIMS-IOS.md (O87).
+// The underwater variant (spec §4 "camera inside") IS done here
+// since cycle 92 (Android 84017d51): while the eye is inside a
+// prim's water volume — ray parity against the mesh plus below
+// the level, decided in :core
+// (`WaterPrimRender.isEyeInsideVolume`) and carried on the
+// `Entry` — the surface entity swaps to the underwater material
+// instance (underwater.mat with the prim's own fog: face-0
+// colour, clarity density modified by the `u` fog modifier),
+// exactly the region water's swap in `EnvironmentRenderer`, per
+// prim. The description's `U0` disables the effect for that
+// prim; an absent `U` leaves it on. The finite-box walls keep
+// drawing while underwater and take the same modified fog
+// density. The reflections cubemap bind IS done here since cycle
+// 91 (Android 0985e441): `bindEnvironmentMap` (same policy as
+// the region water's, design §6 W-3) puts the reflections
+// texture on every live prim-water instance, and a prim
+// created after the cubemap landed starts in the bound state —
+// see `WaterPrimRenderer.bindEnvironmentMap` and
+// `EnvironmentMapBind.swift`. The finite-box side walls ARE
+// drawn here since cycle 88 (Android b8e4fb27): one `prim_blend`
+// wall set per finite-box prim — the water material flattens z,
+// so the walls reuse the plain-prim material with the face-0
+// colour/alpha, lit by the live lighting and fogged by the
+// prim's own water (D87.1 / O87-1 closed as a model + command
+// seam; no Filament entity exists on iOS yet). Displacer cuts of
+// the region water / other prim water ARE cut here since cycle 89
+// (Android dedb0723): the caller passes the region's displacers
+// and each prim water instance takes the ones whose Z range
+// straddles its own level (`WaterPrimDisplacerUniforms`, packed
+// by `cutsForLevel`); the region water takes its own selection
+// (`WaterPrimRegionDisplacerState`) when the region-water
+// renderer lands.
 //
 // Shared atmosphere uniforms (the trunk's `EnvironmentRenderer`
 // lift at 7e523fd1: the private `atmosphere()` becomes the shared
@@ -82,7 +105,10 @@
 //   way — the prim is not drawn and leaves the hidden set.
 // - `uWaterBlend` stays 0 (the description's single normal map
 //   goes in both slots — no cross-fade); `uUseEnvironmentMap`
-//   stays 0 until the cubemap bind lands.
+//   resolves from the applied cubemap bind (cycle 91): 1 once
+//   `bindEnvironmentMap` has bound a texture, 0 on the analytic
+//   path until then — a prim created after the cubemap landed
+//   starts bound, never analytic.
 //
 // Unverified until a device/CI run proves it: no Filament entity
 // for a water prim has ever rendered on screen. No Xcode compile
@@ -198,9 +224,203 @@ struct WaterPrimDrawUniforms: Equatable {
     /// The description's normal map is bound (its texture landed).
     var useNormalMap: Bool
     var normalMapId: UUID
+    /// The reflections cubemap is bound to this instance
+    /// (`uUseEnvironmentMap` 1, cycle 91, Android 0985e441): the
+    /// instance samples `uEnvironmentMap` (the renderer's
+    /// `appliedEnvironmentMap`) instead of the analytic
+    /// atmosphereColor. False keeps the analytic path — the
+    /// white placeholder is never sampled either way.
+    var useEnvironmentMap: Bool
     /// The shared atmosphere block (one definition for region +
     /// prim water).
     var atmosphere: WaterPrimAtmosphereUniforms
+    /// The displacer cuts for this prim's water (cycle 89,
+    /// Android dedb0723): the `uDisplacerCount` / `uDisplacerRect*`
+    /// / `uDisplacerWake*` uniforms, packed from the cuts whose Z
+    /// range straddles this prim's level and whose `x` cuts prims
+    /// (`WaterPrimRender.cutsForLevel`, want `.prims`). The water
+    /// material discards cut fragments before the normal fetch
+    /// and ripples both normals within a 1 m wake band — the band
+    /// and the slope are a trunk choice (the spec gives no wake
+    /// formula), recorded in docs/WATER-PRIMS-IOS.md.
+    var displacers: WaterPrimDisplacerUniforms
+}
+
+/// The displacer-cut uniforms for one water.mat instance
+/// (Killer Frost water prims, spec §3 `d`/`x`/`k`; Phase 5
+/// track, step (c)+(d)) — the trunk's `Materials.applyDisplacers`
+/// as data: the caller passes the cuts already selected for this
+/// water's level (`WaterPrimRender.cutsForLevel`) — the Z-range
+/// straddle test is CPU-side, so the shader tests XY only. The
+/// list is packed into the `WaterPrimRender.maxDisplacers` slots
+/// in order; missing slots are zeroed, and `uDisplacerCount`
+/// gates every slot in the shader, so a stale slot is never read.
+/// Set unconditionally per sync, like the other water uniforms —
+/// the same contract as the fog uniforms.
+struct WaterPrimDisplacerUniforms: Equatable {
+    /// `uDisplacerCount` — the number of live slots (0...4).
+    var count: Int
+    /// `uDisplacerRect0..3` — one (minX, minY, maxX, maxY) per
+    /// slot; unused slots are [0, 0, 0, 0].
+    var rects: [[Float]]
+    /// `uDisplacerWake0..3` — one wake strength `k` (0..10) per
+    /// slot; unused slots are 0.
+    var wakes: [Float]
+
+    static let countName = "uDisplacerCount"
+    static let rectNames = ["uDisplacerRect0", "uDisplacerRect1",
+                            "uDisplacerRect2", "uDisplacerRect3"]
+    static let wakeNames = ["uDisplacerWake0", "uDisplacerWake1",
+                            "uDisplacerWake2", "uDisplacerWake3"]
+
+    /// The empty pack — no displacers (count 0, all slots zeroed).
+    static let empty = WaterPrimDisplacerUniforms(
+        count: 0,
+        rects: [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]],
+        wakes: [0, 0, 0, 0])
+
+    /// Pack the cuts into the four slots in order (the trunk's
+    /// `applyDisplacers`); cuts past the fourth are dropped — the
+    /// caller caps with `cutsForLevel` first.
+    static func pack(
+        cuts: [WaterPrimRender.WaterPrimDisplacerCutGeometry]
+    ) -> WaterPrimDisplacerUniforms {
+        let n = min(cuts.count, WaterPrimRender.maxDisplacers)
+        var rects: [[Float]] = []
+        var wakes: [Float] = []
+        for i in 0..<WaterPrimRender.maxDisplacers {
+            if i < n {
+                rects.append(cuts[i].rect)
+                wakes.append(cuts[i].wakeStrength)
+            } else {
+                rects.append([0, 0, 0, 0])
+                wakes.append(0)
+            }
+        }
+        return WaterPrimDisplacerUniforms(count: n, rects: rects, wakes: wakes)
+    }
+}
+
+/// The displacer cuts for the region water (Killer Frost water
+/// prims, spec §3 `d`/`x`/`k`; Phase 5 track, step (c)+(d)) — the
+/// trunk's `EnvironmentRenderer.regionDisplacers` +
+/// `setRegionWaterDisplacers` as pure state: the latest
+/// world-space cut geometries, stored here so the region-water
+/// renderer can filter them against the live region water level
+/// when it lands (the Z-range straddle test needs the level,
+/// which only the region water's update knows). Empty until the
+/// first sync that finds a displacer. iOS has no
+/// `EnvironmentRenderer` yet, so this state lives here beside
+/// the prim-water uniforms until the region-water renderer
+/// lands — the selection itself (`uniforms(waterHeight:)`) is
+/// the trunk's `update()` call, as a pure value.
+struct WaterPrimRegionDisplacerState: Equatable {
+    var cuts: [WaterPrimRender.WaterPrimDisplacerCutGeometry] = []
+
+    /// Push the latest displacer cuts for the region water
+    /// (called from `SessionBridge.syncWaterPrimDraws` on the
+    /// object-sync cadence). The uniforms themselves are applied
+    /// by `uniforms(waterHeight:)`, filtered by the live water
+    /// level — a stored list is never applied stale, because the
+    /// selection re-filters every sync.
+    mutating func set(_ cuts: [WaterPrimRender.WaterPrimDisplacerCutGeometry]) {
+        self.cuts = cuts
+    }
+
+    /// The region-water cuts at this level, largest first, capped
+    /// at the water.mat slots — set unconditionally every sync
+    /// like the other water uniforms, so a displacer that moves
+    /// or leaves takes effect on the next sync.
+    func uniforms(waterHeight: Float) -> WaterPrimDisplacerUniforms {
+        WaterPrimDisplacerUniforms.pack(cuts: WaterPrimRender.cutsForLevel(
+            cuts: cuts, waterLevel: waterHeight, want: .region))
+    }
+}
+
+/// The per-prim wall uniforms for one sync, resolved from the
+/// plan + the live lighting + the camera — the values the trunk's
+/// `WaterPrimRenderer.updateWallUniforms` sets on the wall's
+/// `prim_blend` material instance (cycle 88, Android b8e4fb27):
+/// the face-0 colour + `wallAlpha` as `uColor`, the live lighting
+/// (`Materials.applyLight`), and the prim's OWN water fog
+/// (`Materials.applyPrimWaterFog` — face-0 colour, clarity
+/// density, water level — because the eye sees the walls through
+/// this prim's water, not the region's). `fogKS` is
+/// `1 / max(lightDir.z, 0.3)` (`llsettingsvo.cpp:1123`), the same
+/// formula `WaterFog.waterFogKS` uses. The fog uniforms are the
+/// `WaterFogBinding` order (`uWaterFogColor`, `uWaterFogDensity`,
+/// `uWaterFogKS`, `uWaterHeight`, `uEyePos`) — the
+/// `applyPrimWaterFog` assignment list, as data, so the view
+/// pushes exactly those five into the wall instance (never into
+/// an opaque lit instance).
+struct WaterPrimWallUniforms: Equatable {
+    /// Face-0 colour + `wallAlpha` (spec §2: the walls look like
+    /// the prim's own side faces, as other viewers see them).
+    var color: [Float]
+    var lightDir: [Float]
+    var lightColor: [Float]
+    var ambient: [Float]
+    /// Face-0 colour as the fog tint (spec §2).
+    var fogColor: [Float]
+    /// Clarity-derived fog density — modified by the `u` fog
+    /// modifier while the eye is inside this prim's water
+    /// (cycle 92, Android 84017d51); the raw density above water.
+    var fogDensity: Float
+    var fogKS: Float
+    /// The plan's water level (`uWaterHeight`).
+    var waterHeight: Float
+    /// The live eye (camera) position (`uEyePos`).
+    var eye: [Float]
+
+    /// The `applyPrimWaterFog` uniforms in the order the view
+    /// pushes them.
+    var fogUniforms: [WaterFogUniform] {
+        [
+            .float3(name: "uWaterFogColor", value: fogColor.map { Double($0) }),
+            .float(name: "uWaterFogDensity", value: Double(fogDensity)),
+            .float(name: "uWaterFogKS", value: Double(fogKS)),
+            .float(name: "uWaterHeight", value: Double(waterHeight)),
+            .float3(name: "uEyePos", value: eye.map { Double($0) }),
+        ]
+    }
+}
+
+/// The per-prim underwater uniforms for one sync — the values the
+/// trunk's `WaterPrimRenderer` sets on the prim's `underwater.mat`
+/// instance (cycle 92, Android 84017d51): the prim's own fog
+/// (face-0 colour, clarity density modified by the `u` fog
+/// modifier — `WaterFog.modifiedWaterFogDensity`, always the
+/// underwater branch: this instance is only bound while the eye
+/// is inside), at the prim's level, with the live lighting +
+/// camera. The view swaps the surface entity's material instance
+/// to the underwater instance while
+/// `WaterPrimDrawCommand.underwater` is true — the region water's
+/// swap in `EnvironmentRenderer`, per prim. No Filament entity
+/// exists on iOS yet, so this is the uniform-name + flag contract
+/// + the per-sync values, never a live material parameter set.
+struct WaterPrimUnderwaterUniforms: Equatable {
+    /// `uFogColor` — face-0 colour (spec §2).
+    var fogColor: [Float]
+    /// `uFogDensity` — clarity density modified by the `u` fog modifier.
+    var fogDensity: Float
+    /// `uFogKS` — `WaterFog.waterFogKS(lightDirection.z)`.
+    var fogKS: Float
+    /// `uWaterHeight` — the plan's water level.
+    var waterHeight: Float
+    /// `uCameraPos` — the live eye.
+    var cameraPos: [Float]
+    /// `uSurfaceAmbient` — the water surface ambient.
+    var surfaceAmbient: [Float]
+    /// `uLightColor` — the live light colour.
+    var lightColor: [Float]
+
+    static let fogColorName = "uFogColor"
+    static let fogDensityName = "uFogDensity"
+    static let fogKSName = "uFogKS"
+    static let waterHeightName = "uWaterHeight"
+    static let cameraPosName = "uCameraPos"
+    static let surfaceAmbientName = "uSurfaceAmbient"
+    static let lightColorName = "uLightColor"
 }
 
 /// One drawn water prim: the plan, its footprint, and the prim's
@@ -208,11 +428,22 @@ struct WaterPrimDrawUniforms: Equatable {
 struct WaterPrimRendererEntry {
     var plan: WaterPrimPlan
     var geometry: WaterPrimRender.WaterPrimSurfaceGeometry
+    /// The finite-box side walls (empty unless the plan is a
+    /// finite box) — the trunk's `Entry.walls`.
+    var walls: WaterPrimRender.WaterPrimWallGeometry
     /// The prim's world rotation: the description's wave
     /// directions are prim-local (spec §3, "rotates with prim
     /// yaw") and must be rotated into world frame before they
     /// reach the shader's world-XY scroll.
     var rotation: CameraQuat
+    /// Whether the eye is inside this prim's water volume — ray
+    /// parity against the mesh plus below the water level,
+    /// decided in :core (`WaterPrimRender.isEyeInsideVolume`)
+    /// at plan time in `SessionBridge.syncWaterPrimDraws`
+    /// (cycle 92, Android 84017d51). The renderer swaps this
+    /// prim's surface to the underwater variant while this is
+    /// true, unless the description sets `U0`.
+    var underwater: Bool
 }
 
 /// What the world view supplies per marked object on the
@@ -239,7 +470,11 @@ struct WaterPrimDrawSupply {
 /// to build the vertex/index buffers from, the bounding box, and
 /// the uniforms for this sync. The view creates one water entity
 /// per command (its own water material instance) and destroys it
-/// when the command disappears from `sync` output.
+/// when the command disappears from `sync` output. While
+/// `underwater` is true the view binds the command's
+/// `underwaterUniforms` to the prim's own underwater material
+/// instance (underwater.mat) at slot 0 instead — the region
+/// water's swap, per prim (cycle 92, Android 84017d51).
 struct WaterPrimDrawCommand: Equatable {
     var objectId: UUID
     var geometry: WaterPrimRender.WaterPrimSurfaceGeometry
@@ -247,6 +482,31 @@ struct WaterPrimDrawCommand: Equatable {
     /// halfX, halfY, 1] (see `WaterPrimRenderer.footprintBounds`).
     var bounds: [Float]
     var uniforms: WaterPrimDrawUniforms
+    /// Whether the surface entity currently shows the underwater
+    /// variant — the eye is inside this prim's water and the
+    /// description does not set `U0`.
+    var underwater: Bool
+    /// The underwater variant's per-sync uniforms (always
+    /// resolved, so the swap never shows stale values).
+    var underwaterUniforms: WaterPrimUnderwaterUniforms
+}
+
+/// One wall draw command for the Filament-on-Metal view: the wall
+/// triangle soup to build the vertex/index buffers from, the
+/// bounding box, and the uniforms for this sync. The view creates
+/// one `prim_blend` wall entity per command (its own material
+/// instance — the water material cannot draw vertical faces, its
+/// vertex stage flattens z) and destroys it when the command
+/// disappears from `wallDrawCommands` output. The walls reuse the
+/// plain-prim material, not water.mat, with the prim's face-0
+/// colour and alpha as `uColor`.
+struct WaterPrimWallDrawCommand: Equatable {
+    var objectId: UUID
+    var walls: WaterPrimRender.WaterPrimWallGeometry
+    /// Filament `Box` as [centreX, centreY, centreZ,
+    /// halfX, halfY, halfZ] (see `WaterPrimRenderer.wallBounds`).
+    var bounds: [Float]
+    var uniforms: WaterPrimWallUniforms
 }
 
 /// Killer Frost water prims, app renderer (studio-plan/
@@ -259,12 +519,24 @@ struct WaterPrimDrawCommand: Equatable {
 final class WaterPrimRenderer {
     /// One drawn water prim: the last geometry + uniforms, and the
     /// normal-map bind state (applied-id gated, as on the trunk).
+    /// The wall set rides alongside: its last geometry + uniforms,
+    /// or empty/nil when the plan carries no walls (the trunk's
+    /// `PrimWater.wall`). The underwater variant rides alongside
+    /// too: its per-sync uniforms + whether the entity currently
+    /// shows it (the trunk's `PrimWater.underwaterMi` /
+    /// `PrimWater.underwater` — on iOS the view owns the material
+    /// instances, so the uniforms + flag are the model and the
+    /// view swaps on the flag change).
     struct DrawnPrim {
         var objectId: UUID
         var positions: [Float]
         var appliedNormalMap: UUID?
         var normalMapEnabled: Bool
         var uniforms: WaterPrimDrawUniforms
+        var walls: WaterPrimRender.WaterPrimWallGeometry
+        var wallUniforms: WaterPrimWallUniforms?
+        var underwaterUniforms: WaterPrimUnderwaterUniforms
+        var underwater: Bool
     }
 
     /// The USHORT index-buffer limit (the trunk skips footprints
@@ -287,6 +559,69 @@ final class WaterPrimRenderer {
     /// `WorldStats.waterPrims`).
     var drawnCount: Int { prims.count }
 
+    /// Reflections cubemap currently bound to prim water's
+    /// `uEnvironmentMap` (cycle 91, Android 0985e441; design §6,
+    /// W-3; same applied-id pattern as the region water's bind):
+    /// the cubemap is rebuilt as a fresh texture object when the
+    /// SH fingerprint moves, so an identity check is the rebind
+    /// trigger. Nil while the analytic atmosphereColor path is in
+    /// use. No separate enabled flag: the identity gate in
+    /// `resolveEnvironmentMapBind` subsumes it — a null bind
+    /// after a null bind is a no-change, never a re-set. The
+    /// handle is opaque `AnyObject` — no Filament Texture type
+    /// exists on iOS yet; the Filament-on-Metal view supplies
+    /// the real reflections texture when it lands, and binds
+    /// this one texture to every prim-water instance (the
+    /// per-instance flag rides in
+    /// `WaterPrimDrawUniforms.useEnvironmentMap`).
+    private(set) var appliedEnvironmentMap: AnyObject? = nil
+
+    /// Bind the reflections cubemap into every live prim-water
+    /// instance (cycle 91, Android 0985e441; design §6, W-3;
+    /// Killer Frost water prims, spec §3, Phase 5 track, step
+    /// (c)+(d)). The caller is
+    /// `SessionBridge.syncWaterPrimEnvironmentMap`, beside the
+    /// region water's bind when the region-water renderer lands,
+    /// so both water kinds always see the same cubemap:
+    /// `texture` is the reflections cubemap, or nil when the
+    /// cubemap was torn down (dynamic-sky IBL flag off) or never
+    /// built (format unsupported). A null bind restores the white
+    /// placeholder and flips the flag back to 0, so the analytic
+    /// path resumes. Rebinds only when the texture identity
+    /// moves; a prim created after a bind starts in the bound
+    /// state — see `sync`.
+    func bindEnvironmentMap(_ texture: AnyObject?) {
+        let bind = resolveEnvironmentMapBind(texture: texture, applied: appliedEnvironmentMap)
+        if bind.changed {
+            for id in prims.keys {
+                applyEnvironmentMapBind(&prims[id]!.uniforms, bind: bind)
+            }
+        }
+        appliedEnvironmentMap = texture
+    }
+
+    /// Apply one resolved cubemap bind to a single water
+    /// material instance's uniforms (the trunk's
+    /// `applyEnvironmentMapBind`, as data: the texture itself is
+    /// the renderer's `appliedEnvironmentMap`, bound by the view
+    /// — only the flag rides per instance).
+    private func applyEnvironmentMapBind(
+        _ uniforms: inout WaterPrimDrawUniforms,
+        bind: EnvironmentMapBind<AnyObject>
+    ) {
+        uniforms.useEnvironmentMap = bind.useEnvironmentMap
+    }
+
+    /// The effective underwater state for one entry: the eye is inside
+    /// the prim's water volume, unless the description sets `U0` (spec
+    /// §3, underwater effect off for this prim). An absent `U` leaves
+    /// the effect on — the region/parcel EEP water has no such toggle to
+    /// fall back to. (Cycle 92, Android 84017d51 — the trunk's
+    /// `WaterPrimRenderer.isUnderwaterEffect`, verbatim.)
+    static func isUnderwaterEffect(entry: WaterPrimRendererEntry) -> Bool {
+        entry.underwater && entry.planUnderwaterEffect != false
+    }
+
     /// Reconcile the drawn water prims with the current plans and
     /// push the per-sync uniforms. Runs on the object-sync
     /// cadence (scene version change or 500 ms), like the region
@@ -294,8 +629,14 @@ final class WaterPrimRenderer {
     /// every sync, so the waves keep moving. Uniform sets are
     /// unconditional per sync (the region water does the same);
     /// only the normal-map bind is applied-id gated.
+    /// `displacers` is the region's full displacer list (world
+    /// space); each prim water instance takes the ones whose Z
+    /// range straddles its own level and whose `x` cuts prims —
+    /// the region water takes its own selection from
+    /// `WaterPrimRegionDisplacerState` when it lands.
     func sync(
         entries: [WaterPrimRendererEntry],
+        displacers: [WaterPrimRender.WaterPrimDisplacerCutGeometry] = [],
         light: EnvironmentLight,
         sky: WaterPrimSkyAtmosphere? = nil,
         camera: [Float],
@@ -304,6 +645,13 @@ final class WaterPrimRenderer {
         normalMapAvailable: (UUID) -> Bool = { _ in false }
     ) {
         var keep: Set<UUID> = []
+        // Reflection env (cycle 91, Android 0985e441): the
+        // current applied bind, as the flag every sync passes in
+        // — a prim created after the cubemap landed resolves
+        // against this state and starts in the bound state (the
+        // trunk's `create()` initial-bind resolution), never on
+        // the analytic path until a rebind that may never come.
+        let environmentMapBound = appliedEnvironmentMap != nil
         for entry in entries {
             guard case let .water(objectId: objectId, _, _, params: _, _, _, _) = entry.plan,
                   let id = objectId else { continue }
@@ -315,23 +663,36 @@ final class WaterPrimRenderer {
                     drawn.positions = entry.geometry.positions
                 }
                 drawn.uniforms = Self.resolveUniforms(
-                    entry: entry, light: light, sky: sky, camera: camera,
+                    entry: entry, displacers: displacers,
+                    light: light, sky: sky, camera: camera,
                     timeSeconds: timeSeconds, pixelAngle: pixelAngle,
-                    normalMapIsAvailable: available)
+                    normalMapIsAvailable: available,
+                    useEnvironmentMap: environmentMapBound)
                 drawn.normalMapEnabled = available
                 drawn.appliedNormalMap = available ? entry.planNormalMapId : nil
+                Self.syncWall(&drawn, entry: entry, light: light, camera: camera)
+                Self.syncUnderwater(&drawn, entry: entry, light: light, camera: camera)
                 prims[id] = drawn
             } else {
                 let uniforms = Self.resolveUniforms(
-                    entry: entry, light: light, sky: sky, camera: camera,
+                    entry: entry, displacers: displacers,
+                    light: light, sky: sky, camera: camera,
                     timeSeconds: timeSeconds, pixelAngle: pixelAngle,
-                    normalMapIsAvailable: available)
-                prims[id] = DrawnPrim(
+                    normalMapIsAvailable: available,
+                    useEnvironmentMap: environmentMapBound)
+                var drawn = DrawnPrim(
                     objectId: id,
                     positions: entry.geometry.positions,
                     appliedNormalMap: available ? entry.planNormalMapId : nil,
                     normalMapEnabled: available,
-                    uniforms: uniforms)
+                    uniforms: uniforms,
+                    walls: .empty,
+                    wallUniforms: nil,
+                    underwaterUniforms: Self.resolveUnderwaterUniforms(
+                        entry: entry, light: light, camera: camera),
+                    underwater: Self.isUnderwaterEffect(entry: entry))
+                Self.syncWall(&drawn, entry: entry, light: light, camera: camera)
+                prims[id] = drawn
             }
         }
         for id in prims.keys where !keep.contains(id) {
@@ -348,8 +709,155 @@ final class WaterPrimRenderer {
                 geometry: WaterPrimRender.WaterPrimSurfaceGeometry(
                     positions: $0.positions, indexCount: $0.positions.count / 3),
                 bounds: Self.footprintBounds(positions: $0.positions, waterLevel: $0.uniforms.waterHeight),
-                uniforms: $0.uniforms)
+                uniforms: $0.uniforms,
+                underwater: $0.underwater,
+                underwaterUniforms: $0.underwaterUniforms)
         }
+    }
+
+    /// The wall draw commands for the Filament-on-Metal view, one
+    /// per drawn prim that carries walls, in object-id order
+    /// (deterministic for the view). A prim whose walls empty out
+    /// (plan stops being a finite box, or the geometry empties)
+    /// drops out of this list and the view destroys its wall
+    /// entity — the trunk's `syncWall` destroy path, as data.
+    func wallDrawCommands() -> [WaterPrimWallDrawCommand] {
+        prims.values
+            .filter { !$0.walls.positions.isEmpty && $0.wallUniforms != nil }
+            .sorted { $0.objectId.uuidString < $1.objectId.uuidString }
+            .map {
+                WaterPrimWallDrawCommand(
+                    objectId: $0.objectId,
+                    walls: $0.walls,
+                    bounds: Self.wallBounds(positions: $0.walls.positions),
+                    uniforms: $0.wallUniforms!)
+            }
+    }
+
+    /// Reconcile the finite-box walls for one prim (the trunk's
+    /// `syncWall`, as pure state): create the wall set on the
+    /// first sync that carries walls, rebuild it when the wall
+    /// geometry moves, and destroy it when the plan stops being a
+    /// finite box (or the geometry empties). A wall set is never
+    /// created for a plan without walls. The wall uniforms ride
+    /// every sync, like the surface uniforms — the lighting and
+    /// the prim's own water fog track the live environment.
+    private static func syncWall(
+        _ drawn: inout DrawnPrim,
+        entry: WaterPrimRendererEntry,
+        light: EnvironmentLight,
+        camera: [Float]
+    ) {
+        let walls = entry.walls
+        if walls.indexCount == 0 || walls.indexCount > Self.maxIndexCount {
+            drawn.walls = .empty
+            drawn.wallUniforms = nil
+            return
+        }
+        if walls != drawn.walls {
+            drawn.walls = walls
+        }
+        drawn.wallUniforms = Self.resolveWallUniforms(
+            entry: entry, light: light, camera: camera)
+    }
+
+    /// Reconcile the underwater variant for one prim (the trunk's
+    /// per-sync underwater block, as pure state): the underwater
+    /// uniforms ride every sync with the prim's fog — face-0
+    /// colour, clarity density modified by the `u` fog modifier
+    /// (always the underwater branch: this instance is only bound
+    /// while the eye is inside) — at the prim's level, so the
+    /// swap never shows stale values. The entity swaps material
+    /// instances when the eye crosses into/out of the prim's
+    /// water — the region water's swap in `EnvironmentRenderer`,
+    /// per prim; on iOS the view owns the instances, so the swap
+    /// is the `underwater` flag change on the draw command, and
+    /// the flag is only ever written when the wanted state moves.
+    private static func syncUnderwater(
+        _ drawn: inout DrawnPrim,
+        entry: WaterPrimRendererEntry,
+        light: EnvironmentLight,
+        camera: [Float]
+    ) {
+        drawn.underwaterUniforms = Self.resolveUnderwaterUniforms(
+            entry: entry, light: light, camera: camera)
+        let wantUnderwater = Self.isUnderwaterEffect(entry: entry)
+        if wantUnderwater != drawn.underwater {
+            drawn.underwater = wantUnderwater
+        }
+    }
+
+    /// The per-sync underwater uniforms for one entry (the trunk's
+    /// underwater-material parameter set, as a pure value).
+    static func resolveUnderwaterUniforms(
+        entry: WaterPrimRendererEntry,
+        light: EnvironmentLight,
+        camera: [Float]
+    ) -> WaterPrimUnderwaterUniforms {
+        guard case let .water(_, _, waterLevel: level, params: p, _, _, _) = entry.plan else {
+            preconditionFailure("resolveUnderwaterUniforms needs a .water plan")
+        }
+        return WaterPrimUnderwaterUniforms(
+            fogColor: [p.colour.r, p.colour.g, p.colour.b],
+            fogDensity: Float(WaterFog.modifiedWaterFogDensity(
+                density: Double(p.fogDensity), fogMod: Double(p.fogModifier),
+                underwater: true)),
+            fogKS: Float(WaterFog.waterFogKS(lightDirZ: light.lightDirection[2])),
+            waterHeight: level,
+            cameraPos: camera,
+            surfaceAmbient: light.ambient.map { Float($0) },
+            lightColor: light.lightDiffuse.map { Float($0) })
+    }
+
+    /// The wall bounding box as [centreX, centreY, centreZ,
+    /// halfX, halfY, halfZ] (a Filament `Box` — the trunk's
+    /// `Geometry.upload` bounds for the wall face).
+    static func wallBounds(positions: [Float]) -> [Float] {
+        var minX = Float.greatestFiniteMagnitude
+        var minY = Float.greatestFiniteMagnitude
+        var minZ = Float.greatestFiniteMagnitude
+        var maxX = -Float.greatestFiniteMagnitude
+        var maxY = -Float.greatestFiniteMagnitude
+        var maxZ = -Float.greatestFiniteMagnitude
+        for i in stride(from: 0, to: positions.count, by: 3) {
+            if positions[i] < minX { minX = positions[i] }
+            if positions[i] > maxX { maxX = positions[i] }
+            if positions[i + 1] < minY { minY = positions[i + 1] }
+            if positions[i + 1] > maxY { maxY = positions[i + 1] }
+            if positions[i + 2] < minZ { minZ = positions[i + 2] }
+            if positions[i + 2] > maxZ { maxZ = positions[i + 2] }
+        }
+        return [(minX + maxX) / 2, (minY + maxY) / 2, (minZ + maxZ) / 2,
+                (maxX - minX) / 2, (maxY - minY) / 2, (maxZ - minZ) / 2]
+    }
+
+    /// The per-sync wall uniforms for one entry (the trunk's
+    /// `updateWallUniforms`, as a pure value). The density is
+    /// modified by the `u` fog modifier while the eye is inside
+    /// this prim's water (`WaterFog.modifiedWaterFogDensity`) —
+    /// above water the raw density is returned unchanged, so the
+    /// above-water look is identical (cycle 92, Android 84017d51).
+    static func resolveWallUniforms(
+        entry: WaterPrimRendererEntry,
+        light: EnvironmentLight,
+        camera: [Float]
+    ) -> WaterPrimWallUniforms {
+        guard case let .water(_, _, waterLevel: level, params: p, _, _, _) = entry.plan else {
+            preconditionFailure("resolveWallUniforms needs a .water plan")
+        }
+        let lightDirZ = Float(light.lightDirection[2])
+        return WaterPrimWallUniforms(
+            color: [p.colour.r, p.colour.g, p.colour.b, p.wallAlpha],
+            lightDir: light.lightDirection.map { Float($0) },
+            lightColor: light.lightDiffuse.map { Float($0) },
+            ambient: light.ambient.map { Float($0) },
+            fogColor: [p.colour.r, p.colour.g, p.colour.b],
+            fogDensity: Float(WaterFog.modifiedWaterFogDensity(
+                density: Double(p.fogDensity), fogMod: Double(p.fogModifier),
+                underwater: Self.isUnderwaterEffect(entry: entry))),
+            fogKS: 1 / max(lightDirZ, 0.3),
+            waterHeight: level,
+            eye: camera)
     }
 
     /// The footprint's bounding box as [centreX, centreY,
@@ -371,15 +879,20 @@ final class WaterPrimRenderer {
     }
 
     /// The per-sync uniforms for one entry (the trunk's
-    /// `updateUniforms`, as a pure value).
+    /// `updateUniforms`, as a pure value). `useEnvironmentMap`
+    /// is the current applied cubemap bind (cycle 91): the
+    /// caller passes the renderer's applied state, so a prim
+    /// created after the cubemap landed starts bound.
     static func resolveUniforms(
         entry: WaterPrimRendererEntry,
+        displacers: [WaterPrimRender.WaterPrimDisplacerCutGeometry] = [],
         light: EnvironmentLight,
         sky: WaterPrimSkyAtmosphere? = nil,
         camera: [Float],
         timeSeconds: Float,
         pixelAngle: Float,
-        normalMapIsAvailable: Bool = false
+        normalMapIsAvailable: Bool = false,
+        useEnvironmentMap: Bool = false
     ) -> WaterPrimDrawUniforms {
         guard case let .water(_, _, waterLevel: level, params: p, _, _, _) = entry.plan else {
             preconditionFailure("resolveUniforms needs a .water plan")
@@ -392,6 +905,13 @@ final class WaterPrimRenderer {
         let lod = WaterGlint.probeLod(roughness: rough, levels: WaterGlint.cubemapLevels())
         let spec = WaterGlint.waterSpecular(
             lightDiffuse: light.lightDiffuse, lightDirection: light.lightDirection)
+        // Displacer cuts (spec §3 d/x/k): the displacers whose Z
+        // range straddles this prim's own water level and whose
+        // `x` cuts prims — set unconditionally every sync like
+        // the other water uniforms, so a displacer that moves or
+        // leaves takes effect on the next sync.
+        let primCuts = WaterPrimRender.cutsForLevel(
+            cuts: displacers, waterLevel: level, want: .prims)
         return WaterPrimDrawUniforms(
             fogColor: [p.colour.r, p.colour.g, p.colour.b],
             fogDensity: p.fogDensity,
@@ -413,12 +933,23 @@ final class WaterPrimRenderer {
             specular: spec.map { Float($0) },
             useNormalMap: normalMapIsAvailable,
             normalMapId: p.normalMapId,
+            useEnvironmentMap: useEnvironmentMap,
             atmosphere: WaterPrimAtmosphereUniforms.resolve(
-                lightDirection: light.lightDirection, sky: sky))
+                lightDirection: light.lightDirection, sky: sky),
+            displacers: WaterPrimDisplacerUniforms.pack(cuts: primCuts))
     }
 
     func destroy() {
         prims.removeAll()
+        // The underwater variant dies with the prims: each
+        // `DrawnPrim` carries its underwater uniforms + flag, so
+        // removing the prims destroys the underwater instances
+        // too (the trunk's `destroyMaterialInstance(underwaterMi)`
+        // per prim, as data — the view owns the instances).
+        // The cubemap is torn down with the world (the trunk
+        // recreates the renderer per world); the next world
+        // starts analytic until its environment sync binds again.
+        appliedEnvironmentMap = nil
     }
 }
 
@@ -430,5 +961,15 @@ extension WaterPrimRendererEntry {
             preconditionFailure("planNormalMapId needs a .water plan")
         }
         return p.normalMapId
+    }
+
+    /// The plan's `U` key (`.water` only): nil when the
+    /// description sets no `U` — the effect stays on; false
+    /// (`U0`) disables the underwater variant for this prim.
+    var planUnderwaterEffect: Bool? {
+        guard case let .water(_, _, _, params: p, _, _, _) = plan else {
+            preconditionFailure("planUnderwaterEffect needs a .water plan")
+        }
+        return p.underwaterEffect
     }
 }

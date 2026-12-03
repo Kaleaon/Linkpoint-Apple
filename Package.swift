@@ -13,6 +13,7 @@ import PackageDescription
 
 let pureSwiftSources: [String] = [
     "AccessibilityRemap.swift",
+    "AccessibleControls.swift",
     "AppUpdateChecker.swift",
     "AppUpdateInfo.swift",
     "AssetStreaming.swift",
@@ -29,6 +30,7 @@ let pureSwiftSources: [String] = [
     "DirectorSampler.swift",
     "DirectorStore.swift",
     "EnvironmentLight.swift",
+    "EnvironmentMapBind.swift",
     "FilamentLights.swift",
     "FilamentVersion.swift",
     "Glow.swift",

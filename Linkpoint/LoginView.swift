@@ -247,6 +247,12 @@ struct LoginView: View {
                     Text(mfaMessage)
                         .font(.subheadline)
                         .foregroundStyle(.orange)
+                        // Mirror cycle 90 (PR #12): the NeedsMfa
+                        // message is a polite live region on the
+                        // trunk (linkpointPoliteStatus) — the iOS
+                        // translation posts it to VoiceOver when
+                        // it appears or changes.
+                        .linkpointPoliteStatus(mfaMessage)
                     TextField("Authenticator code", text: $mfaCode)
                         .keyboardType(.numberPad)
                         .textContentType(.oneTimeCode)
@@ -373,18 +379,43 @@ struct LoginView: View {
                             Text("Enter a valid region name, Region/x/y/z, or SLurl")
                                 .font(.footnote)
                                 .foregroundStyle(.red)
+                                // Mirror cycle 90 (PR #12): a
+                                // validation error is a polite live
+                                // region on the trunk — posted here
+                                // when the error line appears.
+                                .linkpointPoliteStatus("Enter a valid region name, Region/x/y/z, or SLurl")
                         }
                     }
                 }
 
+                // Mirror cycle 90 (PR #12): the trunk's Remember
+                // checkbox is a ThemedCheckboxRow — one merged
+                // Role.Checkbox stop, >= 48dp. The iOS translation
+                // is the native Toggle (D90.7/D90.9): it already
+                // carries the toggle trait and the on/off value,
+                // so the row adds only the 44pt floor (D90.1) and
+                // the explicit label + value pinning the single
+                // stop. The trunk's "Save password (encrypted)"
+                // checkbox has NO iOS host — iOS stores no
+                // password (see applyJoinPrefill) — and neither
+                // does its "Clear saved" button (D90.9).
                 Toggle("Remember my name on this device", isOn: $remember)
                     .disabled(working)
+                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                    .accessibilityLabel("Remember my name on this device")
+                    .accessibilityValue(remember ? "On" : "Off")
 
                 if let failureMessage {
                     Text(failureMessage)
                         .font(.subheadline)
                         .foregroundStyle(.red)
                         .accessibilityIdentifier("login-error")
+                        // Mirror cycle 90 (PR #12): LoginUi.Failed
+                        // is an assertive live region on the trunk
+                        // (linkpointAssertiveAlert) — the iOS
+                        // translation posts it to VoiceOver when
+                        // it appears or changes.
+                        .linkpointAssertiveAlert(failureMessage)
                 }
 
                 Button {
@@ -393,6 +424,13 @@ struct LoginView: View {
                     if working {
                         ProgressView()
                             .frame(maxWidth: .infinity, minHeight: 44)
+                            // Mirror cycle 90 (PR #12): the working
+                            // state is an indeterminate progress
+                            // with a polite live region on the trunk
+                            // (LinkpointLoadingState) — the iOS
+                            // translation speaks "Logging in" when
+                            // the spinner appears.
+                            .linkpointLoadingStatus("Logging in")
                     } else {
                         Text("Log in")
                             .frame(maxWidth: .infinity, minHeight: 44)

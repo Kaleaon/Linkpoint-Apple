@@ -397,6 +397,77 @@ final class DiagnosticsAndShellTests: XCTestCase {
         XCTAssertFalse(LoginCrashPromptLogic.shouldShowPostCrashPopup(pendingCrash: nil))
     }
 
+    // MARK: - AccessibleControlsDefaults, TeleportMilestones & ChatAnnouncementCoalescer (Mirror Cycle 90)
+
+    func testAccessibleControlsFormattingMilestonesAndChatCoalescer() {
+        XCTAssertEqual(AccessibleControlsDefaults.minControlRowHeight, 44)
+        XCTAssertEqual(AccessibleControlsDefaults.formatSliderValue(0.754, unit: .percent), "75%")
+        XCTAssertEqual(AccessibleControlsDefaults.formatSliderValue(-28.2, unit: .degrees), "-28°")
+        XCTAssertEqual(AccessibleControlsDefaults.formatSliderValue(256.4, unit: .megabytes), "256 MB")
+        XCTAssertEqual(AccessibleControlsDefaults.formatSliderValue(64.0, unit: .millimeters), "64.0 mm")
+        XCTAssertEqual(AccessibleControlsDefaults.formatSliderValue(4.5, unit: .meters), "4.5 m")
+        XCTAssertEqual(AccessibleControlsDefaults.formatSliderValue(1.25, unit: .multiplier), "1.25x")
+        XCTAssertEqual(AccessibleControlsDefaults.formatSliderValue(120_000, unit: .integer), "120000")
+        XCTAssertEqual(AccessibleControlsDefaults.determinateProgressFraction(percent: 150), 1.0, accuracy: 1e-6)
+        XCTAssertEqual(AccessibleControlsDefaults.determinateProgressFraction(percent: -10), 0.0, accuracy: 1e-6)
+
+        // TeleportMilestones [15, 40, 65, 90]: Resolve / Contact / Prepare / Arrive.
+        let thresholds = TeleportMilestones.thresholds
+        XCTAssertEqual(thresholds, [15, 40, 65, 90])
+        XCTAssertEqual(
+            AccessibleControlsDefaults.resolveTeleportMilestoneState(
+                milestoneIndex: 0, thresholds: thresholds, percent: 0, isFailed: false),
+            "In progress"
+        )
+        XCTAssertEqual(
+            AccessibleControlsDefaults.resolveTeleportMilestoneState(
+                milestoneIndex: 1, thresholds: thresholds, percent: 50, isFailed: false),
+            "In progress"
+        )
+        XCTAssertEqual(
+            AccessibleControlsDefaults.resolveTeleportMilestoneState(
+                milestoneIndex: 0, thresholds: thresholds, percent: 50, isFailed: false),
+            "Completed"
+        )
+        XCTAssertEqual(
+            AccessibleControlsDefaults.resolveTeleportMilestoneState(
+                milestoneIndex: 1, thresholds: thresholds, percent: 50, isFailed: true),
+            "Failed"
+        )
+        XCTAssertEqual(
+            AccessibleControlsDefaults.resolveTeleportMilestoneState(
+                milestoneIndex: 3, thresholds: thresholds, percent: 100, isFailed: false),
+            "Completed"
+        )
+
+        // ChatAnnouncementCoalescer suppresses initial scrollback, filters outgoing & muted, and coalesces bursts.
+        let mutedSender = UUID(uuidString: "00000000-0000-0000-0000-000000000090")!
+        let liveSender = UUID(uuidString: "00000000-0000-0000-0000-000000000091")!
+        let coalescer = ChatAnnouncementCoalescer(throttleMs: 1_500)
+        let scrollback = [
+            AccessibleChatEntry(id: 1, kind: .local, fromName: "Old", fromId: liveSender, text: "Hello", outgoing: false, chatType: 1)
+        ]
+        XCTAssertFalse(coalescer.ingest(scrollback, mutedIds: [mutedSender]))
+        XCTAssertNil(coalescer.flush(nowMs: 1_000, force: true))
+
+        let burst = scrollback + [
+            AccessibleChatEntry(id: 2, kind: .local, fromName: "Me", fromId: nil, text: "Outgoing ignored", outgoing: true, chatType: 1),
+            AccessibleChatEntry(id: 3, kind: .local, fromName: "Muted", fromId: mutedSender, text: "Muted ignored", outgoing: false, chatType: 1),
+            AccessibleChatEntry(id: 4, kind: .local, fromName: "Alice", fromId: liveSender, text: "psst", outgoing: false, chatType: 0),
+            AccessibleChatEntry(id: 5, kind: .im, fromName: "Bob", fromId: liveSender, text: "Hey there", outgoing: false, chatType: 1),
+        ]
+        XCTAssertTrue(coalescer.ingest(burst, mutedIds: [mutedSender]))
+        XCTAssertEqual(coalescer.flush(nowMs: 2_000), "2 new messages. Latest from Bob: Hey there")
+        // Next arrival within 1500 ms window waits until window elapses.
+        let nextMsg = burst + [
+            AccessibleChatEntry(id: 6, kind: .local, fromName: "Alice", fromId: liveSender, text: "watch out", outgoing: false, chatType: 2)
+        ]
+        XCTAssertTrue(coalescer.ingest(nextMsg, mutedIds: [mutedSender]))
+        XCTAssertNil(coalescer.flush(nowMs: 2_500))
+        XCTAssertEqual(coalescer.remainingDelayMs(nowMs: 2_500), 1_000)
+        XCTAssertEqual(coalescer.flush(nowMs: 3_500), "Incoming from Alice: (shouts) watch out")
+    }
+
     // MARK: - Simulator App-Host Integration Tests (Xcode Linkpoint.app Host)
 
     #if !canImport(LinkpointCore) && canImport(UIKit)
@@ -408,9 +479,29 @@ final class DiagnosticsAndShellTests: XCTestCase {
         XCTAssertEqual(info["CFBundleShortVersionString"] as? String, "2.0.0")
         XCTAssertNotNil(info["UILaunchScreen"])
 
-        // Mirror Cycle 80 layout pack and palette catalog parity.
+        // Mirror Cycle 80 layout pack and palette catalog parity + Cycle 90 milestone WCAG contrast.
         XCTAssertEqual(LayoutPacks.all.count, 8)
         XCTAssertEqual(Palettes.all.count, 30)
+        let sampleTheme = LinkpointTheme.resolve(paletteKey: "emerald", layoutKey: "polished")
+        for reached in [false, true] {
+            let colors = AccessibleControlsDefaults.resolveTeleportMilestoneColors(
+                reached: reached,
+                isFailed: false,
+                surface: sampleTheme.scheme.surface,
+                surfaceVariant: sampleTheme.scheme.surfaceVariant,
+                onSurface: sampleTheme.scheme.onSurface,
+                onSurfaceVariant: sampleTheme.scheme.onSurfaceVariant,
+                primary: sampleTheme.scheme.primary,
+                error: sampleTheme.scheme.error,
+                outlineVariant: sampleTheme.scheme.outlineVariant
+            )
+            XCTAssertGreaterThanOrEqual(
+                ColorContrast.contrastRatio(colors.textTint, colors.effectiveBackground), 4.45)
+            XCTAssertGreaterThanOrEqual(
+                ColorContrast.contrastRatio(colors.iconTint, colors.effectiveBackground), 2.95)
+            XCTAssertGreaterThanOrEqual(
+                ColorContrast.contrastRatio(colors.borderColor, colors.effectiveBackground), 2.95)
+        }
 
         // Mirror Cycle 81 map grid, radar compass, and logo scaling parity.
         let tiles = MapGridAccessibility.tilesAround(gridX: 1000, gridY: 1000)

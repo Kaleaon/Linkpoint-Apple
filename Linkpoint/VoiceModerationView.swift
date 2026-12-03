@@ -107,11 +107,16 @@ struct VoiceModerationView: View {
                 // The APM itself is the engine's (U-32) — these
                 // controls set the stored values, they do not run DSP.
                 Section("Voice processing") {
-                    Toggle("Echo cancellation", isOn: Binding(
+                    // Mirror cycle 90 (PR #12): the trunk's voice
+                    // switches are ThemedSwitchRow — one merged
+                    // Role.Switch stop, >= 48dp. The iOS rows are
+                    // the native-Toggle equivalent (44pt floor,
+                    // combined label + value).
+                    AccessibleSwitchRow(title: "Echo cancellation", isOn: Binding(
                         get: { bridge.voiceProcessingSettings.echoCancellation },
                         set: { bridge.setEchoCancellation($0) }
                     ))
-                    Toggle("Automatic gain control", isOn: Binding(
+                    AccessibleSwitchRow(title: "Automatic gain control", isOn: Binding(
                         get: { bridge.voiceProcessingSettings.automaticGainControl },
                         set: { bridge.setAutomaticGainControl($0) }
                     ))

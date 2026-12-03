@@ -17,7 +17,9 @@ name: Appetize package
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches:
+      - main
+      - "stitch/**"
     paths:
       - "Linkpoint/**"
       - "LinkpointTests/**"
@@ -76,7 +78,14 @@ jobs:
 
       - name: Run SwiftPM unit tests (LinkpointCore)
         working-directory: Linkpoint-Apple
-        run: swift test
+        run: |
+          set -o pipefail
+          if ! swift test 2>&1 | tee /tmp/swift-test.log; then
+            grep -E "error:|failed -|FAIL:" /tmp/swift-test.log | head -40 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit 1
+          fi
 
       - name: Build linkpoint_base XCFramework (simulator arm64)
         working-directory: Linkpoint-Apple
@@ -163,12 +172,12 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Upload to Appetize (only on non-PR runs when APPETIZE_API_TOKEN is set)
+      - name: Upload to Appetize (only on main / workflow_dispatch when APPETIZE_API_TOKEN is set)
         # NOTE: no `if: ${{ secrets... }}` here — the secrets context is not
         # allowed in an if conditional and GitHub rejects the whole workflow
         # at startup (run #1, 2026-12-01: completed/failure with 0 jobs).
         # The guard lives in the shell instead.
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
         working-directory: Linkpoint-Apple
         env:
           APPETIZE_API_TOKEN: ${{ secrets.APPETIZE_API_TOKEN }}

@@ -235,6 +235,7 @@ final class RenderingAndSceneTests: XCTestCase {
         XCTAssertTrue(isFiniteBox)
         XCTAssertEqual(bounds, [123, 123, 20, 133, 133, 24])
         XCTAssertEqual(params.colour, WaterPrimRgb(0.1, 0.4, 0.6))
+        XCTAssertEqual(params.wallAlpha, 0.2, accuracy: 1e-5)
         XCTAssertEqual(params.fogModifier, 0.8, accuracy: 1e-5)
 
         // Any sculpt prim returns .notWater (Mirror Cycle 87).
@@ -259,7 +260,112 @@ final class RenderingAndSceneTests: XCTestCase {
             XCTAssertEqual(footprint.positions[i], 0, accuracy: 1e-6)
         }
 
-        // WaterPrimRenderer reconcile, normal-map gating, 90° yaw wave rotation, and USHORT cap.
+        // Mirror Cycle 88: finite-box side walls (4 walls * 2 triangles * 3 vertices = 24 vertices).
+        let walls = WaterPrimRender.wallGeometry(
+            plan: plan,
+            mesh: .unitBox(),
+            worldPosition: input.position,
+            worldRotation: .identity,
+            scale: input.scale
+        )
+        XCTAssertEqual(walls.indexCount, 24)
+        XCTAssertEqual(walls.positions.count, 72)
+        XCTAssertEqual(walls.normals.count, 72)
+        XCTAssertEqual(walls.uvs.count, 48)
+        XCTAssertEqual(
+            WaterPrimRender.wallGeometry(
+                plan: .notWater,
+                mesh: .unitBox(),
+                worldPosition: input.position,
+                worldRotation: .identity,
+                scale: input.scale
+            ),
+            .empty
+        )
+
+        // Mirror Cycle 89: displacer cuts (straddle Z range, area-sorted, capped at 4).
+        let primCutSettings = WaterPrim.parseDescription("d xp k2.5")
+        let straddlingCut = WaterPrimRender.displacerCut(
+            input: WaterPrimObjectInput(
+                scale: CameraVec3(x: 4, y: 4, z: 4),
+                position: CameraVec3(x: 128, y: 128, z: 23)
+            ),
+            settings: primCutSettings,
+            mesh: .unitBox()
+        )!
+        let highCut = WaterPrimRender.displacerCut(
+            input: WaterPrimObjectInput(
+                scale: CameraVec3(x: 8, y: 8, z: 2),
+                position: CameraVec3(x: 128, y: 128, z: 30)
+            ),
+            settings: primCutSettings,
+            mesh: .unitBox()
+        )!
+        let selectedPrimCuts = WaterPrimRender.cutsForLevel(
+            cuts: [straddlingCut, highCut],
+            waterLevel: 24.0,
+            want: .prims
+        )
+        XCTAssertEqual(selectedPrimCuts, [straddlingCut])
+        var regionDisplacers = WaterPrimRegionDisplacerState()
+        let bothCut = WaterPrimRender.displacerCut(
+            input: WaterPrimObjectInput(
+                scale: CameraVec3(x: 6, y: 6, z: 4),
+                position: CameraVec3(x: 100, y: 100, z: 20)
+            ),
+            settings: WaterPrim.parseDescription("d xb k1.5"),
+            mesh: .unitBox()
+        )!
+        regionDisplacers.set([straddlingCut, bothCut])
+        XCTAssertEqual(regionDisplacers.uniforms(waterHeight: 20.0).count, 1)
+        XCTAssertEqual(regionDisplacers.uniforms(waterHeight: 20.0).wakes[0], 1.5, accuracy: 1e-5)
+
+        // Mirror Cycle 91: reflections cubemap bind resolves by object identity.
+        final class FakeCubemap {}
+        let cubemapA = FakeCubemap()
+        let cubemapB = FakeCubemap()
+        XCTAssertFalse(resolveEnvironmentMapBind(texture: nil as FakeCubemap?, applied: nil).changed)
+        let bindA = resolveEnvironmentMapBind(texture: cubemapA, applied: nil)
+        XCTAssertTrue(bindA.changed)
+        XCTAssertTrue(bindA.useEnvironmentMap)
+        XCTAssertTrue(bindA.texture === cubemapA)
+        XCTAssertFalse(resolveEnvironmentMapBind(texture: cubemapA, applied: cubemapA).changed)
+        let rebindB = resolveEnvironmentMapBind(texture: cubemapB, applied: cubemapA)
+        XCTAssertTrue(rebindB.changed)
+        XCTAssertTrue(rebindB.useEnvironmentMap)
+        let unbind = resolveEnvironmentMapBind(texture: nil, applied: cubemapB)
+        XCTAssertTrue(unbind.changed)
+        XCTAssertFalse(unbind.useEnvironmentMap)
+
+        // Mirror Cycle 92: ray-parity "camera inside" volume check + strict waterLevel gate.
+        XCTAssertTrue(WaterPrimRender.isEyeInsideVolume(
+            mesh: .unitBox(),
+            eye: CameraVec3(x: 128, y: 128, z: 22),
+            waterLevel: 24.0,
+            worldPosition: input.position,
+            worldRotation: .identity,
+            scale: input.scale
+        ))
+        // Eye at or above waterLevel is never underwater.
+        XCTAssertFalse(WaterPrimRender.isEyeInsideVolume(
+            mesh: .unitBox(),
+            eye: CameraVec3(x: 128, y: 128, z: 24.0),
+            waterLevel: 24.0,
+            worldPosition: input.position,
+            worldRotation: .identity,
+            scale: input.scale
+        ))
+        // Eye outside horizontal footprint is not inside volume.
+        XCTAssertFalse(WaterPrimRender.isEyeInsideVolume(
+            mesh: .unitBox(),
+            eye: CameraVec3(x: 140, y: 128, z: 22),
+            waterLevel: 24.0,
+            worldPosition: input.position,
+            worldRotation: .identity,
+            scale: input.scale
+        ))
+
+        // WaterPrimRenderer reconcile, normal-map gating, 90° yaw wave rotation, walls, displacers, cubemap, and underwater swap.
         let halfSqrt2 = Float(0.5.squareRoot())
         let yaw90 = CameraQuat(x: 0, y: 0, z: halfSqrt2, w: halfSqrt2)
         let light = EnvironmentLight(
@@ -271,10 +377,20 @@ final class RenderingAndSceneTests: XCTestCase {
             moonAmbient: [0.05, 0.05, 0.08]
         )
         let renderer = WaterPrimRenderer()
+        renderer.bindEnvironmentMap(cubemapA)
         renderer.sync(
-            entries: [WaterPrimRendererEntry(plan: plan, geometry: footprint, rotation: yaw90)],
+            entries: [
+                WaterPrimRendererEntry(
+                    plan: plan,
+                    geometry: footprint,
+                    walls: walls,
+                    rotation: yaw90,
+                    underwater: true
+                )
+            ],
+            displacers: [straddlingCut],
             light: light,
-            camera: [128, 120, 26],
+            camera: [128, 128, 22],
             timeSeconds: 12.5,
             pixelAngle: 0.001,
             normalMapAvailable: { _ in true }
@@ -284,14 +400,41 @@ final class RenderingAndSceneTests: XCTestCase {
         XCTAssertEqual(cmds.count, 1)
         XCTAssertEqual(cmds[0].bounds, [128, 128, 24, 5, 5, 1])
         XCTAssertTrue(cmds[0].uniforms.useNormalMap)
+        XCTAssertTrue(cmds[0].uniforms.useEnvironmentMap)
+        XCTAssertEqual(cmds[0].uniforms.displacers.count, 1)
+        XCTAssertTrue(cmds[0].underwater)
         // (1.5, -0.5) rotated +90° around Z -> (0.5, 1.5)
         XCTAssertEqual(cmds[0].uniforms.waveDir1[0], 0.5, accuracy: 1e-4)
         XCTAssertEqual(cmds[0].uniforms.waveDir1[1], 1.5, accuracy: 1e-4)
         XCTAssertNil(cmds[0].uniforms.atmosphere.blueHorizon)
         XCTAssertEqual(cmds[0].uniforms.atmosphere.lightNorm, [0, 0, 1])
 
-        // Empty sync destroys stale drawn prims.
+        let wallCmds = renderer.wallDrawCommands()
+        XCTAssertEqual(wallCmds.count, 1)
+        XCTAssertEqual(wallCmds[0].bounds, [128, 128, 22, 5, 5, 2])
+        XCTAssertEqual(wallCmds[0].uniforms.color, [0.1, 0.4, 0.6, 0.2])
+        XCTAssertEqual(wallCmds[0].uniforms.fogUniforms.count, 5)
+
+        // U0 disables underwater variant even when eye is inside volume.
+        let u0Plan = WaterPrimRender.planFor(
+            input,
+            settings: WaterPrim.parseDescription("U0 u0.8"),
+            mesh: .unitBox(),
+            eep: .defaultWater
+        )
+        XCTAssertFalse(WaterPrimRenderer.isUnderwaterEffect(entry: WaterPrimRendererEntry(
+            plan: u0Plan,
+            geometry: footprint,
+            walls: walls,
+            rotation: .identity,
+            underwater: true
+        )))
+
+        // Empty sync destroys stale drawn prims; destroy() clears appliedEnvironmentMap.
         renderer.sync(entries: [], light: light, camera: [0, 0, 0], timeSeconds: 13, pixelAngle: 0.001)
         XCTAssertEqual(renderer.drawnCount, 0)
+        XCTAssertEqual(renderer.wallDrawCommands().count, 0)
+        renderer.destroy()
+        XCTAssertNil(renderer.appliedEnvironmentMap)
     }
 }
