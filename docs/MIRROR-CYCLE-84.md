@@ -17,8 +17,11 @@ API (9 files, blobs SHA-verified).
 Code commit: local `a5549e7b` → remote
 `246dc2ec0cc29fd4b239cb6d812ecf75783fd3e1` (tree
 `0b338e4db288daa7cf65da49f31002d8106474f8`, parent `7adf98e9`).
-Record commit: (filled after push).
-Follow-up commit: (filled after push).
+Record commit: local `07680b1e` → remote
+`a3fefb9aa6834fc34e22a3148e48453f17ba755e` (tree
+`4acae40f308324d67d469fa6d500878136646dfd`, parent = code
+`246dc2ec0cc29fd4b239cb6d812ecf75783fd3e1`).
+Follow-up commit: local TBD → remote TBD (tree TBD, parent = record).
 
 Files (+/− vs parent `7adf98e9`): `CrashReportPopup.swift`
 NEW (623 lines: `GitHubIssuePayload` + `GitHubBugReportBuilder`
