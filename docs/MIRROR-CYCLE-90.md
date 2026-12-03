@@ -10,7 +10,7 @@ semantics across Compose UI", PR #12, merged 2026-12-03T03:27:03Z;
 
 - Parent (cycle-89 follow-up): `34f80b59`
 - Code: `730d3e78` (local `a633339`, tree `11c91f49`)
-- Record: LOCAL_RECORD_SHA (remote TBD)
+- Record: `c96ebe1d` (local `57f519b`, tree `477b3333`)
 - Follow-up: TBD
 
 ## Landed
