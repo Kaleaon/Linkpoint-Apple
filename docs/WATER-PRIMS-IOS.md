@@ -2210,3 +2210,234 @@ Recorded, not diagnosed, not re-landed.
   push.
 - OpenSim probe: passed (grid answering HTTP 404).
 - No Xcode compile — Apple proof pending.
+
+## Mirror cycle 104 — Killer Frost water prims: mesh/sculpt prim supply (LlMesh→PrimMesh)
+
+Target: Linkpoint-Android remote main `3b0b7c70`
+(tree `53e2d24d`, parent `1e778827`, committed
+2026-12-03T14:15:41Z = 08:15:41 CST) — the mesh/sculpt
+prim supply: sculpt-map and mesh prims stop returning
+NotWater. Trunk source (SHA-verified by recomputing
+the git blob hash of the fetched content — the compare
+`1e778827...3b0b7c70` is exactly 1 commit, 4 files
++200/−34): app `WorldRenderer.kt` (blob `3ed79322…`,
+118,067 bytes, +22/−9), core `PrimVolume.kt` (blob
+`60d059b5…`, 21,214 bytes, +52/−0), core
+`WaterPrimRender.kt` (blob `66ffb182…`, 25,650 bytes,
++25/−16), core `WaterPrimRenderTest.kt` (blob
+`cd79d4a9…`, 27,883 bytes, +101/−9). Tests on the
+trunk: `WaterPrimRenderTest` 39/39 (6 new, 2 removed).
+Unverified until a device/CI run proves it, on the
+trunk as on iOS.
+
+## What landed on iOS this cycle (cycle 104)
+
+- `Linkpoint/WaterPrimRender.swift` (+69) — the
+  `PrimMesh.triangulated()` mirror: one face per
+  triangle, each with a fresh sequential faceIndex
+  and indices (0, 1, 2); an empty index list falls
+  back to vertex order; triangles with an
+  out-of-range index are dropped (defence in depth);
+  degenerate (zero-area) triangles are kept. The
+  sequential indices are triangle ids, NOT the
+  source SL face numbers. `planFor`'s sculpt guard
+  is gone — mesh/sculpt prims reach the plan with
+  the triangulated supply, so the surface math
+  applies to them exactly as to parametric prims;
+  only the finite-box rule stays parametric
+  (`!input.hasSculpt && isUntorturedBox(...) &&
+  isYawOnly(...)` — a mesh/sculpt prim's default
+  params would false-positive as an untortured
+  box). `WaterPrimPlan.notWater` is now "unmarked,
+  or no surface faces"; the `.water`
+  `surfaceFaceIndices` doc records the two index
+  meanings (SL face numbers for parametric prims,
+  per-triangle ids for the triangulated supply).
+  `WaterPrimObjectInput.hasSculpt` still travels —
+  it gates the finite-box rule and tells the world
+  view to choose the supply over `PrimVolume.build`.
+- `Linkpoint/WaterPrimMeshSupply.swift` (+148, new;
+  pbxproj `...60216` build / `...60217` ref) — the
+  asset-resolution supply: a per-session,
+  request-once store keyed by sculpt asset id, the
+  iOS shell side of the trunk's `cpuFacesForPick` +
+  `MeshFetcher` / `SculptFetcher` shape. `request`
+  starts (or joins) the single fetch for an id;
+  `noteSupplied` records the decoded faces (LlMesh
+  faces or a sculpt-map grid face — the store does
+  not distinguish them, both arrive as one
+  `WaterPrimMesh`); `peekTriangulated` returns the
+  triangulated mesh or nil while pending, failed or
+  unavailable; `peek` returns the raw faces for the
+  picking consumer when it lands. A failed id stays
+  failed until `clear()` — a retry is a new
+  session's job, never a per-sync retry. Cleared on
+  logout / region leave. No Filament, no download:
+  the base's `LlMesh.decode` / `Sculpt.build` feed
+  it through the bridge seam when exposed
+  (TODO(first-Xcode-build)).
+- `Linkpoint/SessionBridge.swift` (+57) — owns one
+  `waterPrimMeshSupply` (like `meshLodStore`) with
+  the thin seam (`requestWaterPrimMesh` /
+  `peekWaterPrimMesh` / `noteWaterPrimMeshSupplied` /
+  `noteWaterPrimMeshFailed` /
+  `clearWaterPrimMeshSupply`); `clearWaterPrimPlans`
+  clears the supply with the plans; the
+  `syncWaterPrimDraws` header now states the supply
+  rule (mesh/sculpt through the supply, plan on a
+  later sync while the asset downloads, finite-box
+  stays parametric, sculpt/mesh displacers through
+  the same supply).
+- `Linkpoint/WaterPrimRenderer.swift` (+8) — the
+  `WaterPrimDrawSupply` contract: for a mesh/sculpt
+  prim the mesh is the triangulated supply; for a
+  parametric prim it is `PrimVolume.build`; no
+  supply while the asset downloads.
+- `Linkpoint/Linkpoint.xcodeproj/project.pbxproj`
+  (+4) — the new file's build file, file reference,
+  group child and Sources entry; ids fresh above
+  the `...60215` maximum, uniqueness verified over
+  the whole file after the edit (file refs 3×,
+  build files 2×, matching the existing pattern).
+
+## Findings (cycle 104)
+
+- F104.1 — `triangulated()` (trunk `PrimVolume.kt`
+  +52): one `MeshFace` per triangle, fresh
+  sequential faceIndex, indices (0, 1, 2); the
+  index source is the face's own indices, else
+  vertex order; out-of-range triangles dropped;
+  degenerate triangles kept; skin joints/weights
+  dropped (bind pose; rigged water out of scope).
+  The trunk copies uvs too — the iOS face carries
+  no uvs (D104.1).
+- F104.2 — `planFor` (trunk `WaterPrimRender.kt`
+  +25/−16): the sculpt guard is gone; the
+  finite-box line gains `obj.sculpt == null &&`;
+  the plan KDoc now says the mesh is
+  `PrimVolume.build` for parametric prims and the
+  triangulated LlMesh/Sculpt supply for mesh/sculpt
+  prims, and a mesh whose asset has not arrived
+  yet is planned on a later sync, not here.
+- F104.3 — the supply (trunk `WorldRenderer.kt`
+  +22/−9, `syncWaterPrims`): avatars still skipped,
+  attachments still skipped; a sculpt prim resolves
+  its asset through `cpuFacesForPick(o, distance)`
+  (the fetchers request each asset once) and is
+  planned from `PrimMesh(faces).triangulated()`;
+  `cpuFacesForPick` returning null skips the prim
+  for this sync (`?: continue`). Sculpt/mesh
+  displacers resolve through the same supply —
+  their cut is bounds-based. The `eye` vector moved
+  above the loop (no behaviour change).
+- F104.4 — the trunk's test goldens
+  (`WaterPrimRenderTest.kt` +101/−9, 39/39): the
+  single-face box helper (all of a unit box's faces
+  flattened into one `MeshFace(0, ...)` — the shape
+  `Sculpt.build`'s single grid face has), the
+  triangulated split (14 triangles for the unit
+  box: top fan 3, four side quads 2 each, bottom
+  fan 3; sequential ids 0..13; bounds preserved),
+  the out-of-range drop (one of two triangles
+  kept), sculpt water from a single-face grid (3
+  top triangles, level 30.5, never a finite box,
+  footprint 9 vertices), mesh water not a finite
+  box (level 30.5), no-surface sculpt still
+  NotWater (a single vertical quad), and the sculpt
+  displacer cut from the triangulated mesh (rect
+  9..11 × 18..22, z 29.5..30.5, cut PRIMS, wake 2).
+  The two removed tests are the old
+  `sculptPrimIsNotWater` / `meshPrimIsNotWater`.
+- F104.5 — the trunk's `boxObj()` test fixture
+  (recovered from the test goldens): scale (2, 4,
+  1), position (10, 20, 30), identity rotation,
+  default params — hence level 30.5 and the
+  9..11 × 18..22 × 29.5..30.5 bounds in F104.4.
+- F104.6 — no base-seed change this cycle (U-67
+  still in flight there; Session 2 flag stands) and
+  no WORK-QUEUE claim: the supply is shell-side
+  only, over the base's `LlMesh.decode` /
+  `Sculpt.build` when they are exposed to Swift.
+
+## Decisions (cycle 104)
+
+- D104.1 — the iOS `WaterPrimMeshFace` carries no
+  uvs (the decision needs positions and normals
+  only), so `triangulated()` copies positions +
+  normals only, not the trunk's uv triples. The
+  surface/level/footprint/displacer math never
+  reads uvs; the divergence is documented in the
+  function, not hidden.
+- D104.2 — the supply store is keyed by sculpt
+  asset id and does not distinguish LlMesh faces
+  from a sculpt-map grid face: both arrive as one
+  `WaterPrimMesh`, both are triangulated on read.
+  The sculpt TYPE (1 vs 5) is not stored — the
+  plan does not branch on it, only on `hasSculpt`
+  for the finite-box rule.
+- D104.3 — a failed asset id stays failed until
+  `clear()`: the trunk's fetchers request each
+  asset once, and the shell mirrors that — no
+  per-sync retry, so a failed sculpt never blocks
+  the sync loop. `noteSupplied` after a failure
+  clears the failure (the `MeshLodStore` rule).
+- D104.4 — the bridge owns the supply (one
+  instance, like `meshLodStore`); the world view
+  reads it through the seam when it lands. There
+  is no live caller yet — no world view, no
+  `GetMesh2` exposure — so the seam is the
+  contract, not a live path.
+- D104.5 — the vectors live in the shared
+  `vectors.py` as R26 (the cycle-97 R25 pattern):
+  the trunk commit + blob SHAs, the triangulated
+  split / out-of-range drop / empty-mesh / vertex
+  order vectors, the four plan vectors, the
+  displacer-cut vector, the supply store vectors,
+  and the tree + landed checks. R26 supersedes R25
+  for cycle 104.
+
+## Open (cycle 104)
+
+- O104.1 — the base half: `LlMesh.decode` /
+  `Sculpt.build` + the `GetMesh2` capability are
+  not exposed to Swift, so the supply's feed point
+  (`noteWaterPrimMeshSupplied`) has no live caller
+  yet (TODO(first-Xcode-build), same pin as the
+  `MeshLodStore` feed point).
+- O104.2 — no live caller for `syncWaterPrimDraws`
+  or the supply yet: no world view exists to build
+  a `WaterPrimDrawSupply` per marked object.
+- O104.3 — the sculpt-map grid shape on iOS is
+  assumed from the trunk test (one face spanning
+  the whole shape); the `Sculpt.build` grid itself
+  is unpinned on iOS until the base half lands.
+- O104.4 — first Xcode build, Simulator/device
+  login, renderer remainder (Filament world view
+  replacing ConnectedView; water draw on screen
+  nowhere yet).
+- O104.5 — the macOS translation is the macOS
+  leg's own work (different parameters); no macOS
+  code was copied here.
+
+## Verification (cycle 104)
+
+- Cycle-104 iOS vectors (`vectors.py`, R26): the
+  trunk commit `3b0b7c70` (parent `1e778827`, tree
+  `53e2d24d`) + the four file blobs SHA-verified
+  (WorldRenderer.kt blob `3ed79322…`, 118,067
+  bytes; PrimVolume.kt blob `60d059b5…`, 21,214
+  bytes; WaterPrimRender.kt blob `66ffb182…`,
+  25,650 bytes; WaterPrimRenderTest.kt blob
+  `cd79d4a9…`, 27,883 bytes) + the triangulated
+  split / out-of-range drop / empty-mesh /
+  vertex-order vectors + the sculpt-water /
+  mesh-water / no-surface-sculpt / sculpt-displacer
+  plan vectors (level 30.5, rect 9..11 × 18..22, z
+  29.5..30.5, cut PRIMS, wake 2) + the supply
+  request-once / peek / failure / clear vectors +
+  source pins, balance scan, pbxproj validation.
+  Tree-mode result recorded in
+  `docs/MIRROR-CYCLE-104.md`; `--landed` after the
+  push.
+- OpenSim probe: passed (grid answering HTTP 404).
+- No Xcode compile — Apple proof pending.

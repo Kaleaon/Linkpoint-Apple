@@ -105,6 +105,7 @@
 		A1B2C3D4E5F6015D /* InventoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6015E /* InventoryView.swift */; };
 		A1B2C3D4E5F6015F /* CrashReportPopup.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60160 /* CrashReportPopup.swift */; };
 		A1B2C3D4E5F60161 /* WaterPrim.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60162 /* WaterPrim.swift */; };
+		A1B2C3D4E5F60216 /* WaterPrimMeshSupply.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60217 /* WaterPrimMeshSupply.swift */; };
 		A1B2C3D4E5F60163 /* WaterPrimRender.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60164 /* WaterPrimRender.swift */; };
 		A1B2C3D4E5F60165 /* WaterPrimRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60166 /* WaterPrimRenderer.swift */; };
 		A1B2C3D4E5F60167 /* AccessibleControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60168 /* AccessibleControls.swift */; };
@@ -232,6 +233,7 @@
 		A1B2C3D4E5F6015E /* InventoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60160 /* CrashReportPopup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrashReportPopup.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60162 /* WaterPrim.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaterPrim.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60217 /* WaterPrimMeshSupply.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaterPrimMeshSupply.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60164 /* WaterPrimRender.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaterPrimRender.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60166 /* WaterPrimRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaterPrimRenderer.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60168 /* AccessibleControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccessibleControls.swift; sourceTree = "<group>"; };
@@ -373,6 +375,7 @@
 				A1B2C3D4E5F6015E /* InventoryView.swift */,
 				A1B2C3D4E5F60160 /* CrashReportPopup.swift */,
 				A1B2C3D4E5F60162 /* WaterPrim.swift */,
+				A1B2C3D4E5F60217 /* WaterPrimMeshSupply.swift */,
 				A1B2C3D4E5F60164 /* WaterPrimRender.swift */,
 				A1B2C3D4E5F60166 /* WaterPrimRenderer.swift */,
 				A1B2C3D4E5F60168 /* AccessibleControls.swift */,
@@ -612,6 +615,7 @@
 				A1B2C3D4E5F6015D /* InventoryView.swift in Sources */,
 				A1B2C3D4E5F6015F /* CrashReportPopup.swift in Sources */,
 				A1B2C3D4E5F60161 /* WaterPrim.swift in Sources */,
+				A1B2C3D4E5F60216 /* WaterPrimMeshSupply.swift in Sources */,
 				A1B2C3D4E5F60163 /* WaterPrimRender.swift in Sources */,
 				A1B2C3D4E5F60165 /* WaterPrimRenderer.swift in Sources */,
 				A1B2C3D4E5F60167 /* AccessibleControls.swift in Sources */,

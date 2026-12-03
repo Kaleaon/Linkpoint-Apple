@@ -2593,6 +2593,16 @@ final class SessionBridge: ObservableObject {
 
     private var waterPrimTracker = WaterPrimTracker()
 
+    /// The mesh/sculpt prim supply (cycle 104, Android 3b0b7c70):
+    /// the cached, request-once store the world view reads when it
+    /// builds a `WaterPrimDrawSupply` for a marked mesh/sculpt prim
+    /// — the trunk's `cpuFacesForPick` faces, triangulated on read.
+    /// Per-session state, cleared with the plans (see
+    /// `clearWaterPrimPlans`); the base's `LlMesh.decode` /
+    /// `Sculpt.build` feed it through the seam below
+    /// (TODO(first-Xcode-build)).
+    let waterPrimMeshSupply = WaterPrimMeshSupply()
+
     /// Note the water-prim markers in the current scene snapshot
     /// (the trunk's `checkWaterPrimMarkers`, minus the send): any
     /// in-world prim whose hover text is exactly one U+2800 marker
@@ -2746,20 +2756,25 @@ final class SessionBridge: ObservableObject {
     /// prims' faces refresh. The world view supplies each marked
     /// object's mesh + world transform through `supplyFor` (the
     /// bridge owns neither); unmarked objects, avatars, and
-    /// attachments never reach the plan. Only parametric prims
-    /// reach the plan today: sculpt prims are `.notWater` until
-    /// the LlMesh→PrimMesh supply lands (the plan gate answers
-    /// that, so no separate sculpt check is needed here), and
+    /// attachments never reach the plan. Mesh/sculpt prims reach
+    /// the plan through the LlMesh→PrimMesh supply (cycle 104,
+    /// Android 3b0b7c70): the world view resolves the prim's
+    /// sculpt asset through `waterPrimMeshSupply` (cached,
+    /// request-once) and hands `planFor` the triangulated mesh;
+    /// while the asset is still downloading `supplyFor` returns
+    /// nil and the prim is planned on a later sync. Only the
+    /// finite-box rule stays parametric — a mesh/sculpt prim's
+    /// default params would false-positive as an untortured box.
     /// Displacers (`WaterPrimRender.Plan.Displacer`) are collected
     /// into world-space cut geometries and handed to both water
     /// renderers — the region water takes the cuts straddling its
     /// level (`regionWaterDisplacers`), each prim water instance
     /// takes the ones straddling its own level — while the
     /// displacer prim's own faces stay drawn (it is a normal prim,
-    /// not water) and it stays pickable. Sculpt displacers are
-    /// skipped with the other sculpt prims: their footprint needs
-    /// the same LlMesh→PrimMesh supply as sculpt water. No-op
-    /// while disconnected.
+    /// not water) and it stays pickable. Sculpt/mesh displacers
+    /// resolve through the same supply (their cut is
+    /// bounds-based, so the triangulated mesh works for them too).
+    /// No-op while disconnected.
     func syncWaterPrimDraws(
         supplyFor: (UUID) -> WaterPrimDrawSupply?,
         light: EnvironmentLight,
@@ -3019,14 +3034,16 @@ final class SessionBridge: ObservableObject {
     }
 
     /// Clear the water-prim mirrors (login / logout): the tracker,
-    /// the parsed settings, the plan cache and the pending fetches
-    /// are per-session state — none of them survives into the next
-    /// session, like the trunk's connect-clear.
+    /// the parsed settings, the plan cache, the pending fetches and
+    /// the mesh/sculpt supply are per-session state — none of them
+    /// survives into the next session, like the trunk's
+    /// connect-clear.
     func clearWaterPrimPlans() {
         waterPrimTracker.clear()
         waterPrimSettings = [:]
         waterPrimPlans = [:]
         waterPrimPendingFetches = []
+        waterPrimMeshSupply.clear()
         waterPrimRenderer.destroy()
         waterHiddenObjectIds = []
         regionWaterDisplacers.set([])
@@ -6870,6 +6887,46 @@ final class SessionBridge: ObservableObject {
     func clearMeshLods() {
         meshLodStore.clear()
         refreshMeshLodDiagnostics()
+    }
+
+    // MARK: - Water-prim mesh/sculpt supply (mirror cycle 104)
+
+    /// Start (or join) the fetch for a marked mesh/sculpt prim's
+    /// asset. Returns true when a fetch must start now — the world
+    /// view calls this every sync for visible mesh/sculpt prims; it
+    /// is cheap once started. The base's `LlMesh.decode` /
+    /// `Sculpt.build` supply the faces through
+    /// `noteWaterPrimMeshSupplied` (TODO(first-Xcode-build)).
+    @discardableResult
+    func requestWaterPrimMesh(assetId: UUID) -> Bool {
+        waterPrimMeshSupply.request(assetId: assetId)
+    }
+
+    /// The triangulated mesh for a sculpt asset id if its faces have
+    /// arrived, nil while the asset is still downloading, failed or
+    /// unavailable — the world view returns no supply for that prim
+    /// this sync and it is planned on a later sync.
+    func peekWaterPrimMesh(assetId: UUID) -> WaterPrimMesh? {
+        waterPrimMeshSupply.peekTriangulated(assetId: assetId)
+    }
+
+    /// Record the decoded faces for a sculpt asset id (the feed point
+    /// calls this with the base's LlMesh decode / Sculpt.build
+    /// result).
+    func noteWaterPrimMeshSupplied(assetId: UUID, mesh: WaterPrimMesh) {
+        waterPrimMeshSupply.noteSupplied(assetId: assetId, mesh: mesh)
+    }
+
+    /// Record a fetch or decode failure for a sculpt asset id. The id
+    /// stays failed until the supply is cleared — a failed sculpt
+    /// never blocks the sync loop.
+    func noteWaterPrimMeshFailed(assetId: UUID) {
+        waterPrimMeshSupply.noteFailed(assetId: assetId)
+    }
+
+    /// Drop all water-prim mesh supply state (logout / region leave).
+    func clearWaterPrimMeshSupply() {
+        waterPrimMeshSupply.clear()
     }
 
     /// Refresh the published mesh LOD diagnostics from the store.

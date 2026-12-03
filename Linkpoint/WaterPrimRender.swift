@@ -43,18 +43,22 @@
 // `maxDisplacers`), and the renderers take REGION/BOTH cuts
 // for the region water and PRIMS/BOTH cuts for prim water. The
 // displacer prim's own faces stay drawn and it stays pickable;
-// sculpt displacers wait on the LlMesh→PrimMesh supply like
-// sculpt water.
+// sculpt/mesh displacers resolve through the same supply as
+// sculpt/mesh water (cycle 104) — their cut is bounds-based,
+// so the triangulated mesh works for them too.
 //
 // The mesh handed in is the prim's local-frame geometry
-// (`PrimVolume.build` for parametric prims on the trunk). ANY
-// sculpt prim is `.notWater` (cycle 87: `planFor` returns
-// NotWater for `obj.sculpt != null`, not just mesh kind — the
-// drawn shape is the sculpt, not the parametric volume, so the
-// parametric surface math does not apply). Supplying a sculpt as
-// a `PrimMesh` needs the LlMesh→PrimMesh conversion, which is a
-// follow-up — the surface/level math here is shape-agnostic once
-// the mesh arrives.
+// (`PrimVolume.build` for parametric prims on the trunk, the
+// triangulated LlMesh/Sculpt supply for mesh/sculpt prims —
+// cycle 104, Android 3b0b7c70: `WaterPrimMesh.triangulated()`
+// below, one face per triangle, so the per-face surface test
+// works per triangle; one LlMesh submesh face, and a sculpt
+// map's single grid face even more so, spans the whole shape).
+// The surface/level math here is shape-agnostic once the mesh
+// arrives. Only the finite-box rule stays parametric (a
+// mesh/sculpt prim's default params would false-positive as an
+// untortured box, and its shape is the asset, not the
+// parametric volume).
 //
 // "Scaled normal" (spec §4) is the face normal transformed by the
 // inverse-transpose of the prim's (diagonal) scale — the geometrically
@@ -166,6 +170,62 @@ struct WaterPrimMesh {
             }
         }
         return any ? b : nil
+    }
+
+    /// One face per triangle, each with a fresh sequential
+    /// faceIndex and indices (0, 1, 2) — the trunk's
+    /// `PrimMesh.triangulated()` (cycle 104, Android 3b0b7c70).
+    /// The mesh/sculpt supply needs this: one LlMesh submesh
+    /// face — and `Sculpt.build`'s single grid face even more
+    /// so — spans the whole shape, so a per-face mean normal is
+    /// meaningless there; the triangle is the unit whose normal
+    /// points up or not (water-prims-format.md §4).
+    /// The sequential ids are triangle ids, NOT the source SL face numbers.
+    /// `WaterPrimRender` treats them as the surface units, and
+    /// nothing downstream reads them as SL faces (face-0 colour
+    /// comes from the texture entry, hiding is by localId).
+    /// Skin joints/weights are dropped: a water
+    /// plan is computed on the bind pose, and rigged water is out
+    /// of scope. The iOS face carries no uvs (the decision needs
+    /// positions and normals only), so only positions + normals
+    /// are copied here. Triangles with an out-of-range index are
+    /// dropped (the decoders already filter, this is defence in
+    /// depth); degenerate (zero-area) triangles are kept — they
+    /// contribute no area to a footprint and their vertices are
+    /// real mesh vertices. An empty index list falls back to
+    /// vertex order, exactly as the trunk does.
+    func triangulated() -> WaterPrimMesh {
+        var out: [WaterPrimMeshFace] = []
+        var next = 0
+        for face in faces {
+            let idx = face.indices.isEmpty ? Array(0..<face.vertexCount) : face.indices
+            var i = 0
+            while i + 2 < idx.count {
+                let a = idx[i]
+                let b = idx[i + 1]
+                let c = idx[i + 2]
+                if (0..<face.vertexCount).contains(a)
+                    && (0..<face.vertexCount).contains(b)
+                    && (0..<face.vertexCount).contains(c) {
+                    out.append(WaterPrimMeshFace(
+                        faceIndex: next,
+                        positions: [
+                            face.positions[a * 3], face.positions[a * 3 + 1], face.positions[a * 3 + 2],
+                            face.positions[b * 3], face.positions[b * 3 + 1], face.positions[b * 3 + 2],
+                            face.positions[c * 3], face.positions[c * 3 + 1], face.positions[c * 3 + 2],
+                        ],
+                        normals: [
+                            face.normals[a * 3], face.normals[a * 3 + 1], face.normals[a * 3 + 2],
+                            face.normals[b * 3], face.normals[b * 3 + 1], face.normals[b * 3 + 2],
+                            face.normals[c * 3], face.normals[c * 3 + 1], face.normals[c * 3 + 2],
+                        ],
+                        indices: [0, 1, 2]))
+                    next += 1
+                }
+                i += 3
+            }
+        }
+        return WaterPrimMesh(faces: out)
     }
 
     /// The unit box `PrimVolume.build` emits for default params:
@@ -328,12 +388,13 @@ struct WaterPrimObjectInput {
     var rotation: CameraQuat
     var params: WaterPrimParams
     /// The prim carries ANY sculpt (map or mesh — trunk
-    /// `obj.sculpt != null`): any sculpt prim is `.notWater`, not
-    /// just mesh kind (cycle 87, 7e523fd1 — the drawn shape is the
-    /// sculpt, not the parametric volume). Cycle 85 named this
-    /// `isMeshSculpt` (mesh kind only); the trunk's sculpt gate
-    /// widened at 7e523fd1 and this field follows it, answering the
-    /// cycle-85 D1/F85-3 sculpt-gate gap.
+    /// `obj.sculpt != null`). Cycles 87–103 this gated the whole
+    /// plan (any sculpt prim was `.notWater`); cycle 104 it gates
+    /// only the finite-box rule — a mesh/sculpt prim reaches the
+    /// plan with the triangulated LlMesh/Sculpt supply, and its
+    /// default params would false-positive as an untortured box.
+    /// The world view also reads it to choose the supply
+    /// (`WaterPrimMeshSupply`) over `PrimVolume.build`.
     var hasSculpt: Bool
     var isFlexible: Bool
     /// Face-0 RGBA (each 0...1), or nil when the object has no
@@ -361,13 +422,15 @@ struct WaterPrimObjectInput {
 
 /// The render plan for a marked prim.
 enum WaterPrimPlan: Equatable {
-    /// Not a water prim (unmarked, mesh/sculpt, or no surface faces).
+    /// Not a water prim (unmarked, or no surface faces).
     case notWater
     /// A displacer, not water: it cuts region water / water prims.
     case displacer(cut: WaterPrimDisplacerCut, wakeStrength: Float?)
     case water(
         objectId: UUID?,
-        /// Face indices whose scaled normal z > 0.5 (local frame).
+        /// Face indices whose scaled normal z > 0.5 (local frame) — SL face
+        /// numbers for parametric prims, per-triangle ids for the
+        /// triangulated mesh/sculpt supply.
         surfaceFaceIndices: [Int],
         /// World Z of the top of the surface faces.
         waterLevel: Float,
@@ -386,11 +449,16 @@ enum WaterPrimPlan: Equatable {
 enum WaterPrimRender {
     private static let eps: Float = 1e-4
 
-    /// The render plan for a marked prim. `worldPosition` /
-    /// `worldRotation` are the prim's region-space transform — for a
-    /// root prim they are the object's own position/rotation; for a
-    /// child prim the caller must resolve the linkset chain first,
-    /// because the object fields are parent-relative.
+    /// The render plan for a marked prim. `mesh` is the prim's
+    /// local-frame geometry: `PrimVolume.build` for parametric
+    /// prims, the triangulated LlMesh/Sculpt supply for
+    /// mesh/sculpt prims (the caller resolves the asset first; a
+    /// mesh whose asset has not arrived yet is planned on a later
+    /// sync, not here). `worldPosition` / `worldRotation` are the
+    /// prim's region-space transform — for a root prim they are the
+    /// object's own position/rotation; for a child prim the caller
+    /// must resolve the linkset chain first, because the object
+    /// fields are parent-relative.
     static func planFor(
         _ input: WaterPrimObjectInput,
         settings: WaterPrimSettings,
@@ -402,19 +470,20 @@ enum WaterPrimRender {
         if settings.isDisplacer {
             return .displacer(cut: settings.displacerCut, wakeStrength: settings.wakeStrength)
         }
-        // Any sculpt (map or mesh): the drawn shape is the sculpt,
-        // not the parametric volume, so the parametric surface math
-        // does not apply. Supplying a sculpt as a PrimMesh
-        // (LlMesh→PrimMesh) is the follow-up that lifts this; until
-        // then sculpt prims are NotWater.
-        if input.hasSculpt { return .notWater }
+        // Mesh/sculpt prims reach here with the triangulated supply (the
+        // caller hands in WaterPrimMesh.triangulated() of the LlMesh faces /
+        // sculpt-map grid face), so the surface math below applies to them
+        // exactly as to parametric prims. Only the finite-box rule stays
+        // parametric: a mesh/sculpt prim's params are defaults, which would
+        // false-positive as an untortured box, and its shape is the asset,
+        // not the parametric volume.
         let surface = surfaceFaceIndices(mesh: mesh, scale: input.scale)
         if surface.isEmpty { return .notWater }
         let position = worldPosition ?? input.position
         let rotation = worldRotation ?? input.rotation
         let level = waterLevel(mesh: mesh, surfaceFaces: surface, scale: input.scale,
                                worldPosition: position, worldRotation: rotation)
-        let finiteBox = isUntorturedBox(input.params) && isYawOnly(rotation)
+        let finiteBox = !input.hasSculpt && isUntorturedBox(input.params) && isYawOnly(rotation)
         let bounds = finiteBox
             ? worldBounds(mesh: mesh, scale: input.scale, worldPosition: position, worldRotation: rotation)
             : nil

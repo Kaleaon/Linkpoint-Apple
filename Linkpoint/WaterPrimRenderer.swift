@@ -472,7 +472,15 @@ struct WaterPrimRendererEntry {
 /// What the world view supplies per marked object on the
 /// object-sync cadence — the trunk's `WorldRenderer.syncWaterPrims`
 /// inputs, as Swift values (the world view owns the meshes +
-/// transforms; the bridge only reconciles them).
+/// transforms; the bridge only reconciles them). For a mesh/sculpt
+/// prim the mesh is the triangulated supply
+/// (`WaterPrimMeshSupply.peekTriangulated` — one face per triangle,
+/// fresh sequential triangle ids, not SL face numbers; cycle 104,
+/// Android 3b0b7c70); for a parametric prim it is
+/// `PrimVolume.build` (via `WaterPrimMesh.unitBox` /
+/// `.unitCylinder` until the `PrimVolume` port lands). While a
+/// mesh/sculpt prim's asset is still downloading the world view
+/// returns no supply and the prim is planned on a later sync.
 struct WaterPrimDrawSupply {
     var input: WaterPrimObjectInput
     var mesh: WaterPrimMesh
