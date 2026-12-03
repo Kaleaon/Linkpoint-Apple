@@ -171,6 +171,7 @@ above plus the format doc they cite
   PASS** (1 pending = superseded R7 pin); `--landed` after the push.
 - No Xcode compile — Apple proof pending.
 
+
 ## Mirror cycle 87 — draw half
 
 Target: Android `7e523fd1ed6e6c5c991bd3c61cf251af612d8de0`
@@ -870,3 +871,200 @@ cubemap feeds every prim-water instance.
   `docs/MIRROR-CYCLE-91.md`; `--landed` after the push.
 - No Xcode compile — Apple proof pending.
 
+---
+
+## Mirror cycle 92 — Killer Frost water prims: underwater variant when the eye drops below a prim's level
+
+Target: Linkpoint-Android `84017d51`
+("feat(app): Killer Frost water prims — underwater variant when
+the eye drops below a prim's level", committed
+2026-12-03T07:34:27Z, single parent `0985e441`, tree
+`993924d9`, 4 files, +189/−20). The trunk's remaining
+follow-up from cycle 91 (O91.1): the eye inside a prim's water
+volume now swaps that prim's surface to the underwater variant,
+per prim — mirroring the region water's swap in
+`EnvironmentRenderer`.
+
+## What landed on iOS this cycle (cycle 92)
+
+- `Linkpoint/WaterPrimRender.swift` — the trunk's `:core`
+  delta (blob `be15f30e…`, 24,740 bytes):
+  `isEyeInsideVolume(mesh:eye:waterLevel:worldPosition:
+  worldRotation:scale:)` (spec §4, best-effort): the eye is
+  inside when it is below the water level AND inside the closed
+  mesh — ray parity along the fixed tilted ray
+  `(1, 0.317, 0.113)` normalised, crossings counted by
+  Möller–Trumbore (`rayHitsTriangle`, `det < 1e-8` parallel
+  reject, `u`/`v` barycentric gates, `t > 1e-4`), odd count
+  means inside. A hollow prim's core reads as outside (the ray
+  crosses the inner wall and the outer wall); a yawed box is
+  tested by parity, not its AABB. The eye at or above the level
+  is never inside. `worldVertex` (local → scaled → rotated →
+  translated) is the same transform the level/footprint math
+  already uses. The header's "NOT computed here" note is
+  replaced — the decision half now computes it.
+- `Linkpoint/WaterPrimRenderer.swift` — the trunk's app
+  delta (blob `1b8a4ec1…`, 25,562 bytes):
+  `WaterPrimRendererEntry.underwater` (the plan-time flag) +
+  `isUnderwaterEffect(entry:)` (`entry.underwater &&
+  plan.underwaterEffect != false` — `U0` disables, an absent
+  `U` leaves it on) + `WaterPrimUnderwaterUniforms`
+  (`uFogColor` face-0 colour, `uFogDensity` clarity density
+  modified by the `u` fog modifier — always the underwater
+  branch, `uFogKS`, `uWaterHeight`, `uCameraPos`,
+  `uSurfaceAmbient`, `uLightColor`) + `resolveUnderwaterUniforms`
+  + `syncUnderwater` (uniforms ride every sync so the swap
+  never shows stale values; the flag flips only when the wanted
+  state moves) + `WaterPrimDrawCommand.underwater` /
+  `.underwaterUniforms` (the view swaps the surface entity's
+  material instance at slot 0 on the flag change) +
+  `DrawnPrim.underwaterUniforms` / `.underwater` +
+  `resolveWallUniforms` now takes the modified fog density
+  while underwater (`WaterFog.modifiedWaterFogDensity`, the
+  `u` modifier; above water the raw density is returned
+  unchanged, so the above-water look is identical) +
+  `destroy` clears the underwater state with the prims. A prim
+  created underwater starts in the wanted state directly (D92.3)
+  — the trunk builds with the surface instance and flips on the
+  first sync; same visible result from the first sync.
+- `Linkpoint/SessionBridge.swift` — the trunk's
+  `WorldRenderer` delta (blob `8691321d…`, 117,299 bytes):
+  `syncWaterPrimDraws` computes the flag at plan time, while
+  the mesh is in hand — the eye is the live camera position,
+  the level is the plan's water level, the transform is the
+  supply's linkset-resolved world transform — and carries it on
+  the entry. No new call site: the flag is computed in the
+  existing `.water` case.
+- `docs/MIRROR-CYCLE-92.md` — the record doc for this leg.
+
+## Decisions (D92)
+
+- **D92.1 — the underwater instance is uniforms + flag, not a
+  material instance.** The trunk's `PrimWater` holds an
+  `underwaterMi: MaterialInstance` and swaps it with
+  `setMaterialInstanceAt`. iOS has no Filament entity and no
+  material instances yet, so the model carries the per-sync
+  underwater uniforms + the `underwater` flag on the draw
+  command, and the view swaps on the flag change. The flag
+  alone never invents a material; the uniforms alone never
+  bind one.
+- **D92.2 — the flag is decided at plan time in the bridge,
+  not in the renderer.** The trunk decides in
+  `WorldRenderer.syncWaterPrims` while the mesh is in hand.
+  iOS decides in `SessionBridge.syncWaterPrimDraws` for the
+  same reason — the renderer never sees a mesh. The plan's
+  level and the supply's world transform are used, not the
+  input's own position/rotation: for a child prim the
+  linkset-resolved transform is the one the footprint and
+  walls already use.
+- **D92.3 — a prim created underwater starts underwater.**
+  The trunk's `create()` builds the entity with the surface
+  instance and the first sync's `updateUniforms` flips it if
+  wanted. iOS resolves the wanted state in the same sync the
+  prim is created, so no transient surface frame is modelled
+  — the visible result from the first sync is identical, and
+  the model never records a state the view did not show.
+- **D92.4 — the wall density follows the same flag.**
+  The trunk's `updateWallUniforms` passes
+  `modifiedWaterFogDensity(..., isUnderwaterEffect(entry))`.
+  iOS does the same in `resolveWallUniforms` — one flag, one
+  rule, for surface and walls alike.
+
+## Findings (F92)
+
+- **F92.1 — the tilt is the whole edge-avoidance story.**
+  The trunk casts along `(1, 0.317, 0.113)` precisely so the
+  ray stays off axis-aligned face planes and shared edges,
+  where a ray through an edge would count twice and flip the
+  parity. iOS copies the constants verbatim — a different tilt
+  would be a different test, not a translation.
+- **F92.2 — the level gate is strict on both readings.**
+  `eye.z >= waterLevel` returns false, so the eye exactly at
+  the level is never inside (the water only fills up to the
+  level); the trunk's own test pins `z = 31` above a `30.5`
+  level. The R20 vectors add the exact-at-level case from the
+  code comment — the trunk test does not pin it.
+- **F92.3 — the hollow-core vector needs a constructed mesh.**
+  iOS has no hollow-box mesh builder yet (`PrimVolume.build`
+  with `profileHollow` is unlanded; the mesh supply is
+  `unitBox` / `unitCylinder` only). The R20 hollow vector
+  runs against a hand-built outer + inner box mesh in the
+  Python mirror — the parity property (two crossings, even,
+  outside), not a `PrimVolume` output. A Swift-side hollow
+  mesh builder is O92.4.
+- **F92.4 — `u` and `U` are different keys, already parsed.**
+  Lowercase `u` is the underwater fog modifier (a float,
+  clamped 0..20); uppercase `U` is the underwater-effect
+  toggle (0/1 bool). Both were already parsed in
+  `WaterPrim.parseDescription` and already flow into
+  `WaterPrimResolvedParams.fogModifier` /
+  `.underwaterEffect` — this cycle wires them into the
+  renderer, it does not re-parse them.
+- **F92.5 — base follow-ups are base sessions' work —
+  recorded only, no base work landed here (base-seed
+  untouched; U-67 in flight, NOT landed, no WORK-QUEUE
+  claim).**
+- **F92.6 — disk 53 GB free (BELOW the 55 GB floor;
+  source-only, no downloads; already reported once — do not
+  re-report).**
+
+## Divergences recorded, not papered over (D92)
+
+- **D92.1** — renderer is still a pure model + command seam;
+  no Filament entity exists on iOS yet (first Xcode build
+  pending) — the underwater swap is uniforms + flag, not a
+  live material parameter set.
+- **D92.2** — no water.mat / underwater.mat on iOS:
+  `uFogColor` / `uFogDensity` / `uFogKS` / `uWaterHeight` /
+  `uCameraPos` / `uSurfaceAmbient` / `uLightColor` exist on
+  iOS only as the uniform-name + value contract and this
+  spec — the shader half is unlanded until the Filament
+  material lands.
+- **D92.3** — no live caller for `syncWaterPrimDraws` yet:
+  iOS has no world view feeding marked-object supplies, so
+  the plan-time flag is computed but no eye ever crosses a
+  prim's water on screen until the view lands. The seam is
+  the contract, not a dead call.
+- **D92.4** — no region-water underwater swap rides along:
+  the trunk swaps the region water in `EnvironmentRenderer`,
+  which iOS does not have; the per-prim swap lands first and
+  the region swap joins it when the region-water renderer
+  lands.
+
+## Open items (O92)
+
+- **O92.1** — live environment-sync caller for
+  `syncWaterPrimEnvironmentMap` + the region-water bind
+  beside it (O91.2, unchanged).
+- **O92.2** — Filament material landing (`uFogColor` /
+  `uFogDensity` / `uFogKS` / `uWaterHeight` / `uCameraPos` /
+  `uSurfaceAmbient` / `uLightColor` as live underwater.mat
+  parameters; the view swaps on `WaterPrimDrawCommand
+  .underwater`).
+- **O92.3** — region-water underwater swap (needs the
+  region-water renderer; the per-prim half is done).
+- **O92.4** — Swift-side hollow mesh builder
+  (`PrimVolume.build` with `profileHollow`) so the
+  hollow-core vector runs against a real mesh, not a
+  hand-built one (F92.3).
+
+## Verification (cycle 92)
+
+- Cycle-92 iOS vectors (`vectors.py`, R20): the Android
+  target commit (single parent `0985e441`, tree `993924d9`,
+  4 files) + SHA-verified trunk blobs (all 4 files,
+  recomputed hashes), all 6 new Android
+  `WaterPrimRenderTest` vectors (eye inside a box below the
+  level, eye above the level, eye outside the footprint below
+  the level, yaw-rotated box parity-not-AABB (both asserts),
+  hollow core outside, pitched box below the level)
+  transliterated against a Python mirror of
+  `isEyeInsideVolume` (plus the exact-at-level case from the
+  code comment), the renderer-state vectors (U0 disables,
+  absent `U` leaves on, wall density raw above water /
+  modified underwater, underwater uniforms resolve, swap
+  flips on crossing and back on exit, no flip when
+  unchanged, destroy clears), source pins, balance scan.
+  Tree-mode result recorded in `docs/MIRROR-CYCLE-92.md`;
+  `--landed` after the push.
+- No Xcode compile — Apple proof pending.

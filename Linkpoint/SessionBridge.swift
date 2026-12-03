@@ -2747,6 +2747,7 @@ final class SessionBridge: ObservableObject {
                     displacers.append(cut)
                 }
             case .water:
+                guard case let .water(_, _, waterLevel: level, _, _, _, _) = plan else { break }
                 let geometry = WaterPrimRender.surfaceFootprint(
                     plan: plan, mesh: supply.mesh,
                     worldPosition: supply.worldPosition,
@@ -2761,8 +2762,24 @@ final class SessionBridge: ObservableObject {
                     worldPosition: supply.worldPosition,
                     worldRotation: supply.worldRotation,
                     scale: supply.input.scale)
+                // The underwater variant (cycle 92, Android
+                // 84017d51; spec §4 "camera inside"): decided here
+                // at plan time, while the mesh is in hand — the eye
+                // is in this prim's water when it is inside the
+                // closed mesh (ray parity) and below the water
+                // level. The renderer swaps this prim's surface to
+                // the underwater variant while it holds, unless
+                // the description sets `U0`. `camera` is [x, y, z],
+                // as the uniforms already assume.
+                let eye = CameraVec3(x: camera[0], y: camera[1], z: camera[2])
+                let underwater = WaterPrimRender.isEyeInsideVolume(
+                    mesh: supply.mesh, eye: eye, waterLevel: level,
+                    worldPosition: supply.worldPosition,
+                    worldRotation: supply.worldRotation,
+                    scale: supply.input.scale)
                 entries.append(WaterPrimRendererEntry(
-                    plan: plan, geometry: geometry, walls: walls, rotation: supply.worldRotation))
+                    plan: plan, geometry: geometry, walls: walls,
+                    rotation: supply.worldRotation, underwater: underwater))
                 hidden.insert(id.uuidString)
             case .notWater:
                 break

@@ -64,10 +64,12 @@
 // raw local normal. The water level is the top (max world Z) of the
 // surface faces' vertices.
 //
-// "Camera inside" (ray parity against the mesh) is NOT computed here:
-// the trunk has no per-prim underwater path yet, and the spec marks
-// it best-effort. It belongs with the underwater renderer work, not
-// this decision module.
+// "Camera inside" (spec §4, best-effort) is [isEyeInsideVolume]:
+// the eye is in the prim's water when it is inside the closed mesh
+// (ray parity) and below the water level. The app renderer swaps
+// that prim's surface to the underwater variant (underwater.mat
+// with the prim's own fog) while the eye is inside, unless the
+// description sets `U0` (cycle 92, Android 84017d51).
 //
 // Unverified until a device/CI run proves it: no Filament entity
 // exists for a water prim yet, so nothing on screen changes from
@@ -709,6 +711,80 @@ enum WaterPrimRender {
                     > (b.rect[2] - b.rect[0]) * (b.rect[3] - b.rect[1])
             }
             .prefix(max).map { $0 }
+    }
+
+    /// Best-effort "camera inside" test (spec §4): is the eye inside this
+    /// prim's water volume — inside the closed mesh (ray parity) and below
+    /// the water level? The ray is cast from the eye along one fixed tilted
+    /// direction and the triangle crossings counted (Möller–Trumbore); an
+    /// odd count means inside. The tilt keeps the ray off the axis-aligned
+    /// face planes and away from shared edges, where a ray through an edge
+    /// would count twice and flip the parity — the spec marks the whole
+    /// test best-effort, and a hollow prim's core correctly reads as
+    /// outside (the ray crosses the inner wall and the outer wall).
+    /// The eye at or above the level is never inside, whatever the mesh
+    /// says — the water only fills up to the level.
+    /// (Cycle 92, Android 84017d51 — the trunk's
+    /// `WaterPrimRender.isEyeInsideVolume`, verbatim.)
+    static func isEyeInsideVolume(
+        mesh: WaterPrimMesh,
+        eye: CameraVec3,
+        waterLevel: Float,
+        worldPosition: CameraVec3,
+        worldRotation: CameraQuat,
+        scale: CameraVec3
+    ) -> Bool {
+        if eye.z >= waterLevel { return false }
+        let dir = CameraVec3(x: 1, y: 0.317, z: 0.113).normalized()
+        var crossings = 0
+        for face in mesh.faces {
+            let idx = face.indices.isEmpty ? Array(0..<face.vertexCount) : face.indices
+            var i = 0
+            while i + 2 < idx.count {
+                let a = worldVertex(face: face, vi: idx[i], scale: scale,
+                                    worldPosition: worldPosition, worldRotation: worldRotation)
+                let b = worldVertex(face: face, vi: idx[i + 1], scale: scale,
+                                    worldPosition: worldPosition, worldRotation: worldRotation)
+                let c = worldVertex(face: face, vi: idx[i + 2], scale: scale,
+                                    worldPosition: worldPosition, worldRotation: worldRotation)
+                if rayHitsTriangle(origin: eye, dir: dir, a: a, b: b, c: c) { crossings += 1 }
+                i += 3
+            }
+        }
+        return crossings % 2 == 1
+    }
+
+    /// Möller–Trumbore: does the ray from `origin` along `dir` hit the
+    /// triangle `a`/`b`/`c` ahead of the origin?
+    private static func rayHitsTriangle(
+        origin: CameraVec3, dir: CameraVec3,
+        a: CameraVec3, b: CameraVec3, c: CameraVec3
+    ) -> Bool {
+        let e1 = b - a
+        let e2 = c - a
+        let p = dir.cross(e2)
+        let det = e1.dot(p)
+        if abs(det) < 1e-8 { return false }
+        let invDet = 1 / det
+        let t = origin - a
+        let u = t.dot(p) * invDet
+        if u < 0 || u > 1 { return false }
+        let q = t.cross(e1)
+        let v = dir.dot(q) * invDet
+        if v < 0 || u + v > 1 { return false }
+        return e2.dot(q) * invDet > 1e-4
+    }
+
+    /// One mesh vertex in world space (local → scaled → rotated →
+    /// translated).
+    private static func worldVertex(
+        face: WaterPrimMeshFace, vi: Int, scale: CameraVec3,
+        worldPosition: CameraVec3, worldRotation: CameraQuat
+    ) -> CameraVec3 {
+        let local = CameraVec3(x: face.positions[vi * 3],
+                               y: face.positions[vi * 3 + 1],
+                               z: face.positions[vi * 3 + 2])
+        return worldPosition + worldRotation.rotate(scaled(local, scale: scale))
     }
 
     /// World-space AABB of the mesh: the 8 corners of the local
