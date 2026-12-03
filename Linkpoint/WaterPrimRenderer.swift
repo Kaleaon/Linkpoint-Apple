@@ -581,8 +581,9 @@ final class WaterPrimRenderer {
     /// Killer Frost water prims, spec §3, Phase 5 track, step
     /// (c)+(d)). The caller is
     /// `SessionBridge.syncWaterPrimEnvironmentMap`, beside the
-    /// region water's bind when the region-water renderer lands,
-    /// so both water kinds always see the same cubemap:
+    /// region-water bind (`SessionBridge`
+    /// .syncRegionWaterEnvironmentMap`, cycle 93), so both
+    /// water kinds always see the same cubemap:
     /// `texture` is the reflections cubemap, or nil when the
     /// cubemap was torn down (dynamic-sky IBL flag off) or never
     /// built (format unsupported). A null bind restores the white
