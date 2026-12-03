@@ -29,7 +29,7 @@ Recorded, not diagnosed, not re-landed.
   the sync-gate protocol, since the head moved
   under this leg)
 - Code: `6fa3d2fa8ec7017b5f62d5df75ebb9bf6c3011a1` (local `e4aa467640cb20f8bd793c08db1d73acfd41665e`, tree `bc42cda24b765538756b32f10dbe6bd770a83719`)
-- Record: TBD (local TBD, tree TBD)
+- Record: `45b74c0ed7dc788485680dfdf088e704013724fb` (local `780a312dce88fa7f3cb4ffa281af6b20912887f9`, tree `21257e76675ef8370674b46fe4abe081ae5da916`)
 - Follow-up: TBD (local TBD, tree TBD)
 
 ## Landed
