@@ -1379,3 +1379,160 @@ bytes) + the `WorldRenderer.syncEnvironment` call site
 - OpenSim probe: passed (grid answering HTTP 404; dotnet
   OpenSim.dll listening on 127.0.0.1:9000).
 - No Xcode compile — Apple proof pending.
+
+## Mirror cycle 94 — Killer Frost water prims: S/W/O renderer keys on prim water
+
+Target: Linkpoint-Android remote main `1e424b26`
+(tree `976bd7b6`, parent `84017d51`, committed
+2026-12-03T08:31:45Z). Trunk sources (all SHA-verified
+by recomputing the git blob hash of the fetched
+content): core `WaterPrimWind.kt` (NEW, blob
+`53acbf22…`, 4,153 bytes), tests
+`WaterPrimWindTest.kt` (NEW, blob `52510f2c…`, 4,616
+bytes), core `WaterPrimRender.kt` (blob `a1b151fe…`,
+24,866 bytes, +5/−3 doc-only hunk), app
+`WaterPrimRenderer.kt` (blob `f2664418…`, 26,296
+bytes, +20/−9). No `.mat` change on the trunk — the
+shader already consumes `uTime`/`uWaveDir`.
+
+## What landed on iOS this cycle (cycle 94)
+
+- `Linkpoint/WaterPrimWind.swift` (NEW) — the trunk's
+  `:core` `WaterPrimWind` (blob `53acbf22…`), pure Swift,
+  no Filament: `resolve` (prim-local directions →
+  prim yaw → wind rotation O, counterclockwise in XY
+  viewed from +Z → scaled by wind speed W) +
+  `scaledTime` (elapsed time × S) + `Resolved`
+  (`largeDirection` / `smallDirection` / `timeScale`).
+  Defaults + clamps verbatim: S 0–4 default 1, W
+  0.1–50 default 1, O degrees default 0; missing keys
+  reproduce today's values exactly. The rotation is
+  the prim's `CameraQuat.rotate` (the trunk's
+  `Quat.rotate` formula, ported verbatim in
+  `CameraPresets.swift`); only x/y survive, because
+  the shader scrolls on world XY.
+- `Linkpoint/WaterPrimRenderer.swift` — the per-sync
+  application (the trunk's `updateUniforms` hunk):
+  `resolveUniforms` now resolves the wind once per
+  sync and sets `uTime` to the S-scaled time and
+  `uWaveDir1`/`uWaveDir2` to the resolved directions,
+  replacing the yaw-only rotation. The header doc and
+  the `waveDir1`/`waveDir2` field docs now name S/W/O
+  as done. No new draw command: the uniforms already
+  carried `timeSeconds`/`waveDir1`/`waveDir2`.
+- `Linkpoint/WaterPrimRender.swift` — the doc-only hunk
+  (the trunk's `ResolvedWaterParams` comment): S/W/O
+  are now consumed via `WaterPrimWind`; R/D/P/T/C/V/Y
+  still pass through as-is.
+- `Linkpoint/Linkpoint.xcodeproj/project.pbxproj` —
+  `WaterPrimWind.swift` wired (`...60175` build /
+  `...60176` ref; live max now `...60176`).
+
+## Decisions (D94)
+
+- **D94.1** — the analytic fallback keeps the fixed
+  web-renderer wave tables (trunk choice, ported as a
+  doc fact): W and O move only the normal-mapped path;
+  S moves both paths, through `uTime`. No iOS code
+  branches on the path — the uniforms are the same
+  either way.
+- **D94.2** — the resolver clamps raw floats (S 0–4,
+  W 0.1–50) even though the parser in `WaterPrim.swift`
+  already clamps on the way in — the trunk's second
+  line of defence, ported verbatim, not a re-parse.
+- **D94.3** — no wind-rotation normalisation in the
+  resolver (the trunk takes O in degrees straight to
+  radians): O = 360 is the identity through cos/sin,
+  and the parser's [0, 360) normalisation is a
+  separate, earlier step.
+
+## Findings (F94)
+
+- **F94.1** — the S/W/O keys were already parsed on
+  iOS (`WaterPrim.swift`: `windSpeed` clamped 0.1–50,
+  `windRotation` normalised, `timeScale` clamped 0–4)
+  and already carried on `WaterPrimResolvedParams`;
+  this cycle wires them in, it does not re-parse
+  them — exactly the trunk's shape (new resolver +
+  per-sync application, no parser change).
+- **F94.2** — composition order is yaw-then-wind,
+  never the reverse: the `yawThenWindComposes`
+  vector (local (1, 0), yaw 90 → world (0, 1), wind
+  90 → (−1, 0), W 2 → (−2, 0)) pins it, and the
+  `windRotationTurnsDirections` vector pins O = 90
+  turning (1, 0) into (0, 1) with no yaw.
+- **F94.3** — missing keys reproduce today's values
+  exactly: `defaultsPassThrough` resolves to the
+  input directions with `timeScale` 1 and
+  `scaledTime(10, nil)` = 10 — the old yaw-only
+  rotation is the W = 1 / O = 0 special case.
+- **F94.4** — no base-seed touch (U-67 in flight, NOT
+  landed; no WORK-QUEUE claim); no `.mat` change (the
+  trunk made none; iOS has no water.mat — shader
+  facts stay pinned as contract only, D93.2).
+- **F94.5** — s287 honoured: PR #6 merge `9d206282`
+  NOT fetched/checked out/mirrored; only the
+  `1e424b26` head state was read via API.
+
+## Divergences recorded, not papered over (D94)
+
+- **D94.1** — renderer still a pure model + command
+  seam, no Filament entity on iOS yet (D93.1,
+  unchanged): the S-scaled `uTime` and the
+  wind-resolved `uWaveDir1`/`uWaveDir2` are uniform
+  values, not a live material instance.
+- **D94.2** — no water.mat on iOS (D93.2, unchanged):
+  the `uTime`/`uWaveDir1`/`uWaveDir2` names and the
+  S/W/O semantics exist only as the uniform-name +
+  value contract; the normal-map scroll
+  (`t = uTime * 0.5`), analytic phase and displacer
+  wake terms are trunk shader facts, not iOS code.
+- **D94.3** — no live caller for `resolveUniforms`
+  with real S/W/O keys yet (D92.3, unchanged): no
+  world view feeds supplies; the first prim with
+  S/W/O keys exercises the path on the first sync.
+- **D94.4** — the displacer wake ripple moves with S
+  through `uTime` on the trunk; on iOS the wake band
+  is the cycle-89 `WaterPrimDisplacerUniforms` pack,
+  whose ripple is a shader term — S reaches it only
+  when the material lands.
+
+## Open items (O94)
+
+- **O94.1** — Filament material landing (O93.1,
+  unchanged): water.mat / underwater.mat as live
+  parameters (`uTime` S-scaled, `uWaveDir1` /
+  `uWaveDir2` wind-resolved, `uEnvironmentMap`
+  samplerCube, `uUseEnvironmentMap`,
+  `uReflectionLod` probe mip, linear sample,
+  tone-mapped like the analytic path).
+- **O94.2** — the DynamicSH supply (O93.2, unchanged).
+- **O94.3** — the IndirectLight manager (O93.3,
+  unchanged).
+- **O94.4** — the live world view (O93.4, unchanged):
+  1 Hz environment sync + per-sync prim-water sync
+  with real S/W/O keys; first Xcode build +
+  Simulator / device leg.
+- **O94.5** — the region-water renderer (O93.5,
+  unchanged).
+- **O94.6** — Swift-side hollow mesh builder (O93.6,
+  unchanged).
+
+## Verification (cycle 94)
+
+- Cycle-94 iOS vectors (`vectors.py`, R22): the Android
+  head commit (single parent `84017d51`, tree
+  `976bd7b6`) + SHA-verified trunk blobs (all 4 files,
+  recomputed hashes), all 11 `WaterPrimWindTest`
+  vectors transliterated (defaults, S scaling + clamp,
+  O rotation / full turn / half turn, W scaling +
+  clamp, yaw-then-wind composition, yaw alone) + the
+  renderer-seam vectors (`resolveUniforms` applies S
+  to `timeSeconds` and W/O to the wave directions;
+  missing keys reproduce the old yaw-only values) +
+  source pins, balance scan. Tree-mode result recorded
+  in `docs/MIRROR-CYCLE-94.md`; `--landed` after the
+  push.
+- OpenSim probe: passed (grid answering HTTP 404; dotnet
+  OpenSim.dll listening on 127.0.0.1:9000).
+- No Xcode compile — Apple proof pending.

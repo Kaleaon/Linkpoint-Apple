@@ -111,6 +111,7 @@
 		A1B2C3D4E5F60169 /* EnvironmentMapBind.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60170 /* EnvironmentMapBind.swift */; };
 		A1B2C3D4E5F60171 /* DynamicCubemap.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60172 /* DynamicCubemap.swift */; };
 		A1B2C3D4E5F60173 /* ReflectionsManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60174 /* ReflectionsManager.swift */; };
+		A1B2C3D4E5F60175 /* WaterPrimWind.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60176 /* WaterPrimWind.swift */; };
 		A1B2C3D4E5F600A3 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600A4 /* Localizable.xcstrings */; };
 		A1B2C3D4E5F600D2 /* linkpoint_base.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600D1 /* linkpoint_base.xcframework */; };
 /* End PBXBuildFile section */
@@ -220,6 +221,7 @@
 		A1B2C3D4E5F60170 /* EnvironmentMapBind.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EnvironmentMapBind.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60172 /* DynamicCubemap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DynamicCubemap.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60174 /* ReflectionsManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReflectionsManager.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60176 /* WaterPrimWind.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaterPrimWind.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600A4 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		A1B2C3D4E5F60014 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A1B2C3D4E5F60021 /* Linkpoint.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Linkpoint.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -345,6 +347,7 @@
 				A1B2C3D4E5F60170 /* EnvironmentMapBind.swift */,
 				A1B2C3D4E5F60172 /* DynamicCubemap.swift */,
 				A1B2C3D4E5F60174 /* ReflectionsManager.swift */,
+				A1B2C3D4E5F60176 /* WaterPrimWind.swift */,
 				A1B2C3D4E5F600A4 /* Localizable.xcstrings */,
 				A1B2C3D4E5F60014 /* Info.plist */,
 				A1B2C3D4E5F600D1 /* linkpoint_base.xcframework */,
@@ -535,6 +538,7 @@
 				A1B2C3D4E5F60169 /* EnvironmentMapBind.swift in Sources */,
 				A1B2C3D4E5F60171 /* DynamicCubemap.swift in Sources */,
 				A1B2C3D4E5F60173 /* ReflectionsManager.swift in Sources */,
+				A1B2C3D4E5F60175 /* WaterPrimWind.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
