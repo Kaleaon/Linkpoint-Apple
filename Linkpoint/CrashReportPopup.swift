@@ -537,7 +537,7 @@ struct CrashDetectedDialog: View {
                         .buttonStyle(.bordered)
                         .accessibilityIdentifier("crash_dialog_share")
                         Button {
-                            AutoBugReporter.shared.uploadReportNow(report.id)
+                            AutoBugReporter.shared.uploadReportNow(reportId: report.id)
                             AutoBugReporter.shared.dismissCrashPrompt(report.id)
                             bridge.refreshDiagnosticsState()
                             onClose()

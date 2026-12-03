@@ -100,6 +100,11 @@ final class DiagnosticsAndShellTests: XCTestCase {
         XCTAssertEqual(crumbs.count, 60)
         XCTAssertEqual(crumbs.first?.message, "crumb 6 token=REDACTED")
         XCTAssertEqual(crumbs.last?.message, "crumb 65 token=REDACTED")
+
+        // Verify CrashDetectedDialog upload/dismiss entry points accept a non-queued report id cleanly.
+        reporter.uploadReportNow(reportId: "non-existent-report-id")
+        reporter.dismissCrashPrompt("non-existent-report-id")
+        XCTAssertTrue(reporter.reviewedReportIds.contains("non-existent-report-id"))
     }
 
     // MARK: - TeleportSession & AccessibilityRemap
