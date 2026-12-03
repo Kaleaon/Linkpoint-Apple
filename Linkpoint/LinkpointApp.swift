@@ -402,11 +402,12 @@ struct ConnectedView: View {
                 .buttonStyle(.bordered)
                 .controlSize(.large)
                 // Appearance (layout packs + theme, mirror cycle
-                // 35): the Theme & Layout picker — 6 layout packs ×
-                // 24 colour packs, applied live and persisted to
-                // this account's file. The sheet lives here until
-                // the iOS shell grows a unified Settings screen —
-                // the same pattern as Camera and Text Mode.
+                // 35, catalogue grown cycle 80): the Theme & Layout
+                // picker — 8 layout packs × 30 colour packs, applied
+                // live and persisted to this account's file. The sheet
+                // lives here until the iOS shell grows a unified
+                // Settings screen — the same pattern as Camera and
+                // Text Mode.
                 Button("Appearance") {
                     showingAppearance = true
                 }

@@ -3,8 +3,8 @@
 // The SwiftUI mirror of Android's AppearancePicker.kt: a
 // Layout Pack + Colour Pack switcher, accessible from the Login
 // screen and the ConnectedView button list so users can test any
-// of the 6 layout packs × 24 colour packs live in place. Layout
-// packs (6) in a two-column tile grid; colour packs (24,
+// of the 8 layout packs × 30 colour packs live in place. Layout
+// packs (8) in a two-column tile grid; colour packs (30,
 // filterable by family) as rows with token swatches.
 //
 // iOS parameters honoured (translation, never an Android copy):
@@ -180,7 +180,7 @@ private struct LayoutWireframePreview: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: chrome == .bottomDock || chrome == .lcarsSplitFrame ? 6 : 0)
+            RoundedRectangle(cornerRadius: chrome == .bottomDock || chrome == .lcarsSplitFrame || chrome == .orbitalHud ? 6 : 0)
                 .fill(frameBackground)
             switch chrome {
             case .bottomDock:
@@ -243,6 +243,26 @@ private struct LayoutWireframePreview: View {
                     Rectangle().fill(accent).frame(height: 2)
                 }
                 .padding(3)
+            case .orbitalHud:
+                VStack(spacing: 2) {
+                    Capsule()
+                        .fill(muted)
+                        .frame(height: 3)
+                        .padding(.horizontal, 5)
+                    Rectangle().fill(surface)
+                    Capsule()
+                        .fill(accent)
+                        .frame(height: 4)
+                        .padding(.horizontal, 6)
+                }
+                .padding(2)
+            case .compactDock:
+                VStack(spacing: 2) {
+                    Rectangle().fill(muted).frame(height: 3)
+                    Rectangle().fill(surface)
+                    Rectangle().fill(accent).frame(height: 3)
+                }
+                .padding(2)
             }
         }
     }

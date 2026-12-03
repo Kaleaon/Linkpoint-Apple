@@ -249,8 +249,9 @@ Vercel endpoint is NOT deployed yet, so reports queue on-device and
 no live leg can complete until it lands; see
 `docs/BUG-REPORTING-IOS.md`), and the layout packs + theme support
 shell-side piece (mirror cycle 35 — Swift mirror of the Android
-`4c7ea6f7` theme piece: 6 layout packs × 24 colour packs = 144
-combinations, `ColorContrast` WCAG enforcement + `LinkpointScheme` /
+`4c7ea6f7` theme piece, catalogue grown to 8 layout packs × 30 colour
+packs = 240 combinations by mirror cycle 80 from Android `9caf359c`,
+`ColorContrast` WCAG enforcement + `LinkpointScheme` /
 `LinkpointExtraColors` builders transliterated exactly, the "Theme &
 Layout" picker sheet (layout tiles with wireframe previews + colour
 rows with token swatches, family filter) on the login and connected
