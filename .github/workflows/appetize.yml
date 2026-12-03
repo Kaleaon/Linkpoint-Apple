@@ -55,6 +55,17 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      - name: Cache Gradle & Kotlin/Native toolchain
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.konan
+          key: ${{ runner.os }}-konan-gradle-${{ hashFiles('linkpoint-base/gradle/**', 'linkpoint-base/*.gradle.kts') }}
+          restore-keys: |
+            ${{ runner.os }}-konan-gradle-
+
       - name: Show Xcode and Swift versions
         run: |
           xcodebuild -version
@@ -77,7 +88,7 @@ jobs:
         run: |
           H=$(find Linkpoint/Frameworks -name "linkpoint_base.h" | head -1)
           echo "header: $H ($(wc -l < "$H") lines)"
-          grep -nE "JoinFlow|CmdLine|GrabSurfaceInfo|createHttp|HttpCFNetworkKt|LanguagePreference|RegionInfo|NearbyAvatar|refreshBalance|@interface.*Grid|@protocol.*Grid" "$H" | head -120 || true
+          grep -nE "JoinFlow|CmdLine|GrabSurfaceInfo|createHttp|HttpCFNetworkKt|LanguagePreference|RegionInfo|NearbyAvatar|Friend|refreshBalance|@interface.*Grid|@protocol.*Grid" "$H" | head -120 || true
 
       - name: Upload generated framework header (diagnostics artifact)
         uses: actions/upload-artifact@v4
@@ -89,7 +100,14 @@ jobs:
 
       - name: Build and zip for Appetize
         working-directory: Linkpoint-Apple
-        run: sh scripts/package-appetize.sh ../linkpoint-base
+        run: |
+          set -o pipefail
+          if ! sh scripts/package-appetize.sh ../linkpoint-base 2>&1 | tee /tmp/appetize-build.log; then
+            grep -E "error:|FAIL:|fatal error:" /tmp/appetize-build.log | head -40 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit 1
+          fi
 
       - name: Verify the zip
         working-directory: Linkpoint-Apple
@@ -98,6 +116,7 @@ jobs:
       - name: Run Xcode simulator unit tests (LinkpointTests)
         working-directory: Linkpoint-Apple
         run: |
+          set -o pipefail
           SIM_UDID=$(xcrun simctl list devices available -j | python3 -c '
           import json, sys
           data = json.load(sys.stdin)
@@ -115,7 +134,7 @@ jobs:
           ')
           echo "Using iOS Simulator UDID: $SIM_UDID"
           xcrun simctl boot "$SIM_UDID" || true
-          xcodebuild test \
+          if ! xcodebuild test \
             -project Linkpoint/Linkpoint.xcodeproj \
             -scheme Linkpoint \
             -configuration Debug \
@@ -126,7 +145,12 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
             ARCHS=arm64 \
-            ONLY_ACTIVE_ARCH=YES
+            ONLY_ACTIVE_ARCH=YES 2>&1 | tee /tmp/xcodebuild-test.log; then
+            grep -E "error:|failed -|FAIL:" /tmp/xcodebuild-test.log | head -40 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit 1
+          fi
 
       - name: Upload Appetize zip as artifact
         uses: actions/upload-artifact@v4

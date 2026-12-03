@@ -33,6 +33,9 @@
 // the caller keeps its own track.
 
 import Foundation
+#if canImport(CoreFoundation)
+import CoreFoundation
+#endif
 
 enum DirectorPersistence {
 
