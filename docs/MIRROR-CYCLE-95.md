@@ -21,7 +21,7 @@ bytes), app `WaterPrimRenderer.kt` (blob `f2664418…`,
 
 - Parent (cycle-94 follow-up): `4973e38a`
 - Code: `f24663c64384e7110fecf5ae85056e93a6bcca31` (local `e26b26626a8834801aa9a7fa697070b19731e9ab`, tree `340cf36ca12d0b428bc3a088c11b2386ab592f34`)
-- Record: TBD (local TBD, tree TBD)
+- Record: `d81d43d9fad7a542518c943a5652d92467c3019d` (local `d595c507e785108786dd07d60768b6a344655804`, tree `3306fc35e23241c0c99a76881e41ad08fb22fca2`)
 - Follow-up: TBD (local TBD, tree TBD)
 
 ## Landed
