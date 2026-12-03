@@ -118,6 +118,32 @@ in the code.
 - **Disk:** 55 GB free at start and end — at the floor; no
   downloads, no clones, no toolchain installs.
 
+## Mirror cycle 110 — TPV 3-gap fix, shell side (Dec 3, 2026)
+
+Android `41e8d244` + `7d63ca88`. Full spec: `docs/TPV-IOS.md`
+(F110/D110/O110); record: `docs/MIRROR-CYCLE-110.md`.
+
+- Real build version: the version line shows the actual stamped
+  build via `installedAppVersion()` (was a hardcoded
+  "Linkpoint Viewer 2.0.0"); `SessionBridge.viewerVersion`
+  exposes the same value for the login request once base-seed
+  `LoginRequest` gains the `viewerVersion` field (base
+  follow-up — base `Login.kt:210` still sends
+  `ViewerIdentity.VERSION` "2.0.0" today).
+- ToS gate: per-grid persisted acceptance (`TosAcceptance`,
+  UserDefaults `linkpoint.tosAccepted.<gridKey>`); the login
+  screen shows the grid's ToS link (opens externally) + checkbox
+  and blocks Log in until accepted; `SessionBridge.login`
+  enforces the same gate. Base `buildParams` still hardcodes
+  `agree_to_tos` / `read_critical` = true (base follow-up) — the
+  shell does not work around it.
+- Disclosure: the not-Linden-Lab wording (Android verbatim) on
+  the login screen and the in-session version screen.
+- REASONS audit: base `describeFailure` is clean
+  (`known?.second`, no verbatim branch) and the iOS failure path
+  holds no nullable lookup — the `7d63ca88` bug never existed
+  outside Android's core copy.
+
 ## Pending (needs real Apple tooling — Joe's call where)
 
 1. Build the base XCFramework (`iosArm64` /
