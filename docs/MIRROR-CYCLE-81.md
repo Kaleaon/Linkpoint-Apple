@@ -6,7 +6,9 @@ font scaling & reduced motion", 7 files) + the `1440e2c4` trio
 (Theme.kt / ThemedToolChrome.kt / ThemeAndLayoutTest.kt), in the
 trunk at `9caf359c`.
 
-**Shas:** code remote TBD (local TBD, tree TBD, parent `1b98471e`)
+**Shas:** code remote `e61a7bf8904b8ece78e0b0ef2caf96615d495eea` (local
+`acab366a0cdcf0c8b2ccea6826122c740f99765e`, tree
+`660dccc5b1f463021eb3a19296fbdccd025b5bc6`, parent `1b98471e`)
 → record remote TBD (local TBD, tree TBD) → follow-up remote TBD
 (local TBD, tree TBD). Remote Apple head was `1b98471e` (cycle-80
 follow-up) at leg start; re-read fresh immediately before pushing.
@@ -68,7 +70,8 @@ in pbxproj as `...60155` build / `...60156` ref):**
 ## Verification
 
 Cycle-81 iOS vectors (`vectors.py`, fixed name, R9 added on top of
-the cycle-78 R1–R6 regression + cycle-80 R7–R8): tree-mode TBD /
+the cycle-78 R1–R6 regression + cycle-80 R7–R8): tree-mode **197/0/1
+ALL PASS** (1 pending = R7.iosNoStatusToken, superseded by R9) /
 landed-mode TBD. R9 covers: PR #7 merge file list (+/− counts,
 live API), trio reference blobs, Python mirrors of every pure
 function (map description ×3, tiles 25/centre/corners, compass
