@@ -1536,3 +1536,212 @@ shader already consumes `uTime`/`uWaveDir`.
 - OpenSim probe: passed (grid answering HTTP 404; dotnet
   OpenSim.dll listening on 127.0.0.1:9000).
 - No Xcode compile — Apple proof pending.
+
+## Mirror cycle 95 — Killer Frost water prims: C94-1 lit-program uWaveDir uniforms + normal-map scroll — the W/O consumer
+
+Target: Linkpoint-Android remote main `1e424b26`
+(tree `976bd7b6`, parent `84017d51`, committed
+2026-12-03T08:31:45Z) — the SAME trunk head as cycle
+94. No new trunk commit: this cycle records the
+MATERIAL-side consumer contract the future Filament
+water material must satisfy (O94.1-adjacent), against
+the trunk water.mat at that head. Trunk source
+(SHA-verified by recomputing the git blob hash of the
+fetched content): `materials/water.mat` (blob
+`293ad0ba…`, 17,743 bytes, UNCHANGED in `1e424b26` —
+the shader already consumes `uTime`/`uWaveDir` on
+the normal-map scroll path). The cycle-94 resolver
+blobs are re-verified, not re-landed: core
+`WaterPrimWind.kt` (blob `53acbf22…`, 4,153 bytes),
+tests `WaterPrimWindTest.kt` (blob `52510f2c…`, 4,616
+bytes), app `WaterPrimRenderer.kt` (blob `f2664418…`,
+26,296 bytes).
+
+## What landed on iOS this cycle (cycle 95)
+
+- `Linkpoint/WaterMaterialScroll.swift` (NEW) — the
+  Filament material consumer contract for the W/O
+  normal-map scroll, pure Swift, no Filament: the
+  trunk water.mat scroll recipe pinned verbatim as
+  the consumer the future material must satisfy —
+  `scrollTime` (`t = uTime * 0.5`), `coordinates`
+  (bigWave = worldXY * (0.04, 0.04) + uWaveDir1 * t
+  * 0.055; littleA = worldXY * (0.45, 0.9) +
+  uWaveDir2 * t * 0.13; littleB = worldXY * (0.1,
+  0.2) + uWaveDir1 * t * 0.1), the combination
+  weights as contract constants ((wave1 + wave2 *
+  0.4 + wave3 * 0.6) * 0.5 — shader-side, after
+  sampling, not recomputed here), and the
+  analytic-fallback boundary as `coordinates(for:
+  worldXY:)` returning nil when the normal map is
+  not bound. Uniform names + types pinned in the
+  header doc: uTime float, uWaveDir1/uWaveDir2
+  float2, uNormalMap/uNormalMap2 sampler2d,
+  uWaterBlend float (stays 0), uNormalScaleMap
+  float3, uUseNormalMap float (the gate).
+- `Linkpoint/Linkpoint.xcodeproj/project.pbxproj` —
+  `WaterMaterialScroll.swift` wired (`...60177`
+  build / `...60178` ref; live max now `...60178`).
+
+## Decisions (D95)
+
+- **D95.1** — the scroll recipe is pinned as a
+  CONSUMER contract, not a shader: iOS has no
+  water.mat and no Filament entity (D93.2/D94.1,
+  unchanged), so the pure model computes the
+  coordinates the material must apply and the
+  vectors prove the numbers — the material, when it
+  lands, satisfies the contract instead of
+  re-deriving it.
+- **D95.2** — the combination weights (wave2 0.4,
+  wave3 0.6, overall 0.5) are pinned as constants
+  but NOT recomputed in the model: they apply after
+  texture sampling, and there is no texture to
+  sample in a pure model. A future material test
+  against a fetched normal map checks them.
+- **D95.3** — the analytic-fallback boundary is
+  encoded as nil, not as a flag the caller must
+  remember: `coordinates(for:worldXY:)` returns nil
+  when `useNormalMap` is false, so a caller cannot
+  accidentally apply a W/O scroll to the fallback,
+  whose fixed uDirection01/23 tables are not the
+  description's wave directions.
+- **D95.4** — no new draw command and no change to
+  `resolveUniforms`: the cycle-94 seam already
+  supplies everything the consumer needs
+  (`timeSeconds` S-scaled, `waveDir1`/`waveDir2`
+  wind-resolved, `useNormalMap` from availability).
+  This cycle adds the consumer, not another seam.
+
+## Findings (F95)
+
+- **F95.1** — the trunk water.mat scroll recipe, read
+  from the fetched blob (not the brief): `t =
+  uTime * 0.5`; bigWave `vWorld.xy * (0.04, 0.04) +
+  uWaveDir1 * t * 0.055`; littleA `vWorld.xy *
+  (0.45, 0.9) + uWaveDir2 * t * 0.13`; littleB
+  `vWorld.xy * (0.1, 0.2) + uWaveDir1 * t * 0.1`;
+  `wavef = (wave1 + wave2 * 0.4 + wave3 * 0.6) *
+  0.5`; the branch is gated on `uUseNormalMap >
+  0.5` and the `else` branch uses fixed
+  `uDirection01`/`uDirection23` tables with `arg =
+  dot(direction[i], vWorld.xy) * frequency[i] +
+  uTime * phase[i]` — W/O never appear there.
+- **F95.2** — the trunk renderer applies the resolver
+  per sync (WaterPrimRenderer.kt:418-426, fetched
+  blob `f2664418…`): `WaterPrimWind.resolve(...)`
+  then `mi.setParameter("uTime",
+  scaledTime(timeSeconds, p.timeScale))`,
+  `uWaveDir1`/`uWaveDir2` from the resolved
+  directions — the exact seam the iOS
+  `resolveUniforms` mirrors (cycle 94, re-verified
+  in R23, not re-landed).
+- **F95.3** — scroll rate doubles at W = 2 and the
+  scroll direction rotates with O, by construction
+  of the recipe: the offset is `uWaveDir * t *
+  coeff` and uWaveDir already carries W (magnitude)
+  and O (rotation) from the cycle-94 resolver — the
+  R23 consumer vectors prove it end to end (W = 2
+  doubles each layer's offset; O = 90 turns a
+  (1, 0) scroll into a (0, 1) scroll).
+- **F95.4** — S = 0 freezes the scroll: uTime = 0
+  gives t = 0, so every layer's coordinates are the
+  bare worldXY * base scale — the same freeze the
+  trunk gets, since S reaches the scroll only
+  through uTime.
+- **F95.5** — missing keys reproduce today's values:
+  the defaults (S = 1, W = 1, O = 0) resolve to the
+  prim-local directions with uTime = elapsed, so the
+  consumer's coordinates are the pre-cycle-94
+  yaw-only scroll — the R23 seam vectors pin it.
+- **F95.6** — CORRECTION to the cycle-93/94 record:
+  the trunk message's "WaterPrimWindTest 11/11" is
+  wrong (F94.6) and the cycle-94 sections of this
+  spec and of `docs/MIRROR-CYCLE-94.md` repeat the
+  "11" — the fetched `WaterPrimWindTest.kt` blob
+  holds exactly 10 `@Test` methods, all 10
+  transliterated, pinned by `R22.vTrunkTestCount`
+  and re-pinned by `R23.vTrunkTestCount`. The
+  cycle-94 sections stand as written (history);
+  this section records the correction.
+- **F95.7** — no base-seed touch (U-67 in flight, NOT
+  landed; no WORK-QUEUE claim); no `.mat` change
+  (the trunk made none; iOS has no water.mat).
+- **F95.8** — s287 honoured: PR #6 merge `9d206282`
+  NOT fetched/checked out/mirrored; only the
+  `1e424b26` head state was read via API.
+
+## Divergences recorded, not papered over (D95)
+
+- **D95.1** — renderer still a pure model + command
+  seam, no Filament entity on iOS yet (D94.1,
+  unchanged): the scroll coordinates are computed
+  values, not a live material instance — no live
+  caller feeds `coordinates(for:worldXY:)` a world
+  position yet.
+- **D95.2** — no water.mat on iOS (D94.2, unchanged):
+  the scroll recipe, coefficients, weights and
+  uniform names/types exist only as the consumer
+  contract in `WaterMaterialScroll.swift`; the
+  fetch + mix + combine still happen only in the
+  trunk shader.
+- **D95.3** — no live caller for `resolveUniforms`
+  with real S/W/O keys yet (D94.3, unchanged): no
+  world view feeds supplies; the first prim with
+  S/W/O keys exercises the seam on the first sync,
+  and the first normal-mapped prim exercises the
+  consumer.
+- **D95.4** — the displacer wake ripple moves with S
+  through `uTime` on the trunk (D94.4, unchanged);
+  on iOS the wake band is the cycle-89
+  `WaterPrimDisplacerUniforms` pack, whose ripple
+  is a shader term — S reaches it only when the
+  material lands.
+
+## Open items (O95)
+
+- **O95.1** — Filament material landing (O94.1,
+  unchanged, now with its consumer contract pinned
+  here): water.mat / underwater.mat as live
+  parameters (`uTime` S-scaled, `uWaveDir1` /
+  `uWaveDir2` wind-resolved, `uEnvironmentMap`
+  samplerCube, `uUseEnvironmentMap`,
+  `uReflectionLod` probe mip, linear sample,
+  tone-mapped like the analytic path) — the material
+  must satisfy `WaterMaterialScroll` (scroll
+  coefficients 0.055 / 0.13 / 0.1, t factor 0.5,
+  weights 0.4 / 0.6 / 0.5, analytic boundary).
+- **O95.2** — the DynamicSH supply (O94.2, unchanged).
+- **O95.3** — the IndirectLight manager (O94.3,
+  unchanged).
+- **O95.4** — the live world view (O94.4, unchanged):
+  1 Hz environment sync + per-sync prim-water sync
+  with real S/W/O keys; first Xcode build +
+  Simulator / device leg.
+- **O95.5** — the region-water renderer (O94.5,
+  unchanged).
+- **O95.6** — Swift-side hollow mesh builder (O94.6,
+  unchanged).
+
+## Verification (cycle 95)
+
+- Cycle-95 iOS vectors (`vectors.py`, R23): the trunk
+  water.mat blob SHA-verified (blob `293ad0ba…`,
+  17,743 bytes, recomputed hash) + the scroll recipe
+  pinned line by line from the fetched .mat text
+  (t factor, three coefficients, three base scales,
+  combination weights, uUseNormalMap gate, analytic
+  uDirection01/23 tables) + the cycle-94 resolver
+  blobs re-verified + the 10 `WaterPrimWindTest`
+  methods re-counted (F95.6) + the consumer vectors
+  (scroll rate doubles at W = 2; O rotates scroll
+  direction; S = 0 freezes scroll; missing keys
+  reproduce today's values; analytic fallback
+  untouched — nil coordinates; per-sync application
+  from the existing seam) + source pins, balance
+  scan. Tree-mode result recorded in
+  `docs/MIRROR-CYCLE-95.md`; `--landed` after the
+  push.
+- OpenSim probe: passed (grid answering HTTP 404; dotnet
+  OpenSim.dll listening on 127.0.0.1:9000).
+- No Xcode compile — Apple proof pending.

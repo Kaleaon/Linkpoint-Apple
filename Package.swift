@@ -63,6 +63,7 @@ let pureSwiftSources: [String] = [
     "VoiceProcessingSettingsStore.swift",
     "WaterFog.swift",
     "WaterGlint.swift",
+    "WaterMaterialScroll.swift",
     "WaterPrim.swift",
     "WaterPrimRender.swift",
     "WaterPrimRenderer.swift",

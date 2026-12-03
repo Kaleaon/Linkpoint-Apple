@@ -450,6 +450,16 @@ final class RenderingAndSceneTests: XCTestCase {
         XCTAssertEqual(WaterPrimWind.scaledTime(10.0, timeScale: 0), 0.0, accuracy: 1e-5)
         XCTAssertEqual(WaterPrimWind.scaledTime(10.0, timeScale: 99), 40.0, accuracy: 1e-5)
 
+        // Mirror Cycle 95: WaterMaterialScroll normal-map scroll coordinates and analytic fallback nil gate.
+        XCTAssertNil(WaterMaterialScroll.coordinates(for: swoUniforms, worldXY: [100, 200]))
+        var normalMappedUniforms = swoUniforms
+        normalMappedUniforms.useNormalMap = true
+        let scrollCoords = WaterMaterialScroll.coordinates(for: normalMappedUniforms, worldXY: [100, 200])
+        XCTAssertNotNil(scrollCoords)
+        // t = 5.0 * 0.5 = 2.5; bigWave = (100*0.04 + 0*2.5*0.055, 200*0.04 + 2*2.5*0.055) = (4.0, 8.275).
+        XCTAssertEqual(scrollCoords!.bigWave[0], 4.0, accuracy: 1e-4)
+        XCTAssertEqual(scrollCoords!.bigWave[1], 8.275, accuracy: 1e-4)
+
         let wallCmds = renderer.wallDrawCommands()
         XCTAssertEqual(wallCmds.count, 1)
         XCTAssertEqual(wallCmds[0].bounds, [128, 128, 22, 5, 5, 2])
