@@ -138,6 +138,94 @@ final class DiagnosticsAndShellTests: XCTestCase {
         XCTAssertEqual(table.conflicts().first?.key, "KeyW")
     }
 
+    // MARK: - WorldInputConfig & WorldInputController (Mirror Cycle 78)
+
+    func testWorldInputConfigRoundTripConflictAndTraversalGuard() {
+        let base = WorldInputConfig.default
+        XCTAssertEqual(WorldInputConfig.parse(base.serialize()), base)
+        XCTAssertEqual(WorldInputConfig.parse(nil), base)
+
+        // Shift+Tab is the traversal chord and must never be bindable (trap T13).
+        let shiftTab = WorldKeyChord(key: .tab, shift: true)
+        XCTAssertTrue(shiftTab.isTraversalChord)
+        let refused = base.withKeyBinding(action: .openQuickMenu, chord: shiftTab)
+        XCTAssertEqual(refused, base)
+
+        // Bare Tab CAN be bound deliberately; conflict replacement removes prior owner.
+        let bareTab = WorldKeyChord(key: .tab)
+        let tabBound = base.withKeyBinding(action: .openQuickMenu, chord: bareTab)
+        XCTAssertEqual(tabBound.keyBindings[.openQuickMenu]?.first, bareTab)
+        XCTAssertEqual(WorldInputConfig.parse(tabBound.serialize()), tabBound)
+
+        let wChord = WorldKeyChord(key: .w)
+        XCTAssertEqual(base.findKeyConflict(action: .jumpFlyUp, chord: wChord), .moveForward)
+        let replaced = base.withKeyBinding(action: .jumpFlyUp, chord: wChord, replaceConflict: true)
+        XCTAssertFalse(replaced.keyBindings[.moveForward]?.contains(wChord) ?? true)
+        XCTAssertEqual(replaced.keyBindings[.jumpFlyUp]?.first, wChord)
+
+        // Deadzone + quadratic smoothing.
+        XCTAssertEqual(WorldInputConfig.shapeAxis(0.10, deadzone: 0.15), 0)
+        XCTAssertEqual(WorldInputConfig.shapeAxis(-0.15, deadzone: 0.15), 0)
+        XCTAssertEqual(WorldInputConfig.shapeAxis(1.0, deadzone: 0.15), 1.0, accuracy: 0.0001)
+        XCTAssertEqual(WorldInputConfig.shapeAxis(-1.0, deadzone: 0.15), -1.0, accuracy: 0.0001)
+        let mid = WorldInputConfig.shapeAxis(0.575, deadzone: 0.15) // normalized 0.5 -> 0.25
+        XCTAssertEqual(mid, 0.25, accuracy: 0.001)
+    }
+
+    func testWorldInputControllerFocusGatesExactChordsAndCapture() {
+        let controller = WorldInputController()
+        // iOS defaults viewportFocused to false (D78.7 / trap T7).
+        XCTAssertFalse(controller.viewportFocused)
+
+        controller.worldActive = true
+        // Without viewportFocused, keyboard is NOT consumed, but gamepad bypasses viewportFocused (trap T8).
+        XCTAssertFalse(controller.dispatchKeyDirect(.w, down: true))
+        XCTAssertEqual(controller.axes.moveForward, 0)
+
+        var firedActions: [WorldAction] = []
+        controller.onAction = { firedActions.append($0) }
+        XCTAssertTrue(controller.dispatchGamepadButton(.buttonY, down: true))
+        XCTAssertTrue(controller.dispatchGamepadButton(.buttonY, down: false))
+        XCTAssertEqual(firedActions, [.toggleFly])
+
+        // Gaining viewport focus unlocks exact-chord keyboard input.
+        controller.viewportFocused = true
+        XCTAssertTrue(controller.dispatchKeyDirect(.a, down: true))
+        XCTAssertEqual(controller.axes.turnYaw, 1)
+        XCTAssertEqual(controller.axes.moveStrafe, 0)
+        XCTAssertTrue(controller.dispatchKeyDirect(.a, down: false))
+
+        XCTAssertTrue(controller.dispatchKeyDirect(.a, down: true, shift: true))
+        XCTAssertEqual(controller.axes.moveStrafe, 1)
+        XCTAssertEqual(controller.axes.turnYaw, 0)
+
+        // Opening an overlay or focusing text input clears held axes immediately (D78.5).
+        controller.overlayOpen = true
+        XCTAssertEqual(controller.axes.moveStrafe, 0)
+        controller.overlayOpen = false
+
+        // Even when bare Tab is bound, Shift+Tab passes through unconsumed so focus can leave the viewport.
+        controller.updateConfig(
+            controller.config.withKeyBinding(action: .openQuickMenu, chord: WorldKeyChord(key: .tab))
+        )
+        XCTAssertFalse(controller.dispatchKeyDirect(.tab, down: true, shift: true))
+        XCTAssertTrue(controller.dispatchKeyDirect(.tab, down: true))
+        XCTAssertEqual(firedActions.last, .openQuickMenu)
+
+        // Rebind capture: Escape cancels capture, non-exempt chord is captured.
+        var cancelled = false
+        var captured: WorldCapturedInput?
+        controller.captureListener = { captured = $0 }
+        controller.captureCancelListener = { cancelled = true }
+        XCTAssertTrue(controller.dispatchKeyDirect(.escape, down: true))
+        XCTAssertTrue(cancelled)
+        XCTAssertNil(captured)
+
+        controller.captureListener = { captured = $0 }
+        XCTAssertTrue(controller.dispatchKeyDirect(.g, down: true, ctrl: true))
+        XCTAssertEqual(captured, .keyboard(WorldKeyChord(key: .g, ctrl: true)))
+    }
+
     // MARK: - Simulator App-Host Integration Tests (Xcode Linkpoint.app Host)
 
     #if !canImport(LinkpointCore) && canImport(UIKit)
@@ -149,9 +237,14 @@ final class DiagnosticsAndShellTests: XCTestCase {
         XCTAssertEqual(info["CFBundleShortVersionString"] as? String, "2.0.0")
         XCTAssertNotNil(info["UILaunchScreen"])
 
+        // Mirror Cycle 80 layout pack and palette catalog parity.
+        XCTAssertEqual(LayoutPacks.all.count, 8)
+        XCTAssertEqual(Palettes.all.count, 30)
+
         let bridge = SessionBridge()
         XCTAssertEqual(bridge.state, .idle)
         XCTAssertFalse(SessionBridge.grids.isEmpty)
+        XCTAssertFalse(bridge.worldInputController.viewportFocused)
 
         // External SLurl while idle populates pendingLoginDestination and startLocation.
         let handled = bridge.handleExternalSlurl("secondlife://Welcome%20Hub/100/200/35")

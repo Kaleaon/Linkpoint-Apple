@@ -1,0 +1,613 @@
+// Linkpoint for iOS — world-input settings (design §14).
+//
+// The Controls settings surface for the 3D world input, in
+// iOS parameters. Mirror cycle 78 of Android Merge PR #17
+// (`8c719052f149677711630e220100df564eb7bd59`, 2026-12-02T22:05:34Z,
+// "fix(a11y,input): add accessible WorldSurfaceView, single-pointer
+// HUD/world controls, and viewport-scoped key handling").
+//
+// Grounded (read at the merge, blob-SHA-verified — see
+// docs/WORLD-HUD-A11Y-IOS.md for the full table):
+// - `WorldInput.kt` (merge blob `1d19549a`) — `InputConfig`
+//   defaults + `serialize` / `parse` (lines 120–200).
+// - `ControlsSettingsScreen.kt` (merge blob `94ebc2f4`) —
+//   toggles (lines 171–221), sliders (lines 250–306),
+//   binding rows + capture dialog (lines 412–447).
+// - Parity spec S15–S16 / vectors V17–V18 / traps T1, T3, T9,
+//   T13: `~/workspace/goals/linkpoint-viewer-new-version-continual-development/hidden_files/mirror78-android-spec.md`.
+// - The macOS translation (`MacWorldInputSettings.swift`,
+//   landed cycle 78 on Kaleaon/linkpoint-mac `22064cb2`)
+//   was read as the sibling reference; the iOS decisions
+//   below diverge from it where iOS parameters differ
+//   (notably D-WC-IOS-3: the rebind UI lives HERE, in the
+//   Controls pane — the trunk's shape — where macOS put it
+//   in the Accessibility pane's remap editor).
+//
+// The settings MODEL is `WorldInputConfig`
+// (`WorldInput.swift` — the stranded cycle-78 file,
+// recovered and completed this cycle): this file adds only
+// the per-account store and the SwiftUI pane, never a
+// second binding table. The pane writes the store; the
+// world view applies the values on attach (the LOD
+// `applySettings` pattern) — until the world view lands,
+// the settings persist only, and the pane says so.
+//
+// iOS parameters honoured:
+// - No unified Settings screen exists in this shell yet,
+//   so the pane lives as its own sheet off ConnectedView
+//   (the Camera / Text Mode / LOD pattern).
+// - Keys arrive via `UIKeyCommand` (hardware keyboards on
+//   iPad) or the HID path; gamepad buttons via
+//   GameController. The capture flow drives the
+//   controller's `captureListener` — the same listener the
+//   world view's key path feeds when it lands
+//   (O-U74-IOS-3) — so a captured chord on this pane is
+//   the chord the world view will consume.
+// - Touch-first: every control is at least 48 pt tall
+//   (spec S16 / trap T1's single floor); toggles are
+//   row-level switches with a spoken On/Off value; sliders
+//   expose name + value and hide their decorative label
+//   text (the trunk's `clearAndSetSemantics {}`).
+//
+// Decisions:
+// - D-WC-IOS-1 Defaults and ranges are the trunk's,
+//   verbatim (`WorldInput.kt:135-141`,
+//   `ControlsSettingsScreen.kt:250-306`): deadzone 0.15
+//   (0.04–0.40), sensitivity 1.0× (0.25–2.5), turn speed
+//   2.1 rad/s (0.8–4.0), invert X/Y off, keyboard/gamepad
+//   on. They live in `WorldInputConfig.default`; this file
+//   pins the slider ranges only.
+// - D-WC-IOS-2 The file format is the config's own `v=1`
+//   key=value text (`WorldInputConfig.serialize()` /
+//   `parse()`) — the shell owns the file, the config owns
+//   the format. Parse is tolerant: a missing or
+//   unparseable value fails safe to its default; unknown
+//   lines are dropped.
+// - D-WC-IOS-3 The rebind UI lives in THIS pane (the
+//   trunk's shape): per-action primary + alternate rows
+//   with "Rebind …" actions, a capture sheet with the
+//   trunk's prompt ("Press Esc to cancel or Tab to
+//   navigate dialog actions."), explicit Bind Esc / Bind
+//   Tab buttons (S15 — the two exempt keys stay bindable
+//   deliberately), and a conflict alert with Overwrite /
+//   Cancel only (Swap removed, per PR #17). The
+//   Accessibility pane's remap editor (`AccessibilityRemap
+//   .swift`) is a separate, older table — it does NOT
+//   own these bindings, and this pane never writes to it.
+// - D-WC-IOS-4 Strafe is keyboard/gamepad-only on iOS
+//   (spec trap T3 — the trunk's D-pad offers turn, not
+//   strafe, and the old touch strafe is gone). The pane
+//   does not present any on-screen control as a strafe
+//   replacement; the footer names the gap honestly.
+// - D-WC-IOS-5 The traversal chord (Shift+Tab) can never
+//   be bound (trap T13): `withKeyBinding` refuses it, the
+//   capture sheet's prompt says Tab navigates, and the
+//   Bind Tab button binds BARE Tab only. Bare Tab bound to
+//   a world action is consumed while the viewport holds
+//   focus; Shift+Tab still escapes.
+//
+// UNVERIFIED-ON-APPLE: no Xcode compile here; the capture
+// sheet's key delivery (no `UIKeyCommand` path exists yet,
+// O-U74-IOS-3), the per-account file round-trip on device,
+// and the spoken On/Off + slider values under VoiceOver
+// are first-build pins (T78.1–T78.3).
+
+import Foundation
+import SwiftUI
+
+// MARK: - Settings store (the AccessibilitySettingsStore precedent)
+
+/// The per-account store for the world-input config.
+/// The account follows the login (see `SessionBridge`'s
+/// `worldInputAccount`); signed out it holds the viewer
+/// defaults and writes nothing. Home:
+/// `Application Support/linkpoint/world-input/<grid>_<name>/world-input-settings.txt`
+/// (the sandboxed container's Application Support —
+/// allowed without an entitlement, the diagnostics
+/// precedent). The file format is the config's own `v=1`
+/// key=value text (D-WC-IOS-2).
+enum WorldInputSettingsStore {
+    static let fileName = "world-input-settings.txt"
+
+    /// The account's world-input directory:
+    /// Application Support/linkpoint/world-input/
+    /// <grid>_<name>/. The name is sanitized the same way
+    /// as the accessibility settings' file name.
+    static func settingsDirectory(gridKey: String, name: String) -> URL? {
+        guard let support = FileManager.default.urls(
+            for: .applicationSupportDirectory, in: .userDomainMask
+        ).first else {
+            return nil
+        }
+        let account = "\(AccessibilitySettingsStore.sanitize(gridKey))_\(AccessibilitySettingsStore.sanitize(name))"
+        return support
+            .appendingPathComponent("linkpoint", isDirectory: true)
+            .appendingPathComponent("world-input", isDirectory: true)
+            .appendingPathComponent(account, isDirectory: true)
+    }
+
+    /// The account's settings file URL.
+    static func settingsURL(gridKey: String, name: String) -> URL? {
+        settingsDirectory(gridKey: gridKey, name: name)?
+            .appendingPathComponent(fileName, isDirectory: false)
+    }
+
+    /// True when the account has a settings file on disk.
+    static func exists(gridKey: String, name: String) -> Bool {
+        guard let url = settingsURL(gridKey: gridKey, name: name) else {
+            return false
+        }
+        return FileManager.default.fileExists(atPath: url.path)
+    }
+
+    /// The account's stored config, or nil when no file
+    /// exists (the caller falls back to the viewer
+    /// defaults — a missing file is not an error).
+    static func load(gridKey: String, name: String) -> WorldInputConfig? {
+        guard let url = settingsURL(gridKey: gridKey, name: name),
+              let text = try? String(contentsOf: url, encoding: .utf8) else {
+            return nil
+        }
+        return WorldInputConfig.parse(text)
+    }
+
+    /// Persist the config for the account. Returns false
+    /// when the write failed (the caller keeps the old
+    /// in-memory value — the write-then-update rule).
+    @discardableResult
+    static func save(_ config: WorldInputConfig, gridKey: String, name: String) -> Bool {
+        guard let directory = settingsDirectory(gridKey: gridKey, name: name),
+              let url = settingsURL(gridKey: gridKey, name: name) else {
+            return false
+        }
+        do {
+            try FileManager.default.createDirectory(
+                at: directory, withIntermediateDirectories: true)
+            try config.serialize().write(
+                to: url, atomically: true, encoding: .utf8)
+            return true
+        } catch {
+            return false
+        }
+    }
+}
+
+// MARK: - Rebind capture coordinator
+
+/// The capture-sheet state for one rebind: which action +
+/// slot is being rebound, what the controller captured, and
+/// whether a conflict needs the Overwrite / Cancel alert.
+/// The controller's `captureListener` writes into this
+/// object (the sheet installs it on appear and clears it
+/// on disappear); the view observes it and applies the
+/// binding. Gamepad capture has no Esc cancel (trap T9) —
+/// only the sheet's Cancel button.
+@MainActor
+final class WorldRebindCapture: ObservableObject {
+    @Published var action: WorldAction?
+    @Published var slot: Int = 0
+    @Published var captured: WorldCapturedInput?
+    @Published var cancelled = false
+
+    /// Begin capturing for an action + slot (0 = primary,
+    /// 1 = alternate).
+    func begin(action: WorldAction, slot: Int) {
+        self.action = action
+        self.slot = slot
+        captured = nil
+        cancelled = false
+    }
+
+    /// A chord / button arrived from the controller's
+    /// capture listener.
+    func receive(_ input: WorldCapturedInput) {
+        captured = input
+    }
+
+    /// Escape cancelled the capture without overwriting
+    /// the binding (the controller's cancel listener).
+    func cancel() {
+        cancelled = true
+        action = nil
+        captured = nil
+    }
+
+    /// Stop capturing without invoking the cancel path
+    /// (the sheet closed another way).
+    func stop() {
+        action = nil
+        captured = nil
+        cancelled = false
+    }
+}
+
+// MARK: - Settings pane (ControlsSettingsScreen.kt, spec S16)
+
+/// The CONTROLS pane (mirror cycle 78): the input-split
+/// toggles, the tuning, and the key/gamepad rebind rows, in
+/// iOS parameters — touch-first, per-account persistence,
+/// every control at least 48 pt tall (spec S16 / trap T1).
+/// The pane reads the bridge-owned input controller; its
+/// `onChange` is the session cycle's push seam (the LOD
+/// `lodFactor` pattern): until the world view exists the
+/// settings persist only, and the input controller picks
+/// the new value up on the next apply.
+struct WorldInputSettingsView: View {
+    @ObservedObject var controller: WorldInputController
+    var onChange: (WorldInputConfig) -> Void = { _ in }
+
+    @StateObject private var capture = WorldRebindCapture()
+    @State private var showingCapture = false
+    @State private var conflict: WorldInputConflict?
+    @FocusState private var captureButtonFocus: WorldCaptureButton?
+
+    private enum WorldCaptureButton: Hashable {
+        case bindEsc, bindTab, clearBinding, cancel
+    }
+
+    /// A pending overwrite decision: the captured chord
+    /// conflicts with another action's binding.
+    private struct WorldInputConflict: Identifiable {
+        var id: String { "\(action.rawValue)-\(slot)" }
+        var action: WorldAction
+        var chord: WorldKeyChord
+        var slot: Int
+        var conflictingAction: WorldAction
+    }
+
+    /// The binding sections, in the trunk's category order
+    /// (movement → camera → interaction → interface).
+    private static let categories: [WorldActionCategory] = [
+        .movement, .camera, .interaction, .interface,
+    ]
+
+    private var config: WorldInputConfig { controller.config }
+
+    var body: some View {
+        Form {
+            Section("Keyboard & controller") {
+                inputToggle(
+                    title: "Hardware Keyboard",
+                    subtitle: "World keys (WASD, arrows, E/C, F, Space) drive the avatar and camera.",
+                    isOn: binding(\.keyboardEnabled),
+                    label: "Hardware keyboard",
+                    hint: "Off means no world key is consumed — the keyboard types into text fields and drives menus only.")
+                inputToggle(
+                    title: "Game Controller",
+                    subtitle: "A connected controller drives the avatar and camera.",
+                    isOn: binding(\.gamepadEnabled),
+                    label: "Game controller",
+                    hint: "Off means the controller feeds nothing — the keyboard and touch stay the only inputs.")
+            }
+
+            Section("Sensitivity & axes") {
+                inputSlider(
+                    name: "Stick Deadzone",
+                    value: binding(\.stickDeadzone),
+                    range: 0.04...0.40,
+                    valueText: "\(Int((config.stickDeadzone * 100).rounded()))%",
+                    label: "Stick deadzone",
+                    hint: "The stick deflection ignored as noise, as a percentage.")
+                inputSlider(
+                    name: "Camera Look Sensitivity",
+                    value: binding(\.lookSensitivity),
+                    range: 0.25...2.5,
+                    valueText: String(format: "%.2f×", config.lookSensitivity),
+                    label: "Camera look sensitivity",
+                    hint: "How fast the camera turns for a given keyboard or stick movement.")
+                inputSlider(
+                    name: "Keyboard Turn Speed",
+                    value: binding(\.turnSpeedRadPerSec),
+                    range: 0.8...4.0,
+                    valueText: String(format: "%.1f rad/s", config.turnSpeedRadPerSec),
+                    label: "Keyboard turn speed",
+                    hint: "How fast the avatar turns while a turn key is held.")
+                inputToggle(
+                    title: "Invert Look Y (Pitch)",
+                    subtitle: nil,
+                    isOn: binding(\.invertLookY),
+                    label: "Invert look Y",
+                    hint: "Reverses the up/down look direction.")
+                inputToggle(
+                    title: "Invert Look X (Yaw)",
+                    subtitle: nil,
+                    isOn: binding(\.invertLookX),
+                    label: "Invert look X",
+                    hint: "Reverses the left/right look direction.")
+            }
+
+            Section("Key bindings") {
+                ForEach(Self.categories, id: \.self) { category in
+                    Section(category.rawValue) {
+                        ForEach(WorldAction.allCases.filter { $0.category == category }, id: \.self) { action in
+                            bindingRow(action: action)
+                        }
+                    }
+                }
+            }
+
+            Section {
+                Button("Reset controls to viewer defaults") {
+                    let next = WorldInputConfig.default
+                    applyConfig(next)
+                }
+                .frame(minHeight: 48)
+                .accessibilityHint("Restores the viewer defaults: keyboard and controller on, deadzone 15%, sensitivity 1.00×, turn speed 2.1 rad/s, no inversion, standard Second Life keys.")
+            } footer: {
+                Text("Key bindings are captured on this pane, not in the Accessibility remap editor — that table is a separate, older mapping. Strafe is keyboard and controller only: no on-screen strafe control exists yet (the trunk's D-pad offers turn, not strafe). Bare Tab can be bound deliberately; Shift+Tab always moves focus and can never be bound. The settings persist now; the world view applies them when it lands.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .navigationTitle("Controls")
+        .sheet(isPresented: $showingCapture) {
+            captureSheet
+        }
+        .alert(item: $conflict) { conflict in
+            Alert(
+                title: Text("Binding already in use"),
+                message: Text("\(conflict.chord.displayLabel) is already bound to \(conflict.conflictingAction.label). Overwrite it?"),
+                primaryButton: .default(Text("Overwrite")) {
+                    let next = config.withKeyBinding(
+                        action: conflict.action, chord: conflict.chord,
+                        slot: conflict.slot, replaceConflict: true)
+                    applyConfig(next)
+                },
+                secondaryButton: .cancel())
+        }
+        .onChange(of: capture.captured) { _, captured in
+            guard let captured, let action = capture.action else { return }
+            applyCaptured(captured, action: action, slot: capture.slot)
+        }
+    }
+
+    /// One action's two binding rows (primary + alternate),
+    /// in the trunk's shape
+    /// (`ControlsSettingsScreen.kt` `BindingRow`): "Action,
+    /// Primary Key: <label>" with a "Rebind …" action.
+    private func bindingRow(action: WorldAction) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(action.label)
+                .font(.callout)
+            HStack {
+                bindingSlotButton(action: action, slot: 0)
+                Spacer()
+                bindingSlotButton(action: action, slot: 1)
+            }
+        }
+        .frame(minHeight: 48)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("\(action.label)")
+    }
+
+    private func bindingSlotButton(action: WorldAction, slot: Int) -> some View {
+        let chords = config.keyBindings[action] ?? []
+        let chord = slot < chords.count ? chords[slot] : nil
+        let slotName = slot == 0 ? "Primary Key" : "Alternate Key"
+        return Button(chord?.displayLabel ?? "Not bound") {
+            capture.begin(action: action, slot: slot)
+            showingCapture = true
+        }
+        .buttonStyle(.bordered)
+        .frame(minHeight: 48)
+        .accessibilityLabel("\(action.label), \(slotName): \(chord?.displayLabel ?? "Not bound")")
+        .accessibilityHint("Rebind \(action.label) \(slotName)")
+    }
+
+    /// The rebind capture sheet (trunk
+    /// `ControlsSettingsScreen.kt:412-447`): the prompt, the
+    /// Bind Esc / Bind Tab affordances for the two exempt
+    /// keys, and Cancel. While it is up, the controller's
+    /// capture listener routes keys here; Tab moves focus
+    /// between the buttons; Enter/Space activate the
+    /// focused button instead of capturing.
+    private var captureSheet: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 16) {
+                if let action = capture.action {
+                    Text("Press a key for \(action.label) (\(capture.slot == 0 ? "Primary" : "Alternate")).")
+                        .font(.headline)
+                }
+                Text("Press Esc to cancel or Tab to navigate dialog actions.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                if let captured = capture.captured {
+                    switch captured {
+                    case .keyboard(let chord):
+                        Text("Captured: \(chord.displayLabel)")
+                            .font(.callout)
+                    case .gamepad(let button):
+                        Text("Captured: \(button.displayLabel)")
+                            .font(.callout)
+                    }
+                }
+                HStack(spacing: 12) {
+                    Button("Bind Esc") {
+                        bindExemptKey(.escape)
+                    }
+                    .buttonStyle(.bordered)
+                    .frame(minHeight: 48)
+                    .focused($captureButtonFocus, equals: .bindEsc)
+                    .accessibilityHint("Binds Escape to this action. Escape stays the in-world camera reset by default and stays rebindable.")
+                    Button("Bind Tab") {
+                        bindExemptKey(.tab)
+                    }
+                    .buttonStyle(.bordered)
+                    .frame(minHeight: 48)
+                    .focused($captureButtonFocus, equals: .bindTab)
+                    .accessibilityHint("Binds Tab to this action. Shift+Tab still moves focus and can never be bound.")
+                }
+                HStack(spacing: 12) {
+                    Button("Clear Binding") {
+                        clearBinding()
+                    }
+                    .buttonStyle(.bordered)
+                    .frame(minHeight: 48)
+                    .focused($captureButtonFocus, equals: .clearBinding)
+                    Button("Cancel") {
+                        cancelCapture()
+                    }
+                    .buttonStyle(.bordered)
+                    .frame(minHeight: 48)
+                    .focused($captureButtonFocus, equals: .cancel)
+                }
+                Spacer()
+                Text("Gamepad capture has no Esc cancel — only this Cancel button (the trunk's trap T9). Modifier-only keys are never captured.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .padding()
+            .navigationTitle("Rebind key")
+            .navigationBarTitleDisplayMode(.inline)
+            .onAppear {
+                // The listener is cleared on disappear (and
+                // on Cancel), so the strong capture below is
+                // bounded by the sheet's lifetime.
+                let captureObject = capture
+                controller.captureListener = { input in
+                    Task { @MainActor in captureObject.receive(input) }
+                }
+                controller.captureCancelListener = {
+                    Task { @MainActor in captureObject.cancel() }
+                }
+            }
+            .onDisappear {
+                controller.captureListener = nil
+                controller.captureCancelListener = nil
+                controller.captureDialogButtonFocused = false
+                capture.stop()
+                showingCapture = false
+            }
+            .onChange(of: captureButtonFocus) { _, focused in
+                controller.captureDialogButtonFocused = focused != nil
+            }
+            .onChange(of: capture.cancelled) { _, cancelled in
+                if cancelled { showingCapture = false }
+            }
+        }
+    }
+
+    /// Apply a captured chord / button: conflict → the
+    /// Overwrite / Cancel alert; otherwise bind directly.
+    /// A gamepad capture binds the button; a keyboard
+    /// capture binds the chord (the traversal chord can
+    /// never arrive here — the controller refuses it).
+    private func applyCaptured(_ input: WorldCapturedInput, action: WorldAction, slot: Int) {
+        switch input {
+        case .keyboard(let chord):
+            if let conflicting = config.findKeyConflict(action: action, chord: chord) {
+                conflict = WorldInputConflict(
+                    action: action, chord: chord, slot: slot,
+                    conflictingAction: conflicting)
+            } else {
+                let next = config.withKeyBinding(action: action, chord: chord, slot: slot)
+                applyConfig(next)
+            }
+        case .gamepad(let button):
+            // Gamepad conflicts overwrite directly (the
+            // trunk's conflict dialog is keyboard-chord
+            // shaped); the binding row shows the result
+            // immediately.
+            let next = config.withGamepadBinding(action: action, button: button)
+            applyConfig(next)
+        }
+        capture.stop()
+        showingCapture = false
+    }
+
+    /// Bind an exempt key (Esc / Tab) directly, without
+    /// capture (trunk `ControlsSettingsScreen.kt:412-447`
+    /// Bind-Esc / Bind-Tab). Bare Tab only — Shift+Tab is
+    /// never bound (trap T13).
+    private func bindExemptKey(_ key: WorldKey) {
+        guard let action = capture.action else { return }
+        let chord = WorldKeyChord(key: key)
+        if let conflicting = config.findKeyConflict(action: action, chord: chord) {
+            conflict = WorldInputConflict(
+                action: action, chord: chord, slot: capture.slot,
+                conflictingAction: conflicting)
+        } else {
+            let next = config.withKeyBinding(action: action, chord: chord, slot: capture.slot)
+            applyConfig(next)
+        }
+        capture.stop()
+        showingCapture = false
+    }
+
+    private func clearBinding() {
+        guard let action = capture.action else { return }
+        let next = config.withKeyBinding(action: action, chord: nil, slot: capture.slot)
+        applyConfig(next)
+        capture.stop()
+        showingCapture = false
+    }
+
+    private func cancelCapture() {
+        controller.captureListener = nil
+        controller.captureCancelListener = nil
+        capture.stop()
+        showingCapture = false
+    }
+
+    /// Persist-then-update (the D-LANG-3 write-then-update
+    /// rule): the bridge saves first; the controller takes
+    /// the new config only after the save succeeds.
+    private func applyConfig(_ next: WorldInputConfig) {
+        onChange(next)
+    }
+
+    /// A row-level switch (spec S16): the whole row is the
+    /// toggle, the spoken value is "On"/"Off" exactly as
+    /// TalkBack announces the trunk's `stateDescription`.
+    private func inputToggle(
+        title: String, subtitle: String?,
+        isOn: Binding<Bool>, label: String, hint: String
+    ) -> some View {
+        Toggle(isOn: isOn) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                if let subtitle {
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .toggleStyle(.switch)
+        .frame(minHeight: 48)
+        .accessibilityLabel(label)
+        .accessibilityValue(isOn.wrappedValue ? "On" : "Off")
+        .accessibilityHint(hint)
+    }
+
+    /// A slider with a spoken name + value (spec S16): the
+    /// decorative label text is hidden from VoiceOver (the
+    /// trunk's `clearAndSetSemantics {}`) and the slider
+    /// itself carries the name and the formatted value.
+    private func inputSlider(
+        name: String, value: Binding<Float>, range: ClosedRange<Float>,
+        valueText: String, label: String, hint: String
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("\(name): \(valueText)")
+                .font(.callout)
+                .accessibilityHidden(true)
+            Slider(value: value, in: range)
+                .frame(minHeight: 48)
+                .accessibilityLabel(label)
+                .accessibilityValue(valueText)
+                .accessibilityHint(hint)
+        }
+    }
+
+    private func binding<Value>(_ keyPath: WritableKeyPath<WorldInputConfig, Value>) -> Binding<Value> {
+        Binding(
+            get: { controller.config[keyPath: keyPath] },
+            set: { newValue in
+                var next = controller.config
+                next[keyPath: keyPath] = newValue
+                applyConfig(next)
+            }
+        )
+    }
+}

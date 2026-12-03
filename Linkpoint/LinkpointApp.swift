@@ -103,6 +103,7 @@ struct ConnectedView: View {
     @State private var showingMotionSmoothing = false
     @State private var showingLanguage = false
     @State private var showingAccessibility = false
+    @State private var showingControls = false
     @State private var showingShadowDetail = false
     @State private var showingGlow = false
     @State private var showingAssetStreaming = false
@@ -220,6 +221,9 @@ struct ConnectedView: View {
         Button("Accessibility") { showingAccessibility = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
+        Button("Controls") { showingControls = true }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
         Button("Shadow detail") { showingShadowDetail = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
@@ -293,6 +297,13 @@ struct ConnectedView: View {
         content
             .sheet(isPresented: $showingLanguage) { LanguageSettingsView() }
             .sheet(isPresented: $showingAccessibility) { AccessibilitySettingsView() }
+            .sheet(isPresented: $showingControls) {
+                NavigationStack {
+                    WorldInputSettingsView(controller: bridge.worldInputController) { next in
+                        _ = bridge.applyWorldInputConfig(next)
+                    }
+                }
+            }
             .sheet(isPresented: $showingShadowDetail) { SpotShadowView() }
             .sheet(isPresented: $showingGlow) {
                 GlowSettingsView()

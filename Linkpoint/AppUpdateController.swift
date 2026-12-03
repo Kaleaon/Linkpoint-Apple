@@ -26,6 +26,7 @@
 // been compiled here. Do not present a Linux-side check as an
 // Apple build.
 
+import Combine
 import Foundation
 import UIKit
 

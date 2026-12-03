@@ -2,8 +2,8 @@
 //
 // The Swift mirror of Linkpoint-Android commit 4c7ea6f7 ("feat:
 // implement configurable layout packs and theme support", +2988/−312,
-// 19 files): the 6 layout packs (LayoutPacks.kt), the WCAG contrast
-// math (ColorContrast.kt), the 24 Ktheme colour packs (Palettes.kt —
+// 19 files): the 8 layout packs (LayoutPacks.kt), the WCAG contrast
+// math (ColorContrast.kt), the 30 Ktheme colour packs (Palettes.kt —
 // see Palettes.swift, generated, never retyped), the scheme builders
 // (Theme.kt), the Appearance picker (AppearancePicker.kt) and the
 // persisted layout/palette keys (Prefs.kt `layoutKey` / `paletteKey`).
@@ -32,8 +32,8 @@
 //   appearance governs from launch (the U-63 pre-login rule). A
 //   pre-login change with no remembered account is held pending for
 //   the next login (the pendingPreLoginLanguage pattern).
-// - The catalogue is the Android LANDED one (6 packs × 24 palettes =
-//   144 combinations), not the design site's 9 × 37 = 333: the design
+// - The catalogue is the Android LANDED one (8 packs × 30 palettes =
+//   240 combinations), not the design site's 9 × 37 = 333: the design
 //   site's frutiger_aero / art_deco / material3 / cyberpunk packs have
 //   no app pack, and rule_rail is app-only (see docs/LAYOUT-PACKS-IOS.md).
 //   Do NOT invent a pack or palette the Android commit does not define.
@@ -223,12 +223,16 @@ enum NavChrome {
     case leftRail
     /// Serif masthead top bar with editorial rules + ruled bottom index strip.
     case bottomEditorial
+    /// Floating translucent canopy + glowing capsule dock tailored for 3D cockpit immersion.
+    case orbitalHud
+    /// Ultra-slim spatial dock/rail with compact spacing to maximize 3D viewport space.
+    case compactDock
 }
 
 /// Immutable structural geometry & typography contract for a layout
 /// pack — the Android LayoutPack data class, same fields, same
-/// values. Any of the 6 layout packs pairs orthogonally with any of
-/// the 24 Ktheme palettes (design §7: geometry ⊥ colour).
+/// values. Any of the 8 layout packs pairs orthogonally with any of
+/// the 30 Ktheme palettes (design §7: geometry ⊥ colour).
 struct LayoutPack {
     var key: String
     var name: String
@@ -245,7 +249,7 @@ struct LayoutPack {
     var spacingUnit: CGFloat
     var headerLetterSpacing: CGFloat
     /// Headline weight per Android's `typographyFor`: TOP_PIVOT →
-    /// light, LCARS_SPLIT_FRAME / BOTTOM_TERMINAL → bold,
+    /// light, LCARS_SPLIT_FRAME / BOTTOM_TERMINAL / ORBITAL_HUD → bold,
     /// BOTTOM_EDITORIAL and the rest → semibold.
     var headlineWeight: Font.Weight
 }
@@ -335,7 +339,35 @@ enum LayoutPacks {
         headerLetterSpacing: 0.4,
         headlineWeight: .semibold)
 
-    static let all: [LayoutPack] = [polished, terminal, lcars, metro, ruleRail, press]
+    static let orbital = LayoutPack(
+        key: "orbital",
+        name: "Orbital HUD",
+        subtitle: "Floating translucent canopy, capsule chips, wide 3D viewport",
+        navChrome: .orbitalHud,
+        cornerSmall: 14, cornerMedium: 20, cornerLarge: 26,
+        borderWidth: 1,
+        useVoidBackground: false,
+        uppercaseHeaders: true,
+        displayDesign: .default, bodyDesign: .default,
+        spacingUnit: 10,
+        headerLetterSpacing: 1.0,
+        headlineWeight: .bold)
+
+    static let compact = LayoutPack(
+        key: "compact",
+        name: "Compact Dock",
+        subtitle: "Ultra-slim spatial dock & rail, tight chrome, max world area",
+        navChrome: .compactDock,
+        cornerSmall: 6, cornerMedium: 10, cornerLarge: 14,
+        borderWidth: 0.75,
+        useVoidBackground: false,
+        uppercaseHeaders: false,
+        displayDesign: .default, bodyDesign: .default,
+        spacingUnit: 8,
+        headerLetterSpacing: 0.2,
+        headlineWeight: .semibold)
+
+    static let all: [LayoutPack] = [polished, terminal, lcars, metro, ruleRail, press, orbital, compact]
     static let `default`: LayoutPack = polished
 
     static func byKey(_ key: String?) -> LayoutPack {
@@ -385,10 +417,10 @@ struct PaletteDef {
     /// Console & Amber; everything else is Metal & Jewel.
     var family: PaletteFamily {
         if light { return .daylight }
-        if ["ink", "metro", "noir", "aurora", "slatec"].contains(key) {
+        if ["ink", "metro", "noir", "aurora", "slatec", "cyberv", "phosphor"].contains(key) {
             return .terminalNeon
         }
-        if ["lcars", "amber", "crimson", "slateg"].contains(key) {
+        if ["lcars", "amber", "crimson", "slateg", "obsidian_copper"].contains(key) {
             return .consoleAmber
         }
         return .metalJewel

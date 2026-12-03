@@ -11,17 +11,17 @@ contrast enforcement, never an Android copy.
 - `Linkpoint/Theme.swift` — `LinkpointRGB` (0xAARRGGBB, sRGB),
   `ColorContrast` (WCAG 2.1 linearize / luminance / ratio / blend /
   `ensureMinContrast` / `ensureMinContrastAgainstBoth` / `bestOnColor`,
-  16-iteration binary search), `NavChrome` (6 cases), `LayoutPack` +
-  `LayoutPacks` (6 packs), `PaletteFamily` + labels, `PaletteDef`
+  16-iteration binary search), `NavChrome` (8 cases), `LayoutPack` +
+  `LayoutPacks` (8 packs), `PaletteFamily` + labels, `PaletteDef`
   (tokens, `color(_:)`, `family` rule), `LinkpointScheme` (40 slots)
   + `buildLinkpointScheme`, `LinkpointExtraColors` +
   `buildLinkpointExtraColors`, `LinkpointTheme` (resolve by keys,
   `header(_:)` casing helper, `EnvironmentValues.linkpointTheme`),
   `AppearanceValue` (v1 text format), `AppearanceStore`
   (per-account `appearance.txt`).
-- `Linkpoint/Palettes.swift` — the 24 Ktheme colour packs, generated
-  from Android `Palettes.kt` @ `4c7ea6f7` (DO NOT EDIT BY HAND —
-  regenerate, never retype).
+- `Linkpoint/Palettes.swift` — the 30 Ktheme colour packs, generated
+  from Android `Palettes.kt` @ `4c7ea6f7` (24) + `9caf359c` (6 more,
+  cycle 80) (DO NOT EDIT BY HAND — regenerate, never retype).
 - `Linkpoint/AppearanceViews.swift` — `AppearanceView` sheet:
   layout-pack tiles (2-column grid, `LayoutWireframePreview`
   schematic per chrome) + colour-pack rows (radio, 5 token swatches,
@@ -42,9 +42,11 @@ contrast enforcement, never an Android copy.
 
 ## Decisions
 
-- **D-LAY-1 — catalogue is the Android LANDED 6×24 = 144, not the
-  design's 9×37 = 333.** The mirror target is the Android commit;
-  the design doc is the catalogue's origin, not its mirror source.
+- **D-LAY-1 — catalogue is the Android LANDED 8×30 = 240, not the
+  design's 9×37 = 333.** (Cycle 80 grew it from 6×24 = 144: Android
+  gained 6 palettes + 2 packs in `e71692c4`, Joe's Studio push.)
+  The mirror target is the Android commit; the design doc is the
+  catalogue's origin, not its mirror source.
   No pack or palette was invented: the 5 design-only layouts
   (frutiger_aero, art_deco, material3, cyberpunk, modern_glass)
   and 13 design-only palettes (lcars_blue, metro_zune,
@@ -177,3 +179,42 @@ contrast enforcement, never an Android copy.
 - O-LAY-4: Ktheme registry sync when the 13 design-only palettes /
   5 design-only layouts land in Android — regenerate
   `Palettes.swift` and re-run the vectors, never retype.
+
+## Cycle 80 — catalogue delta re-verification (Dec 2, 2026)
+
+Re-verified the cycle-35 pieces against the current reference
+(Android remote main `9caf359c`; Windows bridge `8cbce1f3` still
+24×6). Findings:
+
+- The 24 original palettes are byte-identical to the reference
+  (all 23 tokens + names / light flags / notes / order, 0 diffs);
+  the 6 original packs match geometry-for-geometry. No token
+  drift, no void-rule drift, no picker/persistence drift.
+- Real drift found (landed this cycle): Android gained 6 palettes
+  (`cyberv`, `phosphor`, `obsidian_copper`, `celestial`, `frost`,
+  `parchment`) + 2 packs (`orbital`, `compact`) + 2 `NavChrome`
+  cases in `e71692c4` (Joe's Studio push, shipped as v2.0.0.46).
+  iOS now carries 30 palettes × 8 packs = 240 combinations, with
+  the family-set extensions (`cyberv`/`phosphor` → Terminal &
+  Neon, `obsidian_copper` → Console & Amber), `typographyFor`
+  ORBITAL_HUD → Bold, and picker wireframes for both new chromes.
+  Android's own `ThemeAndLayoutTest` pins 30 / 8 / 240.
+- NOT landed (PR #7 follow-up): the `1440e2c4` theme-compliance
+  change — `buildLinkpointExtraColors` now enforces ok/warn/info/
+  badge chrome contrast against a third surface (`surf2`,
+  the elevated panel container) via a `statusToken` pass, and
+  `ThemedToolChrome` resolves matched on-colours for accent
+  chrome via `ColorScheme.onColorFor` (fallback to `onPrimary`
+  for primary/custom accents). `1440e2c4` changed no palette
+  token values (verified by diffing `Palettes.kt` `4c7ea6f7` →
+  `9caf359c`: pure addition). The V4 raw values pin the gap:
+  aero pri vs bg = 2.11, solarpunk pri vs bg = 2.49 — raw
+  ratios, below 3.0; effective ≥3.0 comes from the scheme
+  builder's adjuster. The iOS builder still enforces against
+  bg/surf only; the surf2 pass + `onColorFor` + V4 vectors
+  land with PR #7 (see `mirror80-android-spec.md` §4/§6).
+- [c79] HUD priority re-check: `WorldAccessibility.swift`
+  `priority = (index > 0 ? 10 : 0) + frontZ` — child prims outrank
+  the root, matching the corrected spec; VoiceOver sort is row
+  bucket /24, then left, then higher priority first. VERIFIED,
+  no re-land.

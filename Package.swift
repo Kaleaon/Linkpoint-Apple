@@ -58,6 +58,7 @@ let pureSwiftSources: [String] = [
     "WaterGlint.swift",
     "WaypointStore.swift",
     "WebRtcVoiceAdapter.swift",
+    "WorldInput.swift",
     "XrCameraRig.swift",
     "XrRuntimeProbe.swift",
     "XrSessionController.swift",
@@ -121,6 +122,9 @@ let package = Package(
                 "TextModeView.swift",
                 "Theme.swift",
                 "VoiceModerationView.swift",
+                "WorldAccessibility.swift",
+                "WorldInputFocus.swift",
+                "WorldInputSettings.swift",
             ],
             sources: pureSwiftSources
         ),
