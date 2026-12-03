@@ -20,7 +20,7 @@ bytes), app `WaterPrimRenderer.kt` (blob `f2664418…`,
 ## Push
 
 - Parent (cycle-94 follow-up): `4973e38a`
-- Code: TBD (local TBD, tree TBD)
+- Code: `f24663c64384e7110fecf5ae85056e93a6bcca31` (local `e26b26626a8834801aa9a7fa697070b19731e9ab`, tree `340cf36ca12d0b428bc3a088c11b2386ab592f34`)
 - Record: TBD (local TBD, tree TBD)
 - Follow-up: TBD (local TBD, tree TBD)
 
@@ -75,7 +75,9 @@ bytes), app `WaterPrimRenderer.kt` (blob `f2664418…`,
 
 ## Verification
 
-- Cycle-95 iOS vectors tree-mode: TBD
+- Cycle-95 iOS vectors tree-mode: **1012 passed, 0 failed, 1
+  pending** (1 pending = superseded R7 pin; new baseline;
+  cycle-94's 956/0/1 survives in history). --landed: TBD
 - R23 covers the trunk water.mat blob (SHA-verified,
   17,743 bytes) + the scroll recipe pinned line by
   line from the fetched .mat text + the cycle-94
