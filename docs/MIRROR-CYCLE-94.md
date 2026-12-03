@@ -16,7 +16,7 @@ shader already consumes `uTime`/`uWaveDir`.
 
 - Parent (cycle-93 follow-up): `acb0bfb0`
 - Code: `dc0de8fca323e8819b2c01aaff2fe334bbda9bed` (local `115b776bda9ef42c06318616fa5d5cb6ee259e34`, tree `f3fbdaa162b9e922bb523d3166b215dc016cec26`)
-- Record: TBD (local TBD, tree TBD)
+- Record: `4b6840554482ff9cc59700db107a69b09b0481b2` (local `99925615a6030750a9f6c6e64c4a862bd859a4c6`, tree `dc1fdb456aaa603732951b9b6cb1eca6a88386d5`)
 - Follow-up: TBD (local TBD, tree TBD)
 
 ## Landed
