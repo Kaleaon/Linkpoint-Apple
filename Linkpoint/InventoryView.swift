@@ -458,7 +458,7 @@ struct InventoryView: View {
     private func loadNotecardIfNeeded() async {
         guard let card = readingNotecard, let assetId = card.assetId else {
             notecardBody = nil
-            notecardError = card == nil ? nil : "This notecard has no readable asset ID."
+            notecardError = readingNotecard == nil ? nil : "This notecard has no readable asset ID."
             return
         }
         notecardLoading = true

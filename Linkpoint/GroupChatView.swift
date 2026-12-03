@@ -163,7 +163,7 @@ private struct GroupConversationRowView: View {
         Button(action: onOpen) {
             HStack(spacing: 12) {
                 Image(systemName: "person.3.fill")
-                    .foregroundStyle(isActive ? .accentColor : .secondary)
+                    .foregroundStyle(isActive ? Color.accentColor : Color.secondary)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(conversation.name.isEmpty ? "—" : conversation.name)

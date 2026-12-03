@@ -235,7 +235,7 @@ enum DynamicCubemap {
     /// nil — see the header).
     static func levelsFor(size: Int = baseSize) -> Int? {
         guard size >= 1 && size & (size - 1) == 0 else { return nil }
-        return size.trailingZeroCount + 1
+        return size.trailingZeroBitCount + 1
     }
 
     /// Renders the resolved sky into a cubemap. `size` is

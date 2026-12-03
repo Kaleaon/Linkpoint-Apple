@@ -1048,7 +1048,7 @@ struct BalanceAndPaymentsView: View {
                 Spacer()
                 Text(signedAmount)
                     .font(.headline)
-                    .foregroundStyle(notice.status == .failed ? .red : .primary)
+                    .foregroundStyle(notice.status == .failed ? Color.red : Color.primary)
             }
             HStack {
                 Text(statusLabel + ownerSuffix(notice) + balanceSuffix(notice))

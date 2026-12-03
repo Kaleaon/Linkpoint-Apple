@@ -1258,6 +1258,7 @@ final class SessionBridge: ObservableObject {
         // starts with no marker tracker, settings or plans from the
         // last one.
         clearWaterPrimPlans()
+        clearEnvironmentState()
         // L$ payments (mirror cycle 77): a new session starts with
         // no balance, no notices and no open payment target.
         clearPaymentState()
@@ -2974,7 +2975,7 @@ final class SessionBridge: ObservableObject {
         engine: ReflectionsEngine?,
         flatSky: [Double]
     ) -> Bool {
-        guard session != nil else { return false }
+        guard case .connected = state, session != nil else { return false }
         guard isEnvironmentSyncDue(now: now) else { return false }
         lastEnvironmentSync = now
         guard let engine else {

@@ -437,4 +437,97 @@ final class RenderingAndSceneTests: XCTestCase {
         renderer.destroy()
         XCTAssertNil(renderer.appliedEnvironmentMap)
     }
+
+    func testDynamicCubemapPackingMipChainAndReflectionsManager() {
+        // Non-power-of-two sizes return nil; 64px default yields 7 mip levels (64..1).
+        XCTAssertNil(DynamicCubemap.levelsFor(size: 0))
+        XCTAssertNil(DynamicCubemap.levelsFor(size: 48))
+        XCTAssertEqual(DynamicCubemap.levelsFor(size: 64), 7)
+
+        // R11F_G11F_B10F round-trip and clamping invariants.
+        XCTAssertEqual(DynamicCubemap.packPixel(0, -1, .nan), 0)
+        let packed = DynamicCubemap.packPixel(0.5, 0.25, 1.0)
+        let unpacked = DynamicCubemap.unpackPixel(packed)
+        XCTAssertEqual(unpacked[0], 0.5, accuracy: 1e-3)
+        XCTAssertEqual(unpacked[1], 0.25, accuracy: 1e-3)
+        XCTAssertEqual(unpacked[2], 1.0, accuracy: 1e-3)
+
+        // Small 4x4 cubemap generation + box-averaged mip chain down to 1x1.
+        guard let cubemap = DynamicCubemap.generate(
+            srgbRadiance: { dx, dy, dz in
+                (dx > 0 ? 0.8 : 0.2, dy > 0 ? 0.6 : 0.3, dz > 0 ? 0.9 : 0.1)
+            },
+            size: 4
+        ) else {
+            return XCTFail("Expected 4x4 cubemap generation to succeed")
+        }
+        XCTAssertEqual(cubemap.levels, 3)
+        XCTAssertEqual(cubemap.levelSize(0), 4)
+        XCTAssertEqual(cubemap.levelSize(2), 1)
+        XCTAssertEqual(cubemap.faceBuffer(level: 0, face: DynamicCubemap.facePosX).count, 16)
+        XCTAssertEqual(cubemap.levelBuffer(level: 2).count, 6)
+
+        // ReflectionsManager fingerprint gating, retired-texture lifecycle, uninstall, and forget.
+        final class Handle {}
+        var destroyedTextures: [ObjectIdentifier] = []
+        var destroyedSkyboxes: [ObjectIdentifier] = []
+        let initialFlat = Handle()
+        let engine = ReflectionsEngine(
+            buildTexture: { _ in Handle() },
+            buildSkybox: { _ in Handle() },
+            buildFlatSkybox: { _ in Handle() },
+            destroyTexture: { destroyedTextures.append(ObjectIdentifier($0)) },
+            destroySkybox: { destroyedSkyboxes.append(ObjectIdentifier($0)) }
+        )
+
+        let manager = ReflectionsManager(initialSkybox: initialFlat)
+        XCTAssertFalse(manager.installed)
+
+        let firstRebuilt = manager.update(
+            fingerprint: 101,
+            skyRadiance: { _, _, _ in (0.5, 0.6, 0.7) },
+            size: 4,
+            formatSupported: true,
+            engine: engine
+        )
+        XCTAssertTrue(firstRebuilt)
+        XCTAssertTrue(manager.installed)
+        XCTAssertEqual(manager.rebuilds, 1)
+        XCTAssertTrue(destroyedSkyboxes.contains(ObjectIdentifier(initialFlat)))
+        let firstTex = try! XCTUnwrap(manager.reflections)
+
+        // Unchanged fingerprint is a no-op and preserves reference identity.
+        XCTAssertFalse(manager.update(
+            fingerprint: 101,
+            skyRadiance: { _, _, _ in (0.5, 0.6, 0.7) },
+            size: 4,
+            formatSupported: true,
+            engine: engine
+        ))
+        XCTAssertTrue(manager.reflections === firstTex)
+
+        // Moving fingerprint builds a fresh texture and retires firstTex until destroyRetired.
+        XCTAssertTrue(manager.update(
+            fingerprint: 202,
+            skyRadiance: { _, _, _ in (0.4, 0.5, 0.8) },
+            size: 4,
+            formatSupported: true,
+            engine: engine
+        ))
+        XCTAssertEqual(manager.rebuilds, 2)
+        XCTAssertFalse(manager.reflections === firstTex)
+        XCTAssertFalse(destroyedTextures.contains(ObjectIdentifier(firstTex)))
+        manager.destroyRetired(engine: engine)
+        XCTAssertTrue(destroyedTextures.contains(ObjectIdentifier(firstTex)))
+
+        // Flag-off uninstall restores a flat skybox and clears reflections/fingerprint.
+        let flat = manager.uninstall(flatSky: [0.2, 0.3, 0.5], engine: engine)
+        XCTAssertNotNil(flat)
+        XCTAssertFalse(manager.installed)
+        XCTAssertNil(manager.lastFingerprint)
+
+        manager.forget()
+        XCTAssertNil(manager.skybox)
+        XCTAssertEqual(manager.rebuilds, 0)
+    }
 }
