@@ -34,7 +34,7 @@ follow-up `Login.kt` (blob `f67e80a9…`, 25,811 bytes).
   `f38e1b783fb8a0eb22e4046abb26036c99f9441a`,
   tree `017fa006`)
 - Code: `2c9fd30e962fd25a1ed17addae460af5835263f4` (local `a668064`, tree `5fd28600`)
-- Record: TBD (local TBD, tree TBD)
+- Record: `6fa20ce5aa05efe7addee0be3c116151ed3e3cfd` (local `89079f7`, tree `2362144f`)
 - Follow-up: TBD (local TBD, tree TBD)
 
 ## Landed
