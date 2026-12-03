@@ -46,7 +46,7 @@
 
 ## Shas
 
-- Code: local TBD → remote TBD (tree TBD, parent `04631ff3`)
+- Code: local `329ef760` → remote `1c33a77f` (tree `0639b802`, parent `04631ff3`)
 - Record: local TBD → remote TBD (tree TBD, parent = code)
 - Follow-up: local TBD → remote TBD (tree TBD, parent = record)
 - Remote Apple head after this leg: TBD
@@ -88,7 +88,7 @@
   asserts the cycle-82 tree blobs, and cycle 83 changed
   project.pbxproj + SessionBridge + LinkpointApp, so its
   remoteBlob check is structurally stale; the cycle-82 landed
-  state stands from session 483's 255/0/1 run) tree-mode TBD
+  state stands from session 483's 255/0/1 run) tree-mode 328/0/1
   `--landed` TBD. R11 covers: PR #15 merge file list +/−,
   trunk reference blobs, Python mirrors of every pure function
   (state helpers, action logic incl. the trunk's 5 tests,
