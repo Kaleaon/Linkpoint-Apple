@@ -25,7 +25,7 @@ bytes) + `WaterReflectionEnvTest.kt` (blob `bf6f23d7…`,
 
 - Parent (cycle-92 follow-up): `ad3dad1f`
 - Code: `8454310e55f6befad6a629bfc60a2a437cea23bf` (local `4a4e64a4d66e469a23819144104d28058167792a`, tree `8b643104ad67e1abb904dd616f47b734d47cb9d5`)
-- Record: TBD (local TBD, tree TBD)
+- Record: `5e5c76eca999c987c8bed486f4fc5c4b66c15166` (local `c2d979a99c50333c3441c12e30dc033d36dbfa14`, tree `f7cded9ed2ef4c275fc64d03d537b92a9594fbb2`)
 - Follow-up: TBD (local TBD, tree TBD)
 
 ## Landed
