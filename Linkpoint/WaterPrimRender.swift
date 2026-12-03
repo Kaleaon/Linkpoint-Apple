@@ -348,10 +348,14 @@ struct WaterPrimEepWater: Equatable {
 /// (small-wave boost in water.mat, both paths, cycle 96,
 /// Android 20ed5243); Y is consumed as uDynamicWaves
 /// (wave-time gate in water.mat, both paths — Y = 0 freezes
-/// the wave field, cycle 105, Android e32ae6d3); R/D/P/C/V
-/// pass through as-is — water.mat has no consumer for them
-/// yet, and they are recorded here so the renderer can grow
-/// into them without a second parse.
+/// the wave field, cycle 105, Android e32ae6d3);
+/// C is consumed as uCaustics (surface-caustic shimmer
+/// on the refracted colour in water.mat, from the
+/// wave-field normal, cycle 109, Android 73c9bdb6);
+/// R/D/P/V pass through as-is — water.mat has no
+/// consumer for them yet, and they are recorded here
+/// so the renderer can grow into them without a
+/// second parse.
 struct WaterPrimResolvedParams: Equatable {
     var colour: WaterPrimRgb
     /// Face-0 alpha (spec §2): the wall colour's alpha — the plain

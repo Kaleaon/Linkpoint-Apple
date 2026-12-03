@@ -50,7 +50,7 @@
 // texture on every live prim-water instance, and a prim
 // created after the cubemap landed starts in the bound state —
 // see `WaterPrimRenderer.bindEnvironmentMap` and
-// `EnvironmentMapBind.swift`. The renderer-specific keys S/W/O/T/Y
+// `EnvironmentMapBind.swift`. The renderer-specific keys S/W/O/T/Y/C
 // (spec §3) ARE done here too — S/W/O since cycle 94 (Android
 // 1e424b26), via `WaterPrimWind`: the time scale S scales
 // uTime, the wind rotation O turns the wave directions in world
@@ -59,7 +59,9 @@
 // .mat comment for the trunk choice); Y rides as
 // uDynamicWaves, the wave-time gate that freezes the wave
 // field at Y = 0 (the displacer wake keeps animating — it
-// reads raw uTime). The finite-box side walls ARE
+// reads raw uTime); C rides as uCaustics, the surface-caustic
+// shimmer on the refracted colour (see the .mat comment for
+// the trunk choice). The finite-box side walls ARE
 // drawn here since cycle 88 (Android b8e4fb27): one `prim_blend`
 // wall set per finite-box prim — the water material flattens z,
 // so the walls reuse the plain-prim material with the face-0
@@ -255,6 +257,20 @@ struct WaterPrimDrawUniforms: Equatable {
     /// water sets it to 1 at creation (it has no description);
     /// underwater.mat and the walls do not consume it.
     var dynamicWaves: Float
+    /// The C caustics (spec §3, cycle 109, Android 73c9bdb6 —
+    /// `WaterCaustics`): the surface-caustic shimmer on the
+    /// refracted colour, resolved once per sync from the prim's
+    /// `C` key (0–10, default 0). The material brightens the
+    /// refracted colour where the wave field tilts the final
+    /// (post-wake) surface normal — `caustic = ((1 -
+    /// normal.z) * 4)^2`, scaled by C/10 — in one site after
+    /// both wave paths; C = 0 reproduces today's colour
+    /// exactly and C = 10 doubles the refracted colour at
+    /// full tilt. Only the refracted colour is modulated —
+    /// the sky reflection and the glint are not. Region
+    /// water never sets it (stays at the .mat default 0);
+    /// underwater.mat and the walls do not consume it.
+    var caustics: Float
     /// PBR glint (design §6, E-4): effective roughness (2x the
     /// blur multiplier), probe mip level, WATER_SPECULAR colour.
     var roughness: Float
@@ -976,6 +992,15 @@ final class WaterPrimRenderer {
         // description) and stays at the .mat default 1;
         // underwater.mat has no wave terms and does not
         // consume Y.
+        // Caustics (spec §3 `C`, 0-10, cycle 109): the
+        // surface-caustic shimmer on the refracted colour,
+        // set unconditionally every sync like the other
+        // water uniforms — the trunk's
+        // `mi.setParameter("uCaustics", p.caustics ?: 0f)`
+        // (WaterPrimRenderer.kt:453). Absent = 0 = today's
+        // colour exactly; the region water never sets it
+        // and stays at the .mat default 0; underwater.mat
+        // has no wave terms and does not consume C.
         let wind = WaterPrimWind.resolve(
             largeLocal: p.largeWaveDirection,
             smallLocal: p.smallWaveDirection,
@@ -1012,6 +1037,7 @@ final class WaterPrimRenderer {
             waterBlend: 0,
             turbulence: WaterTurbulence.resolved(p.turbulence),
             dynamicWaves: WaterDynamicWaves.resolved(p.dynamicWaves),
+            caustics: WaterCaustics.resolved(p.caustics),
             roughness: Float(rough),
             reflectionLod: Float(lod),
             specular: spec.map { Float($0) },

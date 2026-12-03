@@ -2705,3 +2705,272 @@ proves it, on the trunk as on iOS.
   push.
 - OpenSim probe: passed (grid answering HTTP 404).
 - No Xcode compile — Apple proof pending.
+
+## Mirror cycle 109 — Killer Frost water prims: C caustics shimmer on the refracted colour
+
+Target: Linkpoint-Android remote main `73c9bdb6`
+(tree `1771fe17`, parent `41e8d244`, committed
+2026-12-03T17:32:16Z = 11:32:16 CST) — "feat(app):
+Killer Frost water prims — C caustics shimmer on
+the refracted colour". Trunk source (SHA-verified
+by recomputing the git blob hash of the fetched
+content): `materials/water.mat` (blob
+`d7b21dda…`, 22,874 bytes),
+`WaterCausticsMaterialTest.kt` (blob `351a11e0…`,
+5,307 bytes, exactly 5 `@Test` methods), core
+`WaterPrimRender.kt` (blob `af308e54…`, 25,900
+bytes), app `WaterPrimRenderer.kt` (blob
+`0facc9bd…`, 27,970 bytes), app
+`water.filamat` (blob `1583d8d8…`, 31,745 bytes,
+recompiled with matc 1.81, same flags). Tests on
+the trunk: 115 water core tests green +
+`WaterCausticsMaterialTest` 5/5 (new) + 26
+app-water tests. Unverified until a device/CI run
+proves it, on the trunk as on iOS — and no shell
+has drawn a live C-caustics leg on screen yet.
+
+## What landed on iOS this cycle (cycle 109)
+
+- `Linkpoint/WaterCaustics.swift` (NEW) — the
+  Filament material consumer contract for the C
+  caustics, pure Swift, no Filament: uniform name
+  `uCaustics` (float, range 0–10, default 0.0),
+  the resolved value (`resolved`: nil → 0,
+  clamped 0–10 — the trunk's `p.caustics ?: 0f`
+  plus the parser's clamp as second line of
+  defence), the caustic factor from the final
+  surface normal (`caustic(normalZ:)`: `pow(clamp
+  ((1 - normal.z) * 4, 0, 1), 2)` — flat water
+  gives 0, a normal tilted to 0.75 or below
+  gives 1), the refracted-colour modulation
+  (`modulatedRefracted`: `refracted *= 1.0 +
+  uCaustics * 0.1 * caustic` per component, so
+  C = 0 is today's colour exactly and C = 10
+  doubles the refracted colour at full tilt),
+  the region-water 0 (`regionWater`), and the
+  per-sync feed (`caustics(for:)` reading the
+  resolved uniforms).
+- `Linkpoint/WaterPrimRenderer.swift` — the per-sync
+  feed: `WaterPrimDrawUniforms` gains `caustics:
+  Float`, set in `resolveUniforms` from the prim's
+  already-parsed `C` key
+  (`WaterCaustics.resolved(p.caustics)`, nil → 0,
+  clamped 0–10), unconditionally every sync like
+  the other water uniforms — the trunk's
+  `mi.setParameter("uCaustics", p.caustics ?: 0f)`
+  (WaterPrimRenderer.kt:453). The file header now
+  reads S/W/O/T/Y/C.
+- `Linkpoint/WaterPrimRender.swift` — the
+  `WaterPrimResolvedParams` KDoc now records C as
+  consumed (`uCaustics`, surface-caustic shimmer
+  on the refracted colour in water.mat, from the
+  wave-field normal) alongside Y (`uDynamicWaves`,
+  cycle 105) and T (`uTurbulence`, cycle 96);
+  R/D/P/V still pass through as-is.
+- `Linkpoint/Linkpoint.xcodeproj/project.pbxproj` —
+  `WaterCaustics.swift` wired (`...60220`
+  build / `...60221` ref; live max now `...60221`).
+
+## Decisions (D109)
+
+- **D109.1** — C is pinned as a CONSUMER contract,
+  not a shader: iOS has no water.mat and no
+  Filament entity (D93.2/D94.1, unchanged), so
+  the pure model computes the caustic factor and
+  the modulated refracted colour the material
+  must apply and the vectors prove the numbers —
+  the material, when it lands, satisfies the
+  contract instead of re-deriving it.
+- **D109.2** — the surface form, not the
+  floor-projection form (trunk choice, ported as
+  a model fact): the spec gives the key and range
+  but no formula, and the floor-projection form
+  needs a light-projection pass the trunk does
+  not have. The caustic comes from the final
+  surface normal's tilt, so it exists in BOTH
+  wave paths from the one site — the normal-mapped
+  path and the analytic fallback both end in the
+  same normal, and the same normalZ gives the
+  same caustic whichever path built it.
+- **D109.3** — refracted-only modulation, exactly
+  one application site: the sky reflection and
+  the glint are not parameters of
+  `modulatedRefracted` at all, so no caller can
+  modulate them by accident; `uCaustics` is read
+  exactly once in water.mat (the modulation
+  line), and the Swift model has exactly one
+  modulation function. The caustic is computed
+  from the FINAL (post-wake) normal — the wake
+  tilt moves it too — never from a per-path
+  intermediate.
+- **D109.4** — the exclusions are constants and doc,
+  not branches a caller must remember: region water
+  is `WaterCaustics.regionWater` (= 0, never
+  raised — it has no description, so it keeps
+  today's colour); underwater.mat and the walls
+  do not consume C, so no underwater/wall code
+  path reads `caustics` at all.
+
+## Findings (F109)
+
+- F109.1 — the trunk C rule read from the fetched
+  .mat blob, not the brief: `uCaustics`
+  declared float with default 0.0 (water.mat
+  :115); the refracted colour is defined at
+  :312–313; the caustic term is exactly `float
+  caustic = pow(clamp((1.0 - normal.z) * 4.0,
+  0.0, 1.0), 2.0);` (:328); the modulation is
+  exactly `refracted *= 1.0 +
+  materialParams.uCaustics * 0.1 * caustic;`
+  (:329); `uCaustics` is read exactly once in
+  water.mat (the modulation line — the
+  declaration carries the bare name). The trunk
+  test's 5/5 pins all of it, including the
+  ordering (refracted before caustic before
+  modulation).
+- F109.2 — the trunk renderer sets uCaustics
+  per sync (WaterPrimRenderer.kt:453, fetched
+  blob `0facc9bd…`): `mi.setParameter("uCaustics",
+  p.caustics ?: 0f)` — the exact seam the iOS
+  `resolveUniforms` mirrors this cycle (the
+  cycle-94 seam, extended, not replaced). The
+  region water sets nothing (no `uCaustics` call
+  in EnvironmentRenderer.kt) and stays at the
+  .mat default 0 — unlike Y, whose region water
+  sets 1 explicitly.
+- F109.3 — the `C` key was already parsed on iOS
+  (`WaterPrim.swift`:86, :222, `parseFloat`,
+  clamped 0–10) and already carried on
+  `ResolvedWaterParams.caustics`
+  (`WaterPrimRender.swift`:380, :932) — this cycle
+  wires it in, it does not re-parse it (same shape
+  as F94.1 for S/W/O, F96.3 for T and F105.3
+  for Y).
+- F109.4 — C = 0 reproduces today's colour exactly:
+  the modulation factor is `1 + 0 * 0.1 *
+  caustic` = 1 at every normal, so the refracted
+  colour is byte-identical; C = 10 at full tilt
+  (caustic = 1) doubles it. Flat water
+  (normal.z = 1) gives caustic 0 at every C, so
+  a calm surface never shimmers. The R28 vectors
+  prove the identity numerically, in both paths
+  (path-independence: the same normalZ gives the
+  same caustic whichever path built it).
+- F109.5 — missing keys reproduce today's values:
+  absent `C` resolves to 0 (the .mat default), so
+  a prim without the key renders exactly as
+  before; region water stays at 0 by construction.
+  C composes with T and Y instead of overlapping
+  them: T and Y move the normal, C reads the
+  final normal — a frozen wave field (Y = 0)
+  still shimmers where its static tilt is, and
+  a turbulent surface (T > 0) shimmers harder
+  where T tilted it further.
+- F109.6 — no base-seed touch (U-67 in flight, NOT
+  landed; no WORK-QUEUE claim this cycle). The
+  TPV fix (Android `41e8d244`) is NOT folded in
+  — that is cycle 110's target.
+- F109.7 — s287 honoured: PR #6 merge `9d206282`
+  NOT fetched / checked out / mirrored (Joe's
+  go-ahead still pending); only the `73c9bdb6`
+  head state was read via API.
+- F109.8 — the gate session 529 was COMPLETE
+  ~12:14 CST (verify-only, no repo writes) when
+  this leg started — the lock did not apply. The
+  shared STATE.md edit is this leg's (iOS owns
+  it this cycle) and is written last, after
+  re-reading STATE.md. This leg is Session 530.
+  Disk: 53 GB free, BELOW the 55 GB floor — no
+  downloads of any kind this cycle; the trunk
+  blobs were read through the GitHub API only
+  (already reported once — do not re-report).
+
+## Divergences (D109, recorded not papered over)
+
+- **D109.1** — renderer still a pure model + command
+  seam, no Filament entity on iOS yet (D95.1,
+  unchanged).
+- **D109.2** — no water.mat on iOS: `uCaustics`,
+  the caustic term and the refracted modulation
+  exist only as the uniform-name + value contract
+  (D95.2, extended to C).
+- **D109.3** — no live caller for `resolveUniforms`
+  with real `C` keys yet (D95.3, unchanged): no
+  world view feeds supplies; the first prim with a
+  `C` key exercises the seam on the first sync.
+- **D109.4** — the region-water renderer does not
+  exist on iOS yet, so the region-water 0 is a
+  constant (`WaterCaustics.regionWater`), not a
+  live `setParameter` call — and on the trunk the
+  region water sets nothing at all, so there is no
+  trunk call to mirror when the renderer lands
+  (D96.3, same shape as T's region-water 0).
+- **D109.5** — no water.filamat on iOS: the trunk's
+  recompiled artifact (matc 1.81, same flags) has
+  no iOS counterpart; the .filamat is a build
+  artifact of the trunk's material pipeline, not a
+  mirrorable source (D105.3, unchanged).
+
+## Open items (O109)
+
+- **O109.1** — Filament material landing (O95.1,
+  unchanged, now with the C consumer contract
+  pinned here alongside the Y, T and W/O
+  contracts): water.mat / underwater.mat as
+  live parameters (`uCaustics` 0–10 default 0,
+  `uDynamicWaves` 0–1 default 1, `uTurbulence`
+  0–1 default 0, `uTime` S-scaled, `uWaveDir1` /
+  `uWaveDir2` wind-resolved, `uEnvironmentMap`
+  samplerCube, `uUseEnvironmentMap`,
+  `uReflectionLod` probe mip, linear sample,
+  tone-mapped like the analytic path) — the
+  material must satisfy `WaterCaustics` (caustic
+  from the final normal, refracted-only
+  modulation, exactly one `uCaustics` read) as
+  well as `WaterDynamicWaves`, `WaterTurbulence`
+  and `WaterMaterialScroll`.
+- **O109.2** — the DynamicSH supply (O95.2, unchanged).
+- **O109.3** — the IndirectLight manager (O95.3,
+  unchanged).
+- **O109.4** — the live world view (O95.4, unchanged):
+  1 Hz environment sync + per-sync prim-water sync
+  with real S/W/O/T/Y/C keys; first Xcode build +
+  Simulator / device leg. No shell has drawn a
+  live C-caustics leg on screen yet.
+- **O109.5** — the region-water renderer (O95.5,
+  unchanged).
+- **O109.6** — Swift-side hollow mesh builder (O95.6,
+  unchanged).
+
+## Verification (cycle 109)
+
+- Cycle-109 iOS vectors (`vectors.py`, R28): the
+  trunk commit `73c9bdb6` (parent `41e8d244`, tree
+  `1771fe17`) + the five file blobs SHA-verified
+  (water.mat blob `d7b21dda…`, 22,874 bytes;
+  WaterCausticsMaterialTest.kt blob `351a11e0…`,
+  5,307 bytes; WaterPrimRender.kt blob
+  `af308e54…`, 25,900 bytes; WaterPrimRenderer.kt
+  blob `0facc9bd…`, 27,970 bytes; water.filamat
+  blob `1583d8d8…`, 31,745 bytes) + the C rule
+  pinned line by line from the fetched .mat text
+  (float declaration default 0.0, caustic term
+  from the surface normal, refracted modulation,
+  ordering refracted < caustic < modulation,
+  exactly one read, T/Y pins survive) + the 5
+  `WaterCausticsMaterialTest` methods counted +
+  all 5 trunk test vectors transliterated
+  (declaration, caustic term, refracted
+  modulation + ordering, exactly one read,
+  prim renderer sets uCaustics) + the consumer
+  vectors (C = 0 identity at every normal; C = 10
+  full-tilt doubling; flat normal → zero caustic;
+  mid-C values; both wave paths feed the same
+  site; refracted-only modulation; resolved
+  nil/clamp; per-sync feed; region water stays 0)
+  + source pins, balance scan, pbxproj validation.
+  Tree-mode result recorded in
+  `docs/MIRROR-CYCLE-109.md`; `--landed` after the
+  push.
+- OpenSim probe: passed (grid answering HTTP 404).
+- No Xcode compile — Apple proof pending.
