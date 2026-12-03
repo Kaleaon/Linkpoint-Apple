@@ -600,6 +600,18 @@ final class SessionBridge: ObservableObject {
     /// report(s)", "Send failed — 1 report(s) still queued",
     /// "Nothing to send", "Never flushed").
     @Published private(set) var diagnosticsLastFlush: String = "Never flushed"
+    /// The pending post-crash prompt (mirror cycle 84, PR #20):
+    /// the first unacknowledged CRASH-kind report in the queue,
+    /// re-read with the rest of the diagnostics state. LoginView
+    /// shows the CrashDetectedDialog sheet over it; nil means
+    /// no popup this launch.
+    @Published private(set) var diagnosticsPendingCrashPrompt: BugReport?
+    /// How many CRASH-kind reports are queued — the login
+    /// screen's "Send bug report (N saved)" count (PR #20).
+    @Published private(set) var diagnosticsCrashCount: Int = 0
+    /// Ids already sent to GitHub (persisted reviewed/sent
+    /// lists, D84.2) — the Bug reports sheet badges them "Sent".
+    @Published private(set) var diagnosticsSentReportIds: [String] = []
     /// The auto-send toggle (default ON, Joe's order) — viewer-wide,
     /// read from DiagnosticsSettings at launch, written on flip.
     @Published private(set) var diagnosticsAutoSend: Bool = DiagnosticsSettings.autoSend
@@ -6611,6 +6623,55 @@ final class SessionBridge: ObservableObject {
         diagnosticsPendingReports = DiagnosticsReporter.shared.pendingReports()
         diagnosticsPendingCount = DiagnosticsReporter.shared.pendingCount
         diagnosticsLastFlush = DiagnosticsReporter.shared.lastFlushDescription
+        diagnosticsPendingCrashPrompt = AutoBugReporter.shared.pendingCrashPrompt
+        diagnosticsCrashCount = diagnosticsPendingReports.filter { $0.kind == .crash }.count
+        diagnosticsSentReportIds = AutoBugReporter.shared.sentReportIds
+    }
+
+    /// Dismiss the post-crash popup (PR #20): marks every
+    /// unacknowledged crash reviewed so it never re-prompts,
+    /// then republishes the diagnostics state for the login
+    /// screen and the sheet.
+    func dismissCrashPrompt(reportId: String? = nil) {
+        AutoBugReporter.shared.dismissCrashPrompt(reportId)
+        refreshDiagnosticsState()
+    }
+
+    /// Reopen a dismissed crash prompt (PR #20) — the Bug
+    /// reports sheet's "Details" path back to the dialog.
+    func reopenCrashPrompt(reportId: String) {
+        AutoBugReporter.shared.reopenCrashPrompt(reportId)
+        refreshDiagnosticsState()
+    }
+
+    /// Send one queued report to GitHub (PR #20): builds the
+    /// payload, copies the full Markdown to the pasteboard,
+    /// opens the pre-filled issue URL through `urlOpener`, and
+    /// marks the report SENT. Returns the payload and whether
+    /// the URL was handed to the system opener — the caller
+    /// offers the share sheet when it was not.
+    func sendCrashReportToGitHub(
+        report: BugReport,
+        additionalNotes: String = "",
+        urlOpener: ((URL) -> Void)? = nil
+    ) -> (payload: GitHubIssuePayload, launched: Bool) {
+        let result = AutoBugReporter.shared.sendBugReportToGitHub(
+            report: report, additionalNotes: additionalNotes, urlOpener: urlOpener)
+        refreshDiagnosticsState()
+        return result
+    }
+
+    /// Create a manual report and send it to GitHub (PR #20) —
+    /// the Bug reports sheet's "Send bug report" composer path.
+    func createAndSendManualBugReportToGitHub(
+        summary: String,
+        notes: String,
+        urlOpener: ((URL) -> Void)? = nil
+    ) -> (payload: GitHubIssuePayload, launched: Bool)? {
+        let result = AutoBugReporter.shared.createAndSendManualBugReportToGitHub(
+            summary: summary, notes: notes, urlOpener: urlOpener)
+        refreshDiagnosticsState()
+        return result
     }
 
     /// Flush the queued reports on a background Task, then refresh

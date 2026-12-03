@@ -247,7 +247,13 @@ uncaught-exception + signal handlers installed first in
 sheet with the auto-send toggle default ON + endpoint override; the
 Vercel endpoint is NOT deployed yet, so reports queue on-device and
 no live leg can complete until it lands; see
-`docs/BUG-REPORTING-IOS.md`), and the layout packs + theme support
+`docs/BUG-REPORTING-IOS.md`), plus the post-crash "Send bug report"
+popup on the login screen (mirror cycle 84 — Android PR #20
+`474f28cf`: `GitHubBugReportBuilder` + `LoginCrashPromptLogic` +
+`CrashDetectedDialog` sheet with the pre-filled GitHub issue flow
+against `Kaleaon/Linkpoint-Apple`, persisted reviewed/sent lists,
+fsynced crash capture + synchronous unacknowledged-crash id; see
+`docs/DIAGNOSTICS-POPUP-IOS.md`), and the layout packs + theme support
 shell-side piece (mirror cycle 35 — Swift mirror of the Android
 `4c7ea6f7` theme piece, catalogue grown to 8 layout packs × 30 colour
 packs = 240 combinations by mirror cycle 80 from Android `9caf359c`,

@@ -18,9 +18,14 @@ import SwiftUI
 
 struct BugReportsView: View {
     @EnvironmentObject private var bridge: SessionBridge
+    @Environment(\.openURL) private var openURL
     @State private var manualTitle = ""
     @State private var manualDetail = ""
     @State private var manualSentMessage: String?
+    /// The share-sheet fallback when a GitHub URL cannot be
+    /// opened (mirror cycle 84, PR #20).
+    @State private var sharePayload: GitHubIssuePayload?
+    @State private var githubNotice: String?
 
     var body: some View {
         NavigationStack {
@@ -36,6 +41,11 @@ struct BugReportsView: View {
                     Text("Reports are sent to Tinker only when the collector is reachable. The Vercel endpoint is not deployed yet, so sends fail and reports stay queued on this device — nothing has been sent yet.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
+                    if let githubNotice {
+                        Text(githubNotice)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 Section("Automatic sending") {
                     Toggle(DiagnosticsSettings.toggleLabel, isOn: Binding(
@@ -64,6 +74,32 @@ struct BugReportsView: View {
                                 Text("\(report.kind.rawValue) · \(Self.dateString(epochMs: report.epochMs))")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
+                                if bridge.diagnosticsSentReportIds.contains(report.id) {
+                                    Text("Sent to GitHub")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                // Per-report GitHub send (mirror
+                                // cycle 84, PR #20): the prominent
+                                // one-tap send, as on Android's
+                                // BugReportCard — the collector
+                                // "Send now" below is unchanged.
+                                Button {
+                                    sendReportToGitHub(report)
+                                } label: {
+                                    Label("Send bug report", systemImage: "ladybug")
+                                        .frame(maxWidth: .infinity, minHeight: 44)
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .accessibilityLabel("Send bug report \(report.title) to GitHub")
+                                .accessibilityIdentifier("bug_card_send_github_\(report.id)")
+                                if report.kind == .crash {
+                                    Button("Details") {
+                                        bridge.reopenCrashPrompt(reportId: report.id)
+                                    }
+                                    .frame(minHeight: 44)
+                                    .accessibilityIdentifier("login_review_crash_button")
+                                }
                             }
                         }
                     }
@@ -81,7 +117,41 @@ struct BugReportsView: View {
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
-                    Button("Send report") {
+                    // GitHub send first (mirror cycle 84, PR #20):
+                    // the manual report opens as a pre-filled
+                    // GitHub issue on Kaleaon/Linkpoint-Apple,
+                    // with the full sanitized report on the
+                    // clipboard; "Save Local Snapshot" keeps the
+                    // old queue-only path.
+                    Button {
+                        guard !manualTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                            manualSentMessage = "Give the report a title first."
+                            return
+                        }
+                        guard let (payload, launched) = bridge.createAndSendManualBugReportToGitHub(
+                            summary: manualTitle, notes: manualDetail,
+                            urlOpener: { url in openURL(url) }) else {
+                            manualSentMessage = "Could not create the report."
+                            return
+                        }
+                        if launched {
+                            manualSentMessage = payload.isTruncated
+                                ? "Opened GitHub issue on Kaleaon/Linkpoint-Apple (full report copied to clipboard)."
+                                : "Opened pre-filled GitHub issue on Kaleaon/Linkpoint-Apple."
+                        } else {
+                            sharePayload = payload
+                            manualSentMessage = "Couldn't open GitHub — the full report is on your clipboard. Use Share to send it another way."
+                        }
+                        manualTitle = ""
+                        manualDetail = ""
+                    } label: {
+                        Label("Send bug report", systemImage: "ladybug")
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityLabel("Send bug report to GitHub")
+                    .accessibilityIdentifier("manual_bug_send_github")
+                    Button("Save Local Snapshot") {
                         guard !manualTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                             manualSentMessage = "Give the report a title first."
                             return
@@ -91,12 +161,35 @@ struct BugReportsView: View {
                         manualTitle = ""
                         manualDetail = ""
                     }
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .accessibilityIdentifier("manual_bug_submit")
                 }
             }
             .navigationTitle("Bug reports")
             .onAppear {
                 bridge.refreshDiagnosticsState()
             }
+            .sheet(item: $sharePayload) { payload in
+                CrashReportShareSheet(text: payload.fullMarkdown)
+            }
+        }
+    }
+
+    /// One queued report to GitHub (PR #20): the payload is
+    /// built, the full Markdown copied to the pasteboard, the
+    /// issue URL opened; when it cannot be opened the share
+    /// sheet is offered instead.
+    private func sendReportToGitHub(_ report: BugReport) {
+        let (payload, launched) = bridge.sendCrashReportToGitHub(
+            report: report, additionalNotes: "",
+            urlOpener: { url in openURL(url) })
+        if launched {
+            githubNotice = payload.isTruncated
+                ? "Opened GitHub issue for \(report.id) (full report copied to clipboard)."
+                : "Opened GitHub issue for \(report.id) (full Markdown copied)."
+        } else {
+            sharePayload = payload
+            githubNotice = "Couldn't open GitHub — the full report is on your clipboard. Use Share to send it another way."
         }
     }
 

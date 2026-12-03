@@ -98,6 +98,7 @@
 
 import CryptoKit
 import Foundation
+import UIKit
 
 /// One breadcrumb, the Android `BugBreadcrumb` shape
 /// (`timestampMs` / `category` / `message`) — named
@@ -152,6 +153,45 @@ final class AutoBugReporter {
     /// and `markReviewed` clears it.
     private(set) var pendingCrashPrompt: BugReport?
 
+    /// The reviewed / sent id lists — the iOS form of Android's
+    /// per-report `reviewed` flag and `status` field (D84.2):
+    /// schema v1 has neither field, so the lists persist in
+    /// UserDefaults (capped at 50, oldest dropped) and a
+    /// dismissed or sent crash never re-prompts, across
+    /// relaunch, without touching the schema-v1 file. Written
+    /// on user action (dismiss / send), never on a dying
+    /// process, so UserDefaults is durable enough here.
+    /// Ordered, oldest first — the cap drops from the front.
+    static let reviewedReportIdsKey = "linkpoint.diagnostics.reviewedReportIds"
+    static let sentReportIdsKey = "linkpoint.diagnostics.sentReportIds"
+    static let persistedIdListCap = 50
+
+    private(set) var reviewedReportIds: [String]
+    private(set) var sentReportIds: [String]
+
+    private static func loadIdList(key: String) -> [String] {
+        UserDefaults.standard.stringArray(forKey: key) ?? []
+    }
+
+    private func persistIdList(_ ids: [String], key: String) {
+        UserDefaults.standard.set(Array(ids.suffix(Self.persistedIdListCap)), forKey: key)
+    }
+
+    private func persistReviewedIds() {
+        persistIdList(reviewedReportIds, key: Self.reviewedReportIdsKey)
+    }
+
+    private func persistSentIds() {
+        persistIdList(sentReportIds, key: Self.sentReportIdsKey)
+    }
+
+    /// Record one id in an ordered list (newest last, capped).
+    private func rememberId(_ id: String, in list: inout [String]) {
+        list.removeAll { $0 == id }
+        list.append(id)
+        if list.count > Self.persistedIdListCap { list.removeFirst(list.count - Self.persistedIdListCap) }
+    }
+
     /// The live context provider, if the session attached one.
     var contextProvider: (() -> SessionContextSnapshot)?
 
@@ -170,6 +210,8 @@ final class AutoBugReporter {
 
     init(reporter: DiagnosticsReporter = .shared) {
         self.reporter = reporter
+        self.reviewedReportIds = Self.loadIdList(key: Self.reviewedReportIdsKey)
+        self.sentReportIds = Self.loadIdList(key: Self.sentReportIdsKey)
         refreshPendingCrashPrompt()
         recordBreadcrumb(category: "lifecycle", message: "AutoBugReporter initialized")
         if DiagnosticsSettings.autoSend && Self.isValidEndpoint(DiagnosticsSettings.effectiveEndpoint) {
@@ -350,12 +392,16 @@ final class AutoBugReporter {
         }
         lock.unlock()
         pushSessionContext()
-        let id = reporter.capture(kind: kind, title: cleanTitle, detail: detail)
+        let id = reporter.capture(kind: kind, title: cleanTitle, detail: detail, syncToDisk: kind == .crash)
         lock.lock()
         fingerprintIndex[fp] = id
         occurrenceCounts[fp] = 1
         lock.unlock()
         if kind == .crash {
+            // The unacknowledged-crash id is written synchronously
+            // (fsync) so a relaunch finds this crash even if the
+            // process dies before anything else runs (D84.3).
+            _ = DiagnosticsStore.saveUnacknowledgedCrashId(id)
             refreshPendingCrashPrompt()
         }
         return id
@@ -378,23 +424,53 @@ final class AutoBugReporter {
 
     // MARK: - Review / delete
 
-    /// Recompute the pending-crash prompt from the queue: the
-    /// first CRASH-kind report in the queue, oldest first. Schema
-    /// v1 has no `reviewed` flag (D73.1), so "unreviewed" means
-    /// "still queued" — dismissing a report deletes it (below),
-    /// and the prompt clears with it.
-    func refreshPendingCrashPrompt() {
-        let queued = reporter.pendingReports()
-        pendingCrashPrompt = queued.first { $0.kind == .crash }
+    /// Whether this report still awaits the user's review — the
+    /// iOS form of Android's `isUnacknowledgedCrash` (PR #20):
+    /// a CRASH-kind report (D84.4) that is still queued and
+    /// neither reviewed nor sent. The prompt logic and the
+    /// login-screen gate both read this, never the raw kind.
+    func isUnacknowledgedCrash(_ report: BugReport) -> Bool {
+        report.kind == .crash
+            && !reviewedReportIds.contains(report.id)
+            && !sentReportIds.contains(report.id)
     }
 
-    /// Mark a report reviewed. Schema v1 has no `reviewed` or
-    /// `status` field (D73.1), so "reviewed" is in-memory only:
-    /// it clears the prompt when it names that report. With
-    /// `dismiss: true` the report is ALSO deleted from the queue
-    /// (the Android DISMISSED transition, in iOS form — the file
-    /// is gone, so the prompt can never resurface it).
+    /// The pending crash, preferring the synchronously stored
+    /// unacknowledged id (D84.3) when it still names an
+    /// unacknowledged crash, else the first unacknowledged
+    /// crash in the queue, oldest first — the iOS form of
+    /// Android's `selectPendingCrash` (PR #20).
+    private func selectPendingCrash(_ reports: [BugReport], preferredId: String?) -> BugReport? {
+        if let preferredId, !preferredId.isEmpty,
+           let preferred = reports.first(where: { $0.id == preferredId && isUnacknowledgedCrash($0) }) {
+            return preferred
+        }
+        return reports.first { isUnacknowledgedCrash($0) }
+    }
+
+    /// Recompute the pending-crash prompt from the queue: the
+    /// stored unacknowledged id wins when it still names an
+    /// unacknowledged crash, else the first unacknowledged
+    /// CRASH-kind report, oldest first. Schema v1 has no
+    /// `reviewed` flag (D73.1), so "unreviewed" means "still
+    /// queued and in neither the reviewed nor the sent list"
+    /// (D84.2).
+    func refreshPendingCrashPrompt() {
+        let queued = reporter.pendingReports()
+        pendingCrashPrompt = selectPendingCrash(
+            queued, preferredId: DiagnosticsStore.loadUnacknowledgedCrashId())
+    }
+
+    /// Mark a report reviewed. With `dismiss: true` the report
+    /// is ALSO deleted from the queue (the Android DISMISSED
+    /// transition, in iOS form — the file is gone, so the prompt
+    /// can never resurface it). Either way the id joins the
+    /// persisted reviewed list, so a merely-reviewed crash does
+    /// not re-prompt on the next launch (the cycle-73 gap: the
+    /// old in-memory-only review re-prompted after relaunch).
     func markReviewed(reportId: String, dismiss: Bool = false) {
+        rememberId(reportId, in: &reviewedReportIds)
+        persistReviewedIds()
         if dismiss {
             _ = DiagnosticsStore.delete(id: reportId)
             lock.lock()
@@ -406,6 +482,40 @@ final class AutoBugReporter {
         }
     }
 
+    /// Dismisses the post-crash popup on LoginView and
+    /// synchronously marks every unacknowledged crash reviewed
+    /// so the dialog does not reappear on subsequent launches —
+    /// the iOS form of Android's `dismissCrashPrompt` (PR #20).
+    /// The reports stay queued (reviewed, not deleted); the
+    /// stored unacknowledged id is cleared.
+    func dismissCrashPrompt(_ reportId: String? = nil) {
+        let targetId = reportId ?? pendingCrashPrompt?.id
+        for report in reporter.pendingReports() where isUnacknowledgedCrash(report) {
+            rememberId(report.id, in: &reviewedReportIds)
+        }
+        if let targetId {
+            rememberId(targetId, in: &reviewedReportIds)
+        }
+        persistReviewedIds()
+        pendingCrashPrompt = nil
+        _ = DiagnosticsStore.saveUnacknowledgedCrashId(nil)
+    }
+
+    /// Reopens a dismissed crash prompt — the iOS form of
+    /// Android's `reopenCrashPrompt` (PR #20). The id leaves the
+    /// reviewed list (a SENT id stays sent, as on Android:
+    /// DISMISSED reopens to PENDING, SENT stays SENT), the
+    /// prompt is set, and the unacknowledged id is stored
+    /// synchronously.
+    func reopenCrashPrompt(_ reportId: String) {
+        reviewedReportIds.removeAll { $0 == reportId }
+        persistReviewedIds()
+        if let target = reporter.pendingReports().first(where: { $0.id == reportId }) {
+            pendingCrashPrompt = target
+            _ = DiagnosticsStore.saveUnacknowledgedCrashId(reportId)
+        }
+    }
+
     /// Delete one report from the queue (and drop its dedup
     /// entry, so a later repeat captures fresh).
     func deleteReport(reportId: String) {
@@ -413,13 +523,19 @@ final class AutoBugReporter {
         lock.lock()
         fingerprintIndex = fingerprintIndex.filter { $0.value != reportId }
         lock.unlock()
+        reviewedReportIds.removeAll { $0 == reportId }
+        sentReportIds.removeAll { $0 == reportId }
+        persistReviewedIds()
+        persistSentIds()
         if pendingCrashPrompt?.id == reportId {
             refreshPendingCrashPrompt()
         }
     }
 
     /// Delete every queued report and clear the prompt. The
-    /// in-memory dedup index goes with them.
+    /// in-memory dedup index goes with them, as do the
+    /// persisted reviewed/sent lists and the stored
+    /// unacknowledged id.
     func clearAll() {
         for (id, _) in DiagnosticsStore.loadAll() {
             _ = DiagnosticsStore.delete(id: id)
@@ -428,7 +544,12 @@ final class AutoBugReporter {
         fingerprintIndex.removeAll()
         occurrenceCounts.removeAll()
         lock.unlock()
+        reviewedReportIds.removeAll()
+        sentReportIds.removeAll()
+        persistReviewedIds()
+        persistSentIds()
         pendingCrashPrompt = nil
+        _ = DiagnosticsStore.saveUnacknowledgedCrashId(nil)
     }
 
     // MARK: - Upload
@@ -453,6 +574,129 @@ final class AutoBugReporter {
     func uploadReportNow(reportId: String) {
         guard reporter.pendingReports().contains(where: { $0.id == reportId }) else { return }
         uploadPendingReports()
+    }
+
+    // MARK: - GitHub Send (PR #20)
+
+    /// The GitHub payload for a report, with no side effects —
+    /// the dialog's live preview (Android `remember(report,
+    /// notes) { GitHubBugReportBuilder.build(...) }`) and the
+    /// sheet's status notices read this; the send below is the
+    /// only path that copies, opens, or marks anything.
+    func githubPayload(for report: BugReport, additionalNotes: String = "") -> GitHubIssuePayload {
+        let latest = reporter.pendingReports().first { $0.id == report.id } ?? report
+        let (fingerprint, occurrences): (String?, Int) = {
+            lock.lock()
+            defer { lock.unlock() }
+            guard let fp = fingerprintIndex.first(where: { $0.value == latest.id })?.key else {
+                return (nil, 1)
+            }
+            return (fp, occurrenceCounts[fp] ?? 1)
+        }()
+        return GitHubBugReportBuilder.build(
+            report: latest,
+            fingerprint: fingerprint,
+            occurrenceCount: occurrences,
+            breadcrumbs: breadcrumbs,
+            additionalNotes: additionalNotes,
+            fullMarkdown: markdown(for: latest))
+    }
+
+    /// Update a queued report's user notes (the Android
+    /// `updateUserNotes`, PR #20): the note is redacted, capped
+    /// at 2000 chars, stored in the report's context under
+    /// `"userNotes"` — schema v1 has no userNotes field (D73.1),
+    /// and the context map is the shell-curated place for it —
+    /// and the file is rewritten with fsync. Returns false when
+    /// the report is not queued.
+    @discardableResult
+    func updateUserNotes(reportId: String, notes: String) -> Bool {
+        guard reporter.pendingReports().contains(where: { $0.id == reportId }) else { return false }
+        guard let json = DiagnosticsStore.loadAll().first(where: { $0.id == reportId })?.json,
+              let data = json.data(using: .utf8),
+              var report = try? JSONDecoder().decode(BugReport.self, from: data) else {
+            return false
+        }
+        let clean = String(ReportRedactor.redact(notes).prefix(Self.userNotesMaxLength))
+        report.context["userNotes"] = clean
+        guard let encoded = try? JSONEncoder().encode(report),
+              let updated = String(data: encoded, encoding: .utf8) else {
+            return false
+        }
+        return DiagnosticsStore.save(id: reportId, json: updated, forceSync: true)
+    }
+
+    /// Builds a sanitized, URL-encoded GitHub new-issue URL for
+    /// `Kaleaon/Linkpoint-Apple`, copies the full sanitized
+    /// Markdown report to the pasteboard, opens the issue URL
+    /// through `urlOpener`, and marks the crash acknowledged so
+    /// the popup will not repeat — the iOS form of Android's
+    /// `sendBugReportToGitHub` (PR #20). `urlOpener` is the
+    /// view's `openURL` environment value: SwiftUI's opener
+    /// reports no result, so `launched` means "the URL was
+    /// handed to the system opener" — when there is no opener
+    /// at all (or the URL cannot be formed) it is false and the
+    /// caller offers the share sheet instead. The report is
+    /// marked SENT either way, as on Android — the full report
+    /// is on the pasteboard, so nothing is lost when the
+    /// browser cannot open.
+    func sendBugReportToGitHub(
+        report: BugReport,
+        additionalNotes: String = "",
+        urlOpener: ((URL) -> Void)? = nil
+    ) -> (payload: GitHubIssuePayload, launched: Bool) {
+        if !additionalNotes.isEmpty {
+            _ = updateUserNotes(reportId: report.id, notes: additionalNotes)
+        }
+        let payload = githubPayload(for: report, additionalNotes: additionalNotes)
+        UIPasteboard.general.string = payload.fullMarkdown
+        var launched = false
+        if let urlOpener, let url = URL(string: payload.issueUrl) {
+            urlOpener(url)
+            launched = true
+        }
+        // Mark SENT + reviewed (persisted lists, D84.2), and
+        // every other still-unacknowledged crash reviewed too
+        // (Android marks them reviewed on send as well).
+        rememberId(report.id, in: &sentReportIds)
+        rememberId(report.id, in: &reviewedReportIds)
+        for other in reporter.pendingReports() where other.id != report.id && isUnacknowledgedCrash(other) {
+            rememberId(other.id, in: &reviewedReportIds)
+        }
+        persistSentIds()
+        persistReviewedIds()
+        pendingCrashPrompt = nil
+        _ = DiagnosticsStore.saveUnacknowledgedCrashId(nil)
+        return (payload, launched)
+    }
+
+    /// Convenience helper for manual "Send bug report"
+    /// submission: creates a sanitized user report with live
+    /// session/device diagnostics and opens it as a pre-filled
+    /// GitHub issue — the iOS form of Android's
+    /// `createAndSendManualBugReportToGitHub` (PR #20). Returns
+    /// nil when auto-capture is off and the manual capture
+    /// itself refuses (a MANUAL capture always captures — the
+    /// Android `USER_FEEDBACK` exception — so nil is
+    /// unreachable in practice, kept for the signature).
+    func createAndSendManualBugReportToGitHub(
+        summary: String,
+        notes: String,
+        urlOpener: ((URL) -> Void)? = nil
+    ) -> (payload: GitHubIssuePayload, launched: Bool)? {
+        let cleanSummary = summary.trimmingCharacters(in: .whitespacesAndNewlines)
+            .isEmpty ? "Bug report from Linkpoint \(DiagnosticsReporter.shared.appVersion)"
+            : summary.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanNotes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let id = captureEvent(
+            kind: .manual,
+            title: cleanSummary,
+            message: cleanNotes.isEmpty ? cleanSummary : cleanNotes,
+            userNotes: cleanNotes)
+        else { return nil }
+        guard let created = reporter.pendingReports().first(where: { $0.id == id }) else { return nil }
+        return sendBugReportToGitHub(
+            report: created, additionalNotes: cleanNotes, urlOpener: urlOpener)
     }
 
     // MARK: - Markdown (share / copy source)
