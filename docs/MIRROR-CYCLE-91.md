@@ -12,7 +12,7 @@ cubemap feeds every prim-water instance.
 
 - Parent (cycle-90 doc-fix): `3e8c39ef`
 - Code: `777d9930d3ab64b4abef53cfff8b1eda37574391` (local `bba4da4df682e39ef34215b310c1671691dd7123`, tree `c23ed58095683f3a57cb3b0d3202ba7dde2ec10d`)
-- Record: TBD (local TBD, tree TBD)
+- Record: `63ef6adbc6f737efefa4f7854929f007927aeb5f` (local `ea7609782f006a86f45d2c05c0aae5640c2f3ec4`, tree `1b53ebca10ae385dd6c8e0c5aa03e3a402347a13`)
 - Follow-up: TBD (local TBD, tree TBD)
 
 ## Landed
