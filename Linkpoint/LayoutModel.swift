@@ -976,6 +976,18 @@ public enum LpLayoutModel {
         out["layout.packKey"] = state.packKey
         out["layout.paletteKey"] = state.paletteKey
         out["layout.zen"] = state.zen ? "true" : "false"
+        // O7-a slice 1 (pc be19cf5b, D-O7-8): the viewport the
+        // state was saved at, so a load never crushes a wide layout
+        // with the provisional launch viewport (DockedSessionHost's
+        // 390x844 iPhone-14 placeholder, or pc's 880x560). The
+        // loader reads these back as the load viewport
+        // (DockedSessionWindow.loadLayoutState). Additive keys,
+        // schema stays v1 — files written before O7 carry neither
+        // and load exactly as today (fail-open). iOS points are
+        // the density-independent unit here, so the `Dp` key names
+        // carry over unchanged from the bridge schema.
+        out["layout.viewportWidthDp"] = String(state.viewport.width)
+        out["layout.viewportHeightDp"] = String(state.viewport.height)
         for (id, panelState) in state.panels {
             let prefix = "layout.pack.\(state.packKey).panel.\(id)"
             out["\(prefix).open"] = panelState.open ? "true" : "false"

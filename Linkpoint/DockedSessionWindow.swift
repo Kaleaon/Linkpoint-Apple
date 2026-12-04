@@ -676,7 +676,10 @@ public final class DockedSessionWindow: ObservableObject {
     /// panels.
     /// A stored dictionary with a non-string value, or an unknown
     /// schemaVersion, loads whole-layout defaults (V-O2-9's
-    /// garbage cases, carried).
+    /// garbage cases, carried). O7-a slice 1: the load viewport is
+    /// the SAVED viewport when the stored state carries one
+    /// (`layout.viewportWidthDp/HeightDp`), else the live viewport
+    /// passed in — see the body below.
     public static func loadLayoutState(
         packKey: String,
         viewport: LpViewport,
@@ -693,8 +696,27 @@ public final class DockedSessionWindow: ObservableObject {
             }
             map[key] = string
         }
+        // O7-a slice 1 (pc be19cf5b, D-O7-8): the stored state
+        // records the viewport it was saved at — load against it,
+        // so a wide (landscape iPad / Stage Manager) layout is
+        // never crushed by the provisional launch viewport
+        // (DockedSessionHost's 390x844 iPhone-14 placeholder). The
+        // live resize feed (`.task(id: proxy.size)` →
+        // `updateViewport`) corrects to the real post-safe-area
+        // size on first layout. Files written before O7 carry no
+        // saved-viewport keys and load exactly as today (fail-open:
+        // absent or non-positive keys fall back to the live
+        // viewport).
+        let savedW = map["layout.viewportWidthDp"].flatMap(Int.init)
+        let savedH = map["layout.viewportHeightDp"].flatMap(Int.init)
+        let loadViewport: LpViewport
+        if let savedW, let savedH, savedW > 0, savedH > 0 {
+            loadViewport = LpViewport(widthPx: savedW, heightPx: savedH)
+        } else {
+            loadViewport = viewport
+        }
         return LpLayoutModel.fromPropertiesForPack(
-            map, packKey: packKey, viewport: viewport)
+            map, packKey: packKey, viewport: loadViewport)
     }
 
     /// Persist the layout state (per-pack namespaced keys, O1 §7).
@@ -709,6 +731,15 @@ public final class DockedSessionWindow: ObservableObject {
     /// UserDefaults has no throwing write; the return is true
     /// when the dictionary was stored, and a failed write
     /// surfaces as load-defaults on the next launch (fail-open).
+    /// O7-a slice 1 (pc be19cf5b, D-O7-9 — the failed-save half
+    /// of V-O7-7): the store is read back after the set, so the
+    /// return is a verified write, not an assumed one. The
+    /// on-disk atomicity itself is the system's: UserDefaults
+    /// persists the plist by atomic file replacement, so a crash
+    /// mid-save can lose at most the in-flight save, never tear
+    /// the stored dictionary; the file store beside it
+    /// (`AppearanceStore.save`, the theme layout pack) already
+    /// writes with `atomically: true` (temp file + rename).
     @discardableResult
     public static func saveLayoutState(
         _ state: LpLayoutState,
@@ -733,7 +764,19 @@ public final class DockedSessionWindow: ObservableObject {
             merged[key] = value
         }
         defaults.set(merged, forKey: layoutStateDefaultsKey)
-        return true
+        // Read-back: the stored dictionary must be exactly what
+        // was written. A mismatch (or a missing key) is a failed
+        // save — false, so the caller can report it instead of
+        // pretending the save landed.
+        guard let stored = defaults.dictionary(forKey: layoutStateDefaultsKey) else {
+            return false
+        }
+        var storedStrings: [String: String] = [:]
+        for (key, value) in stored {
+            guard let string = value as? String else { return false }
+            storedStrings[key] = string
+        }
+        return storedStrings == merged
     }
 }
 

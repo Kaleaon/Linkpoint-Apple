@@ -120,7 +120,12 @@ enum WorldAction: String, CaseIterable, Hashable {
     case toggleVoiceMute = "TOGGLE_VOICE_MUTE"
 
     case focusChat = "FOCUS_CHAT"
-    case toggleZenHud = "TOGGLE_ZEN_HUD"
+    // O7-a slice 1 (pc be19cf5b): renamed from TOGGLE_ZEN_HUD —
+    // the action hides/shows the HUD, not a "Zen" mode (Zen is the
+    // separate layout state). The old name stays a parse alias
+    // (resolveWorldAction, below), so files written before the
+    // rename keep binding; serialisation writes TOGGLE_HUD.
+    case toggleHud = "TOGGLE_HUD"
     case openQuickMenu = "OPEN_QUICK_MENU"
 
     var label: String {
@@ -147,7 +152,7 @@ enum WorldAction: String, CaseIterable, Hashable {
         case .sitOrStand: return "Sit / Stand"
         case .toggleVoiceMute: return "Toggle Voice Mic"
         case .focusChat: return "Focus Local Chat"
-        case .toggleZenHud: return "Hide / Show HUD"
+        case .toggleHud: return "Hide / Show HUD"
         case .openQuickMenu: return "Open Quick Menu"
         }
     }
@@ -163,7 +168,7 @@ enum WorldAction: String, CaseIterable, Hashable {
             return .camera
         case .interactReticle, .sitOrStand, .toggleVoiceMute:
             return .interaction
-        case .focusChat, .toggleZenHud, .openQuickMenu:
+        case .focusChat, .toggleHud, .openQuickMenu:
             return .interface
         }
     }
@@ -412,7 +417,7 @@ enum GamepadPreset: String, CaseIterable, Hashable {
                 .turnLeft: .dpadLeft,
                 .turnRight: .dpadRight,
                 .openQuickMenu: .start,
-                .toggleZenHud: .select,
+                .toggleHud: .select,
             ]
         case .slCameraOrbit:
             return [
@@ -431,7 +436,7 @@ enum GamepadPreset: String, CaseIterable, Hashable {
                 .orbitLeft: .dpadLeft,
                 .orbitRight: .dpadRight,
                 .openQuickMenu: .start,
-                .toggleZenHud: .select,
+                .toggleHud: .select,
             ]
         }
     }
@@ -573,7 +578,7 @@ struct WorldInputConfig: Equatable {
         .sitOrStand: [WorldKeyChord(key: .s, shift: true, ctrl: true)],
         .toggleVoiceMute: [WorldKeyChord(key: .v, alt: true)],
         .focusChat: [WorldKeyChord(key: .enter)],
-        .toggleZenHud: [WorldKeyChord(key: .h, ctrl: true, alt: true)],
+        .toggleHud: [WorldKeyChord(key: .h, ctrl: true, alt: true)],
         .openQuickMenu: [WorldKeyChord(key: .f, ctrl: true)],
     ]
 
@@ -597,7 +602,7 @@ struct WorldInputConfig: Equatable {
         .turnLeft: .dpadLeft,
         .turnRight: .dpadRight,
         .openQuickMenu: .start,
-        .toggleZenHud: .select,
+        .toggleHud: .select,
     ]
 
     static let `default` = WorldInputConfig(
@@ -759,7 +764,7 @@ struct WorldInputConfig: Equatable {
         case .sitOrStand: return "Sit / Stand"
         case .toggleVoiceMute: return "Voice Mic"
         case .focusChat: return "Local Chat"
-        case .toggleZenHud: return "Hide HUD"
+        case .toggleHud: return "Hide HUD"
         case .openQuickMenu: return "Quick Menu"
         }
     }
@@ -804,6 +809,17 @@ struct WorldInputConfig: Equatable {
         return lines.joined(separator: "\n") + "\n"
     }
 
+    /// Resolve an action name from a config line, honouring the
+    /// O7-a slice 1 rename alias (pc be19cf5b, D-O7-3): old
+    /// `TOGGLE_ZEN_HUD` lines (written before the rename, `k.` or
+    /// `g.`) bind `toggleHud`, so old files keep working;
+    /// serialisation writes the new name (`toggleHud.rawValue`).
+    /// Unknown names still resolve to nil (fail-safe skip).
+    static func resolveWorldAction(_ name: String) -> WorldAction? {
+        if name == "TOGGLE_ZEN_HUD" { return .toggleHud }
+        return WorldAction(rawValue: name)
+    }
+
     /// Fail-safe parse: unknown lines/actions are dropped, missing sections are exactly the defaults.
     static func parse(_ raw: String?) -> WorldInputConfig {
         guard let raw, !raw.isEmpty else { return .default }
@@ -834,13 +850,13 @@ struct WorldInputConfig: Equatable {
             case "leftStickMode": leftStick = GamepadLeftStickMode(rawValue: v) ?? leftStick
             default:
                 if k.hasPrefix("k.") {
-                    guard let act = WorldAction(rawValue: String(k.dropFirst(2))) else { continue }
+                    guard let act = Self.resolveWorldAction(String(k.dropFirst(2))) else { continue }
                     let chordList = rawValueSlice.hasSuffix("\r") ? String(rawValueSlice.dropLast()) : rawValueSlice
                     keys[act] = chordList.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                         ? []
                         : chordList.split(separator: ",").compactMap { WorldKeyChord.parse(String($0)) }
                 } else if k.hasPrefix("g.") {
-                    guard let act = WorldAction(rawValue: String(k.dropFirst(2))) else { continue }
+                    guard let act = Self.resolveWorldAction(String(k.dropFirst(2))) else { continue }
                     if !v.isEmpty, let btn = WorldGamepadButton(rawValue: v) {
                         pads[act] = btn
                     } else {

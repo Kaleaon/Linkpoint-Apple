@@ -31,7 +31,8 @@ hash of the fetched content (copies in the Apple goal's
   THUMBR=RESET_CAMERA; D-pad UP/DOWN/LEFT/RIGHT = MOVE_FORWARD /
   MOVE_BACKWARD, TURN_LEFT / TURN_RIGHT. Full SL_STANDARD also binds
   L1=TOGGLE_VOICE_MUTE, L3=TOGGLE_RUN, Start=OPEN_QUICK_MENU,
-  Select=TOGGLE_ZEN_HUD.
+  Select=TOGGLE_HUD (renamed from TOGGLE_ZEN_HUD in O7-a slice 1,
+  pc be19cf5b — the old name stays a parse alias).
 - `SL_CAMERA_ORBIT` (flycam) preset: same face/shoulder bindings,
   L1=SIT_OR_STAND, D-pad = ORBIT_UP/DOWN/LEFT/RIGHT,
   `leftStickMode` = SL_TURN (vs SL_STRAFE for SL_STANDARD).
