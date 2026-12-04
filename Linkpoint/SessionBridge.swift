@@ -511,6 +511,12 @@ final class SessionBridge: ObservableObject {
     @Published private(set) var rememberedName: String
     @Published private(set) var rememberName: Bool
     @Published private(set) var startLocation: String
+    /// The graphics render preferences for the logged-in account
+    /// (mirror cycle 116 — the render-settings half of trunk
+    /// `6bb511b5`): trunk defaults until a session loads the
+    /// account's stored values. The settings UI that edits these
+    /// is `GraphicsSettingsView`.
+    @Published private(set) var graphicsRenderPreferences: GraphicsRenderPreferences = .default
     /// The animesh preferences for the logged-in account (U-58):
     /// viewer defaults until a session loads the account's stored
     /// values. The settings UI that edits these is a later chunk.
@@ -934,6 +940,10 @@ final class SessionBridge: ObservableObject {
     /// The account the stored animesh preferences belong to, so an
     /// edit while connected persists under the right key.
     private var animeshAccount: (gridKey: String, name: String)?
+    /// The account the stored graphics render preferences belong
+    /// to (mirror cycle 116), so an edit while connected persists
+    /// under the right key.
+    private var graphicsRenderAccount: (gridKey: String, name: String)?
     /// The account the waypoint file belongs to (U-79): set on
     /// login success, dropped on logout. The waypoint FILE
     /// survives logout (per-account, NOT cleared) — only the
@@ -1335,6 +1345,16 @@ final class SessionBridge: ObservableObject {
                     self.animeshPreferences = AnimeshPreferences.load(gridKey: grid.key, name: name)
                     self.animeshAccount = (gridKey: grid.key, name: name)
                     self.applyAnimeshSettings()
+                    // Mirror cycle 116: load this account's graphics
+                    // render preferences (the render-settings half
+                    // of trunk `6bb511b5`). There is no renderer to
+                    // push them into yet — the Metal world view does
+                    // not exist, so they persist and the settings UI
+                    // edits them; the renderer leg applies them
+                    // (O116.5). A missing file is not an error — the
+                    // trunk defaults stand.
+                    self.graphicsRenderPreferences = GraphicsRenderPreferences.load(gridKey: grid.key, name: name)
+                    self.graphicsRenderAccount = (gridKey: grid.key, name: name)
                     // E-5: load the global glow preference.
                     // A missing key is not an error — the viewer
                     // default (on) applies.
@@ -1745,6 +1765,20 @@ final class SessionBridge: ObservableObject {
             preferences.save(gridKey: account.gridKey, name: account.name)
         }
         applyAnimeshSettings()
+    }
+
+    /// Replace the graphics render preferences for the logged-in
+    /// account (mirror cycle 116): persist under the account's key.
+    /// The settings UI calls this. There is no renderer application
+    /// yet — the Metal world view does not exist, so the stored
+    /// values are applied by the renderer leg when it lands
+    /// (O116.5); until then the trunk defaults stand at the
+    /// renderer and these prefs are settings-only.
+    func updateGraphicsRenderPreferences(_ preferences: GraphicsRenderPreferences) {
+        graphicsRenderPreferences = preferences
+        if let account = graphicsRenderAccount {
+            preferences.save(gridKey: account.gridKey, name: account.name)
+        }
     }
 
     /// The animesh roots the core knows in this region, as the

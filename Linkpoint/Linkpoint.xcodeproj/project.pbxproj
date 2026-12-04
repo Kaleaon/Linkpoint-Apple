@@ -111,6 +111,8 @@
 		A1B2C3D4E5F60222 /* TpvCompliance.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60223 /* TpvCompliance.swift */; };
 		A1B2C3D4E5F60224 /* WaterVolumetric.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60225 /* WaterVolumetric.swift */; };
 		A1B2C3D4E5F60226 /* WaterPrimRefraction.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60227 /* WaterPrimRefraction.swift */; };
+		A1B2C3D4E5F60228 /* GraphicsRenderSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60229 /* GraphicsRenderSettings.swift */; };
+		A1B2C3D4E5F60230 /* GraphicsSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60231 /* GraphicsSettingsView.swift */; };
 		A1B2C3D4E5F60163 /* WaterPrimRender.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60164 /* WaterPrimRender.swift */; };
 		A1B2C3D4E5F60165 /* WaterPrimRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60166 /* WaterPrimRenderer.swift */; };
 		A1B2C3D4E5F60167 /* AccessibleControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60168 /* AccessibleControls.swift */; };
@@ -244,6 +246,8 @@
 		A1B2C3D4E5F60223 /* TpvCompliance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TpvCompliance.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60225 /* WaterVolumetric.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaterVolumetric.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60227 /* WaterPrimRefraction.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaterPrimRefraction.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60229 /* GraphicsRenderSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GraphicsRenderSettings.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60231 /* GraphicsSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GraphicsSettingsView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60164 /* WaterPrimRender.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaterPrimRender.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60166 /* WaterPrimRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaterPrimRenderer.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60168 /* AccessibleControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccessibleControls.swift; sourceTree = "<group>"; };
@@ -391,6 +395,8 @@
 				A1B2C3D4E5F60223 /* TpvCompliance.swift */,
 				A1B2C3D4E5F60225 /* WaterVolumetric.swift */,
 				A1B2C3D4E5F60227 /* WaterPrimRefraction.swift */,
+				A1B2C3D4E5F60229 /* GraphicsRenderSettings.swift */,
+				A1B2C3D4E5F60231 /* GraphicsSettingsView.swift */,
 				A1B2C3D4E5F60164 /* WaterPrimRender.swift */,
 				A1B2C3D4E5F60166 /* WaterPrimRenderer.swift */,
 				A1B2C3D4E5F60168 /* AccessibleControls.swift */,
@@ -636,6 +642,8 @@
 				A1B2C3D4E5F60222 /* TpvCompliance.swift in Sources */,
 				A1B2C3D4E5F60224 /* WaterVolumetric.swift in Sources */,
 				A1B2C3D4E5F60226 /* WaterPrimRefraction.swift in Sources */,
+				A1B2C3D4E5F60228 /* GraphicsRenderSettings.swift in Sources */,
+				A1B2C3D4E5F60230 /* GraphicsSettingsView.swift in Sources */,
 				A1B2C3D4E5F60163 /* WaterPrimRender.swift in Sources */,
 				A1B2C3D4E5F60165 /* WaterPrimRenderer.swift in Sources */,
 				A1B2C3D4E5F60167 /* AccessibleControls.swift in Sources */,

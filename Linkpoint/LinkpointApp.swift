@@ -105,6 +105,7 @@ struct ConnectedView: View {
     @State private var showingAccessibility = false
     @State private var showingControls = false
     @State private var showingShadowDetail = false
+    @State private var showingGraphicsSettings = false
     @State private var showingGlow = false
     @State private var showingAssetStreaming = false
     @State private var showingCache = false
@@ -234,6 +235,9 @@ struct ConnectedView: View {
         Button("Shadow detail") { showingShadowDetail = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
+        Button("Graphics") { showingGraphicsSettings = true }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
         Button("Glow / bloom") { showingGlow = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
@@ -320,6 +324,10 @@ struct ConnectedView: View {
                 }
             }
             .sheet(isPresented: $showingShadowDetail) { SpotShadowView() }
+            .sheet(isPresented: $showingGraphicsSettings) {
+                GraphicsSettingsView()
+                    .environmentObject(bridge)
+            }
             .sheet(isPresented: $showingGlow) {
                 GlowSettingsView()
                     .environmentObject(bridge)
