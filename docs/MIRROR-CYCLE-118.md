@@ -37,7 +37,9 @@ eta test). Full parity spec:
 - Code: `e86678ddd9996d26268d14d328d011bbbfe51d6b` (local
   `ed017679a6b4c65de356f15266bcc44d61da8ec0`, tree
   `6f31df554181d9b8d4fc48c6f861f528f6bd133b`)
-- Record: TBD (local TBD, tree TBD)
+- Record: `803b13adfdd008b0dcae5346433f6d44e2100717` (local
+  `6dfd3625c5b505a5ceffa28248fd64d2ef2f717c`, tree
+  `f695b3f8308f66c7a172be5919bd5c68a56ece2d`)
 - Follow-up: TBD (local TBD, tree TBD)
 
 ## Landed
