@@ -49,7 +49,7 @@ the local sha differs while the content is identical).
   ("Docked layout on — the docked layout applies at your next
   login." / "… off — the tabbed window returns at your next
   login.").
-- `Linkpoint/LinkpointApp.swift` (+118/−1) — the T125.4 shell
+- `Linkpoint/LinkpointApp.swift` (+117/−1) — the T125.4 shell
   wiring (O122.2 carried): `ContentView` shows
   `DockedSessionHost` when the flag is on and the tabbed
   `ConnectedView` when it is off; `DockedSessionHost` owns one
@@ -388,10 +388,14 @@ balance scan clean on both changed Swift files). The 1 pending
 is pre-existing, not this leg: R38.blob-SelfTest.kt (see above).
 R40 re-run green; R38 re-run green except that pending.
 
-Landed: code commit TBD (fill after push) on
-Kaleaon/Linkpoint-Apple main — verified by independent gh.py
-readback (commit + branch head). This doc was filled with the
-landed shas in the follow-up commit.
+Landed: code commit `be69628c789b7e230ab7b9c292ebf25b5792233c`
+on Kaleaon/Linkpoint-Apple main (parent exactly
+`0444f136ba784af73d7a27fa33d05a407e28e734`, tree
+`a7cbe1f53bb79e8df241cdfba33caa698420df51` == local tree,
+5 files: NEW DockedLayoutSettingsView.swift +59, pbxproj +4,
+LinkpointApp.swift +117/−1, README.md +11, O2 doc +69/−13) —
+verified by independent gh.py readback (commit + branch head).
+This doc was filled with the landed shas in the follow-up commit.
 
 No Xcode compile — Apple proof pending. OpenSim probe HTTP 404
 (grid listening). Disk 53 GB free (BELOW the 55 GB floor; no
