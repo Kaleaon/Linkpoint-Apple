@@ -912,6 +912,26 @@ final class SessionBridge: ObservableObject {
     /// logout; the bytes stay on disk under the account root.
     private var cacheManager: AssetCacheManager?
     private var streamingCacheController: StreamingCacheController?
+    /// The cycle-120 background asset cache engine (write-behind
+    /// glTF cache + avatar prefetch + auto-purge monitor). Built
+    /// with the cache manager on login, stopped on logout; the
+    /// cached bytes survive (the engine is the writer, not the
+    /// store). The upload studio reads its manager's `gltfAssets`
+    /// bucket for the Collada→glTF conversion cache.
+    private(set) var backgroundCacheEngine: BackgroundAssetCacheEngine?
+    /// The cycle-120 predictive texture preloader (trunk
+    /// `PredictiveTexturePreloader`). Owned here; the render loop
+    /// drives it via `runPredictivePreloadTick`. Its `requestMip`
+    /// closure returns false until base follow-up F120-B2 lands
+    /// (`TextureFetcher` has no requestMip/preview-mip surface
+    /// yet) — the planner still runs and its telemetry still
+    /// reports the plan, so the gap is visible, never silent.
+    let predictivePreloader = PredictiveTexturePreloader()
+    /// The `PredictivePreloadSceneSource` forwarder for the
+    /// preloader (the two scene-source protocols share method
+    /// names with different object types — see the conformance
+    /// note at the end of this file).
+    private lazy var preloadSceneSource = SessionBridgePreloadSource(bridge: self)
     /// Decoded (asset, LOD) records currently held, for
     /// diagnostics.
     @Published private(set) var meshLodCount: Int = 0
@@ -1662,6 +1682,13 @@ final class SessionBridge: ObservableObject {
                 self.cacheManager = nil
                 self.streamingCacheController = nil
                 self.cacheOverview = nil
+                // Background asset cache engine (mirror cycle 120):
+                // stop the writer/monitor/prefetch timers; the
+                // cached bytes survive logout (per-account, NOT
+                // cleared) — only the live engine is dropped. The
+                // next login rebuilds it on the same manager root.
+                self.backgroundCacheEngine?.stop()
+                self.backgroundCacheEngine = nil
                 // Retry-teleport race hardening (mirror cycle 15):
                 // a teleport session never survives logout into the
                 // next region — the mirror is per-session state.
@@ -7235,6 +7262,30 @@ final class SessionBridge: ObservableObject {
         streamingCacheController = controller
         cacheManager = manager
         refreshCacheOverview()
+        // Background asset cache engine (mirror cycle 120): the
+        // writer + monitor + avatar prefetcher over the manager
+        // just built. A previous engine (re-login) is stopped
+        // first — its hooks detach from the old manager's caches.
+        backgroundCacheEngine?.stop()
+        let engine = BackgroundAssetCacheEngine(cacheManager: manager) { [weak self] _ in
+            // The monitor timer fires on a utility queue; the
+            // bridge is @MainActor, so hop to main.
+            DispatchQueue.main.async { self?.refreshCacheOverview() }
+        }
+        engine.start()
+        engine.startAvatarPrefetcher(
+            sceneProvider: { [weak self] in self },
+            selfIdProvider: { [weak self] in self?.selfId },
+            hooks: AvatarPrefetchHooks(
+                requestMesh: { [weak self] id in _ = self?.requestMeshLod(id: id) },
+                requestMaterial: { _ in /* No material fetch path in the bridge yet — TODO(first-Xcode-build). */ },
+                peekMaterial: { _ in nil },
+                requestTexture: { _ in /* No shell-side texture request path yet — base follow-up F120-B2. */ },
+                requestSculpt: { [weak self] id in _ = self?.requestMeshLod(id: id) },
+                requestAnim: { _ in /* No animation-asset fetch path in the bridge yet — TODO(first-Xcode-build). */ }
+            )
+        )
+        backgroundCacheEngine = engine
     }
 
     /// Refresh the published cache overview from the manager
@@ -7297,6 +7348,361 @@ final class SessionBridge: ObservableObject {
         prefs.isEnabled = enabled
         updateCachePreferences(prefs)
     }
+
+    // MARK: - Asset upload (mirror cycle 120)
+
+    /// True when the session is connected AND the region offers
+    /// the `NewFileAgentInventory` capability (trunk
+    /// `ViewerSession.hasUploadCapability()`). The studio's
+    /// Upload button is disabled while this is false — and the
+    /// verbs below still fail closed if the capability vanishes
+    /// between the check and the call.
+    var hasUploadCapability: Bool {
+        guard case .connected = state, let session else { return false }
+        guard let caps = session.capabilities.value_ as? [String: String] else { return false }
+        guard let url = caps["NewFileAgentInventory"], !url.isEmpty else { return false }
+        return true
+    }
+
+    /// The folder id for an upload of the given kind: the first
+    /// inventory folder whose `typeDefault` matches the kind's
+    /// folder, else the inventory root, else the zero UUID
+    /// (trunk `uploadNewFileAgentInventory`'s resolution order).
+    func uploadFolderId(forTypeDefault typeDefault: Int) -> UUID {
+        if let folder = inventorySnapshot.folders.values.first(where: { $0.typeDefault == typeDefault }) {
+            return folder.id
+        }
+        return inventorySnapshot.rootId ?? UUID(uuidString: "00000000-0000-0000-0000-000000000000")!
+    }
+
+    /// Upload one asset through the `NewFileAgentInventory`
+    /// capability (trunk `ViewerSession.uploadNewFileAgentInventory`).
+    ///
+    /// FAIL-CLOSED (base follow-up F120-B1): base has no
+    /// `uploadNewFileAgentInventory` / upload verbs yet (verified
+    /// against base-seed at cycle 120 — no such symbol in
+    /// `ViewerSession`), so after the session + capability checks
+    /// this throws `AssetUploadBridgeError.baseVerbMissing` and
+    /// uploads NOTHING. The studio's Upload button must not
+    /// pretend a live upload path exists until the base verbs
+    /// land; the pure-Swift model/logic/converter/preloader/cache
+    /// in this cycle are all real, the live leg is Joe-gated
+    /// (needs a live session + real asset caps).
+    /// TODO(first-Xcode-build): wire the base verb once it lands.
+    func uploadNewFileAgentInventory(
+        name: String,
+        description: String,
+        assetType: String,
+        inventoryType: String,
+        expectedUploadCost: Int,
+        targetFolderId: UUID? = nil,
+        nextOwnerMask: Int = AssetUploadLogic.fullPermissionsMask
+    ) async throws -> UUID {
+        guard case .connected = state, let session else {
+            throw AssetUploadBridgeError.noSession
+        }
+        guard let caps = session.capabilities.value_ as? [String: String],
+              let capUrl = caps["NewFileAgentInventory"], !capUrl.isEmpty else {
+            throw AssetUploadBridgeError.noUploadCapability
+        }
+        _ = capUrl
+        _ = name
+        _ = description
+        _ = assetType
+        _ = inventoryType
+        _ = expectedUploadCost
+        _ = targetFolderId
+        _ = nextOwnerMask
+        throw AssetUploadBridgeError.baseVerbMissing
+    }
+
+    /// Upload a texture asset (trunk `uploadTexture`: texture /
+    /// texture, folder 0, cost L$10).
+    func uploadTexture(name: String, description: String, bytes: Data, targetFolderId: UUID? = nil, nextOwnerMask: Int = AssetUploadLogic.fullPermissionsMask) async throws -> UUID {
+        try await uploadNewFileAgentInventory(name: name, description: description, assetType: "texture", inventoryType: "texture", expectedUploadCost: 10, targetFolderId: targetFolderId, nextOwnerMask: nextOwnerMask)
+    }
+
+    /// Upload a mesh asset (trunk `uploadMeshModel`: mesh / mesh,
+    /// folder 49, cost L$10).
+    func uploadMeshModel(name: String, description: String, bytes: Data, targetFolderId: UUID? = nil, nextOwnerMask: Int = AssetUploadLogic.fullPermissionsMask) async throws -> UUID {
+        try await uploadNewFileAgentInventory(name: name, description: description, assetType: "mesh", inventoryType: "mesh", expectedUploadCost: 10, targetFolderId: targetFolderId, nextOwnerMask: nextOwnerMask)
+    }
+
+    /// Upload a sound asset (trunk `uploadSoundAsset`: sound /
+    /// sound, folder 1, cost L$10).
+    func uploadSoundAsset(name: String, description: String, bytes: Data, targetFolderId: UUID? = nil, nextOwnerMask: Int = AssetUploadLogic.fullPermissionsMask) async throws -> UUID {
+        try await uploadNewFileAgentInventory(name: name, description: description, assetType: "sound", inventoryType: "sound", expectedUploadCost: 10, targetFolderId: targetFolderId, nextOwnerMask: nextOwnerMask)
+    }
+
+    /// Upload an animation asset (trunk `uploadAnimationAsset`:
+    /// animation / animation, folder 20, cost L$10).
+    func uploadAnimationAsset(name: String, description: String, bytes: Data, targetFolderId: UUID? = nil, nextOwnerMask: Int = AssetUploadLogic.fullPermissionsMask) async throws -> UUID {
+        try await uploadNewFileAgentInventory(name: name, description: description, assetType: "animation", inventoryType: "animation", expectedUploadCost: 10, targetFolderId: targetFolderId, nextOwnerMask: nextOwnerMask)
+    }
+
+    /// Upload a glTF 2.0 PBR material asset (trunk
+    /// `uploadMaterialAsset`: material / material, folder 57,
+    /// cost L$0).
+    func uploadMaterialAsset(name: String, description: String, bytes: Data, targetFolderId: UUID? = nil, nextOwnerMask: Int = AssetUploadLogic.fullPermissionsMask) async throws -> UUID {
+        try await uploadNewFileAgentInventory(name: name, description: description, assetType: "material", inventoryType: "material", expectedUploadCost: 0, targetFolderId: targetFolderId, nextOwnerMask: nextOwnerMask)
+    }
+
+    /// Upload a notecard asset (trunk `uploadNotecardAsset`:
+    /// notecard / notecard, folder 7, cost L$0).
+    func uploadNotecardAsset(name: String, description: String, bytes: Data, targetFolderId: UUID? = nil, nextOwnerMask: Int = AssetUploadLogic.fullPermissionsMask) async throws -> UUID {
+        try await uploadNewFileAgentInventory(name: name, description: description, assetType: "notecard", inventoryType: "notecard", expectedUploadCost: 0, targetFolderId: targetFolderId, nextOwnerMask: nextOwnerMask)
+    }
+
+    /// Upload an LSL script asset (trunk `uploadScriptAsset`:
+    /// lsltext / script, folder 10, cost L$0).
+    func uploadScriptAsset(name: String, description: String, bytes: Data, targetFolderId: UUID? = nil, nextOwnerMask: Int = AssetUploadLogic.fullPermissionsMask) async throws -> UUID {
+        try await uploadNewFileAgentInventory(name: name, description: description, assetType: "lsltext", inventoryType: "script", expectedUploadCost: 0, targetFolderId: targetFolderId, nextOwnerMask: nextOwnerMask)
+    }
+
+    /// Dispatch one studio upload by kind (the view's single
+    /// entry point). TEXT uploads as an LSL script when the
+    /// inspection says so, else as a notecard (trunk
+    /// `AssetUploadScreen` dispatch). The `bytes` are the final
+    /// grid payload (LLMesh bytes for meshes, raw bytes
+    /// otherwise); the view supplies them from the inspection.
+    func uploadAsset(
+        kind: UploadAssetKind,
+        name: String,
+        description: String,
+        bytes: Data,
+        nextOwnerMask: Int = AssetUploadLogic.fullPermissionsMask,
+        targetFolderId: UUID? = nil,
+        inspection: AssetInspection? = nil
+    ) async throws -> UUID {
+        let folder = targetFolderId ?? uploadFolderId(forTypeDefault: kind.defaultFolderType)
+        switch kind {
+        case .mesh:
+            return try await uploadMeshModel(name: name, description: description, bytes: bytes, targetFolderId: folder, nextOwnerMask: nextOwnerMask)
+        case .image:
+            return try await uploadTexture(name: name, description: description, bytes: bytes, targetFolderId: folder, nextOwnerMask: nextOwnerMask)
+        case .animation:
+            return try await uploadAnimationAsset(name: name, description: description, bytes: bytes, targetFolderId: folder, nextOwnerMask: nextOwnerMask)
+        case .sound:
+            return try await uploadSoundAsset(name: name, description: description, bytes: bytes, targetFolderId: folder, nextOwnerMask: nextOwnerMask)
+        case .material:
+            return try await uploadMaterialAsset(name: name, description: description, bytes: bytes, targetFolderId: folder, nextOwnerMask: nextOwnerMask)
+        case .text:
+            if case .text(let textInspection) = inspection, textInspection.isLslScript {
+                return try await uploadScriptAsset(name: name, description: description, bytes: bytes, targetFolderId: folder, nextOwnerMask: nextOwnerMask)
+            }
+            return try await uploadNotecardAsset(name: name, description: description, bytes: bytes, targetFolderId: folder, nextOwnerMask: nextOwnerMask)
+        }
+    }
+
+    /// Drive one predictive-preload pass from the render loop
+    /// (trunk `PredictiveTexturePreloader.tick`). Returns the
+    /// newly queued requests — empty while disabled, while
+    /// throttled, and (until F120-B2) always, because the
+    /// `requestMip` closure below returns false: base's
+    /// `TextureFetcher` has no requestMip/preview-mip surface
+    /// yet, so no mip is ever actually requested. The planner
+    /// still runs and its telemetry still reports the plan.
+    @discardableResult
+    func runPredictivePreloadTick(
+        pose: CameraPose,
+        aspect: Float,
+        viewportFovDegrees: Float,
+        drawDistanceMeters: Float,
+        nowMs: Int64 = Int64(Date().timeIntervalSince1970 * 1000),
+        batterySaver: Bool = false
+    ) -> [PredictiveTextureRequest] {
+        predictivePreloader.tick(
+            pose: pose,
+            aspect: aspect,
+            viewportFovDegrees: viewportFovDegrees,
+            drawDistanceMeters: drawDistanceMeters,
+            scene: preloadSceneSource,
+            selfId: selfId,
+            nowMs: nowMs,
+            peekMaterial: { _ in nil },
+            isTextureAlreadyReadyOrQueued: { _ in false },
+            requestMip: { _, _ in false },
+            batterySaver: batterySaver
+        )
+    }
+
+    // MARK: - Cycle 120 scene-source adapters
+
+    /// Map one base `SimObject` to the prefetch/preload object
+    /// shapes. Face texture ids are BoM-resolved against the
+    /// owning avatar's appearance (BoM sentinels replaced with
+    /// that avatar's baked texture) and NULL / BLANK /
+    /// IMG_INVISIBLE / IMG_DEFAULT_AVATAR are filtered out —
+    /// the engine trusts the source on both (see
+    /// `AvatarPrefetchObject`'s doc). HUD attachments are NOT
+    /// filtered here: the engine skips them via
+    /// `isHudAttachmentPoint(object.state)` on the attachment
+    /// point (`SimObject.state` is the attachment point for
+    /// attachments, per base `Objects.kt`).
+    private func prefetchObject(from object: SimObject) -> AvatarPrefetchObject {
+        AvatarPrefetchObject(
+            localId: object.localId,
+            fullId: object.fullId.flatMap { UUID(uuidString: "\($0)") },
+            parentId: object.parentId,
+            isAvatar: object.isAvatar,
+            worldPosition: worldPosition(of: object.localId)
+                ?? SIMD3<Float>(object.position.x, object.position.y, object.position.z),
+            attachmentPoint: Int(object.state),
+            faceTextureIds: resolvedFaceTextureIds(for: object),
+            materialIds: object.materialIds.values.compactMap { UUID(uuidString: "\($0)") },
+            sculptAssetId: object.sculpt.map { UUID(uuidString: "\($0.assetId)") } ?? nil,
+            sculptIsMesh: object.sculpt?.kind == .mesh
+        )
+    }
+
+    func preloadObject(from object: SimObject) -> PreloadSceneObject {
+        PreloadSceneObject(
+            localId: object.localId,
+            fullId: object.fullId.flatMap { UUID(uuidString: "\($0)") },
+            parentId: object.parentId,
+            isAvatar: object.isAvatar,
+            scale: SIMD3<Float>(object.scale.x, object.scale.y, object.scale.z),
+            defaultTextureId: object.textures.map { UUID(uuidString: "\($0.default.textureId)") } ?? nil,
+            explicitFaceTextures: Dictionary(
+                uniqueKeysWithValues: (object.textures?.explicitFaces ?? []).compactMap { faceIndex in
+                    guard let id = UUID(uuidString: "\(object.textures!.face(faceIndex: Int32(faceIndex)).textureId)") else { return nil }
+                    return (Int(faceIndex), id)
+                }),
+            materialIds: object.materialIds.values.compactMap { UUID(uuidString: "\($0)") }
+        )
+    }
+
+    /// The face texture ids of one object, BoM-resolved against
+    /// the owning avatar's appearance and filtered (see
+    /// `prefetchObject(from:)`). Resolution needs the avatar's
+    /// `AppearanceTextures.resolveBakedTextureId` — for a
+    /// non-attachment the object's own appearance is used when
+    /// it is an avatar; for an attachment, the parent avatar's.
+    private func resolvedFaceTextureIds(for object: SimObject) -> [UUID] {
+        guard let textures = object.textures else { return [] }
+        var ids: [UUID] = []
+        let faceIndices = Set([0]).union(textures.explicitFaces.map { Int($0) })
+        var resolver: AppearanceTextures?
+        if object.isAvatar, let fullId = object.fullId.flatMap({ UUID(uuidString: "\($0)") }) {
+            resolver = appearanceTextures(for: fullId)
+        } else if object.parentId != 0,
+                  let parent = session?.scene.get(localId: object.parentId),
+                  parent.isAvatar,
+                  let parentId = parent.fullId.flatMap({ UUID(uuidString: "\($0)") }) {
+            resolver = appearanceTextures(for: parentId)
+        }
+        for faceIndex in faceIndices {
+            let raw = textures.face(faceIndex: Int32(faceIndex)).textureId
+            let resolved = resolver?.resolveBakedTextureId(id: raw) ?? raw
+            guard let uuid = UUID(uuidString: "\(resolved)"),
+                  !AvatarTextureSlots.isUnsetTexture(uuid) else { continue }
+            ids.append(uuid)
+        }
+        return ids
+    }
+
+    /// One avatar's `AppearanceTextures` from the base store, or
+    /// nil when the avatar has no appearance yet.
+    private func appearanceTextures(for fullId: UUID) -> AppearanceTextures? {
+        guard let session,
+              let agentId = Uuid.companion.parse(text: fullId.uuidString) else { return nil }
+        return session.appearances.appearance(agentId: agentId)?.textures
+    }
+
+    /// The world position of one object, from base
+    /// `SceneStore.worldTransform` (nil when the object or its
+    /// parents are not in the store). Shared by both
+    /// scene-source protocols (same requirement, same type).
+    func worldPosition(of localId: Int64) -> SIMD3<Float>? {
+        guard let session,
+              let object = session.scene.get(localId: localId),
+              let transform = session.scene.worldTransform(o: object) else { return nil }
+        let position = transform.first
+        return SIMD3<Float>(position.x, position.y, position.z)
+    }
+
+    /// The live session for the cycle-120 scene-source wrapper
+    /// (`SessionBridgePreloadSource` — `session` itself stays
+    /// private).
+    var sessionForCycle120: ViewerSession? { session }
+
+    /// The scene version the prefetch/preload loops gate on
+    /// (base `SceneStore.version`). Shared by both protocols
+    /// (same requirement, same type — a class method satisfies
+    /// both).
+    func sceneVersion() -> Int64 {
+        session?.scene.version ?? 0
+    }
+
+    /// Walk the parent chain from `parentId` to the avatar root
+    /// (or nil when the chain breaks / is not an attachment).
+    /// Shared by both protocols' `attachmentRoot(of:)`.
+    func avatarRootSimObject(fromParentId parentId: Int64) -> SimObject? {
+        guard let session else { return nil }
+        var currentParentId = parentId
+        var guardCount = 0
+        while currentParentId != 0, guardCount < 64 {
+            guard let parent = session.scene.get(localId: currentParentId) else { return nil }
+            if parent.isAvatar { return parent }
+            currentParentId = parent.parentId
+            guardCount += 1
+        }
+        return nil
+    }
+
+    /// One avatar's appearance, pre-resolved from the base
+    /// `AvatarAppearanceStore` (`appearance(agentId)` +
+    /// `animation(agentId)`). Baked ids are keyed by the TRUNK
+    /// viewer slot ints (`AvatarTextureSlots`), mapped to base
+    /// `BakedTexture` explicitly — the ints differ from base
+    /// `TextureIndex` (skirt 12 vs 19, hair 19 vs 20, left-arm /
+    /// leg 20/21 vs 40/41, aux 22/23/24 vs 42/43/44): the trunk
+    /// numbers are the viewer's baked-texture indices, base's
+    /// are TextureEntry face indices, so the map is never
+    /// positional. Shared by both protocols (same requirement,
+    /// same type).
+    ///
+    /// TODO(first-Xcode-build): pin the KMP export spellings
+    /// against the built XCFramework — `BakedTexture.bakedHead`
+    /// et al, `AppearanceTextures.baked(bake:)` /
+    /// `resolveBakedTextureId(id:)`, `AvatarAppearanceStore`
+    /// `appearance(agentId:)` / `animation(agentId:)`,
+    /// `SceneStore.worldTransform(o:)` / `get(localId:)` /
+    /// `version`, `KotlinPair.first`, `SculptKind.mesh`,
+    /// `SimObject.state` (the attachment point). The call
+    /// shapes follow base-seed (read-only reference) exactly;
+    /// only the Swift spellings are pins.
+    func avatarAppearance(for fullId: UUID) -> AvatarAppearanceSnapshot? {
+        guard let session,
+              let agentId = Uuid.companion.parse(text: fullId.uuidString),
+              let state = session.appearances.appearance(agentId: agentId) else { return nil }
+        var baked: [Int: UUID] = [:]
+        for (slot, bake) in Self.trunkBakedSlotBakes {
+            if let id = state.textures.baked(bake: bake),
+               let uuid = UUID(uuidString: "\(id)") {
+                baked[slot] = uuid
+            }
+        }
+        let anims = session.appearances.animation(agentId: agentId)?.signaled.keys
+            .compactMap { UUID(uuidString: "\($0)") } ?? []
+        return AvatarAppearanceSnapshot(bakedTextureIds: baked, animations: anims)
+    }
+
+    /// Trunk viewer baked-slot ints to base `BakedTexture`
+    /// (see `avatarAppearance(for:)`).
+    private static let trunkBakedSlotBakes: [(Int, BakedTexture)] = [
+        (AvatarTextureSlots.headBaked, .bakedHead),
+        (AvatarTextureSlots.upperBaked, .bakedUpper),
+        (AvatarTextureSlots.lowerBaked, .bakedLower),
+        (AvatarTextureSlots.eyesBaked, .bakedEyes),
+        (AvatarTextureSlots.skirtBaked, .bakedSkirt),
+        (AvatarTextureSlots.hairBaked, .bakedHair),
+        (AvatarTextureSlots.leftArmBaked, .bakedLeftArm),
+        (AvatarTextureSlots.leftLegBaked, .bakedLeftLeg),
+        (AvatarTextureSlots.aux1Baked, .bakedAux1),
+        (AvatarTextureSlots.aux2Baked, .bakedAux2),
+        (AvatarTextureSlots.aux3Baked, .bakedAux3),
+    ]
 
     /// Whether a bucket is enabled, for the settings UI. False
     /// before login (no manager) — the toggles are disabled
@@ -7638,5 +8044,95 @@ enum InventoryBridgeError: LocalizedError {
         case .notecardFetchFailed(let status):
             return "Could not download notecard (HTTP \(status))."
         }
+    }
+}
+
+/// Failures the asset-upload bridge can report on its own,
+/// before the base is involved (no session, no
+/// NewFileAgentInventory capability, base verbs not landed
+/// yet). The upload itself is the base's once F120-B1 lands.
+enum AssetUploadBridgeError: LocalizedError {
+    case noSession
+    case noUploadCapability
+    case baseVerbMissing
+
+    var errorDescription: String? {
+        switch self {
+        case .noSession:
+            return "Not connected to Second Life"
+        case .noUploadCapability:
+            return "This region does not offer asset uploads."
+        case .baseVerbMissing:
+            return "Asset upload is not available in this build yet (the shared core has no upload verbs)."
+        }
+    }
+}
+
+// MARK: - Cycle 120 scene-source conformances
+//
+// `BackgroundAssetSceneSource` and `PredictivePreloadSceneSource`
+// share the method names `snapshotObjects()`, `sceneVersion()`,
+// `worldPosition(of:)`, `attachmentRoot(of:)`, `object(localId:)`,
+// `avatarAppearance(for:)` with different object types, so one
+// type cannot conform to both directly: the bridge conforms to
+// `BackgroundAssetSceneSource` (the engine's prefetcher takes
+// it), and `SessionBridgePreloadSource` forwards the
+// `PredictivePreloadSceneSource` side. The same-signature
+// requirements (`sceneVersion`, `worldPosition`, `avatarAppearance`)
+// are class methods on the bridge and satisfy both.
+
+extension SessionBridge: BackgroundAssetSceneSource {
+    func snapshotObjects() -> [AvatarPrefetchObject] {
+        guard let session else { return [] }
+        return session.scene.snapshot().map { prefetchObject(from: $0) }
+    }
+
+    func attachmentRoot(of object: AvatarPrefetchObject) -> AvatarPrefetchObject? {
+        guard let root = avatarRootSimObject(fromParentId: object.parentId) else { return nil }
+        return prefetchObject(from: root)
+    }
+
+    func object(localId: Int64) -> AvatarPrefetchObject? {
+        guard let session, let object = session.scene.get(localId: localId) else { return nil }
+        return prefetchObject(from: object)
+    }
+}
+
+/// The `PredictivePreloadSceneSource` side of the bridge (see
+/// the note above): a thin forwarder — the render loop passes
+/// this to `PredictiveTexturePreloader.tick`.
+final class SessionBridgePreloadSource: PredictivePreloadSceneSource {
+    private weak var bridge: SessionBridge?
+
+    init(bridge: SessionBridge) {
+        self.bridge = bridge
+    }
+
+    func snapshotObjects() -> [PreloadSceneObject] {
+        guard let bridge, let session = bridge.sessionForCycle120 else { return [] }
+        return session.scene.snapshot().map { bridge.preloadObject(from: $0) }
+    }
+
+    func sceneVersion() -> Int64 {
+        bridge?.sceneVersion() ?? 0
+    }
+
+    func worldPosition(of localId: Int64) -> SIMD3<Float>? {
+        bridge?.worldPosition(of: localId)
+    }
+
+    func attachmentRoot(of object: PreloadSceneObject) -> PreloadSceneObject? {
+        guard let bridge, let root = bridge.avatarRootSimObject(fromParentId: object.parentId) else { return nil }
+        return bridge.preloadObject(from: root)
+    }
+
+    func object(localId: Int64) -> PreloadSceneObject? {
+        guard let bridge, let session = bridge.sessionForCycle120,
+              let object = session.scene.get(localId: localId) else { return nil }
+        return bridge.preloadObject(from: object)
+    }
+
+    func avatarAppearance(for fullId: UUID) -> AvatarAppearanceSnapshot? {
+        bridge?.avatarAppearance(for: fullId)
     }
 }

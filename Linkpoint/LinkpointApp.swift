@@ -117,6 +117,7 @@ struct ConnectedView: View {
     @State private var showingBalance = false
     @State private var showingGroups = false
     @State private var showingInventory = false
+    @State private var showingAssetUpload = false
 
     /// Whether the bridge reports a connected session (for the
     /// teleport progress sheet's disconnected hint).
@@ -276,6 +277,9 @@ struct ConnectedView: View {
         Button("Inventory") { showingInventory = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
+        Button("Upload") { showingAssetUpload = true }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
         PendingOffersBannerView()
         ChatComposerView()
         Spacer()
@@ -348,6 +352,10 @@ struct ConnectedView: View {
             }
             .sheet(isPresented: $showingInventory) {
                 InventoryView()
+                    .environmentObject(bridge)
+            }
+            .sheet(isPresented: $showingAssetUpload) {
+                AssetUploadView()
                     .environmentObject(bridge)
             }
     }

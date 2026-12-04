@@ -1,0 +1,692 @@
+// Linkpoint for iOS — Local Asset Upload Studio (mirror cycle 120).
+//
+// The SwiftUI mirror of Android trunk commit 6bb511b5
+// (`MeshUploadDialog.kt` — `AssetUploadScreen` — + `AssetUploadPreviewCards.kt`).
+// iOS parameters, translated — never copied from Android:
+//  - File picking: PHPickerViewController for images (zero-permission,
+//    the iOS analogue of Android's Photo Picker) and
+//    UIDocumentPickerViewController (import mode) otherwise; .glb save
+//    uses UIDocumentPickerViewController in export mode
+//    ("model/gltf-binary").
+//  - Layout: wide (≥820 pt) two-pane (1.15 / 0.85), else stacked; panel
+//    max width 1160 / 720 pt. Safe areas + notch respected via the
+//    sheet's standard presentation; no hard-coded insets.
+//  - The Upload button is enabled only when the payload is ready, no
+//    upload is in flight, and the region advertises
+//    `NewFileAgentInventory`. Until the base upload verbs land
+//    (F120-B1), `SessionBridge.uploadAsset` fails closed with a typed
+//    error and the button shows the gap honestly — it never pretends a
+//    live upload path exists.
+//
+// Test tags mirror the trunk's (vectors.py R37): `upload_kind_<name>`,
+// `upload_pick_photo_btn`, `upload_pick_file_btn`, `upload_parse_error`,
+// `upload_grid_capability_pill`, `upload_folder_current/default`,
+// `upload_name_input`, `upload_desc_input`,
+// `upload_perm_modify/copy/transfer`, `upload_status_notice`,
+// `upload_error_text`, `upload_submit_btn`, `asset_upload_screen`,
+// `upload_copy_uuid_<uuid>`.
+
+import SwiftUI
+import PhotosUI
+import UniformTypeIdentifiers
+
+struct AssetUploadView: View {
+    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var kind: UploadAssetKind = .mesh
+    @State private var fileName: String?
+    @State private var rawBytes: Data?
+    @State private var inspection: AssetInspection?
+    @State private var meshStage: MeshConversionStage = .noFile
+    @State private var parseError: String?
+    @State private var nameText: String = ""
+    @State private var descriptionText: String = "Uploaded from Linkpoint"
+    @State private var permModify: Bool = true
+    @State private var permCopy: Bool = true
+    @State private var permTransfer: Bool = true
+    @State private var useCurrentFolder: Bool = true
+    @State private var initialFolderId: UUID?
+    @State private var uploading: Bool = false
+    @State private var statusNotice: String?
+    @State private var errorText: String?
+    @State private var receipts: [UploadedAssetReceipt] = []
+    @State private var convertToYUp: Bool = true
+    @State private var applyUnitScale: Bool = true
+    @State private var showPhotoPicker: Bool = false
+    @State private var showDocumentPicker: Bool = false
+    @State private var showGlbSaver: Bool = false
+    @State private var imagePreview: UIImage?
+    @State private var showGltfJson: Bool = false
+
+    private var payloadReady: Bool {
+        AssetUploadLogic.isReadyForGridUpload(
+            kind: kind, meshStage: meshStage, inspection: inspection,
+            rawBytes: rawBytes, parseError: parseError
+        )
+    }
+
+    private var costLabel: String {
+        kind.expectedUploadCostLinden > 0 ? "L$\(kind.expectedUploadCostLinden)" : "Free"
+    }
+
+    var body: some View {
+        GeometryReader { proxy in
+            let wide = proxy.size.width >= 820
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    capabilityPill
+                    kindChips
+                    kindHint
+                    pickButtons
+                    if let parseError {
+                        Text(parseError)
+                            .foregroundStyle(.red)
+                            .accessibilityIdentifier("upload_parse_error")
+                    }
+                    if wide {
+                        HStack(alignment: .top, spacing: 16) {
+                            leftPane
+                                .frame(maxWidth: .infinity)
+                            rightPane
+                                .frame(maxWidth: .infinity)
+                        }
+                    } else {
+                        leftPane
+                        rightPane
+                    }
+                    if let inspection {
+                        NonMeshAssetInspectionCard(inspection: inspection, imagePreview: imagePreview)
+                    }
+                    UploadReceiptsCard(receipts: receipts)
+                    uploadRow
+                    if let statusNotice {
+                        Text(statusNotice)
+                            .accessibilityIdentifier("upload_status_notice")
+                    }
+                    if let errorText {
+                        Text(errorText)
+                            .foregroundStyle(.red)
+                            .accessibilityIdentifier("upload_error_text")
+                    }
+                }
+                .padding(16)
+                .frame(maxWidth: wide ? 1160 : 720)
+                .frame(maxWidth: .infinity)
+            }
+        }
+        .navigationTitle("Local Asset Upload Studio")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Close") { dismiss() }
+            }
+        }
+        .accessibilityIdentifier("asset_upload_screen")
+        .sheet(isPresented: $showPhotoPicker) {
+            PhotoPickerView { data, fileName in
+                loadFile(data: data, fileName: fileName)
+            }
+        }
+        .sheet(isPresented: $showDocumentPicker) {
+            DocumentPickerView { data, fileName in
+                loadFile(data: data, fileName: fileName)
+            }
+        }
+        .sheet(isPresented: $showGlbSaver) {
+            if case let .mesh(mesh) = inspection, let glb = mesh.glbBytes {
+                GlbSaverView(data: glb, fileName: "\(mesh.conversionResult?.modelName ?? "model").glb")
+            }
+        }
+    }
+
+    // MARK: - Panes
+
+    private var leftPane: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if case let .mesh(mesh) = inspection {
+                ColladaToGltfPipelineCard(
+                    mesh: mesh,
+                    stage: meshStage,
+                    convertToYUp: $convertToYUp,
+                    applyUnitScale: $applyUnitScale,
+                    showGltfJson: $showGltfJson,
+                    onConvert: { Task { await runConversion() } },
+                    onSaveGlb: { showGlbSaver = true }
+                )
+            }
+            nameAndDescription
+            permissionsRow
+            folderRow
+        }
+    }
+
+    private var rightPane: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if let fileName {
+                LabeledContent("File", value: fileName)
+                if let rawBytes {
+                    LabeledContent("Size", value: AssetUploadLogic.formatByteSize(rawBytes.count))
+                }
+            }
+            if kind == .mesh, meshStage == .colladaLoadedPendingConversion {
+                Text("Tap Convert .dae → glTF 2.0 to prepare this model for upload.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var capabilityPill: some View {
+        HStack(spacing: 6) {
+            Image(systemName: bridge.hasUploadCapability ? "checkmark.circle.fill" : "xmark.circle.fill")
+                .foregroundStyle(bridge.hasUploadCapability ? .green : .orange)
+            Text(bridge.hasUploadCapability
+                 ? "Grid upload capability available"
+                 : "This region does not advertise NewFileAgentInventory — uploads are disabled")
+                .font(.callout)
+        }
+        .accessibilityIdentifier("upload_grid_capability_pill")
+    }
+
+    private var kindChips: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(UploadAssetKind.allCases) { k in
+                    Button(k.shortLabel) {
+                        kind = k
+                        resetForKindChange()
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(kind == k ? .accentColor : .secondary)
+                    .accessibilityIdentifier("upload_kind_\(k.rawValue)")
+                }
+            }
+        }
+    }
+
+    private var kindHint: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(kind.title).font(.headline)
+            Text(kind.extensionsLabel).font(.subheadline).foregroundStyle(.secondary)
+            Text(kind.hint).font(.callout).foregroundStyle(.secondary)
+        }
+    }
+
+    private var pickButtons: some View {
+        HStack(spacing: 12) {
+            if kind == .image {
+                Button("Pick Photo") { showPhotoPicker = true }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("upload_pick_photo_btn")
+            }
+            Button(kind == .image ? "Pick File…" : "Pick File") { showDocumentPicker = true }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("upload_pick_file_btn")
+        }
+    }
+
+    private var nameAndDescription: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            TextField("Name", text: $nameText)
+                .textFieldStyle(.roundedBorder)
+                .accessibilityIdentifier("upload_name_input")
+            TextField("Description", text: $descriptionText)
+                .textFieldStyle(.roundedBorder)
+                .accessibilityIdentifier("upload_desc_input")
+            Text("Name is limited to 63 characters; description to 127.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private var permissionsRow: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Next-owner permissions").font(.headline)
+            Toggle("Modify", isOn: $permModify).accessibilityIdentifier("upload_perm_modify")
+            Toggle("Copy", isOn: $permCopy).accessibilityIdentifier("upload_perm_copy")
+            Toggle("Transfer", isOn: $permTransfer).accessibilityIdentifier("upload_perm_transfer")
+        }
+    }
+
+    private var folderRow: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Destination folder").font(.headline)
+            Toggle("Use current folder", isOn: $useCurrentFolder)
+                .accessibilityIdentifier("upload_folder_current")
+            if !useCurrentFolder {
+                Text("Default: \(kind.defaultFolderLabel) (type \(kind.defaultFolderType))")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("upload_folder_default")
+            }
+        }
+    }
+
+    private var uploadRow: some View {
+        HStack(spacing: 12) {
+            Button("Upload (\(costLabel))") { Task { await runUpload() } }
+                .buttonStyle(.borderedProminent)
+                .disabled(!payloadReady || uploading || !bridge.hasUploadCapability)
+                .accessibilityIdentifier("upload_submit_btn")
+            if uploading { ProgressView() }
+        }
+    }
+
+    // MARK: - File loading & conversion
+
+    private func resetForKindChange() {
+        fileName = nil
+        rawBytes = nil
+        inspection = nil
+        meshStage = .noFile
+        parseError = nil
+        errorText = nil
+        statusNotice = nil
+        imagePreview = nil
+        nameText = ""
+    }
+
+    private func loadFile(data: Data, fileName: String) {
+        self.fileName = fileName
+        self.rawBytes = data
+        self.parseError = nil
+        self.errorText = nil
+        self.statusNotice = nil
+        self.imagePreview = nil
+        self.nameText = String(fileName.split(separator: ".").dropLast().joined(separator: ".").prefix(63))
+        let detected = AssetUploadLogic.detectKind(fileName: fileName, bytes: data, fallback: kind)
+        kind = detected
+        switch detected {
+        case .mesh:
+            if AssetUploadLogic.isColladaSource(fileName: fileName, bytes: data) {
+                meshStage = .colladaLoadedPendingConversion
+            } else {
+                Task { await prepareDirectMesh() }
+            }
+        case .image:
+            if let uiImage = UIImage(data: data) {
+                imagePreview = downsampled(uiImage, maxDimension: 512)
+                inspection = .image(AssetUploadLogic.inspectImage(
+                    bytes: data, fileName: fileName,
+                    widthPx: Int(uiImage.size.width), heightPx: Int(uiImage.size.height)
+                ))
+            } else {
+                parseError = "Could not decode this image."
+            }
+        case .animation:
+            inspection = .animation(AssetUploadLogic.inspectAnimation(bytes: data, fileName: fileName))
+        case .sound:
+            inspection = .sound(AssetUploadLogic.inspectSound(bytes: data, fileName: fileName))
+        case .material:
+            do {
+                inspection = .material(try AssetUploadLogic.inspectMaterial(bytes: data))
+            } catch {
+                parseError = error.localizedDescription
+            }
+        case .text:
+            inspection = .text(AssetUploadLogic.inspectText(bytes: data, fileName: fileName))
+        }
+    }
+
+    private func prepareDirectMesh() async {
+        guard let data = rawBytes, let name = fileName else { return }
+        do {
+            let prepared = try await Task.detached {
+                try AssetUploadLogic.prepareDirectGltfMesh(bytes: data, fileName: name)
+            }.value
+            await MainActor.run {
+                inspection = .mesh(prepared)
+                meshStage = .directGltfReady
+            }
+        } catch {
+            await MainActor.run { parseError = error.localizedDescription }
+        }
+    }
+
+    private func runConversion() async {
+        guard let data = rawBytes, let name = fileName else { return }
+        await MainActor.run { meshStage = .convertingColladaToGltf }
+        let options = ColladaToGltfOptions(convertToYUp: convertToYUp, applyUnitScale: applyUnitScale)
+        do {
+            let prepared = try await Task.detached {
+                try AssetUploadLogic.convertColladaToGltfAndPrepareMesh(
+                    daeBytes: data, fileName: name, options: options,
+                    gltfCache: bridge.backgroundCacheEngine?.cacheManager.gltfAssets
+                )
+            }.value
+            await MainActor.run {
+                inspection = .mesh(prepared)
+                meshStage = .gltfReady
+                statusNotice = "Converted to glTF 2.0 — ready for grid upload."
+            }
+        } catch {
+            await MainActor.run {
+                meshStage = .conversionFailed
+                parseError = error.localizedDescription
+            }
+        }
+    }
+
+    private func runUpload() async {
+        guard let data = rawBytes, let name = fileName, payloadReady else { return }
+        uploading = true
+        errorText = nil
+        statusNotice = nil
+        defer { uploading = false }
+        do {
+            let nextOwnerMask = AssetUploadLogic.nextOwnerPermissionsMask(
+                modify: permModify, copy: permCopy, transfer: permTransfer
+            )
+            let targetFolderId: UUID? = useCurrentFolder ? initialFolderId : nil
+            let assetId = try await bridge.uploadAsset(
+                kind: kind,
+                name: String(nameText.prefix(63)),
+                description: String(descriptionText.prefix(127)),
+                bytes: uploadPayload(),
+                nextOwnerMask: nextOwnerMask,
+                targetFolderId: targetFolderId,
+                inspection: inspection
+            )
+            let receipt = UploadedAssetReceipt(
+                kind: kind, name: name, assetId: assetId,
+                convertedFromCollada: kind == .mesh && (inspection.flatMap { if case let .mesh(m) = $0 { return m.isColladaSource } else { return nil } } ?? false)
+            )
+            receipts.insert(receipt, at: 0)
+            receipts = Array(receipts.prefix(10))
+            statusNotice = "Uploaded \(name) — \(assetId.uuidString)"
+        } catch {
+            errorText = error.localizedDescription
+        }
+    }
+
+    private func uploadPayload() -> Data {
+        if kind == .mesh, case let .mesh(mesh) = inspection {
+            return mesh.llMeshBytes
+        }
+        return rawBytes ?? Data()
+    }
+
+    private func downsampled(_ image: UIImage, maxDimension: CGFloat) -> UIImage? {
+        let scale = min(1, maxDimension / max(image.size.width, image.size.height))
+        guard scale < 1 else { return image }
+        let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+        return UIGraphicsImageRenderer(size: size).image { _ in
+            image.draw(in: CGRect(origin: .zero, size: size))
+        }
+    }
+}
+
+// MARK: - Pipeline card
+
+struct ColladaToGltfPipelineCard: View {
+    let mesh: AssetInspection.Mesh
+    let stage: MeshConversionStage
+    @Binding var convertToYUp: Bool
+    @Binding var applyUnitScale: Bool
+    @Binding var showGltfJson: Bool
+    let onConvert: () -> Void
+    let onSaveGlb: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 6) {
+                stepPill(1, label: "Collada .dae / glTF Source", active: true)
+                stepPill(2, label: "glTF 2.0 .glb", active: stage == .gltfReady || stage == .directGltfReady)
+                stepPill(3, label: "Grid LLMesh", active: stage == .gltfReady || stage == .directGltfReady)
+            }
+            HStack {
+                Text(stage.badgeLabel).font(.headline)
+                Spacer()
+                if let result = mesh.conversionResult {
+                    Text("\(result.totalTriangles) tris · \(result.totalVertices) verts")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            if !mesh.diagnostics.isHealthy {
+                Text("3D Pre-Flight Warning: \(mesh.diagnostics.anomalies.map { $0.label }.joined(separator: " · "))")
+                    .font(.callout)
+                    .foregroundStyle(.orange)
+            } else {
+                Text("Pre-flight: \(mesh.diagnostics.summaryMessage)")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+            Toggle("Convert to Y-Up", isOn: $convertToYUp)
+            Toggle("Apply unit scale", isOn: $applyUnitScale)
+            HStack(spacing: 12) {
+                Button(stage == .gltfReady ? "Re-convert" : "Convert .dae → glTF 2.0", action: onConvert)
+                    .buttonStyle(.bordered)
+                    .disabled(mesh.conversionResult == nil && stage != .colladaLoadedPendingConversion && stage != .conversionFailed)
+                if mesh.glbBytes != nil {
+                    Button("Save .glb", action: onSaveGlb)
+                        .buttonStyle(.bordered)
+                }
+            }
+            if let result = mesh.conversionResult {
+                telemetryRows(result)
+            }
+            if showGltfJson, let result = mesh.conversionResult {
+                Text(result.gltfJson)
+                    .font(.system(size: 10, design: .monospaced))
+                    .frame(maxHeight: 180)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            Button(showGltfJson ? "Hide glTF JSON" : "Show glTF JSON") { showGltfJson.toggle() }
+                .font(.caption)
+        }
+        .padding(12)
+        .background(Color(.secondarySystemBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+    }
+
+    private func stepPill(_ n: Int, label: String, active: Bool) -> some View {
+        Text("\(n). \(label)")
+            .font(.caption)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(active ? Color.accentColor.opacity(0.2) : Color(.tertiarySystemBackground))
+            .clipShape(Capsule())
+    }
+
+    private func telemetryRows(_ result: ColladaConversionResult) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            LabeledContent("Source axis / unit", value: "\(result.sourceUpAxis) / \(result.unitMeterScale)")
+            LabeledContent("glTF binary", value: AssetUploadLogic.formatByteSize(result.glbBytes.count))
+            LabeledContent("Materials", value: "\(result.materials.count)")
+            LabeledContent("Conversion", value: "\(result.conversionMs) ms")
+            LabeledContent("Geometry", value: "\(result.totalTriangles) tris · \(result.totalVertices) verts")
+            if let glbSize = result.glbBytes.count as Int? {
+                LabeledContent("LLMesh payload", value: AssetUploadLogic.formatByteSize(glbSize))
+            }
+        }
+        .font(.callout)
+    }
+}
+
+// MARK: - Inspection card
+
+struct NonMeshAssetInspectionCard: View {
+    let inspection: AssetInspection
+    let imagePreview: UIImage?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Pre-flight").font(.headline)
+            switch inspection {
+            case let .image(img):
+                if let preview = imagePreview {
+                    Image(uiImage: preview)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(maxHeight: 160)
+                }
+                LabeledContent("Format", value: img.formatLabel)
+                LabeledContent("Dimensions", value: "\(img.widthPx) × \(img.heightPx)")
+                LabeledContent("Size", value: AssetUploadLogic.formatByteSize(img.byteSize))
+                if !img.isPowerOfTwo {
+                    Text("Dimensions are not power-of-two — the grid will rescale this texture.")
+                        .font(.callout)
+                        .foregroundStyle(.orange)
+                }
+            case let .animation(anim):
+                LabeledContent("Format", value: anim.formatLabel)
+                if let joints = anim.jointCount { LabeledContent("Joints", value: "\(joints)") }
+                if let frames = anim.frameCount { LabeledContent("Frames", value: "\(frames)") }
+                if let priority = anim.priority { LabeledContent("Priority", value: "\(priority)") }
+                LabeledContent("Duration", value: AssetUploadLogic.formatDuration(anim.durationSec))
+                if let warning = anim.warning { warningText(warning) }
+            case let .sound(sound):
+                LabeledContent("Format", value: sound.formatLabel)
+                if let channels = sound.channels { LabeledContent("Channels", value: "\(channels)") }
+                if let rate = sound.sampleRateHz { LabeledContent("Sample rate", value: "\(rate) Hz") }
+                if let bits = sound.bitsPerSample { LabeledContent("Bit depth", value: "\(bits)-bit") }
+                LabeledContent("Duration", value: AssetUploadLogic.formatDuration(sound.durationSec))
+                if let warning = sound.warning { warningText(warning) }
+            case let .material(mat):
+                LabeledContent("Base color", value: mat.parsed.baseColorFactor.map { String(format: "%.2f", $0) }.joined(separator: ", "))
+                LabeledContent("Metallic", value: String(format: "%.2f", mat.parsed.metallicFactor))
+                LabeledContent("Roughness", value: String(format: "%.2f", mat.parsed.roughnessFactor))
+                LabeledContent("Alpha mode", value: mat.parsed.alphaMode)
+                LabeledContent("Size", value: AssetUploadLogic.formatByteSize(mat.byteSize))
+            case let .text(text):
+                LabeledContent("Kind", value: text.isLslScript ? "LSL Script" : "Notecard")
+                LabeledContent("Lines", value: "\(text.lineCount)")
+                LabeledContent("Characters", value: "\(text.charCount)")
+                Text(text.previewSnippet)
+                    .font(.system(size: 12, design: .monospaced))
+                    .lineLimit(6)
+            case .mesh:
+                EmptyView()
+            }
+        }
+        .padding(12)
+        .background(Color(.secondarySystemBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+    }
+
+    private func warningText(_ warning: String) -> some View {
+        Text(warning).font(.callout).foregroundStyle(.orange)
+    }
+}
+
+// MARK: - Receipts card
+
+struct UploadReceiptsCard: View {
+    let receipts: [UploadedAssetReceipt]
+
+    var body: some View {
+        if !receipts.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Upload receipts").font(.headline)
+                ForEach(receipts) { receipt in
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(receipt.name).font(.callout)
+                            Text(receipt.assetId.uuidString)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            if receipt.convertedFromCollada {
+                                Text("Converted from Collada").font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                        Spacer()
+                        Button("Copy UUID") {
+                            UIPasteboard.general.string = receipt.assetId.uuidString
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .accessibilityIdentifier("upload_copy_uuid_\(receipt.assetId.uuidString)")
+                    }
+                }
+            }
+            .padding(12)
+            .background(Color(.secondarySystemBackground))
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+        }
+    }
+}
+
+// MARK: - Pickers (iOS: PHPicker for images, UIDocumentPicker otherwise)
+
+struct PhotoPickerView: UIViewControllerRepresentable {
+    let onPick: (Data, String) -> Void
+
+    func makeUIViewController(context: Context) -> PHPickerViewController {
+        var config = PHPickerConfiguration(photoLibrary: .shared())
+        config.filter = .images
+        config.selectionLimit = 1
+        let picker = PHPickerViewController(configuration: config)
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ uiViewController: PHPickerViewController, context: Context) {}
+
+    func makeCoordinator() -> Coordinator { Coordinator(onPick: onPick) }
+
+    final class Coordinator: NSObject, PHPickerViewControllerDelegate {
+        let onPick: (Data, String) -> Void
+        init(onPick: @escaping (Data, String) -> Void) { self.onPick = onPick }
+
+        func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
+            picker.dismiss(animated: true)
+            guard let item = results.first else { return }
+            let provider = item.itemProvider
+            let fileName = provider.suggestedName ?? "image"
+            provider.loadDataRepresentation(forTypeIdentifier: UTType.image.identifier) { [onPick] data, _ in
+                guard let data else { return }
+                DispatchQueue.main.async { onPick(data, fileName) }
+            }
+        }
+    }
+}
+
+struct DocumentPickerView: UIViewControllerRepresentable {
+    let onPick: (Data, String) -> Void
+
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        let types: [UTType] = [.data, .item]
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: true)
+        picker.delegate = context.coordinator
+        picker.allowsMultipleSelection = false
+        return picker
+    }
+
+    func updateUIViewController(_ uiViewController: UIDocumentPickerViewController, context: Context) {}
+
+    func makeCoordinator() -> Coordinator { Coordinator(onPick: onPick) }
+
+    final class Coordinator: NSObject, UIDocumentPickerDelegate {
+        let onPick: (Data, String) -> Void
+        init(onPick: @escaping (Data, String) -> Void) { self.onPick = onPick }
+
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            guard let url = urls.first,
+                  let data = try? Data(contentsOf: url) else { return }
+            onPick(data, url.lastPathComponent)
+        }
+
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {}
+    }
+}
+
+struct GlbSaverView: UIViewControllerRepresentable {
+    let data: Data
+    let fileName: String
+
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(fileName)
+        try? data.write(to: tmp)
+        let picker = UIDocumentPickerViewController(forExporting: [tmp], asCopy: true)
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ uiViewController: UIDocumentPickerViewController, context: Context) {}
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    final class Coordinator: NSObject, UIDocumentPickerDelegate {}
+}

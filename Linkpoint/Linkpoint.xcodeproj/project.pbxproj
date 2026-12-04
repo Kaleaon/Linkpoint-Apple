@@ -133,6 +133,13 @@
 		A1B2C3D4E5F60205 /* CameraXrAndVoiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60206 /* CameraXrAndVoiceTests.swift */; };
 		A1B2C3D4E5F60207 /* DiagnosticsAndShellTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60208 /* DiagnosticsAndShellTests.swift */; };
 		A1B2C3D4E5F60209 /* CacheUpdatesAndPaymentsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6020A /* CacheUpdatesAndPaymentsTests.swift */; };
+		A1B2C3D4E5F6023B /* AssetUpload.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6023C /* AssetUpload.swift */; };
+		A1B2C3D4E5F6023D /* AssetUploadViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6023E /* AssetUploadViews.swift */; };
+		A1B2C3D4E5F6023F /* BackgroundAssetCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60240 /* BackgroundAssetCache.swift */; };
+		A1B2C3D4E5F60241 /* ColladaToGltfConverter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60242 /* ColladaToGltfConverter.swift */; };
+		A1B2C3D4E5F60243 /* MeshAssetDiagnostics.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60244 /* MeshAssetDiagnostics.swift */; };
+		A1B2C3D4E5F60245 /* MeshUploadEncoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60246 /* MeshUploadEncoder.swift */; };
+		A1B2C3D4E5F60247 /* PredictiveTexturePreloader.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60248 /* PredictiveTexturePreloader.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -275,6 +282,13 @@
 		A1B2C3D4E5F60208 /* DiagnosticsAndShellTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticsAndShellTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6020A /* CacheUpdatesAndPaymentsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CacheUpdatesAndPaymentsTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6020B /* LinkpointTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LinkpointTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		A1B2C3D4E5F6023C /* AssetUpload.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssetUpload.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6023E /* AssetUploadViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssetUploadViews.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60240 /* BackgroundAssetCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundAssetCache.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60242 /* ColladaToGltfConverter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ColladaToGltfConverter.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60244 /* MeshAssetDiagnostics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeshAssetDiagnostics.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60246 /* MeshUploadEncoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeshUploadEncoder.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60248 /* PredictiveTexturePreloader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PredictiveTexturePreloader.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -409,6 +423,13 @@
 				A1B2C3D4E5F60235 /* RefractionPass.swift */,
 				A1B2C3D4E5F60237 /* WaterRefractionBind.swift */,
 				A1B2C3D4E5F60239 /* RefractionPerEye.swift */,
+				A1B2C3D4E5F6023C /* AssetUpload.swift */,
+				A1B2C3D4E5F6023E /* AssetUploadViews.swift */,
+				A1B2C3D4E5F60240 /* BackgroundAssetCache.swift */,
+				A1B2C3D4E5F60242 /* ColladaToGltfConverter.swift */,
+				A1B2C3D4E5F60244 /* MeshAssetDiagnostics.swift */,
+				A1B2C3D4E5F60246 /* MeshUploadEncoder.swift */,
+				A1B2C3D4E5F60248 /* PredictiveTexturePreloader.swift */,
 				A1B2C3D4E5F60164 /* WaterPrimRender.swift */,
 				A1B2C3D4E5F60166 /* WaterPrimRenderer.swift */,
 				A1B2C3D4E5F60168 /* AccessibleControls.swift */,
@@ -660,6 +681,13 @@
 				A1B2C3D4E5F60234 /* RefractionPass.swift in Sources */,
 				A1B2C3D4E5F60236 /* WaterRefractionBind.swift in Sources */,
 				A1B2C3D4E5F60238 /* RefractionPerEye.swift in Sources */,
+				A1B2C3D4E5F6023B /* AssetUpload.swift in Sources */,
+				A1B2C3D4E5F6023D /* AssetUploadViews.swift in Sources */,
+				A1B2C3D4E5F6023F /* BackgroundAssetCache.swift in Sources */,
+				A1B2C3D4E5F60241 /* ColladaToGltfConverter.swift in Sources */,
+				A1B2C3D4E5F60243 /* MeshAssetDiagnostics.swift in Sources */,
+				A1B2C3D4E5F60245 /* MeshUploadEncoder.swift in Sources */,
+				A1B2C3D4E5F60247 /* PredictiveTexturePreloader.swift in Sources */,
 				A1B2C3D4E5F60163 /* WaterPrimRender.swift in Sources */,
 				A1B2C3D4E5F60165 /* WaterPrimRenderer.swift in Sources */,
 				A1B2C3D4E5F60167 /* AccessibleControls.swift in Sources */,

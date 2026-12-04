@@ -1,0 +1,662 @@
+// Linkpoint for iOS — local asset upload studio, pure model + logic (mirror cycle 120).
+//
+// The Swift mirror of Android trunk commit 6bb511b5 (`AssetUploadLogic.kt`,
+// "feat: add asset upload workflow and render settings"), upload half only.
+// The render-settings half of that commit was mirrored in cycle 116; the
+// avatar-system hunks that rode in the same commit (AvatarAppearance /
+// AvatarRig / SceneStore baked-appearance work) are a separate chunk and
+// are NOT in this file — they are queued as a later avatar-system cycle.
+//
+// SCOPE: kinds, conversion stages, pre-flight inspection, SL permission
+// bitmasks, kind detection, and upload-readiness gating — pure functions,
+// no session, no UI. The live upload leg (NewFileAgentInventory capability
+// POST) lives in SessionBridge ("Asset upload (mirror cycle 120)") and is
+// fail-closed until the base verbs land (base follow-up F120-B1: base has
+// no uploadNewFileAgentInventory / uploadTexture / uploadMeshModel /
+// uploadSoundAsset / uploadAnimationAsset / uploadMaterialAsset /
+// uploadNotecardAsset / uploadScriptAsset yet).
+//
+// iOS parameters: file picking is PHPickerViewController for images
+// (zero-permission, the iOS analogue of Android's Photo Picker) and
+// UIDocumentPickerViewController otherwise; .glb save uses a
+// UIDocumentPickerViewController in export mode. See AssetUploadViews.swift.
+//
+// Test vectors: the trunk's AssetUploadLogicTest goldens are transliterated
+// in vectors.py R37 (minimal Collada crate, detectKind cases, WAV 1 s
+// mono 44100 Hz, BVH 2 joints / 60 frames, full-perms mask 581632).
+
+import Foundation
+import linkpoint_base
+
+/// Categories supported by the Local Asset Upload Studio (trunk `UploadAssetKind`).
+enum UploadAssetKind: String, CaseIterable, Identifiable {
+    case mesh = "MESH"
+    case image = "IMAGE"
+    case animation = "ANIMATION"
+    case sound = "SOUND"
+    case material = "MATERIAL"
+    case text = "TEXT"
+
+    var id: String { rawValue }
+
+    var shortLabel: String {
+        switch self {
+        case .mesh: return "3D Mesh"
+        case .image: return "Image"
+        case .animation: return "Animation"
+        case .sound: return "Sound"
+        case .material: return "Material"
+        case .text: return "Notecard / LSL"
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .mesh: return "3D Mesh (.dae → glTF 2.0 / .glb)"
+        case .image: return "Texture / Image"
+        case .animation: return "Avatar Animation"
+        case .sound: return "Audio Clip"
+        case .material: return "PBR Material (glTF)"
+        case .text: return "Notecard or LSL Script"
+        }
+    }
+
+    var extensionsLabel: String {
+        switch self {
+        case .mesh: return ".dae, .glb, .gltf"
+        case .image: return ".png, .jpg, .webp, .tga, .j2k"
+        case .animation: return ".anim, .bvh"
+        case .sound: return ".wav, .ogg"
+        case .material: return ".gltf, .json"
+        case .text: return ".txt, .lsl"
+        }
+    }
+
+    /// iOS wording: the Android Photo Picker hint is re-expressed for PHPicker.
+    var hint: String {
+        switch self {
+        case .mesh:
+            return "Collada (.dae) models are automatically converted to spec-compliant glTF 2.0 (.glb) and validated before uploading to the grid."
+        case .image:
+            return "Select via the zero-permission photo picker or the document picker. Power-of-two dimensions (e.g. 512×512, 1024×1024) work best in-world."
+        case .animation:
+            return "Second Life binary .anim or Biovision Hierarchy (.bvh) motion capture files for avatar playback."
+        case .sound:
+            return "Uncompressed 16-bit PCM .wav or .ogg clips (44.1 kHz, up to 30 seconds on Second Life / OpenSim)."
+        case .material:
+            return "glTF 2.0 PBR Metallic-Roughness material JSON asset (AT_MATERIAL = 57) for prims and meshes."
+        case .text:
+            return "Plain UTF-8 text uploaded as a Notecard (.txt) or Linden Scripting Language source (.lsl)."
+        }
+    }
+
+    var expectedUploadCostLinden: Int {
+        switch self {
+        case .mesh, .image, .animation, .sound: return 10
+        case .material, .text: return 0
+        }
+    }
+
+    /// Default inventory folder type (FT_* / `typeDefault`) for this kind.
+    var defaultFolderType: Int {
+        switch self {
+        case .mesh: return 49
+        case .image: return 0
+        case .animation: return 20
+        case .sound: return 1
+        case .material: return 57
+        case .text: return 7
+        }
+    }
+
+    var defaultFolderLabel: String {
+        switch self {
+        case .mesh: return "Objects / Meshes"
+        case .image: return "Textures"
+        case .animation: return "Animations"
+        case .sound: return "Sounds"
+        case .material: return "Materials"
+        case .text: return "Notecards / Scripts"
+        }
+    }
+}
+
+/// Explicit stages of the Collada (.dae) -> glTF 2.0 -> Grid Upload pipeline.
+enum MeshConversionStage: String, CaseIterable {
+    case noFile = "NO_FILE"
+    case colladaLoadedPendingConversion = "COLLADA_LOADED_PENDING_CONVERSION"
+    case convertingColladaToGltf = "CONVERTING_COLLADA_TO_GLTF"
+    case gltfReady = "GLTF_READY"
+    case directGltfReady = "DIRECT_GLTF_READY"
+    case conversionFailed = "CONVERSION_FAILED"
+
+    var badgeLabel: String {
+        switch self {
+        case .noFile: return "Idle"
+        case .colladaLoadedPendingConversion: return "Needs glTF Convert"
+        case .convertingColladaToGltf: return "Converting…"
+        case .gltfReady: return "glTF 2.0 Ready"
+        case .directGltfReady: return "glTF Ready"
+        case .conversionFailed: return "Error"
+        }
+    }
+}
+
+/// A glTF 2.0 PBR material parsed from JSON in pure Swift
+/// (see `AssetUploadLogic.inspectMaterial` for why the trunk's
+/// base `GltfMaterial.parseGltf` is not called here).
+/// Defaults follow the glTF 2.0 spec: baseColor white,
+/// metallic 0, roughness 1, emissive black, alphaMode OPAQUE,
+/// alphaCutoff 0.5.
+struct ParsedGltfMaterial {
+    let name: String?
+    let baseColorFactor: [Float]
+    let metallicFactor: Float
+    let roughnessFactor: Float
+    let emissiveFactor: [Float]
+    let alphaMode: String
+    let alphaCutoff: Float
+
+    init?(json root: [String: Any]) {
+        guard let materials = root["materials"] as? [[String: Any]],
+              let first = materials.first else { return nil }
+        self.name = first["name"] as? String
+        let pbr = first["pbrMetallicRoughness"] as? [String: Any] ?? [:]
+        self.baseColorFactor = ParsedGltfMaterial.floatArray(pbr["baseColorFactor"], count: 4, fallback: [1, 1, 1, 1])
+        self.metallicFactor = ParsedGltfMaterial.floatValue(pbr["metallicFactor"], fallback: 0)
+        self.roughnessFactor = ParsedGltfMaterial.floatValue(pbr["roughnessFactor"], fallback: 1)
+        self.emissiveFactor = ParsedGltfMaterial.floatArray(first["emissiveFactor"], count: 3, fallback: [0, 0, 0])
+        self.alphaMode = (first["alphaMode"] as? String) ?? "OPAQUE"
+        self.alphaCutoff = ParsedGltfMaterial.floatValue(first["alphaCutoff"], fallback: 0.5)
+    }
+
+    private static func floatValue(_ value: Any?, fallback: Float) -> Float {
+        if let n = value as? NSNumber { return n.floatValue }
+        return fallback
+    }
+
+    private static func floatArray(_ value: Any?, count: Int, fallback: [Float]) -> [Float] {
+        guard let arr = value as? [Any], arr.count >= count else { return fallback }
+        return (0..<count).map { i in floatValue(arr[i], fallback: fallback[i]) }
+    }
+}
+
+/// Format-specific pre-flight inspection metadata displayed before the grid upload.
+enum AssetInspection {
+    struct Mesh {
+        let isColladaSource: Bool
+        let conversionResult: ColladaConversionResult?
+        let parsedModel: ParsedModel
+        let glbBytes: Data?
+        let llMeshBytes: Data
+        let diagnostics: MeshAssetDiagnosticReport
+    }
+    struct Image {
+        let formatLabel: String
+        let widthPx: Int
+        let heightPx: Int
+        let byteSize: Int
+        let isPowerOfTwo: Bool
+    }
+    struct Animation {
+        let formatLabel: String
+        let jointCount: Int?
+        let frameCount: Int?
+        let durationSec: Float?
+        let priority: Int?
+        let warning: String?
+        let byteSize: Int
+    }
+    struct Sound {
+        let formatLabel: String
+        let channels: Int?
+        let sampleRateHz: Int?
+        let bitsPerSample: Int?
+        let durationSec: Float?
+        let warning: String?
+        let byteSize: Int
+    }
+    struct Material {
+        let parsed: ParsedGltfMaterial
+        let byteSize: Int
+    }
+    struct Text {
+        let isLslScript: Bool
+        let lineCount: Int
+        let charCount: Int
+        let previewSnippet: String
+        let byteSize: Int
+    }
+
+    case mesh(Mesh)
+    case image(Image)
+    case animation(Animation)
+    case sound(Sound)
+    case material(Material)
+    case text(Text)
+}
+
+/// A receipt for one completed grid upload, kept in the studio (max 10).
+struct UploadedAssetReceipt: Identifiable, Equatable {
+    let kind: UploadAssetKind
+    let name: String
+    let assetId: UUID
+    let convertedFromCollada: Bool
+    var id: UUID { assetId }
+}
+
+/// Pure, testable rules for local asset type detection, Collada -> glTF 2.0
+/// preparation, pre-flight header inspection, SL permission bitmasks, and
+/// upload readiness gating (trunk `AssetUploadLogic`).
+enum AssetUploadLogic {
+
+    static let permTransfer: Int = 0x00002000
+    static let permModify: Int = 0x00004000
+    static let permCopy: Int = 0x00008000
+    static let permMove: Int = 0x00080000
+    /// Full permissions (MOVE | MODIFY | COPY | TRANSFER) = 581632.
+    static let fullPermissionsMask: Int = permMove | permModify | permCopy | permTransfer
+
+    /// Compute standard Second Life `next_owner_mask` from Modify / Copy / Transfer toggles.
+    static func nextOwnerPermissionsMask(modify: Bool, copy: Bool, transfer: Bool) -> Int {
+        // SL enforces at least Copy OR Transfer on next-owner permissions;
+        // fall back to Transfer if both are off.
+        let effectiveTransfer = (!copy && !transfer) ? true : transfer
+        var mask = permMove
+        if modify { mask |= permModify }
+        if copy { mask |= permCopy }
+        if effectiveTransfer { mask |= permTransfer }
+        return mask
+    }
+
+    /// True when the file is a Collada `.dae` source (by extension or XML `<COLLADA` tag).
+    static func isColladaSource(fileName: String, bytes: Data) -> Bool {
+        if fileName.lowercased().hasSuffix(".dae") { return true }
+        guard bytes.count >= 16 else { return false }
+        let head = String(decoding: bytes.prefix(512), as: UTF8.self)
+        return head.range(of: "<COLLADA", options: .caseInsensitive) != nil
+    }
+
+    /// Auto-detect the best `UploadAssetKind` from file name and leading magic bytes.
+    static func detectKind(fileName: String, bytes: Data, fallback: UploadAssetKind) -> UploadAssetKind {
+        let lower = fileName.lowercased()
+        if isColladaSource(fileName: fileName, bytes: bytes) { return .mesh }
+        if lower.hasSuffix(".glb") { return .mesh }
+        if bytes.count >= 4 && bytes[0] == 0x67 && bytes[1] == 0x6C && bytes[2] == 0x54 && bytes[3] == 0x46 {
+            return .mesh
+        }
+        if lower.hasSuffix(".gltf") {
+            let head = String(decoding: bytes.prefix(4096), as: UTF8.self)
+            return head.contains("\"meshes\"") ? .mesh : .material
+        }
+        if lower.hasSuffix(".json") {
+            let head = String(decoding: bytes.prefix(2048), as: UTF8.self)
+            if head.contains("pbrMetallicRoughness") || head.contains("\"materials\"") { return .material }
+        }
+        if lower.hasSuffix(".png") || lower.hasSuffix(".jpg") || lower.hasSuffix(".jpeg")
+            || lower.hasSuffix(".webp") || lower.hasSuffix(".tga") || lower.hasSuffix(".j2k")
+            || lower.hasSuffix(".jp2") || lower.hasSuffix(".bmp") {
+            return .image
+        }
+        if lower.hasSuffix(".anim") || lower.hasSuffix(".bvh") { return .animation }
+        if lower.hasSuffix(".wav") || lower.hasSuffix(".ogg") { return .sound }
+        if lower.hasSuffix(".lsl") || lower.hasSuffix(".txt") { return .text }
+
+        // Magic-byte fallback.
+        if bytes.count >= 4 {
+            if bytes[0] == 0x89 && bytes[1] == 0x50 && bytes[2] == 0x4E && bytes[3] == 0x47 { return .image } // PNG
+            if bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF { return .image } // JPEG
+            let fourCC = String(decoding: bytes.prefix(4), as: UTF8.self)
+            if fourCC == "RIFF" || fourCC == "OggS" { return .sound }
+        }
+        if bytes.count >= 9 {
+            let head = String(decoding: bytes.prefix(64), as: UTF8.self)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if head.hasPrefix("HIERARCHY") { return .animation }
+        }
+        return fallback
+    }
+
+    /// Execute the full Collada (`.dae`) -> glTF 2.0 (`.glb`) -> `LLMesh` preparation
+    /// pipeline. Round-trips the generated `.glb` through `MeshUploadEncoder.parseGlb`
+    /// before encoding `LLMesh` so the converted glTF 2.0 payload is guaranteed
+    /// structurally valid prior to grid upload.
+    static func convertColladaToGltfAndPrepareMesh(
+        daeBytes: Data,
+        fileName: String,
+        options: ColladaToGltfOptions = ColladaToGltfOptions(),
+        gltfCache: DiskByteCache? = nil
+    ) throws -> AssetInspection.Mesh {
+        let converted = try ColladaToGltfConverter.convert(daeBytes, fileName: fileName, options: options)
+        let glbBytes: Data
+        if let cache = gltfCache {
+            let cacheKey = "gltf_conv_" + BackgroundAssetCacheEngine.contentHashKey(daeBytes, salt: options.description)
+            if let cached = cache.get(cacheKey) {
+                glbBytes = cached
+            } else {
+                glbBytes = converted.glbBytes
+                cache.put(cacheKey, glbBytes)
+            }
+        } else {
+            glbBytes = converted.glbBytes
+        }
+        let verifiedModel = try MeshUploadEncoder.parseGlb(glbBytes, fileName: "\(converted.modelName).glb")
+        let llMesh = try MeshUploadEncoder.encodeToLlMesh(verifiedModel)
+        return AssetInspection.Mesh(
+            isColladaSource: true,
+            conversionResult: converted,
+            parsedModel: verifiedModel,
+            glbBytes: glbBytes,
+            llMeshBytes: llMesh,
+            diagnostics: converted.diagnostics
+        )
+    }
+
+    /// Prepare a direct `.glb` or embedded `.gltf` 3D mesh for grid upload + diagnostics.
+    static func prepareDirectGltfMesh(bytes: Data, fileName: String) throws -> AssetInspection.Mesh {
+        let parsed = try MeshUploadEncoder.parseModel(bytes, fileName: fileName)
+        let llMesh = try MeshUploadEncoder.encodeToLlMesh(parsed)
+        let diagFaces = parsed.submeshes.enumerated().map { idx, sm in
+            MeshFace(faceIndex: idx, positions: sm.positions, normals: sm.normals, uvs: sm.uvs, indices: sm.indices)
+        }
+        let diagnostics = MeshAssetDiagnostics.analyzeAsset(
+            assetId: "local:\(fileName)",
+            name: parsed.name,
+            sourceKind: .llmesh,
+            lod: "HIGH",
+            faces: diagFaces
+        )
+        let isGlb = bytes.count >= 4 && bytes[0] == 0x67 && bytes[1] == 0x6C && bytes[2] == 0x54 && bytes[3] == 0x46
+        return AssetInspection.Mesh(
+            isColladaSource: false,
+            conversionResult: nil,
+            parsedModel: parsed,
+            glbBytes: isGlb ? bytes : nil,
+            llMeshBytes: llMesh,
+            diagnostics: diagnostics
+        )
+    }
+
+    /// Inspect image format and dimensions.
+    static func inspectImage(bytes: Data, fileName: String, widthPx: Int, heightPx: Int) -> AssetInspection.Image {
+        let lower = fileName.lowercased()
+        let format: String
+        if bytes.count >= 4 && bytes[0] == 0x89 && bytes[1] == 0x50 {
+            format = "PNG"
+        } else if bytes.count >= 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 {
+            format = "JPEG"
+        } else if bytes.count >= 12 && String(decoding: bytes.prefix(4), as: UTF8.self) == "RIFF"
+                    && String(decoding: bytes.subdata(in: 8..<12), as: UTF8.self) == "WEBP" {
+            format = "WebP"
+        } else if bytes.count >= 4 && bytes[0] == 0xFF && bytes[1] == 0x4F {
+            format = "JPEG 2000"
+        } else if lower.hasSuffix(".tga") {
+            format = "TGA"
+        } else if lower.hasSuffix(".j2k") || lower.hasSuffix(".jp2") {
+            format = "JPEG 2000"
+        } else {
+            format = fileName.split(separator: ".").last.map(String.init)?.uppercased() ?? "IMAGE"
+        }
+        let isPot = widthPx > 0 && heightPx > 0 && isPowerOfTwo(widthPx) && isPowerOfTwo(heightPx)
+        return AssetInspection.Image(
+            formatLabel: format, widthPx: widthPx, heightPx: heightPx,
+            byteSize: bytes.count, isPowerOfTwo: isPot
+        )
+    }
+
+    /// Inspect `.wav` PCM or `.ogg` audio headers.
+    static func inspectSound(bytes: Data, fileName: String) -> AssetInspection.Sound {
+        if bytes.count >= 4 && String(decoding: bytes.prefix(4), as: UTF8.self) == "OggS" {
+            return AssetInspection.Sound(
+                formatLabel: "Ogg Vorbis (.ogg)", channels: nil, sampleRateHz: nil,
+                bitsPerSample: nil, durationSec: nil, warning: nil, byteSize: bytes.count
+            )
+        }
+        if bytes.count >= 44
+            && String(decoding: bytes.prefix(4), as: UTF8.self) == "RIFF"
+            && String(decoding: bytes.subdata(in: 8..<12), as: UTF8.self) == "WAVE" {
+            var audioFormat = -1
+            var channels: Int? = nil
+            var sampleRate: Int? = nil
+            var byteRate = 0
+            var bitsPerSample: Int? = nil
+            var dataBytes = 0
+            var pos = 12
+            while pos + 8 <= bytes.count {
+                let chunkId = String(decoding: bytes.subdata(in: pos..<(pos + 4)), as: UTF8.self)
+                let chunkSize = Int(readInt32LE(bytes, at: pos + 4))
+                let dataStart = pos + 8
+                if chunkSize < 0 || dataStart > bytes.count { break }
+                if chunkId == "fmt " && chunkSize >= 16 && dataStart + 16 <= bytes.count {
+                    audioFormat = Int(readInt16LE(bytes, at: dataStart)) & 0xFFFF
+                    channels = Int(readInt16LE(bytes, at: dataStart + 2)) & 0xFFFF
+                    sampleRate = Int(readInt32LE(bytes, at: dataStart + 4))
+                    byteRate = Int(readInt32LE(bytes, at: dataStart + 8))
+                    bitsPerSample = Int(readInt16LE(bytes, at: dataStart + 14)) & 0xFFFF
+                } else if chunkId == "data" {
+                    dataBytes = min(chunkSize, bytes.count - dataStart)
+                }
+                pos = dataStart + chunkSize + (chunkSize & 1)
+            }
+            let duration: Float? = (byteRate > 0 && dataBytes > 0) ? Float(dataBytes) / Float(byteRate) : nil
+            let warning: String?
+            if audioFormat != -1 && audioFormat != 1 {
+                warning = "WAV audio format \(audioFormat) is not uncompressed PCM (format 1)."
+            } else if let duration, duration > 30.05 {
+                warning = "Clip is \(String(format: "%.1fs", duration)); Second Life limits sound uploads to 30 seconds."
+            } else if let sampleRate, sampleRate != 44100 {
+                warning = "Sample rate is \(sampleRate) Hz (44,100 Hz PCM is recommended)."
+            } else {
+                warning = nil
+            }
+            return AssetInspection.Sound(
+                formatLabel: "RIFF WAVE (.wav)", channels: channels, sampleRateHz: sampleRate,
+                bitsPerSample: bitsPerSample, durationSec: duration, warning: warning, byteSize: bytes.count
+            )
+        }
+        return AssetInspection.Sound(
+            formatLabel: fileName.split(separator: ".").last.map(String.init)?.uppercased() ?? "AUDIO",
+            channels: nil, sampleRateHz: nil, bitsPerSample: nil, durationSec: nil,
+            warning: "Unrecognized audio header; Second Life requires 16-bit PCM .wav or .ogg.",
+            byteSize: bytes.count
+        )
+    }
+
+    /// Inspect Second Life `.anim` binary or `.bvh` text animation headers.
+    static func inspectAnimation(bytes: Data, fileName: String) -> AssetInspection.Animation {
+        let lower = fileName.lowercased()
+        let headText = String(decoding: bytes.prefix(4096), as: UTF8.self)
+        let isBvh = lower.hasSuffix(".bvh") || headText.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("HIERARCHY")
+        if isBvh {
+            let fullText = bytes.count <= 512_000 ? String(decoding: bytes, as: UTF8.self) : headText
+            let joints = bvhJointCount(fullText)
+            let frames = firstRegexGroup(fullText, pattern: "Frames:\\s*(\\d+)").flatMap(Int.init)
+            let frameTime = firstRegexGroup(fullText, pattern: "Frame Time:\\s*([0-9.eE+-]+)").flatMap(Float.init)
+            let duration: Float? = (frames != nil && frameTime != nil && frameTime! > 0) ? Float(frames!) * frameTime! : nil
+            let warning: String?
+            if joints == 0 {
+                warning = "No ROOT/JOINT hierarchy found in BVH file."
+            } else if let duration, duration > 60.5 {
+                warning = "Duration is \(String(format: "%.1fs", duration)); Second Life limits animations to 60 seconds."
+            } else {
+                warning = nil
+            }
+            return AssetInspection.Animation(
+                formatLabel: "Biovision Hierarchy (.bvh)",
+                jointCount: joints > 0 ? joints : nil,
+                frameCount: frames, durationSec: duration, priority: nil,
+                warning: warning, byteSize: bytes.count
+            )
+        }
+
+        // SL binary .anim header: version(u16), subVersion(u16), basePriority(i32), duration(f32)
+        if bytes.count >= 12 {
+            let version = Int(readUInt16LE(bytes, at: 0))
+            let subVersion = Int(readUInt16LE(bytes, at: 2))
+            let priority = Int(readInt32LE(bytes, at: 4))
+            let duration = readFloat32LE(bytes, at: 8)
+            let plausible = version == 1 && subVersion == 0 && (-1...6).contains(priority)
+                && duration.isFinite && duration >= 0 && duration <= 600
+            return AssetInspection.Animation(
+                formatLabel: plausible ? "Second Life Binary (.anim v\(version).\(subVersion))" : "Animation Binary",
+                jointCount: nil, frameCount: nil,
+                durationSec: plausible ? duration : nil,
+                priority: plausible ? priority : nil,
+                warning: plausible ? nil : "Binary header does not match standard SL .anim v1.0 format.",
+                byteSize: bytes.count
+            )
+        }
+        return AssetInspection.Animation(
+            formatLabel: "Animation", jointCount: nil, frameCount: nil, durationSec: nil, priority: nil,
+            warning: "Animation file is too small to inspect.", byteSize: bytes.count
+        )
+    }
+
+    /// Inspect glTF 2.0 PBR Material JSON.
+    ///
+    /// Divergence from the trunk: the trunk parses via base
+    /// `GltfMaterial.parseGltf` — but base's `parseGltf(data:)`
+    /// carries NO `@Throws`, so a Kotlin-side throw would abort
+    /// and `try` does not compile in Swift. This is a pure-Swift
+    /// `JSONSerialization` parse of the same fields (the first
+    /// material's `pbrMetallicRoughness` + `emissiveFactor` +
+    /// `alphaMode`/`alphaCutoff`); verify against base's parser
+    /// at the first Xcode build (TODO: first-Xcode-build).
+    static func inspectMaterial(bytes: Data) throws -> AssetInspection.Material {
+        let text = String(decoding: bytes, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard text.hasPrefix("{") else {
+            throw AssetUploadError.notAMaterialJson
+        }
+        guard let jsonData = text.data(using: .utf8),
+              let root = try? JSONSerialization.jsonObject(with: jsonData) as? [String: Any],
+              let parsed = ParsedGltfMaterial(json: root) else {
+            throw AssetUploadError.notAMaterialJson
+        }
+        return AssetInspection.Material(parsed: parsed, byteSize: bytes.count)
+    }
+
+    /// Inspect plain text (.txt) or LSL script (.lsl).
+    static func inspectText(bytes: Data, fileName: String) -> AssetInspection.Text {
+        let text = String(decoding: bytes, as: UTF8.self)
+        let lines = text.components(separatedBy: "\n")
+        let isLsl = fileName.lowercased().hasSuffix(".lsl")
+            || (text.contains("default") && text.contains("state_entry"))
+        return AssetInspection.Text(
+            isLslScript: isLsl,
+            lineCount: lines.count,
+            charCount: text.count,
+            previewSnippet: String(lines.prefix(8).joined(separator: "\n").prefix(420)),
+            byteSize: bytes.count
+        )
+    }
+
+    /// Gate grid upload trigger:
+    /// - Collada (`.dae`) meshes: conversion MUST have succeeded (`GLTF_READY`
+    ///   with non-null `glbBytes` and non-empty `llMeshBytes`).
+    /// - Direct `.glb`/`.gltf` meshes: `DIRECT_GLTF_READY` with non-empty `llMeshBytes`.
+    /// - All other asset types: non-empty raw bytes and no blocking parse error.
+    static func isReadyForGridUpload(
+        kind: UploadAssetKind,
+        meshStage: MeshConversionStage,
+        inspection: AssetInspection?,
+        rawBytes: Data?,
+        parseError: String?
+    ) -> Bool {
+        guard parseError == nil else { return false }
+        switch kind {
+        case .mesh:
+            guard case let .mesh(mesh) = inspection else { return false }
+            let stageOk: Bool
+            if mesh.isColladaSource {
+                stageOk = meshStage == .gltfReady && mesh.glbBytes != nil
+            } else {
+                stageOk = meshStage == .directGltfReady
+            }
+            return stageOk && !mesh.llMeshBytes.isEmpty
+        case .material:
+            guard case .material = inspection else { return false }
+            return rawBytes?.isEmpty == false
+        case .image, .animation, .sound, .text:
+            return rawBytes?.isEmpty == false
+        }
+    }
+
+    static func formatByteSize(_ bytes: Int) -> String {
+        if bytes < 1024 { return "\(bytes) B" }
+        if bytes < 1024 * 1024 { return String(format: "%.1f KB", Float(bytes) / 1024) }
+        return String(format: "%.2f MB", Float(bytes) / (1024 * 1024))
+    }
+
+    static func formatDuration(_ sec: Float?) -> String {
+        guard let sec, sec.isFinite, abs(sec) <= 86400 else { return "—" }
+        return String(format: "%.2fs", sec)
+    }
+
+    // MARK: - Private helpers
+
+    static func isPowerOfTwo(_ v: Int) -> Bool { v > 0 && (v & (v - 1)) == 0 }
+
+    private static func bvhJointCount(_ text: String) -> Int {
+        guard let regex = try? NSRegularExpression(pattern: "\\b(ROOT|JOINT)\\b") else { return 0 }
+        return regex.numberOfMatches(in: text, range: NSRange(text.startIndex..., in: text))
+    }
+
+    private static func firstRegexGroup(_ text: String, pattern: String) -> String? {
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive) else { return nil }
+        guard let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+              match.numberOfRanges > 1,
+              let range = Range(match.range(at: 1), in: text) else { return nil }
+        return String(text[range])
+    }
+}
+
+enum AssetUploadError: Error, LocalizedError {
+    case notAMaterialJson
+    case conversionFailed(String)
+    case noTriangulatedGeometry
+    case malformedMesh(String)
+    case emptyPayload
+
+    var errorDescription: String? {
+        switch self {
+        case .notAMaterialJson: return "Not a valid glTF 2.0 PBR material JSON document."
+        case let .conversionFailed(message): return message
+        case .noTriangulatedGeometry: return "Collada file contains no triangulated mesh geometry"
+        case let .malformedMesh(message): return message
+        case .emptyPayload: return "Empty payload"
+        }
+    }
+}
+
+// MARK: - Little-endian readers (shared by the upload files)
+
+func readUInt16LE(_ data: Data, at offset: Int) -> UInt16 {
+    guard offset + 2 <= data.count else { return 0 }
+    return UInt16(data[offset]) | (UInt16(data[offset + 1]) << 8)
+}
+
+func readInt16LE(_ data: Data, at offset: Int) -> Int16 {
+    Int16(bitPattern: readUInt16LE(data, at: offset))
+}
+
+func readUInt32LE(_ data: Data, at offset: Int) -> UInt32 {
+    guard offset + 4 <= data.count else { return 0 }
+    var value: UInt32 = 0
+    for i in 0..<4 { value |= UInt32(data[offset + i]) << (8 * i) }
+    return value
+}
+
+func readInt32LE(_ data: Data, at offset: Int) -> Int32 {
+    Int32(bitPattern: readUInt32LE(data, at: offset))
+}
+
+func readFloat32LE(_ data: Data, at offset: Int) -> Float {
+    Float(bitPattern: readUInt32LE(data, at: offset))
+}
+
+func readFloat64LE(_ data: Data, at offset: Int) -> Double {
+    guard offset + 8 <= data.count else { return 0 }
+    var bits: UInt64 = 0
+    for i in 0..<8 { bits |= UInt64(data[offset + i]) << (8 * i) }
+    return Double(bitPattern: bits)
+}
