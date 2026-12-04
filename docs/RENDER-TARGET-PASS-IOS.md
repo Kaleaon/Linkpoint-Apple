@@ -132,9 +132,12 @@ files, live max `...60235`).
 ## O117 — open items
 
 - O117.1 — Shader consumption chunk (sample the pass
-  texture with the resolved R/D/P offset) — the next
-  chunk, trunk-side first; until it lands, R/D/P change
-  no pixel on any platform.
+  texture in water.mat) — LANDED on the trunk in cycle
+  118 (Android `11b5e5d2`) and mirrored on iOS the same
+  cycle: see `docs/WATER-REFRACTION-IOS.md` (the
+  `uRefraction*` uniform contract + `bindRefractionMap`
+  + per-sync R/D/P plan). The pass this doc scaffolds
+  is now consumed.
 - O117.2 — Screen-sample readback — does not exist on
   the trunk; not this cycle, not claimed.
 - O117.3 — Region-water entity on iOS: when the Filament

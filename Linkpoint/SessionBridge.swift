@@ -2819,6 +2819,19 @@ final class SessionBridge: ObservableObject {
     private var regionWaterEnvironmentMap: AnyObject? = nil
     private var regionWaterEnvironmentMapEnabledState = false
 
+    /// The refraction-pass texture applied to the region
+    /// water (mirror cycle 118 — the trunk's
+    /// `EnvironmentRenderer.appliedRefractionMap` +
+    /// `refractionMapEnabled`, design §6, water): iOS has no
+    /// region-water renderer yet, so the bind lives here as
+    /// applied state the renderer reads when it lands — the
+    /// same `resolveRefractionMapBind` identity gate the prim
+    /// water uses, so both water kinds always see the same
+    /// texture. Null while the analytic path is in use; the
+    /// flag flips only on a real bind/unbind, never per sync.
+    private var regionWaterRefractionMap: AnyObject? = nil
+    private var regionWaterRefractionMapEnabledState = false
+
     /// The reflections cubemap source (mirror cycle 93,
     /// Android 84017d51 — the trunk's `ReflectionsManager`,
     /// app/.../world): the SH-fingerprint-gated rebuild of
@@ -2966,6 +2979,74 @@ final class SessionBridge: ObservableObject {
     /// lands.
     func syncWaterPrimEnvironmentMap(_ texture: AnyObject?) {
         waterPrimRenderer.bindEnvironmentMap(texture)
+    }
+
+    /// The refraction-pass texture currently applied to prim water
+    /// (nil while the analytic path is in use) — the view binds
+    /// this one texture to every prim-water material instance,
+    /// with the per-command `useRefraction` flag from
+    /// `WaterPrimDrawCommand.uniforms`.
+    var waterPrimAppliedRefractionMap: AnyObject? {
+        waterPrimRenderer.appliedRefractionMap
+    }
+
+    /// The refraction-pass texture bind for prim water (mirror cycle
+    /// 118, Android 11b5e5d2, `WorldRenderer.syncEnvironment`):
+    /// the feed point the world view calls when the refraction
+    /// pass produces (or loses) its target, beside the
+    /// region-water bind, so both water kinds always see the same
+    /// texture — in BOTH branches: null before the first resize
+    /// (no target yet) or after teardown, and the live texture
+    /// after the first resize. A null bind restores the white
+    /// placeholder + flag 0 on every live prim-water instance, so
+    /// the analytic path resumes; a rebind only happens when the
+    /// texture identity moves. The texture handle is opaque
+    /// (`AnyObject`) — no Filament Texture type exists on iOS yet;
+    /// the Filament-on-Metal view supplies the real refraction
+    /// texture when it lands. The live caller is the world
+    /// view's pass hook (O118.5): it feeds this beside
+    /// `syncRegionWaterRefractionMap` whenever the pass
+    /// retargets — the pass texture changes on resize, not on
+    /// the 1 Hz environment cadence, so this is NOT fed from
+    /// `syncEnvironmentReflections`.
+    func syncWaterPrimRefractionMap(_ texture: AnyObject?) {
+        waterPrimRenderer.bindRefractionMap(texture)
+    }
+
+    /// The refraction-pass texture bind for the region water
+    /// (mirror cycle 118, Android 11b5e5d2 — the trunk's
+    /// `EnvironmentRenderer.bindRefractionMap`, design §6,
+    /// water): the same texture the prim water binds, fed by
+    /// the same world-view pass hook, in BOTH branches. The
+    /// region-water renderer does not exist on iOS yet, so the
+    /// bind is applied state this bridge holds —
+    /// `regionWaterRefractionMap` +
+    /// `regionWaterRefractionMapEnabled` — which the renderer
+    /// reads when it lands (it binds the texture to water.mat's
+    /// `uRefractionMap` and flips `uUseRefraction` on the flag,
+    /// exactly as the trunk does; a null bind restores the white
+    /// placeholder and the analytic path). The identity gate
+    /// is the cycle-118 resolver: a rebind only when the
+    /// texture identity moves, a null-after-null is a
+    /// no-change.
+    func syncRegionWaterRefractionMap(_ texture: AnyObject?) {
+        let bind = resolveRefractionMapBind(texture: texture, applied: regionWaterRefractionMap)
+        if bind.changed {
+            regionWaterRefractionMap = texture
+            regionWaterRefractionMapEnabledState = bind.useRefraction
+        }
+    }
+
+    /// The refraction-pass texture currently applied to the
+    /// region water (nil while the analytic path is in use).
+    var regionWaterAppliedRefractionMap: AnyObject? {
+        regionWaterRefractionMap
+    }
+
+    /// Whether the region water samples the refraction texture
+    /// (`uUseRefraction` 1) or the analytic fog tint (0).
+    var regionWaterRefractionMapEnabled: Bool {
+        regionWaterRefractionMapEnabledState
     }
 
     /// The reflections cubemap currently applied to prim water
@@ -3120,6 +3201,8 @@ final class SessionBridge: ObservableObject {
         reflectionsManager = ReflectionsManager()
         regionWaterEnvironmentMap = nil
         regionWaterEnvironmentMapEnabledState = false
+        regionWaterRefractionMap = nil
+        regionWaterRefractionMapEnabledState = false
         lastEnvironmentSync = nil
     }
 

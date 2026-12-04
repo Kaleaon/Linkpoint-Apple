@@ -3552,3 +3552,180 @@ spec: `docs/RENDER-TARGET-PASS-IOS.md`
   max `...60235`).
 - OpenSim probe: passed (grid answering HTTP 404).
 - No Xcode compile — Apple proof pending.
+
+## Mirror cycle 118 — Killer Frost water prims: screen-space refraction (water.mat samples the RefractionPass texture)
+
+Target: Linkpoint-Android remote main `11b5e5d2`
+(tree `1d34a3b9`, parent `9ec76b87`, committed
+2026-12-04T00:52:51Z = 18:52:51 CST) —
+"feat(water): screen-space refraction — water.mat
+samples the RefractionPass texture (R/D/P)". Trunk
+source (SHA-verified by recomputing the git blob hash
+of the fetched content): `materials/water.mat` (blob
+`5570e66d…`, 27,281 bytes, +64/−1), app
+`WaterPrimRenderer.kt` (blob `3148b86f…`, 33,284
+bytes, +64/−1), app `EnvironmentRenderer.kt` (blob
+`b150854e…`, 49,325 bytes, +57/−0), app
+`WorldRenderer.kt` (blob `69e63ee2…`, 144,562 bytes,
++11/−0), test `WaterRefractionMaterialTest.kt` (blob
+`df332104…`, 10,823 bytes, +195, new, 11 @Test),
+core `WaterPrimRefraction.kt` (blob `5504fd3a…`,
+4,810 bytes, +16/−17), core `WaterPrimRender.kt`
+(blob `3e8e7061…`, 26,281 bytes, +5/−4), test
+`WaterPrimRefractionTest.kt` (blob `61c94cd6…`,
+4,574 bytes, +10). The shader half the cycle-117
+scaffold was built for; the spec's named next chunk.
+Full parity spec: `docs/WATER-REFRACTION-IOS.md`
+(F118/D118/O118, test vectors C1–C20).
+
+## What landed on iOS this cycle (cycle 118)
+
+- `Linkpoint/WaterRefractionBind.swift` (NEW) — the
+  identity-gated refraction-texture bind resolver
+  (`RefractionMapBind` + `resolveRefractionMapBind`),
+  the cubemap resolver's shape on the refraction
+  uniforms: same identity → no change; real texture →
+  bind + `uUseRefraction` 1; null after a real texture
+  → white placeholder + flag 0.
+- `Linkpoint/WaterPrimRefraction.swift` — eye-side-aware
+  eta: IOR mode is now 1/1.33 above the surface and 1.33
+  below it (was 1/1.33 on both sides); SIMPLE eta stays
+  nil. The header scope note now records that the screen
+  sample exists on the trunk.
+- `Linkpoint/WaterPrimRenderer.swift` — prim-water
+  `bindRefractionMap` (identity-gated, every live
+  instance + later-created prims start bound) and the
+  per-sync R/D/P uniforms (`useRefraction` +
+  `refractionOffset` / `refractionEta` /
+  `refractionDispersion` / `refractionDepth`, resolved
+  per sync from the prim's own keys with the eye side
+  picking the a/b scale and the eta direction). The
+  region-water bind is applied state on the bridge, not
+  attached — iOS has no region-water entity yet (D118.3).
+- `Linkpoint/SessionBridge.swift` — prim-water feed
+  point `syncWaterPrimRefractionMap` + accessor
+  `waterPrimAppliedRefractionMap`, region-water applied
+  state (`syncRegionWaterRefractionMap` /
+  `regionWaterAppliedRefractionMap` /
+  `regionWaterRefractionMapEnabled`), and the
+  `clearEnvironmentState` reset for the region state.
+- `Linkpoint/Linkpoint.xcodeproj/project.pbxproj` —
+  the new file wired (`...60236` build / `...60237`
+  ref; live max now `...60237`).
+- `docs/WATER-REFRACTION-IOS.md` (NEW) — the
+  screen-space refraction parity spec (F118/D118/O118,
+  test vectors C1–C20).
+
+## Decisions (D118)
+
+- **D118.1** — The bind resolver is a second file with
+  the cubemap resolver's shape, not a reuse of it: the
+  trunk's two binds are the same policy on different
+  uniforms.
+- **D118.2** — No water.mat on iOS yet: the uniform
+  contract + bind + plan land as pure model + command
+  seam; no shader consumes them on this platform.
+- **D118.3** — Region-water bind is bridge applied
+  state only (no renderer yet), same pattern as the
+  region-water cubemap bind (cycle 93).
+- **D118.4** — The feed point is the world view's pass
+  hook, NOT the 1 Hz environment sync: the pass texture
+  changes on resize, not on the environment cadence.
+- **D118.5** — The `uUseRefraction` guard on iOS is the
+  `useRefraction` flag (false until the first bind) plus
+  the per-sync plan resolving unconditionally; the
+  shader-side `> 0.5` read is the material's duty when
+  it lands.
+
+## Findings (F118)
+
+- **F118.1** — The uniform contract, verbatim
+  (`uRefractionMap` sampler2d binding 4,
+  `uUseRefraction` 0.0, `uRefractionOffset` 0.0,
+  `uRefractionEta` 0.0, `uRefractionDispersion` 0.0,
+  `uRefractionDepth` 1.0; read only while
+  `uUseRefraction > 0.5`).
+- **F118.2** — The screen sample, verbatim
+  (`getNormalizedViewportCoord().xy`; SIMPLE offsets by
+  the wave normal, IOR refracts the view ray with
+  fallback on total internal reflection; dispersion
+  spreads channels (1 + P, 1, 1 − P)).
+- **F118.3** — The depth fog, verbatim
+  (`1 − exp(−fogDensity * 0.6 * D)`; caustics still
+  modulate the sampled colour; fresnel/glint/opacity
+  unchanged).
+- **F118.4** — The 0-until-first-bind guard, verbatim
+  (white placeholder + flag 0 at build; flag flips only
+  on a real bind/unbind).
+- **F118.5** — The bind policy, verbatim (identity-gated;
+  prim water binds every live instance + later prims;
+  both binds wired in `syncEnvironment` beside the
+  cubemap bind).
+- **F118.6** — The per-sync plan, verbatim (R/D/P
+  uniforms resolve per sync; underwater variant does not
+  consume R/D/P).
+- **F118.7** — Eye-side-aware eta (NEW this commit):
+  1/1.33 above, 1.33 below; pinned by the trunk's new
+  test `iorEtaInvertsBelowWater`. Closes O117.7.
+- **F118.8** — The trunk's 11 test names, all passing
+  (see `docs/WATER-REFRACTION-IOS.md`).
+- **F118.9** — The brief's numbers verified correct:
+  9 files +422/−23, parent exactly `9ec76b87`, tree
+  `1d34a3b9`; all eight text blobs recomputed and
+  matching.
+- **F118.10** — Known unverified points, CARRIED:
+  possible double tone-mapping, transparent-blend ghost
+  at low opacity, stereo samples the last mono-pass
+  texture.
+
+## Divergences (D118, recorded not papered over)
+
+- **D118.1** — No Filament types on iOS: bind seam
+  with opaque `AnyObject` handles.
+- **D118.2** — No water.mat / underwater.mat on iOS
+  yet: shader consumption is contract-only.
+- **D118.3** — Region-water bind is applied state on
+  the bridge (no iOS region-water entity).
+- **D118.4** — Feed point is the world view's pass
+  hook, not the 1 Hz environment sync.
+- **D118.5** — Second bind-resolver file, cubemap
+  shape, not a reuse.
+- **D118.6** — The `uUseRefraction` guard on iOS is
+  the `useRefraction` flag; the shader-side `> 0.5`
+  read is the material's duty.
+
+## Open items (O118)
+
+- **O118.1** — water.mat / underwater.mat on iOS.
+- **O118.2** — Region-water renderer on iOS.
+- **O118.3** — The three known-unverified points
+  (F118.10): double tone-mapping, blend ghost, stereo
+  mono texture.
+- **O118.4** — Per-eye refraction pass (trunk
+  follow-up).
+- **O118.5** — World-view pass-hook wiring.
+- **O118.6** — First Xcode build + live leg (Apple
+  proof pending).
+- **O118.7** — O117.1–O117.8 (carried, with O117.1
+  closed by this cycle and O117.7 closed by F118.7);
+  O116.1–O116.8; O115.1–O115.5; O112.1–O112.6;
+  O111.1–O111.6; O110.1–O110.5; O105.1–O105.6;
+  O104.1–O104.5; O97.1–O97.6; O96.1–O96.6; O95.1–
+  O95.6; O92.2–O92.4; O87-4…O87-7; O90.1–O90.6;
+  BF-89-1 + BF-87-1/2 + BF-85-1; O-SD-1/O-SD-2;
+  O-MS-1/O-MS-2.
+
+## Verification (cycle 118)
+
+- Vectors: tree 1811 passed, 0 failed, 2 pending
+  (vectors.py R35, run before the push; the 2 pending
+  are the standing superseded R7 pin + one transient
+  trunk-blob fetch pend — all 8 trunk blobs re-verified
+  by direct fetch after the run); `--landed` TBD after
+  the push.
+- Swift brace/paren balance: clean on every file
+  touched (vectors.py R35T balance + R3 balanceAll).
+- pbxproj referential validation: passed (R4, live
+  max `...60237`).
+- OpenSim probe: passed (grid answering HTTP 404).
+- No Xcode compile — Apple proof pending.

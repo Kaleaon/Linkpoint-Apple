@@ -23,7 +23,9 @@
 // scales a/b; Phase 5 track, step (c)+(d)):
 // - `R` (refraction mode, `i` / `s`, default SIMPLE) — IOR mode
 //   bends the ray by Snell's law with water's index of refraction
-//   (IOR = 1.33, eta = 1/1.33 air-to-water); SIMPLE mode offsets
+//   (IOR = 1.33, eta = 1/1.33 air-to-water above the surface,
+//   1.33 water-to-air below it — cycle 118, Android 11b5e5d2,
+//   the eye side picks the direction); SIMPLE mode offsets
 //   the sample by the wave normal scaled by the refraction scale,
 //   with no Snell computation (eta is nil). Absent R is SIMPLE:
 //   the simple offset is what a first render-target pass can draw.
@@ -42,19 +44,19 @@
 //   samples all channels at the same offset (no split) and P = 1
 //   spreads red and blue to twice / zero offset around green.
 //
-// Scope, proven by grep on the trunk blobs at d7fb4747, not
-// assumed: the trunk has NO screen sample and no render-target
-// pass, so true refraction — sampling the scene behind the water,
-// offset by the wave normal — cannot be drawn yet. water.mat
-// (blob d7b21dda, 22,874 bytes) and underwater.mat (blob
-// b04a2dce, 6,247 bytes, the cycle-111 one) contain zero
-// "refraction" mentions at d7fb4747 — no consumer for R/D/P/a/b
-// today, and this chunk does not pretend otherwise. The spec
-// allows ignoring renderer-specific keys a renderer cannot
-// support; the keys are parsed and resolved here so the pass can
-// grow into them without a second parse. No .mat change, no
-// filamat recompile. Values are coerced to the spec ranges here
-// as well as in the parser, so the resolver is safe on raw floats.
+// Scope, proven by grep on the trunk blobs at 11b5e5d2, not
+// assumed: the screen sample NOW exists on the trunk — the
+// render-target pass (cycle 117) renders the scene behind
+// the water and water.mat samples its texture with the plan
+// this returns (see WaterRefractionBind / the .mat comment
+// for the trunk choices). On iOS the pass exists too
+// (RefractionPass, cycle 117) and the bind + per-sync plan
+// land this cycle — but there is still no water.mat /
+// underwater.mat on iOS yet (D93.2, unchanged), so no shader
+// consumes the plan on this platform: this file is the
+// consumer contract the material must satisfy when it lands,
+// not a shader. No Filament entity on iOS yet — pure model
+// + command seam, labelled so.
 //
 // No water.mat / underwater.mat on iOS yet (D93.2, unchanged):
 // this file is the consumer contract the material must satisfy
@@ -87,8 +89,9 @@ enum WaterPrimRefraction {
         var depthMeters: Float
         /// Dispersion (P, 0–1).
         var dispersion: Float
-        /// Air-to-water eta for IOR mode (1/1.33); nil
-        /// for SIMPLE.
+        /// Eye-side-aware eta for IOR mode: 1/1.33 above the
+        /// surface (air-to-water), 1.33 below it
+        /// (water-to-air, cycle 118); nil for SIMPLE.
         var eta: Float?
         /// Per-channel offset multipliers (r, g, b) from P:
         /// (1 + P, 1, 1 − P).
@@ -118,20 +121,23 @@ enum WaterPrimRefraction {
                 eyeBelowWater ? refractionBelow : refractionAbove, 0), 3),
             depthMeters: min(max(depth ?? defaultDepthMeters, 0.1), 50),
             dispersion: p,
-            eta: resolvedMode == .ior ? 1 / ior : nil,
+            eta: resolvedMode == .ior ? (eyeBelowWater ? ior : 1 / ior) : nil,
             channelScales: [1 + p, 1, 1 - p]
         )
     }
 
     /// The per-sync feed, from a prim's already-resolved
     /// params: the refraction plan the screen-sample pass
-    /// will consume — the a/b scales arrive resolved
+    /// consumes — the a/b scales arrive resolved
     /// (description over EEP) on `ResolvedWaterParams`, the
     /// R/D/P keys ride beside them, and `eyeBelowWater`
-    /// picks the active scale. The pass does not exist yet
-    /// (no screen sample on the trunk, no render target on
-    /// iOS), so nothing consumes this plan today — it is
-    /// the contract the pass implements, computed once per
+    /// picks the active scale AND the IOR eta direction
+    /// (1/1.33 above, 1.33 below — cycle 118). The trunk
+    /// shader consumes this plan today; on iOS the pass
+    /// exists (RefractionPass, cycle 117) and the bind +
+    /// per-sync uniforms land this cycle, but no water.mat
+    /// exists yet to sample the texture — the plan is the
+    /// contract the material implements, computed once per
     /// sync from values already in hand.
     static func plan(
         for params: WaterPrimResolvedParams,

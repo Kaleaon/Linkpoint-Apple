@@ -127,6 +127,15 @@
 //   `bindEnvironmentMap` has bound a texture, 0 on the analytic
 //   path until then — a prim created after the cubemap landed
 //   starts bound, never analytic.
+// - `uUseRefraction` resolves from the applied refraction bind
+//   (cycle 118, Android 11b5e5d2): 1 once `bindRefractionMap`
+//   has bound the RefractionPass texture, 0 on the analytic
+//   path until then — a prim created after the pass produced
+//   its first texture starts bound, never analytic. The R/D/P
+//   plan (`uRefractionOffset` / `uRefractionEta` /
+//   `uRefractionDispersion` / `uRefractionDepth`) resolves per
+//   sync from the prim's own keys, eye-side-aware; the shader
+//   only reads it while `uUseRefraction` is 1.
 //
 // Unverified until a device/CI run proves it: no Filament entity
 // for a water prim has ever rendered on screen. No Xcode compile
@@ -289,6 +298,30 @@ struct WaterPrimDrawUniforms: Equatable {
     /// atmosphereColor. False keeps the analytic path — the
     /// white placeholder is never sampled either way.
     var useEnvironmentMap: Bool
+    /// The refraction-pass texture is bound to this instance
+    /// (`uUseRefraction` 1, cycle 118, Android 11b5e5d2): the
+    /// instance samples `uRefractionMap` (the renderer's
+    /// `appliedRefractionMap`) at the screen UV offset by the
+    /// resolved plan below. False keeps the analytic fog tint
+    /// as the refracted colour — the white placeholder is
+    /// never sampled either way.
+    var useRefraction: Bool
+    /// The R/D/P refraction plan for this sync (spec §3,
+    /// cycle 118, Android 11b5e5d2 — `WaterPrimRefraction`):
+    /// the offset scale (`uRefractionOffset`, a above / b
+    /// below the surface), the eye-side-aware IOR eta
+    /// (`uRefractionEta`, 1/1.33 above / 1.33 below, 0 for
+    /// SIMPLE), the dispersion spread (`uRefractionDispersion`,
+    /// P) and the assumed water depth (`uRefractionDepth`, D).
+    /// Set unconditionally every sync like the other water
+    /// uniforms — the shader only reads them while
+    /// `useRefraction` is true (see `bindRefractionMap`).
+    /// The underwater variant has no surface to refract
+    /// through and does not consume R/D/P.
+    var refractionOffset: Float
+    var refractionEta: Float
+    var refractionDispersion: Float
+    var refractionDepth: Float
     /// The shared atmosphere block (one definition for region +
     /// prim water).
     var atmosphere: WaterPrimAtmosphereUniforms
@@ -730,6 +763,59 @@ final class WaterPrimRenderer {
         uniforms.useEnvironmentMap = bind.useEnvironmentMap
     }
 
+    /// The refraction-pass texture (`uRefractionMap`, cycle
+    /// 118, Android 11b5e5d2; design §6, water; same
+    /// applied-id pattern as the region water's bind): the
+    /// RefractionPass colour texture (the scene behind the
+    /// water, water entities excluded). Nil while the analytic
+    /// fog tint is the refracted colour. No separate enabled
+    /// flag: the identity gate in `resolveRefractionMapBind`
+    /// subsumes it — a null bind after a null bind is a
+    /// no-change, never a re-set. The handle is opaque
+    /// `AnyObject` — no Filament Texture type exists on iOS
+    /// yet; the Filament-on-Metal view supplies the real
+    /// refraction texture when it lands, and binds this one
+    /// texture to every prim-water instance (the per-instance
+    /// flag rides in `WaterPrimDrawUniforms.useRefraction`).
+    private(set) var appliedRefractionMap: AnyObject? = nil
+
+    /// Bind the refraction-pass texture into every live
+    /// prim-water instance (cycle 118, Android 11b5e5d2;
+    /// design §6, water; Killer Frost water prims, spec §3,
+    /// Phase 5 track, step (c)+(d)). The caller is
+    /// `SessionBridge.syncWaterPrimRefractionMap`, beside the
+    /// region-water bind (`SessionBridge`
+    /// .syncRegionWaterRefractionMap`, cycle 118), so both
+    /// water kinds always see the same texture:
+    /// `texture` is the RefractionPass colour texture, or nil
+    /// before the first resize (the pass has produced no
+    /// target yet) or after teardown. A null bind restores
+    /// the white placeholder and flips the flag back to 0, so
+    /// the analytic path resumes. Rebinds only when the
+    /// texture identity moves; a prim created after a bind
+    /// starts in the bound state — see `sync`.
+    func bindRefractionMap(_ texture: AnyObject?) {
+        let bind = resolveRefractionMapBind(texture: texture, applied: appliedRefractionMap)
+        if bind.changed {
+            for id in prims.keys {
+                applyRefractionMapBind(&prims[id]!.uniforms, bind: bind)
+            }
+        }
+        appliedRefractionMap = texture
+    }
+
+    /// Apply one resolved refraction bind to a single water
+    /// material instance's uniforms (the trunk's
+    /// `applyRefractionMapBind`, as data: the texture itself is
+    /// the renderer's `appliedRefractionMap`, bound by the view
+    /// — only the flag rides per instance).
+    private func applyRefractionMapBind(
+        _ uniforms: inout WaterPrimDrawUniforms,
+        bind: RefractionMapBind<AnyObject>
+    ) {
+        uniforms.useRefraction = bind.useRefraction
+    }
+
     /// The effective underwater state for one entry: the eye is inside
     /// the prim's water volume, unless the description sets `U0` (spec
     /// §3, underwater effect off for this prim). An absent `U` leaves
@@ -770,6 +856,10 @@ final class WaterPrimRenderer {
         // trunk's `create()` initial-bind resolution), never on
         // the analytic path until a rebind that may never come.
         let environmentMapBound = appliedEnvironmentMap != nil
+        // Refraction texture (cycle 118, Android 11b5e5d2):
+        // the same pattern — a prim created after the pass
+        // produced its first texture starts in the bound state.
+        let refractionMapBound = appliedRefractionMap != nil
         for entry in entries {
             guard case let .water(objectId: objectId, _, _, params: _, _, _, _) = entry.plan,
                   let id = objectId else { continue }
@@ -785,7 +875,8 @@ final class WaterPrimRenderer {
                     light: light, sky: sky, camera: camera,
                     timeSeconds: timeSeconds, pixelAngle: pixelAngle,
                     normalMapIsAvailable: available,
-                    useEnvironmentMap: environmentMapBound)
+                    useEnvironmentMap: environmentMapBound,
+                    useRefraction: refractionMapBound)
                 drawn.normalMapEnabled = available
                 drawn.appliedNormalMap = available ? entry.planNormalMapId : nil
                 Self.syncWall(&drawn, entry: entry, light: light, camera: camera)
@@ -797,7 +888,8 @@ final class WaterPrimRenderer {
                     light: light, sky: sky, camera: camera,
                     timeSeconds: timeSeconds, pixelAngle: pixelAngle,
                     normalMapIsAvailable: available,
-                    useEnvironmentMap: environmentMapBound)
+                    useEnvironmentMap: environmentMapBound,
+                    useRefraction: refractionMapBound)
                 var drawn = DrawnPrim(
                     objectId: id,
                     positions: entry.geometry.positions,
@@ -1017,6 +1109,13 @@ final class WaterPrimRenderer {
     /// is the current applied cubemap bind (cycle 91): the
     /// caller passes the renderer's applied state, so a prim
     /// created after the cubemap landed starts bound.
+    /// `useRefraction` is the current applied refraction bind
+    /// (cycle 118): the caller passes the renderer's applied
+    /// state, so a prim created after the pass produced its
+    /// first texture starts bound. The R/D/P plan resolves
+    /// per sync from the prim's own keys, with the eye side
+    /// (camera below the prim's level) picking the active a/b
+    /// scale and inverting the IOR eta under the surface.
     static func resolveUniforms(
         entry: WaterPrimRendererEntry,
         displacers: [WaterPrimRender.WaterPrimDisplacerCutGeometry] = [],
@@ -1026,7 +1125,8 @@ final class WaterPrimRenderer {
         timeSeconds: Float,
         pixelAngle: Float,
         normalMapIsAvailable: Bool = false,
-        useEnvironmentMap: Bool = false
+        useEnvironmentMap: Bool = false,
+        useRefraction: Bool = false
     ) -> WaterPrimDrawUniforms {
         guard case let .water(_, _, waterLevel: level, params: p, _, _, _) = entry.plan else {
             preconditionFailure("resolveUniforms needs a .water plan")
@@ -1083,6 +1183,17 @@ final class WaterPrimRenderer {
         // `x` cuts prims — set unconditionally every sync like
         // the other water uniforms, so a displacer that moves or
         // leaves takes effect on the next sync.
+        // Screen-space refraction (spec §3 R/D/P, cycle 118):
+        // the resolved plan for this prim — the eye side
+        // (camera below the prim's level) picks the active a/b
+        // scale and inverts the IOR eta under the surface.
+        // Set unconditionally every sync like the other water
+        // uniforms; the shader only reads them while
+        // uUseRefraction is 1 (see bindRefractionMap). The
+        // underwater variant has no surface to refract through
+        // and does not consume R/D/P.
+        let refraction = WaterPrimRefraction.plan(
+            for: p, eyeBelowWater: camera[2] < level)
         let primCuts = WaterPrimRender.cutsForLevel(
             cuts: displacers, waterLevel: level, want: .prims)
         return WaterPrimDrawUniforms(
@@ -1110,6 +1221,11 @@ final class WaterPrimRenderer {
             useNormalMap: normalMapIsAvailable,
             normalMapId: p.normalMapId,
             useEnvironmentMap: useEnvironmentMap,
+            useRefraction: useRefraction,
+            refractionOffset: refraction.offsetScale,
+            refractionEta: refraction.eta ?? 0,
+            refractionDispersion: refraction.dispersion,
+            refractionDepth: refraction.depthMeters,
             atmosphere: WaterPrimAtmosphereUniforms.resolve(
                 lightDirection: light.lightDirection, sky: sky),
             displacers: WaterPrimDisplacerUniforms.pack(cuts: primCuts))
@@ -1126,6 +1242,10 @@ final class WaterPrimRenderer {
         // recreates the renderer per world); the next world
         // starts analytic until its environment sync binds again.
         appliedEnvironmentMap = nil
+        // The refraction texture is torn down with the world
+        // the same way (cycle 118): the next world starts
+        // analytic until the pass produces its first target.
+        appliedRefractionMap = nil
     }
 }
 
