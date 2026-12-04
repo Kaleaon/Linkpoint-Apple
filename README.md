@@ -361,6 +361,16 @@ At Joe's direction the shared-core question is settled family-wide by
 Cross-platform mirror legs land here per cycle; the record lives in
 `docs/MIRROR-CYCLE-*.md` and the Apple goal's `STATE.md`.
 
+- **Cycle 133 (Dec 4, 2026):** Slerp .anim rotation
+  interpolation landed — `AnimSlerp.slerp` (shortest arc,
+  nlerp fallback at dot > 1 − 1e-6) mirrors Android `8b9d7f38`'s
+  `KeyframeAnim.slerpQuat`, so .anim rotation keys interpolate
+  at constant angular velocity like the official viewer's
+  `LLKeyframeMotion`; `sampleRotation` + `blendRotations` are
+  the seam the .anim player lands on. The Director keeps its
+  own nlerp (camera-path default). No Xcode compile on this VM
+  — Apple proof pending. See `docs/ANIM-SLERP-IOS.md`.
+
 - **Cycle 132 (Dec 4, 2026):** Tone-mapping / refraction-pass
   post-processing fix landed — the refraction View runs
   post-processing OFF (`RefractionPassEngine.setPostProcessingEnabled`

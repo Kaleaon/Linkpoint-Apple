@@ -145,6 +145,7 @@
 		A1B2C3D4E5F60250 /* DockedSessionWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6024F /* DockedSessionWindow.swift */; };
 		A1B2C3D4E5F60252 /* DockedLayoutSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60251 /* DockedLayoutSettingsView.swift */; };
 		A1B2C3D4E5F6024E /* GamepadVisualMappingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6024D /* GamepadVisualMappingTests.swift */; };
+		A1B2C3D4E5F60254 /* AnimSlerp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60253 /* AnimSlerp.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -299,6 +300,7 @@
 		A1B2C3D4E5F6024F /* DockedSessionWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DockedSessionWindow.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60251 /* DockedLayoutSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DockedLayoutSettingsView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6024D /* GamepadVisualMappingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GamepadVisualMappingTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60253 /* AnimSlerp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnimSlerp.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -453,6 +455,7 @@
 				A1B2C3D4E5F60176 /* WaterPrimWind.swift */,
 				A1B2C3D4E5F60178 /* WaterMaterialScroll.swift */,
 				A1B2C3D4E5F60180 /* WaterTurbulence.swift */,
+				A1B2C3D4E5F60253 /* AnimSlerp.swift */,
 				A1B2C3D4E5F600A4 /* Localizable.xcstrings */,
 				A1B2C3D4E5F60014 /* Info.plist */,
 				A1B2C3D4E5F600D1 /* linkpoint_base.xcframework */,
@@ -716,6 +719,7 @@
 				A1B2C3D4E5F60175 /* WaterPrimWind.swift in Sources */,
 				A1B2C3D4E5F60177 /* WaterMaterialScroll.swift in Sources */,
 				A1B2C3D4E5F60179 /* WaterTurbulence.swift in Sources */,
+				A1B2C3D4E5F60254 /* AnimSlerp.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
