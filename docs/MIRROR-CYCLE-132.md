@@ -24,13 +24,16 @@ refraction pass.
   The mono pass and both stereo eye passes inherit the pin
   (`StereoRefractionPasses` builds one `RefractionPass` per eye
   on the same engine). No new Swift file, no pbxproj change.
-- Record: this file (remote TBD — fill commit).
+- Record: this file, remote `37cf337c78825aaff3a7af8347d22e28e989effc`
+  (local twin `7d01c7664c6a774119612adbbf393f7fd60da092`,
+  tree `57bf188c6710c594158c128ecdf998d85d58dc4b` == local tree,
+  parent `25ffa5cd`).
 - Vectors: `cycle133-ios-tone-mapping-vectors.py` (R43)
   tree-mode **30 passed / 0 failed / 0 pending** (trunk blobs
   re-verified by recomputation, Swift seam + order + stereo
   inheritance, README + parity doc, balance, tree discipline,
-  OpenSim HTTP 404). R43 `--landed`: TBD — fill commit after
-  the `--landed` run.
+  OpenSim HTTP 404). R43 `--landed`: **35 passed / 0 failed /
+  0 pending** (remote head + tree + record doc verified).
 
 ## Verification
 
@@ -52,4 +55,5 @@ refraction pass.
   closure spelling against the real Filament Metal view).
 - O-TM-2 live refraction leg once the world view exists
   (O117.6: render the pass live).
-- O-TM-3 the `--landed` fill (this record's follow-up commit).
+- O-TM-3 the `--landed` fill — CLOSED by the fill commit (this
+  record's follow-up; R43 `--landed` 35/0/0).
