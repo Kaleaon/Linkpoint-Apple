@@ -146,8 +146,11 @@ files, live max `...60235`).
 - O117.4 — Main-View water opt-in wiring in the world
   view (D117.4).
 - O117.5 — Per-eye refraction pass for the stereo
-  preview + a cubemap-capture pass (trunk follow-up,
-  F117.5).
+  preview: MIRRORED in cycle 119
+  (`Linkpoint/RefractionPerEye.swift`, Android
+  e5839404) — the cubemap capture deliberately has NO
+  per-eye pass on the trunk either (it samples the mono
+  texture); a cubemap-capture pass is not a trunk item.
 - O117.6 — First Xcode build + live leg: render the pass
   on a device/Simulator against local OpenSim water
   (Apple proof pending).

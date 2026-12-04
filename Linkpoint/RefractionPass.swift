@@ -61,10 +61,13 @@
 //   INTO the water layer (`WaterRenderLayers.mainViewLayers`,
 //   setLayerEnabled(1, true)) or the water vanishes from
 //   the main render — a View shows only layer 0 by default.
-// - mono path only: the stereoscopic preview and the
-//   360° cubemap capture do not get a refraction pass yet
-//   (the texture is unconsumed; a per-eye pass is a
-//   follow-up for the shader-consumption chunk).
+// - mono path only for the pass itself: the
+//   stereoscopic preview gets its own passes in
+//   `StereoRefractionPasses` (mirror cycle 119 — one
+//   RefractionPass per eye, same scene and camera,
+//   resized to the eye viewports, bound per eye before
+//   each eye's main render); the 360° cubemap capture
+//   still has no pass and samples the mono texture.
 //
 // Scope, proven against the trunk blobs, not assumed: the
 // texture is NOT consumed by any shader yet — this chunk
@@ -203,8 +206,10 @@ final class RefractionPass {
     /// no-op before the first `resize`. The caller owns
     /// the camera pose — this pass shares the main Camera,
     /// so it renders whatever the main view is about to
-    /// render. Mono path only — the stereoscopic preview
-    /// and the 360° cubemap capture do not get a pass yet.
+    /// render. One instance serves the mono path; the
+    /// stereo branch renders one instance per eye
+    /// (`StereoRefractionPasses`); the cubemap capture
+    /// renders the mono instance only.
     func render() {
         guard target != nil, let view else { return }
         engine.renderView(view)
