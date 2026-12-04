@@ -125,6 +125,7 @@ private final class DockedWindowRef {
 /// this VM, Apple proof pending.
 struct DockedSessionHost: View {
     @StateObject private var window: DockedSessionWindow
+    @EnvironmentObject private var bridge: SessionBridge
 
     init(layoutPackKey: String) {
         // The window is built once per host identity. The
@@ -149,6 +150,22 @@ struct DockedSessionHost: View {
 
     var body: some View {
         DockedSessionView(window: window)
+            .onChange(of: bridge.appearanceLayoutKey) { _, key in
+                // O5: the one handler (D-O5-5) — every pack change
+                // (Appearance sheet tile, header quick-switcher)
+                // flows through bridge.setLayout, which publishes
+                // appearanceLayoutKey; the live docked window
+                // follows by switching packs (the geometry half),
+                // while the theme re-resolves from the same key.
+                // switchPack no-ops when the key is already
+                // current, so this cannot loop. The tabbed window
+                // has no host, so the same tap is theme-only there
+                // (V-O5-10); the login window never builds a host
+                // (D-O5-11).
+                if key != window.state.packKey {
+                    _ = window.switchPack(key)
+                }
+            }
     }
 
     /// The builders map (the `Main.kt:2892` step, iOS form):

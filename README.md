@@ -361,6 +361,17 @@ At Joe's direction the shared-core question is settled family-wide by
 Cross-platform mirror legs land here per cycle; the record lives in
 `docs/MIRROR-CYCLE-*.md` and the Apple goal's `STATE.md`.
 
+- **Cycle 131 (Dec 4, 2026):** O5 layout-pack switcher landed —
+  `switchPack` + per-pack persistence (`fromPropertiesForPack` +
+  merge-save) + the header quick-switcher (Zen toggle + layout-pack
+  menu Picker) in `Linkpoint/DockedSessionWindow.swift`, the
+  `fromPropertiesForPack` model delta in
+  `Linkpoint/LayoutModel.swift`, and the one-handler wiring in
+  `Linkpoint/LinkpointApp.swift` (`DockedSessionHost` observes
+  `appearanceLayoutKey`; the tabbed window stays theme-only). No
+  Xcode compile on this VM — Apple proof pending. See
+  `docs/O5-LAYOUT-PACK-SWITCHER-IOS.md`.
+
 - **Cycle 126 (Dec 4, 2026):** O2 follow-up — the docked-layout
   Settings checkbox (T125.1) and the shell wiring (T125.4,
   O122.2 carried) landed: `Linkpoint/DockedLayoutSettingsView.swift`

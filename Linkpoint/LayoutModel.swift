@@ -47,6 +47,15 @@
 // the O2 leg adds it (see the floatRect note in `fromProperties`).
 // Everything else in this file is unchanged O1.
 //
+// O5 AMENDMENT (mirror cycle 131, linkpoint-pc 67d11c48):
+// `fromPropertiesForPack` loads the NAMED pack's namespaced keys
+// (the pre-O5 `fromProperties` read `layout.packKey` from the map,
+// so a switch into lcars loaded polished's stored panels —
+// C-O5-7). `fromProperties` itself is unchanged in behaviour
+// (V-O1-6/7 depend on it); both share `fromPropertiesOrDefaults`.
+// The merge-save that keeps several packs in one dictionary lives
+// in `DockedSessionWindow.saveLayoutState`, not here.
+//
 // SPEC CORRECTION (carried verbatim from the bridge model, Session
 // 360): the spec §9 V-O1-1 threshold (default-state unobstructed
 // fraction >= 0.85 on 1920x1080) is NOT attainable with the spec's
@@ -994,6 +1003,26 @@ public enum LpLayoutModel {
         return out
     }
 
+    /// O5: load the NAMED pack's namespaced keys from a map that may
+    /// hold several packs (the UserDefaults dictionary after the O5
+    /// merge-save). Unlike `fromProperties` this never reads
+    /// `layout.packKey` from the map — the caller names the pack, so
+    /// a switch into lcars loads lcars' stored panels, not whatever
+    /// pack was saved last (the pre-O5 loader read the map's
+    /// top-level packKey and the pre-O5 save overwrote the
+    /// dictionary with one pack, so per-pack memory did not exist —
+    /// D-O5-3 was unimplementable until this function + the merged
+    /// save landed; C-O5-7). Unknown key -> polished;
+    /// schemaVersion > 1 -> the named pack's defaults; never throws.
+    public static func fromPropertiesForPack(
+        _ map: [String: String], packKey: String, viewport: LpViewport,
+        currentPaletteKey: String = "ink"
+    ) -> LpLayoutState {
+        fromPropertiesOrDefaults(
+            map, viewport: viewport,
+            currentPaletteKey: currentPaletteKey, packKeyOverride: packKey)
+    }
+
     /// Fail-open load (D-O1-9): a missing key takes the panel/pack
     /// default; an unknown panel id is dropped; an unknown slot falls
     /// back to the panel's default slot; an out-of-range size clamps
@@ -1004,9 +1033,24 @@ public enum LpLayoutModel {
         _ map: [String: String], viewport: LpViewport,
         currentPaletteKey: String = "ink"
     ) -> LpLayoutState {
+        fromPropertiesOrDefaults(
+            map, viewport: viewport, currentPaletteKey: currentPaletteKey,
+            packKeyOverride: nil)
+    }
+
+    /// The shared loader. A named `packKeyOverride` (O5) resolves
+    /// first, so the schemaVersion > 1 fallback is that pack's
+    /// defaults, not polished's; with no override the pack comes
+    /// from the map's `layout.packKey`, exactly as before.
+    private static func fromPropertiesOrDefaults(
+        _ map: [String: String], viewport: LpViewport,
+        currentPaletteKey: String = "ink",
+        packKeyOverride: String? = nil
+    ) -> LpLayoutState {
         let version = map["layout.schemaVersion"].flatMap(Int.init) ?? 1
-        if version > 1 { return defaultState(LayoutPacks.default.key, viewport) }
-        let packKey = resolvedPackKey(map["layout.packKey"] ?? LayoutPacks.default.key)
+        let packKey = packKeyOverride.map(resolvedPackKey)
+            ?? resolvedPackKey(map["layout.packKey"] ?? LayoutPacks.default.key)
+        if version > 1 { return defaultState(packKey, viewport) }
         let paletteKey = resolvedPaletteKey(map["layout.paletteKey"], currentPaletteKey: currentPaletteKey)
         let zen = strictBool(map["layout.zen"]) ?? false
         let geo = geometryFor(packKey)

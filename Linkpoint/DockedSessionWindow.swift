@@ -33,6 +33,19 @@
 // `.task(id: proxy.size)` viewport update, and the segmented
 // `Picker` inside the bottom chat dock. No Xcode compile on this
 // VM — Apple proof pending.
+//
+// O5 AMENDMENT (mirror cycle 131, linkpoint-pc 67d11c48):
+// `switchPack` + `chromePlacementFor` + the merge-save +
+// the named-pack loader (`fromPropertiesForPack`) + the header
+// quick-switcher row in `DockedSessionView` (Zen toggle +
+// layout-pack menu Picker). The host's onChange on
+// `appearanceLayoutKey` (LinkpointApp.swift) is the one handler
+// both switcher surfaces drive (D-O5-5); the Appearance sheet's
+// tile grid is the other surface. New first-build pins: the
+// `@EnvironmentObject` bridge reads in `DockedSessionView` /
+// `DockedSessionHost`, the menu `Picker` with a `Binding` whose
+// setter calls `bridge.setLayout`, and the `.onChange(of:)`
+// two-parameter form (already used for scenePhase in LinkpointApp).
 
 import Foundation
 import SwiftUI
@@ -456,6 +469,60 @@ public final class DockedSessionWindow: ObservableObject {
         transition(LpLayoutModel.setZen(state, !state.zen))
     }
 
+    /// O5 pack switch (spec §3.1 — the user-facing switcher; the
+    /// theme half lives in the bridge, which drives this through the
+    /// host's onChange on `appearanceLayoutKey`, so geometry lands
+    /// with the theme re-resolve in the same runloop turn —
+    /// D-O5-10's order in SwiftUI form). Steps: resolve (unknown ->
+    /// polished, no throw); no-op when already on the pack; load
+    /// the TARGET pack's stored state from UserDefaults (per-pack
+    /// memory, D-O5-3) or its defaults on first use (D-O5-4);
+    /// repair pass via `LpLayoutModel.applyPack`; transition
+    /// (persists via onStateChange, syncs floating-sheet
+    /// presentation, re-renders). Zen and the palette are
+    /// session-level, not per-pack, so the current values are
+    /// carried into the loaded state (D-O5-7, D-O5-9) — a switch in
+    /// Zen stays in Zen, and the stored palette never clobbers the
+    /// live one. Returns the new state. The bridge's layoutKey
+    /// persist is the bridge's step (the adapter never touches the
+    /// account file).
+    @discardableResult
+    public func switchPack(
+        _ requestedKey: String,
+        paletteKey: String? = nil,
+        defaults: UserDefaults = .standard
+    ) -> LpLayoutState {
+        let key = LpLayoutModel.resolvedPackKey(requestedKey)
+        if key == state.packKey { return state }
+        let loaded = Self.loadLayoutState(
+            packKey: key, viewport: state.viewport, defaults: defaults)
+        // Step-4 repair pass (spec §3.1): applyPack is a no-op here
+        // by construction — the forced loader already returns the
+        // requested pack's state with clamped rects, and render()
+        // reads live geometryFor() — but the call pins the
+        // sequence, so a future geometry-record change that needs a
+        // repair pass has its hook (C-O5-8).
+        var carried = loaded
+        carried.zen = state.zen
+        carried.paletteKey = paletteKey ?? state.paletteKey
+        let next = LpLayoutModel.applyPack(carried, key)
+        transition(next)
+        return state
+    }
+
+    /// The nav-chrome placement for a pack (spec §4.2): the adapter
+    /// switches on the pack's `NavChrome` value, never the pack
+    /// key, so a future pack lands in the table by construction.
+    /// iOS has no movable toolbar component to re-home today — the
+    /// header row is frame chrome (D-O5-8) and the chat bar is a
+    /// panel — so this is the placement as data, pinned by V-O5-11;
+    /// the component move waits on a toolbar component existing
+    /// (C-O5-5). The iOS-only packs land by construction too
+    /// (orbital → .orbitalHud, compact → .compactDock).
+    public func chromePlacementFor(_ pack: LayoutPack) -> NavChrome {
+        pack.navChrome
+    }
+
     /// Apply Zen visibility to the live view (spec §2): Zen ON
     /// hides every dock, floating sheet and the minimap corner;
     /// the header, status line and BASE stay. Zen OFF restores the
@@ -600,8 +667,13 @@ public final class DockedSessionWindow: ObservableObject {
     /// whole-dictionary write never drops the layout keys.
     public static let layoutStateDefaultsKey = "layout.state"
 
-    /// Load the persisted layout state, or the pack default when
-    /// no state (or a corrupt one) exists — fail-open, O1 D-O1-9.
+    /// Load the persisted layout state FOR THE NAMED PACK, or that
+    /// pack's defaults when no state (or a corrupt one) exists —
+    /// fail-open, O1 D-O1-9. O5: this loads the named pack's
+    /// namespaced keys (see `LpLayoutModel.fromPropertiesForPack`);
+    /// the pre-O5 form read the dictionary's top-level packKey
+    /// instead, so a switch into lcars loaded polished's stored
+    /// panels.
     /// A stored dictionary with a non-string value, or an unknown
     /// schemaVersion, loads whole-layout defaults (V-O2-9's
     /// garbage cases, carried).
@@ -621,10 +693,19 @@ public final class DockedSessionWindow: ObservableObject {
             }
             map[key] = string
         }
-        return LpLayoutModel.fromProperties(map, viewport: viewport)
+        return LpLayoutModel.fromPropertiesForPack(
+            map, packKey: packKey, viewport: viewport)
     }
 
     /// Persist the layout state (per-pack namespaced keys, O1 §7).
+    /// O5: MERGE, never overwrite — the dictionary holds one
+    /// namespaced state per pack, and a plain overwrite would
+    /// destroy every other pack's stored state on the first switch
+    /// (D-O5-3 needs per-pack memory). This pack's stale keys are
+    /// dropped first (a panel that stopped floating leaves
+    /// floatXdp behind otherwise); every other pack's keys survive
+    /// untouched. The top-level layout.packKey/paletteKey/zen are
+    /// the last-saved session values, as before.
     /// UserDefaults has no throwing write; the return is true
     /// when the dictionary was stored, and a failed write
     /// surfaces as load-defaults on the next launch (fail-open).
@@ -633,9 +714,25 @@ public final class DockedSessionWindow: ObservableObject {
         _ state: LpLayoutState,
         defaults: UserDefaults = .standard
     ) -> Bool {
-        defaults.set(
-            LpLayoutModel.toProperties(state),
-            forKey: layoutStateDefaultsKey)
+        var merged: [String: String] = [:]
+        if let raw = defaults.dictionary(forKey: layoutStateDefaultsKey) {
+            for (key, value) in raw {
+                // A non-string value cannot be a layout key; it is
+                // dropped by the merge (the loader fails open to
+                // defaults on it anyway — V-O2-9's garbage case).
+                if let string = value as? String {
+                    merged[key] = string
+                }
+            }
+        }
+        let prefix = "layout.pack.\(state.packKey)."
+        for key in merged.keys where key.hasPrefix(prefix) {
+            merged.removeValue(forKey: key)
+        }
+        for (key, value) in LpLayoutModel.toProperties(state) {
+            merged[key] = value
+        }
+        defaults.set(merged, forKey: layoutStateDefaultsKey)
         return true
     }
 }
@@ -667,6 +764,7 @@ public final class DockedSessionWindow: ObservableObject {
 /// end-point); moving a sheet is a later gesture, not this chunk.
 public struct DockedSessionView: View {
     @ObservedObject public var window: DockedSessionWindow
+    @EnvironmentObject private var bridge: SessionBridge
     @State private var showingLegacyList = false
 
     public init(window: DockedSessionWindow) {
@@ -691,6 +789,52 @@ public struct DockedSessionView: View {
         )
     }
 
+    /// O5 header row (spec §2.2, iOS form): the Zen toggle beside
+    /// the layout-pack quick-switcher, at the top of the docked
+    /// window in the toolbar strip the model already reserves
+    /// (56 dp — the 44-pt row ends inside it). The Picker lists
+    /// the same items in the same order as the Appearance sheet's
+    /// tile grid (`LayoutPacks.all`, "Name (key)") and drives the
+    /// same handler — `bridge.setLayout` — so the two surfaces
+    /// cannot drift (D-O5-5); the host's onChange on
+    /// `appearanceLayoutKey` calls `switchPack`, which is the
+    /// geometry half. Touch-first: Button + menu Picker, no hover
+    /// semantics, 44-pt minimum targets (F122.7 carried). The
+    /// tooltip equivalent is the selected pack's subtitle, exposed
+    /// as the Picker's accessibility hint (data, not copy). No
+    /// keyboard shortcut in O5 (G-O5-4).
+    @ViewBuilder
+    private func headerRow() -> some View {
+        HStack(spacing: 8) {
+            Button(window.state.zen ? "Exit Zen" : "Zen") {
+                window.toggleZen()
+            }
+            .buttonStyle(.bordered)
+            .frame(minHeight: 44)
+            .accessibilityLabel(window.state.zen ? "Exit Zen" : "Enter Zen")
+            Picker("Layout pack", selection: Binding(
+                get: { window.state.packKey },
+                set: { bridge.setLayout($0) }
+            )) {
+                ForEach(LayoutPacks.all, id: \.key) { pack in
+                    Text("\(pack.name) (\(pack.key))").tag(pack.key)
+                }
+            }
+            .pickerStyle(.menu)
+            .frame(minHeight: 44)
+            .accessibilityLabel("Layout pack")
+            .accessibilityHint(
+                LayoutPacks.byKey(window.state.packKey).subtitle)
+            if window.state.zen {
+                Text("Layout applies when Zen is off")
+                    .font(.caption)
+                    .accessibilityLabel(
+                        "Layout \(LayoutPacks.byKey(window.state.packKey).name) applies when Zen is off")
+            }
+        }
+        .offset(x: 8, y: 8)
+    }
+
     public var body: some View {
         GeometryReader { proxy in
             ZStack(alignment: .topLeading) {
@@ -705,6 +849,14 @@ public struct DockedSessionView: View {
                     .frame(
                         width: proxy.size.width,
                         height: proxy.size.height)
+
+                // O5 header row (spec §2.2, iOS form): the Zen
+                // toggle + the layout-pack quick-switcher, in the
+                // toolbar strip the model already reserves. The row
+                // is frame chrome, so it stays visible in Zen
+                // (D-O5-9: the switcher stays enabled in Zen; the
+                // note says the geometry applies when Zen is off).
+                headerRow()
 
                 if !window.state.zen {
                     // Side docks + bottom chat, at their model rects.
@@ -754,13 +906,6 @@ public struct DockedSessionView: View {
                             .accessibilityLabel(
                                 "More panels — \(window.legacyStripIds.count) not yet docked")
                     }
-                } else {
-                    // Zen: BASE only, plus the way back out.
-                    Button("Exit Zen") { window.toggleZen() }
-                        .buttonStyle(.bordered)
-                        .frame(minHeight: 44)
-                        .offset(x: 16, y: 16)
-                        .accessibilityLabel("Exit Zen")
                 }
             }
             .task(id: proxy.size) {
