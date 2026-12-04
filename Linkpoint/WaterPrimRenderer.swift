@@ -576,6 +576,21 @@ struct WaterPrimDrawCommand: Equatable {
     /// The underwater variant's per-sync uniforms (always
     /// resolved, so the swap never shows stale values).
     var underwaterUniforms: WaterPrimUnderwaterUniforms
+    /// The Filament layer assignment for this surface's
+    /// entity (mirror cycle 117, the trunk's
+    /// `.layerMask(WATER_LAYER_SELECT, WATER_LAYER_VALUES)`
+    /// at the WaterPrimRenderer surface build site): the
+    /// view passes these to the renderable builder when it
+    /// creates the entity, so the surface lives on the
+    /// water layer only and the refraction pass (which
+    /// deselects that bit) never sees it. The underwater
+    /// variant swaps material instances on the same entity,
+    /// so it needs no separate mask.
+    var layerMaskSelect: Int
+    /// The `values` paired with `layerMaskSelect` (bit 1
+    /// set, bit 0 clear — the entity ends up on the water
+    /// layer only).
+    var layerMaskValues: Int
 }
 
 /// One wall draw command for the Filament-on-Metal view: the wall
@@ -594,6 +609,17 @@ struct WaterPrimWallDrawCommand: Equatable {
     /// halfX, halfY, halfZ] (see `WaterPrimRenderer.wallBounds`).
     var bounds: [Float]
     var uniforms: WaterPrimWallUniforms
+    /// The Filament layer assignment for this wall set's
+    /// entity (mirror cycle 117, the trunk's
+    /// `.layerMask(WATER_LAYER_SELECT, WATER_LAYER_VALUES)`
+    /// at the WaterPrimRenderer wall build site): the view
+    /// passes these to the renderable builder when it
+    /// creates the entity, so the walls live on the water
+    /// layer only and the refraction pass never sees them.
+    var layerMaskSelect: Int
+    /// The `values` paired with `layerMaskSelect` (bit 1
+    /// set, bit 0 clear).
+    var layerMaskValues: Int
 }
 
 /// Killer Frost water prims, app renderer (studio-plan/
@@ -803,7 +829,9 @@ final class WaterPrimRenderer {
                 bounds: Self.footprintBounds(positions: $0.positions, waterLevel: $0.uniforms.waterHeight),
                 uniforms: $0.uniforms,
                 underwater: $0.underwater,
-                underwaterUniforms: $0.underwaterUniforms)
+                underwaterUniforms: $0.underwaterUniforms,
+                layerMaskSelect: WaterRenderLayers.waterLayerSelect,
+                layerMaskValues: WaterRenderLayers.waterLayerValues)
         }
     }
 
@@ -822,7 +850,9 @@ final class WaterPrimRenderer {
                     objectId: $0.objectId,
                     walls: $0.walls,
                     bounds: Self.wallBounds(positions: $0.walls.positions),
-                    uniforms: $0.wallUniforms!)
+                    uniforms: $0.wallUniforms!,
+                    layerMaskSelect: WaterRenderLayers.waterLayerSelect,
+                    layerMaskValues: WaterRenderLayers.waterLayerValues)
             }
     }
 

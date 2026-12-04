@@ -3404,3 +3404,151 @@ test vectors R1–R20).
   max `...60227`).
 - OpenSim probe: passed (grid answering HTTP 404).
 - No Xcode compile — Apple proof pending.
+
+## Mirror cycle 117 — Killer Frost water prims: render-target pass scaffold (water layer + second View + offscreen target)
+
+Target: Linkpoint-Android remote main `9ec76b87`
+(tree `a36a4d0c`, parent `738b1860`, committed
+2026-12-03T22:59:31Z = 16:59:31 CST) —
+"feat(water): render-target pass scaffold — water layer
++ second View + offscreen target". Trunk source
+(SHA-verified by recomputing the git blob hash of
+the fetched content): core
+`WaterRenderLayers.kt` (blob `e2912daa…`, 2,947
+bytes, +69, new), test
+`WaterRenderLayersTest.kt` (blob `6e9c7e9c…`,
+2,122 bytes, +60, new, exactly 10 `@Test`
+methods), app `RefractionPass.kt` (blob
+`09b1d311…`, 5,052 bytes, +122, new), app
+`WorldRenderer.kt` (blob `80a62181…`, 143,756
+bytes, +20), app `WaterPrimRenderer.kt` (blob
+`16cc7327…`, 29,622 bytes, +11/−2), app
+`EnvironmentRenderer.kt` (blob `befb9893…`,
+46,069 bytes, +6/−1). The screen-sample readback
+wiring is NOT in this commit (next chunk); R/D/P
+still change no pixel until it lands. Full parity
+spec: `docs/RENDER-TARGET-PASS-IOS.md`
+(F117/D117/O117, test vectors C1–C20).
+
+## What landed on iOS this cycle (cycle 117)
+
+- `Linkpoint/WaterRenderLayers.swift` (NEW) — the
+  Swift mirror of the trunk `WaterRenderLayers`,
+  pure Swift, no Filament: `waterLayer` (1),
+  `waterLayerMask` (0x02), `defaultLayerMask` (0x01),
+  `mainViewLayers` (0x03), `refractionViewLayers`
+  (0x01), `waterLayerSelect` (0x03),
+  `waterLayerValues` (0x02), `waterOnlyLayerMask`
+  (bits 0–1 replaced, higher bits kept),
+  `isOnWaterLayer`, `waterVisible`.
+- `Linkpoint/RefractionPass.swift` (NEW) — the
+  second-View / offscreen-target pass shape in
+  Filament-on-Metal terms: `RefractionPassEngine`
+  seam (closures the view fills in), half-res target
+  size (`max(viewport / 2, 1)`), resize no-op on an
+  unchanged size, render no-op before the first
+  resize, destroy-then-view teardown, texture
+  nil until the first resize. Mono path only.
+- `Linkpoint/WaterPrimRenderer.swift` — the prim
+  surface + wall draw commands carry the water layer
+  assignment (`layerMaskSelect` 0x03 /
+  `layerMaskValues` 0x02), the iOS form of the
+  trunk's `.layerMask(SELECT, VALUES)` at the two
+  WaterPrimRenderer build sites. The region-water
+  move is specified, not attached — iOS has no
+  region-water entity yet (D117.3).
+- `Linkpoint/Linkpoint.xcodeproj/project.pbxproj` —
+  both new files wired (`...60232` build /
+  `...60233` ref for WaterRenderLayers.swift,
+  `...60234` build / `...60235` ref for
+  RefractionPass.swift; live max now `...60235`).
+- `docs/RENDER-TARGET-PASS-IOS.md` (NEW) — the
+  render-target parity spec (F117/D117/O117, test
+  vectors C1–C20).
+
+## Decisions (D117)
+
+- **D117.1** — The layer model is pinned as a
+  CONTRACT (pure constants + functions), not a
+  Filament call (see `docs/RENDER-TARGET-PASS-IOS.md`
+  D117.1).
+- **D117.2** — The pass is a state machine + engine
+  seam (ReflectionsManager pattern), not a Filament
+  class — no Filament types exist on iOS yet.
+- **D117.3** — The region-water layer move is
+  specified in the doc, not attached to an entity:
+  there is no iOS region-water draw command to carry
+  it (O117.3).
+- **D117.4** — The main-View water opt-in is the
+  world view's duty when it lands (O117.4).
+- **D117.5** — A failed target build retries on the
+  next resize (size not recorded) — an iOS seam rule
+  the trunk cannot state (D117.2).
+
+## Findings (F117)
+
+- **F117.1** — The trunk's layer rule, verbatim
+  (bit 1, masks 0x01/0x02/0x03, select 0x03 /
+  values 0x02, underwater variant needs no layer).
+- **F117.2** — The brief's numbers verified correct
+  this time (6 files +288/−3; all six blobs match).
+- **F117.3** — Exactly three trunk build sites move
+  to the water layer (region water, prim surfaces,
+  finite-box walls); iOS attaches two of the three.
+- **F117.4** — Scaffold only: no `readPixel` string
+  in any trunk blob, no shader consumes the texture
+  yet — R/D/P change no pixel.
+- **F117.5** — Half-res RGBA8 + DEPTH24 target,
+  mono path only; stereo preview + cubemap capture
+  get no pass yet.
+- **F117.6** — The trunk's test file is 10 layer-model
+  tests; the pass-lifecycle vectors are iOS-side.
+- **F117.7** — Below-water eye reciprocal eta 1.33
+  still not carried (trunk question).
+- **F117.8** — RefractionPlan FloatArray equality
+  note still stands on the trunk; iOS uses `[Float]`.
+
+## Divergences (D117, recorded not papered over)
+
+- **D117.1** — No Filament types on iOS: engine
+  seam with opaque `AnyObject` handles.
+- **D117.2** — Resize-failure retry rule (iOS seam).
+- **D117.3** — Region-water move specified, not
+  attached (no iOS region-water entity).
+- **D117.4** — Main-View water opt-in is the world
+  view's duty (no world view on iOS yet).
+- **D117.5** — Pass texture is `AnyObject?`, not a
+  Filament `Texture`.
+
+## Open items (O117)
+
+- **O117.1** — Shader consumption chunk (next chunk,
+  trunk-side first).
+- **O117.2** — Screen-sample readback (does not
+  exist on the trunk).
+- **O117.3** — Region-water entity on iOS (takes the
+  water mask when the world view lands).
+- **O117.4** — Main-View water opt-in wiring.
+- **O117.5** — Per-eye refraction pass + cubemap
+  pass (trunk follow-up).
+- **O117.6** — First Xcode build + live leg (Apple
+  proof pending).
+- **O117.7** — Below-water eye reciprocal eta 1.33
+  (trunk question).
+- **O117.8** — O116.1–O116.8 (carried); O115.1–
+  O115.5; O112.1–O112.6; O111.1–O111.6; O110.1–
+  O110.5; O105.1–O105.6; O104.1–O104.5; O97.1–O97.6;
+  O96.1–O96.6; O95.1–O95.6; O92.2–O92.4; O87-4…O87-7;
+  O90.1–O90.6; BF-89-1 + BF-87-1/2 + BF-85-1;
+  O-SD-1/O-SD-2; O-MS-1/O-MS-2.
+
+## Verification (cycle 117)
+
+- Vectors: tree TBD (vectors.py R34, run before the
+  push); `--landed` TBD after the push.
+- Swift brace/paren balance: clean on every file
+  touched (vectors.py R34T balance + R3 balanceAll).
+- pbxproj referential validation: passed (R4, live
+  max `...60235`).
+- OpenSim probe: passed (grid answering HTTP 404).
+- No Xcode compile — Apple proof pending.
