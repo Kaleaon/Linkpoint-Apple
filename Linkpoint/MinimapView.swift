@@ -32,6 +32,13 @@
 //   view) — specified-not-built; no placeholder claims it.
 // - ROTATE (§4.3) — the toggle is shown disabled with the honest
 //   line; the minimap stays north-up and no heading is guessed.
+// - Camera wedge feed (mirror cycle 141): the wedge geometry +
+//   drawing landed, but the yaw feed waits on the verified
+//   heading source (same gap as ROTATE) — `cameraYawRadians`
+//   stays nil, so no wedge draws until then. The range rings
+//   draw (Whisper 10 / Chat 20 / Shout 96 m, pc slice 4,
+//   as-shipped; the 96-vs-100 question is open — see
+//   docs/MINIMAP-RANGE-RINGS-IOS.md).
 // - TELEPORT TO WAYPOINT (§6.5) — the button is shown disabled
 //   with the honest line until the direct-handle verb lands.
 // - Region tile images (§4.6) — the tile-host decision (O-U79-4)
@@ -60,6 +67,11 @@ struct MinimapView: View {
     /// state; the snapshot's distances/bearings are
     /// zoom-independent and the view projects with this span.
     @State private var zoom: MinimapZoom = .medium
+    /// Whether the range rings draw (mirror cycle 141, pc pass 2
+    /// `showRangeRings`, default true). Display state only, like
+    /// the zoom — the pc keeps it a panel field, not session
+    /// state, and so does this strip.
+    @State private var showRangeRings = true
     /// The selected marker's id — its name + distance show on the
     /// canvas. Set by tapping a marker row.
     @State private var selectedMarkerId: String?
@@ -148,6 +160,14 @@ struct MinimapView: View {
             Text("Rotate arrives with the 3D view — no heading source yet.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
+            // RINGS (mirror cycle 141, pc pass 2): the
+            // Whisper/Chat/Shout rings, on by default like the pc's
+            // `showRangeRings` (its `JToggleButton("RINGS")`). A
+            // plain Toggle — the iOS shape for it; a phone has no
+            // room for the pc's toggle-button row beside the zoom
+            // picker. 44 pt minimum touch target (the U-74 floor).
+            Toggle("Range rings", isOn: $showRangeRings)
+                .accessibilityLabel("Range rings — whisper, chat and shout ranges around your position")
         }
     }
 
@@ -176,6 +196,24 @@ struct MinimapView: View {
                         .foregroundStyle(.white.opacity(0.85))
                         .position(x: size / 2, y: 16)
                         .accessibilityHidden(true)
+                }
+                // Range rings (mirror cycle 141, pc pass 2):
+                // Whisper/Chat/Shout around SELF, white, drawn
+                // right after the edge circle like the pc — under
+                // the bearing line and the markers. A ring larger
+                // than the span is not drawn, never clipped into
+                // a lie (`visibleRangeRings`).
+                if showRangeRings {
+                    rangeRings(size: size)
+                }
+                // Camera-direction wedge (mirror cycle 141, pc
+                // pass 2): where the 3D camera looks, from its
+                // real yaw — absent a yaw source, no wedge, never
+                // invented (the same heading-source gap as
+                // ROTATE; `cameraYawRadians` is nil until a
+                // verified heading source lands).
+                if let yaw = snapshot.cameraYawRadians {
+                    cameraWedge(yawRadians: yaw, size: size)
                 }
                 // Bearing line (§6/§6.3): same-region — from the
                 // self marker to the waypoint point; cross-region
@@ -227,6 +265,50 @@ struct MinimapView: View {
         }
         .aspectRatio(1, contentMode: .fit)
         .frame(maxWidth: 480)
+    }
+
+    /// The visible range rings for this zoom + canvas size (pc
+    /// `visibleRangeRings` / `minimapRingRadiusPx`): white
+    /// 110/255-alpha circles, 1 pt stroke, with the label at the
+    /// top of each ring (pc `drawString` position: centre + 3,
+    /// centre − r + 11 — the SwiftUI label is centred on that
+    /// point, the same spot). Hidden from VoiceOver — the canvas
+    /// summary carries the rings state instead.
+    private func rangeRings(size: Double) -> some View {
+        let centre = size / 2
+        return ZStack {
+            ForEach(MinimapGeometry.visibleRangeRings(spanMetres: zoom.spanMetres, canvasSize: size), id: \.label) { ring in
+                let radius = MinimapGeometry.rangeRingRadiusPx(rangeMetres: ring.rangeMetres, spanMetres: zoom.spanMetres, canvasSize: size)
+                Circle()
+                    .stroke(Color.white.opacity(110 / 255), lineWidth: 1)
+                    .frame(width: radius * 2, height: radius * 2)
+                    .position(x: centre, y: centre)
+                Text(ring.label)
+                    .font(.caption2)
+                    .foregroundStyle(.white.opacity(0.85))
+                    .position(x: centre + 3, y: centre - radius + 11)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    /// The camera FOV wedge (pc `cameraWedgePoints`): a yellow
+    /// 70/255-alpha triangle from the centre, radius centre ×
+    /// 0.55, ±30° around the camera bearing (pc
+    /// `cameraBearingDegrees` from the real yaw). Hidden from
+    /// VoiceOver — the canvas summary names the bearing instead.
+    private func cameraWedge(yawRadians: Float, size: Double) -> some View {
+        let centre = size / 2
+        let bearing = MinimapGeometry.cameraBearingDegrees(yawRadians: yawRadians)
+        let points = MinimapGeometry.cameraWedgePoints(centre: centre, bearingDegrees: bearing, radiusPx: centre * 0.55)
+        return Path { path in
+            path.move(to: CGPoint(x: points[0].x, y: points[0].y))
+            path.addLine(to: CGPoint(x: points[1].x, y: points[1].y))
+            path.addLine(to: CGPoint(x: points[2].x, y: points[2].y))
+            path.closeSubpath()
+        }
+        .fill(Color.yellow.opacity(70 / 255))
+        .accessibilityHidden(true)
     }
 
     /// The bearing line for the waypoint.
@@ -527,6 +609,11 @@ struct MinimapView: View {
         var parts: [String] = ["Minimap"]
         if let region = snapshot.regionName { parts.append("region \(region)") }
         parts.append("span \(Int(zoom.spanMetres)) metres, north-up")
+        parts.append(showRangeRings ? "range rings shown" : "range rings hidden")
+        if let yaw = snapshot.cameraYawRadians {
+            let bearing = MinimapGeometry.cameraBearingDegrees(yawRadians: yaw)
+            parts.append("camera looking \(Int(bearing.rounded())) degrees \(MinimapGeometry.directionWord(bearingDegrees: bearing))")
+        }
         if let nearest = snapshot.markers.first, let label = nearest.textModeRow {
             parts.append("nearest marker: \(label)")
         }

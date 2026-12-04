@@ -25,6 +25,18 @@
 //   source; `bodyYawRadians` exists in base at
 //   ViewerSession.kt:5132 but the compass convention is
 //   unverified). The toggle is shown disabled with the honest line.
+// - Mirror cycle 141 (pc `be19cf5b` slice 4) adds the range rings
+//   (Whisper 10 / Chat 20 / Shout 96 m — the pc slice's pinned
+//   values, carried verbatim) + the camera FOV wedge geometry.
+//   The wedge draws only when `MinimapSnapshot.cameraYawRadians`
+//   is non-nil; no verified heading source exists yet (the same
+//   gap as ROTATE), so no wedge draws until one lands — never a
+//   guessed heading. OPEN QUESTION (coordinator, Dec 4, 2026):
+//   the pc's Shout ring is 96 m but the SL wiki documents shout
+//   as 100 m, and 96 appears nowhere else in the pc tree; the
+//   96 lands as-shipped and Firestorm-source confirmation is
+//   owed — if 100 is right the fix lands on all five platforms
+//   together. See docs/MINIMAP-RANGE-RINGS-IOS.md.
 // - TELEPORT TO WAYPOINT is NOT wired (§6.5, claim-gated on the
 //   direct-handle verb, D-U79-S6). The shell never synthesises it
 //   from `teleport(regionName, …)` — the handle is already known
@@ -419,6 +431,81 @@ enum MinimapGeometry {
     }
 }
 
+// MARK: - Range rings + camera wedge (modernization pass 2, mirror cycle 141)
+
+/// One chat-range ring (pc `Minimap.kt:321`, modernization pass 2,
+/// Firestorm minimap parity): the SL voice/chat ranges drawn as
+/// concentric rings around the self marker so range reads at a
+/// glance. The ranges are the pc slice's pinned values, carried
+/// verbatim — this leg does not re-derive them. OPEN QUESTION:
+/// the pc's Shout ring is 96 m but the SL wiki documents shout
+/// as 100 m (see the file header; confirmation owed).
+struct MinimapRangeRing: Equatable {
+    /// The ring's label ("Whisper", "Chat", "Shout").
+    var label: String
+    /// The range in metres.
+    var rangeMetres: Double
+}
+
+/// The three rings, in pc order (whisper, chat, shout).
+/// Pc `MINIMAP_RANGE_RINGS` (`Minimap.kt:323-327`), verbatim.
+let minimapRangeRings: [MinimapRangeRing] = [
+    MinimapRangeRing(label: "Whisper", rangeMetres: 10),
+    MinimapRangeRing(label: "Chat", rangeMetres: 20),
+    MinimapRangeRing(label: "Shout", rangeMetres: 96),
+]
+
+extension MinimapGeometry {
+    /// A ring's radius in canvas points at `spanMetres` (same
+    /// scale as `point`: `canvasSize / spanMetres` points per
+    /// metre). Pc `minimapRingRadiusPx` (`Minimap.kt:330-331`),
+    /// verbatim.
+    static func rangeRingRadiusPx(rangeMetres: Double, spanMetres: Double, canvasSize: Double) -> Double {
+        rangeMetres * (canvasSize / spanMetres)
+    }
+
+    /// The rings that fit inside the edge circle at this zoom (a
+    /// ring larger than the span is not drawn, never clipped into
+    /// a lie). Pc `visibleRangeRings` (`Minimap.kt:334-335`),
+    /// verbatim.
+    static func visibleRangeRings(spanMetres: Double, canvasSize: Double) -> [MinimapRangeRing] {
+        minimapRangeRings.filter {
+            rangeRingRadiusPx(rangeMetres: $0.rangeMetres, spanMetres: spanMetres, canvasSize: canvasSize) <= canvasSize / 2
+        }
+    }
+
+    /// The camera's bearing on the north-up minimap, from the
+    /// orbit camera's yaw: forward2d is (−sin yaw, cos yaw),
+    /// whose bearing (atan2(dx, dy), clockwise from north) is
+    /// exactly −yaw. Pc `cameraBearingDegrees`
+    /// (`Minimap.kt:342-345`), verbatim.
+    static func cameraBearingDegrees(yawRadians: Float) -> Double {
+        var degrees = (-Double(yawRadians) * 180 / Double.pi).truncatingRemainder(dividingBy: 360)
+        if degrees < 0 { degrees += 360 }
+        return degrees
+    }
+
+    /// A point on the canvas at `bearingDegrees` and `radiusPx`
+    /// from the centre (north-up). Pc `minimapBearingPoint`
+    /// (`Minimap.kt:348-351`), verbatim.
+    static func bearingPoint(centre: Double, bearingDegrees: Double, radiusPx: Double) -> (x: Double, y: Double) {
+        let radians = bearingDegrees * Double.pi / 180
+        return (centre + radiusPx * sin(radians), centre - radiusPx * cos(radians))
+    }
+
+    /// The camera FOV wedge polygon (centre + two edge points at
+    /// ±`halfAngleDegrees` around `bearingDegrees`). Pc
+    /// `cameraWedgePoints` (`Minimap.kt:354-359`), verbatim
+    /// (default half-angle 30°).
+    static func cameraWedgePoints(centre: Double, bearingDegrees: Double, radiusPx: Double, halfAngleDegrees: Double = 30) -> [(x: Double, y: Double)] {
+        [
+            (centre, centre),
+            bearingPoint(centre: centre, bearingDegrees: bearingDegrees - halfAngleDegrees, radiusPx: radiusPx),
+            bearingPoint(centre: centre, bearingDegrees: bearingDegrees + halfAngleDegrees, radiusPx: radiusPx),
+        ]
+    }
+}
+
 // MARK: - Snapshot (spec §3/§4.7)
 
 /// The minimap snapshot the bridge publishes (one read per
@@ -450,6 +537,15 @@ struct MinimapSnapshot {
     /// follow-up (O-U79-4, the tile-host decision) — until it
     /// lands the vector fallback shows with the honest line.
     var isVectorGrid: Bool
+    /// The orbit camera's yaw in radians, when a verified heading
+    /// source exists — the wedge's bearing (mirror cycle 141).
+    /// Nil until then: the same heading-source gap as ROTATE
+    /// (`bodyYawRadians` exists in base but the compass
+    /// convention is unverified), so the view draws no wedge
+    /// rather than a guessed one. The bridge does not set this
+    /// field — it defaults nil and the feed waits on the
+    /// verified heading source.
+    var cameraYawRadians: Float? = nil
 
     /// The status line (§2): real text only. `live minimap ·
     /// span 128 m · north-up` when live; `vector grid — no map

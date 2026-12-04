@@ -373,6 +373,22 @@ Cross-platform mirror legs land here per cycle; the record lives in
   linkpoint-pc `be19cf5b` slice 3 (`Inventory.kt`). No Xcode
   compile on this VM — Apple proof pending. See
   `docs/INVENTORY-FAVOURITES-IOS.md`.
+- **Cycle 141 (Dec 4, 2026):** Minimap range rings + camera wedge
+  landed — `MinimapRangeRing` + `minimapRangeRings` (Whisper 10 /
+  Chat 20 / Shout 96 m, pc values verbatim), `rangeRingRadiusPx`,
+  `visibleRangeRings` (a ring larger than the span is not drawn),
+  `cameraBearingDegrees` (bearing is −yaw), `bearingPoint` and
+  `cameraWedgePoints` (±30°), with a RINGS toggle (default on)
+  and white ring circles + a yellow camera wedge on the strip —
+  mirroring linkpoint-pc `be19cf5b` slice 4 (`Minimap.kt`). The
+  wedge draws only when a camera yaw exists; no verified heading
+  source yet, so `cameraYawRadians` stays nil and no wedge
+  draws (same gap as ROTATE). Open question (the 96-vs-100
+  question): the pc's Shout ring is 96 m but the SL wiki
+  documents shout as 100 m — landed as-shipped,
+  Firestorm-source confirmation owed. No Xcode
+  compile on this VM — Apple proof pending. See
+  `docs/MINIMAP-RANGE-RINGS-IOS.md`.
 
 - **Cycle 139 (Dec 4, 2026):** Chat modernisation landed —
   @mentions (`MentionDetector` in `ChatModernisation.swift`: whole-
