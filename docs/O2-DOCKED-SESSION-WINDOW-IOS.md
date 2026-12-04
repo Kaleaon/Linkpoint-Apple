@@ -28,7 +28,7 @@ the local sha differs while the content is identical).
   `LayoutModel.swift`, floating panels as sheets, the MORE · LEGACY
   list, Chat LOCAL / IM / GROUP modes, Zen, persistence through
   UserDefaults under the same O1 §7 keys.
-- `Linkpoint/LayoutModel.swift` (+15/−1) — the O2 model delta
+- `Linkpoint/LayoutModel.swift` (+16/−1) — the O2 model delta
   only: `fromProperties` gates the loaded float rect on `open`
   (V-O2-9, `:1039`; header note `:40-46`). Nothing else in the
   model changed.
@@ -301,11 +301,42 @@ pinned to the bridge blobs).
 
 ## Verification
 
-Vectors R40 tree-mode **TBD** / `--landed` **TBD** (filled after
-the push; see `vectors.py`): R40.1 target-commit pins
-(parent/tree/stats/blobs), R40.2 bridge-blob pins (V-O2 rules,
-flag key, raisePanel fix, floatRect gate), R40.3 Swift
-transliteration C125.1–C125.15 + balance + pbxproj + doc pins,
-R40T tree state. No Xcode compile — Apple proof pending.
-OpenSim probe HTTP 404 (grid listening). Disk 53 GB free (BELOW
-the 55 GB floor; no downloads — source-only + API).
+Vectors R40 tree-mode **222 passed / 0 failed / 1 pending**
+(targeted: R3 + R4 + R5 + R38 + R40 pr125 + R40 tree): R40.1
+target-commit pins (parent/tree/+2175/−1071/5 files/message),
+R40.2 bridge-blob pins (all five blobs SHA-verified by
+recomputation + the flag/gate/adapter/wiring/vector rules),
+R40.3 Swift transliteration C125.1–C125.15 (flag default +
+round-trip, flag-on root, default-open set + 0.558, 25-home
+parity, 3D-guard placeholder, close/reopen same-instance,
+floating sheets, Zen round-trip, persistence round-trip incl.
+the sharp closed-teleport gate case, guarded-builder
+exactly-once, raise-from-closed, vector-count 11, viewport
+change, sheet-dismissal guard, safe-area contract), R40.4
+Swift source / gate / doc / README / pbxproj pins, R40T tree
+state (local HEAD `8205958`, git status exactly the leg
+files). The 1 pending is pre-existing, not this leg:
+R38.blob-SelfTest.kt pends on a JSON decode error — the O1
+SelfTest.kt blob (1,141,215 bytes) exceeds the gh.py JSON cap
+on the old fetch path; R38's transliteration tail is skipped
+after it, and the R38 baseline stands from the cycle-122 leg's
+1984/0/2 --landed run. The `_c122_from_props` O2 gate was
+verified directly against the exact R38 C122.6/C122.7
+scenarios (both pass) plus the closed-float round-trip and the
+stale-store gate case. Two R40 bugs were caught and fixed by
+the vectors themselves: the blob-text helper dropped the
+content's final newline (every blob hash mismatched), and the
+Python mirror's `render()` returned placeholder text instead
+of the panel id (C125.5 failed).
+
+Landed: code commit `0b84199211c38b924f02f4d9f2a71e5b6f4c3692`
+on Kaleaon/Linkpoint-Apple main (parent exactly
+`03a289902fd658a0e277fe7b2f9ea62a0974e115`, tree
+`907cccb425160d91d7c16b715343fa8ae7324bbd` == local tree,
+5 files +1212/−1) — verified by independent gh.py readback
+(commit + branch head). This doc was filled with the landed
+shas in the follow-up commit.
+
+No Xcode compile — Apple proof pending. OpenSim probe HTTP 404
+(grid listening). Disk 53 GB free (BELOW the 55 GB floor; no
+downloads — source-only + API).
