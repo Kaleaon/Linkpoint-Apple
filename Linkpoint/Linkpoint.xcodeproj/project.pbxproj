@@ -143,6 +143,7 @@
 		A1B2C3D4E5F60249 /* LayoutModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6024A /* LayoutModel.swift */; };
 		A1B2C3D4E5F6024C /* GamepadMappingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6024B /* GamepadMappingView.swift */; };
 		A1B2C3D4E5F60250 /* DockedSessionWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6024F /* DockedSessionWindow.swift */; };
+		A1B2C3D4E5F60252 /* DockedLayoutSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60251 /* DockedLayoutSettingsView.swift */; };
 		A1B2C3D4E5F6024E /* GamepadVisualMappingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6024D /* GamepadVisualMappingTests.swift */; };
 /* End PBXBuildFile section */
 
@@ -296,6 +297,7 @@
 		A1B2C3D4E5F6024A /* LayoutModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LayoutModel.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6024B /* GamepadMappingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GamepadMappingView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6024F /* DockedSessionWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DockedSessionWindow.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60251 /* DockedLayoutSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DockedLayoutSettingsView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6024D /* GamepadVisualMappingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GamepadVisualMappingTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -441,6 +443,7 @@
 				A1B2C3D4E5F6024A /* LayoutModel.swift */,
 				A1B2C3D4E5F6024B /* GamepadMappingView.swift */,
 				A1B2C3D4E5F6024F /* DockedSessionWindow.swift */,
+				A1B2C3D4E5F60251 /* DockedLayoutSettingsView.swift */,
 				A1B2C3D4E5F60164 /* WaterPrimRender.swift */,
 				A1B2C3D4E5F60166 /* WaterPrimRenderer.swift */,
 				A1B2C3D4E5F60168 /* AccessibleControls.swift */,
@@ -703,6 +706,7 @@
 				A1B2C3D4E5F60249 /* LayoutModel.swift in Sources */,
 				A1B2C3D4E5F6024C /* GamepadMappingView.swift in Sources */,
 				A1B2C3D4E5F60250 /* DockedSessionWindow.swift in Sources */,
+				A1B2C3D4E5F60252 /* DockedLayoutSettingsView.swift in Sources */,
 				A1B2C3D4E5F60163 /* WaterPrimRender.swift in Sources */,
 				A1B2C3D4E5F60165 /* WaterPrimRenderer.swift in Sources */,
 				A1B2C3D4E5F60167 /* AccessibleControls.swift in Sources */,

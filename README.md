@@ -361,6 +361,17 @@ At Joe's direction the shared-core question is settled family-wide by
 Cross-platform mirror legs land here per cycle; the record lives in
 `docs/MIRROR-CYCLE-*.md` and the Apple goal's `STATE.md`.
 
+- **Cycle 126 (Dec 4, 2026):** O2 follow-up — the docked-layout
+  Settings checkbox (T125.1) and the shell wiring (T125.4,
+  O122.2 carried) landed: `Linkpoint/DockedLayoutSettingsView.swift`
+  (SwiftUI Toggle over `layout.docked.enabled`, trunk label +
+  next-login effect) and `Linkpoint/LinkpointApp.swift`
+  (`DockedSessionHost` shows `DockedSessionView` when the flag
+  is on, the tabbed `ConnectedView` when it is off; 12 panel
+  builders wired, chat.im deliberately unwired). No Xcode
+  compile on this VM — Apple proof pending. See
+  `docs/O2-DOCKED-SESSION-WINDOW-IOS.md`.
+
 - **Cycle 125 (Dec 4, 2026):** O2 docked session window landed —
   `Linkpoint/DockedSessionWindow.swift` (SwiftUI adapter over the
   O1 model: docked root, floating panels as sheets, MORE · LEGACY

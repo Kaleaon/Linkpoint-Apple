@@ -39,6 +39,36 @@ the local sha differs while the content is identical).
   the landing record lives in MIRROR-STATE.md / the coordinator's
   close.
 
+## What landed in mirror cycle 126 (T125.1 + T125.4)
+
+- `Linkpoint/DockedLayoutSettingsView.swift` (NEW, +59) — the
+  T125.1 Settings pane: a SwiftUI Toggle over
+  `DockedLayoutFlag` with the trunk's label ("Docked layout
+  (experimental) — takes effect at next login"), the trunk's
+  description in its words, and the applied status line
+  ("Docked layout on — the docked layout applies at your next
+  login." / "… off — the tabbed window returns at your next
+  login.").
+- `Linkpoint/LinkpointApp.swift` (+118/−1) — the T125.4 shell
+  wiring (O122.2 carried): `ContentView` shows
+  `DockedSessionHost` when the flag is on and the tabbed
+  `ConnectedView` when it is off; `DockedSessionHost` owns one
+  `DockedSessionWindow` per login (`@StateObject`, built once
+  from the persisted layout + the bridge's layout pack key,
+  saved back on every state change, GROUPS raise via a weak
+  back-reference box); the builders map hands the adapter the
+  12 panel views the shell already builds (world_3d honest
+  not-landed placeholder, chat, map, offers, groups, inventory,
+  asset_upload, settings, automation, text_mode, camera,
+  voice); chat.im deliberately unwired (no Messages view on
+  iOS yet — the trunk's Basic-mode shape); Poser / PhotoTools
+  NOT wired (staged untracked pieces, not in the tree). The
+  tabbed window also gains a "Docked layout" button + sheet, so
+  the toggle is reachable whichever window is live.
+- `project.pbxproj` — `DockedLayoutSettingsView.swift` build +
+  file refs (`...60251` / `...60252`; live max `...60252`).
+- README — status line under "Mirror status" (cycle-126 row).
+
 ## Decisions (iOS translation, never a copy)
 
 - **D-O2-IOS-1 — flag: same key, iOS store.** `layout.docked.enabled`
@@ -48,8 +78,9 @@ the local sha differs while the content is identical).
   (`dockedLayoutEnabled`); iOS stores the literal "true"/"false"
   in UserDefaults (`DockedLayoutFlag`). A non-string value reads
   false — fail-closed to the tabbed shape. The Settings checkbox
-  is the shell's wiring (T125.1); this chunk exposes the flag,
-  it does not add the toggle.
+  is the shell's wiring (T125.1, landed in mirror cycle 126 as
+  `DockedLayoutSettingsView` — a SwiftUI Toggle over the same
+  key, same label, same next-login effect).
 - **D-O2-IOS-2 — no window seam.** The bridge's `DialogHandle`
   seam exists because Swing needs a testable stand-in for a
   JDialog. SwiftUI sheets are declarative values, not windows:
@@ -272,11 +303,11 @@ pinned to the bridge blobs).
 
 ## Gaps / open items
 
-- **T125.1 — Settings checkbox.** The bridge's Settings tab owns
-  the only in-app checkbox for `layout.docked.enabled`
-  (`Main.kt:2751`, `:4344`); the iOS Settings pane has no
-  equivalent toggle yet. This chunk exposes
-  `DockedLayoutFlag`; the shell wires a Toggle to it.
+- **T125.1 — Settings checkbox. DONE in mirror cycle 126**
+  (`DockedLayoutSettingsView.swift`, Toggle over
+  `DockedLayoutFlag`, trunk label + description + status line;
+  reachable from the tabbed window's settings list and from
+  the docked window's Settings panel).
 - **T125.2 — iPad popovers.** Floating panels present as sheets
   on every device today; iPad could present them as popovers
   anchored to the toolbar instead (D-O2-IOS-11 follow-up).
@@ -285,12 +316,15 @@ pinned to the bridge blobs).
   `@Published` + `@ObservedObject` wiring, the
   `Binding<DockedFloatingSheet?>` sheet dance, the
   `.task(id: proxy.size)` viewport update, the segmented Picker
-  inside the bottom chat dock).
-- **T125.4 — shell wiring.** No SwiftUI view consumes the model
-  yet in the live app (O122.2 carried): `DockedSessionView`
-  is built and vectored, but `LinkpointApp` still shows the
-  tabbed session window. Wiring the flag-on root into the app
-  (the `Main.kt:2892`/`2948` step) is the next chunk.
+  inside the bottom chat dock — plus the cycle-126 pins: the
+  `DockedSessionHost` `@StateObject` + weak-ref-box wiring, the
+  `Form` + `Toggle` + `.onChange` in the settings pane, and the
+  builders map's environment flow into lazily cached `AnyView`s).
+- **T125.4 — shell wiring. DONE in mirror cycle 126**
+  (`DockedSessionHost` in `LinkpointApp.swift`: flag-on shows
+  `DockedSessionView`, flag-off keeps the tabbed
+  `ConnectedView`; the flag is read at session-window build
+  time, the window is built once per login).
 - **T125.5 — live leg.** First Simulator/device login with the
   docked window on, and the renderer remainder (Filament world
   view replacing ConnectedView; water draw on screen nowhere
@@ -336,6 +370,28 @@ on Kaleaon/Linkpoint-Apple main (parent exactly
 5 files +1212/−1) — verified by independent gh.py readback
 (commit + branch head). This doc was filled with the landed
 shas in the follow-up commit.
+
+## Cycle 126 follow-up (T125.1 + T125.4)
+
+Vectors R41 tree-mode **243 passed / 0 failed / 1 pending**
+(targeted: R3 + R4 + R5 + R38 + R40 pr125 + R41 pr126 + R41
+tree): R41.1 trunk checkbox + wiring rules re-read from the O2
+blobs (label, load, save, flag-on branch, flag default false);
+R41.2 Swift source pins (settings Toggle, app branch + host,
+12-builder span with chat.im absent and no Poser/PhotoTools
+references, tabbed fallback, pbxproj `...60251`/`...60252`);
+R41.3 Python mirror (choose-root both ways, read-once, builder
+set ⊆ 25 tab ids, chat.im placeholder, GROUPS raise opens
+groups, BASE placed first); R41.4 doc / README pins; R41T tree
+state (local HEAD `b84e196`, git status exactly the leg files,
+balance scan clean on both changed Swift files). The 1 pending
+is pre-existing, not this leg: R38.blob-SelfTest.kt (see above).
+R40 re-run green; R38 re-run green except that pending.
+
+Landed: code commit TBD (fill after push) on
+Kaleaon/Linkpoint-Apple main — verified by independent gh.py
+readback (commit + branch head). This doc was filled with the
+landed shas in the follow-up commit.
 
 No Xcode compile — Apple proof pending. OpenSim probe HTTP 404
 (grid listening). Disk 53 GB free (BELOW the 55 GB floor; no

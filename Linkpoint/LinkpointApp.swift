@@ -68,6 +68,17 @@ struct LinkpointApp: App {
 /// Root view: login screen until a session is connected, then the
 /// connected placeholder (the Filament world view lands in a later
 /// milestone; this cycle is the login milestone only).
+///
+/// Docked layout (T125.4, O122.2 carried — the `Main.kt:2892`
+/// step): when the `layout.docked.enabled` flag is on, the
+/// connected session shows the docked session window
+/// (`DockedSessionHost`) instead of the tabbed `ConnectedView`.
+/// The flag is read here, in `body` — SwiftUI re-evaluates this
+/// branch when the observed session state changes, i.e. at
+/// login/logout, so the read is a session-window-build-time read
+/// and the toggle takes effect at the next login, never
+/// mid-session (D-O2-1/D-O2-2). The tabbed window stays the
+/// fallback when the flag is off; nothing in it is removed.
 struct ContentView: View {
     @EnvironmentObject private var bridge: SessionBridge
 
@@ -75,7 +86,12 @@ struct ContentView: View {
         Group {
             switch bridge.state {
             case .connected(let session):
-                ConnectedView(session: session)
+                if DockedLayoutFlag.isEnabled() {
+                    DockedSessionHost(
+                        layoutPackKey: bridge.appearanceLayoutKey)
+                } else {
+                    ConnectedView(session: session)
+                }
             default:
                 LoginView()
             }
@@ -84,6 +100,99 @@ struct ContentView: View {
         // launch check + the update alert, attached at the root so
         // it pops on the login screen as well as in session.
         .appUpdateGate(bridge.updates)
+    }
+}
+
+/// The weak back-reference for the docked window's GROUPS raise
+/// (T125.4): the window's `onRaiseGroups` closure is stored on
+/// the window at init, so it cannot capture the window itself —
+/// it captures this box strongly and the box holds the window
+/// weakly (no retain cycle: window -> closure -> box - - > window).
+private final class DockedWindowRef {
+    weak var window: DockedSessionWindow?
+}
+
+/// Host for the docked session window (T125.4, O122.2 carried):
+/// owns one `DockedSessionWindow` for one login, built once from
+/// the flag read at session-window build time. The host lives
+/// only under ContentView's `.connected` branch, so SwiftUI
+/// destroys it on logout and builds a fresh one — with a fresh
+/// flag read and a fresh persisted-layout load — on the next
+/// login (D-O2-1/D-O2-2).
+///
+/// TODO(first-Xcode-build): the `@StateObject` + weak-ref-box
+/// wiring is a first-build pin (T125.3) — no Xcode compile on
+/// this VM, Apple proof pending.
+struct DockedSessionHost: View {
+    @StateObject private var window: DockedSessionWindow
+
+    init(layoutPackKey: String) {
+        // The window is built once per host identity. The
+        // viewport here is provisional (iPhone 14 logical
+        // points): `DockedSessionView`'s `.task(id: proxy.size)`
+        // adopts the real post-safe-area viewport on first
+        // layout, panels preserved (D-O2-IOS-8).
+        let ref = DockedWindowRef()
+        let window = DockedSessionWindow(
+            initialState: DockedSessionWindow.loadLayoutState(
+                packKey: layoutPackKey,
+                viewport: LpViewport(widthPx: 390, heightPx: 844)),
+            panelBuilders: Self.panelBuilders(),
+            onStateChange: {
+                DockedSessionWindow.saveLayoutState($0)
+            },
+            onRaiseGroups: { ref.window?.raisePanel("groups") }
+        )
+        ref.window = window
+        _window = StateObject(wrappedValue: window)
+    }
+
+    var body: some View {
+        DockedSessionView(window: window)
+    }
+
+    /// The builders map (the `Main.kt:2892` step, iOS form):
+    /// every panel view the shell already builds today, handed
+    /// to the adapter to re-parent — never rebuilt (D-O2-9
+    /// carried). Views take no constructor arguments; each reads
+    /// the session bridge from the environment, which flows down
+    /// from `LinkpointApp`'s `.environmentObject(bridge)`.
+    ///
+    /// Wired (12): world_3d (honest not-landed placeholder — the
+    /// 3D view has not landed on iOS yet, M5.1 carried), chat
+    /// (the in-session local-chat composer), map, offers, groups,
+    /// inventory, asset_upload, settings (the T125.1 toggle pane
+    /// itself), automation, text_mode, camera, voice.
+    ///
+    /// Deliberately unwired: chat.im — iOS has no Messages view
+    /// yet, so the adapter shows its honest not-available label,
+    /// the trunk's Basic-mode shape (chat.im has no builder
+    /// there either). Every other unwired tab id has no iOS view
+    /// yet and rides the MORE · LEGACY list until its O4
+    /// migration; the adapter's guarded-builder placeholder
+    /// (D-O2-IOS-7) covers any panel raised before then.
+    /// Poser / PhotoTools are NOT wired: their files are staged
+    /// untracked pieces, not in the tree — referencing them
+    /// would break the Xcode build.
+    private static func panelBuilders() -> [String: () -> AnyView] {
+        [
+            "world_3d": {
+                AnyView(
+                    Text("The 3D world view lands in a later milestone — this cycle is the login milestone.")
+                        .accessibilityLabel("3D world view not available yet"))
+            },
+            "chat": { AnyView(ChatComposerView()) },
+            "map": { AnyView(MinimapView()) },
+            "offers": { AnyView(PendingOffersBannerView()) },
+            "groups": { AnyView(GroupChatView()) },
+            "inventory": { AnyView(InventoryView()) },
+            "asset_upload": { AnyView(AssetUploadView()) },
+            "settings": { AnyView(DockedLayoutSettingsView()) },
+            "automation": { AnyView(MacroConsoleView()) },
+            "text_mode": { AnyView(TextModeView()) },
+            "camera": { AnyView(CameraView()) },
+            "voice": { AnyView(VoiceModerationView()) },
+        ]
     }
 }
 
@@ -118,6 +227,7 @@ struct ConnectedView: View {
     @State private var showingGroups = false
     @State private var showingInventory = false
     @State private var showingAssetUpload = false
+    @State private var showingDockedLayout = false
 
     /// Whether the bridge reports a connected session (for the
     /// teleport progress sheet's disconnected hint).
@@ -251,6 +361,9 @@ struct ConnectedView: View {
         Button("Bug reports") { showingBugReports = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
+        Button("Docked layout") { showingDockedLayout = true }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
     }
 
     @ViewBuilder
@@ -343,6 +456,9 @@ struct ConnectedView: View {
             }
             .sheet(isPresented: $showingOmnifilter) { OmnifilterSettingsView() }
             .sheet(isPresented: $showingBugReports) { BugReportsView() }
+            .sheet(isPresented: $showingDockedLayout) {
+                NavigationStack { DockedLayoutSettingsView() }
+            }
             .sheet(isPresented: $showingAppearance) { AppearanceView() }
             .sheet(isPresented: $showingUpdates) { UpdateSettingsView(controller: bridge.updates) }
             .sheet(isPresented: $showingBalance) { BalanceAndPaymentsView() }
