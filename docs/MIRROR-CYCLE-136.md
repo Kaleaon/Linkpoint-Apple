@@ -41,7 +41,10 @@ sampling" (+647/−137, 20 files). Full iOS disposition in
 - Code commit: local `cc8429d1fab583b299a8c2817d19bbb9863f4a7c` /
   remote `5ee23ac56cf5bab6af4787aa4eadf8ccc2c57a72`, tree
   `589367500804ce97ce2487e20239459c2be993b6`
-- Record commit (this doc): TBD (local TBD, remote TBD, tree TBD)
+- Record commit (this doc): local
+  `f180932f721cc2824ee7c955d8c0146d264d8a8b` / remote
+  `67dc9bddfadae898d7b137b03f4088ce9df1b473`, tree
+  `166b7bc54a01527deaf31c1c172dd8bf5bf69709`
 - Follow-up commit (fill shas + R45 --landed): TBD (local TBD,
   remote TBD, tree TBD)
 - Parent: local `6f9c176` / remote `20eae94a` (tree `6cfb7104`)
@@ -50,7 +53,10 @@ sampling" (+647/−137, 20 files). Full iOS disposition in
 
 - R45 tree-mode: 81/0/0 (targeted run, this session — see STATE.md
   cycle-136 entry for the count)
-- R45 --landed: TBD (run after the push)
+- R45 --landed: 11/0/0 (record-tree verification this session —
+  remote head tree `166b7bc5` holds the 5 code files with matching
+  blob SHAs + the record doc; code/record chain verified. Full R45L
+  run against the follow-up tree follows after this push.)
 - No Xcode compile — Apple proof pending. OpenSim leg re-verified
   (service active, grid answering HTTP 404). Disk 66 GB free (above
   the 55 GB floor).
