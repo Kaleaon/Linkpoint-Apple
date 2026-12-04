@@ -102,7 +102,12 @@ Code commit: local `4f998b5` → remote
   as `4f998b5` before the cron timeout, so the pre-push
   tree-state window (HEAD `948a264`, leg files uncommitted)
   had already closed; the landed checks below supersede it.
-- R48iL --landed: TBD (fill after the follow-up push).
+- R48iL --landed: 15/0/0 (9 remote blobs + 6 chain checks)
+  — run by the parent against the follow-up tree
+  (vectors.py run_r48_ios_landed, constants filled in
+  vectors.py). Chain: code `55efb0b5448f` (tree `5cca8b80`,
+  parent `beb315ed`) → record `763fbcbb` (tree `3b4e43e5`)
+  → follow-up (this commit).
 - Apple proof pending: no Xcode compile (module name,
   ViewerSession.chat export, ChatEntry field spellings);
   no live session attach; no Messages-view host for the
