@@ -36,10 +36,12 @@ the cycle-119 three-commit pattern: code
 `2893c9ceda3ab46ce8eb0da901079b776db6a3fb` (local `6e8fdb2a683748441657c66beb1df255b168ff28`,
 tree `82790ee42edcda2dbe892fb30bacffd499f5feb2`, parent remote head
 `e0907895` re-read immediately before pushing AND remote tree
-verified == local parent tree before pushing) + record `TBD`
-(local `TBD`, tree `TBD`) + follow-up `TBD` (local `TBD`, tree
-`TBD`); chain verified by independent gh_commit.py readback
-(follow-up parent = record, tree == local). No macOS code written,
+verified == local parent tree before pushing) + record
+`7468bd4d0b922d5659af6c06e9f0774eaa317858` (local
+`4e446759c3ffe31a0aa4a25e29bd0747136ab47b`, tree
+`8efb80b09bd7f1943ad44b620a05b6ea222ca202`) + follow-up `TBD`
+(local `TBD`, tree `TBD`); chain verified by independent
+gh_commit.py readback (follow-up parent = record, tree == local). No macOS code written,
 linkpoint-mac untouched; base-seed NOT modified (U-67 in flight;
 Windows-loop Session 2 flag blocks base-seed ops).
 
@@ -85,7 +87,8 @@ Windows-loop Session 2 flag blocks base-seed ops).
 
 Vectors tree **1979/0/2** (R38 tree-mode; the 2 pending are the
 standing superseded R7 pin + the R38L shas, filled after the push)
-and `--landed` **TBD** (R38L; filled by the follow-up commit).
+and `--landed` **1973/0/3** pre-follow-up (R38L pends on the
+follow-up shas; the final count is in the Apple goal STATE.md).
 Swift balance clean on LayoutModel.swift (R38 + R38T); pbxproj
 referential validation passed (R38, live max `...6024A`); OpenSim
 probe HTTP 404 (grid listening). No Xcode compile — Apple proof
@@ -108,8 +111,8 @@ O-SD-2; O-MS-1 / O-MS-2; Vercel ingest function deploy
 
 ## Gate note for the 20-min loop
 
-Remote Apple head is now `2893c9ceda3ab46ce8eb0da901079b776db6a3fb`
-(code `2893c9ce`, record `TBD`, follow-up `TBD`); remote pc head
+Remote Apple head is now `7468bd4d0b922d5659af6c06e9f0774eaa317858`
+(code `2893c9ce`, record `7468bd4d`, follow-up `TBD`); remote pc head
 `6347fa00` (the cycle-122 target); remote base head `f251ca87`
 (U-67 still IN PROGRESS, NOT landed). Re-read remote heads before any push, per the
 push-race rule. The working iOS tree is

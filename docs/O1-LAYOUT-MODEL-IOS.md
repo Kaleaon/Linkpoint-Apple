@@ -219,7 +219,8 @@ superseded R7 pin + the R38L shas, filled after the push; see
 R38.2 bridge-blob pins (registry codes, geometry table, 0.558,
 HIDDEN closed shape, palette rule), R38.3 Swift transliteration
 C122.1–C122.17 + balance + pbxproj + doc pins, R38T tree state.
-`--landed` count: TBD (filled by the follow-up commit). No Xcode
-compile — Apple proof pending.
+`--landed` count: **1973/0/3** pre-follow-up (R38L pends on the
+follow-up shas; the final count is in the Apple goal STATE.md).
+No Xcode compile — Apple proof pending.
 OpenSim probe HTTP 404 (grid listening). Disk 53 GB free (BELOW
 the 55 GB floor; no downloads — source-only + API).
