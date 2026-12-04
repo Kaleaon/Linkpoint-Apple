@@ -50,10 +50,10 @@ files).
 
 - R50i targeted tree-mode: 34/0/0 (`run_r50_ios_pr141` +
   `run_r50_ios_tree`).
-- R50i record-tree `--landed`: TBD (remote blobs + chain
-  checks) — run by the leg against the follow-up tree
-  (vectors.py run_r50_ios_landed, constants filled in
-  vectors.py).
+- R50i record-tree `--landed`: 11/0/0 (5 remote blobs + 6 chain
+  checks) — run by the leg against the follow-up tree created by
+  the API before the ref PATCH (vectors.py run_r50_ios_landed,
+  constants filled in vectors.py).
 - Kept R49i `--landed` still passes 13/0/0 (cycle-140 leg);
   R49iL is superseded in vectors.py by R50iL because cycle 141
   changed one of its pinned files (README.md) — the cycle-140
@@ -62,11 +62,11 @@ files).
 ## Pushes
 
 Code commit: local `0854245` → remote `912ba101`
-Record commit: local TBD → remote TBD
+Record commit: local `3c5149b` → remote `3dd861b5`
 Follow-up commit: local TBD → remote TBD
 
 Chain: code `912ba101` (tree `64e25557`, parent `b88afbf9`)
-→ record TBD (tree TBD) → follow-up TBD
+→ record `3dd861b5` (tree `e368cc7c`) → follow-up TBD
 (tree TBD).
 
 ## Still open
