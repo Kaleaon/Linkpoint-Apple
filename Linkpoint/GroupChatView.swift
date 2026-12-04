@@ -135,6 +135,7 @@ private struct GroupConversationListView: View {
                             .filter { $0.groupId == conversation.id }.last,
                         isActive: bridge.groupChatSessions.contains { $0.id == conversation.id },
                         noticeCount: bridge.groupNotices.filter { $0.groupId == conversation.id }.count,
+                        isSnoozed: bridge.isGroupSnoozed(groupId: conversation.id),
                         onOpen: { onOpen(conversation.id, conversation.name) }
                     )
                 }
@@ -151,12 +152,15 @@ private struct GroupConversationListView: View {
 /// One group row: name, preview, Live badge, notice chip.
 /// The trunk's leading icon is the Groups glyph; iOS uses the
 /// SF Symbol person.3.fill — the same meaning, the platform's
-/// own glyph, never a copied asset.
+/// own glyph, never a copied asset. A snoozed group shows
+/// " [snoozed]" after its name (mirror cycle 139 — the pc's
+/// row text, verbatim: `"${info.name}$snoozedTag — …"`).
 private struct GroupConversationRowView: View {
     let conversation: GroupConversationRow
     let lastMessage: GroupChatEntry?
     let isActive: Bool
     let noticeCount: Int
+    let isSnoozed: Bool
     let onOpen: () -> Void
 
     var body: some View {
@@ -166,7 +170,7 @@ private struct GroupConversationRowView: View {
                     .foregroundStyle(isActive ? Color.accentColor : Color.secondary)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(conversation.name.isEmpty ? "—" : conversation.name)
+                    Text((conversation.name.isEmpty ? "—" : conversation.name) + (isSnoozed ? " [snoozed]" : ""))
                         .fontWeight(.semibold)
                         .lineLimit(1)
                     Text(groupChatPreview(lastMessage: lastMessage, isActive: isActive))
@@ -306,6 +310,37 @@ private struct GroupSessionView: View {
                 .controlSize(.large)
                 .frame(minHeight: 48)
                 .accessibilityIdentifier("group_session_notices_toggle")
+                // Mirror cycle 139 (chat modernisation): the
+                // per-group snooze control — a Menu, not a desktop
+                // JOptionPane dialog. A snoozed group offers only
+                // "Turn snooze off"; an unsnoozed group offers the
+                // three Catznip durations. The group's chat still
+                // renders here while snoozed; only the notification
+                // surfaces go quiet.
+                Menu {
+                    if bridge.isGroupSnoozed(groupId: groupId) {
+                        Button("Turn snooze off") {
+                            bridge.unsnoozeGroup(groupId: groupId)
+                        }
+                    } else {
+                        Button("Snooze for 1 hour") {
+                            bridge.snoozeGroup(groupId: groupId, durationMs: GroupSnooze.oneHourMs)
+                        }
+                        Button("Snooze for 8 hours") {
+                            bridge.snoozeGroup(groupId: groupId, durationMs: GroupSnooze.eightHoursMs)
+                        }
+                        Button("Snooze until I turn it back on") {
+                            bridge.snoozeGroup(groupId: groupId, durationMs: GroupSnooze.indefinite)
+                        }
+                    }
+                } label: {
+                    Label(bridge.isGroupSnoozed(groupId: groupId) ? "Snoozed" : "Snooze", systemImage: "bell.slash")
+                        .labelStyle(.titleAndIcon)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
+                .frame(minHeight: 48)
+                .accessibilityIdentifier("group_session_snooze_button")
                 if isActive {
                     Button("Leave") {
                         bridge.leaveGroupChat(groupId: groupId)
@@ -395,12 +430,31 @@ private struct GroupTranscriptView: View {
                                 HStack(spacing: 8) {
                                     Text(line.fromName)
                                         .fontWeight(.bold)
-                                        .foregroundStyle(line.outgoing ? Color.accentColor : Color.secondary)
+                                        .foregroundStyle(line.outgoing || line.isMention ? Color.accentColor : Color.secondary)
                                     Text(Date(timeIntervalSince1970: TimeInterval(line.timestampMs) / 1000), format: .dateTime.hour().minute())
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                 }
+                                // Mirror cycle 139 (chat
+                                // modernisation): a mention of the
+                                // signed-in resident reads as
+                                // addressed-to-you at a glance —
+                                // bold, on the accent colour (the
+                                // pc's mentionAttrs: bold +
+                                // accent text + surf2 background,
+                                // in iOS form).
                                 Text(line.text)
+                                    .fontWeight(line.isMention ? .bold : .regular)
+                                    .padding(6)
+                                    .background(line.isMention ? Color.accentColor.opacity(0.15) : Color.clear)
+                                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                                if line.isMention {
+                                    Text("\(line.fromName) mentioned you")
+                                        .font(.caption)
+                                        .fontWeight(.bold)
+                                        .foregroundStyle(Color.accentColor)
+                                        .accessibilityLabel("\(line.fromName) mentioned you")
+                                }
                             }
                             .id(line.id)
                             .padding(.horizontal, 12)
@@ -433,23 +487,55 @@ private struct GroupTranscriptView: View {
 /// clears only when the bridge accepts the line (empty lines
 /// and no-session sends return false and leave the text in place
 /// for retry — the local composer's rule, same as ChatComposer).
+/// Mirror cycle 139 (chat modernisation): when the text ends in
+/// an "@<partial>" token, a chip row offers the matching names
+/// (nearby avatars, friends, group-chat senders); tapping one
+/// completes the mention.
 private struct GroupSessionComposerView: View {
+    @EnvironmentObject private var bridge: SessionBridge
+
     let hint: String
     let onSend: (String) -> Bool
 
     @State private var text = ""
 
+    private var mentionCandidates: [String] {
+        guard let prefix = MentionCompletion.trailingMentionPrefix(in: text) else {
+            return []
+        }
+        return MentionCompletion.candidates(
+            prefix: prefix, names: bridge.mentionCandidateNames,
+            excluding: bridge.signedInDisplayName)
+    }
+
     var body: some View {
-        HStack(spacing: 8) {
-            TextField(hint, text: $text)
-                .textFieldStyle(.roundedBorder)
-                .submitLabel(.send)
-                .onSubmit { send() }
-            Button("Send") { send() }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .frame(minHeight: 48)
-                .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        VStack(spacing: 4) {
+            if !mentionCandidates.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(mentionCandidates, id: \.self) { name in
+                            Button("@\(name)") {
+                                text = MentionCompletion.completed(text: text, fullName: name)
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .accessibilityLabel("Mention \(name)")
+                        }
+                    }
+                    .padding(.horizontal, 12)
+                }
+            }
+            HStack(spacing: 8) {
+                TextField(hint, text: $text)
+                    .textFieldStyle(.roundedBorder)
+                    .submitLabel(.send)
+                    .onSubmit { send() }
+                Button("Send") { send() }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .frame(minHeight: 48)
+                    .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)

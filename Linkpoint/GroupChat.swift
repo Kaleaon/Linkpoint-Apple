@@ -114,6 +114,13 @@ struct GroupChatEntry: Identifiable, Equatable {
     let timestampMs: Int64
     /// True when the grid held the message for offline delivery.
     let offline: Bool
+    /// True when this line is a row of the chat service's stored
+    /// history (base ChatEntry.history, U-54) — never a mention,
+    /// never a notification.
+    let history: Bool
+    /// True when this live incoming line mentions the signed-in
+    /// resident (mirror cycle 139) — the transcript highlights it.
+    let isMention: Bool
 }
 
 /// A group chat session the base knows about, from

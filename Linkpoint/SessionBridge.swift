@@ -1524,6 +1524,20 @@ final class SessionBridge: ObservableObject {
                     self.cmdLinePreferences = CmdLinePreferences.load(gridKey: grid.key, name: name)
                     self.applyOmnifilterSettings()
                     self.applyCmdLineSettings()
+                    // Mirror cycle 139 (chat modernisation): load
+                    // this account's group snoozes BEFORE the
+                    // first group line can meet a notification
+                    // surface — a stored snooze must be in place
+                    // from the first refreshGroupChat, not applied
+                    // after the badge has already been raised. A
+                    // missing file is not an error — no group is
+                    // snoozed. Expired timed snoozes are dropped
+                    // in memory (the file is rewritten on the
+                    // next snooze change, never at login).
+                    self.groupSnoozeAccount = (gridKey: grid.key, name: name)
+                    self.groupSnoozes = GroupSnooze.pruneExpired(
+                        GroupSnooze.parse(GroupSnoozeStore.load(gridKey: grid.key, name: name)),
+                        nowMs: Int64(Date().timeIntervalSince1970 * 1000))
                     self.state = .connected(ConnectedSession(
                         agentId: result.agentId,
                         sessionId: result.sessionId,
@@ -2518,6 +2532,38 @@ final class SessionBridge: ObservableObject {
     /// Cleared on logout with everything else per-session.
     private var noticeAttachmentStates: [String: GroupNoticeAttachmentState] = [:]
 
+    // MARK: - Chat modernisation (mirror cycle 139, be19cf5b slice 2)
+
+    /// The signed-in resident's full name ("First Last"), from
+    /// the connected session — the mention target. Nil while
+    /// logged out.
+    var signedInDisplayName: String? {
+        if case .connected(let session) = state { return session.displayName }
+        return nil
+    }
+
+    /// Per-group notification snoozes for this account:
+    /// group id -> snooze expiry epoch ms. Loaded from this
+    /// account's file at login, saved on every change; cleared
+    /// (in memory) on logout — the file keeps the state for the
+    /// next login.
+    @Published private(set) var groupSnoozes: [UUID: Int64] = [:]
+    /// The account the in-memory snoozes belong to.
+    private var groupSnoozeAccount: (gridKey: String, name: String)?
+    /// 1-to-1 IM lines: ChatKind.IM rows whose session id is NOT
+    /// a group id, in arrival order. The Messages view does not
+    /// exist yet — the detached sheet reads these.
+    @Published private(set) var imChatEntries: [ImChatEntry] = []
+    /// Detached (torn-off) IM partners, in-memory only (the pc
+    /// keeps no file for these either): a partner here has its
+    /// conversation in the detached sheet instead of the
+    /// Messages pane.
+    @Published private(set) var detachedImPartners: Set<UUID> = []
+    /// Mention-completion candidates for the composers: distinct
+    /// sender names the shell has seen (nearby avatars, friends,
+    /// group-chat senders), excluding the resident themself.
+    @Published private(set) var mentionCandidateNames: [String] = []
+
     /// Re-read the core's group state and publish it for the Groups
     /// sheet + the offers banner. The core is the source of truth:
     /// groups, sessions, notices, invites, chat lines and offers
@@ -2615,7 +2661,11 @@ final class SessionBridge: ObservableObject {
         }
         groupChatInviteBases = inviteBases
         // Transcript lines: IM rows with a session id, in arrival order.
-        groupChatEntries = ((session.chat.value_ as? [linkpoint_base.ChatEntry]) ?? []).compactMap { entry in
+        // The chat flow is read once and shared by the group
+        // transcript, the 1-to-1 mirror and the completion pool.
+        let chatRows = (session.chat.value_ as? [linkpoint_base.ChatEntry]) ?? []
+        let mentionName = signedInDisplayName
+        groupChatEntries = chatRows.compactMap { entry in
             guard entry.kind == linkpoint_base.ChatKind.im,
                   let sessionId = entry.sessionId,
                   let groupId = UUID(uuidString: "\(sessionId)") else { return nil }
@@ -2627,8 +2677,75 @@ final class SessionBridge: ObservableObject {
                 text: entry.text,
                 outgoing: entry.outgoing,
                 timestampMs: entry.timestampMs,
-                offline: entry.offline
+                offline: entry.offline,
+                history: entry.history,
+                isMention: mentionName.map {
+                    MentionDetector.isMention(
+                        text: entry.text, fromName: entry.fromName,
+                        outgoing: entry.outgoing, history: entry.history,
+                        fullName: $0)
+                } ?? false
             )
+        }
+        // 1-to-1 IM lines (mirror cycle 139): IM rows whose
+        // session id is a partner, not a group — the detached
+        // sheet's transcript source. Group ids are the membership
+        // + session ids; a 1-to-1 session id is never one of them.
+        let groupIds = Set(groupMemberships.map(\.id))
+            .union(groupChatSessions.map(\.id))
+        imChatEntries = chatRows.compactMap { entry in
+            guard entry.kind == linkpoint_base.ChatKind.im,
+                  let sessionId = entry.sessionId,
+                  let partnerId = UUID(uuidString: "\(sessionId)"),
+                  !groupIds.contains(partnerId) else { return nil }
+            return ImChatEntry(
+                id: entry.id,
+                partnerId: partnerId,
+                fromId: entry.fromId.map { UUID(uuidString: "\($0)") } ?? nil,
+                fromName: entry.fromName,
+                text: entry.text,
+                outgoing: entry.outgoing,
+                timestampMs: entry.timestampMs,
+                offline: entry.offline,
+                history: entry.history,
+                isMention: mentionName.map {
+                    MentionDetector.isMention(
+                        text: entry.text, fromName: entry.fromName,
+                        outgoing: entry.outgoing, history: entry.history,
+                        fullName: $0)
+                } ?? false
+            )
+        }
+        // Detached partners with no live conversation drop out
+        // (the pc's prune-on-rebuild arm, ChatModern.kt).
+        detachedImPartners = TornOffConversations.prune(
+            detachedImPartners,
+            livePartners: Set(imChatEntries.map(\.partnerId)))
+        // Mention-completion candidates (mirror cycle 139): the
+        // names the shell has seen — nearby avatars, friends, and
+        // group-chat senders — excluding the resident themself.
+        // The nearby/friends feeds have no published list of their
+        // own yet (O-139-2); this pool is the interim source.
+        // TODO(first-Xcode-build): pin the `session.nearby` /
+        // `session.friends` `.value_` reads and the
+        // `NearbyAvatar.name` / `Friend.name` spellings against the
+        // built framework's generated header — each follows the
+        // tree's established `.value_`-cast pattern (minimap
+        // :5469), but the mapping is unverified until the first
+        // Xcode build.
+        var candidateNames = Set<String>()
+        for avatar in (session.nearby.value_ as? [linkpoint_base.NearbyAvatar]) ?? [] {
+            if !avatar.name.isEmpty { candidateNames.insert(avatar.name) }
+        }
+        for friend in (session.friends.value_ as? [linkpoint_base.Friend]) ?? [] {
+            if let name = friend.name, !name.isEmpty { candidateNames.insert(name) }
+        }
+        for entry in groupChatEntries where !entry.fromName.isEmpty {
+            candidateNames.insert(entry.fromName)
+        }
+        if let mentionName { candidateNames.remove(mentionName) }
+        mentionCandidateNames = candidateNames.sorted {
+            $0.localizedCaseInsensitiveCompare($1) == .orderedAscending
         }
         // Banner offers: the four answerable kinds only.
         var offerBases: [String: linkpoint_base.PendingOffer] = [:]
@@ -2682,6 +2799,95 @@ final class SessionBridge: ObservableObject {
         groupNoticeBases = [:]
         groupChatInviteBases = [:]
         noticeAttachmentStates = [:]
+        // Mirror cycle 139: the chat-modernisation mirrors are
+        // per-session state — the 1-to-1 lines, the completion
+        // pool and the detached set never survive into the next
+        // session, like the trunk's connect-clear. The snoozes
+        // are per-account, not per-session: only the in-memory
+        // map clears here — the file keeps the state for the
+        // next login, which reloads it.
+        imChatEntries = []
+        mentionCandidateNames = []
+        detachedImPartners = []
+        groupSnoozes = [:]
+        groupSnoozeAccount = nil
+    }
+
+    // MARK: - Chat modernisation verbs (mirror cycle 139)
+
+    /// True when `groupId`'s notifications are snoozed right now.
+    func isGroupSnoozed(groupId: UUID) -> Bool {
+        GroupSnooze.isSnoozed(
+            groupSnoozes, groupId: groupId,
+            nowMs: Int64(Date().timeIntervalSince1970 * 1000))
+    }
+
+    /// Snooze `groupId`'s notifications for `durationMs`
+    /// (`GroupSnooze.oneHourMs` / `eightHoursMs` /
+    /// `indefinite` — the Catznip durations) and persist the
+    /// map for this account. Logged out (no account) → the
+    /// in-memory change still applies; the save is skipped and
+    /// the next login reloads the file.
+    func snoozeGroup(groupId: UUID, durationMs: Int64) {
+        groupSnoozes = GroupSnooze.snooze(
+            groupSnoozes, groupId: groupId, durationMs: durationMs,
+            nowMs: Int64(Date().timeIntervalSince1970 * 1000))
+        saveGroupSnoozes()
+    }
+
+    /// Turn `groupId`'s snooze off and persist the map for this
+    /// account.
+    func unsnoozeGroup(groupId: UUID) {
+        groupSnoozes = GroupSnooze.unsnooze(groupSnoozes, groupId: groupId)
+        saveGroupSnoozes()
+    }
+
+    /// Persist the snooze map for this account. Returns false
+    /// when the save failed or there is no account — the caller
+    /// never pretends the save landed.
+    @discardableResult
+    private func saveGroupSnoozes() -> Bool {
+        guard let account = groupSnoozeAccount else { return false }
+        return GroupSnoozeStore.save(
+            GroupSnooze.serialize(groupSnoozes),
+            gridKey: account.gridKey, name: account.name)
+    }
+
+    /// Detach `partnerId`'s 1-to-1 conversation into the
+    /// detached sheet (the iOS form of the pc's torn-off JFrame;
+    /// a sheet, never a floating desktop window).
+    func detachImConversation(partnerId: UUID) {
+        detachedImPartners = TornOffConversations.detach(
+            detachedImPartners, partner: partnerId)
+    }
+
+    /// Reattach `partnerId`'s conversation to the Messages pane
+    /// (closing the sheet calls this — the pc's windowClosed arm).
+    func reattachImConversation(partnerId: UUID) {
+        detachedImPartners = TornOffConversations.reattach(
+            detachedImPartners, partner: partnerId)
+    }
+
+    /// Send a line into a 1-to-1 IM conversation — the base's
+    /// `sendInstantMessage` (ViewerSession.kt:3196; the same
+    /// verb the Messages pane's Send button uses — the detached
+    /// sheet sends through it too). Empty after trim, or no
+    /// session, returns false and the composer keeps the text
+    /// for retry.
+    ///
+    /// TODO(first-Xcode-build): pin the `sendInstantMessage`
+    /// selector spelling against the built framework's generated
+    /// header — it follows the tree's established verb pattern
+    /// (`sendGroupChat` :3743), but the mapping is unverified
+    /// until the first Xcode build.
+    @discardableResult
+    func sendInstantMessage(partnerId: UUID, text: String) -> Bool {
+        guard case .connected = state, let session,
+              !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              let id = Uuid.companion.parse(text: partnerId.uuidString) else { return false }
+        session.sendInstantMessage(toId: id, text: text)
+        refreshGroupChat()
+        return true
     }
 
     // MARK: - Killer Frost water prims (mirror cycle 85, Android 0fb524a8;

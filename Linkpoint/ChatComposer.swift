@@ -117,6 +117,20 @@ struct ChatComposerView: View {
     @State private var text = ""
     @State private var lastOutcome: String?
 
+    // Mirror cycle 139 (chat modernisation): when the text ends
+    // in an "@<partial>" token, a chip row offers the matching
+    // names; tapping one completes the mention. The pool is the
+    // bridge's seen-names list (nearby, friends, group senders)
+    // until the nearby feed has its own published list (O-139-2).
+    private var mentionCandidates: [String] {
+        guard let prefix = MentionCompletion.trailingMentionPrefix(in: text) else {
+            return []
+        }
+        return MentionCompletion.candidates(
+            prefix: prefix, names: bridge.mentionCandidateNames,
+            excluding: bridge.signedInDisplayName)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
@@ -130,6 +144,20 @@ struct ChatComposerView: View {
                     .buttonStyle(.borderedProminent)
                     .disabled(text.trimmingCharacters(in: .whitespaces).isEmpty)
                     .accessibilityLabel("Send chat message")
+            }
+            if !mentionCandidates.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(mentionCandidates, id: \.self) { name in
+                            Button("@\(name)") {
+                                text = MentionCompletion.completed(text: text, fullName: name)
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .accessibilityLabel("Mention \(name)")
+                        }
+                    }
+                }
             }
             if let lastOutcome {
                 Text(lastOutcome)

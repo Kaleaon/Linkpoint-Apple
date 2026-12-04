@@ -361,6 +361,21 @@ At Joe's direction the shared-core question is settled family-wide by
 Cross-platform mirror legs land here per cycle; the record lives in
 `docs/MIRROR-CYCLE-*.md` and the Apple goal's `STATE.md`.
 
+- **Cycle 139 (Dec 4, 2026):** Chat modernisation landed —
+  @mentions (`MentionDetector` in `ChatModernisation.swift`: whole-
+  token, case-insensitive, `@`-prefixed or bare, longest-form
+  first), per-group snooze (Catznip 1h / 8h / indefinite,
+  persisted per account in the `group-snooze` file, `[snoozed]`
+  tag on the Groups list row + Snooze menu in the session
+  header), and torn-off IM as a detached sheet
+  (`DetachedConversationSheet` + `TornOffConversations`
+  registry, sending through the base's `sendInstantMessage`) —
+  mirroring linkpoint-pc `be19cf5b` slice 2 (`ChatModern.kt`).
+  The sheet's host is the Messages view, which does not exist
+  on iOS yet; tap-to-open-profile waits on the resident-profile
+  view for the same reason. No Xcode compile on this VM — Apple
+  proof pending. See `docs/CHAT-MODERNISATION-IOS.md`.
+
 - **Cycle 137 (Dec 4, 2026):** O3 login + G-D1 diagnostics
   landed — saved login profiles (`LoginProfile.swift`: name +
   grid + start, never a password; picker + Save/Remove above
