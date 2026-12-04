@@ -1,0 +1,120 @@
+import Foundation
+import XCTest
+#if canImport(LinkpointCore)
+@testable import LinkpointCore
+#else
+@testable import Linkpoint
+#endif
+
+/// Gamepad controller mapping visualizer (Mirror Cycle 123) — the
+/// Swift mirror of Android `GamepadVisualMappingTest.kt` at
+/// Linkpoint-Android `738b1860` ("feat: add gamepad controller
+/// mapping visualizer"). Android KeyEvent codes are never used here:
+/// the buttons are `WorldGamepadButton` values and the GCController
+/// element mapping is the adapter's pin (O-U74-IOS-3).
+final class GamepadVisualMappingTests: XCTestCase {
+
+    // MARK: - V123-1: SL Standard defaults (trunk test 1)
+
+    func testStandardSecondLifeGamepadDefaultsMatchJumpCameraAndMovementControls() {
+        let cfg = WorldInputConfig.default
+        XCTAssertEqual(cfg.matchingGamepadPreset(), .slStandard)
+
+        // Jumping / Flying / Actions
+        XCTAssertEqual(cfg.boundButton(for: .jumpFlyUp), .buttonA)
+        XCTAssertEqual(cfg.boundButton(for: .crouchFlyDown), .buttonB)
+        XCTAssertEqual(cfg.boundButton(for: .interactReticle), .buttonX)
+        XCTAssertEqual(cfg.boundButton(for: .toggleFly), .buttonY)
+
+        // Camera rotation / zoom / mouselook / reset
+        XCTAssertEqual(cfg.boundButton(for: .toggleMouselook), .r1)
+        XCTAssertEqual(cfg.boundButton(for: .zoomOut), .l2)
+        XCTAssertEqual(cfg.boundButton(for: .zoomIn), .r2)
+        XCTAssertEqual(cfg.boundButton(for: .resetCamera), .r3)
+
+        // Movement D-pad
+        XCTAssertEqual(cfg.boundButton(for: .moveForward), .dpadUp)
+        XCTAssertEqual(cfg.boundButton(for: .moveBackward), .dpadDown)
+        XCTAssertEqual(cfg.boundButton(for: .turnLeft), .dpadLeft)
+        XCTAssertEqual(cfg.boundButton(for: .turnRight), .dpadRight)
+    }
+
+    // MARK: - V123-2: rebind reassigns + unbinds cleanly (trunk test 2)
+
+    func testVisualButtonRebindReassignsAndUnbindsCleanly() {
+        let initial = WorldInputConfig.default
+        XCTAssertEqual(initial.actionForGamepadButton(.buttonA), .jumpFlyUp)
+        XCTAssertEqual(initial.actionForGamepadButton(.buttonY), .toggleFly)
+
+        // Rebind physical Pad Y to Jump / Fly Up: clears the previous
+        // owner of Y and moves Jump to Y.
+        let rebound = initial.withGamepadButtonMapped(.buttonY, newAction: .jumpFlyUp)
+        XCTAssertEqual(rebound.actionForGamepadButton(.buttonY), .jumpFlyUp)
+        XCTAssertNil(rebound.boundButton(for: .toggleFly),
+                     "Previous owner Toggle Fly should no longer hold Pad Y")
+        XCTAssertNil(rebound.matchingGamepadPreset(),
+                     "Custom config should not match any built-in preset")
+
+        // Unbind Pad Y explicitly.
+        let cleared = rebound.withGamepadButtonMapped(.buttonY, newAction: nil)
+        XCTAssertNil(cleared.actionForGamepadButton(.buttonY))
+        XCTAssertNil(cleared.boundButton(for: .jumpFlyUp))
+    }
+
+    // MARK: - V123-3: presets + left-stick mode round-trip (trunk test 3)
+
+    func testGamepadPresetsAndLeftStickModeRoundTripThroughSerialization() {
+        let flycam = WorldInputConfig.default.withGamepadPreset(.slCameraOrbit)
+        XCTAssertEqual(flycam.matchingGamepadPreset(), .slCameraOrbit)
+        XCTAssertEqual(flycam.leftStickMode, .slTurn)
+        XCTAssertEqual(flycam.boundButton(for: .orbitLeft), .dpadLeft)
+        XCTAssertEqual(flycam.boundButton(for: .orbitRight), .dpadRight)
+
+        let parsed = WorldInputConfig.parse(flycam.serialize())
+        XCTAssertEqual(parsed.leftStickMode, .slTurn)
+        XCTAssertEqual(parsed.matchingGamepadPreset(), .slCameraOrbit)
+        XCTAssertEqual(parsed.boundButton(for: .orbitUp), .dpadUp)
+        XCTAssertEqual(parsed.boundButton(for: .sitOrStand), .l1)
+    }
+
+    // MARK: - V123-4: catalog covers all 16 controls (trunk test 4)
+
+    func testCatalogCoversAllSixteenPhysicalControlsWithLabels() {
+        let buttons = GamepadButtonCatalog.allButtons.map { $0.button }
+        XCTAssertEqual(buttons.count, 16)
+        XCTAssertEqual(Set(buttons).count, 16)
+
+        for spec in GamepadButtonCatalog.allButtons {
+            XCTAssertFalse(spec.shortGlyph.isEmpty)
+            XCTAssertFalse(spec.fullName.isEmpty)
+            XCTAssertFalse(spec.secondLifeHint.isEmpty)
+            XCTAssertNotNil(GamepadButtonCatalog.spec(for: spec.button))
+        }
+
+        for action in WorldAction.allCases {
+            XCTAssertFalse(WorldInputConfig.shortActionLabel(action).isEmpty)
+        }
+        XCTAssertEqual(WorldInputConfig.shortActionLabel(nil), "Unbound")
+    }
+
+    // MARK: - V123-5: visual-mapper telemetry (trunk test 5)
+
+    func testVisualMapperTelemetryTracksGamepadPressesInSettingsWithoutWorldActive() {
+        let controller = WorldInputController(initialConfig: .default)
+        controller.worldActive = false
+        controller.visualMapperActive = true
+
+        // Pressing physical A updates live diagram highlights without
+        // consuming UI navigation.
+        XCTAssertFalse(controller.dispatchGamepadButton(.buttonA, down: true))
+        XCTAssertTrue(controller.gamepadLive.pressedButtons.contains(.buttonA))
+        XCTAssertEqual(controller.gamepadLive.lastButton, .buttonA)
+
+        XCTAssertFalse(controller.dispatchGamepadButton(.buttonA, down: false))
+        XCTAssertFalse(controller.gamepadLive.pressedButtons.contains(.buttonA))
+
+        controller.visualMapperActive = false
+        XCTAssertTrue(controller.gamepadLive.pressedButtons.isEmpty)
+        XCTAssertNil(controller.gamepadLive.lastButton)
+    }
+}

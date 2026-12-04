@@ -302,6 +302,165 @@ enum WorldGamepadButton: String, CaseIterable, Hashable {
     }
 }
 
+/// How the physical game controller's left analog stick horizontal
+/// axis behaves (trunk `LeftStickMode`, cycle 123).
+enum GamepadLeftStickMode: String, CaseIterable, Hashable {
+    case slStrafe = "SL_STRAFE"
+    case slTurn = "SL_TURN"
+
+    var label: String {
+        switch self {
+        case .slStrafe: return "Twin-Stick (Move & Strafe)"
+        case .slTurn: return "SL Classic (Move & Turn)"
+        }
+    }
+
+    var summary: String {
+        switch self {
+        case .slStrafe: return "Left stick moves & strafes; Right stick rotates camera"
+        case .slTurn: return "Left stick moves & turns like W/A/S/D; Right stick orbits camera"
+        }
+    }
+}
+
+/// Visual layout zone on the interactive physical controller
+/// diagram (trunk `GamepadZone`, cycle 123).
+enum GamepadZone {
+    case shoulders
+    case dpad
+    case face
+    case center
+    case sticks
+}
+
+/// Metadata for a physical game controller button displayed in
+/// the Visual Mapping Interface (trunk `GamepadButtonSpec`, cycle 123).
+struct GamepadButtonSpec: Hashable {
+    let button: WorldGamepadButton
+    let shortGlyph: String
+    let fullName: String
+    let zone: GamepadZone
+    let secondLifeHint: String
+}
+
+/// Ordered physical gamepad buttons rendered in Linkpoint's Visual
+/// Controller Mapper (trunk `GamepadButtonCatalog`, cycle 123).
+/// Exactly 16 — the trunk's count; `WorldGamepadButton.dpadCenter`
+/// has no trunk counterpart and is not on the diagram.
+enum GamepadButtonCatalog {
+    static let allButtons: [GamepadButtonSpec] = [
+        GamepadButtonSpec(button: .l2, shortGlyph: "LT", fullName: "Left Trigger (L2 / LT)", zone: .shoulders, secondLifeHint: "SL Zoom Out"),
+        GamepadButtonSpec(button: .l1, shortGlyph: "LB", fullName: "Left Bumper (L1 / LB)", zone: .shoulders, secondLifeHint: "SL Voice Mic"),
+        GamepadButtonSpec(button: .r1, shortGlyph: "RB", fullName: "Right Bumper (R1 / RB)", zone: .shoulders, secondLifeHint: "SL Mouselook"),
+        GamepadButtonSpec(button: .r2, shortGlyph: "RT", fullName: "Right Trigger (R2 / RT)", zone: .shoulders, secondLifeHint: "SL Zoom In"),
+        GamepadButtonSpec(button: .dpadUp, shortGlyph: "▲", fullName: "D-Pad Up", zone: .dpad, secondLifeHint: "SL Move Forward"),
+        GamepadButtonSpec(button: .dpadDown, shortGlyph: "▼", fullName: "D-Pad Down", zone: .dpad, secondLifeHint: "SL Move Back"),
+        GamepadButtonSpec(button: .dpadLeft, shortGlyph: "◀", fullName: "D-Pad Left", zone: .dpad, secondLifeHint: "SL Turn Left"),
+        GamepadButtonSpec(button: .dpadRight, shortGlyph: "▶", fullName: "D-Pad Right", zone: .dpad, secondLifeHint: "SL Turn Right"),
+        GamepadButtonSpec(button: .buttonY, shortGlyph: "Y", fullName: "Y / Triangle", zone: .face, secondLifeHint: "SL Toggle Fly"),
+        GamepadButtonSpec(button: .buttonX, shortGlyph: "X", fullName: "X / Square", zone: .face, secondLifeHint: "SL Interact"),
+        GamepadButtonSpec(button: .buttonB, shortGlyph: "B", fullName: "B / Circle", zone: .face, secondLifeHint: "SL Crouch / Fly Down"),
+        GamepadButtonSpec(button: .buttonA, shortGlyph: "A", fullName: "A / Cross", zone: .face, secondLifeHint: "SL Jump / Fly Up"),
+        GamepadButtonSpec(button: .select, shortGlyph: "View", fullName: "Select / View", zone: .center, secondLifeHint: "SL Hide HUD"),
+        GamepadButtonSpec(button: .start, shortGlyph: "Menu", fullName: "Start / Menu", zone: .center, secondLifeHint: "SL Quick Menu"),
+        GamepadButtonSpec(button: .l3, shortGlyph: "L3", fullName: "Left Stick Click (L3)", zone: .sticks, secondLifeHint: "SL Always Run"),
+        GamepadButtonSpec(button: .r3, shortGlyph: "R3", fullName: "Right Stick Click (R3)", zone: .sticks, secondLifeHint: "SL Reset Camera"),
+    ]
+
+    static func spec(for button: WorldGamepadButton) -> GamepadButtonSpec? {
+        allButtons.first { $0.button == button }
+    }
+}
+
+/// Standard physical game controller layout presets aligned with
+/// Second Life defaults (trunk `GamepadPreset`, cycle 123).
+enum GamepadPreset: String, CaseIterable, Hashable {
+    case slStandard = "SL_STANDARD"
+    case slCameraOrbit = "SL_CAMERA_ORBIT"
+
+    var label: String {
+        switch self {
+        case .slStandard: return "SL Standard"
+        case .slCameraOrbit: return "SL Camera & Flycam"
+        }
+    }
+
+    var summary: String {
+        switch self {
+        case .slStandard: return "Twin-stick movement & camera rotation, A Jump, B Crouch, X Interact, Y Fly, LT/RT Zoom, D-Pad Move"
+        case .slCameraOrbit: return "Left stick Move & Turn, D-Pad Camera Orbit, LT/RT Zoom, LB Sit/Stand, RB Mouselook, R3 Reset Camera"
+        }
+    }
+
+    /// The preset's bindings. Absent = unbound (0 on the trunk).
+    var bindings: [WorldAction: WorldGamepadButton] {
+        switch self {
+        case .slStandard:
+            return [
+                .jumpFlyUp: .buttonA,
+                .crouchFlyDown: .buttonB,
+                .interactReticle: .buttonX,
+                .toggleFly: .buttonY,
+                .toggleVoiceMute: .l1,
+                .toggleMouselook: .r1,
+                .zoomOut: .l2,
+                .zoomIn: .r2,
+                .toggleRun: .l3,
+                .resetCamera: .r3,
+                .moveForward: .dpadUp,
+                .moveBackward: .dpadDown,
+                .turnLeft: .dpadLeft,
+                .turnRight: .dpadRight,
+                .openQuickMenu: .start,
+                .toggleZenHud: .select,
+            ]
+        case .slCameraOrbit:
+            return [
+                .jumpFlyUp: .buttonA,
+                .crouchFlyDown: .buttonB,
+                .interactReticle: .buttonX,
+                .toggleFly: .buttonY,
+                .sitOrStand: .l1,
+                .toggleMouselook: .r1,
+                .zoomOut: .l2,
+                .zoomIn: .r2,
+                .toggleRun: .l3,
+                .resetCamera: .r3,
+                .orbitUp: .dpadUp,
+                .orbitDown: .dpadDown,
+                .orbitLeft: .dpadLeft,
+                .orbitRight: .dpadRight,
+                .openQuickMenu: .start,
+                .toggleZenHud: .select,
+            ]
+        }
+    }
+
+    var leftStickMode: GamepadLeftStickMode {
+        switch self {
+        case .slStandard: return .slStrafe
+        case .slCameraOrbit: return .slTurn
+        }
+    }
+}
+
+/// Live controller button & stick telemetry used by the Visual
+/// Controller Mapper in Settings (trunk `GamepadLiveState`, cycle 123).
+/// Model only: the GameController adapter that feeds it is the
+/// follow-up (O-U74-IOS-3) — until then the diagram shows the
+/// bindings, and presses update this state only through the
+/// controller's visual-mapper path.
+struct GamepadLiveState: Equatable {
+    var pressedButtons: Set<WorldGamepadButton> = []
+    var leftStickX: Float = 0
+    var leftStickY: Float = 0
+    var rightStickX: Float = 0
+    var rightStickY: Float = 0
+    var leftTrigger: Float = 0
+    var rightTrigger: Float = 0
+    var lastButton: WorldGamepadButton? = nil
+}
+
 /// A keyboard chord: a key + modifier flags (trunk `KeyChord`).
 struct WorldKeyChord: Equatable, Hashable {
     let key: WorldKey
@@ -389,6 +548,7 @@ struct WorldInputConfig: Equatable {
     var invertLookX: Bool
     var keyboardEnabled: Bool
     var gamepadEnabled: Bool
+    var leftStickMode: GamepadLeftStickMode
 
     static let defaultKeys: [WorldAction: [WorldKeyChord]] = [
         .moveForward: [WorldKeyChord(key: .w), WorldKeyChord(key: .dpadUp)],
@@ -417,18 +577,27 @@ struct WorldInputConfig: Equatable {
         .openQuickMenu: [WorldKeyChord(key: .f, ctrl: true)],
     ]
 
+    /// The trunk's `GamepadPreset.SL_STANDARD.bindings`, verbatim
+    /// (cycle 123 correction — the pre-123 iOS defaults were a
+    /// partial table: no D-pad movement, no LT/RT zoom, and
+    /// Sit/Stand on D-pad Down, which SL_STANDARD leaves unbound).
     static let defaultGamepadButtons: [WorldAction: WorldGamepadButton?] = [
         .jumpFlyUp: .buttonA,
         .crouchFlyDown: .buttonB,
         .interactReticle: .buttonX,
         .toggleFly: .buttonY,
+        .toggleVoiceMute: .l1,
         .toggleMouselook: .r1,
+        .zoomOut: .l2,
+        .zoomIn: .r2,
         .toggleRun: .l3,
         .resetCamera: .r3,
-        .toggleVoiceMute: .l1,
+        .moveForward: .dpadUp,
+        .moveBackward: .dpadDown,
+        .turnLeft: .dpadLeft,
+        .turnRight: .dpadRight,
         .openQuickMenu: .start,
         .toggleZenHud: .select,
-        .sitOrStand: .dpadDown,
     ]
 
     static let `default` = WorldInputConfig(
@@ -440,7 +609,8 @@ struct WorldInputConfig: Equatable {
         invertLookY: false,
         invertLookX: false,
         keyboardEnabled: true,
-        gamepadEnabled: true
+        gamepadEnabled: true,
+        leftStickMode: .slStrafe
     )
 
     /// Find any OTHER action already bound to `chord`.
@@ -504,6 +674,118 @@ struct WorldInputConfig: Equatable {
         return copy
     }
 
+    /// The button currently bound to `action`, or nil when unbound.
+    /// (The dict stores `WorldGamepadButton?` values, so the lookup
+    /// is a double optional — this flattens it.)
+    func boundButton(for action: WorldAction) -> WorldGamepadButton? {
+        gamepadBindings[action] ?? nil
+    }
+
+    /// Reverse lookup: which action is currently bound to physical
+    /// gamepad `button`, or nil (trunk `actionForGamepadButton`).
+    func actionForGamepadButton(_ button: WorldGamepadButton) -> WorldAction? {
+        for (action, bound) in gamepadBindings where bound == button {
+            return action
+        }
+        return nil
+    }
+
+    /// Which built-in preset exactly matches the current gamepad
+    /// bindings + stick mode, if any (trunk `matchingGamepadPreset`).
+    /// A custom config matches no preset.
+    func matchingGamepadPreset() -> GamepadPreset? {
+        for preset in GamepadPreset.allCases {
+            guard leftStickMode == preset.leftStickMode else { continue }
+            let matches = WorldAction.allCases.allSatisfy { act in
+                boundButton(for: act) == preset.bindings[act]
+            }
+            if matches { return preset }
+        }
+        return nil
+    }
+
+    /// Bind physical `button` to `newAction`, clearing any previous
+    /// binding on `button` first; a nil action unbinds the button
+    /// (trunk `withGamepadButtonMapped`). A zero / absent button is
+    /// a no-op — the config is returned unchanged.
+    func withGamepadButtonMapped(_ button: WorldGamepadButton?, newAction: WorldAction?) -> WorldInputConfig {
+        guard let button else { return self }
+        var updated = gamepadBindings
+        for (act, bound) in updated where bound == button {
+            updated.removeValue(forKey: act)
+        }
+        if let newAction {
+            updated[newAction] = button
+        }
+        var copy = self
+        copy.gamepadBindings = updated
+        return copy
+    }
+
+    /// Apply a built-in preset while keeping keyboard bindings and
+    /// axis tuning intact (trunk `withGamepadPreset`).
+    func withGamepadPreset(_ preset: GamepadPreset) -> WorldInputConfig {
+        var copy = self
+        copy.gamepadBindings = preset.bindings.mapValues { $0 as WorldGamepadButton? }
+        copy.leftStickMode = preset.leftStickMode
+        return copy
+    }
+
+    /// Concise 1–2 word badge names shown inside physical
+    /// controller button hotspots (trunk
+    /// `ControllerMappingLabels.shortActionLabel`).
+    static func shortActionLabel(_ action: WorldAction?) -> String {
+        switch action {
+        case nil: return "Unbound"
+        case .moveForward: return "Move Fwd"
+        case .moveBackward: return "Move Back"
+        case .turnLeft: return "Turn Left"
+        case .turnRight: return "Turn Right"
+        case .strafeLeft: return "Strafe L"
+        case .strafeRight: return "Strafe R"
+        case .jumpFlyUp: return "Jump / Up"
+        case .crouchFlyDown: return "Crouch / Dn"
+        case .toggleFly: return "Toggle Fly"
+        case .toggleRun: return "Always Run"
+        case .toggleMouselook: return "Mouselook"
+        case .resetCamera: return "Reset Cam"
+        case .zoomIn: return "Zoom In"
+        case .zoomOut: return "Zoom Out"
+        case .orbitUp: return "Orbit Up"
+        case .orbitDown: return "Orbit Down"
+        case .orbitLeft: return "Orbit Left"
+        case .orbitRight: return "Orbit Right"
+        case .interactReticle: return "Interact"
+        case .sitOrStand: return "Sit / Stand"
+        case .toggleVoiceMute: return "Voice Mic"
+        case .focusChat: return "Local Chat"
+        case .toggleZenHud: return "Hide HUD"
+        case .openQuickMenu: return "Quick Menu"
+        }
+    }
+
+    /// Left-stick role label for the diagram (trunk
+    /// `ControllerMappingLabels.leftStickSummary`).
+    static func leftStickSummary(_ mode: GamepadLeftStickMode) -> String {
+        switch mode {
+        case .slStrafe: return "Move & Strafe"
+        case .slTurn: return "Move & Turn"
+        }
+    }
+
+    /// Right-stick role label for the diagram (trunk
+    /// `ControllerMappingLabels.rightStickSummary`).
+    func rightStickSummary() -> String {
+        var label = "Camera Rotate"
+        if invertLookY || invertLookX {
+            label += " (Inv"
+            if invertLookX { label += " X" }
+            if invertLookY { label += " Y" }
+            label += ")"
+        }
+        return label
+    }
+
     func serialize() -> String {
         var lines: [String] = ["v=1"]
         lines.append("deadzone=\(stickDeadzone)")
@@ -513,6 +795,7 @@ struct WorldInputConfig: Equatable {
         lines.append("invertX=\(invertLookX)")
         lines.append("kb=\(keyboardEnabled)")
         lines.append("pad=\(gamepadEnabled)")
+        lines.append("leftStickMode=\(leftStickMode.rawValue)")
         for action in WorldAction.allCases {
             let chords = (keyBindings[action] ?? []).map { $0.serialize() }.joined(separator: ",")
             lines.append("k.\(action.rawValue)=\(chords)")
@@ -531,6 +814,7 @@ struct WorldInputConfig: Equatable {
         var invertX = WorldInputConfig.default.invertLookX
         var kb = WorldInputConfig.default.keyboardEnabled
         var pad = WorldInputConfig.default.gamepadEnabled
+        var leftStick = WorldInputConfig.default.leftStickMode
         var keys = defaultKeys
         var pads = defaultGamepadButtons
 
@@ -547,6 +831,7 @@ struct WorldInputConfig: Equatable {
             case "invertX": invertX = v == "true" ? true : (v == "false" ? false : invertX)
             case "kb": kb = v == "true" ? true : (v == "false" ? false : kb)
             case "pad": pad = v == "true" ? true : (v == "false" ? false : pad)
+            case "leftStickMode": leftStick = GamepadLeftStickMode(rawValue: v) ?? leftStick
             default:
                 if k.hasPrefix("k.") {
                     guard let act = WorldAction(rawValue: String(k.dropFirst(2))) else { continue }
@@ -568,7 +853,8 @@ struct WorldInputConfig: Equatable {
             keyBindings: keys, gamepadBindings: pads,
             stickDeadzone: deadzone, lookSensitivity: sensitivity,
             turnSpeedRadPerSec: turnSpeed, invertLookY: invertY,
-            invertLookX: invertX, keyboardEnabled: kb, gamepadEnabled: pad
+            invertLookX: invertX, keyboardEnabled: kb, gamepadEnabled: pad,
+            leftStickMode: leftStick
         )
     }
 
@@ -668,6 +954,22 @@ final class WorldInputController: ObservableObject {
         didSet { recomputeAxes() }
     }
 
+    /// Live controller buttons + sticks for the Visual Controller
+    /// Mapper in Settings (trunk `gamepadLive`).
+    @Published var gamepadLive = GamepadLiveState()
+
+    /// True while the Visual Controller Mapper UI is mounted in
+    /// Settings so physical controller presses/sticks update
+    /// `gamepadLive` without affecting the 3D world (trunk
+    /// `visualMapperActive`). Turning it off resets the live state.
+    var visualMapperActive: Bool = false {
+        didSet {
+            if oldValue && !visualMapperActive {
+                gamepadLive = GamepadLiveState()
+            }
+        }
+    }
+
     private var heldActions = Set<WorldAction>()
     private var leftStickX: Float = 0
     private var leftStickY: Float = 0
@@ -711,9 +1013,15 @@ final class WorldInputController: ObservableObject {
     /// Analog stick input from the future GameController adapter, shaped
     /// by the configured deadzone. Gated like the trunk's
     /// `onGenericMotionEvent`: world must be active, no overlay open,
-    /// gamepad enabled.
+    /// gamepad enabled. While the visual mapper is mounted the sticks
+    /// feed the live diagram state instead (no world effect).
     @discardableResult
     func setLeftStick(x: Float, y: Float) -> Bool {
+        if visualMapperActive {
+            gamepadLive.leftStickX = x
+            gamepadLive.leftStickY = y
+            return false
+        }
         guard worldActive, !overlayOpen, config.gamepadEnabled else { return false }
         leftStickX = WorldInputConfig.shapeAxis(x, deadzone: config.stickDeadzone)
         leftStickY = WorldInputConfig.shapeAxis(y, deadzone: config.stickDeadzone)
@@ -724,6 +1032,11 @@ final class WorldInputController: ObservableObject {
 
     @discardableResult
     func setRightStick(x: Float, y: Float) -> Bool {
+        if visualMapperActive {
+            gamepadLive.rightStickX = x
+            gamepadLive.rightStickY = y
+            return false
+        }
         guard worldActive, !overlayOpen, config.gamepadEnabled else { return false }
         rightStickX = WorldInputConfig.shapeAxis(x, deadzone: config.stickDeadzone)
         rightStickY = WorldInputConfig.shapeAxis(y, deadzone: config.stickDeadzone)
@@ -734,6 +1047,11 @@ final class WorldInputController: ObservableObject {
 
     @discardableResult
     func setTriggers(left: Float, right: Float) -> Bool {
+        if visualMapperActive {
+            gamepadLive.leftTrigger = left
+            gamepadLive.rightTrigger = right
+            return false
+        }
         guard worldActive, !overlayOpen, config.gamepadEnabled else { return false }
         leftTrigger = WorldInputConfig.shapeAxis(left, deadzone: config.stickDeadzone)
         rightTrigger = WorldInputConfig.shapeAxis(right, deadzone: config.stickDeadzone)
@@ -817,6 +1135,8 @@ final class WorldInputController: ObservableObject {
     }
 
     private func handleGamepadEvent(button: WorldGamepadButton, action: WorldKeyEventAction, repeatCount: Int) -> Bool {
+        updateLiveButtonState(button: button, action: action)
+
         if let capture = captureListener {
             if action == .down && repeatCount == 0 {
                 capture(.gamepad(button))
@@ -845,6 +1165,23 @@ final class WorldInputController: ObservableObject {
             }
         }
         return true
+    }
+
+    /// Live diagram telemetry (trunk `updateLiveButtonState`): every
+    /// physical gamepad press updates `gamepadLive` while the visual
+    /// mapper is mounted or a rebind capture is listening — before
+    /// any capture / world gating, so the diagram highlights even
+    /// when the world is not active. The press is NOT consumed here;
+    /// the world gate below still decides consumption.
+    private func updateLiveButtonState(button: WorldGamepadButton, action: WorldKeyEventAction) {
+        guard visualMapperActive || captureListener != nil else { return }
+        switch action {
+        case .down:
+            gamepadLive.pressedButtons.insert(button)
+            gamepadLive.lastButton = button
+        case .up:
+            gamepadLive.pressedButtons.remove(button)
+        }
     }
 
     func clearHeld() {

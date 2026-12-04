@@ -280,6 +280,24 @@ struct WorldInputSettingsView: View {
                     hint: "Off means the controller feeds nothing — the keyboard and touch stay the only inputs.")
             }
 
+            Section("Controller mapping") {
+                NavigationLink {
+                    GamepadMappingDiagramView(controller: controller) { next in
+                        applyConfig(next)
+                    }
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Visual Controller Mapping")
+                        Text("\(config.matchingGamepadPreset()?.label ?? "Custom") Gamepad · Jump \(config.boundButton(for: .jumpFlyUp)?.displayLabel ?? "Unbound") · Fly \(config.boundButton(for: .toggleFly)?.displayLabel ?? "Unbound")")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .frame(minHeight: 48)
+                .accessibilityLabel("Visual controller mapping, \(config.matchingGamepadPreset()?.label ?? "Custom") gamepad")
+                .accessibilityHint("Opens the gamepad diagram: tap a controller button to rebind it, pick a preset, or restore SL Standard.")
+            }
+
             Section("Sensitivity & axes") {
                 inputSlider(
                     name: "Stick Deadzone",

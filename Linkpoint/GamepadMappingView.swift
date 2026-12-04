@@ -1,0 +1,525 @@
+// Linkpoint for iOS — visual game controller mapping (design §14).
+//
+// The Visual Controller Mapping pane for the 3D world input, in iOS
+// parameters. Mirror cycle 123 of Android `738b1860`
+// ("feat: add gamepad controller mapping visualizer",
+// 2026-12-03T22:28:16Z, CI #55 + Publish #76 green, v2.0.0.76 LIVE).
+//
+// Grounded (read at ref 738b1860 via the PAT API Contents endpoint,
+// blob-SHA-verified by recomputation — see docs/GAMEPAD-VISUALIZER-IOS.md):
+// - `WorldInput.kt` — `GamepadPreset` (SL_STANDARD / SL_CAMERA_ORBIT),
+//   `GamepadButtonCatalog` (16 buttons), `GamepadLiveState`,
+//   `InputConfig.matchingGamepadPreset` / `withGamepadButtonMapped` /
+//   `withGamepadPreset`, `leftStickMode` serialize round-trip.
+// - `ControllerMappingDiagram.kt` — `VisualGameControllerPanel`
+//   (preset chips, Clear Pad, shoulder row, contoured deck with
+//   D-pad / center / face diamond / twin sticks, left-stick mode
+//   radio rows, live-press status line), `ControllerMappingLabels`,
+//   `AssignGamepadButtonDialog`, `VisualGamepadButtonPickerGrid`.
+// - `ControlsSettingsScreen.kt` — the panel wiring (preset apply,
+//   clear-all, capture apply via `withGamepadButtonMapped`).
+// - `MoreScreens.kt` — the "Controller: … · <preset> Gamepad" summary
+//   line (the Controls pane carries the iOS equivalent — see below).
+// - `GamepadVisualMappingTest.kt` — the five tests this pane mirrors
+//   (vectors V123-1..V123-5 in the parity doc).
+//
+// iOS parameters honoured:
+// - The diagram is SwiftUI, not a Canvas draw: tappable buttons in
+//   the trunk's layout (shoulders row; D-pad cross, center View/Menu,
+//   face diamond, twin sticks) with the same 16-button catalog.
+// - Gamepad input on iOS is the GameController framework
+//   (GCController) — the mapping MODEL + diagram UI is this chunk;
+//   the live GCController binding is the follow-up (O-U74-IOS-3).
+//   Nothing here hard-codes Android KeyEvent codes: the buttons are
+//   `WorldGamepadButton` values and the adapter pin is the follow-up's.
+// - Touch-first: every diagram button is at least 48 pt (spec S16 /
+//   trap T1's single floor); the pane is a sheet off the Controls
+//   pane (the Camera / Text Mode / LOD pattern) inside the Controls
+//   sheet's NavigationStack.
+// - No hardcoded hex colors (the trunk test's rule, kept); system +
+//   accent colors only. No Switch / Slider in this file — Buttons +
+//   Picker only, each with a spoken label + hint.
+// - Persistence rides the existing per-account file store
+//   (`WorldInputSettingsStore`, D-WC-IOS-2): the diagram edits the
+//   same `WorldInputConfig` the Controls pane owns — no second store,
+//   no UserDefaults mirror of the same table (D-GP-IOS-6).
+//
+// Decisions:
+// - D-GP-IOS-1 The rebind UI is tap-a-button → action picker sheet
+//   (the trunk's `AssignGamepadButtonDialog` shape): the full action
+//   list grouped by category, plus Unbound, plus Cancel. Tapping
+//   applies `withGamepadButtonMapped` (reassign clears the previous
+//   owner; Unbound clears the button). Live physical capture (press
+//   a pad button to bind it) waits on the GCController adapter —
+//   the sheet says so instead of pretending to listen.
+// - D-GP-IOS-2 Presets are a segmented Picker (SL Standard /
+//   SL Camera & Flycam); when the config matches neither, the pane
+//   shows "Custom mapping" and no segment is selected — the trunk's
+//   `activePreset == nil` state, verbatim.
+// - D-GP-IOS-3 The left-stick mode is two radio rows (the trunk's
+//   `ThemedRadioRow` shape): Twin-Stick (Move & Strafe) / SL Classic
+//   (Move & Turn). Picking a mode alone does NOT apply a preset —
+//   the trunk keeps mode and bindings independent except through
+//   `withGamepadPreset`.
+// - D-GP-IOS-4 "Clear Pad" unbinds all 16 buttons (the trunk's
+//   `onClearAllGamepad`); "Restore SL Standard" applies the preset.
+//   Both are explicit buttons, never a swipe or a hidden gesture.
+// - D-GP-IOS-5 The diagram sets `controller.visualMapperActive`
+//   while mounted so physical presses highlight the diagram without
+//   driving the world (the trunk's `visualMapperActive` gate); it
+//   clears it on disappear, which resets the live state.
+//
+// UNVERIFIED-ON-APPLE: no Xcode compile here; the GCController live
+// binding (O-U74-IOS-3), the live highlight path on a real pad, and
+// the VoiceOver order of the diagram clusters are first-build pins
+// (T123.1–T123.3). No live leg is claimed: no live ViewerSession in
+// the shell yet for this UI to drive.
+
+import SwiftUI
+
+/// The visual controller mapping pane (trunk
+/// `VisualGameControllerPanel`): preset picker, the tappable
+/// gamepad diagram, left-stick mode rows, and restore / clear.
+/// The pane reads the bridge-owned input controller; its `onChange`
+/// is the session cycle's push seam (the LOD `lodFactor` pattern):
+/// until the world view exists the settings persist only, and the
+/// input controller picks the new value up on the next apply.
+struct GamepadMappingDiagramView: View {
+    @ObservedObject var controller: WorldInputController
+    var onChange: (WorldInputConfig) -> Void = { _ in }
+
+    @State private var rebindButton: WorldGamepadButton?
+    @State private var showingRestoreConfirm = false
+
+    private var config: WorldInputConfig { controller.config }
+    private var live: GamepadLiveState { controller.gamepadLive }
+    private var activePreset: GamepadPreset? { config.matchingGamepadPreset() }
+
+    var body: some View {
+        Form {
+            Section {
+                presetPicker
+                Text(activePreset?.summary ?? "Custom mapping — tap any controller button on the diagram to edit or swap.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                HStack(spacing: 12) {
+                    Button("Restore SL Standard") {
+                        showingRestoreConfirm = true
+                    }
+                    .buttonStyle(.bordered)
+                    .frame(minHeight: 48)
+                    .accessibilityHint("Restores the SL Standard preset: A Jump, B Crouch, X Interact, Y Fly, LT/RT Zoom, D-Pad Move.")
+                    Button("Clear Pad") {
+                        clearAllGamepad()
+                    }
+                    .buttonStyle(.bordered)
+                    .frame(minHeight: 48)
+                    .accessibilityHint("Unbinds every controller button.")
+                }
+            } header: {
+                Text("Controller preset")
+            } footer: {
+                Text(connectedSummary)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section("Controller diagram") {
+                shouldersRow
+                deck
+            }
+
+            Section("Left Stick Horizontal Axis") {
+                ForEach(GamepadLeftStickMode.allCases, id: \.self) { mode in
+                    leftStickModeRow(mode)
+                }
+            }
+
+            if live.lastButton != nil || !live.pressedButtons.isEmpty {
+                Section {
+                    Text(liveStatusLine)
+                        .font(.callout)
+                } header: {
+                    Text("Live controller")
+                }
+            }
+
+            Section {
+                Text("The diagram edits the same bindings the Controls pane owns — they persist per account and the world view applies them when it lands. Live controller highlights arrive with the GameController binding (O-U74-IOS-3); until then, tap a button to rebind it.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .navigationTitle("Controller Mapping")
+        .onAppear {
+            controller.visualMapperActive = true
+        }
+        .onDisappear {
+            controller.visualMapperActive = false
+        }
+        .sheet(item: $rebindButton) { button in
+            rebindSheet(button: button)
+        }
+        .alert("Restore SL Standard?", isPresented: $showingRestoreConfirm) {
+            Button("Restore", role: .destructive) {
+                applyConfig(config.withGamepadPreset(.slStandard))
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This replaces the current controller mapping with SL Standard (A Jump, B Crouch, X Interact, Y Fly, LT/RT Zoom, D-Pad Move).")
+        }
+    }
+
+    // MARK: - Preset picker (D-GP-IOS-2)
+
+    /// The two presets as a segmented picker; a custom config shows
+    /// no selection (the trunk's `activePreset == nil` state).
+    private var presetPicker: some View {
+        Picker("Controller preset", selection: presetSelection) {
+            Text(GamepadPreset.slStandard.label).tag(GamepadPreset.slStandard as GamepadPreset?)
+            Text(GamepadPreset.slCameraOrbit.label).tag(GamepadPreset.slCameraOrbit as GamepadPreset?)
+        }
+        .pickerStyle(.segmented)
+        .frame(minHeight: 48)
+        .accessibilityLabel("Controller preset")
+        .accessibilityHint("SL Standard is twin-stick movement and camera rotation. SL Camera and Flycam puts camera orbit on the D-Pad.")
+    }
+
+    /// A settable selection that applies the picked preset and reads
+    /// back nil for a custom config (a Picker selection must be
+    /// settable even when the current value matches no segment).
+    private var presetSelection: Binding<GamepadPreset?> {
+        Binding(
+            get: { activePreset },
+            set: { preset in
+                guard let preset else { return }
+                applyConfig(config.withGamepadPreset(preset))
+            }
+        )
+    }
+
+    /// "Connected: <name>" when a pad is known, else the
+    /// pre-configure line (the trunk's subtitle, verbatim shape).
+    private var connectedSummary: String {
+        if !controller.connectedGamepads.isEmpty {
+            return "Connected: \(controller.connectedGamepads.joined(separator: ", ")) · Tap any button to bind"
+        }
+        if !config.gamepadEnabled {
+            return "Controller disabled in Controls · Tap any button to pre-configure SL bindings"
+        }
+        return "Tap any physical button below to assign jumping, camera, or movement"
+    }
+
+    // MARK: - Diagram (trunk layout, SwiftUI)
+
+    /// Shoulders row: LT, LB, RB, RT (trunk order).
+    private var shouldersRow: some View {
+        HStack(spacing: 8) {
+            ForEach([WorldGamepadButton.l2, .l1, .r1, .r2], id: \.self) { button in
+                diagramButton(button: button)
+            }
+        }
+    }
+
+    /// The contoured deck: D-pad left, View/Menu center, face diamond
+    /// right; twin sticks below (the trunk's deck shape).
+    private var deck: some View {
+        VStack(spacing: 12) {
+            HStack(alignment: .center, spacing: 8) {
+                dpadCluster
+                centerCluster
+                faceDiamond
+            }
+            Divider()
+            HStack(spacing: 10) {
+                stickCard(
+                    title: "Left Stick",
+                    roleLabel: WorldInputConfig.leftStickSummary(config.leftStickMode),
+                    clickButton: .l3
+                )
+                stickCard(
+                    title: "Right Stick",
+                    roleLabel: config.rightStickSummary(),
+                    clickButton: .r3
+                )
+            }
+        }
+        .padding(.vertical, 4)
+    }
+
+    /// D-pad cross: Up on top, Left/Right in the middle, Down below
+    /// (the trunk's `DpadCluster`).
+    private var dpadCluster: some View {
+        VStack(spacing: 6) {
+            HStack(spacing: 6) {
+                Spacer().frame(width: 48, height: 48)
+                diagramButton(button: .dpadUp, shape: .cross)
+                Spacer().frame(width: 48, height: 48)
+            }
+            HStack(spacing: 6) {
+                diagramButton(button: .dpadLeft, shape: .cross)
+                Text("D-Pad")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .frame(width: 48, height: 48)
+                diagramButton(button: .dpadRight, shape: .cross)
+            }
+            HStack(spacing: 6) {
+                Spacer().frame(width: 48, height: 48)
+                diagramButton(button: .dpadDown, shape: .cross)
+                Spacer().frame(width: 48, height: 48)
+            }
+        }
+    }
+
+    /// View / Menu center cluster (the trunk's `CenterMenuCluster`).
+    private var centerCluster: some View {
+        VStack(spacing: 8) {
+            diagramButton(button: .select, shape: .pill)
+            diagramButton(button: .start, shape: .pill)
+        }
+    }
+
+    /// Face diamond: Y on top, X left, B right, A below (the trunk's
+    /// `FaceDiamondCluster`).
+    private var faceDiamond: some View {
+        VStack(spacing: 6) {
+            HStack(spacing: 6) {
+                Spacer().frame(width: 48, height: 48)
+                diagramButton(button: .buttonY, shape: .circle)
+                Spacer().frame(width: 48, height: 48)
+            }
+            HStack(spacing: 6) {
+                diagramButton(button: .buttonX, shape: .circle)
+                Spacer().frame(width: 48, height: 48)
+                diagramButton(button: .buttonB, shape: .circle)
+            }
+            HStack(spacing: 6) {
+                Spacer().frame(width: 48, height: 48)
+                diagramButton(button: .buttonA, shape: .circle)
+                Spacer().frame(width: 48, height: 48)
+            }
+        }
+    }
+
+    /// One analog stick card: the stick circle with its role label
+    /// plus its click hotspot (the trunk's `AnalogStickCard`).
+    private func stickCard(title: String, roleLabel: String, clickButton: WorldGamepadButton) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title)
+                .font(.callout)
+            Text(roleLabel)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(Color.secondary.opacity(0.2))
+                    .frame(width: 56, height: 56)
+                    .overlay(
+                        Circle()
+                            .fill(Color.accentColor.opacity(0.35))
+                            .frame(width: 24, height: 24)
+                            .offset(
+                                x: CGFloat(liveStickOffset(for: clickButton).x * 12),
+                                y: CGFloat(liveStickOffset(for: clickButton).y * 12)
+                            )
+                    )
+                    .accessibilityHidden(true)
+                diagramButton(button: clickButton, shape: .circle)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(8)
+        .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    /// The live stick deflection for the card's stick (0, 0 until the
+    /// GameController adapter feeds it).
+    private func liveStickOffset(for clickButton: WorldGamepadButton) -> (x: Float, y: Float) {
+        clickButton == .l3 ? (live.leftStickX, live.leftStickY) : (live.rightStickX, live.rightStickY)
+    }
+
+    // MARK: - One diagram button
+
+    private enum DiagramButtonShape {
+        case rounded, circle, cross, pill
+    }
+
+    /// One tappable diagram button: the catalog glyph, the bound
+    /// action's short label underneath, pressed highlight from the
+    /// live state, selected ring while its rebind sheet is open.
+    /// Tapping opens the rebind sheet (D-GP-IOS-1).
+    private func diagramButton(button: WorldGamepadButton, shape: DiagramButtonShape = .rounded) -> some View {
+        let spec = GamepadButtonCatalog.spec(for: button)
+        let bound = config.actionForGamepadButton(button)
+        let pressed = live.pressedButtons.contains(button)
+        let selected = rebindButton == button
+        return Button {
+            rebindButton = button
+        } label: {
+            VStack(spacing: 2) {
+                Text(spec?.shortGlyph ?? button.displayLabel)
+                    .font(.headline)
+                Text(WorldInputConfig.shortActionLabel(bound))
+                    .font(.caption2)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+            .frame(minWidth: 48, minHeight: 48)
+            .padding(4)
+            .background(
+                pressed ? Color.accentColor.opacity(0.35)
+                    : Color.secondary.opacity(0.12),
+                in: buttonBackgroundShape(shape)
+            )
+            .overlay(
+                buttonBackgroundShape(shape)
+                    .stroke(selected ? Color.accentColor : Color.clear, lineWidth: 2)
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(spec?.fullName ?? button.displayLabel), \(WorldInputConfig.shortActionLabel(bound))")
+        .accessibilityHint("Rebind \(spec?.fullName ?? button.displayLabel). \(spec?.secondLifeHint ?? "")")
+        .accessibilityValue(pressed ? "Pressed" : "Not pressed")
+    }
+
+    private func buttonBackgroundShape(_ shape: DiagramButtonShape) -> some Shape {
+        switch shape {
+        case .circle:
+            return AnyShape(Circle())
+        case .pill:
+            return AnyShape(Capsule())
+        case .rounded, .cross:
+            return AnyShape(RoundedRectangle(cornerRadius: 10))
+        }
+    }
+
+    // MARK: - Left-stick mode rows (D-GP-IOS-3)
+
+    private func leftStickModeRow(_ mode: GamepadLeftStickMode) -> some View {
+        Button {
+            var next = config
+            next.leftStickMode = mode
+            applyConfig(next)
+        } label: {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(mode.label)
+                    Text(mode.summary)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                if config.leftStickMode == mode {
+                    Image(systemName: "checkmark")
+                        .foregroundStyle(Color.accentColor)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .frame(minHeight: 48)
+        .accessibilityLabel("\(mode.label). \(mode.summary)")
+        .accessibilityValue(config.leftStickMode == mode ? "Selected" : "Not selected")
+    }
+
+    // MARK: - Live status line (trunk shape)
+
+    /// "Pressed: <buttons> → <action>" while held, else the last
+    /// button pressed (the trunk's live feedback line).
+    private var liveStatusLine: String {
+        if !live.pressedButtons.isEmpty {
+            let names = live.pressedButtons
+                .sorted { $0.rawValue < $1.rawValue }
+                .map { $0.displayLabel }
+            let action = live.pressedButtons.first.flatMap { config.actionForGamepadButton($0) }
+            let suffix = action.map { " → \($0.label)" } ?? " (Unbound)"
+            return "Pressed: \(names.joined(separator: " + "))\(suffix)"
+        }
+        if let last = live.lastButton {
+            return "Last button pressed: \(last.displayLabel)"
+        }
+        return ""
+    }
+
+    // MARK: - Rebind sheet (D-GP-IOS-1)
+
+    /// The action picker for one physical button (the trunk's
+    /// `AssignGamepadButtonDialog` shape): every bindable action
+    /// grouped by category, plus Unbound, plus Cancel. Choosing
+    /// applies `withGamepadButtonMapped` — reassign clears the
+    /// button's previous owner; Unbound clears the button.
+    private func rebindSheet(button: WorldGamepadButton) -> some View {
+        NavigationStack {
+            List {
+                Section {
+                    Text("Live capture (press a pad button to bind it) arrives with the GameController binding — until then, pick the action below.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Section("Unbind") {
+                    Button("Unbound") {
+                        applyConfig(config.withGamepadButtonMapped(button, newAction: nil))
+                        rebindButton = nil
+                    }
+                    .frame(minHeight: 48)
+                    .accessibilityHint("Removes the binding from \(GamepadButtonCatalog.spec(for: button)?.fullName ?? button.displayLabel).")
+                }
+                ForEach([WorldActionCategory.movement, .camera, .interaction, .interface], id: \.self) { category in
+                    Section(category.rawValue) {
+                        ForEach(WorldAction.allCases.filter { $0.category == category }, id: \.self) { action in
+                            Button(action.label) {
+                                applyConfig(config.withGamepadButtonMapped(button, newAction: action))
+                                rebindButton = nil
+                            }
+                            .frame(minHeight: 48)
+                            .accessibilityHint("Binds \(GamepadButtonCatalog.spec(for: button)?.fullName ?? button.displayLabel) to \(action.label).")
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Bind \(GamepadButtonCatalog.spec(for: button)?.fullName ?? button.displayLabel)")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { rebindButton = nil }
+                }
+            }
+        }
+    }
+
+    // MARK: - Helpers
+
+    /// Unbind every controller button (the trunk's `onClearAllGamepad`).
+    private func clearAllGamepad() {
+        var next = config
+        for action in WorldAction.allCases {
+            next.gamepadBindings.removeValue(forKey: action)
+        }
+        applyConfig(next)
+    }
+
+    private func applyConfig(_ next: WorldInputConfig) {
+        onChange(next)
+    }
+}
+
+// MARK: - Rebind sheet presentation
+
+/// `WorldGamepadButton` as a sheet item: the button being rebound.
+extension WorldGamepadButton: Identifiable {
+    public var id: String { rawValue }
+}
+
+/// Type-erased shape for the diagram buttons (circle / capsule /
+/// rounded rect share one call site).
+private struct AnyShape: Shape {
+    private let pathBuilder: (CGRect) -> Path
+
+    init<S: Shape>(_ shape: S) {
+        pathBuilder = { rect in shape.path(in: rect) }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        pathBuilder(rect)
+    }
+}

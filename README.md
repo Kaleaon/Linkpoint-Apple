@@ -361,6 +361,17 @@ At Joe's direction the shared-core question is settled family-wide by
 Cross-platform mirror legs land here per cycle; the record lives in
 `docs/MIRROR-CYCLE-*.md` and the Apple goal's `STATE.md`.
 
+- **Cycle 123 (Dec 4, 2026):** Gamepad controller mapping visualizer
+  landed — `Linkpoint/GamepadMappingView.swift` (SwiftUI diagram:
+  tap a button to rebind, preset picker, restore) + the gamepad
+  model in `Linkpoint/WorldInput.swift` (SL_STANDARD /
+  SL_CAMERA_ORBIT presets, 16-button catalog, rebind/unbind,
+  `leftStickMode` serialize round-trip), mirroring Linkpoint-Android
+  `738b1860`. Defaults corrected to SL_STANDARD (D-pad movement +
+  LT/RT zoom). Live GCController binding is the follow-up; no Xcode
+  compile on this VM — Apple proof pending. See
+  `docs/GAMEPAD-VISUALIZER-IOS.md`.
+
 - **Cycle 122 (Dec 3, 2026):** O1 layout-model core landed —
   `Linkpoint/LayoutModel.swift` (dock/panel/pack-geometry model,
   Zen, persistence, unobstructed-fraction math), mirroring
