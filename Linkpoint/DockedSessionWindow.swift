@@ -1,0 +1,869 @@
+// Linkpoint for iOS — O2 docked session window (desktop-overhaul
+// scope §4 item 2).
+//
+// The SwiftUI adapter over the cycle-122 O1 `LayoutModel.swift`, the
+// iOS mirror of linkpoint-pc remote main `ee11e998` (parent
+// `80437970`, tree `52115e43`, committed 2026-12-04T07:54:29Z):
+// `PcDockedWindow.kt` +604 (blob
+// `ffe637a5593286d0fe23cb833443954f3f8ff530`), `PcLayoutModel.kt` +6/−1
+// (blob `bd5a5260632a29d5bdab96aefa2c4a0edf2f597e` — the V-O2-9
+// floatRect open-gate), `AppConfig.kt` +10 (blob
+// `324331ed2a158e1fa99e68ae35937537bf4ffec5` — the
+// `layout.docked.enabled` flag), `Main.kt` +151/−8 (blob
+// `1a194f491128556f5e23c1d68c4cb3a00a8f866e` — wiring + the
+// raisePanel re-read fix), `SelfTest.kt` +1404/−1062 (blob
+// `cf102ba2abb7481ad9d2ad9507537da49344fdc9` —
+// `runO2DockedWindowChecks`, 12 vectors V-O2-1..V-O2-12).
+// Local reference: pc-seed `eb41fed` (same tree `52115e43`,
+// same author date — the push recreated the commit, so the local
+// sha differs while the content is identical).
+//
+// The model package stays SwiftUI-free (`LayoutModel.swift`); this
+// file is the SwiftUI side of the boundary. The adapter never
+// constructs panels: the shell builds every panel view exactly as
+// today and hands the adapter a builders map (id -> () -> AnyView)
+// plus display titles. The adapter only decides CONTAINERS: which
+// view lives in which dock, which floats as a sheet, which sits in
+// the MORE · LEGACY list — and it re-parents views between those
+// containers as the model state changes (D-O2-3, D-O2-11 carried).
+//
+// TODO(first-Xcode-build): the O122.1 first-build pins apply here
+// too — `@Published` + `@ObservedObject` wiring, the
+// `Binding<DockedFloatingSheet?>` sheet dance, the
+// `.task(id: proxy.size)` viewport update, and the segmented
+// `Picker` inside the bottom chat dock. No Xcode compile on this
+// VM — Apple proof pending.
+
+import Foundation
+import SwiftUI
+
+// MARK: - The docked-layout flag (V-O2-1)
+
+// Docked layout (desktop overhaul O2, scope §4 item 2): the session
+// window's docked (docked-panels) shape vs the tabbed shape. Default
+// OFF — the overhaul never strands Joe without a working viewer
+// (scope §9). Read once, at session-window build time; toggling
+// takes effect at the next login, never mid-session (O2 D-O2-1 /
+// D-O2-2 carried). The bridge stores it in AppConfig
+// (`dockedLayoutEnabled`, `layout.docked.enabled`); iOS stores the
+// same key in UserDefaults. There is no command-line override.
+public enum DockedLayoutFlag {
+
+    /// The flag key — identical on every shell, so the setting is
+    /// portable (F122.6: keys are the model's, the store is the
+    /// shell's choice).
+    public static let key = "layout.docked.enabled"
+
+    /// Pure read over a string store (the vector seam): a missing
+    /// key loads false, only the literal "true" enables.
+    public static func isEnabled(in store: [String: String]) -> Bool {
+        store[key] == "true"
+    }
+
+    /// The live read. A missing key loads false; a non-string value
+    /// (e.g. a Bool stored by an older build) also reads false —
+    /// fail-closed to the tabbed shape, never to a half-docked one.
+    public static func isEnabled(
+        defaults: UserDefaults = .standard
+    ) -> Bool {
+        defaults.string(forKey: key) == "true"
+    }
+
+    /// The live write. Stored as the literal "true"/"false" so the
+    /// value reads back through the same string path the bridge
+    /// `.properties` file uses.
+    public static func setEnabled(
+        _ enabled: Bool, defaults: UserDefaults = .standard
+    ) {
+        defaults.set(enabled ? "true" : "false", forKey: key)
+    }
+}
+
+// MARK: - Panel homes (V-O2-4)
+
+/// Where one panel lives in the docked window. The V-O2-4
+/// tab-count-parity rule: every tab slot has exactly one home —
+/// BASE / dock / corner / chat mode / floating sheet / legacy list —
+/// and none maps NOWHERE.
+public enum DockedPanelHome: Equatable {
+    /// The 3D world, the BASE layer under everything.
+    case base
+    /// An open panel in a LEFT / RIGHT / BOTTOM dock.
+    case docked
+    /// The Map panel's compact form in the bottom-trailing corner
+    /// (shown only while the full Map panel is closed).
+    case corner
+    /// The IM-mode content of the Chat panel (the Messages tab).
+    case chatMode
+    /// A floating panel: its home is the sheet it opens on raise.
+    case floating
+    /// An unmigrated panel in the MORE · LEGACY list.
+    case strip
+    /// No home — a parity failure if any of the 25 tab ids maps here.
+    case nowhere
+}
+
+/// The Chat panel's modes (spec §2). LOCAL is the local-chat tab
+/// content, IM is the Messages tab content, GROUP is a chip + a
+/// GROUPS raise button (the one groups list lives in the Groups
+/// panel — O4-groups D-O4-groups-2 — so GROUP mode carries no
+/// second list).
+public enum DockedChatMode: String, CaseIterable {
+    case local = "LOCAL"
+    case im = "IM"
+    case group = "GROUP"
+}
+
+/// One floating panel's sheet, for SwiftUI's `.sheet(item:)`.
+/// The sheet's identity IS the panel id (D-O2-IOS-5): reopening
+/// re-shows the same panel at its saved model rect — the iOS form
+/// of the bridge's same-handle rule (D-O2-10).
+public struct DockedFloatingSheet: Identifiable {
+    public let id: String
+    public init(id: String) { self.id = id }
+}
+
+// MARK: - The O2 docked session window
+
+/// The O2 docked session window (spec §2/§4).
+///
+/// Owns the docked root (the view that replaces the tabbed pane
+/// when the flag is on) and the floating sheets. The session chrome
+/// — header, TPV disclosure, sound strip, status line — stays the
+/// shell's; the adapter never touches frame chrome (D-O2-7
+/// carried).
+///
+/// - Parameters:
+///   - initialState: the model state to render first (loaded from
+///     UserDefaults by `loadLayoutState`, or the pack default).
+///   - panelBuilders: one lazy builder per panel id. Registry ids
+///     use the O1 ids ("chat", "friends", "radar", "map",
+///     "world_3d", …); "chat.im" is the IM-mode content of the
+///     Chat panel (the Messages tab); ids with no registry entry
+///     (bridge extras added after O1, e.g. "asset_upload") land in
+///     the legacy list under their title.
+///   - titles: display titles per builder id (the tab titles the
+///     shell already uses); the registry title is the fallback.
+///   - onStateChange: called with the new state after every gesture
+///     (persist + re-render); the shell wires it to
+///     `saveLayoutState`.
+///   - onRaiseGroups: called when the Chat panel's GROUP mode asks
+///     for the Groups panel (the one list lives in the Groups panel
+///     — O4-groups D-O4-groups-2 — so GROUP mode carries a chip +
+///     a GROUPS raise button, not a second list).
+public final class DockedSessionWindow: ObservableObject {
+
+    public var state: LpLayoutState {
+        get { _state }
+        // The view reads `state` through @Published; the setter is
+        // private so every mutation flows through `transition(_:)`.
+        private set { _state = newValue }
+    }
+
+    @Published private var _state: LpLayoutState
+
+    /// The Chat panel's mode (LOCAL / IM / GROUP).
+    @Published public var chatMode: DockedChatMode = .local
+
+    /// The floating panel currently presented as a sheet, if any.
+    /// iOS presents one sheet at a time (D-O2-IOS-4): the presented
+    /// panel is the top of `floatingStack` that is open, floating,
+    /// and visible (Zen off). The stack keeps raise order; raising
+    /// moves a panel to the top, which is the iOS form of "raise
+    /// brings to front" (the bridge shows all floating dialogs at
+    /// once — a desktop affordance with no iOS equivalent).
+    @Published public private(set) var presentedFloatingId: String?
+
+    /// Live floating panels, in raise order — one entry per floating
+    /// panel id. A closed panel stays in this stack (hidden,
+    /// undisposed) so reopening re-shows the SAME panel at its
+    /// saved rect (D-O2-10 carried); the stack is cleared only by
+    /// `disposeFloatingSheets()` at session close. This mirrors the
+    /// bridge's `floating` handle map, whose `floatingCount()` also
+    /// counts hidden handles.
+    public private(set) var floatingStack: [String] = []
+
+    /// The live legacy list (rebuilt on every render).
+    public private(set) var legacyStripIds: [String] = []
+
+    /// Built panel views, cached by id (builders run once, lazily —
+    /// D-O2-9 carried).
+    private var built: [String: AnyView] = [:]
+
+    private let panelBuilders: [String: () -> AnyView]
+    private let titles: [String: String]
+    private let onStateChange: (LpLayoutState) -> Void
+    private let onRaiseGroups: () -> Void
+
+    public init(
+        initialState: LpLayoutState,
+        panelBuilders: [String: () -> AnyView],
+        titles: [String: String] = [:],
+        onStateChange: @escaping (LpLayoutState) -> Void = { _ in },
+        onRaiseGroups: @escaping () -> Void = {}
+    ) {
+        self._state = initialState
+        self.panelBuilders = panelBuilders
+        self.titles = titles
+        self.onStateChange = onStateChange
+        self.onRaiseGroups = onRaiseGroups
+        rebuildLegacyStrip()
+        syncFloatingPresentation()
+    }
+
+    // ---- The 25 tab slots (V-O2-4) ----
+
+    /// The 25 tab slots the bridge's Main.kt hands the adapter
+    /// (V-O2-4's `o2TabIds`, verbatim order). Extended-gated panels
+    /// (Messages/Friends/Groups) count with builders present, as
+    /// Main.kt passes them when Extended. The iOS shell has no
+    /// Main.kt tab list of its own yet — this list is the parity
+    /// set the home assignment is checked against (C125.4).
+    public static let tabIds: [String] = [
+        "world_3d", "chat", "chat.im", "friends", "radar", "map",
+        "offers", "groups", "transactions", "mute_list", "inventory",
+        "search", "profile", "area_search", "blacklist",
+        "animation_override", "poser", "photo_tools", "material_editor",
+        "asset_upload", "settings", "automation", "text_mode", "camera",
+        "voice",
+    ]
+
+    /// Panels migrated to a docked home in O2 (spec §2): chat
+    /// (BOTTOM, with IM mode), friends (LEFT), radar (RIGHT),
+    /// map (RIGHT/corner), world_3d (BASE), offers/settings/camera/
+    /// voice (FLOATING). Everything else rides the legacy list
+    /// until its O4 migration.
+    public static let migratedIds: Set<String> = [
+        "world_3d", "chat", "chat.im", "friends", "radar", "map",
+        "offers", "settings", "camera", "voice",
+    ]
+
+    // ---- Panel construction (lazy + guarded, D-O2-9) ----
+
+    /// Build (once) or return the cached view for `id`.
+    ///
+    /// D-O2-IOS-7 (guarded-builder drill, the M5.1 lesson,
+    /// adapter-side): Swift view builders cannot throw at
+    /// construction time the way Kotlin builders can, so there is
+    /// no throwing-builder seam to catch. The guard that carries
+    /// is the honest placeholder: a missing builder yields the
+    /// "not available in this build" view in its slot, the window
+    /// still opens, and the builder runs exactly once (cached —
+    /// the portable half of V-O2-10). A builder that wants to
+    /// report a failure returns the placeholder itself.
+    public func panelView(id: String) -> AnyView {
+        if let cached = built[id] { return cached }
+        let def = LpLayoutModel.def(id)
+        let title = titles[id] ?? def?.title ?? id
+        let view: AnyView
+        if let builder = panelBuilders[id] {
+            view = builder()
+        } else {
+            view = AnyView(
+                Text("The \(title) panel is not available in this build.")
+                    .accessibilityLabel("\(title) panel not available")
+            )
+        }
+        built[id] = view
+        return view
+    }
+
+    // ---- Homes (V-O2-4) ----
+
+    /// The home of one tab slot in the current state.
+    ///
+    /// Order matters (STRIP-first, then the FLOATING fallback):
+    /// a closed panel whose def floats and which is NOT in the
+    /// strip is a migrated floating panel (offers/settings/camera/
+    /// voice) — its home is the sheet it opens on raise. The live
+    /// slot reads HIDDEN for every closed panel (O1 V-O1-6), so
+    /// the FLOATING arm above cannot see it; the strip is checked
+    /// first so unmigrated floating panels (profile/transactions)
+    /// still map to the strip, where the adapter hosts them today.
+    public static func home(
+        for id: String, in state: LpLayoutState,
+        legacyStripIds: [String]
+    ) -> DockedPanelHome {
+        if id == "world_3d" { return .base }
+        if id == "chat.im" { return .chatMode }
+        let panelState = state.panels[id]
+        if panelState?.open == true && panelState?.slot == .floating {
+            return .floating
+        }
+        if id == "map" && panelState?.open == false { return .corner }
+        if panelState?.open == true { return .docked }
+        if legacyStripIds.contains(id) { return .strip }
+        if LpLayoutModel.def(id)?.defaultSlot == .floating {
+            return .floating
+        }
+        return .nowhere
+    }
+
+    /// The home of one tab slot in this window's current state.
+    public func home(for id: String) -> DockedPanelHome {
+        Self.home(for: id, in: state, legacyStripIds: legacyStripIds)
+    }
+
+    /// Every tab slot has exactly one home (V-O2-4): no NOWHERE.
+    public func allTabIdsHaveHomes() -> Bool {
+        Self.tabIds.allSatisfy { home(for: $0) != .nowhere }
+    }
+
+    // ---- The MORE · LEGACY list (D-O2-4) ----
+
+    /// The legacy list (D-O2-4): every panel that has not migrated
+    /// yet in O4, in registry order, plus any builder id with no
+    /// registry entry (bridge extras added after O1). The list is
+    /// labelled so Joe can see what is still tabbed; it shrinks
+    /// panel by panel as O4 lands and disappears with the last
+    /// panel. Panels that were never tabs (Notices, Teleport,
+    /// Objects, Parcel, Cache, Diagnostics) are NOT here — they
+    /// stay where they are today until their O4 migration reads
+    /// their host (G-O2-1 carried).
+    ///
+    /// iOS form: a sheet with a List, not a tab strip — there is
+    /// no tab-strip container in the iOS session window. The
+    /// "MORE · LEGACY" button opens it; tapping a row raises the
+    /// panel (D-O2-IOS-3).
+    public static func legacyStripIds(
+        builders: [String: () -> AnyView]
+    ) -> [String] {
+        let registryIds = LpLayoutModel.registry
+            .filter { !migratedIds.contains($0.id) }
+            .map { $0.id }
+        let extraIds = builders.keys.filter { id in
+            !migratedIds.contains(id) && LpLayoutModel.def(id) == nil
+        }.sorted()
+        return registryIds + extraIds
+    }
+
+    private func rebuildLegacyStrip() {
+        legacyStripIds = Self.legacyStripIds(builders: panelBuilders)
+    }
+
+    /// The legacy list's index for `id`, or -1 when the panel is
+    /// not in the list (the shell selects it there).
+    public func legacyStripIndex(id: String) -> Int {
+        legacyStripIds.firstIndex(of: id) ?? -1
+    }
+
+    // ---- Docks (what the view renders) ----
+
+    /// Open panels in a side dock, in stack order — the panels the
+    /// view lays out at their `panelRect` frames.
+    public func sideDockPanelIds(slot: LpDockSlot) -> [String] {
+        LpLayoutModel.registry
+            .filter { def in
+                guard let ps = state.panels[def.id] else { return false }
+                return ps.open && ps.slot == slot
+            }
+            .sorted { (state.panels[$0.id]?.stackIndex ?? 0)
+                < (state.panels[$1.id]?.stackIndex ?? 0) }
+            .map { $0.id }
+    }
+
+    /// Open docked panels (LEFT / RIGHT / BOTTOM, excluding the
+    /// Chat panel, which the view renders with its mode switcher).
+    public func dockedPanelIds() -> [String] {
+        (sideDockPanelIds(slot: .left) + sideDockPanelIds(slot: .right))
+            .filter { $0 != "chat" }
+    }
+
+    /// Whether the minimap corner shows: the Map panel is closed
+    /// and a map builder exists. While the Map panel is open the
+    /// corner stays empty — the full map is visible in the dock
+    /// then, and the corner would duplicate it. The corner IS the
+    /// map view, re-parented (spec §2: a view of the Map panel,
+    /// not a second Map).
+    public func showsMinimapCorner() -> Bool {
+        state.panels["map"]?.open != true
+            && panelBuilders["map"] != nil
+            && !state.zen
+    }
+
+    // ---- Gestures (D-O2-11: every gesture is a model transition) ----
+
+    private func transition(_ next: LpLayoutState) {
+        if next == state { return }
+        state = next
+        onStateChange(next)
+        rebuildLegacyStrip()
+        syncFloatingPresentation()
+    }
+
+    /// Sheet presentation follows the model: the presented sheet
+    /// is the top of the floating stack that is open, floating,
+    /// and visible (Zen off). Docked/closed/hidden panels never
+    /// present a sheet. Prunes stack entries whose panel left the
+    /// floating world (docked or disposed) — closed panels stay,
+    /// hidden, for reopening (D-O2-10).
+    private func syncFloatingPresentation() {
+        floatingStack = floatingStack.filter { id in
+            guard let ps = state.panels[id] else { return false }
+            // A closed floating panel keeps its stack entry (hidden
+            // handle); a docked panel leaves the floating world.
+            return ps.slot == .floating || ps.slot == .hidden
+        }
+        if state.zen {
+            presentedFloatingId = nil
+            return
+        }
+        presentedFloatingId = floatingStack.last { id in
+            guard let ps = state.panels[id] else { return false }
+            return ps.open && ps.slot == .floating
+        }
+    }
+
+    /// The top floating panel id (the presented sheet), if any.
+    public var topFloatingId: String? { presentedFloatingId }
+
+    /// Open a panel (restores its previous slot — O1 V-O1-3).
+    public func openPanel(_ id: String) {
+        transition(LpLayoutModel.openPanel(state, id))
+    }
+
+    /// Close a panel (moves it to HIDDEN, keeps placement — O1
+    /// V-O1-3). A floating panel closes through its sheet (hide,
+    /// keep the stack entry for reopening); a docked panel closes
+    /// in the model.
+    public func closePanel(_ id: String) {
+        if floatingStack.contains(id) {
+            closeFloating(id)
+        } else {
+            transition(LpLayoutModel.closePanel(state, id))
+        }
+    }
+
+    /// Float a panel at a rect (clamped to the viewport — O1
+    /// V-O1-13).
+    public func floatPanel(_ id: String, rect: LpRect) {
+        transition(LpLayoutModel.floatPanel(state, id, rect))
+        openFloating(id)
+    }
+
+    /// Dock a panel into a slot (float rect discarded — O1 V-O1-4).
+    /// Docking drops the floating sheet entry (the panel is leaving
+    /// the floating world; closing-to-HIDDEN is for closes, not
+    /// docks — the view itself is re-parented by the next render).
+    public func dockPanel(_ id: String, slot: LpDockSlot) {
+        floatingStack.removeAll { $0 == id }
+        transition(LpLayoutModel.dockPanel(state, id, slot))
+    }
+
+    /// Zen toggle (O1 §6): Zen never mutates panels, so toggling
+    /// twice round-trips to the identical state by construction.
+    public func toggleZen() {
+        transition(LpLayoutModel.setZen(state, !state.zen))
+    }
+
+    /// Apply Zen visibility to the live view (spec §2): Zen ON
+    /// hides every dock, floating sheet and the minimap corner;
+    /// the header, status line and BASE stay. Zen OFF restores the
+    /// exact pre-Zen state (the model was never mutated). On iOS
+    /// this is a sync only — rendering is declarative, so there is
+    /// no frame to re-lay out by hand (D-O2-IOS-6); the view
+    /// re-renders from `state` on its own.
+    public func applyZenToFrame() {
+        syncFloatingPresentation()
+    }
+
+    // ---- Floating sheets (D-O2-10) ----
+
+    /// Open (or re-show) the floating sheet for `id` at the
+    /// model's rect. Closing hides the sheet and moves the panel
+    /// to HIDDEN; reopening re-shows the SAME panel at its saved
+    /// rect, with the view re-attached (it was re-parented into
+    /// its dock while the sheet was hidden — D-O2-10). Returns
+    /// false when the panel cannot float.
+    @discardableResult
+    public func openFloating(_ id: String) -> Bool {
+        guard let def = LpLayoutModel.def(id), def.canFloat else {
+            return false
+        }
+        _ = panelView(id: id)
+        if !floatingStack.contains(id) {
+            floatingStack.append(id)
+        } else {
+            // Raise to the top: the most recently raised panel is
+            // the presented sheet (D-O2-IOS-5).
+            floatingStack.removeAll { $0 == id }
+            floatingStack.append(id)
+        }
+        syncFloatingPresentation()
+        return true
+    }
+
+    /// Close a floating sheet to HIDDEN (never disposes the panel —
+    /// the stack entry stays, hidden, for reopening).
+    public func closeFloating(_ id: String) {
+        transition(LpLayoutModel.closePanel(state, id))
+    }
+
+    /// The user swiped the presented sheet away. Only a real user
+    /// dismissal closes the panel: the binding setter fires with
+    /// nil while `presentedFloatingId` is still set, which a
+    /// programmatic hide (Zen on, dock, model change) never does —
+    /// the window clears `presentedFloatingId` itself first, so
+    /// the setter never sees the change (D-O2-IOS-9). Guarded a
+    /// second time on the live slot, so a Zen-driven dismissal
+    /// can never close a panel by accident.
+    public func sheetDismissed(_ id: String) {
+        guard presentedFloatingId == id,
+              state.panels[id]?.open == true,
+              state.panels[id]?.slot == .floating,
+              !state.zen else { return }
+        closeFloating(id)
+    }
+
+    /// Drop every floating sheet entry at session close (D-O2-8 /
+    /// D-O2-10). The views themselves are cached panel views, not
+    /// windows — there is nothing to dispose; clearing the stack
+    /// is the whole teardown.
+    public func disposeFloatingSheets() {
+        floatingStack.removeAll()
+        syncFloatingPresentation()
+    }
+
+    /// Raise a panel: floating panels present their sheet, docked
+    /// panels are already visible, legacy-list panels are selected
+    /// in the list by the shell through `legacyStripIndex`.
+    public func raisePanel(_ id: String) {
+        guard state.panels[id] != nil else { return }
+        if state.panels[id]?.open != true {
+            openPanel(id)
+        }
+        // Re-read the state: openPanel() replaced it, so the
+        // captured panel state still reads HIDDEN for a freshly
+        // opened floating panel — without this, the first raise of
+        // a closed floating panel opens it in the model but shows
+        // no sheet (V-O2-11 / the Main.kt raisePanel fix, carried
+        // verbatim).
+        if state.panels[id]?.slot == .floating {
+            openFloating(id)
+        }
+    }
+
+    /// How many floating sheets are live (test seam: exactly one
+    /// stack entry per floating panel, hidden entries included —
+    /// the bridge's `floatingCount()` counts the same way).
+    public func floatingCount() -> Int { floatingStack.count }
+
+    /// Whether the floating sheet for `id` is the presented one.
+    public func isFloatingPresented(_ id: String) -> Bool {
+        presentedFloatingId == id
+    }
+
+    /// Show a Chat panel mode ("chat", "chat.im", or "chat.group")
+    /// — used by the shell's Messages selection when the docked
+    /// window is live (the tabbed path selects the Messages tab
+    /// instead). Opens the Chat panel first when it is closed.
+    public func showChatMode(_ modeId: String) {
+        openPanel("chat")
+        switch modeId {
+        case "chat.im": chatMode = .im
+        case "chat.group": chatMode = .group
+        default: chatMode = .local
+        }
+    }
+
+    /// The Groups raise, for the Chat panel's GROUP mode chip.
+    public func raiseGroups() {
+        onRaiseGroups()
+    }
+
+    // ---- Viewport (rotation / split view) ----
+
+    /// Adopt a new viewport (rotation, split view, Stage Manager).
+    /// Panels are preserved; rects re-derive from the model at
+    /// render time, and the narrow rule re-applies (D-O2-IOS-8).
+    /// The bridge model has no viewport-change function — the
+    /// narrow rule re-applies here exactly as `fromProperties`
+    /// applies it on load, and a widened viewport does not un-float
+    /// panels the narrow rule floated (bridge parity).
+    public func updateViewport(_ viewport: LpViewport) {
+        guard viewport.widthPx != state.viewport.widthPx
+            || viewport.heightPx != state.viewport.heightPx else { return }
+        var next = state
+        next.viewport = viewport
+        transition(LpLayoutModel.applyNarrowRule(next))
+    }
+
+    // ---- Persistence (O1 §7 schema, F122.6) ----
+
+    /// The layout state's UserDefaults key. The value is the
+    /// `toProperties` dictionary itself — the keys are the bridge
+    /// schema (`layout.pack.<key>.panel.<id>.*`, schemaVersion 1),
+    /// so a layout is portable across shells; the store (a
+    /// UserDefaults dictionary, not the bridge's
+    /// `linkpoint-layout.properties` file) is the shell's choice.
+    /// Kept separate from any other settings on purpose: a
+    /// whole-dictionary write never drops the layout keys.
+    public static let layoutStateDefaultsKey = "layout.state"
+
+    /// Load the persisted layout state, or the pack default when
+    /// no state (or a corrupt one) exists — fail-open, O1 D-O1-9.
+    /// A stored dictionary with a non-string value, or an unknown
+    /// schemaVersion, loads whole-layout defaults (V-O2-9's
+    /// garbage cases, carried).
+    public static func loadLayoutState(
+        packKey: String,
+        viewport: LpViewport,
+        defaults: UserDefaults = .standard
+    ) -> LpLayoutState {
+        guard let raw = defaults.dictionary(forKey: layoutStateDefaultsKey)
+        else {
+            return LpLayoutModel.defaultState(packKey, viewport: viewport)
+        }
+        var map: [String: String] = [:]
+        for (key, value) in raw {
+            guard let string = value as? String else {
+                return LpLayoutModel.defaultState(packKey, viewport: viewport)
+            }
+            map[key] = string
+        }
+        return LpLayoutModel.fromProperties(map, viewport: viewport)
+    }
+
+    /// Persist the layout state (per-pack namespaced keys, O1 §7).
+    /// UserDefaults has no throwing write; the return is true
+    /// when the dictionary was stored, and a failed write
+    /// surfaces as load-defaults on the next launch (fail-open).
+    @discardableResult
+    public static func saveLayoutState(
+        _ state: LpLayoutState,
+        defaults: UserDefaults = .standard
+    ) -> Bool {
+        defaults.set(
+            LpLayoutModel.toProperties(state),
+            forKey: layoutStateDefaultsKey)
+        return true
+    }
+}
+
+// MARK: - The docked root view
+
+/// The docked root: the view that replaces the tabbed pane when
+/// the `layout.docked.enabled` flag is on.
+///
+/// Layout, from the model (D-O2-11: the model is the only source
+/// of truth): the BASE (3D view) fills the root; side docks are
+/// vertical stacks whose panels take their `panelRect` frames (the
+/// model's math already splits a stack's height equally among its
+/// open panels — there are no draggable dividers, because divider
+/// positions are not model state); the Chat panel docks at the
+/// bottom with its LOCAL / IM / GROUP switcher; the minimap corner
+/// shows the Map panel's compact form while the full map is closed;
+/// floating panels present as sheets, one at a time (D-O2-IOS-4).
+///
+/// The shell places this view inside the safe area (F122.1): the
+/// GeometryReader size it reads is the post-safe-area viewport, so
+/// no chrome the model places can sit under the notch, the Dynamic
+/// Island, or the home indicator. The view never opts out of the
+/// safe area.
+///
+/// Touch-first (F122.7 carried): every control is a Button or a
+/// segmented Picker — no hover semantics, no drag dividers. A
+/// floating sheet's rect comes from the model (the bridge's drag
+/// end-point); moving a sheet is a later gesture, not this chunk.
+public struct DockedSessionView: View {
+    @ObservedObject public var window: DockedSessionWindow
+    @State private var showingLegacyList = false
+
+    public init(window: DockedSessionWindow) {
+        self.window = window
+    }
+
+    /// The sheet binding. SwiftUI sets nil on ANY dismissal, so
+    /// the setter only closes the panel when the window still
+    /// presents it — a programmatic hide clears
+    /// `presentedFloatingId` first and the setter never fires
+    /// (D-O2-IOS-9; see `sheetDismissed(_:)`).
+    private var floatingSheetBinding: Binding<DockedFloatingSheet?> {
+        Binding(
+            get: {
+                window.presentedFloatingId.map { DockedFloatingSheet(id: $0) }
+            },
+            set: { newValue in
+                if newValue == nil, let id = window.presentedFloatingId {
+                    window.sheetDismissed(id)
+                }
+            }
+        )
+    }
+
+    public var body: some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .topLeading) {
+                // BASE layer: the 3D view fills the root (D-O2-6 —
+                // the same guarded construction the bridge uses;
+                // the fallback placeholder is the BASE when the
+                // builder is missing). Placed once and kept: the
+                // view is cached by `panelView(id:)`, never rebuilt
+                // on re-render (the M5.1 lesson, applied to the
+                // container).
+                window.panelView(id: "world_3d")
+                    .frame(
+                        width: proxy.size.width,
+                        height: proxy.size.height)
+
+                if !window.state.zen {
+                    // Side docks + bottom chat, at their model rects.
+                    ForEach(window.dockedPanelIds(), id: \.self) { id in
+                        if let def = LpLayoutModel.def(id),
+                           let rect = LpLayoutModel.panelRect(window.state, def) {
+                            window.panelView(id: id)
+                                .frame(
+                                    width: CGFloat(rect.widthDp),
+                                    height: CGFloat(rect.heightDp),
+                                    alignment: .topLeading)
+                                .offset(
+                                    x: CGFloat(rect.xDp),
+                                    y: CGFloat(rect.yDp))
+                        }
+                    }
+                    chatDock(in: proxy.size)
+
+                    // Minimap corner (empty when the Map panel is
+                    // open — the full map is visible in the dock
+                    // then, and the corner would duplicate it).
+                    if window.showsMinimapCorner() {
+                        let geo = LpLayoutModel.geometryFor(window.state.packKey)
+                        window.panelView(id: "map")
+                            .frame(
+                                width: CGFloat(geo.minimapSizeDp),
+                                height: CGFloat(geo.minimapSizeDp))
+                            .offset(
+                                x: proxy.size.width - CGFloat(geo.minimapSizeDp),
+                                y: proxy.size.height
+                                    - CGFloat(geo.chatBarHeightDp)
+                                    - CGFloat(geo.minimapSizeDp))
+                            .onTapGesture { window.raisePanel("map") }
+                            .accessibilityLabel("Map — tap to open the full map")
+                    }
+
+                    // MORE · LEGACY — the unmigrated panels.
+                    if !window.legacyStripIds.isEmpty {
+                        Button("MORE · LEGACY") { showingLegacyList = true }
+                            .buttonStyle(.bordered)
+                            .frame(minHeight: 44)
+                            .offset(
+                                x: proxy.size.width
+                                    - CGFloat(LpLayoutModel.dockWidth(window.state))
+                                    - 140,
+                                y: 8)
+                            .accessibilityLabel(
+                                "More panels — \(window.legacyStripIds.count) not yet docked")
+                    }
+                } else {
+                    // Zen: BASE only, plus the way back out.
+                    Button("Exit Zen") { window.toggleZen() }
+                        .buttonStyle(.bordered)
+                        .frame(minHeight: 44)
+                        .offset(x: 16, y: 16)
+                        .accessibilityLabel("Exit Zen")
+                }
+            }
+            .task(id: proxy.size) {
+                // Rotation / split view / Stage Manager: adopt the
+                // new post-safe-area viewport, panels preserved
+                // (D-O2-IOS-8).
+                window.updateViewport(LpViewport(
+                    widthPx: Int(proxy.size.width),
+                    heightPx: Int(proxy.size.height)))
+            }
+        }
+        .sheet(item: floatingSheetBinding) { sheet in
+            floatingSheetView(id: sheet.id)
+        }
+        .sheet(isPresented: $showingLegacyList) {
+            legacyListView()
+        }
+    }
+
+    /// The Chat panel: LOCAL / IM / GROUP modes in one panel
+    /// (spec §2). LOCAL is the local-chat view, IM is the Messages
+    /// view, GROUP is a chip + a GROUPS raise button (the one
+    /// groups list lives in the Groups panel).
+    @ViewBuilder
+    private func chatDock(in size: CGSize) -> some View {
+        if let def = LpLayoutModel.def("chat"),
+           let rect = LpLayoutModel.panelRect(window.state, def),
+           window.state.panels["chat"]?.open == true {
+            VStack(spacing: 0) {
+                Picker("Chat mode", selection: $window.chatMode) {
+                    Text("LOCAL").tag(DockedChatMode.local)
+                    Text("IM").tag(DockedChatMode.im)
+                    Text("GROUP").tag(DockedChatMode.group)
+                }
+                .pickerStyle(.segmented)
+                .frame(minHeight: 44)
+                .accessibilityLabel("Chat mode")
+                switch window.chatMode {
+                case .local:
+                    window.panelView(id: "chat")
+                case .im:
+                    window.panelView(id: "chat.im")
+                case .group:
+                    HStack {
+                        Text("Group chat lives in the Groups panel — pick a group there.")
+                        Spacer()
+                        Button("GROUPS") { window.raiseGroups() }
+                            .buttonStyle(.bordered)
+                            .frame(minHeight: 44)
+                    }
+                }
+            }
+            .frame(
+                width: CGFloat(rect.widthDp),
+                height: CGFloat(rect.heightDp),
+                alignment: .topLeading)
+            .offset(x: CGFloat(rect.xDp), y: CGFloat(rect.yDp))
+        }
+    }
+
+    /// One floating panel's sheet: the panel view with a title
+    /// and a close button. Closing hides the sheet and moves the
+    /// panel to HIDDEN (D-O2-10); reopening re-shows the same
+    /// panel at its saved rect.
+    @ViewBuilder
+    private func floatingSheetView(id: String) -> some View {
+        NavigationStack {
+            window.panelView(id: id)
+                .navigationTitle(
+                    LpLayoutModel.def(id)?.title ?? id)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Close") { window.closeFloating(id) }
+                            .frame(minHeight: 44)
+                    }
+                }
+        }
+    }
+
+    /// The MORE · LEGACY list: every unmigrated panel, in
+    /// registry order. Tapping a row raises the panel and closes
+    /// the list.
+    @ViewBuilder
+    private func legacyListView() -> some View {
+        NavigationStack {
+            List(window.legacyStripIds, id: \.self) { id in
+                Button(
+                    LpLayoutModel.def(id)?.title ?? id
+                ) {
+                    showingLegacyList = false
+                    window.raisePanel(id)
+                }
+                .frame(minHeight: 44)
+            }
+            .navigationTitle("MORE · LEGACY")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { showingLegacyList = false }
+                        .frame(minHeight: 44)
+                }
+            }
+        }
+    }
+}

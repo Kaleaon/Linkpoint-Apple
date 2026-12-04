@@ -361,6 +361,18 @@ At Joe's direction the shared-core question is settled family-wide by
 Cross-platform mirror legs land here per cycle; the record lives in
 `docs/MIRROR-CYCLE-*.md` and the Apple goal's `STATE.md`.
 
+- **Cycle 125 (Dec 4, 2026):** O2 docked session window landed —
+  `Linkpoint/DockedSessionWindow.swift` (SwiftUI adapter over the
+  O1 model: docked root, floating panels as sheets, MORE · LEGACY
+  list, Chat LOCAL/IM/GROUP modes, Zen, persistence under the
+  same O1 §7 keys) + the O2 model delta in
+  `Linkpoint/LayoutModel.swift` (`fromProperties` gates the loaded
+  float rect on open, V-O2-9), mirroring linkpoint-pc `ee11e998`.
+  Floating panels are sheets (one at a time — iOS presents one
+  sheet; the bridge shows all dialogs at once). No Xcode compile
+  on this VM — Apple proof pending. See
+  `docs/O2-DOCKED-SESSION-WINDOW-IOS.md`.
+
 - **Cycle 123 (Dec 4, 2026):** Gamepad controller mapping visualizer
   landed — `Linkpoint/GamepadMappingView.swift` (SwiftUI diagram:
   tap a button to rebind, preset picker, restore) + the gamepad

@@ -40,6 +40,13 @@
 //  F122.8 — no SwiftUI view consumes this model yet (O122.2); this
 //    file is pure logic, not a runnable dock.
 //
+// O2 AMENDMENT (mirror cycle 125, linkpoint-pc ee11e998):
+// `fromProperties` gates the loaded float rect on `open` (V-O2-9)
+// — a closed panel carries no float rect (O1 V-O1-6 canonical
+// closed representation). The O1 mirror shipped without this gate;
+// the O2 leg adds it (see the floatRect note in `fromProperties`).
+// Everything else in this file is unchanged O1.
+//
 // SPEC CORRECTION (carried verbatim from the bridge model, Session
 // 360): the spec §9 V-O1-1 threshold (default-state unobstructed
 // fraction >= 0.85 on 1920x1080) is NOT attainable with the spec's
@@ -1021,7 +1028,15 @@ public enum LpLayoutModel {
                                  0), max(viewport.height, 1))
             let stackIndex = max(map["\(prefix).stackIndex"].flatMap(Int.init) ?? 0, 0)
             let minimised = strictBool(map["\(prefix).minimised"]) ?? false
-            let floatRect: LpRect? = (slotOk == .floating)
+            // A closed panel carries no float rect (O1 V-O1-6 canonical
+            // closed representation; O2 V-O2-9 open-gate, carried from
+            // linkpoint-pc ee11e998 PcLayoutModel.kt +6/−1): without
+            // the open gate, a closed panel whose def floats would
+            // load a centred rect the default state does not have,
+            // breaking the persistence round-trip (the V-O2-9 garbage
+            // case). The iOS O1 mirror (cycle 122) shipped without
+            // this gate — the O2 leg adds it here.
+            let floatRect: LpRect? = (open && slotOk == .floating)
                 ? floatRectFrom(map, prefix, viewport, geo) : nil
             let prevSlot = map["\(prefix).prevSlot"].flatMap { LpDockSlot(rawValue: $0) }
             let prevFloat = prevFloatRectFrom(map, prefix)
