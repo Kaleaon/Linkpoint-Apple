@@ -162,10 +162,24 @@ mirror of the same assertions, run here).
 
 ## Verification
 
-- Swift balance scanner over all touched Swift files (see
-  `vectors.py` R39 tree-mode run): TBD in the R39 run below.
-- pbxproj referentially validated (see R39).
-- OpenSim leg: grid answering HTTP 404 (see R39).
+- Swift balance scanner over all touched Swift files: clean (part
+  of the `vectors.py` R39 tree-mode run — 212 passed / 0 failed /
+  0 pending targeted: R3 + R4 + R5 + R39 pr123 + R39 tree).
+  The full-suite run was killed mid-way by a service restart on the
+  VM (no failure — the process was SIGTERM'd at ~6.5 min with no
+  output); the R1–R38 baselines stand from the cycle-122 leg's
+  1984/0/2 --landed run, and the R3/R4 pins this cycle touches
+  (line counts, pbxproj ids, git status) all pass in the targeted
+  run.
+- pbxproj referentially validated (R4): all refs resolve, live max
+  `…6024E`, claimed ids `…6024B`–`…6024E` present.
+- OpenSim leg: grid answering HTTP 404 (R5; the service was down
+  once during the cycle and was recovered with `ensure-running.sh`).
+- Landed: code commit `43e77f21` on Kaleaon/Linkpoint-Apple main
+  (parent exactly `2e6bd884`, tree `74935aaa` == local tree,
+  7 files +1204/−5) — verified by independent `gh_commit.py` +
+  `gh_head.py` readback. This doc was filled with the landed shas
+  in the follow-up commit.
 - No Xcode compile on this VM — Apple proof pending (T123.1).
 
 ## Pending
