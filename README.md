@@ -390,6 +390,24 @@ Cross-platform mirror legs land here per cycle; the record lives in
   compile on this VM — Apple proof pending. See
   `docs/MINIMAP-RANGE-RINGS-IOS.md`.
 
+- **Cycle 142 (Dec 4, 2026):** Adaptive quality (DeltaFPS)
+  landed — `AdaptiveQualityController` in
+  `AdaptiveQuality.swift` (LOW_FPS 24, HIGH_FPS 55, 6 low samples
+  to drop, 20 high to restore, 10-sample cooldown, MIN_LEVEL 0 —
+  pc values verbatim), an opt-in `adaptiveQualityEnabled`
+  preference (default off, same trunk key), an "Adaptive quality"
+  Toggle in Graphics & Quality with a status line, and the
+  FPS-feed seam (`SessionBridge.feedAdaptiveFpsSample`) — mirroring
+  linkpoint-pc `be19cf5b` slice 5 (`PcRenderOptimization.kt`).
+  The sampler stays unwired: the Metal world view does not exist
+  yet, so no frame-rate samples arrive and the level stays at the
+  user's preset — no rate is guessed. The ceiling is stored
+  separately from the applied preset, so an adaptive step can
+  never ratchet it down across sessions (the Windows leg's
+  ceiling-erosion flag — fixed here, not copied). No Xcode
+  compile on this VM — Apple proof pending. See
+  `docs/ADAPTIVE-QUALITY-IOS.md`.
+
 - **Cycle 139 (Dec 4, 2026):** Chat modernisation landed —
   @mentions (`MentionDetector` in `ChatModernisation.swift`: whole-
   token, case-insensitive, `@`-prefixed or bare, longest-form

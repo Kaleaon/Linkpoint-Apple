@@ -1099,6 +1099,27 @@ struct GraphicsRenderPreferences: Codable, Equatable {
     /// Battery Saver mode: 50%–72% render scale + 30 FPS cap
     /// (default off). Trunk key `battery_saver_enabled`.
     var batterySaverEnabled: Bool
+    /// DeltaFPS-style adaptive quality (mirror cycle 142, pc
+    /// `be19cf5b` slice 5): auto-lower the applied preset under
+    /// sustained low FPS, restore toward the user's ceiling under
+    /// sustained headroom. Default OFF — the user's preset is never
+    /// changed silently until they opt in (the PC's
+    /// `AppConfig.adaptiveQualityEnabled`, trunk key
+    /// `adaptive_quality_enabled`). The controller lives in
+    /// `AdaptiveQuality.swift`; the bridge arms it from this flag.
+    var adaptiveQualityEnabled: Bool
+    /// The adaptive-quality ceiling: the preset level the user last
+    /// picked by hand (nil = never picked — the bridge then falls
+    /// back to the matched preset, or Recommended when custom, the
+    /// PC's `armAdaptiveQuality` rule). Stored separately from the
+    /// applied preset fields ON PURPOSE: the Windows leg's
+    /// cycle-142 spec flags CEILING EROSION on PC — applying an
+    /// adaptive step persists the lowered preset, so re-deriving
+    /// the ceiling from the applied fields ratchets it down across
+    /// sessions. iOS does not copy that defect: the ceiling is
+    /// written only when the user picks a preset by hand
+    /// (`SessionBridge.noteUserPreset`), never by an adaptive step.
+    var adaptiveQualityCeilingLevel: Int?
     /// V-Sync & frame pacing policy key (`adaptive` / `strict` /
     /// `low_latency`, default `adaptive`). Trunk key `vsync_mode`.
     /// Unknown stored keys resolve to Adaptive via `VSyncMode.byKey`.
@@ -1124,6 +1145,8 @@ struct GraphicsRenderPreferences: Codable, Equatable {
         lodFactor: WorldRenderOptimization.defaultLodFactor,
         dynamicResolutionEnabled: true,
         batterySaverEnabled: false,
+        adaptiveQualityEnabled: false,
+        adaptiveQualityCeilingLevel: nil,
         vsyncModeKey: VSyncMode.default.key,
         predictiveTexturePreloading: true,
         hapticFeedbackEnabled: true,
@@ -1142,6 +1165,8 @@ struct GraphicsRenderPreferences: Codable, Equatable {
             lodFactor: WorldRenderOptimization.clampLodFactor(lodFactor),
             dynamicResolutionEnabled: dynamicResolutionEnabled,
             batterySaverEnabled: batterySaverEnabled,
+            adaptiveQualityEnabled: adaptiveQualityEnabled,
+            adaptiveQualityCeilingLevel: adaptiveQualityCeilingLevel.map { min(max($0, 0), GraphicsPreset.allCases.count - 1) },
             vsyncModeKey: vsyncMode.key,
             predictiveTexturePreloading: predictiveTexturePreloading,
             hapticFeedbackEnabled: hapticFeedbackEnabled,

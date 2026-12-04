@@ -517,6 +517,17 @@ final class SessionBridge: ObservableObject {
     /// account's stored values. The settings UI that edits these
     /// is `GraphicsSettingsView`.
     @Published private(set) var graphicsRenderPreferences: GraphicsRenderPreferences = .default
+    /// The DeltaFPS adaptive-quality session (mirror cycle 142, pc
+    /// `be19cf5b` slice 5): the PC `SessionWindow`'s nullable
+    /// `adaptiveQuality` controller, armed from the stored
+    /// preferences. Nil controller while the opt-in is off.
+    let adaptiveQualitySession = AdaptiveQualitySession()
+    /// One line for the Graphics settings status line — the
+    /// session's state ("off", "on — ceiling Mid, waiting for
+    /// frame-rate samples", "stepped down to Low-Mid …"). Updated
+    /// whenever the session arms or a step applies; it NEVER
+    /// reports a frame rate, because nothing feeds one yet.
+    @Published private(set) var adaptiveQualityStatus: String = "Adaptive quality off"
     /// The animesh preferences for the logged-in account (U-58):
     /// viewer defaults until a session loads the account's stored
     /// values. The settings UI that edits these is a later chunk.
@@ -1375,6 +1386,11 @@ final class SessionBridge: ObservableObject {
                     // trunk defaults stand.
                     self.graphicsRenderPreferences = GraphicsRenderPreferences.load(gridKey: grid.key, name: name)
                     self.graphicsRenderAccount = (gridKey: grid.key, name: name)
+                    // Mirror cycle 142: arm adaptive quality from the
+                    // loaded preferences (the PC arms it when the 3D
+                    // view is built); off stays off, on arms at the
+                    // matched preset ceiling.
+                    self.armAdaptiveQuality()
                     // E-5: load the global glow preference.
                     // A missing key is not an error — the viewer
                     // default (on) applies.
@@ -1831,6 +1847,80 @@ final class SessionBridge: ObservableObject {
         if let account = graphicsRenderAccount {
             preferences.save(gridKey: account.gridKey, name: account.name)
         }
+        // A manual settings change re-arms adaptive quality from the
+        // new preferences — the PC's `armAdaptiveQuality` on
+        // settings apply. (An adaptive step does NOT come through
+        // here; see `applyAdaptivePreset`.)
+        armAdaptiveQuality()
+    }
+
+    // MARK: - Adaptive quality (mirror cycle 142, DeltaFPS)
+
+    /// (Re)arm the adaptive-quality controller from the stored
+    /// preferences — the PC `armAdaptiveQuality`, with the
+    /// ceiling-erosion fix (D142.8): ceiling = the stored
+    /// hand-picked ceiling when one exists, else the currently
+    /// matched preset level, or Recommended (Mid) when the
+    /// settings are custom. An adaptive step never writes the
+    /// stored ceiling, so re-arming after a step — or on the next
+    /// login — cannot ratchet the ceiling down to the stepped-down
+    /// level. Off stays off.
+    private func armAdaptiveQuality() {
+        let prefs = graphicsRenderPreferences
+        let ceiling = prefs.adaptiveQualityCeilingLevel
+            ?? WorldRenderOptimization.matchingPreset(
+                prefs.snapshot(shadowDetail: shadowDetail, glowOn: glowOn)
+            )?.rawValue ?? GraphicsPreset.recommended.rawValue
+        adaptiveQualitySession.arm(enabled: prefs.adaptiveQualityEnabled, ceilingLevel: ceiling)
+        adaptiveQualityStatus = adaptiveQualitySession.statusText
+    }
+
+    /// The user picked a preset by hand (tier chip, slider commit
+    /// to an exact preset, Reset to Recommended) — the PC
+    /// `applyGraphicsPresetFromUi` re-pin: the picked preset
+    /// becomes the ceiling and the applied level. Called by the
+    /// settings view after it commits the preset. The picked level
+    /// is ALSO stored as the ceiling (D142.8) — this is the only
+    /// write to `adaptiveQualityCeilingLevel`; an adaptive step
+    /// never writes it. Stored even while adaptive quality is off,
+    /// so turning it on later arms at the preset the user last
+    /// chose. The session re-pin itself is a no-op while off.
+    func noteUserPreset(_ preset: GraphicsPreset) {
+        var prefs = graphicsRenderPreferences
+        prefs.adaptiveQualityCeilingLevel = preset.rawValue
+        graphicsRenderPreferences = prefs
+        if let account = graphicsRenderAccount {
+            prefs.save(gridKey: account.gridKey, name: account.name)
+        }
+        adaptiveQualitySession.onUserPreset(preset)
+        adaptiveQualityStatus = adaptiveQualitySession.statusText
+    }
+
+    /// THE FPS-FEED SEAM. The future Metal world view calls this
+    /// with each computed FPS value (~2/sec, the PC `onFpsSample`
+    /// cadence); a sustained low/high run steps the applied preset
+    /// down/up, never above the user's ceiling. Called by NOTHING
+    /// today — the world view does not exist — so this is dead
+    /// code with an honest name until the renderer leg wires it.
+    /// Never call it with a guessed or fabricated frame rate.
+    func feedAdaptiveFpsSample(_ fps: Int) {
+        guard let decision = adaptiveQualitySession.feed(fps: fps),
+              let target = decision.targetLevel else { return }
+        applyAdaptivePreset(GraphicsPreset.byLevel(target), reason: decision.reason)
+    }
+
+    /// Apply an adaptive step: the preset's fields land in the
+    /// stored preferences and persist — but the controller is NOT
+    /// re-armed, so the ceiling stays the user's original preset
+    /// (the PC re-pins `currentLevel` after applying for exactly
+    /// this reason; here the session already holds it).
+    private func applyAdaptivePreset(_ preset: GraphicsPreset, reason: String) {
+        let next = graphicsRenderPreferences.applyingPreset(preset)
+        graphicsRenderPreferences = next
+        if let account = graphicsRenderAccount {
+            next.save(gridKey: account.gridKey, name: account.name)
+        }
+        adaptiveQualityStatus = "Adaptive quality stepped to \(preset.label) (\(reason))"
     }
 
     /// The animesh roots the core knows in this region, as the

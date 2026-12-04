@@ -185,7 +185,12 @@ struct GraphicsSettingsView: View {
                             step: 1,
                             onEditingChanged: { editing in
                                 if !editing {
-                                    commit(prefs.applyingPreset(GraphicsPreset.byLevel(Int(qualityLevelDraft.rounded()))))
+                                    let picked = GraphicsPreset.byLevel(Int(qualityLevelDraft.rounded()))
+                                    commit(prefs.applyingPreset(picked))
+                                    // A hand-picked preset re-pins the
+                                    // adaptive-quality ceiling (mirror
+                                    // cycle 142).
+                                    bridge.noteUserPreset(picked)
                                     qualityLevelDraft = Double(sliderLevel)
                                 }
                             }
@@ -201,6 +206,11 @@ struct GraphicsSettingsView: View {
                             ForEach(GraphicsPreset.allCases, id: \.self) { preset in
                                 Button(preset.shortLabel) {
                                     commit(prefs.applyingPreset(preset))
+                                    // A hand-picked preset re-pins the
+                                    // adaptive-quality ceiling (mirror
+                                    // cycle 142 — the PC's
+                                    // `applyGraphicsPresetFromUi`).
+                                    bridge.noteUserPreset(preset)
                                 }
                                 .buttonStyle(.bordered)
                                 .controlSize(.small)
@@ -213,6 +223,28 @@ struct GraphicsSettingsView: View {
                     Text("Quality and Speed (Low to Ultra)")
                 } footer: {
                     Text("\(statusLabel) · \(Int(prefs.drawDistanceMeters))m draw · \(prefs.maxDrawnObjects) objs · \(String(format: "%.2fx", prefs.lodFactor)) LOD\(prefs.batterySaverEnabled ? " · Battery Saver (30 FPS)" : "")")
+                }
+
+                Section {
+                    Toggle("Adaptive quality", isOn: Binding(
+                        get: { prefs.adaptiveQualityEnabled },
+                        set: { next in
+                            var updated = prefs
+                            updated.adaptiveQualityEnabled = next
+                            commit(updated)
+                        }
+                    ))
+                    .accessibilityIdentifier("settings_adaptive_quality_toggle")
+                    Text(prefs.adaptiveQualityEnabled
+                        ? "\(bridge.adaptiveQualityStatus). Steps the quality preset down on sustained low FPS (below 24) and back up on sustained headroom (above 55) — never above the preset you chose. The Metal world view does not exist yet, so no frame-rate samples arrive and the level stays at your preset until the renderer leg wires the feed."
+                        : "Off — your quality preset is never changed automatically. Turn it on to let the viewer step the preset down on sustained low FPS (below 24) and back up on sustained headroom (above 55), never above the preset you chose.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("settings_adaptive_quality_summary")
+                } header: {
+                    Text("Adaptive Quality (DeltaFPS)")
+                } footer: {
+                    Text("Mirroring linkpoint-pc be19cf5b slice 5. A step needs 6 low samples to drop (about 3 s at ~2 samples/sec), 20 high samples to restore, and a 10-sample cooldown after every change — a single busy frame never flaps the settings.")
                 }
 
                 Section {
@@ -385,6 +417,9 @@ struct GraphicsSettingsView: View {
 
                 Button("Reset Graphics to Recommended (Mid)") {
                     commit(prefs.resetToRecommended())
+                    // A hand-picked preset re-pins the
+                    // adaptive-quality ceiling (mirror cycle 142).
+                    bridge.noteUserPreset(.recommended)
                 }
                 .accessibilityIdentifier("settings_graphics_reset_button")
             }
