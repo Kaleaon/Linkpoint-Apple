@@ -408,6 +408,30 @@ Cross-platform mirror legs land here per cycle; the record lives in
   compile on this VM — Apple proof pending. See
   `docs/ADAPTIVE-QUALITY-IOS.md`.
 
+- **Cycle 143 (Dec 4, 2026):** WinUI 3 shell bootstrap — VERIFY-ONLY,
+  no Swift changes. The pc target `9c58556e` (WinUI 3 hello-world,
+  +550/−0, 16 files) was verified from the remote: its commit
+  message claims a Strings/en catalogue via PRI, and the catalogue
+  files do pre-exist in the tree — but they were NOT added by this
+  commit (same blob shas in the parent tree), and the PRI lookup in
+  `MainWindow.xaml.cpp` is untested code that guesses between two
+  resource ids with a hardcoded "Login" fallback. Its CI is RED
+  (winui-ci run `47439887394`, step 5 build failure — Windows leg
+  owns the diagnosis), so no WinUI pattern is copied. On iOS all
+  three bootstrap pieces already exist and are pinned: the app
+  entry (`LinkpointApp.swift`, one `WindowGroup`, `scenePhase`
+  observed), the strings catalogue (`Localizable.xcstrings`, 350
+  keys including all 16 `login.*` keys, in the pbxproj) — but the
+  login screen does NOT read it (`LoginView.swift` uses zero
+  `String(localized:)`, and the catalogue values differ in case
+  from the literals, so wiring it is a real chunk with a
+  value-alignment decision, owed not landed) — and the CI route
+  (Appetize workflow; last green run 50 on `a20d55b3`, Dec 1, but
+  the last five runs have all failed, the latest two at the
+  SwiftPM unit-test step, so the shell has not been re-proven
+  green at the current head). No Xcode compile on this VM —
+  Apple proof pending. See `docs/WINUI-BOOTSTRAP-IOS.md`.
+
 - **Cycle 139 (Dec 4, 2026):** Chat modernisation landed —
   @mentions (`MentionDetector` in `ChatModernisation.swift`: whole-
   token, case-insensitive, `@`-prefixed or bare, longest-form
