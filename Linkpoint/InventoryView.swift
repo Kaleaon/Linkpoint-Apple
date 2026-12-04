@@ -38,6 +38,12 @@ struct InventoryView: View {
     @EnvironmentObject private var bridge: SessionBridge
     @State private var path: [UUID] = []
     @State private var filterQuery = ""
+    // Mirror cycle 140: the active filter tab — in-memory view
+    // state only (the pc keeps it in a panel field too, never
+    // persisted). The tab filter composes AFTER the text search,
+    // exactly as the pc composes filterInventoryTreeByTab(
+    // filterInventoryTree(tree, query), tab, favourites).
+    @State private var filterTab: InventoryFilterTab = .all
     @State private var error: String?
     @State private var loading = false
     @State private var mutationBusy = false
@@ -79,8 +85,11 @@ struct InventoryView: View {
         guard let current else {
             return InventoryVisibleEntries(isGlobalSearch: false, folders: [], items: [])
         }
-        return InventoryActionLogic.resolveVisibleEntries(
-            state: snapshot, currentFolderId: current, query: filterQuery)
+        return filterVisibleEntries(
+            InventoryActionLogic.resolveVisibleEntries(
+                state: snapshot, currentFolderId: current, query: filterQuery),
+            state: snapshot, tab: filterTab,
+            favouriteIds: bridge.inventoryFavouriteIds)
     }
 
     private var isLoaded: Bool {
@@ -98,6 +107,7 @@ struct InventoryView: View {
             VStack(spacing: 0) {
                 headerRow
                 searchField
+                filterTabRow
                 if let error {
                     Text(error)
                         .font(.caption)
@@ -170,6 +180,10 @@ struct InventoryView: View {
                 onDeletePermanentlyRequest: { target in
                     activeSheetTarget = nil
                     confirmPermanentDelete = target
+                },
+                onToggleFavourite: { item in
+                    activeSheetTarget = nil
+                    bridge.toggleInventoryFavourite(itemId: item.id)
                 })
         }
         .sheet(item: $movingTarget) { target in
@@ -348,11 +362,52 @@ struct InventoryView: View {
         .padding(.bottom, 4)
     }
 
+    /// The filter-tab row — the iOS form of the pc's
+    /// JToggleButton tab row: a horizontally scrolling pill row
+    /// (the 8 tabs never fit a phone width side by side), one
+    /// tap switches the tab and re-renders the list. The
+    /// selected tab is a filled accent pill; the rest are
+    /// bordered. 44 pt touch floor throughout.
+    private var filterTabRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(InventoryFilterTab.allCases) { tab in
+                    Button {
+                        filterTab = tab
+                    } label: {
+                        Text(tab.label)
+                            .font(.subheadline)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .frame(minHeight: 44)
+                            .background(
+                                filterTab == tab ? Color.accentColor : Color.secondary.opacity(0.12),
+                                in: Capsule())
+                            .foregroundStyle(filterTab == tab ? Color.white : Color.primary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Filter: \(tab.label)")
+                    .accessibilityAddTraits(filterTab == tab ? [.isButton, .isSelected] : .isButton)
+                }
+            }
+            .padding(.horizontal, 16)
+        }
+        .padding(.bottom, 4)
+    }
+
     private var emptyState: some View {
         let q = filterQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        let message: String
+        if filterTab != .all {
+            message = q.isEmpty
+                ? "No \(filterTab.label) items here."
+                : "No \(filterTab.label) items match \"\(q)\"."
+        } else {
+            message = q.isEmpty ? "This folder is empty." : "No loaded folders or items match \"\(q)\"."
+        }
         return VStack(spacing: 8) {
             Spacer()
-            Text(q.isEmpty ? "This folder is empty." : "No loaded folders or items match \"\(q)\".")
+            Text(message)
                 .font(.body)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -383,6 +438,7 @@ struct InventoryView: View {
                     item: item,
                     snapshot: snapshot,
                     showLocation: visible.isGlobalSearch,
+                    isFavourite: bridge.isInventoryFavourite(itemId: item.id),
                     onPrimaryTap: { handlePrimaryItemTap(item) },
                     onOpenActions: { activeSheetTarget = .item(item) })
             }
@@ -527,6 +583,10 @@ private struct InventoryItemRow: View {
     let item: InventoryItemInfo
     let snapshot: InventorySnapshot
     let showLocation: Bool
+    /// Mirror cycle 140: starred items carry the pc's "★ "
+    /// prefix on the row name, exactly as the pc's cell
+    /// renderer prefixes `inventoryItemLine`.
+    let isFavourite: Bool
     let onPrimaryTap: () -> Void
     let onOpenActions: () -> Void
 
@@ -556,7 +616,7 @@ private struct InventoryItemRow: View {
                     .foregroundStyle(.secondary)
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(item.name)
+                Text((isFavourite ? "★ " : "") + item.name)
                     .lineLimit(1)
                 Text(subtitle)
                     .font(.caption)
@@ -601,6 +661,9 @@ private struct InventoryActionSheetView: View {
     let onMove: (InventoryTarget) -> Void
     let onMoveToTrash: (InventoryTarget) -> Void
     let onDeletePermanentlyRequest: (InventoryTarget) -> Void
+    /// Mirror cycle 140: star / unstar one item (the pc's
+    /// "★ Favourite" button, as an action-sheet row on iOS).
+    let onToggleFavourite: (InventoryItemInfo) -> Void
 
     @Environment(\.dismiss) private var dismiss
 
@@ -635,6 +698,19 @@ private struct InventoryActionSheetView: View {
                 }
                 Section {
                     if case .item(let item) = target {
+                        // Mirror cycle 140: the pc's "★ Favourite"
+                        // button. The label flips with the state,
+                        // like the pc's status line ("Favourited
+                        // X." / "Removed X from favourites.").
+                        Button {
+                            onToggleFavourite(item)
+                        } label: {
+                            Label(
+                                bridge.isInventoryFavourite(itemId: item.id)
+                                    ? "Remove from Favourites" : "Favourite",
+                                systemImage: bridge.isInventoryFavourite(itemId: item.id)
+                                    ? "star.slash" : "star")
+                        }
                         switch item.assetType {
                         case InventoryActionLogic.assetLandmark:
                             Button {

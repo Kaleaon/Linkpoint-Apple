@@ -121,6 +121,7 @@
 		A1B2C3D4E5F60258 /* LoginProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60257 /* LoginProfile.swift */; };
 		A1B2C3D4E5F60260 /* DiagnosticsSummary.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60259 /* DiagnosticsSummary.swift */; };
 		A1B2C3D4E5F60262 /* ChatModernisation.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60261 /* ChatModernisation.swift */; };
+		A1B2C3D4E5F60264 /* InventoryFavourites.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60263 /* InventoryFavourites.swift */; };
 		A1B2C3D4E5F60163 /* WaterPrimRender.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60164 /* WaterPrimRender.swift */; };
 		A1B2C3D4E5F60165 /* WaterPrimRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60166 /* WaterPrimRenderer.swift */; };
 		A1B2C3D4E5F60167 /* AccessibleControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60168 /* AccessibleControls.swift */; };
@@ -277,6 +278,7 @@
 		A1B2C3D4E5F60257 /* LoginProfile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginProfile.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60259 /* DiagnosticsSummary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticsSummary.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60261 /* ChatModernisation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatModernisation.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60263 /* InventoryFavourites.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryFavourites.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60164 /* WaterPrimRender.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaterPrimRender.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60166 /* WaterPrimRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaterPrimRenderer.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60168 /* AccessibleControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccessibleControls.swift; sourceTree = "<group>"; };
@@ -447,6 +449,7 @@
 				A1B2C3D4E5F60257 /* LoginProfile.swift */,
 				A1B2C3D4E5F60259 /* DiagnosticsSummary.swift */,
 				A1B2C3D4E5F60261 /* ChatModernisation.swift */,
+				A1B2C3D4E5F60263 /* InventoryFavourites.swift */,
 				A1B2C3D4E5F6023C /* AssetUpload.swift */,
 				A1B2C3D4E5F6023E /* AssetUploadViews.swift */,
 				A1B2C3D4E5F60240 /* BackgroundAssetCache.swift */,
@@ -715,6 +718,7 @@
 				A1B2C3D4E5F60258 /* LoginProfile.swift in Sources */,
 				A1B2C3D4E5F60260 /* DiagnosticsSummary.swift in Sources */,
 				A1B2C3D4E5F60262 /* ChatModernisation.swift in Sources */,
+				A1B2C3D4E5F60264 /* InventoryFavourites.swift in Sources */,
 				A1B2C3D4E5F6023B /* AssetUpload.swift in Sources */,
 				A1B2C3D4E5F6023D /* AssetUploadViews.swift in Sources */,
 				A1B2C3D4E5F6023F /* BackgroundAssetCache.swift in Sources */,

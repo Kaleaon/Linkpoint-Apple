@@ -1538,6 +1538,17 @@ final class SessionBridge: ObservableObject {
                     self.groupSnoozes = GroupSnooze.pruneExpired(
                         GroupSnooze.parse(GroupSnoozeStore.load(gridKey: grid.key, name: name)),
                         nowMs: Int64(Date().timeIntervalSince1970 * 1000))
+                    // Mirror cycle 140 (inventory favourites):
+                    // load this account's starred ids BEFORE the
+                    // first inventory render can meet the tab
+                    // filter — a stored favourite must be in
+                    // place from the first refreshInventorySnapshot,
+                    // not applied after the list has already
+                    // rendered unstarred. A missing entry is not
+                    // an error — no item is favourited.
+                    self.inventoryFavouritesAccount = (gridKey: grid.key, name: name)
+                    self.inventoryFavouriteIds = InventoryFavouritesStore.load(
+                        gridKey: grid.key, name: name)
                     self.state = .connected(ConnectedSession(
                         agentId: result.agentId,
                         sessionId: result.sessionId,
@@ -2550,6 +2561,14 @@ final class SessionBridge: ObservableObject {
     @Published private(set) var groupSnoozes: [UUID: Int64] = [:]
     /// The account the in-memory snoozes belong to.
     private var groupSnoozeAccount: (gridKey: String, name: String)?
+    /// Per-account inventory favourites for this account:
+    /// starred item ids. Loaded from this account's
+    /// UserDefaults entry at login, saved on every change;
+    /// cleared (in memory) on logout — the store keeps the
+    /// state for the next login. Mirror cycle 140.
+    @Published private(set) var inventoryFavouriteIds: Set<UUID> = []
+    /// The account the in-memory favourites belong to.
+    private var inventoryFavouritesAccount: (gridKey: String, name: String)?
     /// 1-to-1 IM lines: ChatKind.IM rows whose session id is NOT
     /// a group id, in arrival order. The Messages view does not
     /// exist yet — the detached sheet reads these.
@@ -2811,6 +2830,12 @@ final class SessionBridge: ObservableObject {
         detachedImPartners = []
         groupSnoozes = [:]
         groupSnoozeAccount = nil
+        // Mirror cycle 140: the favourites are per-account,
+        // not per-session — only the in-memory set clears here;
+        // the UserDefaults entry keeps the state for the next
+        // login, which reloads it.
+        inventoryFavouriteIds = []
+        inventoryFavouritesAccount = nil
     }
 
     // MARK: - Chat modernisation verbs (mirror cycle 139)
@@ -2840,6 +2865,34 @@ final class SessionBridge: ObservableObject {
     func unsnoozeGroup(groupId: UUID) {
         groupSnoozes = GroupSnooze.unsnooze(groupSnoozes, groupId: groupId)
         saveGroupSnoozes()
+    }
+
+    // MARK: - Inventory favourites verbs (mirror cycle 140)
+
+    /// True when `itemId` is starred for this account.
+    func isInventoryFavourite(itemId: UUID) -> Bool {
+        inventoryFavouriteIds.contains(itemId)
+    }
+
+    /// Star `itemId` if it is not starred, unstar it if it is,
+    /// and persist the set for this account. Logged out (no
+    /// account) → the in-memory change still applies; the save
+    /// is skipped and the next login reloads the store.
+    func toggleInventoryFavourite(itemId: UUID) {
+        inventoryFavouriteIds = InventoryFavourites.toggle(
+            inventoryFavouriteIds, itemId: itemId)
+        saveInventoryFavourites()
+    }
+
+    /// Persist the favourites set for this account. Returns
+    /// false when the save failed or there is no account — the
+    /// caller never pretends the save landed.
+    @discardableResult
+    private func saveInventoryFavourites() -> Bool {
+        guard let account = inventoryFavouritesAccount else { return false }
+        return InventoryFavouritesStore.save(
+            inventoryFavouriteIds,
+            gridKey: account.gridKey, name: account.name)
     }
 
     /// Persist the snooze map for this account. Returns false

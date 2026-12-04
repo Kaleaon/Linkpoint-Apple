@@ -361,6 +361,19 @@ At Joe's direction the shared-core question is settled family-wide by
 Cross-platform mirror legs land here per cycle; the record lives in
 `docs/MIRROR-CYCLE-*.md` and the Apple goal's `STATE.md`.
 
+- **Cycle 140 (Dec 4, 2026):** Inventory favourites + filter tabs
+  landed — `InventoryFilterTab` (All / ★ Favourites / Textures /
+  Objects / Wearables / Sound & Anim / Scripts / Other, pc asset
+  numbers verbatim), `filterVisibleEntries` (the pc tree
+  transform for the flat snapshot — folders survive only on a
+  kept item's path), and `InventoryFavourites` (per-account
+  UserDefaults store, pc v1 serialised format, fail-open load),
+  with a scrolling pill tab row, a "★ " prefix on starred rows,
+  and a Favourite row in the item action sheet — mirroring
+  linkpoint-pc `be19cf5b` slice 3 (`Inventory.kt`). No Xcode
+  compile on this VM — Apple proof pending. See
+  `docs/INVENTORY-FAVOURITES-IOS.md`.
+
 - **Cycle 139 (Dec 4, 2026):** Chat modernisation landed —
   @mentions (`MentionDetector` in `ChatModernisation.swift`: whole-
   token, case-insensitive, `@`-prefixed or bare, longest-form
