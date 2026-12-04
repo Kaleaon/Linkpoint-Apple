@@ -90,6 +90,25 @@
 // does NOT record the size, so the next resize retries
 // instead of no-op-ing forever (D117.4).
 //
+// Post-processing OFF on the refraction View (mirror cycle 132;
+// Linkpoint-Android remote main 6d1e7a7f, parent e5839404,
+// committed 2026-12-04T11:59:21Z = 05:59:21 CST; trunk
+// RefractionPass.kt +15, blob ad9a4c7a…; WaterRefractionMaterialTest.kt
+// +19/−4, blob 46c707e4…; materials/water.mat +7/−5, blob 61320cc5…):
+// the trunk's one-line fix — `view.isPostProcessingEnabled = false`
+// in RefractionPass.init — because the refraction View ran Filament
+// defaults (post ON, ACES_LEGACY tone mapping) while the main View
+// runs post OFF (LINEAR = no tone mapping when glow is on), so the
+// sampled scene carried a single misplaced ACES_LEGACY grade (+ FXAA
+// on the half-res target) the directly-visible scene never gets.
+// iOS pins the same rule through
+// `RefractionPassEngine.setPostProcessingEnabled`, called with false
+// in init — so the mono pass and both stereo eye passes
+// (`StereoRefractionPasses` builds one `RefractionPass` per eye,
+// same engine) inherit it. LINEAR would be the wrong fix
+// (FXAA/dithering/gamma-encoding keep running on the target).
+// No Xcode compile — Apple proof pending.
+//
 // iOS parameters: the pass renders into the same single
 // window the main View uses (one WindowGroup, one
 // viewport); the half-res target costs a quarter of the
@@ -122,6 +141,12 @@ struct RefractionPassEngine {
     /// Enable or disable one layer bit on a view (the
     /// trunk's `View.setLayerEnabled`).
     var setLayerEnabled: (AnyObject, Int, Bool) -> Void
+    /// Enable or disable post-processing on a view (the
+    /// trunk's `View.isPostProcessingEnabled`). The
+    /// refraction View must run with it OFF — see
+    /// `RefractionPass.init` (mirror cycle 132, Android
+    /// 6d1e7a7f).
+    var setPostProcessingEnabled: (AnyObject, Bool) -> Void
     /// Build the offscreen target at the given size for
     /// the given view and return its colour texture with
     /// it: (target, colourTexture). The engine binds the
@@ -180,6 +205,21 @@ final class RefractionPass {
         guard let created = engine.createView(scene, camera) else { return }
         view = created
         engine.setLayerEnabled(created, WaterRenderLayers.waterLayer, false)
+        // Post-processing OFF (mirror cycle 132, Android 6d1e7a7f):
+        // this View renders into a half-res offscreen target that
+        // water.mat samples raw. Filament's default is post ON
+        // (View.h: "Enabled by default") with ACES_LEGACY tone
+        // mapping (ColorGrading.h) — leaving it on would grade the
+        // sample (+ FXAA on the half-res target) while the
+        // directly-visible scene never gets that grade (the main
+        // View runs post OFF, LINEAR = no tone mapping when glow
+        // is on — see Glow.swift). View.h sanctions disabling it
+        // "when using custom render targets (see RenderTarget)".
+        // Setting LINEAR instead would be the wrong fix: it leaves
+        // FXAA/dithering/gamma-encoding running on the target.
+        // Same trunk convention as the main View and the HUD view:
+        // materials already output display-ready colour.
+        engine.setPostProcessingEnabled(created, false)
     }
 
     /// (Re)create the offscreen target at half the

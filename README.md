@@ -361,6 +361,16 @@ At Joe's direction the shared-core question is settled family-wide by
 Cross-platform mirror legs land here per cycle; the record lives in
 `docs/MIRROR-CYCLE-*.md` and the Apple goal's `STATE.md`.
 
+- **Cycle 132 (Dec 4, 2026):** Tone-mapping / refraction-pass
+  post-processing fix landed — the refraction View runs
+  post-processing OFF (`RefractionPassEngine.setPostProcessingEnabled`
+  called with `false` in `RefractionPass.init`, mirroring Android
+  `6d1e7a7f`'s `view.isPostProcessingEnabled = false`), so the
+  half-res refraction sample carries no ACES_LEGACY grade or FXAA
+  and matches the main view's linear pipeline; the mono pass and
+  both stereo eye passes inherit it. No Xcode compile on this VM —
+  Apple proof pending. See `docs/TONE-MAPPING-REFRACTION-IOS.md`.
+
 - **Cycle 131 (Dec 4, 2026):** O5 layout-pack switcher landed —
   `switchPack` + per-pack persistence (`fromPropertiesForPack` +
   merge-save) + the header quick-switcher (Zen toggle + layout-pack
