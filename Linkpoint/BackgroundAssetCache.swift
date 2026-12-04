@@ -152,6 +152,10 @@ final class AssetCacheManagerCycle120State {
 struct BackgroundCacheTelemetry {
     var running: Bool = false
     var pendingWrites: Int = 0
+    /// Bytes held by pending background writes (mirror cycle
+    /// 136, trunk MAX_PENDING_WRITE_BYTES cap — see
+    /// `BackgroundAssetCacheEngine.maxPendingWriteBytes`).
+    var pendingWriteBytes: Int64 = 0
     var completedWrites: Int64 = 0
     var bytesWrittenInBackground: Int64 = 0
     var avatarAssetsPrefetched: Int64 = 0
@@ -165,11 +169,20 @@ struct BackgroundCacheTelemetry {
 /// `peekMaterial` returns the material's channel textures as a Swift dict
 /// (base-color first is the planner's job, not the hook's); the bridge
 /// casts it from base `GltfMaterial.textures`.
+/// `requestTextureMip` warms a texture at a REDUCED mip (mirror cycle
+/// 136, trunk ViewerHost a3349b9a: the avatar prefetch calls
+/// `requestMip(id, AVATAR_PRELOAD_MIP_DIM)` — 128 px — instead of a
+/// full-resolution request, so off-screen avatars warm raw J2K into
+/// the disk cache + a lightweight 128 px preview instead of decoding
+/// full 512 px RGBA8 bitmaps into heap). The dimension is the caller's:
+/// the engine passes `PredictiveTexturePreloader.avatarPreloadMipDim`
+/// (128, the trunk's AVATAR_PRELOAD_MIP_DIM). A full-resolution request
+/// must never be issued from the avatar prefetch path.
 struct AvatarPrefetchHooks {
     var requestMesh: (UUID) -> Void = { _ in }
     var requestMaterial: (UUID) -> Void = { _ in }
     var peekMaterial: (UUID) -> [TextureSlot: UUID]? = { _ in nil }
-    var requestTexture: (UUID) -> Void = { _ in }
+    var requestTextureMip: (UUID, Int) -> Void = { _, _ in }
     var requestSculpt: (UUID) -> Void = { _ in }
     var requestAnim: (UUID) -> Void = { _ in }
 }
@@ -225,6 +238,14 @@ final class BackgroundAssetCacheEngine {
     static let defaultPrefetchPollMs: Int64 = 1_500
     static let defaultWritePurgeThresholdBytes: Int64 = 8 * 1024 * 1024
     static let maxPendingWriteQueue: Int = 128
+    /// Cap on bytes held by pending background writes (mirror
+    /// cycle 136, trunk `BackgroundAssetCacheEngine`
+    /// MAX_PENDING_WRITE_BYTES = 12 MiB, a3349b9a): the queue
+    /// count cap alone does not bound RAM — 128 pending glTF
+    /// payloads could hold far more than 12 MiB. Enqueue refuses
+    /// past this cap so the caller falls back to a synchronous
+    /// write (the `DiskByteCache.backgroundWriter` contract).
+    static let maxPendingWriteBytes: Int64 = 12 * 1024 * 1024
     static let defaultPrefetchMaxAvatars: Int = 24
 
     /// The 11 baked slots the prefetcher warms (trunk slot ints from
@@ -244,6 +265,11 @@ final class BackgroundAssetCacheEngine {
 
     private let stateLock = NSLock()
     private var pendingWrites: [PendingKey: Data] = [:]
+    /// Bytes held by `pendingWrites` (mirror cycle 136, trunk
+    /// `pendingWriteBytes`): tracked alongside the map so the
+    /// byte cap is enforced without summing the dict on every
+    /// enqueue. Only ever touched under `stateLock`.
+    private var pendingWriteBytes: Int64 = 0
     private var writeQueue: [WriteRequest] = []
     private var bytesSinceLastSweep: Int64 = 0
     private var completedWrites: Int64 = 0
@@ -377,7 +403,10 @@ final class BackgroundAssetCacheEngine {
         func warmTexture(_ id: UUID?) {
             guard let id, !seenTextures.contains(id) else { return }
             seenTextures.insert(id)
-            hooks.requestTexture(id)
+            // Avatar prefetch warms at the reduced mip (mirror
+            // cycle 136, trunk AVATAR_PRELOAD_MIP_DIM = 128) —
+            // never a full-resolution request from this path.
+            hooks.requestTextureMip(id, PredictiveTexturePreloader.avatarPreloadMipDim)
         }
 
         for avatar in prioritized {
@@ -458,7 +487,7 @@ final class BackgroundAssetCacheEngine {
         prefetchTimer?.cancel(); prefetchTimer = nil
         monitorTimer?.cancel(); monitorTimer = nil
         stateLock.withLock { writerRunning = false }
-        stateLock.withLock { pendingWrites.removeAll(); writeQueue.removeAll() }
+        stateLock.withLock { pendingWrites.removeAll(); pendingWriteBytes = 0; writeQueue.removeAll() }
         publishTelemetry(running: false, pendingWrites: 0)
     }
 
@@ -488,8 +517,19 @@ final class BackgroundAssetCacheEngine {
         let limit = cache.maxBytes()
         guard limit > 0, Int64(data.count) <= limit else { return false }
         let pk = PendingKey(bucket: bucket, key: key)
+        let payloadSize = Int64(data.count)
         let accepted = stateLock.withLock { () -> Bool in
             guard writeQueue.count < Self.maxPendingWriteQueue else { return false }
+            // Byte cap (mirror cycle 136, trunk
+            // MAX_PENDING_WRITE_BYTES): a re-enqueue of the same
+            // key replaces the pending payload, so the old size
+            // comes off first — the trunk's `pendingWrites.put`
+            // accounting, verbatim. Past the cap the write is
+            // refused and the caller falls back to a synchronous
+            // write; the queue count cap alone never bounds bytes.
+            let previousSize = Int64(pendingWrites[pk]?.count ?? 0)
+            guard pendingWriteBytes - previousSize + payloadSize <= Self.maxPendingWriteBytes else { return false }
+            pendingWriteBytes += payloadSize - previousSize
             pendingWrites[pk] = data
             writeQueue.append(WriteRequest(bucket: bucket, cache: cache, key: key, data: data, timestampMs: timestampMs))
             return true
@@ -516,7 +556,16 @@ final class BackgroundAssetCacheEngine {
                 bytesWrittenTotal += Int64(req.data.count)
                 if req.bucket == .gltfAssets { gltfCachedTotal += 1 }
                 bytesSinceLastSweep += Int64(req.data.count)
-                pendingWrites.removeValue(forKey: pk)
+                // Drop the pending marker only when it still
+                // holds THIS payload (mirror cycle 136, trunk
+                // `pendingWrites.remove(pk, req.data)`): a
+                // re-enqueue of the same key leaves a newer
+                // payload pending, and its bytes stay counted
+                // until that request completes.
+                if pendingWrites[pk] == req.data {
+                    pendingWrites.removeValue(forKey: pk)
+                    pendingWriteBytes = max(0, pendingWriteBytes - Int64(req.data.count))
+                }
             }
             publishTelemetry()
         }
@@ -527,6 +576,7 @@ final class BackgroundAssetCacheEngine {
         let summary = cacheManager.autoPurgeIfNeeded(nowMs: now, forceSweep: force)
         stateLock.withLock {
             telemetry.pendingWrites = pendingWrites.count
+            telemetry.pendingWriteBytes = pendingWriteBytes
             telemetry.completedWrites = completedWrites
             telemetry.bytesWrittenInBackground = bytesWrittenTotal
             telemetry.avatarAssetsPrefetched = avatarPrefetchedTotal
@@ -545,6 +595,7 @@ final class BackgroundAssetCacheEngine {
         stateLock.withLock {
             if let running { telemetry.running = running }
             telemetry.pendingWrites = pendingWrites ?? self.pendingWrites.count
+            telemetry.pendingWriteBytes = self.pendingWriteBytes
             telemetry.completedWrites = completedWrites
             telemetry.bytesWrittenInBackground = bytesWrittenTotal
             telemetry.avatarAssetsPrefetched = avatarPrefetchedTotal

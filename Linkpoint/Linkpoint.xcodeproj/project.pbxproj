@@ -117,6 +117,7 @@
 		A1B2C3D4E5F60234 /* RefractionPass.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60235 /* RefractionPass.swift */; };
 		A1B2C3D4E5F60236 /* WaterRefractionBind.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60237 /* WaterRefractionBind.swift */; };
 		A1B2C3D4E5F60238 /* RefractionPerEye.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60239 /* RefractionPerEye.swift */; };
+		A1B2C3D4E5F60256 /* RefractionSampler.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60255 /* RefractionSampler.swift */; };
 		A1B2C3D4E5F60163 /* WaterPrimRender.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60164 /* WaterPrimRender.swift */; };
 		A1B2C3D4E5F60165 /* WaterPrimRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60166 /* WaterPrimRenderer.swift */; };
 		A1B2C3D4E5F60167 /* AccessibleControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60168 /* AccessibleControls.swift */; };
@@ -269,6 +270,7 @@
 		A1B2C3D4E5F60235 /* RefractionPass.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RefractionPass.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60237 /* WaterRefractionBind.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaterRefractionBind.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60239 /* RefractionPerEye.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RefractionPerEye.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60255 /* RefractionSampler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RefractionSampler.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60164 /* WaterPrimRender.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaterPrimRender.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60166 /* WaterPrimRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaterPrimRenderer.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60168 /* AccessibleControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccessibleControls.swift; sourceTree = "<group>"; };
@@ -435,6 +437,7 @@
 				A1B2C3D4E5F60235 /* RefractionPass.swift */,
 				A1B2C3D4E5F60237 /* WaterRefractionBind.swift */,
 				A1B2C3D4E5F60239 /* RefractionPerEye.swift */,
+				A1B2C3D4E5F60255 /* RefractionSampler.swift */,
 				A1B2C3D4E5F6023C /* AssetUpload.swift */,
 				A1B2C3D4E5F6023E /* AssetUploadViews.swift */,
 				A1B2C3D4E5F60240 /* BackgroundAssetCache.swift */,
@@ -699,6 +702,7 @@
 				A1B2C3D4E5F60234 /* RefractionPass.swift in Sources */,
 				A1B2C3D4E5F60236 /* WaterRefractionBind.swift in Sources */,
 				A1B2C3D4E5F60238 /* RefractionPerEye.swift in Sources */,
+				A1B2C3D4E5F60256 /* RefractionSampler.swift in Sources */,
 				A1B2C3D4E5F6023B /* AssetUpload.swift in Sources */,
 				A1B2C3D4E5F6023D /* AssetUploadViews.swift in Sources */,
 				A1B2C3D4E5F6023F /* BackgroundAssetCache.swift in Sources */,

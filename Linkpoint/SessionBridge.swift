@@ -7280,7 +7280,7 @@ final class SessionBridge: ObservableObject {
                 requestMesh: { [weak self] id in _ = self?.requestMeshLod(id: id) },
                 requestMaterial: { _ in /* No material fetch path in the bridge yet — TODO(first-Xcode-build). */ },
                 peekMaterial: { _ in nil },
-                requestTexture: { _ in /* No shell-side texture request path yet — base follow-up F120-B2. */ },
+                requestTextureMip: { _, _ in /* No shell-side texture request path yet — base follow-up F120-B2; when it lands, forward (id, 128) to base TextureFetcher.requestMip — the avatar prefetch never requests full resolution (mirror cycle 136, trunk AVATAR_PRELOAD_MIP_DIM). */ },
                 requestSculpt: { [weak self] id in _ = self?.requestMeshLod(id: id) },
                 requestAnim: { _ in /* No animation-asset fetch path in the bridge yet — TODO(first-Xcode-build). */ }
             )
