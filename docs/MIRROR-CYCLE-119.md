@@ -27,7 +27,8 @@ spec: `docs/WATER-REFRACTION-IOS.md` (cycle-119 section).
 
 - Parent (cycle-118 head): `4ea540cb` (local HEAD
   `0d863f5`, tree `78a1f53d`)
-- Code: TBD (local TBD, tree TBD)
+- Code: `e8db6074bb1ac0b735ecb70594890f0bb7d20f07` (local
+  `b53d9cc`, tree `53cc2321`)
 - Record: TBD (local TBD, tree TBD)
 - Follow-up: TBD (local TBD, tree TBD)
 
