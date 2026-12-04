@@ -238,6 +238,10 @@ struct ConnectedView: View {
     @State private var showingOmnifilter = false
     @State private var showingDirector = false
     @State private var showingBugReports = false
+    /// The Diagnostics sheet (G-D1, mirror cycle 137): the
+    /// header-level surface for the live session values, beside
+    /// Bug reports in the button list.
+    @State private var showingDiagnostics = false
     @State private var showingAppearance = false
     @State private var showingUpdates = false
     @State private var showingBalance = false
@@ -378,6 +382,10 @@ struct ConnectedView: View {
         Button("Bug reports") { showingBugReports = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
+        Button("Diagnostics") { showingDiagnostics = true }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
+            .accessibilityIdentifier("session_diagnostics_button")
         Button("Docked layout") { showingDockedLayout = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
@@ -473,6 +481,9 @@ struct ConnectedView: View {
             }
             .sheet(isPresented: $showingOmnifilter) { OmnifilterSettingsView() }
             .sheet(isPresented: $showingBugReports) { BugReportsView() }
+            .sheet(isPresented: $showingDiagnostics) {
+                DiagnosticsSummaryView(regionName: session.regionName ?? "")
+            }
             .sheet(isPresented: $showingDockedLayout) {
                 NavigationStack { DockedLayoutSettingsView() }
             }

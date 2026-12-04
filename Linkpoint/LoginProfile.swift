@@ -1,0 +1,164 @@
+// Linkpoint for iOS — saved login profiles (O3 login screen
+// spec §6, mirror cycle 137, linkpoint-pc e044a841).
+//
+// Swift-side mirror of the PC `PcLoginProfile` (AppConfig.kt):
+// avatar name + grid + start location. NEVER a password — the
+// schema has no credential field by construction (the M1 spec §6
+// rule, same as the PC shape). Persistence follows the
+// MacroPreferences pattern (one JSON blob in UserDefaults); the
+// per-account Keychain pieces the PC comment names — the device
+// id + MFA hash — already live in SessionBridge (Keychain, not
+// UserDefaults) and are untouched by this file.
+//
+// iOS parameters honoured:
+// - No custom-grid picker entry on iOS (SessionBridge.grids is
+//   the four system/OpenSim grids + the DEBUG-only local grid),
+//   so a stored profile naming `custom` (or any unknown key)
+//   applies as Agni — the fail-open rule, V-O3-5 — while the
+//   stored `customUrl` is preserved in the profile itself.
+// - Touch-first: the picker is a native Menu, Save/Remove are
+//   44pt bordered buttons, disabled while a login is in flight.
+// - The login IS fullscreen on iOS by form factor (single
+//   scrolling column, safe-area aware); there is no desktop
+//   window, no maximise control, no resizable frame. The O3 §7
+//   fullscreen-capable rule translates to the centred-column
+//   cap below: the form column never stretches past 480pt on
+//   wide screens (iPad).
+//
+// UNVERIFIED-ON-APPLE: no Xcode exists on this VM. Shape and
+// wiring were checked by careful review against SwiftUI
+// documentation only.
+
+import Foundation
+
+/// The login screen's canonical title (O3 spec §3, LCARS study):
+/// the screen names itself — LOGIN · 4010. On iOS the logo
+/// lockup stays the visual title (PR #7); this code sits under
+/// the version line so the screen still carries its own code.
+let loginScreenTitle = "LOGIN · 4010"
+
+/// The login form's centred-column cap in points (O3 spec §7):
+/// at any viewport width the form column never stretches past
+/// 480pt; at smaller widths it takes the full width.
+let loginFormColumnMaxWidth = 480
+
+/// The form column width for a viewport of this width (O3 spec
+/// §7, PC `loginFormColumnWidth`): capped at 480, full width
+/// when narrower, never negative.
+func loginFormColumnWidth(viewportWidth: Int) -> Int {
+    min(max(viewportWidth, 0), loginFormColumnMaxWidth)
+}
+
+/// One saved login profile (O3 login screen spec §6): avatar
+/// name + grid + start location. NEVER a password.
+struct LoginProfile: Codable, Equatable {
+    var name: String
+    var gridKey: String
+    var customUrl: String
+    var start: String
+
+    init(name: String, gridKey: String, customUrl: String = "", start: String = "last") {
+        self.name = name
+        self.gridKey = gridKey
+        self.customUrl = customUrl
+        self.start = start
+    }
+
+    /// The dropdown label: `avatarName (gridKey)` (O3 spec §3).
+    var label: String { "\(name) (\(gridKey))" }
+
+    /// Grid keys a profile may name (O3 spec §6, PC
+    /// `PcLoginProfile.KNOWN_GRID_KEYS`); anything else loads
+    /// as Agni (fail-open, V-O3-5).
+    static let knownGridKeys: Set<String> = ["agni", "aditi", "osgrid", "kitely", "custom", "local"]
+
+    /// A profile with the PC fail-open rules applied: the name
+    /// trimmed, an unknown grid key replaced by Agni, the start
+    /// normalized (see `sanitizedStart`). A blank name is NOT
+    /// repaired here — the store drops it on load and upsert
+    /// never saves it, exactly like the PC halves.
+    static func sanitized(name: String, gridKey: String, customUrl: String, start: String) -> LoginProfile {
+        LoginProfile(
+            name: name.trimmingCharacters(in: .whitespacesAndNewlines),
+            gridKey: knownGridKeys.contains(gridKey) ? gridKey : "agni",
+            customUrl: customUrl.trimmingCharacters(in: .whitespacesAndNewlines),
+            start: sanitizedStart(start)
+        )
+    }
+
+    /// The start a stored value loads as (PC
+    /// `LoginClient.normalizeStart`, translated through the
+    /// shell's own parser): `last` / `home` verbatim, a
+    /// parseable `uri:` normalized to its canonical form, and
+    /// anything else — including an unparseable `uri:` — as
+    /// `last`. Never a throw, never a malformed `uri:` sent
+    /// to the grid.
+    static func sanitizedStart(_ start: String) -> String {
+        let trimmed = start.trimmingCharacters(in: .whitespacesAndNewlines)
+        switch trimmed {
+        case "last", "home":
+            return trimmed
+        default:
+            guard trimmed.lowercased().hasPrefix("uri:") else { return "last" }
+            guard let dest = SlurlParser.parse(trimmed) else { return "last" }
+            return dest.toStartLocationUri()
+        }
+    }
+}
+
+/// Upsert a saved login profile by (name, gridKey) — O3 spec §6,
+/// PC `upsertLoginProfile`: an existing entry with the same name
+/// + grid is replaced in place, a new one appends. Blank names
+/// never save.
+func upsertLoginProfile(_ profiles: [LoginProfile], _ profile: LoginProfile) -> [LoginProfile] {
+    guard !profile.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return profiles }
+    if let idx = profiles.firstIndex(where: { $0.name == profile.name && $0.gridKey == profile.gridKey }) {
+        var next = profiles
+        next[idx] = profile
+        return next
+    }
+    return profiles + [profile]
+}
+
+/// Remove the saved login profile with this exact name + gridKey.
+func removeLoginProfile(_ profiles: [LoginProfile], name: String, gridKey: String) -> [LoginProfile] {
+    profiles.filter { !($0.name == name && $0.gridKey == gridKey) }
+}
+
+/// The saved-profiles store: one JSON array in UserDefaults
+/// (the MacroPreferences pattern). No password or token ever
+/// lives here — profiles carry names, grids and starts only.
+enum LoginProfileStore {
+    static let defaultsKey = "linkpoint.loginProfiles"
+    static let maxProfiles = 64
+
+    /// Load the stored profiles, or none when nothing was ever
+    /// stored. Fail-open (V-O3-5): a corrupt blob loads as no
+    /// profiles, a blank name drops its entry, an unknown grid
+    /// key loads as Agni, an unparsable start loads as `last`
+    /// — never a throw, never a crash on a hand-edited store.
+    static func load() -> [LoginProfile] {
+        guard
+            let data = UserDefaults.standard.data(forKey: defaultsKey),
+            let stored = try? JSONDecoder().decode([LoginProfile].self, from: data)
+        else {
+            return []
+        }
+        return stored
+            .filter { !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            .map {
+                LoginProfile.sanitized(
+                    name: $0.name, gridKey: $0.gridKey,
+                    customUrl: $0.customUrl, start: $0.start)
+            }
+            .prefix(maxProfiles)
+            .map { $0 }
+    }
+
+    /// Store these profiles (clamped to the 64-profile cap).
+    static func save(_ profiles: [LoginProfile]) {
+        let capped = Array(profiles.prefix(maxProfiles))
+        guard let data = try? JSONEncoder().encode(capped) else { return }
+        UserDefaults.standard.set(data, forKey: defaultsKey)
+    }
+}

@@ -47,6 +47,13 @@ struct LoginView: View {
     @State private var password = ""
     @State private var mfaCode = ""
     @State private var start = "last"
+    /// Saved login profiles (O3 spec §6, mirror cycle 137):
+    /// the stored list, loaded once at login-screen build;
+    /// Save/Remove update it in place.
+    @State private var profiles: [LoginProfile]
+    /// The profile the picker currently selects, if any — the
+    /// neutral "-- Custom profile --" entry is nil.
+    @State private var selectedProfile: LoginProfile?
     /// TPV compliance (mirror cycle 110, Android LoginScreen.kt,
     /// 41e8d244): the grid's Terms of Service must be presented
     /// and explicitly accepted before login may assert
@@ -95,6 +102,7 @@ struct LoginView: View {
         _grid = State(initialValue: SessionBridge.grid(forKey: gridKey))
         _name = State(initialValue: defaults.string(forKey: SessionBridge.Prefs.rememberedName) ?? "")
         _remember = State(initialValue: defaults.bool(forKey: SessionBridge.Prefs.rememberName))
+        _profiles = State(initialValue: LoginProfileStore.load())
         _tosAccepted = State(initialValue: TosAcceptance.isAccepted(gridKey: gridKey))
         let storedStart = defaults.string(forKey: SessionBridge.Prefs.startLocation) ?? "last"
         _start = State(initialValue: storedStart)
@@ -203,6 +211,13 @@ struct LoginView: View {
                     Text("Linkpoint Viewer \(installedAppVersion())")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
+                    // O3 spec §3 (mirror cycle 137, pc e044a841):
+                    // the screen carries its own code — LOGIN ·
+                    // 4010 — under the version line; the logo
+                    // lockup above stays the visual title.
+                    Text(loginScreenTitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
                 .padding(.top, 24)
 
@@ -228,6 +243,50 @@ struct LoginView: View {
                         .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
                     }
                     .disabled(working)
+                }
+
+                // Saved profiles (O3 spec §3/§6, mirror cycle
+                // 137, pc e044a841): the picker sits above the
+                // avatar-name row. Selecting a profile fills
+                // name/grid/start — never the password (none is
+                // stored). SAVE stores the form's current name +
+                // grid + start; REMOVE deletes the selected
+                // profile. All three controls are disabled while
+                // a login is in flight, like the rest of the form.
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Saved profile")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    HStack(spacing: 8) {
+                        Menu {
+                            Button("-- Custom profile --") { applyProfile(nil) }
+                            ForEach(profiles, id: \.label) { profile in
+                                Button(profile.label) { applyProfile(profile) }
+                            }
+                        } label: {
+                            HStack {
+                                Text(selectedProfile?.label ?? "-- Custom profile --")
+                                Spacer()
+                                Image(systemName: "chevron.up.chevron.down")
+                                    .foregroundStyle(.secondary)
+                            }
+                            .padding(.horizontal, 12)
+                            .frame(minHeight: 44)
+                            .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
+                        }
+                        .disabled(working)
+                        .accessibilityIdentifier("login_profile_picker")
+                        Button("Save") { saveProfileFromForm() }
+                            .buttonStyle(.bordered)
+                            .controlSize(.large)
+                            .disabled(working || name.trimmingCharacters(in: .whitespaces).isEmpty)
+                            .accessibilityIdentifier("login_save_profile")
+                        Button("Remove") { removeSelectedProfile() }
+                            .buttonStyle(.bordered)
+                            .controlSize(.large)
+                            .disabled(working || selectedProfile == nil)
+                            .accessibilityIdentifier("login_remove_profile")
+                    }
                 }
 
                 TextField("Avatar name", text: $name)
@@ -545,6 +604,14 @@ struct LoginView: View {
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("login_linden_disclosure")
             }
+            // O3 §7 fullscreen-capable (mirror cycle 137): the
+            // login IS fullscreen on iOS by form factor — a
+            // single scrolling column — so the form column caps
+            // at 480pt on wide screens (iPad) instead of
+            // stretching; the 24pt outer padding is the
+            // safe-area margin, not form width. On a phone the
+            // cap never binds and the layout is unchanged.
+            .frame(maxWidth: CGFloat(loginFormColumnMaxWidth))
             .padding(.horizontal, 24)
             .padding(.bottom, 24)
         }
@@ -639,6 +706,60 @@ struct LoginView: View {
         UserDefaults.standard.set(true, forKey: SessionBridge.Prefs.rememberName)
         UserDefaults.standard.set(username, forKey: SessionBridge.Prefs.rememberedName)
         focusedField = nil
+    }
+
+    /// Apply a saved profile to the form (O3 spec §3): fills
+    /// avatar name, grid and start — never the password (none
+    /// is stored). The neutral entry (nil) leaves the form
+    /// alone. A profile naming `custom` — or any key the iOS
+    /// picker does not carry — applies as Agni
+    /// (`SessionBridge.grid(forKey:)` fail-open); the stored
+    /// customUrl is preserved in the profile but has no iOS
+    /// field to fill. Changing the grid reloads that grid's
+    /// ToS acceptance via the existing onChange.
+    private func applyProfile(_ profile: LoginProfile?) {
+        selectedProfile = profile
+        guard let profile else { return }
+        name = profile.name
+        grid = SessionBridge.grid(forKey: profile.gridKey)
+        if profile.start == "last" || profile.start == "home" {
+            customStartMode = false
+            selectedDest = nil
+            start = profile.start
+        } else if let dest = SlurlParser.parse(profile.start) {
+            customStartMode = true
+            customStartInput = dest.toCoordinatePath()
+            selectedDest = dest
+            start = dest.toStartLocationUri()
+        } else {
+            customStartMode = false
+            selectedDest = nil
+            start = "last"
+        }
+    }
+
+    /// SAVE PROFILE (O3 spec §3/§6): store the form's current
+    /// name + grid + start (the `start` state already holds
+    /// the resolved value in every path — last/home or the
+    /// parsed custom destination). Upsert by name + grid, then
+    /// select the saved profile.
+    private func saveProfileFromForm() {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        let profile = LoginProfile.sanitized(
+            name: trimmed, gridKey: grid.key, customUrl: "", start: start)
+        profiles = upsertLoginProfile(profiles, profile)
+        LoginProfileStore.save(profiles)
+        selectedProfile = profile
+    }
+
+    /// REMOVE (O3 spec §3): delete the selected profile and
+    /// clear the selection back to the neutral entry.
+    private func removeSelectedProfile() {
+        guard let selected = selectedProfile else { return }
+        profiles = removeLoginProfile(profiles, name: selected.name, gridKey: selected.gridKey)
+        LoginProfileStore.save(profiles)
+        selectedProfile = nil
     }
 
     private func attemptLogin() {

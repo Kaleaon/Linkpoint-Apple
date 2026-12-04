@@ -361,6 +361,20 @@ At Joe's direction the shared-core question is settled family-wide by
 Cross-platform mirror legs land here per cycle; the record lives in
 `docs/MIRROR-CYCLE-*.md` and the Apple goal's `STATE.md`.
 
+- **Cycle 137 (Dec 4, 2026):** O3 login + G-D1 diagnostics
+  landed — saved login profiles (`LoginProfile.swift`: name +
+  grid + start, never a password; picker + Save/Remove above
+  the avatar-name row in `LoginView.swift`) with the LOGIN ·
+  4010 screen code and the 480pt centred-column cap (the login
+  IS fullscreen on iOS by form factor), Aditi/Kitely grid chips
+  verified-already (`SessionBridge.grids` has carried all four
+  since an earlier cycle), and the Diagnostics header surface
+  (`DiagnosticsSummary.swift` + the Diagnostics button/sheet in
+  `ConnectedView`), mirroring linkpoint-pc `e044a841`. The O2
+  docked window is N/A on iOS single-window (recorded in the
+  doc). No Xcode compile on this VM — Apple proof pending. See
+  `docs/O3-LOGIN-DIAGNOSTICS-IOS.md`.
+
 - **Cycle 133 (Dec 4, 2026):** Slerp .anim rotation
   interpolation landed — `AnimSlerp.slerp` (shortest arc,
   nlerp fallback at dot > 1 − 1e-6) mirrors Android `8b9d7f38`'s
