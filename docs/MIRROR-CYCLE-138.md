@@ -61,7 +61,10 @@ Full iOS disposition in `docs/O7A-SLICE-1-IOS.md`.
 - Code commit: local `f5bec603b62c65f26f66d9b3bee4bbc439079f4c` /
   remote `81aae83155572d8f47a9ae0dc6fb740b45004f37`, tree
   `5873ab7673c313f79a00f6b5a12533ae80d6502a`
-- Record commit (this doc): local TBD / remote TBD, tree TBD
+- Record commit (this doc): local
+  `a3e31855d57f6083f73093aad44fb193e17b6663` / remote
+  `302e746aba5a56f4778d8e9abbf91ab7c74b38fe`, tree
+  `e9c85fba0c5d864eb389a1455a91fb43c47c02fa`
 - Follow-up commit (fill shas + R47 --landed): TBD (local TBD,
   remote TBD, tree TBD)
 - Parent: local `82d3265adef845afee53d0b61d25780fd4d95de3` /
