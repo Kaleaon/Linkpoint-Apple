@@ -60,8 +60,10 @@ stays unreferenced (harmless).
 
 - R49i targeted tree-mode: 45/0/0 (`run_r49_ios_pr140` +
   `run_r49_ios_tree`).
-- R49i record-tree `--landed`: TBD (fill after the follow-up
-  push).
+- R49i record-tree `--landed`: 13/0/0 (7 remote blobs + 6 chain
+  checks) — run by the leg against the follow-up tree
+  (vectors.py run_r49_ios_landed, constants filled in
+  vectors.py).
 - Kept R48i `--landed` still passes 15/0/0 (cycle-139 leg);
   R48iL is superseded in vectors.py by R49iL because cycle 140
   changed three of its pinned files (SessionBridge, pbxproj,
@@ -71,11 +73,12 @@ stays unreferenced (harmless).
 ## Pushes
 
 Code commit: local `7e541f78` → remote `36b55f6d`
-Record commit: local TBD → remote TBD
+Record commit: local `4aa3a27` → remote `08b28b87`
 Follow-up commit: local TBD → remote TBD
 
 Chain: code `36b55f6d` (tree `161801f8`, parent `4ea5895b`)
-→ record TBD (tree TBD) → follow-up TBD (tree TBD).
+→ record `08b28b87` (tree `f9463d72`) → follow-up TBD
+(tree TBD).
 
 ## Still open
 
