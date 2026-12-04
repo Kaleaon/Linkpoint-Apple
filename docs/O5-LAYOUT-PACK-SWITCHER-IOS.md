@@ -253,5 +253,9 @@ adapter over a UserDefaults-shaped dict store):
 
 ## Verification
 
-(TBD — filled after the push: vectors R42 tree-mode counts,
-code + follow-up shas.)
+- Code commit `f751f877` (parent `4585b0bb`), 5 files.
+- Vectors R42 `--landed`: 2,131 passed / 0 failed / 2 pending
+  (standing pins, flagged). R42 tree-mode counts not recorded by the
+  leg (timeout mid-follow-up).
+- Record commit: (filled below by the fill commit).
+- No Xcode compile — Apple proof pending; no live leg claimed.
