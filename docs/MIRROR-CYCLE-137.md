@@ -49,7 +49,10 @@ fullscreen-capable), Diagnostics header dialog (G-D1)"
 - Code commit: local `d42a701093004f91b5244c4561507935f3ae5474` /
   remote `af189f94ece8dac76ed1ab5c20d0a03274d25221`, tree
   `a54be8b486c25aff49d2596dad03988c3dfa24dc`
-- Record commit (this doc): local TBD / remote TBD, tree TBD
+- Record commit (this doc): local
+  `e205dc355d19e50d2f22ad6a8357a8a2452b0a1d` / remote
+  `53ba5a56836c9cfbcbc282f5c25cefab989aabdd`, tree
+  `ebc1d0e9c1c1b758d57678757141e5740b8c11a9`
 - Follow-up commit (fill shas + R46 --landed): TBD (local TBD,
   remote TBD, tree TBD)
 - Parent: local `76ee2bd` / remote `761c3038` (tree `cacc583e`)
@@ -58,7 +61,10 @@ fullscreen-capable), Diagnostics header dialog (G-D1)"
 
 - R46 tree-mode: 58/0/0 (targeted run, this session — see STATE.md
   cycle-137 entry for the count)
-- R46 --landed: TBD (record-tree verification this session)
+- R46 --landed: 12/0/0 (record-tree verification this session —
+  remote record tree `ebc1d0e9` holds all 8 leg files with matching
+  blob SHAs; code/record chain verified. Full R46L run against the
+  follow-up tree follows after this push.)
 - No Xcode compile — Apple proof pending. OpenSim leg re-verified
   (service active, grid answering HTTP 404). Disk 66 GB free (above
   the 55 GB floor).
