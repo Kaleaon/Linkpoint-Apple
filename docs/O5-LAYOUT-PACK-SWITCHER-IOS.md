@@ -257,5 +257,5 @@ adapter over a UserDefaults-shaped dict store):
 - Vectors R42 `--landed`: 2,131 passed / 0 failed / 2 pending
   (standing pins, flagged). R42 tree-mode counts not recorded by the
   leg (timeout mid-follow-up).
-- Record commit: (filled below by the fill commit).
+- Record commit: e0c5810f (remote; local twin 774ff60).
 - No Xcode compile — Apple proof pending; no live leg claimed.
