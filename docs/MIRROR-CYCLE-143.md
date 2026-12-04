@@ -43,7 +43,7 @@ has all three, verified below. Full iOS disposition in
 
 - R52i targeted tree-mode: 53/0/0 (`run_r52_ios_pr143` +
   `run_r52_ios_tree`).
-- R52i record-tree `--landed`: TBD/0/0 (remote blobs + chain
+- R52i record-tree `--landed`: 9/0/0 (3 remote blobs + 6 chain
   checks) — run by the leg against the follow-up tree created
   by the API before the ref PATCH (vectors.py
   run_r52_ios_landed, constants filled in vectors.py).
@@ -56,8 +56,8 @@ has all three, verified below. Full iOS disposition in
 
 - Code: local `0d95894` (tree `63d07310`) → remote
   `eefa8798` (parent exactly `2579d8ce`, tree `63d07310`).
-- Record: local TBD (tree TBD) → remote TBD (parent exactly
-  code remote, tree TBD).
+- Record: local `367847a` (tree `c64ec813`) → remote
+  `11294e02` (parent exactly code remote, tree `c64ec813`).
 - Follow-up: local TBD (tree TBD) → remote TBD (parent exactly
   record remote, tree TBD).
 - Chain verified by gh.py compare: exactly 3 ahead / 0 behind
@@ -73,7 +73,7 @@ has all three, verified below. Full iOS disposition in
   + Appetize runs list (last five failure) + jobs readbacks
   (latest two fail at step 7, SwiftPM unit tests).
 - Targeted R52i tree-mode 53/0/0 + record-tree `--landed`
-  TBD/0/0.
+  9/0/0.
 - Swift balance scan on the two pinned Swift files (inside
   R52iT); pbxproj referentially validated (xcstrings ids
   resolve: build-file ×2, file-ref ×3).
