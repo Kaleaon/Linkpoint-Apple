@@ -356,6 +356,19 @@ At Joe's direction the shared-core question is settled family-wide by
 - Linden Lab's Third-Party Viewer policy applies: honest viewer
   identity/channel strings, encrypted credential storage.
 
+## Mirror status
+
+Cross-platform mirror legs land here per cycle; the record lives in
+`docs/MIRROR-CYCLE-*.md` and the Apple goal's `STATE.md`.
+
+- **Cycle 122 (Dec 3, 2026):** O1 layout-model core landed —
+  `Linkpoint/LayoutModel.swift` (dock/panel/pack-geometry model,
+  Zen, persistence, unobstructed-fraction math), mirroring
+  linkpoint-pc `6347fa00`. Measured default fraction 0.558 (the
+  0.85 budget shortfall is Joe/design's call, G-O1-2). No Xcode
+  compile on this VM — Apple proof pending. See
+  `docs/O1-LAYOUT-MODEL-IOS.md`.
+
 ## Shared assets this repo builds on
 
 - **Design authority:** `Kaleaon/linkpoint-design` — the layout packs and

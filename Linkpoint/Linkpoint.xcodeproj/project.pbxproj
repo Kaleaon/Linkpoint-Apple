@@ -140,6 +140,7 @@
 		A1B2C3D4E5F60243 /* MeshAssetDiagnostics.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60244 /* MeshAssetDiagnostics.swift */; };
 		A1B2C3D4E5F60245 /* MeshUploadEncoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60246 /* MeshUploadEncoder.swift */; };
 		A1B2C3D4E5F60247 /* PredictiveTexturePreloader.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60248 /* PredictiveTexturePreloader.swift */; };
+		A1B2C3D4E5F60249 /* LayoutModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6024A /* LayoutModel.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -289,6 +290,7 @@
 		A1B2C3D4E5F60244 /* MeshAssetDiagnostics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeshAssetDiagnostics.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60246 /* MeshUploadEncoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeshUploadEncoder.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60248 /* PredictiveTexturePreloader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PredictiveTexturePreloader.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6024A /* LayoutModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LayoutModel.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -430,6 +432,7 @@
 				A1B2C3D4E5F60244 /* MeshAssetDiagnostics.swift */,
 				A1B2C3D4E5F60246 /* MeshUploadEncoder.swift */,
 				A1B2C3D4E5F60248 /* PredictiveTexturePreloader.swift */,
+				A1B2C3D4E5F6024A /* LayoutModel.swift */,
 				A1B2C3D4E5F60164 /* WaterPrimRender.swift */,
 				A1B2C3D4E5F60166 /* WaterPrimRenderer.swift */,
 				A1B2C3D4E5F60168 /* AccessibleControls.swift */,
@@ -688,6 +691,7 @@
 				A1B2C3D4E5F60243 /* MeshAssetDiagnostics.swift in Sources */,
 				A1B2C3D4E5F60245 /* MeshUploadEncoder.swift in Sources */,
 				A1B2C3D4E5F60247 /* PredictiveTexturePreloader.swift in Sources */,
+				A1B2C3D4E5F60249 /* LayoutModel.swift in Sources */,
 				A1B2C3D4E5F60163 /* WaterPrimRender.swift in Sources */,
 				A1B2C3D4E5F60165 /* WaterPrimRenderer.swift in Sources */,
 				A1B2C3D4E5F60167 /* AccessibleControls.swift in Sources */,
