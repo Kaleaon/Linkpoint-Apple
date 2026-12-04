@@ -86,7 +86,8 @@ on the same engine).
 
 ## Verification
 
-- Code commit: TBD (remote; local twin TBD).
-- Vectors R43 tree-mode: TBD passed / TBD failed / TBD pending.
-- Vectors R43 `--landed`: TBD passed / TBD failed / TBD pending.
+- Code commit: remote `25ffa5cddd5e004ff965cb6c6e961b90b059772a`
+  (local twin `42ef4ccaaff3779f5c4ede278518a93c86ff65e3`).
+- Vectors R43 tree-mode: 30 passed / 0 failed / 0 pending.
+- Vectors R43 `--landed`: TBD — fill commit after the `--landed` run.
 - No Xcode compile — Apple proof pending; no live leg claimed.
