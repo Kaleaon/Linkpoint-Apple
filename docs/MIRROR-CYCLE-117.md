@@ -30,7 +30,9 @@ in `docs/RENDER-TARGET-PASS-IOS.md`). Full parity spec:
 - Code: `e7933d69a84b0a49b31f1fd0721ce99f557b3595` (local
   `09d5a91fae5d87b63a4d4665aea745104e095f6b`, tree
   `4b52ef16e7737a7fc1e1b9aaee2e8e8dfb17a136`)
-- Record: TBD (local TBD, tree TBD)
+- Record: `3da3bd0f59f9e9c51608eedaab937a497a7bbc84` (local
+  `770f2806d21bd45f9557654b2606103e02381bb8`, tree
+  `7b7cfefff1a889b008886d698f431aad7cb78ca4`)
 - Follow-up: TBD (local TBD, tree TBD)
 
 ## Landed
