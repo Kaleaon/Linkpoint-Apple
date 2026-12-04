@@ -61,7 +61,7 @@ header, and the settings footnote. No frame rate is guessed.
 
 - R51i targeted tree-mode: 39/0/0 (`run_r51_ios_pr142` +
   `run_r51_ios_tree`).
-- R51i record-tree `--landed`: TBD/0/0 (5 remote blobs + 6 chain
+- R51i record-tree `--landed`: 14/0/0 (8 remote blobs + 6 chain
   checks) — run by the leg against the follow-up tree created by
   the API before the ref PATCH (vectors.py run_r51_ios_landed,
   constants filled in vectors.py).
@@ -74,8 +74,8 @@ header, and the settings footnote. No frame rate is guessed.
 
 - Code: local `e58636e` (tree `591b142f`) → remote
   `8401e4ec` (parent exactly `5fc50a53`, tree `591b142f`).
-- Record: local TBD (tree TBD) → remote TBD (parent exactly
-  code remote, tree TBD).
+- Record: local `5c87d45` (tree `19107d4e`) → remote
+  `e0aabf0e` (parent exactly code remote, tree `19107d4e`).
 - Follow-up: local TBD (tree TBD) → remote TBD (parent exactly
   record remote, tree TBD).
 - Chain verified by gh.py compare: exactly 3 ahead / 0 behind
