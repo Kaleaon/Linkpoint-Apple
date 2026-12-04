@@ -35,7 +35,9 @@ transliterated as vectors C1–C24 in
 - Code: `4d99966465a195449f9a80cbdc4f990a7c07dfdb` (local
   `b2d49980b45e2c05d1b6b3c8cf73f4c29742606f`, tree
   `b5a9f046ea766563ef9f5f131263b355ea55db3d`)
-- Record: TBD (local TBD, tree TBD)
+- Record: `0d15110a2200d7e42e770a688c34766f121ac71b` (local
+  `62cce96e6faf850b2e110b2527f87d7bd1d0e17e`, tree
+  `0ddafde9bd54399c1d310b5319b993bd9b4c8344`)
 - Follow-up: TBD (local TBD, tree TBD)
 
 ## Landed
