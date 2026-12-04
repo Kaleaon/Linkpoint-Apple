@@ -78,8 +78,10 @@ AnimDecoder / AnimationPlayer); `sampleRotation` +
 
 ## Verification
 
-- Code commit: TBD (remote; local twin TBD).
-- Vectors R44 tree-mode: TBD passed / TBD failed / TBD pending.
+- Code commit: remote `36ccdeb49a734ccf6a151c75daf9347305b0344c`
+  (local twin `1b5e07bfaca4c4d7c68cdf694653f2bd8b20352f`,
+  tree `ef02bf73a504b45e07a2209c533ad0aa90aaa002`).
+- Vectors R44 tree-mode: 58 passed / 0 failed / 0 pending.
 - Vectors R44 `--landed`: TBD passed / TBD failed / TBD pending.
 - No Xcode compile — Apple proof pending; no live leg claimed
   (no .anim player on iOS yet — this file is the seam it lands on).
