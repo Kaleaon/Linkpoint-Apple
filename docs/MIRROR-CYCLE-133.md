@@ -30,15 +30,15 @@ at all three call sites; `nlerpQuat` stays as the fallback only.
   Director keeps its own nlerp (D66.11 camera-path default) —
   nothing in this landing touches `DirectorSampler.swift` or
   `DirectorPlayback.swift`.
-- Record: this file, remote TBD (local twin TBD,
-  tree TBD == local tree, parent `36ccdeb4`).
+- Record: this file, remote `27ffc46d72f4f34b71efd43dce97b79b18d572dc` (local twin `de64418458d2b6d5f4a350e3c6e100f516e19076`,
+  tree `e6dc3f8fa5b3a170ab906751cc2891336cb5e249` == local tree, parent `36ccdeb4`).
 - Vectors: `cycle133-ios-slerp-vectors.py` (R44)
   tree-mode **58 passed / 0 failed / 0 pending** (trunk blobs
   re-verified by recomputation, 8 recomputed goldens incl. the
   22.5°-vs-21.6° discriminator, Swift source pins, Director
   untouched, pbxproj ids, balance, tree discipline, OpenSim
-  HTTP 404). R44 `--landed`: TBD passed / TBD failed / TBD
-  pending (remote head + tree + record doc verified).
+  HTTP 404). R44 `--landed`: 63 passed / 0 failed / 0 pending
+  (remote head + tree + record doc verified).
 
 ## Verification
 
@@ -63,4 +63,4 @@ at all three call sites; `nlerpQuat` stays as the fallback only.
   AnimationPlayer landing on `sampleRotation` +
   `blendRotations`) — this file is the seam, not the player.
 - O-SL-3 the `--landed` fill — CLOSED by the fill commit (this
-  record's follow-up; R44 `--landed` TBD).
+  record's follow-up; R44 `--landed` 63/0/0).

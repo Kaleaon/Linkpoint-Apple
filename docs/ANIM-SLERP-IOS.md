@@ -82,6 +82,6 @@ AnimDecoder / AnimationPlayer); `sampleRotation` +
   (local twin `1b5e07bfaca4c4d7c68cdf694653f2bd8b20352f`,
   tree `ef02bf73a504b45e07a2209c533ad0aa90aaa002`).
 - Vectors R44 tree-mode: 58 passed / 0 failed / 0 pending.
-- Vectors R44 `--landed`: TBD passed / TBD failed / TBD pending.
+- Vectors R44 `--landed`: 63 passed / 0 failed / 0 pending.
 - No Xcode compile — Apple proof pending; no live leg claimed
   (no .anim player on iOS yet — this file is the seam it lands on).
