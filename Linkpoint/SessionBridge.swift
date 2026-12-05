@@ -2844,7 +2844,9 @@ final class SessionBridge: ObservableObject {
         // Xcode build.
         var candidateNames = Set<String>()
         for avatar in (session.nearby.value_ as? [linkpoint_base.NearbyAvatar]) ?? [] {
-            if !avatar.name.isEmpty { candidateNames.insert(avatar.name) }
+            // `NearbyAvatar.name` is `String?` (generated header, run 130) —
+            // same shape as `Friend.name` on the next line.
+            if let name = avatar.name, !name.isEmpty { candidateNames.insert(name) }
         }
         for friend in (session.friends.value_ as? [linkpoint_base.Friend]) ?? [] {
             if let name = friend.name, !name.isEmpty { candidateNames.insert(name) }
@@ -7912,7 +7914,9 @@ final class SessionBridge: ObservableObject {
             isAvatar: object.isAvatar,
             attachmentPoint: Int(object.state),
             scale: SIMD3<Float>(object.scale.x, object.scale.y, object.scale.z),
-            defaultTextureId: object.textures.map { UUID(uuidString: "\($0.default.textureId)") } ?? nil,
+            // Kotlin `TextureEntry.default` projects to Swift as `default_`
+            // (`default` is a Swift keyword; generated header, run 130).
+            defaultTextureId: object.textures.map { UUID(uuidString: "\($0.default_.textureId)") } ?? nil,
             explicitFaceTextures: Dictionary(
                 uniqueKeysWithValues: (object.textures?.explicitFaces ?? []).compactMap { faceIndex in
                     guard let id = UUID(uuidString: "\(object.textures!.face(i: Int32(faceIndex)).textureId)") else { return nil }
@@ -7967,7 +7971,9 @@ final class SessionBridge: ObservableObject {
         guard let session,
               let object = session.scene.get(localId: localId),
               let transform = session.scene.worldTransform(o: object) else { return nil }
-        let position = transform.first
+        // `worldTransform` returns `Pair<Vec3, Quat>?`; `Pair.first`
+        // projects as `Vec3?` in Swift (KotlinPair generics), so unwrap.
+        guard let position = transform.first else { return nil }
         return SIMD3<Float>(position.x, position.y, position.z)
     }
 
@@ -8451,6 +8457,19 @@ extension SessionBridge: BackgroundAssetSceneSource {
 /// The `PredictivePreloadSceneSource` side of the bridge (see
 /// the note above): a thin forwarder — the render loop passes
 /// this to `PredictiveTexturePreloader.tick`.
+///
+/// `@MainActor` (run 130): the Xcode build errors on the
+/// synchronous nonisolated calls from these methods into the
+/// `@MainActor` bridge (`sessionForCycle120`, `preloadObject`,
+/// `sceneVersion`, `worldPosition`, `avatarRootSimObject`,
+/// `avatarAppearance`). The source is only ever driven from the
+/// main-actor render loop via `runPredictivePreloadTick`, and
+/// `tick` uses it synchronously within the call — so the
+/// methods genuinely run on the main actor. Same warning class
+/// as the sibling `BackgroundAssetSceneSource` conformance on
+/// `SessionBridge` itself (nonisolated requirement satisfied by
+/// a main-actor-isolated method: a warning in Swift 5 mode).
+@MainActor
 final class SessionBridgePreloadSource: PredictivePreloadSceneSource {
     private weak var bridge: SessionBridge?
 
