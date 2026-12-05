@@ -1159,6 +1159,38 @@ struct GraphicsRenderPreferences: Codable, Equatable {
     /// User-saved named graphics presets (max 12). Trunk key
     /// `saved_graphics_presets_v1` (JSON, `SavedGraphicsPresetCodec`).
     var savedPresets: [SavedGraphicsPreset]
+    /// Aurora atmosphere (mirror cycle 181, Android c6c98df0):
+    /// sun/moon radial god rays toggle. Trunk `Prefs.kt` key
+    /// `aurora_god_rays_enabled`, default true. NOT a preset
+    /// field — presets never change it (same rule as
+    /// `vsyncModeKey`).
+    var auroraGodRaysEnabled: Bool
+    /// Crepuscular god-ray intensity multiplier in [0, 1],
+    /// default 0.65. Trunk key `aurora_god_rays_intensity`.
+    var auroraGodRaysIntensity: Float
+    /// Night/twilight northern lights sky dome toggle. Trunk
+    /// key `aurora_sky_enabled`, default true.
+    var auroraSkyEnabled: Bool
+    /// Northern lights intensity multiplier in [0, 1], default
+    /// 0.55. Trunk key `aurora_sky_intensity`.
+    var auroraSkyIntensity: Float
+    /// Atmospheric fog density multiplier in [0, 2] (1.0 =
+    /// region EEP baseline), default 1.0. Trunk key
+    /// `aurora_fog_density_multiplier`.
+    var auroraFogDensityMultiplier: Float
+    /// Bloom glow strength multiplier in [0, 1.5], default
+    /// 0.55. Trunk key `aurora_bloom_strength`. The renderer
+    /// applies it only while glow is on (`bridge.glowOn`).
+    var auroraBloomStrength: Float
+    /// Progressive avatar/attachment streaming priority toggle,
+    /// default true. Trunk key
+    /// `aurora_progressive_avatar_streaming`.
+    var auroraProgressiveAvatarStreaming: Bool
+    /// NOTE (cycle 181): `skyAuroraForcePreview` is NOT stored
+    /// here — on Android `ViewerHost.setAuroraSkyForcePreview`
+    /// writes the flow only, never the prefs, and it resets on
+    /// relog. It lives in the bridge as a session-only flag
+    /// (see `AuroraRenderSettings.skyAuroraForcePreview`).
 
     var vsyncMode: VSyncMode { VSyncMode.byKey(vsyncModeKey) }
 
@@ -1175,7 +1207,14 @@ struct GraphicsRenderPreferences: Codable, Equatable {
         renderBackendKey: RenderBackend.default.key,
         predictiveTexturePreloading: true,
         hapticFeedbackEnabled: true,
-        savedPresets: []
+        savedPresets: [],
+        auroraGodRaysEnabled: true,
+        auroraGodRaysIntensity: 0.65,
+        auroraSkyEnabled: true,
+        auroraSkyIntensity: 0.55,
+        auroraFogDensityMultiplier: 1.0,
+        auroraBloomStrength: 0.55,
+        auroraProgressiveAvatarStreaming: true
     )
 
     /// Clamp every ranged field into its trunk range. A stored
@@ -1196,7 +1235,14 @@ struct GraphicsRenderPreferences: Codable, Equatable {
             renderBackendKey: RenderBackend.byKey(renderBackendKey).key,
             predictiveTexturePreloading: predictiveTexturePreloading,
             hapticFeedbackEnabled: hapticFeedbackEnabled,
-            savedPresets: Array(savedPresets.prefix(SavedGraphicsPresetCodec.maxSavedPresets))
+            savedPresets: Array(savedPresets.prefix(SavedGraphicsPresetCodec.maxSavedPresets)),
+            auroraGodRaysEnabled: auroraGodRaysEnabled,
+            auroraGodRaysIntensity: min(max(auroraGodRaysIntensity, 0), 1),
+            auroraSkyEnabled: auroraSkyEnabled,
+            auroraSkyIntensity: min(max(auroraSkyIntensity, 0), 1),
+            auroraFogDensityMultiplier: min(max(auroraFogDensityMultiplier, 0), 2),
+            auroraBloomStrength: min(max(auroraBloomStrength, 0), 1.5),
+            auroraProgressiveAvatarStreaming: auroraProgressiveAvatarStreaming
         )
     }
 
@@ -1260,8 +1306,9 @@ struct GraphicsRenderPreferences: Codable, Equatable {
 
     /// Reset to the trunk's recommended preset (Mid), leaving the
     /// non-preset fields (V-Sync, Battery Saver, predictive
-    /// preloading, haptics, saved presets) untouched — exactly
-    /// like the trunk's `resetGraphicsToRecommended`.
+    /// preloading, haptics, saved presets, aurora atmosphere)
+    /// untouched — exactly like the trunk's
+    /// `resetGraphicsToRecommended`.
     func resetToRecommended() -> GraphicsRenderPreferences {
         applyingPreset(GraphicsPreset.recommended)
     }

@@ -65,6 +65,13 @@ struct GraphicsSettingsView: View {
     @State private var drawDistanceDraft: Double = Double(GraphicsRenderPreferences.default.drawDistanceMeters)
     @State private var maxObjectsDraft: Double = Double(GraphicsRenderPreferences.default.maxDrawnObjects)
     @State private var lodFactorDraft: Double = Double(GraphicsRenderPreferences.default.lodFactor)
+    // Aurora atmosphere drafts (mirror cycle 181, Android c6c98df0
+    // `GraphicsSettingsSection.kt` LIGHTING tab): same commit-on-
+    // edit-end pattern as the other sliders.
+    @State private var godRaysIntensityDraft: Double = Double(GraphicsRenderPreferences.default.auroraGodRaysIntensity)
+    @State private var skyAuroraIntensityDraft: Double = Double(GraphicsRenderPreferences.default.auroraSkyIntensity)
+    @State private var fogDensityDraft: Double = Double(GraphicsRenderPreferences.default.auroraFogDensityMultiplier)
+    @State private var bloomStrengthDraft: Double = Double(GraphicsRenderPreferences.default.auroraBloomStrength)
 
     private var snapshot: GraphicsQualitySnapshot {
         prefs.snapshot(shadowDetail: bridge.shadowDetail, glowOn: bridge.glowOn)
@@ -119,6 +126,10 @@ struct GraphicsSettingsView: View {
         drawDistanceDraft = Double(prefs.drawDistanceMeters)
         maxObjectsDraft = Double(prefs.maxDrawnObjects)
         lodFactorDraft = Double(prefs.lodFactor)
+        godRaysIntensityDraft = Double(prefs.auroraGodRaysIntensity)
+        skyAuroraIntensityDraft = Double(prefs.auroraSkyIntensity)
+        fogDensityDraft = Double(prefs.auroraFogDensityMultiplier)
+        bloomStrengthDraft = Double(prefs.auroraBloomStrength)
         qualityLevelDraft = Double(WorldRenderOptimization.nearestPresetLevel(snapshot))
         bridge.updateGraphicsRenderPreferences(prefs)
     }
@@ -446,10 +457,154 @@ struct GraphicsSettingsView: View {
                     Text("Haptic feedback is not available — iOS has no haptics infra yet (O115.1). The preference is stored (default on) for when it lands; nothing here vibrates.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
+                    Toggle("Progressive Avatar Load-In", isOn: Binding(
+                        get: { prefs.auroraProgressiveAvatarStreaming },
+                        set: { next in
+                            var updated = prefs
+                            updated.auroraProgressiveAvatarStreaming = next
+                            commit(updated)
+                        }
+                    ))
+                    .accessibilityIdentifier("settings_progressive_avatar_toggle")
+                    Text("Streams your avatar, nearby residents, and worn attachments ahead of world scenery.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                 } header: {
                     Text("Mesh & Avatars")
                 } footer: {
                     Text("Shadow detail, glow, VRAM budget, avatar complexity, shadow scale, and dynamic sky live in their existing iOS stores or arrive with the renderer leg — they are not re-created here (O116.2).")
+                }
+
+                Section {
+                    Toggle("Sun & Moon God Rays", isOn: Binding(
+                        get: { prefs.auroraGodRaysEnabled },
+                        set: { next in
+                            var updated = prefs
+                            updated.auroraGodRaysEnabled = next
+                            commit(updated)
+                        }
+                    ))
+                    .accessibilityIdentifier("settings_god_rays_toggle")
+                    Text("Crepuscular radial light shafts around the sun and moon in Filament on Metal.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    if prefs.auroraGodRaysEnabled {
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Text("God-Ray Intensity")
+                                Spacer()
+                                Text("\(Int(godRaysIntensityDraft * 100))%")
+                                    .font(.body.monospacedDigit())
+                            }
+                            Slider(
+                                value: $godRaysIntensityDraft,
+                                in: 0...1,
+                                step: 0.01,
+                                onEditingChanged: { editing in
+                                    if !editing {
+                                        var updated = prefs
+                                        updated.auroraGodRaysIntensity = Float(godRaysIntensityDraft)
+                                        commit(updated)
+                                    }
+                                }
+                            )
+                            .accessibilityLabel("God-ray intensity")
+                            .accessibilityIdentifier("settings_god_rays_intensity")
+                        }
+                    }
+                    Toggle("Night & Twilight Sky Aurora", isOn: Binding(
+                        get: { prefs.auroraSkyEnabled },
+                        set: { next in
+                            var updated = prefs
+                            updated.auroraSkyEnabled = next
+                            commit(updated)
+                        }
+                    ))
+                    .accessibilityIdentifier("settings_sky_aurora_toggle")
+                    Text("Animated northern lights curtains across night and twilight skies.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    if prefs.auroraSkyEnabled {
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Text("Sky Aurora Intensity")
+                                Spacer()
+                                Text("\(Int(skyAuroraIntensityDraft * 100))%")
+                                    .font(.body.monospacedDigit())
+                            }
+                            Slider(
+                                value: $skyAuroraIntensityDraft,
+                                in: 0...1,
+                                step: 0.01,
+                                onEditingChanged: { editing in
+                                    if !editing {
+                                        var updated = prefs
+                                        updated.auroraSkyIntensity = Float(skyAuroraIntensityDraft)
+                                        commit(updated)
+                                    }
+                                }
+                            )
+                            .accessibilityLabel("Sky aurora intensity")
+                            .accessibilityIdentifier("settings_sky_aurora_intensity")
+                        }
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Text("Atmospheric Fog Density")
+                            Spacer()
+                            Text(String(format: "%.2fx", fogDensityDraft))
+                                .font(.body.monospacedDigit())
+                        }
+                        Slider(
+                            value: $fogDensityDraft,
+                            in: 0...2,
+                            step: 0.01,
+                            onEditingChanged: { editing in
+                                if !editing {
+                                    var updated = prefs
+                                    updated.auroraFogDensityMultiplier = Float(fogDensityDraft)
+                                    commit(updated)
+                                }
+                            }
+                        )
+                        .accessibilityLabel("Atmospheric fog density")
+                        .accessibilityIdentifier("settings_fog_density_slider")
+                        Text("Scales height-aware atmospheric haze and directional sun inscatter.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Text("Bloom Glow Strength")
+                            Spacer()
+                            Text(String(format: "%.2fx", bloomStrengthDraft))
+                                .font(.body.monospacedDigit())
+                        }
+                        Slider(
+                            value: $bloomStrengthDraft,
+                            in: 0...1.5,
+                            step: 0.01,
+                            onEditingChanged: { editing in
+                                if !editing {
+                                    var updated = prefs
+                                    updated.auroraBloomStrength = Float(bloomStrengthDraft)
+                                    commit(updated)
+                                }
+                            }
+                        )
+                        .disabled(!bridge.glowOn)
+                        .accessibilityLabel("Bloom glow strength")
+                        .accessibilityIdentifier("settings_bloom_strength_slider")
+                        Text(bridge.glowOn
+                            ? "Adjusts bloom intensity in Filament on Metal."
+                            : "Enable Glow / Bloom above to apply bloom strength.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                } header: {
+                    Text("Aurora Atmosphere & Shaders")
+                } footer: {
+                    Text("Mirror cycle 181 (Android c6c98df0). The Metal world view does not exist yet, so these settings persist and the renderer leg applies them (O116.5). Force Sky Aurora Preview lives in the PhotoTools drawer on Android, not here — it rides that drawer's iOS landing (O181-2).")
                 }
 
                 Button("Reset Graphics to Recommended (Mid)") {
@@ -468,6 +623,10 @@ struct GraphicsSettingsView: View {
                 drawDistanceDraft = Double(prefs.drawDistanceMeters)
                 maxObjectsDraft = Double(prefs.maxDrawnObjects)
                 lodFactorDraft = Double(prefs.lodFactor)
+                godRaysIntensityDraft = Double(prefs.auroraGodRaysIntensity)
+                skyAuroraIntensityDraft = Double(prefs.auroraSkyIntensity)
+                fogDensityDraft = Double(prefs.auroraFogDensityMultiplier)
+                bloomStrengthDraft = Double(prefs.auroraBloomStrength)
             }
             .alert("Save Graphics Preset", isPresented: $showSavePresetDialog) {
                 TextField("Preset name (e.g. Clubbing, Photo)", text: $newPresetName)
