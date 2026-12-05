@@ -91,7 +91,7 @@ final class AdaptiveQualityController {
 
     private var lowSamples = 0
     private var highSamples = 0
-    private var samplesSinceChange = Self.cooldownSamples
+    private var samplesSinceChange = AdaptiveQualityController.cooldownSamples
 
     init(ceilingLevel: Int, currentLevel: Int? = nil) {
         self.ceilingLevel = ceilingLevel

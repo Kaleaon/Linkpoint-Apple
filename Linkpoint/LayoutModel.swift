@@ -1067,7 +1067,7 @@ public enum LpLayoutModel {
         let version = map["layout.schemaVersion"].flatMap(Int.init) ?? 1
         let packKey = packKeyOverride.map(resolvedPackKey)
             ?? resolvedPackKey(map["layout.packKey"] ?? LayoutPacks.default.key)
-        if version > 1 { return defaultState(packKey, viewport) }
+        if version > 1 { return defaultState(packKey, viewport: viewport) }
         let paletteKey = resolvedPaletteKey(map["layout.paletteKey"], currentPaletteKey: currentPaletteKey)
         let zen = strictBool(map["layout.zen"]) ?? false
         let geo = geometryFor(packKey)

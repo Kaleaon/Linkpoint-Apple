@@ -333,11 +333,11 @@ enum AssetUploadLogic {
         let glbBytes: Data
         if let cache = gltfCache {
             let cacheKey = "gltf_conv_" + BackgroundAssetCacheEngine.contentHashKey(daeBytes, salt: options.description)
-            if let cached = cache.get(cacheKey) {
+            if let cached = cache.get(key: cacheKey) {
                 glbBytes = cached
             } else {
                 glbBytes = converted.glbBytes
-                cache.put(cacheKey, glbBytes)
+                cache.put(key: cacheKey, data: glbBytes)
             }
         } else {
             glbBytes = converted.glbBytes

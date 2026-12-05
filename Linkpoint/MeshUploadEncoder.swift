@@ -485,10 +485,11 @@ enum MeshUploadEncoder {
     }
 
     private static func deflate(_ raw: Data) throws -> Data {
-        guard let compressed = (raw as NSData).compressed(using: .zlib) as Data? else {
+        do {
+            return try (raw as NSData).compressed(using: .zlib)
+        } catch {
             throw AssetUploadError.malformedMesh("zlib deflate failed")
         }
-        return compressed
     }
 
     private static func parseFloatList(_ raw: String) -> [Float] {

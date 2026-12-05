@@ -106,17 +106,28 @@ enum ColladaToGltfConverter {
 
         // 1. Parse <asset> metadata.
         let assetEl = doc.descendants(named: "asset").first
-        let upAxis = assetEl?.firstChild(named: "up_axis")?.text.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-            .flatMap { $0.isEmpty ? nil : $0 } ?? "Y_UP"
+        // NOTE (run 124): `.flatMap { $0.isEmpty ? nil : $0 }` on this chain
+        // does NOT mean Optional.flatMap — the `.flatMap` call sits inside
+        // the optional chain, so it resolves to Sequence.flatMap over the
+        // unwrapped String's Characters (`Character.isEmpty` does not exist).
+        // Bind the optional first, then test emptiness.
+        let upAxis: String = {
+            let raw = assetEl?.firstChild(named: "up_axis")?.text.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+            guard let raw, !raw.isEmpty else { return "Y_UP" }
+            return raw
+        }()
         let unitMeter: Float = {
             guard let raw = assetEl?.firstChild(named: "unit")?.attributes["meter"],
                   let value = Float(raw), value.isFinite, value > 0 else { return 1 }
             return value
         }()
         let contributorEl = assetEl?.firstChild(named: "contributor")
-        let authoringTool = contributorEl?.firstChild(named: "authoring_tool")?.text
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .flatMap { $0.isEmpty ? nil : $0 } ?? "Unknown"
+        let authoringTool: String = {
+            let raw = contributorEl?.firstChild(named: "authoring_tool")?.text
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let raw, !raw.isEmpty else { return "Unknown" }
+            return raw
+        }()
 
         let scale: Float = options.applyUnitScale ? unitMeter : 1
         let rotateZUp = options.convertToYUp && upAxis == "Z_UP"
@@ -314,10 +325,13 @@ enum ColladaToGltfConverter {
 
         guard !primitives.isEmpty else { throw AssetUploadError.noTriangulatedGeometry }
 
-        let modelName = fileName.split(separator: "/").last
-            .map { String($0).split(separator: ".").dropLast().joined(separator: ".") }
-            .flatMap { $0.isEmpty ? nil : $0 } ?? "ColladaMesh"
-        let (gltfJson, glbBytes) = packGlb(modelName: modelName, primitives: primitives, materials: materials)
+        let modelName: String = {
+            let raw = fileName.split(separator: "/").last
+                .map { String($0).split(separator: ".").dropLast().joined(separator: ".") }
+            guard let raw, !raw.isEmpty else { return "ColladaMesh" }
+            return raw
+        }()
+        let (gltfJson, glbBytes) = packGlb(modelName: modelName, primitives: primitives.map { (submesh: $0.submesh, materialIndex: $0.materialIndex) }, materials: materials)
         let parsedModel = ParsedModel(name: modelName, submeshes: primitives.map { $0.submesh })
 
         // Pre-flight 3D asset diagnostics (reversed normals, inverted UVs, degenerate geometry).

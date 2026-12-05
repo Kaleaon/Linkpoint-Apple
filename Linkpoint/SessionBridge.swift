@@ -7910,11 +7910,12 @@ final class SessionBridge: ObservableObject {
             fullId: object.fullId.flatMap { UUID(uuidString: "\($0)") },
             parentId: object.parentId,
             isAvatar: object.isAvatar,
+            attachmentPoint: Int(object.state),
             scale: SIMD3<Float>(object.scale.x, object.scale.y, object.scale.z),
             defaultTextureId: object.textures.map { UUID(uuidString: "\($0.default.textureId)") } ?? nil,
             explicitFaceTextures: Dictionary(
                 uniqueKeysWithValues: (object.textures?.explicitFaces ?? []).compactMap { faceIndex in
-                    guard let id = UUID(uuidString: "\(object.textures!.face(faceIndex: Int32(faceIndex)).textureId)") else { return nil }
+                    guard let id = UUID(uuidString: "\(object.textures!.face(i: Int32(faceIndex)).textureId)") else { return nil }
                     return (Int(faceIndex), id)
                 }),
             materialIds: object.materialIds.values.compactMap { UUID(uuidString: "\($0)") }
@@ -7941,7 +7942,7 @@ final class SessionBridge: ObservableObject {
             resolver = appearanceTextures(for: parentId)
         }
         for faceIndex in faceIndices {
-            let raw = textures.face(faceIndex: Int32(faceIndex)).textureId
+            let raw = textures.face(i: Int32(faceIndex)).textureId
             let resolved = resolver?.resolveBakedTextureId(id: raw) ?? raw
             guard let uuid = UUID(uuidString: "\(resolved)"),
                   !AvatarTextureSlots.isUnsetTexture(uuid) else { continue }

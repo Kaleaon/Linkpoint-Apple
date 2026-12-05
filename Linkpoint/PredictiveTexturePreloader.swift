@@ -287,6 +287,14 @@ struct PreloadSceneObject {
     let fullId: UUID?
     let parentId: Int64
     let isAvatar: Bool
+    /// The attachment point id for attachments (`SimObject.state` is the
+    /// attachment point for attachments, per base `Objects.kt`; 0 when the
+    /// object is not an attachment). The planner skips HUD roots via
+    /// `isHudAttachmentPoint` (points 31...38). The bridge supplies it
+    /// (`SessionBridge.preloadObject(from:)`); the field was missing from
+    /// this shape, so the HUD check at the plan step could not compile
+    /// (run 124).
+    let attachmentPoint: Int
     let scale: SIMD3<Float>
     /// Default face texture id (nil when the face has no texture).
     let defaultTextureId: UUID?
@@ -445,7 +453,7 @@ final class PredictiveTexturePreloader {
     }
 
     private func updateCameraMotion(pose: CameraPose, nowMs: Int64) -> CameraMotion {
-        let fwd = normalize(pose.center - pose.eye)
+        let fwd = Self.normalize(pose.center - pose.eye)
         let pe = prevEye
         let pf = prevForward
         let dtSec: Float = prevPoseMs > 0 ? Float(nowMs - prevPoseMs) / 1000 : 0
@@ -504,7 +512,7 @@ final class PredictiveTexturePreloader {
         let all = scene.snapshotObjects()
         guard !all.isEmpty, maxRequests > 0 else { return (0, []) }
         let motion = motion ?? CameraMotion(
-            forward: normalize(pose.center - pose.eye),
+            forward: Self.normalize(pose.center - pose.eye),
             velocity: SIMD3<Float>(0, 0, 0),
             turnDirection: SIMD3<Float>(0, 0, 0),
             speedMetersPerSec: 0,
@@ -539,7 +547,7 @@ final class PredictiveTexturePreloader {
         let hasMotion = motion.speedMetersPerSec >= 0.4 || motion.angularTurnDot < 0.997
         let lookAheadFrustum: FrustumCuller? = hasMotion ? {
             let leadEye = pose.eye + motion.velocity * Self.lookaheadSeconds
-            let leadFwd = normalize(motion.forward + motion.turnDirection * 0.45)
+            let leadFwd = Self.normalize(motion.forward + motion.turnDirection * 0.45)
             return FrustumCuller.fromCamera(
                 pose: pose.withEye(leadEye).withCenter(leadEye + leadFwd)
                     .withFovYDegrees(min(135, viewportFovDegrees + 18)),
@@ -594,7 +602,7 @@ final class PredictiveTexturePreloader {
             let nx = dirX * invDist, ny = dirY * invDist, nz = dirZ * invDist
             var bonus: Float = 0
             if motion.speedMetersPerSec >= 0.4 {
-                let velNorm = normalize(motion.velocity)
+                let velNorm = Self.normalize(motion.velocity)
                 let dot = max(0, nx * velNorm.x + ny * velNorm.y + nz * velNorm.z)
                 bonus += dot * 18
             }

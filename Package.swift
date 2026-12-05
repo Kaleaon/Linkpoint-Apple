@@ -18,6 +18,15 @@
 // files added to `exclude` below are app-only UIKit/SwiftUI views whose types no
 // included file or test references; they cannot compile under `swift test` on
 // macOS (no UIKit there).
+//
+// NOTE (run 124, session 647): DiagnosticsSummary.swift and ChatModernisation.swift
+// are excluded for the same reason — both are SwiftUI views over
+// `@EnvironmentObject SessionBridge`, and SessionBridge.swift itself is excluded
+// (it imports UIKit + linkpoint_base, neither available to `swift test` on macOS).
+// Audit before excluding: every type either file defines is referenced only by
+// itself or by files that are themselves excluded (LinkpointApp, ChatComposer,
+// GroupChatView, SessionBridge); no included file and no test references them.
+// Both files stay in the Xcode project, where SessionBridge exists.
 
 import PackageDescription
 
@@ -54,8 +63,10 @@ let package = Package(
                 "AssetUploadViews.swift",
                 "CameraView.swift",
                 "ChatComposer.swift",
+                "ChatModernisation.swift",
                 "CmdLinePreferences.swift",
                 "DiagnosticsViews.swift",
+                "DiagnosticsSummary.swift",
                 "DirectorViews.swift",
                 "DockedLayoutSettingsView.swift",
                 "DockedSessionWindow.swift",
