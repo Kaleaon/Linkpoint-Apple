@@ -1176,10 +1176,19 @@ final class SessionBridge: ObservableObject {
         // queue (a crashed run's reports go out first) and flush
         // on a background Task when automatic sending is on.
         // Never blocks launch — the flush is fire-and-forget.
+        // Cycle 176 (Android 98b61e9e): the launch flush is
+        // AUTOMATIC, so it also requires a real app context —
+        // `shouldAutoUpload()` is false under a test harness, so
+        // a test run never POSTs synthetic reports. The login
+        // flush below stays ungated, as Android left
+        // `onLoginCompleted` untouched: a completed login implies
+        // a real session (D176.1).
         _ = DiagnosticsReporter.shared.restorePending()
         _ = AutoBugReporter.shared
         refreshDiagnosticsState()
-        flushBugReportsIfAutoSend()
+        if AutoBugReporter.shouldAutoUpload() {
+            flushBugReports()
+        }
     }
 
     // MARK: - Grids

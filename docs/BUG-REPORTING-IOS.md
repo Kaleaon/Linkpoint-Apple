@@ -195,6 +195,59 @@ Divergences recorded (read before changing any of them):
   enforced — this chunk never deletes a queued report the user
   has not dismissed.
 
+## Cycle 176 — Context gate for automatic flushes (Android 98b61e9e)
+
+Android `98b61e9e` ("fix(diagnostics): never auto-upload bug reports
+without an Android context"): JVM tests constructed `AutoBugReporter`
+with `context = null` while default prefs left auto-upload on against
+the production endpoint, so synthetic test crashes POSTed to
+production. The fix gates all 4 automatic sites on
+`shouldAutoUpload()` (`context != null && autoUploadEnabled &&
+isValidEndpoint && appKey` not blank); explicit flushes untouched.
+
+iOS translation (`Linkpoint/AutoBugReporter.swift`,
+`Linkpoint/SessionBridge.swift`):
+
+- `isTestHarness` (`NSClassFromString("XCTestCase") != nil`) is the
+  iOS form of `context != null`: a test harness has no real app
+  context — no real user, no real session. False in a real
+  Appetize / device run, where XCTest is not linked.
+- `shouldAutoUpload()` = `!isTestHarness && autoUploadEnabled &&
+  isValidEndpoint(uploadEndpoint)`. iOS has no app key (D176.2),
+  so there is no key term.
+- Gated automatic sites (iOS has 2, not Android's 4 — there is no
+  capture-time auto-flush here; `capture(...)` persists only):
+  A1 `AutoBugReporter.init` launch flush, A2 `SessionBridge.init`
+  launch flush. A3, the login-completion flush, stays ungated,
+  exactly as Android left `onLoginCompleted` untouched (D176.1).
+  Explicit flushes (`flushBugReports`, the sheet's Send now,
+  manual capture) are never gated.
+- Regression test `testNoAppContextNeverAutoUploads`
+  (`LinkpointTests/DiagnosticsAndShellTests.swift`): asserts the
+  detector fires under XCTest and the gate is closed, with
+  auto-send at its default ON. No live socket — the predicate IS
+  the assertion (D176.4). The existing reporter test now also sets
+  `autoSend = false` around reporter construction (belt-and-braces,
+  mirroring Android's 3 leaking tests).
+
+Divergences recorded:
+
+- **D176.1 LOGIN FLUSH STAYS AUTOMATIC (deliberate).** A completed
+  login implies a real session; a harness never logs in.
+- **D176.2 NO APP KEY, STILL ON VERCEL.** Android's gate has an
+  `appKey.isNotBlank()` term and its endpoint is the Cloudflare
+  worker with `BUG_REPORT_KEY`. iOS sends no `Authorization`
+  header and its default endpoint is still the Vercel URL
+  (currently 403 — see Transport honesty above). Endpoint
+  migration + key handling is a follow-up for the Apple loop.
+- **D176.3 NO CAPTURE-TIME AUTO-FLUSH.** iOS `capture(...)`
+  persists only; Android's two `persistAndPublish` flush sites
+  have no iOS equivalent to gate.
+- **D176.4 NO SOCKET IN THE REGRESSION TEST.** Android's test
+  counts POSTs on a local `HttpServer`. iOS mirror tests never
+  open sockets and no ephemeral port is ever used; the test
+  asserts `shouldAutoUpload()` is false under XCTest.
+
 ## Transport honesty — read before claiming a delivery
 
 **The Vercel ingest endpoint is NOT deployed yet (team-scope 403,

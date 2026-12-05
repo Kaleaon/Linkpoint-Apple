@@ -221,7 +221,7 @@ final class AutoBugReporter {
         self.sentReportIds = Self.loadIdList(key: Self.sentReportIdsKey)
         refreshPendingCrashPrompt()
         recordBreadcrumb(category: "lifecycle", message: "AutoBugReporter initialized")
-        if DiagnosticsSettings.autoSend && Self.isValidEndpoint(DiagnosticsSettings.effectiveEndpoint) {
+        if Self.shouldAutoUpload() {
             uploadPendingReports()
         }
     }
@@ -249,6 +249,24 @@ final class AutoBugReporter {
     /// (override or the Vercel default, D-BUG-5).
     static var uploadEndpoint: String {
         DiagnosticsSettings.effectiveEndpoint
+    }
+
+    /// Whether this process is a test harness (XCTest linked).
+    /// The iOS form of Android's `context != null` (cycle 176,
+    /// Android 98b61e9e): a test harness has no real app context —
+    /// no real user, no real session — so reports captured there
+    /// are synthetic. In a real Appetize / device run XCTest is
+    /// not linked and this is false.
+    static var isTestHarness: Bool { NSClassFromString("XCTestCase") != nil }
+
+    /// Mirror of Android 98b61e9e `shouldAutoUpload()`: automatic
+    /// (unsolicited) uploads only ever run in a real app run, with
+    /// auto-send on, against a valid endpoint. iOS has no app key
+    /// (D176.2), so there is no key term. Explicit flushes
+    /// (`uploadPendingReports` / the sheet's Send now / manual
+    /// capture) are NOT gated by this — they are user actions.
+    static func shouldAutoUpload() -> Bool {
+        !isTestHarness && autoUploadEnabled && isValidEndpoint(uploadEndpoint)
     }
 
     /// The Android `isValidEndpoint`: non-empty, and `https://`

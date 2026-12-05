@@ -185,6 +185,15 @@ final class DiagnosticsAndShellTests: XCTestCase {
         XCTAssertEqual(fp.count, 24)
         XCTAssertEqual(fp, "b7364ed65e4af485fe1fe28e")
 
+        // Cycle 176 (Android 98b61e9e): keep synthetic test crashes
+        // local — belt-and-braces beside the shouldAutoUpload gate:
+        // auto-send OFF while this test constructs the reporter,
+        // restored on exit. With the gate landed the init flush
+        // cannot fire under the harness; with auto-send off it
+        // cannot fire even if the detector regresses.
+        let savedAutoSend = DiagnosticsSettings.autoSend
+        DiagnosticsSettings.autoSend = false
+        defer { DiagnosticsSettings.autoSend = savedAutoSend }
         let reporter = AutoBugReporter(reporter: .shared)
         for i in 1...65 {
             reporter.recordBreadcrumb(category: "test", message: "crumb \(i) token=secret\(i)")
@@ -198,6 +207,20 @@ final class DiagnosticsAndShellTests: XCTestCase {
         reporter.uploadReportNow(reportId: "non-existent-report-id")
         reporter.dismissCrashPrompt("non-existent-report-id")
         XCTAssertTrue(reporter.reviewedReportIds.contains("non-existent-report-id"))
+    }
+
+    func testNoAppContextNeverAutoUploads() {
+        // Mirror of Android noAndroidContextNeverAutoUploads
+        // (98b61e9e): this test runs under XCTest, so the harness
+        // detector must fire and the automatic gate must be closed
+        // — with auto-send at its default ON. No live socket: iOS
+        // mirror tests never open sockets and no ephemeral port is
+        // ever used; the predicate IS the assertion (D176.4).
+        // Explicit flush (flushBugReports / uploadPendingReports)
+        // is not gated by shouldAutoUpload — that is structural,
+        // see vectors R59i.
+        XCTAssertTrue(AutoBugReporter.isTestHarness)
+        XCTAssertFalse(AutoBugReporter.shouldAutoUpload())
     }
 
     // MARK: - TeleportSession & AccessibilityRemap
