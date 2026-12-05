@@ -11,7 +11,9 @@ files and did not edit the shared Apple STATE.md (append race
 here is the cycle's account). Appetize run 144's verdict on
 `8360813c` is the next loop session's read, not this leg's.
 
-Code commit: local TBD → remote TBD (tree TBD, parent
+Code commit: local `016be74` → remote
+`3eef91294fe569f7207f1614d1f18858d458eb22` (tree
+`f23a024f908440b885bd8638c94add2a71fad233`, parent
 `8360813c`, verified §6). Fill commit: this record updated to
 name the code commit's remote shas; the fill commit's own shas
 are in the repo log and in the coordinator's cycle record.
@@ -132,7 +134,10 @@ panel, access picker and Keychain invite code are live.
 
 - Swift balance 0 on all 7 new/changed Swift files
   (vectors.py `swift_balance`, run on the working tree).
-- R62i targeted tree-mode vectors run (see §6).
+- R62i targeted tree-mode vectors run: 25/0/0 (the
+  full-suite run was killed after 9+ minutes with no output —
+  the targeted run is the per-leg verification, as in
+  cycle 178).
 - MD5 K-table + shifts mechanically re-derived; round
   logic transliterated to Python, matches hashlib on 6
   inputs (empty, "abc", the three name-UUID seeds, the
@@ -186,12 +191,18 @@ panel, access picker and Keychain invite code are live.
 ## 5. Push record
 
 - Remote head re-read immediately before pushing
-  (heads.py): Apple `8360813c` (tree `a64cbba6…` == local
-  HEAD `4bb3240` tree — in sync); Android `c6c98df0`
+  (heads.py, `hidden_files/test-vectors/heads-cycle180-ios.txt`,
+  exit 0): Apple `8360813c` (tree `a64cbba6…` == local HEAD
+  `4bb3240` tree — in sync); Android `c6c98df0`
   (aurora/god-rays — past PR #23, next target); base
-  `f251ca87` (U-67 still in flight, per the cycle-179
-  leg's read — re-read at push time).
-- api_push created remote commit TBD (tree TBD == local
-  HEAD tree); patch_ref main → TBD PATCH 200; readback
-  confirms sha/tree/parent (`8360813c`)/message + file
-  list (fill commit updates these lines).
+  `f251ca87` (U-67 still in flight); pc `21e6984a`; mac
+  `074715d9` (cycle-180 fill already landed); linux
+  `e70df9ba` (cycle-180 verification record landed).
+- api_push created remote commit
+  `3eef91294fe569f7207f1614d1f18858d458eb22` (tree
+  `f23a024f908440b885bd8638c94add2a71fad233` == local HEAD
+  tree); patch_ref main → `3eef9129` PATCH 200; readback
+  confirms sha/tree/parent (`8360813c`)/message + 11 files.
+- Fill commit: this record updated with the code commit's
+  remote shas; pushed the same way (parent = local code
+  commit, remote parent = `3eef9129`).
