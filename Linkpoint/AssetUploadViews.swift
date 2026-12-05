@@ -348,11 +348,12 @@ struct AssetUploadView: View {
         guard let data = rawBytes, let name = fileName else { return }
         await MainActor.run { meshStage = .convertingColladaToGltf }
         let options = ColladaToGltfOptions(convertToYUp: convertToYUp, applyUnitScale: applyUnitScale)
-        // SessionBridge is @MainActor, so backgroundCacheEngine is async from this
-        // nonisolated context — capture it here (one main-actor hop) instead of
-        // inside Task.detached, where the access made the whole expression async
-        // and the compiler demanded 'await' on the call (Appetize run 134).
-        let gltfCache = await bridge.backgroundCacheEngine?.gltfAssets
+        // SessionBridge is @MainActor and this View method runs on the main
+        // actor, so the capture is synchronous — no 'await' (Appetize run 135
+        // warned the await was a no-op). The hoist itself stays: inside
+        // Task.detached the access is nonisolated and the compiler rejects
+        // it (Appetize run 134).
+        let gltfCache = bridge.backgroundCacheEngine?.gltfAssets
         do {
             let prepared = try await Task.detached {
                 try AssetUploadLogic.convertColladaToGltfAndPrepareMesh(
