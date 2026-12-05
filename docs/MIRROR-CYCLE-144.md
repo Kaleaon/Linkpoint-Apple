@@ -68,8 +68,9 @@ live font host yet — vectors-only until one lands (D144.5).
 - Code: local `a7c6886` (tree `68e8d38e`) → remote
   `12736cc39139434b0535b8ee3622790ee5fc0dc8` (parent exactly
   `71cfbb96`, tree `68e8d38e`).
-- Record: local TBD (tree TBD) → remote TBD (parent exactly
-  code remote, tree TBD).
+- Record: local `5cd96a8` (tree `7b3a8466`) → remote
+  `2220a7f331aa57531451c5c9fec111a919fd1f07` (parent exactly
+  code remote, tree `7b3a8466`).
 - Follow-up: local TBD (tree TBD) → remote TBD (parent exactly
   record remote, tree TBD).
 - Chain verified by gh.py compare: exactly 3 ahead / 0 behind
