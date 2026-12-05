@@ -1,5 +1,9 @@
 import XCTest
+#if canImport(LinkpointCore)
 @testable import LinkpointCore
+#else
+@testable import Linkpoint
+#endif
 
 /// Pins `.anim` joint-constraint application — the Swift mirror of
 /// the trunk's `AnimConstraintsTest` (Linkpoint-Android remote main
