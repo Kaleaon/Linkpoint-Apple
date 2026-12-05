@@ -1105,7 +1105,15 @@ final class SessionBridge: ObservableObject {
         // earliest hook the app has.
         installDiagnosticsCrashHandlers()
         let defaults = UserDefaults.standard
-        self.lastGridKey = defaults.string(forKey: Prefs.gridKey) ?? "agni"
+        // Mirror cycle 180 (Android PR #23): a stored `mock`
+        // grid key migrates to the `local` on-device region
+        // and the migration is persisted, so the old
+        // development key never resurfaces.
+        let storedGridKey = defaults.string(forKey: Prefs.gridKey) ?? "agni"
+        self.lastGridKey = Self.migratedGridKey(storedGridKey)
+        if self.lastGridKey != storedGridKey {
+            defaults.set(self.lastGridKey, forKey: Prefs.gridKey)
+        }
         self.rememberedName = defaults.string(forKey: Prefs.rememberedName) ?? ""
         self.rememberName = defaults.bool(forKey: Prefs.rememberName)
         self.startLocation = defaults.string(forKey: Prefs.startLocation) ?? "last"
@@ -1209,15 +1217,23 @@ final class SessionBridge: ObservableObject {
     /// The grids the login screen offers. Values are verbatim from
     /// Login.kt's Grid companion (AGNI / ADITI / OSGRID / KITELY).
     /// The local-OpenSim entry is DEBUG-only, mirroring Android's
-    /// MOCK grid gating: the iOS Simulator shares the Mac's
+    /// old MOCK grid gating: the iOS Simulator shares the Mac's
     /// loopback, so 127.0.0.1:9000 reaches the host OpenSim; on a
     /// physical device it would not, which is why it never ships.
+    /// The On-device Local Region entry (mirror cycle 180,
+    /// Android PR #23 merge b9b7629c, `Grid.LOCAL`) is NOT
+    /// DEBUG-only: the region is hosted on the device itself,
+    /// so 127.0.0.1:19000 is the host on Simulator and on a
+    /// physical device alike, and a LAN-hosted region is
+    /// reached through the same grid with the invite code as
+    /// the password.
     static var grids: [linkpoint_base.Grid] {
         var all = [
             linkpoint_base.Grid(key: "agni", label: "Second Life (Main Grid - Agni)", loginUrl: "https://login.agni.lindenlab.com/cgi-bin/login.cgi"),
             linkpoint_base.Grid(key: "aditi", label: "Second Life Beta (Aditi)", loginUrl: "https://login.aditi.lindenlab.com/cgi-bin/login.cgi"),
             linkpoint_base.Grid(key: "osgrid", label: "OSgrid (OpenSim)", loginUrl: "http://login.osgrid.org/"),
             linkpoint_base.Grid(key: "kitely", label: "Kitely (OpenSim)", loginUrl: "http://login.kitely.com/"),
+            linkpoint_base.Grid(key: LocalRegion.gridKey, label: LocalRegion.gridLabel, loginUrl: LocalRegion.localLoginURL),
         ]
 #if DEBUG
         all.append(linkpoint_base.Grid(key: "opensim-local", label: "Local OpenSim (development)", loginUrl: "http://127.0.0.1:9000/"))
@@ -1225,8 +1241,17 @@ final class SessionBridge: ObservableObject {
         return all
     }
 
+    /// A stored grid key, migrated to its current form
+    /// (mirror cycle 180, Android PR #23): the retired
+    /// development `mock` key resolves to the `local`
+    /// on-device region, exactly as Android's
+    /// `Grid.byKey(LEGACY_MOCK_KEY)` returns `Grid.LOCAL`.
+    static func migratedGridKey(_ key: String) -> String {
+        key == LocalRegion.legacyMockKey ? LocalRegion.gridKey : key
+    }
+
     static func grid(forKey key: String) -> linkpoint_base.Grid {
-        grids.first { $0.key == key } ?? grids[0]
+        grids.first { $0.key == migratedGridKey(key) } ?? grids[0]
     }
 
     /// The real build version of this shell (Info.plist
@@ -5968,11 +5993,13 @@ final class SessionBridge: ObservableObject {
             markers.sort { ($0.distanceMetres ?? .greatestFiniteMagnitude) < ($1.distanceMetres ?? .greatestFiniteMagnitude) }
         }
         // Vector grid (§4.6): OpenSim grids never have map tiles
-        // — osgrid / kitely / mock + the DEBUG-only opensim-local.
+        // — osgrid / kitely / mock + local + the DEBUG-only
+        // opensim-local. The on-device region has no tile host
+        // either (mirror cycle 180, Android PR #23).
         // SL grids (agni / aditi) show the vector fallback too
         // until the tile fetch lands (O-U79-4).
         let gridKey = minimapAccount?.gridKey ?? ""
-        let isVectorGrid = ["osgrid", "kitely", "mock", "opensim-local"].contains(gridKey)
+        let isVectorGrid = ["osgrid", "kitely", "mock", "local", "opensim-local"].contains(gridKey)
         minimapSnapshot = MinimapSnapshot(
             regionName: regionName,
             regionHandle: regionHandle,

@@ -98,7 +98,9 @@ struct LoginView: View {
         // owns (SessionBridge.Prefs keys); the bridge stays the
         // source of truth for the stored values.
         let defaults = UserDefaults.standard
-        let gridKey = defaults.string(forKey: SessionBridge.Prefs.gridKey) ?? "agni"
+        // Mirror cycle 180 (Android PR #23): a stored `mock`
+        // grid key resolves to the `local` on-device region.
+        let gridKey = SessionBridge.migratedGridKey(defaults.string(forKey: SessionBridge.Prefs.gridKey) ?? "agni")
         _grid = State(initialValue: SessionBridge.grid(forKey: gridKey))
         _name = State(initialValue: defaults.string(forKey: SessionBridge.Prefs.rememberedName) ?? "")
         _remember = State(initialValue: defaults.bool(forKey: SessionBridge.Prefs.rememberName))

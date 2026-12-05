@@ -240,6 +240,9 @@ struct ConnectedView: View {
     @State private var showingGlow = false
     @State private var showingAssetStreaming = false
     @State private var showingCache = false
+    /// The Local Region sheet (mirror cycle 180, Android
+    /// PR #23): the on-device region's settings panel.
+    @State private var showingLocalRegion = false
     @State private var showingOmnifilter = false
     @State private var showingDirector = false
     @State private var showingBugReports = false
@@ -432,6 +435,9 @@ struct ConnectedView: View {
             .buttonStyle(.bordered)
             .controlSize(.large)
             .accessibilityIdentifier("session_diagnostics_button")
+        Button("Local Region") { showingLocalRegion = true }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
         Button("Docked layout") { showingDockedLayout = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
@@ -531,6 +537,7 @@ struct ConnectedView: View {
             .sheet(isPresented: $showingDiagnostics) {
                 DiagnosticsSummaryView(regionName: session.regionName ?? "")
             }
+            .sheet(isPresented: $showingLocalRegion) { LocalRegionView() }
             .sheet(isPresented: $showingDockedLayout) {
                 NavigationStack { DockedLayoutSettingsView() }
             }

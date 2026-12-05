@@ -79,6 +79,7 @@ let package = Package(
                 "LanguagePreference.swift",
                 "LanguageSettingsView.swift",
                 "LinkpointApp.swift",
+                "LocalRegionView.swift",
                 "LodDebugOverlay.swift",
                 "LodSettingsView.swift",
                 "LoginView.swift",

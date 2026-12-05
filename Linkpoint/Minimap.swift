@@ -533,7 +533,7 @@ struct MinimapSnapshot {
     /// The one waypoint slot, when set.
     var waypoint: MinimapWaypoint?
     /// Whether the grid has map tiles. OpenSim grids (osgrid,
-    /// kitely, mock, the DEBUG-only opensim-local) never do —
+    /// kitely, mock, local, the DEBUG-only opensim-local) never do —
     /// the vector fallback is the NORMAL rendering there, not an
     /// error state (§4.6). On SL grids the tile fetch is the
     /// follow-up (O-U79-4, the tile-host decision) — until it
