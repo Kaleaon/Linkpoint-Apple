@@ -452,6 +452,23 @@ Cross-platform mirror legs land here per cycle; the record lives in
   compile on this VM — Apple proof pending. See
   `docs/FONT-SCALING-IOS.md`.
 
+- **Cycle 145 (Dec 4, 2026):** O4 panel migrations + PANELS
+  launcher landed — the LAST slice of the linkpoint-pc
+  `be19cf5b` bundle. `migratedIds` grows by the 14 O4 pass-2
+  ids (profile, groups, transactions, search, inventory,
+  mute_list, area_search, blacklist, animation_override, poser,
+  photo_tools, material_editor, automation, text_mode); the
+  docked header row gains a SwiftUI `Menu("PANELS")` — the iOS
+  form of the pc's top-left "PANELS ▾" button — listing every
+  migrated panel with a builder, "Close \<title\>" while open,
+  toggling on tap; a closed migrated panel's home is now the
+  launcher (`.launcher` in `DockedPanelHome`); and `mute_list`
+  defaults to FLOATING so `openPanel` can raise it instead of
+  no-op'ing. Inventory is a launcher panel, not a strip slot;
+  `asset_upload` stays in the MORE · LEGACY strip. No Xcode
+  compile on this VM — Apple proof pending. See
+  `docs/PANELS-LAUNCHER-IOS.md`.
+
 - **Cycle 139 (Dec 4, 2026):** Chat modernisation landed —
   @mentions (`MentionDetector` in `ChatModernisation.swift`: whole-
   token, case-insensitive, `@`-prefixed or bare, longest-form

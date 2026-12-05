@@ -314,7 +314,12 @@ public enum LpLayoutModel {
         sideDef("friends", "2020", "FRIENDS", .left, true),
         sideDef("groups", "2030", "GROUPS", .left, false),
         sideDef("notices", "2040", "NOTICES", .left, false),
-        sideDef("mute_list", "2050", "MUTE LIST", .hidden, false),
+        // Pass 2 (O4): default FLOATING, not HIDDEN — HIDDEN as a
+        // default slot made openPanel a no-op (it restores
+        // prevSlot ?: defaultSlot), so the panel could never be
+        // raised from the launcher. FLOATING is in its allowed set.
+        // Carried from PcLayoutModel.kt:184 (be19cf5b slice 7).
+        sideDef("mute_list", "2050", "MUTE LIST", .floating, false),
         sideDef("inventory", "3010", "INVENTORY", .right, false),
         sideDef("outfits", "3020", "OUTFITS", .right, false),
         sideDef("profile", "3030", "PROFILE", .floating, false),

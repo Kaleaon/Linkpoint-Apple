@@ -110,6 +110,13 @@ public enum DockedPanelHome: Equatable {
     case chatMode
     /// A floating panel: its home is the sheet it opens on raise.
     case floating
+    /// A migrated panel (O2 set + O4 pass-2 set) that is closed:
+    /// its home is the PANELS launcher — it raises on click
+    /// (be19cf5b slice 7, O4 pass 2; the PC SelfTest maps it
+    /// "LAUNCHER" the same way). A migrated panel WITH a builder
+    /// is a launcher entry; one without falls through to the
+    /// floating fallback below, so it still has a home.
+    case launcher
     /// An unmigrated panel in the MORE · LEGACY list.
     case strip
     /// No home — a parity failure if any of the 25 tab ids maps here.
@@ -244,11 +251,22 @@ public final class DockedSessionWindow: ObservableObject {
     /// Panels migrated to a docked home in O2 (spec §2): chat
     /// (BOTTOM, with IM mode), friends (LEFT), radar (RIGHT),
     /// map (RIGHT/corner), world_3d (BASE), offers/settings/camera/
-    /// voice (FLOATING). Everything else rides the legacy list
-    /// until its O4 migration.
+    /// voice (FLOATING) — plus the O4 pass-2 set (be19cf5b slice 7):
+    /// profile, groups, transactions, search, inventory, mute_list,
+    /// area_search, blacklist, animation_override, poser,
+    /// photo_tools, material_editor, automation, text_mode. ONE
+    /// source for the legacy list and the PANELS launcher — the
+    /// iOS form of PcDockedWindow.migratedPanelIds()
+    /// (PcDockedWindow.kt, be19cf5b slice 7). Everything else rides
+    /// the legacy list until its O4 migration. asset_upload is NOT
+    /// here: it stays in the strip (pass 3 migrates it later).
     public static let migratedIds: Set<String> = [
         "world_3d", "chat", "chat.im", "friends", "radar", "map",
         "offers", "settings", "camera", "voice",
+        "profile", "groups", "transactions", "search", "inventory",
+        "mute_list", "area_search", "blacklist", "animation_override",
+        "poser", "photo_tools", "material_editor", "automation",
+        "text_mode",
     ]
 
     // ---- Panel construction (lazy + guarded, D-O2-9) ----
@@ -285,17 +303,22 @@ public final class DockedSessionWindow: ObservableObject {
 
     /// The home of one tab slot in the current state.
     ///
-    /// Order matters (STRIP-first, then the FLOATING fallback):
-    /// a closed panel whose def floats and which is NOT in the
-    /// strip is a migrated floating panel (offers/settings/camera/
-    /// voice) — its home is the sheet it opens on raise. The live
+    /// Order matters (STRIP-first, then LAUNCHER, then the
+    /// FLOATING fallback): a closed migrated panel's home is the
+    /// PANELS launcher (O4 pass 2 — it raises on click), so the
+    /// launcher arm sits between the strip check and the floating
+    /// fallback, exactly as the PC SelfTest maps it
+    /// (SelfTest.kt V-O2-4: STRIP → LAUNCHER → FLOATING). A
+    /// closed migrated panel with no builder in this window is
+    /// not a launcher entry, so it falls through to the floating
+    /// fallback (its def floats) instead of NOWHERE. The live
     /// slot reads HIDDEN for every closed panel (O1 V-O1-6), so
     /// the FLOATING arm above cannot see it; the strip is checked
-    /// first so unmigrated floating panels (profile/transactions)
+    /// first so unmigrated floating panels (teleport/parcel)
     /// still map to the strip, where the adapter hosts them today.
     public static func home(
         for id: String, in state: LpLayoutState,
-        legacyStripIds: [String]
+        legacyStripIds: [String], launcherEntries: [String]
     ) -> DockedPanelHome {
         if id == "world_3d" { return .base }
         if id == "chat.im" { return .chatMode }
@@ -306,6 +329,7 @@ public final class DockedSessionWindow: ObservableObject {
         if id == "map" && panelState?.open == false { return .corner }
         if panelState?.open == true { return .docked }
         if legacyStripIds.contains(id) { return .strip }
+        if launcherEntries.contains(id) { return .launcher }
         if LpLayoutModel.def(id)?.defaultSlot == .floating {
             return .floating
         }
@@ -314,7 +338,9 @@ public final class DockedSessionWindow: ObservableObject {
 
     /// The home of one tab slot in this window's current state.
     public func home(for id: String) -> DockedPanelHome {
-        Self.home(for: id, in: state, legacyStripIds: legacyStripIds)
+        Self.home(
+            for: id, in: state, legacyStripIds: legacyStripIds,
+            launcherEntries: panelLauncherEntries())
     }
 
     /// Every tab slot has exactly one home (V-O2-4): no NOWHERE.
@@ -358,6 +384,43 @@ public final class DockedSessionWindow: ObservableObject {
     /// not in the list (the shell selects it there).
     public func legacyStripIndex(id: String) -> Int {
         legacyStripIds.firstIndex(of: id) ?? -1
+    }
+
+    // ---- The PANELS launcher (O4 pass 2, be19cf5b slice 7) ----
+
+    /// The panels the PANELS launcher offers: every migrated panel
+    /// (the `migratedIds` set) that has a builder in this window,
+    /// in registry order, bridge extras last. Pure bookkeeping over
+    /// `panelBuilders` + the registry — the iOS form of
+    /// PcDockedWindow.panelLauncherEntries()
+    /// (PcDockedWindow.kt, be19cf5b slice 7), selftest-pinned.
+    /// In this shell build the entries are world_3d, map, chat,
+    /// groups, inventory, settings, automation, text_mode, camera,
+    /// voice, offers (the migrated ids with builders registered
+    /// in LinkpointApp.panelBuilders()); the other migrated ids
+    /// have no builder yet, so they are not offered — their
+    /// builders land with their O4 panel hosts.
+    public func panelLauncherEntries() -> [String] {
+        let registryOrder = LpLayoutModel.registry
+            .map { $0.id }
+            .filter { Self.migratedIds.contains($0) }
+        let extras = panelBuilders.keys
+            .filter { Self.migratedIds.contains($0) && LpLayoutModel.def($0) == nil }
+            .sorted()
+        return (registryOrder + extras).filter { panelBuilders[$0] != nil }
+    }
+
+    /// Toggle a launcher panel: open panels close, closed panels
+    /// raise (PcDockedWindow.togglePanelFromLauncher, be19cf5b
+    /// slice 7). Raising a closed floating panel opens it in the
+    /// model and presents its sheet (raisePanel); raising a
+    /// closed docked panel opens it in its dock.
+    public func togglePanelFromLauncher(_ id: String) {
+        if state.panels[id]?.open == true {
+            closePanel(id)
+        } else {
+            raisePanel(id)
+        }
     }
 
     // ---- Docks (what the view renders) ----
@@ -846,9 +909,31 @@ public struct DockedSessionView: View {
     /// tooltip equivalent is the selected pack's subtitle, exposed
     /// as the Picker's accessibility hint (data, not copy). No
     /// keyboard shortcut in O5 (G-O5-4).
+    ///
+    /// The PANELS launcher (O4 pass 2, be19cf5b slice 7) sits
+    /// first in this row — the leftmost affordance, the iOS form
+    /// of PcDockedWindow's "PANELS ▾" button at the top-left of
+    /// the docked root (6,6,110,26, POPUP_LAYER). A SwiftUI Menu,
+    /// not a JButton copy: the row is inside the safe area, so no
+    /// notch/Dynamic Island math is needed, and the menu is built
+    /// from live state on every render (the iOS form of "built on
+    /// click from LIVE state").
     @ViewBuilder
     private func headerRow() -> some View {
         HStack(spacing: 8) {
+            Menu("PANELS") {
+                ForEach(window.panelLauncherEntries(), id: \.self) { id in
+                    let title = LpLayoutModel.def(id)?.title ?? id
+                    Button(
+                        window.state.panels[id]?.open == true
+                            ? "Close \(title)" : title
+                    ) {
+                        window.togglePanelFromLauncher(id)
+                    }
+                }
+            }
+            .frame(minHeight: 44)
+            .accessibilityLabel("Panels — open or close panels")
             Button(window.state.zen ? "Exit Zen" : "Zen") {
                 window.toggleZen()
             }
