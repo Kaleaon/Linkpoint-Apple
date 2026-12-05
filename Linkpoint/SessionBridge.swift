@@ -4733,7 +4733,7 @@ final class SessionBridge: ObservableObject {
             statusText: core.statusText,
             error: core.error,
             startedAt: Date(timeIntervalSince1970: TimeInterval(core.startedAt) / 1000),
-            completedAt: core.completedAt.map { Date(timeIntervalSince1970: TimeInterval($0) / 1000) },
+            completedAt: core.completedAt.map { Date(timeIntervalSince1970: TimeInterval(truncating: $0) / 1000) },
             attemptId: 0
         )
     }
@@ -7992,8 +7992,8 @@ final class SessionBridge: ObservableObject {
             defaultTextureId: object.textures.map { UUID(uuidString: "\($0.default_.textureId)") } ?? nil,
             explicitFaceTextures: Dictionary(
                 uniqueKeysWithValues: (object.textures?.explicitFaces ?? []).compactMap { faceIndex in
-                    guard let id = UUID(uuidString: "\(object.textures!.face(i: Int32(faceIndex)).textureId)") else { return nil }
-                    return (Int(faceIndex), id)
+                    guard let id = UUID(uuidString: "\(object.textures!.face(i: Int32(truncating: faceIndex)).textureId)") else { return nil }
+                    return (Int(truncating: faceIndex), id)
                 }),
             materialIds: object.materialIds.values.compactMap { UUID(uuidString: "\($0)") }
         )
@@ -8008,7 +8008,7 @@ final class SessionBridge: ObservableObject {
     private func resolvedFaceTextureIds(for object: SimObject) -> [UUID] {
         guard let textures = object.textures else { return [] }
         var ids: [UUID] = []
-        let faceIndices = Set([0]).union(textures.explicitFaces.map { Int($0) })
+        let faceIndices = Set([0]).union(textures.explicitFaces.map { Int(truncating: $0) })
         var resolver: AppearanceTextures?
         if object.isAvatar, let fullId = object.fullId.flatMap({ UUID(uuidString: "\($0)") }) {
             resolver = appearanceTextures(for: fullId)
