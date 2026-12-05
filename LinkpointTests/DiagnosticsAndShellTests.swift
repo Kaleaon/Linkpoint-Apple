@@ -88,6 +88,54 @@ final class DiagnosticsAndShellTests: XCTestCase {
         XCTAssertFalse(LayoutPacks.all.map(\.name).contains("Rule & Rail"))
     }
 
+    /// Design D206 (mirror cycle 157): warn/sec2/info lifted together
+    /// on 7 palettes so raw warn-on-surf2 reaches >= 4.55:1, and the
+    /// D127 aero/solarpunk pri escapes folded in (pri darkened,
+    /// onpri white). Values copied programmatically from Android
+    /// Palettes.kt @ d8dc1da7 (ThemeAndLayoutTest
+    /// .d206WarnOnSurf2LiftAndPriEscapes), never retyped — keys and
+    /// palette ids unchanged, values only. onwarn is not expressible
+    /// here either: no palette carries an onwarn token (same gap as
+    /// Android — PaletteDef has no onwarn token), so the bar is the
+    /// raw warn token against surf2, as on Android.
+    func testD206WarnOnSurf2LiftAndPriEscapes() {
+        let expected: [String: [String: UInt32]] = [
+            "aero": ["pri": 0xFF12729F, "onpri": 0xFFFFFFFF],
+            "nouveau": ["sec2": 0xFF8C502F, "info": 0xFF8C502F, "warn": 0xFF8C502F],
+            "calm": ["sec2": 0xFF506E87, "info": 0xFF506E87, "warn": 0xFF506E87],
+            "forest": ["sec2": 0xFFA4B99D, "info": 0xFFA4B99D, "warn": 0xFFA4B99D],
+            "rose": ["sec2": 0xFFCDB0B0, "info": 0xFFCDB0B0, "warn": 0xFFCDB0B0],
+            "slatec": ["sec2": 0xFF92BCCB, "info": 0xFF92BCCB, "warn": 0xFF92BCCB],
+            "slateg": ["sec2": 0xFFACB7C1, "info": 0xFFACB7C1, "warn": 0xFFACB7C1],
+            "solarpunk": ["pri": 0xFF1D7B43, "onpri": 0xFFFFFFFF, "sec2": 0xFF90630D, "info": 0xFF90630D, "warn": 0xFF90630D],
+        ]
+        for (key, tokens) in expected {
+            let palette = Palettes.byKey(key)
+            XCTAssertEqual(palette.key, key)
+            for (token, value) in tokens {
+                XCTAssertEqual(palette.tokens[token], value, "D206: \(key) \(token)")
+            }
+        }
+
+        // D206's own bar: the 7 lifted palettes reach warn-on-surf2 >= 4.55:1.
+        for key in ["nouveau", "calm", "forest", "rose", "slatec", "slateg", "solarpunk"] {
+            let palette = Palettes.byKey(key)
+            XCTAssertGreaterThanOrEqual(
+                ColorContrast.contrastRatio(
+                    palette.color("warn"), palette.color("surf2")),
+                4.55, "D206: \(key) warn vs surf2")
+        }
+
+        // D127 pri escapes folded into D206: pri readable on bg, onpri white (pinned above).
+        for key in ["aero", "solarpunk"] {
+            let palette = Palettes.byKey(key)
+            XCTAssertGreaterThanOrEqual(
+                ColorContrast.contrastRatio(
+                    palette.color("pri"), palette.color("bg")),
+                ColorContrast.wcagAAText, "D206: \(key) pri vs bg")
+        }
+    }
+
     // MARK: - DiagnosticsLogBuffer, AutoBugReporter & SHA-256 Fingerprints
 
     func testDiagnosticsLogBufferRingAndBugReportSchemaV1() throws {

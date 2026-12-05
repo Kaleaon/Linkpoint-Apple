@@ -486,6 +486,18 @@ Cross-platform mirror legs land here per cycle; the record lives in
   `docs/MINIMAP-RANGE-RINGS-IOS.md` (D141.1) and
   `docs/MIRROR-CYCLE-146.md`.
 
+- **Cycle 157 (Dec 5, 2026):** Android design D206 port (W1)
+  mirrored — warn/sec2/info lifted together on 7 palettes so
+  warn-on-surf2 reaches >= 4.55:1, plus the D127 aero/solarpunk
+  pri escapes (pri darkened, onpri white; pri-vs-bg 4.89 / 5.01).
+  25 token values in `Palettes.swift`, regenerated
+  programmatically from Android `d8dc1da7` and verified
+  token-for-token; keys and palette ids unchanged. `onwarn` is
+  not expressible on iOS either (no palette carries it — same
+  gap as Android). No Xcode compile on this VM — Apple proof
+  pending. See `docs/D206-PALETTES-IOS.md` and
+  `docs/MIRROR-CYCLE-157.md`.
+
 - **Cycle 152 (Dec 4, 2026):** Android D219 canonical layout
   display names mirrored — the LCARS pack is now shown as "LCARS"
   (was "Sweep Console") and the Rule & Rail pack as "Art Deco"
