@@ -8,7 +8,9 @@ STATE.md (append race with the Apple loop) — the record here is
 the cycle's account. Appetize run 147's verdict on the new head
 is the next loop session's read, not this leg's.
 
-Code commit: local `TODO` → remote `TODO` (tree `TODO`, parent
+Code commit: local `b7852fd4` → remote
+`7a414f4fec86c5cf9825d919dbae568436e273a6` (tree
+`f8bff67ab1b64e59bca4cef00ec3a6f2840a0cbe`, parent
 `6e65c628`, verified §6). Fill commit: this record updated to
 name the code commit's remote shas; the fill commit's own shas
 are in the repo log and in the coordinator's cycle record.
@@ -186,10 +188,11 @@ aurora yet — the world view does not exist (O116.5).
   (U-67 still in flight); pc `21e6984a`; mac `7826ff60`
   (cycle-181 macOS leg already landed); linux `e70df9ba`
   (cycle-180 verification record).
-- api_push created remote commit `TODO` (tree `TODO` ==
-  local HEAD tree); patch_ref main → `TODO` PATCH 200;
-  readback confirms sha/tree/parent (`6e65c628`)/message +
-  7 files.
+- api_push created remote commit
+  `7a414f4fec86c5cf9825d919dbae568436e273a6` (tree
+  `f8bff67ab1b64e59bca4cef00ec3a6f2840a0cbe` == local HEAD
+  tree); patch_ref main → `7a414f4f` PATCH 200; readback
+  confirms sha/tree/parent (`6e65c628`)/message + 7 files.
 - Fill commit: this record updated with the code commit's
   remote shas; pushed the same way (parent = local code
-  commit, remote parent = `TODO`).
+  commit, remote parent = `7a414f4f`).
