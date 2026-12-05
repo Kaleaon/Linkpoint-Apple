@@ -94,6 +94,8 @@
 		A1B2C3D4E5F6029B /* AuroraAtmosphereTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6029A /* AuroraAtmosphereTests.swift */; };
 		A1B2C3D4E5F6029D /* SignerGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6029C /* SignerGate.swift */; };
 		A1B2C3D4E5F6029F /* SignerGateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6029E /* SignerGateTests.swift */; };
+		A1B2C3D4E5F602A1 /* RadarParity.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602A0 /* RadarParity.swift */; };
+		A1B2C3D4E5F602A3 /* RadarParityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602A2 /* RadarParityTests.swift */; };
 		A1B2C3D4E5F600E4 /* WaypointStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600E7 /* WaypointStore.swift */; };
 		A1B2C3D4E5F600E5 /* MinimapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600E8 /* MinimapView.swift */; };
 		A1B2C3D4E5F600E9 /* Glow.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600EB /* Glow.swift */; };
@@ -272,6 +274,8 @@
 		A1B2C3D4E5F6029A /* AuroraAtmosphereTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuroraAtmosphereTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6029C /* SignerGate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignerGate.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6029E /* SignerGateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignerGateTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F602A0 /* RadarParity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RadarParity.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F602A2 /* RadarParityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RadarParityTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600E7 /* WaypointStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaypointStore.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600E8 /* MinimapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinimapView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600EB /* Glow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glow.swift; sourceTree = "<group>"; };
@@ -527,6 +531,7 @@
 				A1B2C3D4E5F60294 /* LocalRegionView.swift */,
 				A1B2C3D4E5F60298 /* AuroraAtmosphere.swift */,
 				A1B2C3D4E5F6029C /* SignerGate.swift */,
+				A1B2C3D4E5F602A0 /* RadarParity.swift */,
 				A1B2C3D4E5F600A4 /* Localizable.xcstrings */,
 				A1B2C3D4E5F60014 /* Info.plist */,
 				A1B2C3D4E5F600D1 /* linkpoint_base.xcframework */,
@@ -559,6 +564,7 @@
 				A1B2C3D4E5F60296 /* LocalRegionTests.swift */,
 				A1B2C3D4E5F6029A /* AuroraAtmosphereTests.swift */,
 				A1B2C3D4E5F6029E /* SignerGateTests.swift */,
+				A1B2C3D4E5F602A2 /* RadarParityTests.swift */,
 			);
 			name = LinkpointTests;
 			path = ../LinkpointTests;
@@ -817,6 +823,7 @@
 				A1B2C3D4E5F60295 /* LocalRegionView.swift in Sources */,
 				A1B2C3D4E5F60299 /* AuroraAtmosphere.swift in Sources */,
 				A1B2C3D4E5F6029D /* SignerGate.swift in Sources */,
+				A1B2C3D4E5F602A1 /* RadarParity.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -837,6 +844,7 @@
 				A1B2C3D4E5F60297 /* LocalRegionTests.swift in Sources */,
 				A1B2C3D4E5F6029B /* AuroraAtmosphereTests.swift in Sources */,
 				A1B2C3D4E5F6029F /* SignerGateTests.swift in Sources */,
+				A1B2C3D4E5F602A3 /* RadarParityTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
