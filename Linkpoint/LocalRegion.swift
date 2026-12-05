@@ -169,9 +169,14 @@ enum LocalRegion {
     }
 
     /// A child folder id (Android `childId(root, name)` =
-    /// nameUUIDFromBytes("<root>:<name>")).
+    /// nameUUIDFromBytes("<root>:<name>")). Kotlin's
+    /// `"$root:$name"` renders the UUID via Java's
+    /// `toString()` — LOWERCASE hex — while Swift's
+    /// `uuidString` is UPPERCASE, so the root is lowercased
+    /// here; feeding the uppercase string hashes a
+    /// different name and the folder ids diverge (run 146).
     static func childFolderID(root: UUID, name: String) -> UUID {
-        nameUUID(from: "\(root.uuidString):\(name)")
+        nameUUID(from: "\(root.uuidString.lowercased()):\(name)")
     }
 
     /// The avatar's region-local id (Android `avatarUpdate`:
@@ -233,10 +238,13 @@ enum LocalRegion {
             ("Textures", "Local texture", 0),
         ].map { folderName, itemName, type in
             let folderID = childFolderID(root: root, name: folderName)
-            let itemID = nameUUID(from: "\(folderID.uuidString):\(itemName)")
+            // Same lowercase rule as childFolderID: Java's
+            // `toString()` is lowercase, Swift's `uuidString`
+            // is uppercase (run 146).
+            let itemID = nameUUID(from: "\(folderID.uuidString.lowercased()):\(itemName)")
             return StarterItem(
                 itemID: itemID, folderID: folderID, name: itemName, type: type,
-                assetID: nameUUID(from: "\(itemID.uuidString):asset"))
+                assetID: nameUUID(from: "\(itemID.uuidString.lowercased()):asset"))
         }
     }
 
