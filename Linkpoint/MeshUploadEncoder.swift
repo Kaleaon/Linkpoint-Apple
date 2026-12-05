@@ -28,9 +28,9 @@
 // ByteArrays, Lists and Maps.
 //
 // Deflate: the trunk uses java.util.zip.Deflater (zlib wrapper, default
-// compression). iOS uses `Data.compressed(using: .zlib)` — the same
-// zlib wrapper format; the deflated bytes differ in detail from the JVM's
-// but inflate identically, and the grid reads the inflated LLSD.
+// compression). iOS uses `(raw as NSData).compressed(using: .zlib) as Data`
+// — the same zlib wrapper format; the deflated bytes differ in detail from
+// the JVM's but inflate identically, and the grid reads the inflated LLSD.
 
 import Foundation
 import Compression
@@ -486,11 +486,12 @@ enum MeshUploadEncoder {
 
     private static func deflate(_ raw: Data) throws -> Data {
         do {
-            // `Data.compressed(using:)` (iOS 13+/macOS 10.15+) returns Data
-            // directly. The previous `(raw as NSData).compressed(using:)`
-            // form does NOT: on the runner's Swift it yields NSData, which
-            // is not implicitly convertible to Data (run 125, step 7).
-            return try raw.compressed(using: .zlib)
+            // `compressed(using:)` is an NSData method, NOT a Data method:
+            // `raw.compressed(using:)` does not exist on the runner's Swift
+            // (run 126, step 7). The NSData form is the only call, and it
+            // yields NSData — the `as Data` bridge is what makes the
+            // `-> Data` return typecheck (run 125 failed without it).
+            return try (raw as NSData).compressed(using: .zlib) as Data
         } catch {
             throw AssetUploadError.malformedMesh("zlib deflate failed")
         }
