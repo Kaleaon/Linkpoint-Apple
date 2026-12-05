@@ -5017,7 +5017,7 @@ final class SessionBridge: ObservableObject {
     /// or no live camera. No-op while disconnected.
     @discardableResult
     func directorCaptureKeyframe() -> Bool {
-        guard let track = directorTrack, let camera = cameraState else { return false }
+        guard directorTrack != nil, let camera = cameraState else { return false }
         let kf = DirectorKeyframeValue.fromCameraState(camera, timeSeconds: directorPlayheadSeconds)
         directorEdit { $0.addKeyframe(kf) }
         return true
