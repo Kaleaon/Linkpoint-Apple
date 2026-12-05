@@ -222,8 +222,6 @@ enum AuroraAtmosphere {
         // Active directional light vector (normalized, Z-up).
         let lLen = max(length(input.lightDirection), 1e-5)
         let l = input.lightDirection / lLen
-        let lx = l.x
-        let ly = l.y
         let lz = l.z
 
         // Camera orthonormal basis in Z-up region coordinates.
