@@ -74,6 +74,7 @@
 		A1B2C3D4E5F600E1 /* AccessibilitySettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600E2 /* AccessibilitySettingsView.swift */; };
 		A1B2C3D4E5F600E3 /* Minimap.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600E6 /* Minimap.swift */; };
 		A1B2C3D4E5F60265 /* AdaptiveQuality.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60266 /* AdaptiveQuality.swift */; };
+		A1B2C3D4E5F60267 /* UiFontScale.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60268 /* UiFontScale.swift */; };
 		A1B2C3D4E5F600E4 /* WaypointStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600E7 /* WaypointStore.swift */; };
 		A1B2C3D4E5F600E5 /* MinimapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600E8 /* MinimapView.swift */; };
 		A1B2C3D4E5F600E9 /* Glow.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600EB /* Glow.swift */; };
@@ -232,6 +233,7 @@
 		A1B2C3D4E5F600E2 /* AccessibilitySettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccessibilitySettingsView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600E6 /* Minimap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Minimap.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60266 /* AdaptiveQuality.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdaptiveQuality.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60268 /* UiFontScale.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UiFontScale.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600E7 /* WaypointStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaypointStore.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600E8 /* MinimapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinimapView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600EB /* Glow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glow.swift; sourceTree = "<group>"; };
@@ -474,6 +476,7 @@
 				A1B2C3D4E5F60180 /* WaterTurbulence.swift */,
 				A1B2C3D4E5F60253 /* AnimSlerp.swift */,
 				A1B2C3D4E5F60266 /* AdaptiveQuality.swift */,
+				A1B2C3D4E5F60268 /* UiFontScale.swift */,
 				A1B2C3D4E5F600A4 /* Localizable.xcstrings */,
 				A1B2C3D4E5F60014 /* Info.plist */,
 				A1B2C3D4E5F600D1 /* linkpoint_base.xcframework */,
@@ -744,6 +747,7 @@
 				A1B2C3D4E5F60179 /* WaterTurbulence.swift in Sources */,
 				A1B2C3D4E5F60254 /* AnimSlerp.swift in Sources */,
 				A1B2C3D4E5F60265 /* AdaptiveQuality.swift in Sources */,
+				A1B2C3D4E5F60267 /* UiFontScale.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

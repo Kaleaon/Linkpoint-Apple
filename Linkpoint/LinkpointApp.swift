@@ -296,29 +296,37 @@ struct ConnectedView: View {
 
     @ViewBuilder
     private var sessionHeaderSection: some View {
+        // Mirror cycle 144 (be19cf5b slice 6): the session
+        // header reads the shell text scale through the
+        // token — the same base sizes its semantic fonts
+        // carried (title2 22, body 17, caption 12,
+        // footnote 13), so SYSTEM renders exactly as
+        // before and Large / Extra Large scale the whole
+        // header. The buttons below keep their default
+        // fonts until the K19 token pass (O-U74-IOS-1).
         Text("Logged in as \(session.displayName)")
-            .font(.title2)
+            .linkpointFont(22)
         if let region = session.regionName {
             Text("Region: \(region)")
-                .font(.body)
+                .linkpointFont(17)
                 .foregroundStyle(.secondary)
         }
         Text("Session \(session.sessionId.prefix(8))…")
-            .font(.caption)
+            .linkpointFont(12)
             .foregroundStyle(.secondary)
         Text(bridge.voiceAvailability.statusText)
-            .font(.footnote)
+            .linkpointFont(13)
             .foregroundStyle(.secondary)
         if let notice = bridge.selfModeratorMutedNotice {
             Text(notice)
-                .font(.footnote)
+                .linkpointFont(13)
                 .foregroundStyle(.secondary)
         }
         Text("Voice calls are not wired yet — this line reports the region's voice availability only.")
-            .font(.footnote)
+            .linkpointFont(13)
             .foregroundStyle(.secondary)
         Text("The 3D world view lands in a later milestone — this cycle is the login milestone.")
-            .font(.footnote)
+            .linkpointFont(13)
             .foregroundStyle(.secondary)
     }
 

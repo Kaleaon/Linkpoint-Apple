@@ -197,11 +197,11 @@ struct LoginView: View {
                         bg: theme.scheme.background, surf: theme.scheme.surface)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(LinkpointLogoSpec.lockupTitle)
-                            .font(.largeTitle)
+                            .linkpointFont(34)
                             .fontWeight(.bold)
                             .foregroundStyle(lockupColours.title.color)
                         Text(LinkpointLogoSpec.lockupSubtitle)
-                            .font(.subheadline)
+                            .linkpointFont(15)
                             .fontWeight(.medium)
                             .foregroundStyle(lockupColours.subtitle.color)
                     }
@@ -209,14 +209,14 @@ struct LoginView: View {
                     .accessibilityLabel(LinkpointLogoSpec.defaultFullContentDescription)
                     .accessibilityAddTraits(.isImage)
                     Text("Linkpoint Viewer \(installedAppVersion())")
-                        .font(.subheadline)
+                        .linkpointFont(15)
                         .foregroundStyle(.secondary)
                     // O3 spec §3 (mirror cycle 137, pc e044a841):
                     // the screen carries its own code — LOGIN ·
                     // 4010 — under the version line; the logo
                     // lockup above stays the visual title.
                     Text(loginScreenTitle)
-                        .font(.caption)
+                        .linkpointFont(12)
                         .foregroundStyle(.secondary)
                 }
                 .padding(.top, 24)
@@ -225,7 +225,7 @@ struct LoginView: View {
                 // short list; no custom dropdown is invented.
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Grid")
-                        .font(.caption)
+                        .linkpointFont(12)
                         .foregroundStyle(.secondary)
                     Menu {
                         ForEach(SessionBridge.grids, id: \.key) { candidate in
@@ -255,7 +255,7 @@ struct LoginView: View {
                 // a login is in flight, like the rest of the form.
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Saved profile")
-                        .font(.caption)
+                        .linkpointFont(12)
                         .foregroundStyle(.secondary)
                     HStack(spacing: 8) {
                         Menu {
@@ -313,7 +313,7 @@ struct LoginView: View {
 
                 if let mfaMessage {
                     Text(mfaMessage)
-                        .font(.subheadline)
+                        .linkpointFont(15)
                         .foregroundStyle(.orange)
                         // Mirror cycle 90 (PR #12): the NeedsMfa
                         // message is a polite live region on the
@@ -351,7 +351,7 @@ struct LoginView: View {
                             Button("CREATE ACCOUNT") {
                                 joinSheetOpen = true
                             }
-                            .font(.subheadline)
+                            .linkpointFont(15)
                             .fontWeight(.semibold)
                             .disabled(working)
                             .frame(minHeight: 44)
@@ -361,7 +361,7 @@ struct LoginView: View {
                             Button("FORGOT PASSWORD?") {
                                 openURL(AccountCreationURLs.forgotPassword)
                             }
-                            .font(.subheadline)
+                            .linkpointFont(15)
                             .fontWeight(.semibold)
                             .disabled(working)
                             .frame(minHeight: 44)
@@ -372,7 +372,7 @@ struct LoginView: View {
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Start at")
-                        .font(.caption)
+                        .linkpointFont(12)
                         .foregroundStyle(.secondary)
                     Menu {
                         Button("Last location") { start = "last" }
@@ -437,15 +437,15 @@ struct LoginView: View {
                             }
                         if customStartInput.isEmpty {
                             Text("Ahern/128/128/30 or secondlife://…")
-                                .font(.footnote)
+                                .linkpointFont(13)
                                 .foregroundStyle(.secondary)
                         } else if let dest = selectedDest {
                             Text("Destination: \(dest.toDisplayLabel())")
-                                .font(.footnote)
+                                .linkpointFont(13)
                                 .foregroundStyle(.secondary)
                         } else {
                             Text("Enter a valid region name, Region/x/y/z, or SLurl")
-                                .font(.footnote)
+                                .linkpointFont(13)
                                 .foregroundStyle(.red)
                                 // Mirror cycle 90 (PR #12): a
                                 // validation error is a polite live
@@ -489,13 +489,13 @@ struct LoginView: View {
                         Button("Read the \(grid.label) Terms of Service") {
                             openURL(termsUrl)
                         }
-                        .font(.subheadline)
+                        .linkpointFont(15)
                         .disabled(working)
                         .frame(minHeight: 44)
                         .accessibilityIdentifier("login_tos_link")
                     } else {
                         Text("Before logging in, read the Terms of Service published by \(grid.label) on its website.")
-                            .font(.footnote)
+                            .linkpointFont(13)
                             .foregroundStyle(.secondary)
                     }
                     Toggle("I agree to the Terms of Service of the grid I'm logging into", isOn: Binding(
@@ -512,7 +512,7 @@ struct LoginView: View {
 
                 if let failureMessage {
                     Text(failureMessage)
-                        .font(.subheadline)
+                        .linkpointFont(15)
                         .foregroundStyle(.red)
                         .accessibilityIdentifier("login-error")
                         // Mirror cycle 90 (PR #12): LoginUi.Failed
@@ -593,14 +593,14 @@ struct LoginView: View {
                 .accessibilityIdentifier("login_send_bug_report_button")
 
                 Text("Passwords are sent only to the grid's login service and are never stored.")
-                    .font(.footnote)
+                    .linkpointFont(13)
                     .foregroundStyle(.secondary)
 
                 // Not-Linden-Lab disclosure (TPV compliance,
                 // mirror cycle 110, Android LoginScreen.kt,
                 // 41e8d244 — same wording as the repo README).
                 Text(TpvDisclosure.text)
-                    .font(.footnote)
+                    .linkpointFont(13)
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("login_linden_disclosure")
             }

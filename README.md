@@ -432,6 +432,26 @@ Cross-platform mirror legs land here per cycle; the record lives in
   green at the current head). No Xcode compile on this VM —
   Apple proof pending. See `docs/WINUI-BOOTSTRAP-IOS.md`.
 
+- **Cycle 144 (Dec 4, 2026):** Whole-UI font scaling
+  landed — `UiFontScale` in `UiFontScale.swift` (pure
+  `scaledSize`, the `.linkpointFont(_:)` SwiftUI token, and
+  the UIKit tree walk with original-size capture), with the
+  login screen (all 18 font sites) and the connected
+  session header now reading the shell text scale —
+  mirroring linkpoint-pc `be19cf5b` slice 6
+  (`PcUiFontScale`). Goldens match the pc: 12 pt Large →
+  15, Extra Large → 18, System → 12; repeated switches
+  never compound and System restores exactly. This is an
+  explicit user scale, not Dynamic Type as the mechanism —
+  Dynamic Type still applies on top of it through
+  `UIFontMetrics`. The scale already persisted per account
+  (cycle 43 file store), so no second store was created;
+  no visible string changed. The UIKit walk has no live
+  font host yet (only a web view and the world surface),
+  so it is vectors-only until one lands. No Xcode
+  compile on this VM — Apple proof pending. See
+  `docs/FONT-SCALING-IOS.md`.
+
 - **Cycle 139 (Dec 4, 2026):** Chat modernisation landed —
   @mentions (`MentionDetector` in `ChatModernisation.swift`: whole-
   token, case-insensitive, `@`-prefixed or bare, longest-form
