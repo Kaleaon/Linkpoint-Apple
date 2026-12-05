@@ -217,12 +217,14 @@ enum UiFontScale {
     /// first walk, or nil when this view has never been
     /// walked.
     private static func baseSize(for view: UIView) -> CGFloat? {
-        // Run 129 lesson: `?.doubleValue` unwraps to a plain Double,
-        // so `.map` must chain on the same optional chain — a
-        // newline `.map(CGFloat.init)` after `?.doubleValue` calls
-        // `map` on Double, which has none.
-        (objc_getAssociatedObject(
-            view, &baseSizeAssociationKey) as? NSNumber)?.doubleValue.map(CGFloat.init)
+        // Run 129 lesson, corrected by run 133: `?.doubleValue.map(...)`
+        // does NOT map the Optional — Swift's optional chaining applies
+        // to the whole postfix chain after `?.`, so `.map` is called on
+        // the unwrapped Double, which has none (run 133:
+        // UiFontScale.swift:225:71). Unwrap first, then convert.
+        guard let number = objc_getAssociatedObject(
+            view, &baseSizeAssociationKey) as? NSNumber else { return nil }
+        return CGFloat(number.doubleValue)
     }
 
     /// Capture `base` as `view`'s original point size —
