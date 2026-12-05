@@ -1110,9 +1110,12 @@ final class SessionBridge: ObservableObject {
         // and the migration is persisted, so the old
         // development key never resurfaces.
         let storedGridKey = defaults.string(forKey: Prefs.gridKey) ?? "agni"
-        self.lastGridKey = Self.migratedGridKey(storedGridKey)
-        if self.lastGridKey != storedGridKey {
-            defaults.set(self.lastGridKey, forKey: Prefs.gridKey)
+        // Local, not self.lastGridKey: init cannot READ a property
+        // before all stored properties are initialized (run 147).
+        let migratedGridKey = Self.migratedGridKey(storedGridKey)
+        self.lastGridKey = migratedGridKey
+        if migratedGridKey != storedGridKey {
+            defaults.set(migratedGridKey, forKey: Prefs.gridKey)
         }
         self.rememberedName = defaults.string(forKey: Prefs.rememberedName) ?? ""
         self.rememberName = defaults.bool(forKey: Prefs.rememberName)
