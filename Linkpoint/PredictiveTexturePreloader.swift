@@ -39,7 +39,9 @@
 // telemetry.enabled false.
 
 import Foundation
+#if canImport(linkpoint_base)
 import linkpoint_base
+#endif
 import simd
 
 // MARK: - Camera pose & frustum (trunk `CameraPose` + `FrustumCuller`)

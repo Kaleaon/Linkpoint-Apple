@@ -49,7 +49,9 @@
 
 import Foundation
 import CryptoKit
+#if canImport(linkpoint_base)
 import linkpoint_base
+#endif
 import simd
 
 // MARK: - Purge types (new in cycle 120)

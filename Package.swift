@@ -74,6 +74,7 @@ let package = Package(
                 "TextModePreferences.swift",
                 "TextModeView.swift",
                 "Theme.swift",
+                "UiFontScale.swift",
                 "VoiceModerationView.swift",
                 "WorldAccessibility.swift",
                 "WorldInputFocus.swift",

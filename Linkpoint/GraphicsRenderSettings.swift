@@ -80,7 +80,9 @@
 // viewer-default sheet.
 
 import Foundation
+#if canImport(UIKit)
 import UIKit
+#endif
 
 // MARK: - Graphics presets (trunk `GraphicsPreset`, verbatim)
 
@@ -705,6 +707,7 @@ struct DevicePowerState: Equatable {
     /// is enabled to read the level (the documented `UIDevice`
     /// requirement) and left enabled.
     static func current(appBatterySaver: Bool) -> DevicePowerState {
+        #if canImport(UIKit)
         let device = UIDevice.current
         device.isBatteryMonitoringEnabled = true
         let isCharging: Bool
@@ -720,6 +723,12 @@ struct DevicePowerState: Equatable {
         } else {
             batteryPercent = 100
         }
+        #else
+        // No UIKit (SwiftPM on macOS): battery state is unreadable;
+        // report the same fallback the unknown-level branch uses.
+        let isCharging = false
+        let batteryPercent = 100
+        #endif
         let process = ProcessInfo.processInfo
         let thermalThrottling: Bool
         switch process.thermalState {
@@ -739,7 +748,13 @@ struct DevicePowerState: Equatable {
     /// Live display refresh rate from `UIScreen` (60 Hz, or 120 Hz
     /// on ProMotion). Sanitized to the trunk's 24–240 Hz window.
     static func currentDisplayRefreshHz() -> Float {
-        AdaptiveVSyncController.sanitizeRefreshHz(Float(UIScreen.main.maximumFramesPerSecond))
+        #if canImport(UIKit)
+        return AdaptiveVSyncController.sanitizeRefreshHz(Float(UIScreen.main.maximumFramesPerSecond))
+        #else
+        // No UIKit (SwiftPM on macOS): no display to query; 60 Hz is the
+        // standard fallback and already inside the 24–240 Hz window.
+        return AdaptiveVSyncController.sanitizeRefreshHz(60.0)
+        #endif
     }
 }
 

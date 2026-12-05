@@ -26,7 +26,9 @@
 // mono 44100 Hz, BVH 2 joints / 60 frames, full-perms mask 581632).
 
 import Foundation
+#if canImport(linkpoint_base)
 import linkpoint_base
+#endif
 
 /// Categories supported by the Local Asset Upload Studio (trunk `UploadAssetKind`).
 enum UploadAssetKind: String, CaseIterable, Identifiable {

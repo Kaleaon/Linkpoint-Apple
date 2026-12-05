@@ -21,7 +21,9 @@
 // degenerate normal length² < 1e-6, determinant < -1e-6.
 
 import Foundation
+#if canImport(linkpoint_base)
 import linkpoint_base
+#endif
 import simd
 
 enum MeshAssetSourceKind: String {
