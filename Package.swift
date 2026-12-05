@@ -10,6 +10,14 @@
 // (excluding only bundle metadata and app-only SwiftUI/UIKit/`linkpoint_base`
 // view/bridge files so newly mirrored pure-Swift files are discovered automatically),
 // enabling fast `swift build` and `swift test` verification without booting a simulator.
+//
+// NOTE (run 123, session 646): Theme.swift and Palettes.swift are deliberately
+// INCLUDED, not excluded — LayoutModel, ChatModernisation and others depend on
+// LayoutPacks / AppearanceStore / NavChrome / Palettes, and both files are pure
+// SwiftUI/Foundation with no UIKit or linkpoint_base references. The six view
+// files added to `exclude` below are app-only UIKit/SwiftUI views whose types no
+// included file or test references; they cannot compile under `swift test` on
+// macOS (no UIKit there).
 
 import PackageDescription
 
@@ -43,12 +51,18 @@ let package = Package(
                 "AppUpdateViews.swift",
                 "AppearanceViews.swift",
                 "AssetStreamingView.swift",
+                "AssetUploadViews.swift",
                 "CameraView.swift",
                 "ChatComposer.swift",
                 "CmdLinePreferences.swift",
                 "DiagnosticsViews.swift",
                 "DirectorViews.swift",
+                "DockedLayoutSettingsView.swift",
+                "DockedSessionWindow.swift",
+                "GamepadMappingView.swift",
+                "GesturesSheet.swift",
                 "GlowSettingsView.swift",
+                "GraphicsSettingsView.swift",
                 "GroupChatView.swift",
                 "InventoryView.swift",
                 "LanguagePreference.swift",
@@ -64,7 +78,6 @@ let package = Package(
                 "MotionInterpolationView.swift",
                 "OmnifilterPreferences.swift",
                 "OmnifilterViews.swift",
-                "Palettes.swift",
                 "RecordingConsentView.swift",
                 "ScriptDialog.swift",
                 "ScriptDialogView.swift",
@@ -73,7 +86,6 @@ let package = Package(
                 "TeleportProgressView.swift",
                 "TextModePreferences.swift",
                 "TextModeView.swift",
-                "Theme.swift",
                 "UiFontScale.swift",
                 "VoiceModerationView.swift",
                 "WorldAccessibility.swift",
