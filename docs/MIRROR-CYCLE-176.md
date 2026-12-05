@@ -11,9 +11,11 @@ landed its own commit (see §6). The shared Apple STATE.md was NOT
 edited by this leg (per the brief, the docs record + report carry it,
 avoiding any append race with the next loop session).
 
-Code commit: local `(see below)` → remote `(see below)`.
-Record-fill commit (remote shas filled in): local `(see below)` →
-remote `(see below)`.
+Code commit: local `6e997b4e3845a87c654d3903e8fa934fc21dcab3` → remote
+`41992a8a4092b271f52e437347d7eb4cfad50208` (tree `7226bc21…`, parent
+`8a271bd3`, verified §6). Record-fill commit: this record updated to
+name the code commit's remote shas; the fill commit's own shas are in
+the repo log and in the coordinator's cycle record.
 
 ## 1. Target (verified, not taken on trust)
 
@@ -248,7 +250,9 @@ no endpoint change in this cycle.
   `5a813bea` tree after session 661 pushed `8a271bd3`. Both fixed
   in the vectors file (full-file fetch; live remote-head re-read)
   before landing. Post-landing tree-mode run: **30 passed, 0 failed,
-  0 pending**; `--landed` run after the push: (result below).
+  0 pending**; `--landed` run after the push: **32 passed, 0 failed,
+  0 pending** (remote tree holds all leg files; record names the code
+  commit's shas).
 - Edited Swift files brace/paren/bracket-checked by script (see
   §6a) + reviewed; pbxproj untouched (no new files).
 - Disk: 59 GB free at cycle start and at close (above the 55 GB
