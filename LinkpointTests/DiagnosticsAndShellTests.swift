@@ -61,6 +61,33 @@ final class DiagnosticsAndShellTests: XCTestCase {
         XCTAssertEqual(MacroScriptStore.sanitize("crash  report"), "crash_report")
     }
 
+    /// Design D219 (mirror cycle 152): layout display names follow
+    /// the canonical JSON short forms — Metro, Pip-Boy, Terminal,
+    /// LCARS — and the D186 leftover "Rule & Rail" is "Art Deco".
+    /// Keys are stable identifiers and must NOT change; only the
+    /// user-facing display names follow the design repo (Android
+    /// 8a5f81cc, ThemeAndLayoutTest.layoutDisplayNamesFollowDesignD219CanonicalNames).
+    /// "Pip-Boy" is the design repo's 10th layout pack (key pipboy,
+    /// "Pip-Boy Wrist Terminal", D159) — it is in NEITHER the Android
+    /// nor the iOS 8-pack table, so there is no iOS Pip-Boy rename;
+    /// it stays a parity gap, not a silent omission.
+    func testLayoutDisplayNamesFollowDesignD219CanonicalNames() {
+        XCTAssertEqual(LayoutPacks.lcars.name, "LCARS")
+        XCTAssertEqual(LayoutPacks.lcars.key, "lcars")
+        XCTAssertEqual(LayoutPacks.ruleRail.name, "Art Deco")
+        XCTAssertEqual(LayoutPacks.ruleRail.key, "rule_rail")
+        XCTAssertEqual(LayoutPacks.terminal.name, "Terminal")
+        XCTAssertEqual(LayoutPacks.metro.name, "Metro")
+        // The other four packs keep their names; keys unchanged.
+        XCTAssertEqual(LayoutPacks.polished.name, "Polished / Glass")
+        XCTAssertEqual(LayoutPacks.press.name, "Press")
+        XCTAssertEqual(LayoutPacks.orbital.name, "Orbital HUD")
+        XCTAssertEqual(LayoutPacks.compact.name, "Compact Dock")
+        // No old display name survives anywhere in the table.
+        XCTAssertFalse(LayoutPacks.all.map(\.name).contains("Sweep Console"))
+        XCTAssertFalse(LayoutPacks.all.map(\.name).contains("Rule & Rail"))
+    }
+
     // MARK: - DiagnosticsLogBuffer, AutoBugReporter & SHA-256 Fingerprints
 
     func testDiagnosticsLogBufferRingAndBugReportSchemaV1() throws {

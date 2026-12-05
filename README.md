@@ -486,6 +486,21 @@ Cross-platform mirror legs land here per cycle; the record lives in
   `docs/MINIMAP-RANGE-RINGS-IOS.md` (D141.1) and
   `docs/MIRROR-CYCLE-146.md`.
 
+- **Cycle 152 (Dec 4, 2026):** Android D219 canonical layout
+  display names mirrored — the LCARS pack is now shown as "LCARS"
+  (was "Sweep Console") and the Rule & Rail pack as "Art Deco"
+  (was "Rule & Rail"); keys (`lcars`, `rule_rail`) are unchanged,
+  as are Terminal / Metro / the other four pack names. "Pip-Boy"
+  is the design repo's 10th layout pack (key `pipboy`, D159) and
+  is in neither the Android nor the iOS 8-pack table, so there is
+  no iOS Pip-Boy rename — a recorded parity gap. The diagnostics
+  markdown surface was checked against Android's shipped
+  `toMarkdown` (d2b69dcf): iOS `markdown(for:)` is a different,
+  smaller SCHEMA-V1 export with no 3D scene section and pins no
+  never-emitted heading, so nothing changed there. No Xcode
+  compile on this VM — Apple proof pending. See
+  `docs/MIRROR-CYCLE-152.md`.
+
 - **Cycle 151 (Dec 4, 2026):** Android CI #65 fix mirrored —
   a "Gestures" button on the connected view opens a Gestures
   sheet (inventory gestures with Play through the core's v2

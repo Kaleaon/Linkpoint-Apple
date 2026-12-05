@@ -285,7 +285,7 @@ enum LayoutPacks {
 
     static let lcars = LayoutPack(
         key: "lcars",
-        name: "Sweep Console",
+        name: "LCARS",
         subtitle: "LCARS split-frame elbow rail on pure-black void",
         navChrome: .lcarsSplitFrame,
         cornerSmall: 12, cornerMedium: 20, cornerLarge: 28,
@@ -313,7 +313,7 @@ enum LayoutPacks {
 
     static let ruleRail = LayoutPack(
         key: "rule_rail",
-        name: "Rule & Rail",
+        name: "Art Deco",
         subtitle: "Architectural side rail, fine hairline rules, crisp corners",
         navChrome: .leftRail,
         cornerSmall: 4, cornerMedium: 6, cornerLarge: 8,

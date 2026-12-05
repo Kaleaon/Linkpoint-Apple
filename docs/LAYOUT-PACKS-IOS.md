@@ -56,6 +56,16 @@ contrast enforcement, never an Android copy.
   in the app. `polished` is the app's name for the glass pack
   (design `modern_glass`); `rule_rail` is app-only (no design
   counterpart). See T10.
+- **D219 note (mirror cycle 152, Dec 4, 2026):** the display names
+  now follow design D219 / Android `8a5f81cc` — the `lcars` pack
+  shows as "LCARS" (was "Sweep Console") and `rule_rail` as
+  "Art Deco" (was "Rule & Rail"); keys unchanged. "Pip-Boy" is
+  the design repo's 10th layout pack (key `pipboy`, D159) and is
+  in neither app's 8-pack table — a parity gap, not a rename.
+  Caution: the design repo also carries a separate design-only
+  `art_deco` layout key; the iOS `rule_rail` pack's *display
+  name* is "Art Deco" but its key stays `rule_rail` — the two
+  must not be conflated.
 - **D-LAY-2 — persistence is per-account, diverging from Android's
   viewer-wide SharedPreferences.** The brief's iOS parameter, and
   the shell's settled pattern (language, Omnifilter, CmdLine,
