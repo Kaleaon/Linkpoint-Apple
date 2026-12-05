@@ -52,7 +52,7 @@ cached — D145.7).
 
 - R54i targeted tree-mode: 26/0/0 (`run_r54_ios_pr145` +
   `run_r54_ios_tree`).
-- R54i record-tree `--landed`: TBD/0/0 (5 remote blobs + 6
+- R54i record-tree `--landed`: 11/0/0 (5 remote blobs + 6
   chain checks) — run by the leg against the follow-up tree
   created by the API before the ref PATCH (vectors.py
   run_r54_ios_landed, constants filled in vectors.py).
@@ -75,21 +75,22 @@ cached — D145.7).
 - Code: local `20124c1` (tree `8fdf7a73`) → remote
   `8090422f296c99bd8c121c780e1a6124a470a3c0` (parent exactly
   `d56d4c48`, tree `8fdf7a73`).
-- Record: local TBD (tree TBD) → remote TBD (parent exactly
-  code remote, tree TBD).
+- Record: local `2a37d0c` (tree `7ada385f`) → remote
+  `da6d13ccd375f86ea01021ae87a0e443056bb7d6` (parent exactly
+  code remote, tree `7ada385f`).
 - Follow-up: local TBD (tree TBD) → remote TBD (parent exactly
   record remote, tree TBD).
-- Chain verified by gh.py compare: code 1 ahead / 0 behind
-  `d56d4c48`; record and follow-up TBD.
+- Chain verified by gh.py compare: exactly 3 ahead / 0 behind
+  `d56d4c48`.
 
 ## Verification
 
 - gh.py commit readback (pc target: parent/tree/stats/13 files)
-  + gh.py compare readback (code 1 ahead / 0 behind, parent
-  exact + tree matched; chain 2 ahead / 0 behind and final 3
-  ahead / 0 behind TBD after the record + follow-up pushes).
+  + gh.py compare readbacks (code 1 ahead / 0 behind, chain 2
+  ahead / 0 behind, final 3 ahead / 0 behind, all parents exact
+  + trees matched).
 - Targeted R54i tree-mode 26/0/0 + record-tree `--landed`
-  TBD/0/0.
+  11/0/0.
 - Swift balance scan on all touched files (inside R54iT).
 - Local tree-hash equality (iOS TBD == remote follow-up tree;
   working tree clean except the 6 pre-existing untracked) +
