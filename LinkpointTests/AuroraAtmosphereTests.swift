@@ -174,7 +174,7 @@ final class AuroraAtmosphereTests: XCTestCase {
             aspectRatio: 1.5,
             waterHeight: 20,
             timeSeconds: 10,
-            settings: AuroraRenderSettings(skyAuroraIntensity: 0.7, godRaysIntensity: 0.9))
+            settings: AuroraRenderSettings(godRaysIntensity: 0.9, skyAuroraIntensity: 0.7))
         XCTAssertFalse(nightFrame.lightIsSun)
         XCTAssertGreaterThan(nightFrame.godRaysStrength, 0.1,
             "Moon god rays must be active when facing bright moon")
@@ -226,7 +226,7 @@ final class AuroraAtmosphereTests: XCTestCase {
             aspectRatio: 1.6,
             waterHeight: 20,
             timeSeconds: 0,
-            settings: AuroraRenderSettings(bloomStrength: 1.2, fogDensityMultiplier: 2.0),
+            settings: AuroraRenderSettings(fogDensityMultiplier: 2.0, bloomStrength: 1.2),
             glowEnabled: false)
         XCTAssertFalse(noGlow.bloomEnabled)
         XCTAssertEqual(noGlow.bloomStrength, 0, accuracy: 0.0001)
@@ -237,7 +237,7 @@ final class AuroraAtmosphereTests: XCTestCase {
             aspectRatio: 1.6,
             waterHeight: 20,
             timeSeconds: 0,
-            settings: AuroraRenderSettings(bloomStrength: 1.2, fogDensityMultiplier: 0.0),
+            settings: AuroraRenderSettings(fogDensityMultiplier: 0.0, bloomStrength: 1.2),
             glowEnabled: true)
         XCTAssertTrue(zeroFog.bloomEnabled)
         XCTAssertEqual(zeroFog.bloomStrength, 1.2, accuracy: 0.0001)
