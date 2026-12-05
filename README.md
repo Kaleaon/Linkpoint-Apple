@@ -486,6 +486,19 @@ Cross-platform mirror legs land here per cycle; the record lives in
   `docs/MINIMAP-RANGE-RINGS-IOS.md` (D141.1) and
   `docs/MIRROR-CYCLE-146.md`.
 
+- **Cycle 151 (Dec 4, 2026):** Android CI #65 fix mirrored —
+  a "Gestures" button on the connected view opens a Gestures
+  sheet (inventory gestures with Play through the core's v2
+  player; the iOS translation of Android's GESTURES HUD chip,
+  since this shell has no world view or chip strip yet), and
+  the bug-report file sanitizer now collapses runs of `_` to
+  one, matching Android's `sanitizeFileToken`. The
+  procedural-pose factoring rule and the "All Objects: N" /
+  "Face N:" diagnostics headings land as spec only — no
+  avatar rig or scene-diagnostics surface exists yet. No
+  Xcode compile on this VM — Apple proof pending. See
+  `docs/GESTURES-IOS.md` and `docs/MIRROR-CYCLE-151.md`.
+
 - **Cycle 139 (Dec 4, 2026):** Chat modernisation landed —
   @mentions (`MentionDetector` in `ChatModernisation.swift`: whole-
   token, case-insensitive, `@`-prefixed or bare, longest-form

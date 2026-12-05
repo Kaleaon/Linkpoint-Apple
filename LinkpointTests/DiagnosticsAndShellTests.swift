@@ -43,6 +43,24 @@ final class DiagnosticsAndShellTests: XCTestCase {
         XCTAssertEqual(redactedContext["note"], "password=REDACTED")
     }
 
+    // MARK: - MacroScriptStore.sanitize (mirror cycle 151, Android b5d51ec9)
+
+    func testSanitizeCollapsesUnderscoreRuns() {
+        // The Android sanitizeFileToken rule: runs of "_" collapse
+        // to one, so "a  b" files as "a_b", never "a__b".
+        XCTAssertEqual(MacroScriptStore.sanitize("a  b"), "a_b")
+        XCTAssertEqual(MacroScriptStore.sanitize("a___b"), "a_b")
+        XCTAssertEqual(MacroScriptStore.sanitize("a/b\\c"), "a_b_c")
+        XCTAssertEqual(MacroScriptStore.sanitize("a  b  c"), "a_b_c")
+        // Survivors unchanged: letters, digits, "-", "_", ".".
+        XCTAssertEqual(MacroScriptStore.sanitize("Ab-3_x.y"), "Ab-3_x.y")
+        // A leading run collapses to one underscore, not zero.
+        XCTAssertEqual(MacroScriptStore.sanitize("  lead"), "_lead")
+        // The bug-report file-token path: a report id never gains
+        // a doubled underscore from its title.
+        XCTAssertEqual(MacroScriptStore.sanitize("crash  report"), "crash_report")
+    }
+
     // MARK: - DiagnosticsLogBuffer, AutoBugReporter & SHA-256 Fingerprints
 
     func testDiagnosticsLogBufferRingAndBugReportSchemaV1() throws {

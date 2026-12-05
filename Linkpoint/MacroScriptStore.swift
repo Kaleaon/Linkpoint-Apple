@@ -126,9 +126,26 @@ enum MacroScriptStore {
     }
 
     /// The shared sanitizer: letters/digits/`-_.` survive, anything
-    /// else (including `/` and `\`) becomes `_`.
+    /// else (including `/` and `\`) becomes `_`; runs of `_`
+    /// collapse to one (mirror cycle 151, Android b5d51ec9
+    /// `sanitizeFileToken` — so `a  b` files as `a_b`, never
+    /// `a__b`). This is the file-token surface the bug-report
+    /// store uses (DiagnosticsStore.fileURL), so report file
+    /// names match Android's.
     static func sanitize(_ raw: String) -> String {
         let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_."))
-        return String(raw.unicodeScalars.map { allowed.contains($0) ? Character($0) : "_" })
+        var out = ""
+        var lastWasUnderscore = false
+        for scalar in raw.unicodeScalars {
+            let ch: Character = allowed.contains(scalar) ? Character(scalar) : "_"
+            if ch == "_" {
+                if lastWasUnderscore { continue }
+                lastWasUnderscore = true
+            } else {
+                lastWasUnderscore = false
+            }
+            out.append(ch)
+        }
+        return out
     }
 }

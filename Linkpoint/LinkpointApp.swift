@@ -221,6 +221,11 @@ struct ConnectedView: View {
     @Environment(\.linkpointTheme) private var theme
     @State private var showingMacroConsole = false
     @State private var showingTextMode = false
+    /// The Gestures sheet (mirror cycle 151, Android b5d51ec9):
+    /// the GESTURES chip's iOS translation — a button beside
+    /// "Text mode" opening the gesture list as its own sheet,
+    /// instead of buried in TextModeView's Gestures section.
+    @State private var showingGestures = false
     @State private var showingMinimap = false
     @State private var showingCamera = false
     @State private var showingLodSettings = false
@@ -338,6 +343,10 @@ struct ConnectedView: View {
         Button("Text mode") { showingTextMode = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
+        Button("Gestures") { showingGestures = true }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
+            .accessibilityIdentifier("session_gestures_button")
         Button("Minimap") { showingMinimap = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
@@ -450,6 +459,7 @@ struct ConnectedView: View {
         content
             .sheet(isPresented: $showingMacroConsole) { MacroConsoleView() }
             .sheet(isPresented: $showingTextMode) { TextModeView() }
+            .sheet(isPresented: $showingGestures) { GesturesView() }
             .sheet(isPresented: $showingMinimap) {
                 MinimapView()
                     .environmentObject(bridge)
