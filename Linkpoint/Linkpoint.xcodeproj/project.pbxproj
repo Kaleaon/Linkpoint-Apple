@@ -81,6 +81,11 @@
 		A1B2C3D4E5F60270 /* AnimConstraintsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6026F /* AnimConstraintsTests.swift */; };
 		A1B2C3D4E5F60272 /* RenderBackendSelector.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60271 /* RenderBackendSelector.swift */; };
 		A1B2C3D4E5F60274 /* RenderBackendSelectorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60273 /* RenderBackendSelectorTests.swift */; };
+		A1B2C3D4E5F60276 /* PrimVolume.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60275 /* PrimVolume.swift */; };
+		A1B2C3D4E5F60278 /* DynamicPrimEffects.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60277 /* DynamicPrimEffects.swift */; };
+		A1B2C3D4E5F60280 /* GeometryNormals.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60279 /* GeometryNormals.swift */; };
+		A1B2C3D4E5F60282 /* MeshSkinner.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60281 /* MeshSkinner.swift */; };
+		A1B2C3D4E5F60284 /* PrimVolumeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60283 /* PrimVolumeTests.swift */; };
 		A1B2C3D4E5F600E4 /* WaypointStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600E7 /* WaypointStore.swift */; };
 		A1B2C3D4E5F600E5 /* MinimapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600E8 /* MinimapView.swift */; };
 		A1B2C3D4E5F600E9 /* Glow.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600EB /* Glow.swift */; };
@@ -246,6 +251,11 @@
 		A1B2C3D4E5F6026F /* AnimConstraintsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnimConstraintsTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60271 /* RenderBackendSelector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenderBackendSelector.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60273 /* RenderBackendSelectorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenderBackendSelectorTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60275 /* PrimVolume.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrimVolume.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60277 /* DynamicPrimEffects.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DynamicPrimEffects.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60279 /* GeometryNormals.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeometryNormals.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60281 /* MeshSkinner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeshSkinner.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60283 /* PrimVolumeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrimVolumeTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600E7 /* WaypointStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaypointStore.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600E8 /* MinimapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinimapView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600EB /* Glow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glow.swift; sourceTree = "<group>"; };
@@ -493,6 +503,10 @@
 				A1B2C3D4E5F6026C /* TextureEntry.swift */,
 				A1B2C3D4E5F6026D /* AnimConstraints.swift */,
 				A1B2C3D4E5F60271 /* RenderBackendSelector.swift */,
+				A1B2C3D4E5F60275 /* PrimVolume.swift */,
+				A1B2C3D4E5F60277 /* DynamicPrimEffects.swift */,
+				A1B2C3D4E5F60279 /* GeometryNormals.swift */,
+				A1B2C3D4E5F60281 /* MeshSkinner.swift */,
 				A1B2C3D4E5F600A4 /* Localizable.xcstrings */,
 				A1B2C3D4E5F60014 /* Info.plist */,
 				A1B2C3D4E5F600D1 /* linkpoint_base.xcframework */,
@@ -520,6 +534,7 @@
 				A1B2C3D4E5F6024D /* GamepadVisualMappingTests.swift */,
 				A1B2C3D4E5F6026F /* AnimConstraintsTests.swift */,
 				A1B2C3D4E5F60273 /* RenderBackendSelectorTests.swift */,
+				A1B2C3D4E5F60283 /* PrimVolumeTests.swift */,
 			);
 			name = LinkpointTests;
 			path = ../LinkpointTests;
@@ -770,6 +785,10 @@
 				A1B2C3D4E5F6026B /* TextureEntry.swift in Sources */,
 				A1B2C3D4E5F6026E /* AnimConstraints.swift in Sources */,
 				A1B2C3D4E5F60272 /* RenderBackendSelector.swift in Sources */,
+				A1B2C3D4E5F60276 /* PrimVolume.swift in Sources */,
+				A1B2C3D4E5F60278 /* DynamicPrimEffects.swift in Sources */,
+				A1B2C3D4E5F60280 /* GeometryNormals.swift in Sources */,
+				A1B2C3D4E5F60282 /* MeshSkinner.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -785,6 +804,7 @@
 				A1B2C3D4E5F6024E /* GamepadVisualMappingTests.swift in Sources */,
 				A1B2C3D4E5F60270 /* AnimConstraintsTests.swift in Sources */,
 				A1B2C3D4E5F60274 /* RenderBackendSelectorTests.swift in Sources */,
+				A1B2C3D4E5F60284 /* PrimVolumeTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
