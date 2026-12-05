@@ -352,7 +352,7 @@ struct AssetUploadView: View {
             let prepared = try await Task.detached {
                 try AssetUploadLogic.convertColladaToGltfAndPrepareMesh(
                     daeBytes: data, fileName: name, options: options,
-                    gltfCache: bridge.backgroundCacheEngine?.cacheManager.gltfAssets
+                    gltfCache: bridge.backgroundCacheEngine?.gltfAssets
                 )
             }.value
             await MainActor.run {

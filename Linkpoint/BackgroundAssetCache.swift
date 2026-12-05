@@ -287,6 +287,13 @@ final class BackgroundAssetCacheEngine {
     private(set) var telemetry = BackgroundCacheTelemetry()
     var telemetryDidChange: ((BackgroundCacheTelemetry) -> Void)?
 
+    /// The glTF asset bucket the uploader shares: `AssetUploadViews`
+    /// passes it to the Collada→glTF converter so converted meshes
+    /// land in the same content-hash-keyed cache the engine writes.
+    /// (Run 131: `cacheManager` is private — the engine exposes just
+    /// this bucket, not the whole manager.)
+    var gltfAssets: DiskByteCache { cacheManager.gltfAssets }
+
     init(
         cacheManager: AssetCacheManager,
         sweepIntervalMs: Int64 = defaultSweepIntervalMs,
