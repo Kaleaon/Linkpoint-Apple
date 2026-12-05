@@ -238,13 +238,24 @@ final class RenderingAndSceneTests: XCTestCase {
         XCTAssertEqual(params.wallAlpha, 0.2, accuracy: 1e-5)
         XCTAssertEqual(params.fogModifier, 0.8, accuracy: 1e-5)
 
-        // Any sculpt prim returns .notWater (Mirror Cycle 87).
+        // A sculpt prim reaches the plan with the triangulated supply (Mirror Cycle 104,
+        // Android sculptPrimIsWaterFromTriangulatedMesh): it IS water — only the
+        // finite-box rule stays parametric. The unit box triangulates to 14 triangles;
+        // the 3 top-cap triangles are the surface, the level is the box top, and a
+        // sculpt is never a finite box (its shape is the asset, not the parametric volume).
         var sculptInput = input
         sculptInput.hasSculpt = true
-        XCTAssertEqual(
-            WaterPrimRender.planFor(sculptInput, settings: parsed, mesh: .unitBox(), eep: .defaultWater),
-            .notWater
-        )
+        let sculptPlan = WaterPrimRender.planFor(
+            sculptInput, settings: parsed, mesh: .unitBox().triangulated(), eep: .defaultWater)
+        guard case .water(let sculptId, let sculptFaces, let sculptLevel, _,
+                          let sculptFinite, let sculptBounds, _) = sculptPlan else {
+            return XCTFail("Expected .water plan for sculpt prim, got \(sculptPlan)")
+        }
+        XCTAssertEqual(sculptId, primId)
+        XCTAssertEqual(sculptFaces, [0, 1, 2])
+        XCTAssertEqual(sculptLevel, 24.0, accuracy: 1e-4)
+        XCTAssertFalse(sculptFinite)
+        XCTAssertNil(sculptBounds)
 
         // Surface footprint projects top face to world XY at z = 0 (3 fan triangles = 9 vertices).
         let footprint = WaterPrimRender.surfaceFootprint(

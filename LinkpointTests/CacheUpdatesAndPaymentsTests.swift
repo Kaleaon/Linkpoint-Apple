@@ -49,13 +49,14 @@ final class CacheUpdatesAndPaymentsTests: XCTestCase {
 
         let manager = AssetCacheManager(rootDir: tempDir, totalLimitBytes: 1000)
         XCTAssertEqual(manager.totalLimitBytes(), 1000)
-        XCTAssertEqual(manager.bucketLimitBytes(.textures), 350)
-        XCTAssertEqual(manager.bucketLimitBytes(.streaming), 250)
+        // Cycle 120 rebalance (trunk 6bb511b5): textures 0.30, streaming 0.20.
+        XCTAssertEqual(manager.bucketLimitBytes(.textures), 300)
+        XCTAssertEqual(manager.bucketLimitBytes(.streaming), 200)
 
-        // Disabling streaming (0.25) reallocates its weight proportionally across active buckets (0.75).
+        // Disabling streaming (0.20) reallocates its weight proportionally across active buckets (0.80).
         manager.setBucketEnabled(.streaming, enabled: false)
         XCTAssertEqual(manager.bucketLimitBytes(.streaming), 0)
-        XCTAssertEqual(manager.bucketLimitBytes(.textures), 467)
+        XCTAssertEqual(manager.bucketLimitBytes(.textures), 375)
 
         // Slider round-trip at boundaries and presets.
         XCTAssertEqual(cacheSliderPosition(forMb: 256), 0.0, accuracy: 1e-9)
