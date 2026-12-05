@@ -4384,13 +4384,31 @@ final class SessionBridge: ObservableObject {
     /// server-assigned id lands in the base model — the shell
     /// re-reads the snapshot rather than trusting the return).
     /// The name is trimmed to 63 characters by the base.
+    ///
+    /// Mirror cycle 179 (Android PR #22): the service must hand
+    /// back a real new id — never the parent id, never the zero
+    /// UUID. The base files whatever it got into the local model
+    /// (BF-179-2 tracks the base-side check); the shell refuses
+    /// to report success on a bogus id instead of showing a
+    /// folder that is its own parent. The UDP path returns a
+    /// fresh client-generated id, so this check cannot fire
+    /// there; the AIS path returns the server-assigned id.
     func createInventoryFolder(parentId: UUID, name: String, completion: @escaping (Error?) -> Void) {
         guard case .connected = state, let session, let parent = Uuid.companion.parse(text: parentId.uuidString) else {
             completion(InventoryBridgeError.noSession)
             return
         }
-        session.createInventoryFolder(parentId: parent, name: name, typeDefault: -1) { _, error in
-            completion(error)
+        session.createInventoryFolder(parentId: parent, name: name, typeDefault: -1) { createdId, error in
+            if let error {
+                completion(error)
+                return
+            }
+            let createdUUID = createdId.flatMap { UUID(uuidString: "\($0)") }
+            guard InventorySnapshot.isValidCreatedFolderId(createdUUID, parentId: parentId) else {
+                completion(InventoryBridgeError.invalidCreatedFolderId)
+                return
+            }
+            completion(nil)
         }
     }
 
@@ -8459,6 +8477,7 @@ enum InventoryBridgeError: LocalizedError {
     case noViewerAssetCap
     case badCapUrl(String)
     case notecardFetchFailed(Int)
+    case invalidCreatedFolderId
 
     var errorDescription: String? {
         switch self {
@@ -8472,6 +8491,8 @@ enum InventoryBridgeError: LocalizedError {
             return "The ViewerAsset capability URL is not usable: \(cap)"
         case .notecardFetchFailed(let status):
             return "Could not download notecard (HTTP \(status))."
+        case .invalidCreatedFolderId:
+            return "The service did not return a new folder ID."
         }
     }
 }

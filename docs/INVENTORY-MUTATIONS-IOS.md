@@ -265,3 +265,57 @@ noted; base-seed is read-only this cycle (U-67 in flight).
   fallback is the live leg there).
 - O83-5 — Inventory tab: the sheet lives in LinkpointApp
   until the shell grows a real INVENTORY screen.
+- O179-1 — Live inventory leg (first Xcode build +
+  Simulator/device login, Joe-gated): the retry button
+  against a real failing region, the created-id refusal
+  against a real AIS3 answer, and the stale-purge behaviour
+  once BF-179-1 lands in base.
+
+## Cycle 179 — Android PR #22 mirror ("Fix inventory consistency and mutations")
+
+Target: Android PR #22, merge
+`e70ddb41f7be1b935d86599eabf8c7f04abe2933` (parents
+`81ff505b` + `b8257ba`, merged 2026-12-05T18:36:57Z),
+release v2.0.0.96. 7 files +392/−102. Audit:
+`~/workspace/goals/linkpoint-viewer-new-version-continual-development/hidden_files/s462-pr22-inventory-audit.md`.
+
+| Trunk file | +/− | iOS disposition |
+|---|---|---|
+| `app/.../ui/InfoScreens.kt` | +35/−13 | Mirrored as the load-failure Retry UI in `Linkpoint/InventoryView.swift`: `inventoryLoadAttempt` + `canRetryInventoryLoad` state, the fetch effect keyed on `current` + attempt, Retry button (`inventory_retry_load`, 44 pt floor) under the error text, mutation start clears the retry offer, a superseded fetch result is dropped instead of painting a stale error (the trunk rethrows `CancellationException` there). |
+| `core/.../ViewerSession.kt` | +163/−31 | Base half (BF-179-1, BF-179-3). Shell half: `InventorySnapshot.staleDescendantIds(under:serverFolderIds:)` in `Linkpoint/Inventory.swift` is the testable spec of the purge set — the shell cannot feed it until the base exposes the reply. No outfit-save flow exists in the iOS shell, so the `saveOutfit` change has no shell target. |
+| `core/.../inventory/AisClient.kt` | +5/−1 | Base half (BF-179-2). Shell half: `SessionBridge.createInventoryFolder` validates the id the base hands back (`InventorySnapshot.isValidCreatedFolderId` — present, not zero, not the parent) and reports `InventoryBridgeError.invalidCreatedFolderId` instead of success on a bogus id. |
+| `core/.../inventory/UdpInventoryDataSource.kt` | +23/−40 | Already the base's shape: base `UdpInventoryDataSource` has NO `copyFolder` at all (its doc: no UDP message copies a category), and `InventoryRepository.copyCategory` throws `AisCapabilityUnavailableException` 501 without an AIS path — the 501 rule is verified-already in base. The iOS shell offers no folder-copy action, so there is no shell path to the 501. Strict UUID parsing is the shell's typed-UUID bridge + the snapshot builder skipping unparseable ids. |
+| `core/.../inventory/AisClientTest.kt` | +22/−0 | Mirrored as `testCreatedFolderIdRejectsTheParentId` / `testCreatedFolderIdRejectsTheZeroUUID` / `testCreatedFolderIdRejectsNil` in `LinkpointTests/InventoryConsistencyTests.swift`. |
+| `core/.../inventory/InventoryMutationsSessionTest.kt` | +102/−11 | `refreshingFolderRemovesStaleSubtreesAndTheirCachedContents` mirrored as `testStaleDescendantPurgeDropsHiddenSubtreeAndItsCachedContents` (+ scoping/empty variants) on the purge-set helper; `saveOutfitUsesTheServerAssignedFolderId` has no iOS outfit-save target. No live-socket MockGrid tests on iOS. |
+| `core/.../inventory/InventoryRepositoryTest.kt` | +42/−6 | Covered by the base read: `copyCategory` 501 + `createFolder` strict `Uuid.fromString` verified in base-seed (read-only). |
+
+RESIDUAL (trunk, recorded not copied): trunk
+`UdpInventoryDataSource.createFolder` still returns a
+fabricated `"udp-folder-..."` id on the null-sender path.
+The base has no null-sender path (typed `Uuid`, `send`
+lambda), so there is nothing to mirror — noted here so a
+future reader does not go looking for it.
+
+## Base follow-ups (cycle 179)
+
+- BF-179-1 — Base `ViewerSession.applyFetchReply` merges
+  the reply's categories into the folder map and never
+  removes locally-known child folders a refreshed parent's
+  reply omits (trunk PR #22 purges them with their whole
+  subtree, cached items, and `loaded` entries). The shell
+  spec is `InventorySnapshot.staleDescendantIds`; the base
+  must purge in `applyFetchReply` (U-67 in flight — the
+  claim waits on it).
+- BF-179-2 — Base `AisClient.createFolder` throws when no
+  created id returns, but does NOT check the id differs
+  from the parent (trunk PR #22: blank or parent-equal
+  throws). Same gap in `InventoryRepository.createFolder`
+  / `createLink` (`Uuid.fromString` only). The shell
+  enforces it at the bridge edge until the base does.
+- BF-179-3 — Base `parseFetchGroups` / `parseFetchedItem`
+  skip malformed groups/items with `mapNotNull` (trunk
+  PR #22 fails the whole folder load loudly on a malformed
+  `FetchInventoryDescendents2` reply). Deliberate
+  tradeoff either way; the trunk chose fail-loudly and the
+  new iOS retry UI mitigates it — the base should adopt
+  the same rule so all shells see the same failure.

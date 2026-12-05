@@ -1,5 +1,5 @@
 // Linkpoint for iOS — inventory workspace (Android PR #15 mirror,
-// cycle 83).
+// cycle 83; PR #22 load-failure retry mirror, cycle 179).
 //
 // The trunk's InventoryScreen (InfoScreens.kt, PR #15) as a
 // SwiftUI workspace in iOS parameters: a NavigationStack list of
@@ -47,6 +47,11 @@ struct InventoryView: View {
     @State private var error: String?
     @State private var loading = false
     @State private var mutationBusy = false
+    // Mirror cycle 179 (Android PR #22): a failed folder load
+    // offers Retry — the fetch effect re-runs on attempt bump,
+    // exactly as the trunk's inventoryLoadAttempt does.
+    @State private var inventoryLoadAttempt = 0
+    @State private var canRetryInventoryLoad = false
 
     // Organisation & item action sheets / dialogs.
     @State private var activeSheetTarget: InventoryTarget?
@@ -109,12 +114,20 @@ struct InventoryView: View {
                 searchField
                 filterTabRow
                 if let error {
-                    Text(error)
-                        .font(.caption)
-                        .foregroundStyle(.red)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 4)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(error)
+                            .font(.caption)
+                            .foregroundStyle(.red)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        if canRetryInventoryLoad {
+                            Button("Retry") { inventoryLoadAttempt += 1 }
+                                .frame(maxWidth: .infinity, alignment: .trailing)
+                                .frame(minHeight: 44)
+                                .accessibilityIdentifier("inventory_retry_load")
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 4)
                 }
                 if visible.folders.isEmpty && visible.items.isEmpty && !loading && error == nil {
                     emptyState
@@ -126,7 +139,7 @@ struct InventoryView: View {
             .navigationBarTitleDisplayMode(.inline)
         }
         .onAppear { bridge.refreshInventorySnapshot() }
-        .task(id: current) { fetchCurrentIfNeeded() }
+        .task(id: "\(current?.uuidString ?? "none")-\(inventoryLoadAttempt)") { fetchCurrentIfNeeded() }
         .task(id: "\(readingNotecard?.id.uuidString ?? "none")-\(notecardReloadNonce)") {
             await loadNotecardIfNeeded()
         }
@@ -467,10 +480,14 @@ struct InventoryView: View {
     /// indicator while it is in flight and the error (live region)
     /// when it fails. The snapshot re-reads on success — the
     /// trunk's local-model update is the base's job (U-22), not
-    /// the view's.
+    /// the view's. A mutation clears the load-retry offer (the
+    /// trunk clears canRetryInventoryLoad on mutation start —
+    /// PR #22, cycle 179): a mutation error is not a load
+    /// failure, so Retry must not re-fetch the folder.
     private func runMutation(_ actionLabel: String, _ work: @escaping (@escaping (Error?) -> Void) -> Void) {
         mutationBusy = true
         error = nil
+        canRetryInventoryLoad = false
         work { err in
             Task { @MainActor in
                 mutationBusy = false
@@ -483,15 +500,29 @@ struct InventoryView: View {
         }
     }
 
+    /// Fetches the current folder the first time it is opened
+    /// (the trunk's LaunchedEffect(current, inventoryLoadAttempt)
+    /// — PR #22, cycle 179). On failure the error stays up with
+    /// a Retry button; a retry bumps inventoryLoadAttempt and
+    /// re-runs this effect. A result that arrives after the
+    /// effect was superseded (folder changed, or a retry
+    /// started) is dropped instead of painting a stale error —
+    /// the trunk rethrows CancellationException here for the
+    /// same reason.
     private func fetchCurrentIfNeeded() {
         guard let current, !snapshot.loaded.contains(current), !loading else { return }
         loading = true
         error = nil
+        canRetryInventoryLoad = false
+        let folderId = current
+        let attempt = inventoryLoadAttempt
         bridge.fetchInventoryFolder(id: current) { err in
             Task { @MainActor in
+                guard folderId == self.current, attempt == self.inventoryLoadAttempt else { return }
                 loading = false
                 if let err {
                     error = err.localizedDescription
+                    canRetryInventoryLoad = true
                 } else {
                     bridge.refreshInventorySnapshot()
                 }

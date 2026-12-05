@@ -1,6 +1,14 @@
 // Linkpoint for iOS — AISv3 inventory mutations and item actions
 // (Android PR #15 mirror, cycle 83).
 //
+// Mirror cycle 179 (Android PR #22, merge e70ddb41):
+// server-authoritative folder ids, strict created-id
+// validation, stale-descendant purge spec, load-failure
+// retry — see InventorySnapshot's consistency section,
+// InventoryView's retry UI, and SessionBridge's
+// createInventoryFolder validation. The base halves are
+// BF-179-1…BF-179-3 in docs/INVENTORY-MUTATIONS-IOS.md.
+//
 // PR #15 ("feat(inventory): wire AISv3 inventory mutations and
 // item actions in InventoryScreen", Linkpoint-Android merge
 // e2a91ee2, parents 03109733 + 8c7f03f7, merged
@@ -327,6 +335,44 @@ struct InventorySnapshot: Equatable {
                 if aRoot != bRoot { return aRoot < bRoot }
                 return folderBreadcrumb($0.id).lowercased() < folderBreadcrumb($1.id).lowercased()
             }
+    }
+
+    // MARK: Inventory consistency rules (Android PR #22 mirror, cycle 179)
+
+    /// The zero UUID — never a real folder id. The trunk's
+    /// AisClient rejects a created id that is blank or equals
+    /// the parent (PR #22); the zero UUID is the same class of
+    /// non-id on the shell side, where ids are Foundation UUIDs
+    /// and "blank" cannot occur.
+    static let zeroUUID = UUID(uuidString: "00000000-0000-0000-0000-000000000000")!
+
+    /// True when [id] is a real server-assigned folder id for a
+    /// folder created under [parentId]: present, not the zero
+    /// UUID, and different from the parent. Mirrors the trunk
+    /// AisClient.createFolder check (PR #22: a blank or
+    /// parent-equal created id throws AisHttpException). The
+    /// bridge applies this to the id the base hands back before
+    /// reporting create success.
+    static func isValidCreatedFolderId(_ id: UUID?, parentId: UUID) -> Bool {
+        guard let id else { return false }
+        return id != zeroUUID && id != parentId
+    }
+
+    /// The stale-descendant purge set for a folder refresh
+    /// (trunk ViewerSession PR #22): the locally-known
+    /// descendants of [refreshedParent] that the server reply
+    /// did NOT carry. The caller drops these folders, their
+    /// cached items, and their `loaded` entries — the reply is
+    /// authoritative for the refreshed subtree, so anything it
+    /// omits is gone, not merely unfetched.
+    ///
+    /// The shell cannot feed this today: the base files the
+    /// reply into its own model and the snapshot only sees the
+    /// filed state (BF-179-1 — the base must purge in
+    /// applyFetchReply). This is the testable spec of the rule,
+    /// so the base landing and the shell agree on the set.
+    func staleDescendantIds(under refreshedParent: UUID, serverFolderIds: Set<UUID>) -> Set<UUID> {
+        subtreeFolderIds(refreshedParent).subtracting([refreshedParent]).subtracting(serverFolderIds)
     }
 }
 
