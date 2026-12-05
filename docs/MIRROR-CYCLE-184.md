@@ -140,10 +140,10 @@ Full spec: `docs/RADAR-PARITY-IOS.md`.
 
 ## Push record
 
-- Local commit: NONE this leg (lock held — session 674 in flight
-  with unpushed local commit `21af490`).
-- Remote sha: NONE this leg.
+- Local commit: `e6a8774` (full `e6a87743be0aba2a9e48b34e14ff599a73c19ddc`, tree `43c076bc`, parent exactly `21af490`).
+- Remote sha: `80736b4c` (full `80736b4c9ba601417b7d3b21924a1c8f6e4e61fb`, tree `43c076bc` == local tree, parent exactly `d76529e9`) — LANDED session 676.
+- Record-fill commit: see Apple STATE.md session 676 (local + remote shas there).
 - Remote head before work: `e252520d`, tree `5e8f0c76`.
 - Local parent at cycle start: `2acfe3f`, tree `5e8f0c76` (==
   remote head tree); local HEAD `21af490`, tree `2052bc34`
-  (session 674's unpushed cull — do NOT strand it).
+  (session 674's unpushed cull — landed as `d76529e9` by session 675).
