@@ -155,7 +155,7 @@ enum InventoryFavourites {
 
     static func serialize(_ ids: Set<UUID>) -> String {
         var out = header + "\n"
-        for id in ids.map { $0.uuidString }.sorted() {
+        for id in ids.map({ $0.uuidString }).sorted() {
             out += id + "\n"
         }
         return out
