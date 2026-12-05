@@ -65,15 +65,17 @@ commit message exactly.
 
 ## Push
 
-- Code commit: remote `1383be5ca0cca23bc34b889a7a13873f0a38af9c`
-  (local `1ca279487e95e1eedd38231047ea7c917d062f3d`, tree
-  `2efecc1a4b5cf36122da5c84baf09e33d931906b` == local; parent
-  remote `87bcdc1113572a4f122e86a2d59287b5a61e1576`).
-- Record commit: TBD (local TBD, tree TBD)
-- Follow-up commit: TBD (local TBD, tree TBD)
-- Remote head before push: `87bcdc1113572a4f122e86a2d59287b5a61e1576`
-  (tree `2852a90a6cea1ba12480270ee6899146a85c722f` == local parent
-  tree, re-read fresh immediately before pushing).
+- Code commit: local `1ca279487e95e1eedd38231047ea7c917d062f3d`
+  → remote `1383be5ca0cca23bc34b889a7a13873f0a38af9c`
+  (tree `2efecc1a4b5cf36122da5c84baf09e33d931906b`, verified
+  remote tree == local tree; parent remote `87bcdc11`).
+- Record commit: local `7febd062738fdd52c68ee785b34a83f5907f4f98`
+  → remote `8caf4f14ad7ba6d0a87fdc9c1b3a4b8ee0c9d26f`
+  (tree `673fd556bd9e3e41b43c68c0e2c796ecfebb6776`, verified
+  remote tree == local tree; parent remote `1383be5c`).
+- Parent: local `93a985c` (cycle-152 follow-up) / remote
+  `87bcdc11` (re-read fresh immediately before pushing; remote
+  tree `2852a90a` == local parent tree).
 
 ## Vectors
 
