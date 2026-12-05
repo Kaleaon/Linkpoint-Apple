@@ -11,11 +11,12 @@ trigger a new Appetize run on the new head — the run-142 verdict
 still belongs to the head it ran on; the new run's verdict is the
 next loop session's read.
 
-Code commit: local `(pending)` → remote `(pending push)`
-(tree `(pending)`, parent `b0968763`, verified §6). Record-fill
-commit: this record updated to name the code commit's remote shas;
-the fill commit's own shas are in the repo log and in the
-coordinator's cycle record.
+Code commit: local `b0c69ce187a1de8e6fafa019df9c0613121fe49a` → remote
+`910aac7cd7b2a32bcb1e7e66169f7fb68212a59a` (tree
+`7d6f0957e12788358b1c0664a805a0dca0a5b206`, parent `b0968763`,
+verified §6). Record-fill commit: this record updated to name
+the code commit's remote shas; the fill commit's own shas are in
+the repo log and in the coordinator's cycle record.
 
 ## 1. Target (verified, not taken on trust)
 
@@ -149,6 +150,7 @@ the same path. No `Water*` file touched in this leg either.
   tree — in sync); Android `e70ddb41` (PR #22 merged — PR #21's
   `81ff505b` is its ancestor); base `f251ca87` (U-67 still in
   flight); pc `21e6984a`; mac `ddb58efd`; linux `8c0e97d3`.
-- api_push created remote commit `(pending)` (tree `(pending)` ==
-  local HEAD tree); patch_ref main → `(pending)` PATCH `(pending)`;
-  readback confirms sha/tree/parent (`b0968763`)/message + files.
+- api_push created remote commit `910aac7cd7b2a32bcb1e7e66169f7fb68212a59a`
+  (tree `7d6f0957e12788358b1c0664a805a0dca0a5b206` == local HEAD tree);
+  patch_ref main → `910aac7c` PATCH 200; readback confirms
+  sha/tree/parent (`b0968763`)/message + 7 files.
