@@ -341,7 +341,7 @@ enum PrimVolume {
         }
 
         let holeSc = hollowAmt
-        let inner = sList.map { s -> pointAt(holeKind, s) }.map { V2(x: $0.x * holeSc, y: $0.y * holeSc) }
+        let inner = sList.map { s in pointAt(holeKind, s) }.map { V2(x: $0.x * holeSc, y: $0.y * holeSc) }
         func smoothInner(_ j: Int) -> Bool {
             if !full && (j == 0 || j == sList.count - 1) { return false }
             return holeKind == 0 || !corners(holeKind).contains { abs($0 - sList[j]) < 1e-5 }
@@ -605,7 +605,7 @@ enum PrimVolume {
                     let all = ring.pts
                     let half = all.count / 2
                     let o = (0..<half).map { addPt(all[$0]) }
-                    let inn = (all.count - 1).stride(through: half, by: -1).map { addPt(all[$0]) }
+                    let inn = stride(from: all.count - 1, through: half, by: -1).map { addPt(all[$0]) }
                     for i in 0..<(half - 1) {
                         if outwardUp {
                             fb.tri(o[i], o[i + 1], inn[i + 1])
