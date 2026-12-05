@@ -83,7 +83,7 @@ the Apple loop's work, not this cycle's).
 ## Vectors
 
 - R55i targeted tree-mode: 12/0/0 (`run_r55_ios_tree`).
-- R55i record-tree `--landed`: TBD/0/0 (5 remote blobs + 6
+- R55i record-tree `--landed`: 11/0/0 (5 remote blobs + 6
   chain checks) — run by the leg against the follow-up tree
   created by the API before the ref PATCH (vectors.py
   run_r55_ios_landed, constants filled in vectors.py).
@@ -99,8 +99,9 @@ the Apple loop's work, not this cycle's).
 - Code: local `d8a3064` (tree `d99a8d49`) → remote
   `cbe3b7f3abbe5ba11bdc6f360c4a886a2695e9d6` (parent exactly
   `6f76e909`, tree `d99a8d49`).
-- Record: local TBD (tree TBD) → remote TBD (parent exactly
-  code remote, tree TBD).
+- Record: local `9326260` (tree `6fc125d4`) → remote
+  `d6e92439fd53706c63607701ac6157dda6ceb0d4` (parent exactly
+  code remote, tree `6fc125d4`).
 - Follow-up: local TBD (tree TBD) → remote TBD (parent exactly
   record remote, tree TBD).
 - Chain verified by gh.py compare: exactly 3 ahead / 0 behind
