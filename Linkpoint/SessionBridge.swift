@@ -517,6 +517,19 @@ final class SessionBridge: ObservableObject {
     /// account's stored values. The settings UI that edits these
     /// is `GraphicsSettingsView`.
     @Published private(set) var graphicsRenderPreferences: GraphicsRenderPreferences = .default
+    /// The selected 3D rendering backend (mirror cycle 177, trunk
+    /// `24c0ee3d`): full Metal by default; Reduced Metal when the
+    /// user picks it or the probe falls back. Derived from the
+    /// stored `renderBackendKey` on login; the settings UI changes
+    /// it through `setRenderBackend`.
+    @Published private(set) var renderBackend: RenderBackend = .default
+    /// Live 3D render engine capability probe & full-Metal ->
+    /// Reduced-Metal auto-fallback state (the trunk's
+    /// `renderBackendStatus`). Initialized from the live device
+    /// probe; the renderer leg reports runtime init failures
+    /// through `updateRenderBackendStatus`.
+    @Published private(set) var renderBackendStatus: RenderBackendStatus = RenderBackendStatus.initial(
+        requested: .default, capability: RenderBackendProbe.detectMetalCapability())
     /// The DeltaFPS adaptive-quality session (mirror cycle 142, pc
     /// `be19cf5b` slice 5): the PC `SessionWindow`'s nullable
     /// `adaptiveQuality` controller, armed from the stored
@@ -1395,6 +1408,14 @@ final class SessionBridge: ObservableObject {
                     // trunk defaults stand.
                     self.graphicsRenderPreferences = GraphicsRenderPreferences.load(gridKey: grid.key, name: name)
                     self.graphicsRenderAccount = (gridKey: grid.key, name: name)
+                    // Mirror cycle 177: derive the backend
+                    // selection from the loaded prefs and
+                    // re-evaluate the pre-flight against the
+                    // live device capability.
+                    self.renderBackend = RenderBackend.byKey(self.graphicsRenderPreferences.renderBackendKey)
+                    self.renderBackendStatus = RenderBackendProbe.evaluatePreFlight(
+                        requested: self.renderBackend,
+                        capability: RenderBackendProbe.detectMetalCapability())
                     // Mirror cycle 142: arm adaptive quality from the
                     // loaded preferences (the PC arms it when the 3D
                     // view is built); off stays off, on arms at the
@@ -1853,6 +1874,10 @@ final class SessionBridge: ObservableObject {
     /// renderer and these prefs are settings-only.
     func updateGraphicsRenderPreferences(_ preferences: GraphicsRenderPreferences) {
         graphicsRenderPreferences = preferences
+        // The committed prefs carry the backend key: keep the
+        // published selection in step (backend changes themselves
+        // go through `setRenderBackend`, which also persists).
+        renderBackend = RenderBackend.byKey(preferences.renderBackendKey)
         if let account = graphicsRenderAccount {
             preferences.save(gridKey: account.gridKey, name: account.name)
         }
@@ -1861,6 +1886,45 @@ final class SessionBridge: ObservableObject {
         // settings apply. (An adaptive step does NOT come through
         // here; see `applyAdaptivePreset`.)
         armAdaptiveQuality()
+    }
+
+    // MARK: - 3D render backend (mirror cycle 177, trunk `24c0ee3d`)
+
+    /// Select a 3D rendering backend: persist the key under the
+    /// account, publish the selection, and re-evaluate the
+    /// pre-flight against the already-probed capability (the
+    /// trunk's `setRenderEngineBackend`). The world view is keyed
+    /// by `renderBackend`, so the change tears the old engine
+    /// down and mounts the new one when the renderer leg lands.
+    func setRenderBackend(_ backend: RenderBackend) {
+        var prefs = graphicsRenderPreferences
+        prefs.renderBackendKey = backend.key
+        graphicsRenderPreferences = prefs
+        if let account = graphicsRenderAccount {
+            prefs.save(gridKey: account.gridKey, name: account.name)
+        }
+        renderBackend = backend
+        let cur = renderBackendStatus
+        renderBackendStatus = RenderBackendProbe.evaluatePreFlight(
+            requested: backend, capability: cur.capability)
+    }
+
+    /// Replace the live backend status — the renderer leg calls
+    /// this with the `createEngineSelection` / init-failure
+    /// result when it builds the world view (the trunk's
+    /// `updateRenderBackendStatus`).
+    func updateRenderBackendStatus(_ status: RenderBackendStatus) {
+        renderBackendStatus = status
+        renderBackend = status.activeBackend
+    }
+
+    /// Dismiss the auto-fallback notice (the trunk's
+    /// `dismissRenderFallbackNotice`).
+    func dismissRenderFallbackNotice() {
+        guard !renderBackendStatus.noticeDismissed else { return }
+        var status = renderBackendStatus
+        status.noticeDismissed = true
+        renderBackendStatus = status
     }
 
     // MARK: - Adaptive quality (mirror cycle 142, DeltaFPS)

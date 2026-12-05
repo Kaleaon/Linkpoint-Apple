@@ -330,9 +330,38 @@ struct ConnectedView: View {
         Text("Voice calls are not wired yet — this line reports the region's voice availability only.")
             .linkpointFont(13)
             .foregroundStyle(.secondary)
-        Text("The 3D world view lands in a later milestone — this cycle is the login milestone.")
-            .linkpointFont(13)
-            .foregroundStyle(.secondary)
+        // Mirror cycle 177: the world placeholder is keyed by the
+        // selected render backend (the trunk's
+        // `key(renderEngineBackend)` in Root.kt) — when the Metal
+        // world view lands, the same key tears the old engine down
+        // and mounts the new one on a backend change.
+        Group {
+            Text("The 3D world view lands in a later milestone — this cycle is the login milestone.")
+                .linkpointFont(13)
+                .foregroundStyle(.secondary)
+            if bridge.renderBackendStatus.showFallbackBanner {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(bridge.renderBackendStatus.fallbackReason ?? "Running on Reduced Metal.")
+                        .linkpointFont(13)
+                        .foregroundStyle(.secondary)
+                    HStack(spacing: 12) {
+                        Button("Dismiss") { bridge.dismissRenderFallbackNotice() }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .accessibilityIdentifier("render_fallback_dismiss_button")
+                        Button("Open Graphics Settings") {
+                            bridge.dismissRenderFallbackNotice()
+                            showingGraphicsSettings = true
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .accessibilityIdentifier("render_fallback_settings_button")
+                    }
+                }
+                .accessibilityIdentifier("render_fallback_banner")
+            }
+        }
+        .id(bridge.renderBackend)
     }
 
     @ViewBuilder

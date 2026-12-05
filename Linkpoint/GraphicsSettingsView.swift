@@ -127,6 +127,43 @@ struct GraphicsSettingsView: View {
         NavigationStack {
             Form {
                 Section {
+                    Text("Switch between full Metal (Filament PBR) and Reduced Metal — the graceful-degradation tier for devices where full Metal cannot start. Metal is the only Apple backend; there is no OpenGL ES port.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    Picker("3D render engine", selection: Binding(
+                        get: { RenderBackend.byKey(prefs.renderBackendKey) },
+                        set: { next in
+                            var updated = prefs
+                            updated.renderBackendKey = next.key
+                            prefs = updated.clamped()
+                            bridge.setRenderBackend(next)
+                        }
+                    )) {
+                        ForEach(RenderBackend.allCases, id: \.self) { backend in
+                            Text(backend.label)
+                                .tag(backend)
+                                .accessibilityIdentifier("settings_render_engine_\(backend.key)")
+                        }
+                    }
+                    .pickerStyle(.inline)
+                    .accessibilityLabel("3D render engine")
+                    Text(bridge.renderBackendStatus.statusLine)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("settings_render_engine_status")
+                    if bridge.renderBackendStatus.fallbackOccurred,
+                       let reason = bridge.renderBackendStatus.fallbackReason {
+                        Text(reason)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                } header: {
+                    Text("3D Render Engine")
+                } footer: {
+                    Text("The Metal world view does not exist yet, so the choice persists and the renderer leg applies it (O116.5). Changing the engine tears the world view down and remounts it — no relog.")
+                }
+
+                Section {
                     Toggle("Battery Saver", isOn: Binding(
                         get: { prefs.batterySaverEnabled },
                         set: { next in

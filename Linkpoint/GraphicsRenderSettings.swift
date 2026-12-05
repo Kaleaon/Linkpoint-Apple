@@ -1085,7 +1085,8 @@ final class AdaptiveVSyncController {
 /// `Prefs` render keys (`draw_distance_meters`,
 /// `max_drawn_objects`, `mesh_lod_factor`,
 /// `dynamic_resolution_enabled`, `battery_saver_enabled`,
-/// `vsync_mode`, `predictive_texture_preloading`,
+/// `vsync_mode`, `render_engine_backend` (mirror cycle 177),
+/// `predictive_texture_preloading`,
 /// `saved_graphics_presets_v1`, `haptic_feedback_enabled`) in Swift
 /// types, with the trunk's defaults. The trunk stores each key flat
 /// in SharedPreferences; iOS stores one JSON blob per account (the
@@ -1139,6 +1140,14 @@ struct GraphicsRenderPreferences: Codable, Equatable {
     /// `low_latency`, default `adaptive`). Trunk key `vsync_mode`.
     /// Unknown stored keys resolve to Adaptive via `VSyncMode.byKey`.
     var vsyncModeKey: String
+    /// Selected 3D rendering backend key (`metal` /
+    /// `metal_reduced`, default `metal`). Trunk key
+    /// `render_engine_backend` (mirror cycle 177, trunk
+    /// `24c0ee3d`). Unknown stored keys resolve to Metal via
+    /// `RenderBackend.byKey`. NOT a preset field — presets never
+    /// change the backend (same rule as `vsyncModeKey`): a
+    /// hand-picked preset leaves it untouched.
+    var renderBackendKey: String
     /// Predictive frustum mipmap preloading (default on). Trunk
     /// key `predictive_texture_preloading`. Pref only — the
     /// preloader engine has no iOS equivalent yet (O116.6).
@@ -1163,6 +1172,7 @@ struct GraphicsRenderPreferences: Codable, Equatable {
         adaptiveQualityEnabled: false,
         adaptiveQualityCeilingLevel: nil,
         vsyncModeKey: VSyncMode.default.key,
+        renderBackendKey: RenderBackend.default.key,
         predictiveTexturePreloading: true,
         hapticFeedbackEnabled: true,
         savedPresets: []
@@ -1183,6 +1193,7 @@ struct GraphicsRenderPreferences: Codable, Equatable {
             adaptiveQualityEnabled: adaptiveQualityEnabled,
             adaptiveQualityCeilingLevel: adaptiveQualityCeilingLevel.map { min(max($0, 0), GraphicsPreset.allCases.count - 1) },
             vsyncModeKey: vsyncMode.key,
+            renderBackendKey: RenderBackend.byKey(renderBackendKey).key,
             predictiveTexturePreloading: predictiveTexturePreloading,
             hapticFeedbackEnabled: hapticFeedbackEnabled,
             savedPresets: Array(savedPresets.prefix(SavedGraphicsPresetCodec.maxSavedPresets))
