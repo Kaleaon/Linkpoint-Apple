@@ -48,20 +48,34 @@ commit message exactly.
 
 ## Verification
 
-- Vectors R58i tree-mode (TBD) + `--landed` (TBD) — filled
-  below after the push.
+- Vectors R58i tree-mode 13/0/0 (isolated re-run after the
+  `noOnwarn` check fix; full suite 2640 passed / 27 failed /
+  2 pending — the 27 are stale pinned-reference regression
+  checks, not this leg: R3 line counts, R4 cycle-78 tree state,
+  R7 pinned to Android @ 9caf359c which predates D219 + D206
+  (its palTokens/packGeometry/v4RawValues failures ARE this
+  leg's correct changes), R43 tone-mapping trunk refs, R45T/R47T
+  old-head tree states; the one genuine leg failure,
+  R58iT.noOnwarn, was the check tripping on the word "onwarn"
+  in the Palettes.swift header comment — fixed to match the
+  token syntax `"onwarn":` and re-run clean).
 - Swift brace/paren balance scan on touched files (vectors
   R58iT).
 - No Xcode compile on this VM — Apple proof pending.
 
 ## Push
 
-- Code commit: TBD (local TBD, parent TBD, tree TBD)
+- Code commit: remote `1383be5ca0cca23bc34b889a7a13873f0a38af9c`
+  (local `1ca279487e95e1eedd38231047ea7c917d062f3d`, tree
+  `2efecc1a4b5cf36122da5c84baf09e33d931906b` == local; parent
+  remote `87bcdc1113572a4f122e86a2d59287b5a61e1576`).
 - Record commit: TBD (local TBD, tree TBD)
 - Follow-up commit: TBD (local TBD, tree TBD)
-- Remote head before push: TBD (tree TBD == local parent tree)
+- Remote head before push: `87bcdc1113572a4f122e86a2d59287b5a61e1576`
+  (tree `2852a90a6cea1ba12480270ee6899146a85c722f` == local parent
+  tree, re-read fresh immediately before pushing).
 
 ## Vectors
 
-- R58i tree-mode: TBD
+- R58i tree-mode: 13/0/0
 - R58i `--landed`: TBD
