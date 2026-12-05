@@ -375,7 +375,8 @@ Cross-platform mirror legs land here per cycle; the record lives in
   `docs/INVENTORY-FAVOURITES-IOS.md`.
 - **Cycle 141 (Dec 4, 2026):** Minimap range rings + camera wedge
   landed — `MinimapRangeRing` + `minimapRangeRings` (Whisper 10 /
-  Chat 20 / Shout 96 m, pc values verbatim), `rangeRingRadiusPx`,
+  Chat 20 / Shout 96 m as-shipped, pc values verbatim — corrected
+  to 100 m by cycle 146, see below), `rangeRingRadiusPx`,
   `visibleRangeRings` (a ring larger than the span is not drawn),
   `cameraBearingDegrees` (bearing is −yaw), `bearingPoint` and
   `cameraWedgePoints` (±30°), with a RINGS toggle (default on)
@@ -383,11 +384,11 @@ Cross-platform mirror legs land here per cycle; the record lives in
   mirroring linkpoint-pc `be19cf5b` slice 4 (`Minimap.kt`). The
   wedge draws only when a camera yaw exists; no verified heading
   source yet, so `cameraYawRadians` stays nil and no wedge
-  draws (same gap as ROTATE). Open question (the 96-vs-100
-  question): the pc's Shout ring is 96 m but the SL wiki
-  documents shout as 100 m — landed as-shipped,
-  Firestorm-source confirmation owed. No Xcode
-  compile on this VM — Apple proof pending. See
+  draws (same gap as ROTATE). The 96-vs-100 question is
+  resolved by cycle 146: Firestorm's source pins the shout
+  range at 100 m (`lfsimfeaturehandler.cpp`, ref 847bfc54),
+  so the Shout ring is now 100 m — see cycle 146 below. No
+  Xcode compile on this VM — Apple proof pending. See
   `docs/MINIMAP-RANGE-RINGS-IOS.md`.
 
 - **Cycle 142 (Dec 4, 2026):** Adaptive quality (DeltaFPS)
@@ -468,6 +469,22 @@ Cross-platform mirror legs land here per cycle; the record lives in
   `asset_upload` stays in the MORE · LEGACY strip. No Xcode
   compile on this VM — Apple proof pending. See
   `docs/PANELS-LAUNCHER-IOS.md`.
+
+- **Cycle 146 (Dec 4, 2026):** Minimap Shout ring 96 → 100 m
+  — the 96-vs-100 question from cycle 141, resolved from the
+  Firestorm source: `LFSimFeatureHandler` defaults the shout
+  range to 100 m (`lfsimfeaturehandler.cpp:39-41, :105-107,
+  :263-265`, ref 847bfc54) and the Firestorm minimap draws its
+  Shout ring from `shoutRange()` (`llnetmap.cpp:892-894`), so
+  the pc's as-shipped 96 was wrong and the ring is 100 m in
+  this shell now. One constant changed
+  (`minimapRangeRings`, `Minimap.swift`); no geometry, toggle,
+  wedge, or paint change. The value is sim-advertised — a
+  region may advertise a different `shout-range` via
+  SimFeatures — and wiring a live feed is a later chunk. No
+  Xcode compile on this VM — Apple proof pending. See
+  `docs/MINIMAP-RANGE-RINGS-IOS.md` (D141.1) and
+  `docs/MIRROR-CYCLE-146.md`.
 
 - **Cycle 139 (Dec 4, 2026):** Chat modernisation landed —
   @mentions (`MentionDetector` in `ChatModernisation.swift`: whole-

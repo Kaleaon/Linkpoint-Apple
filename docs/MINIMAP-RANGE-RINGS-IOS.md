@@ -37,8 +37,9 @@ Slice source (read from the pc local twin `c257520`, tree
   slice's logic, all verbatim from the pc (same names, same
   arithmetic, same defaults):
   - `MinimapRangeRing` (label + rangeMetres) and
-    `minimapRangeRings` — Whisper 10, Chat 20, Shout 96
-    (`Minimap.kt:321-327`).
+    `minimapRangeRings` — Whisper 10, Chat 20, Shout 100
+    (`Minimap.kt:321-327` for the list shape; Shout corrected
+    96 → 100 by mirror cycle 146 — see D141.1).
   - `MinimapGeometry.rangeRingRadiusPx` — `rangeMetres *
     (canvasSize / spanMetres)` (`Minimap.kt:330-331`).
   - `MinimapGeometry.visibleRangeRings` — rings whose radius
@@ -71,14 +72,36 @@ Slice source (read from the pc local twin `c257520`, tree
 
 ## iOS translations
 
-- **D141.1 — ranges as-shipped (96, not 100).** The pc's Shout
-  ring is 96 m and it lands as 96. OPEN QUESTION (coordinator,
-  Dec 4, 2026): the SL wiki documents shout as 100 m, and 96
-  appears nowhere else in the pc tree — no corroborating
-  constant. The Windows leg found the same question. This leg
-  does NOT silently change it to 100: Firestorm-source
-  confirmation is owed, and if 100 is right the fix lands on
-  all five platforms together (the coordinator owns it).
+- **D141.1 — ranges (96 → 100, RESOLVED mirror cycle 146,
+  Dec 4, 2026).** The pc's Shout ring shipped at 96 m; the
+  Firestorm source says 100. Verified this leg by fetching the
+  files from FirestormViewer/phoenix-firestorm @ master head
+  `847bfc54c3b7d1fb7801a755e4ef5bb3b03744c3` (the same ref the
+  coordinator's code-search pre-check cited — the search index
+  was stale for this query; the constant lives in
+  `lfsimfeaturehandler.cpp`, not in the three files the search
+  returned): `indra/newview/lfsimfeaturehandler.cpp:39-41`
+  constructor defaults `mSayRange(20), mShoutRange(100),
+  mWhisperRange(10)`; `indra/newview/lfsimfeaturehandler.cpp:105-107`
+  the SimFeatures extras override (`shout-range`, default 100);
+  `indra/newview/lfsimfeaturehandler.cpp:263-265` the reset
+  defaults (20 / 100 / 10); `indra/newview/lfsimfeaturehandler.h:96-98`
+  the `sayRange()` / `shoutRange()` / `whisperRange()` accessors;
+  `indra/newview/llnetmap.cpp:880-894` the minimap draws each
+  ring from `LFSimFeatureHandler::getInstance()->shoutRange()`
+  (the old hardcoded `drawRing(100.0, ...)` is commented out
+  at :891). Corroboration: the official viewer
+  (secondlife/viewer @ develop) defines no chat-range
+  constants in `llviewerchat.cpp` / `llchatbar.cpp` — the
+  range is enforced server-side and the viewer reads it from
+  SimFeatures, which is exactly the Firestorm path above. The
+  SL wiki's 100 m agrees. The ring is therefore 100 m in this
+  shell; the other four shells fix their 96 the same way
+  (coordinator owns the all-five fix). Caveat, carried
+  forward: the value is sim-advertised — a region/grid may
+  advertise a different `shout-range` via SimFeatures, and
+  this shell's ring is a static display of the default; wiring
+  a live SimFeatures feed is a later chunk, not this one.
 - **D141.2 — the RINGS toggle is a SwiftUI Toggle, not a
   toggle button.** The pc's `JToggleButton("RINGS")` sits in
   its zoom row beside the zoom picker; a phone has no room
@@ -141,8 +164,27 @@ Slice source (read from the pc local twin `c257520`, tree
   Simulator/device minimap run.
 - The wedge feed (D141.3): wiring `cameraYawRadians` once a
   verified heading source exists (same claim item as ROTATE).
-- The 96-vs-100 Shout question (D141.1): Firestorm-source
-  confirmation owed; fix on all five together if 100 is
-  right.
+- The 96-vs-100 Shout question (D141.1): RESOLVED mirror cycle
+  146 — Firestorm pins shout at 100 m, the ring is 100 m now;
+  the other four shells fix their 96 the same way (coordinator
+  owns the all-five fix). A live SimFeatures feed (a region
+  advertising a different `shout-range`) is a later chunk.
 - The remaining three `be19cf5b` bundle slices (adaptive
   quality, font scaling, O4 panels) queue for later cycles.
+
+## Cycle 146 (R55i, `vectors.py`)
+
+- The Shout ring constant changed 96 → 100 in
+  `Linkpoint/Minimap.swift` (`minimapRangeRings`), with the
+  Firestorm citation in the file header, the `MinimapRangeRing`
+  doc comment, `Linkpoint/MinimapView.swift`, and this doc
+  (D141.1). No geometry, toggle, wedge, or paint change — the
+  radius / visible / bearing / wedge functions are unchanged.
+- R55i pins the 100 in the working tree (tree-mode) and the
+  pushed chain (record-tree `--landed`); R50i's Swift pin was
+  updated 96 → 100 in the same change (the cycle-141
+  `--landed` 11/0/0 stands as history against the old tree),
+  and the `c141_visible_rings` Python mirror now lists Shout
+  100.0. The pc-trunk pins (R50i.trunkRings, 96.0 in the
+  `be19cf5b` blob) and the macOS cycle-141 pins are untouched
+  — they pin the pc commit and the mac tree as they stand.

@@ -26,17 +26,17 @@
 //   ViewerSession.kt:5132 but the compass convention is
 //   unverified). The toggle is shown disabled with the honest line.
 // - Mirror cycle 141 (pc `be19cf5b` slice 4) adds the range rings
-//   (Whisper 10 / Chat 20 / Shout 96 m — the pc slice's pinned
-//   values, carried verbatim) + the camera FOV wedge geometry.
-//   The wedge draws only when `MinimapSnapshot.cameraYawRadians`
-//   is non-nil; no verified heading source exists yet (the same
-//   gap as ROTATE), so no wedge draws until one lands — never a
-//   guessed heading. OPEN QUESTION (coordinator, Dec 4, 2026):
-//   the pc's Shout ring is 96 m but the SL wiki documents shout
-//   as 100 m, and 96 appears nowhere else in the pc tree; the
-//   96 lands as-shipped and Firestorm-source confirmation is
-//   owed — if 100 is right the fix lands on all five platforms
-//   together. See docs/MINIMAP-RANGE-RINGS-IOS.md.
+//   (Whisper 10 / Chat 20 / Shout 100 m) + the camera FOV wedge
+//   geometry. The wedge draws only when
+//   `MinimapSnapshot.cameraYawRadians` is non-nil; no verified
+//   heading source exists yet (the same gap as ROTATE), so no
+//   wedge draws until one lands — never a guessed heading.
+//   RESOLVED (mirror cycle 146, Dec 4, 2026): the pc shipped
+//   the Shout ring at 96 m, but Firestorm's source pins the
+//   shout range at 100 m (lfsimfeaturehandler.cpp:39-41, :105-107,
+//   :263-265, ref 847bfc54; the minimap draws the ring from
+//   shoutRange(), llnetmap.cpp:892-894) — the ring is 100 m
+//   here now. See docs/MINIMAP-RANGE-RINGS-IOS.md (D141.1).
 // - TELEPORT TO WAYPOINT is NOT wired (§6.5, claim-gated on the
 //   direct-handle verb, D-U79-S6). The shell never synthesises it
 //   from `teleport(regionName, …)` — the handle is already known
@@ -436,10 +436,11 @@ enum MinimapGeometry {
 /// One chat-range ring (pc `Minimap.kt:321`, modernization pass 2,
 /// Firestorm minimap parity): the SL voice/chat ranges drawn as
 /// concentric rings around the self marker so range reads at a
-/// glance. The ranges are the pc slice's pinned values, carried
-/// verbatim — this leg does not re-derive them. OPEN QUESTION:
-/// the pc's Shout ring is 96 m but the SL wiki documents shout
-/// as 100 m (see the file header; confirmation owed).
+/// glance. Whisper 10 / Chat 20 are the pc slice's pinned values,
+/// carried verbatim; Shout is 100 m per Firestorm's source
+/// (lfsimfeaturehandler.cpp mShoutRange default 100, ref 847bfc54
+/// — mirror cycle 146 corrected the pc's as-shipped 96; see the
+/// file header and docs/MINIMAP-RANGE-RINGS-IOS.md D141.1).
 struct MinimapRangeRing: Equatable {
     /// The ring's label ("Whisper", "Chat", "Shout").
     var label: String
@@ -448,11 +449,12 @@ struct MinimapRangeRing: Equatable {
 }
 
 /// The three rings, in pc order (whisper, chat, shout).
-/// Pc `MINIMAP_RANGE_RINGS` (`Minimap.kt:323-327`), verbatim.
+/// Pc `MINIMAP_RANGE_RINGS` (`Minimap.kt:323-327`), verbatim
+/// except Shout: 100 m per Firestorm (cycle 146), not the pc's 96.
 let minimapRangeRings: [MinimapRangeRing] = [
     MinimapRangeRing(label: "Whisper", rangeMetres: 10),
     MinimapRangeRing(label: "Chat", rangeMetres: 20),
-    MinimapRangeRing(label: "Shout", rangeMetres: 96),
+    MinimapRangeRing(label: "Shout", rangeMetres: 100),
 ]
 
 extension MinimapGeometry {

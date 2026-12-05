@@ -36,9 +36,9 @@
 //   drawing landed, but the yaw feed waits on the verified
 //   heading source (same gap as ROTATE) — `cameraYawRadians`
 //   stays nil, so no wedge draws until then. The range rings
-//   draw (Whisper 10 / Chat 20 / Shout 96 m, pc slice 4,
-//   as-shipped; the 96-vs-100 question is open — see
-//   docs/MINIMAP-RANGE-RINGS-IOS.md).
+//   draw (Whisper 10 / Chat 20 / Shout 100 m — the 96-vs-100
+//   question is resolved: Firestorm pins shout at 100 m,
+//   mirror cycle 146; see docs/MINIMAP-RANGE-RINGS-IOS.md).
 // - TELEPORT TO WAYPOINT (§6.5) — the button is shown disabled
 //   with the honest line until the direct-handle verb lands.
 // - Region tile images (§4.6) — the tile-host decision (O-U79-4)
