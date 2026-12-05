@@ -83,7 +83,13 @@ is still a gap (no scene surface on iOS yet).
 
 ## Push
 
-- Code commit: `acddff06aa2664292a7fdf5346c67f0192f8837d` (parent
-  `d0e487b4cdb5c36c9026e55bc2dab94f11145327`, tree `403f916a`)
-- Record commit: TBD
-- Follow-up commit: TBD
+- Code commit: local `e1c58184dd4ba6888291ffa6670d94f792ba2db0`
+  → remote `acddff06aa2664292a7fdf5346c67f0192f8837d`
+  (tree `403f916a59d8c48958b380abd35bbb21f86ebad0`, verified
+  remote tree == local tree; parent remote `d0e487b4`).
+- Record commit: local `7bff573625b7858c76981731ac2e68f026381ed6`
+  → remote `22f0d89ad1d5097dccd57e535b3dd0c2b00428bd`
+  (tree `b692721366aaf71262a007720e1673c2362cf979`, verified
+  remote tree == local tree; parent remote `acddff06`).
+- Parent: local `859d6f1` (cycle-151 follow-up) / remote
+  `d0e487b4` (re-read immediately before pushing).
