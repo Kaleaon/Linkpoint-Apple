@@ -173,14 +173,14 @@ public struct DockedFloatingSheet: Identifiable {
 ///     a GROUPS raise button, not a second list).
 public final class DockedSessionWindow: ObservableObject {
 
-    public var state: LpLayoutState {
-        get { _state }
-        // The view reads `state` through @Published; the setter is
-        // private so every mutation flows through `transition(_:)`.
-        private set { _state = newValue }
-    }
-
-    @Published private var _state: LpLayoutState
+    /// The live layout model. The view reads `state` through
+    /// @Published; the setter is private so every mutation flows
+    /// through `transition(_:)` — a computed property cannot carry
+    /// a `private set` accessor (Xcode 16.4 rejects it; Appetize
+    /// run 128, step 11), so `state` itself is the @Published
+    /// store, the same `@Published public private(set)` shape
+    /// SessionBridge uses for its state.
+    @Published public private(set) var state: LpLayoutState
 
     /// The Chat panel's mode (LOCAL / IM / GROUP).
     @Published public var chatMode: DockedChatMode = .local
@@ -222,7 +222,7 @@ public final class DockedSessionWindow: ObservableObject {
         onStateChange: @escaping (LpLayoutState) -> Void = { _ in },
         onRaiseGroups: @escaping () -> Void = {}
     ) {
-        self._state = initialState
+        self.state = initialState
         self.panelBuilders = panelBuilders
         self.titles = titles
         self.onStateChange = onStateChange
@@ -582,7 +582,11 @@ public final class DockedSessionWindow: ObservableObject {
     /// the component move waits on a toolbar component existing
     /// (C-O5-5). The iOS-only packs land by construction too
     /// (orbital → .orbitalHud, compact → .compactDock).
-    public func chromePlacementFor(_ pack: LayoutPack) -> NavChrome {
+    ///
+    /// Internal, not public: `LayoutPack` / `NavChrome` are internal
+    /// theme types (Theme.swift), and a public method cannot use an
+    /// internal type in its signature (Appetize run 128, step 11).
+    func chromePlacementFor(_ pack: LayoutPack) -> NavChrome {
         pack.navChrome
     }
 
