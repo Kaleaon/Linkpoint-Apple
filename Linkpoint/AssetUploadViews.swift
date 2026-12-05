@@ -348,11 +348,16 @@ struct AssetUploadView: View {
         guard let data = rawBytes, let name = fileName else { return }
         await MainActor.run { meshStage = .convertingColladaToGltf }
         let options = ColladaToGltfOptions(convertToYUp: convertToYUp, applyUnitScale: applyUnitScale)
+        // SessionBridge is @MainActor, so backgroundCacheEngine is async from this
+        // nonisolated context — capture it here (one main-actor hop) instead of
+        // inside Task.detached, where the access made the whole expression async
+        // and the compiler demanded 'await' on the call (Appetize run 134).
+        let gltfCache = await bridge.backgroundCacheEngine?.gltfAssets
         do {
             let prepared = try await Task.detached {
                 try AssetUploadLogic.convertColladaToGltfAndPrepareMesh(
                     daeBytes: data, fileName: name, options: options,
-                    gltfCache: bridge.backgroundCacheEngine?.gltfAssets
+                    gltfCache: gltfCache
                 )
             }.value
             await MainActor.run {
@@ -369,7 +374,7 @@ struct AssetUploadView: View {
     }
 
     private func runUpload() async {
-        guard let data = rawBytes, let name = fileName, payloadReady else { return }
+        guard rawBytes != nil, let name = fileName, payloadReady else { return }
         uploading = true
         errorText = nil
         statusNotice = nil
