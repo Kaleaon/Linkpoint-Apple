@@ -217,9 +217,12 @@ enum UiFontScale {
     /// first walk, or nil when this view has never been
     /// walked.
     private static func baseSize(for view: UIView) -> CGFloat? {
+        // Run 129 lesson: `?.doubleValue` unwraps to a plain Double,
+        // so `.map` must chain on the same optional chain — a
+        // newline `.map(CGFloat.init)` after `?.doubleValue` calls
+        // `map` on Double, which has none.
         (objc_getAssociatedObject(
-            view, &baseSizeAssociationKey) as? NSNumber)?.doubleValue
-            .map(CGFloat.init)
+            view, &baseSizeAssociationKey) as? NSNumber)?.doubleValue.map(CGFloat.init)
     }
 
     /// Capture `base` as `view`'s original point size —
