@@ -123,8 +123,11 @@ the parts that are real on iOS:
 
 ## Push record
 
-- Local commit: (filled after push)
-- Remote sha: (filled after push — record-fill commit follows the
-  prior cycles' pattern)
+- Local commit: `0011232` (tree `27d4f741`)
+- Remote sha: `16a0d99c84c40b1ca1d45281e18c3ee9e7b37d33` (tree `27d4f741`,
+  parent exactly `b37f8b72`, readback verified: sha/tree/parent/
+  message/4 files)
 - Remote head before push: `b37f8b72`, tree `b9415650`
 - Local parent: `574eba8`, tree `b9415650`
+- Record-fill: this commit (local only until pushed; remote sha
+  filled in after its own push)
