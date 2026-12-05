@@ -11,8 +11,9 @@ will trigger a new Appetize run on the new head — the run-139
 verdict still belongs to the head it ran on; the new run's verdict
 is the next loop session's read.
 
-Code commit: local `TODO` → remote `TODO` (tree `TODO`, parent
-`68aecb7`, verified §6). Record-fill commit: this record updated to
+Code commit: local `4186f5ca4dbb5e3194729c2bad3f2473d7471d25` → remote
+`d6d7c427c6c9bfa53a5034b0fe0a7e4713651255` (tree `3e0befd2…`,
+parent `a74311ce`, verified §6). Record-fill commit: this record updated to
 name the code commit's remote shas; the fill commit's own shas are
 in the repo log and in the coordinator's cycle record.
 
@@ -194,9 +195,13 @@ status; the renderer leg applies it.
   (2601/29/2, the 29 fails being the same stale pinned-
   reference class).
 - Push: remote head re-read immediately before pushing
-  (`c8715e0d`); api_push created remote commit `TODO` (tree
-  `TODO` == local HEAD tree); patch_ref main → `TODO` PATCH
-  200; readback confirms sha/tree/parent/message.
+  (`a74311ce`, the loop's `track` fix — the head had moved from
+  `c8715e0d` while this leg ran; the leg rebased onto its local
+  twin `4b72443` so the push could not revert it); api_push
+  created remote commit `d6d7c427c6c9bfa53a5034b0fe0a7e4713651255`
+  (tree `3e0befd2…` == local HEAD tree); patch_ref main →
+  `d6d7c427` PATCH 200; readback confirms sha/tree/parent
+  (`a74311ce`)/message + 9 files.
 - No Xcode compile here — Apple proof is the Appetize run on
   the new head (verdict: next loop session's read). No
   live-socket tests; no OpenSim call needed (no live check in
