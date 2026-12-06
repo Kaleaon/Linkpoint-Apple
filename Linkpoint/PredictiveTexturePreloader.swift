@@ -82,6 +82,21 @@ struct FrustumCuller {
         return true
     }
 
+    /// True when the axis-aligned box `[min, max]` intersects or lies
+    /// inside the view frustum — positive p-vertex test against all 6
+    /// planes (Android `FrustumCuller.intersectsAabb` rule, c6c98df0;
+    /// landed for the cycle-185 adaptive-optimization pipeline so the
+    /// octree can prune whole nodes instead of only per-entry spheres).
+    func intersectsAabb(min: SIMD3<Float>, max: SIMD3<Float>) -> Bool {
+        for p in planes {
+            let px: Float = p.nx >= 0 ? max.x : min.x
+            let py: Float = p.ny >= 0 ? max.y : min.y
+            let pz: Float = p.nz >= 0 ? max.z : min.z
+            if p.signedDistance(SIMD3<Float>(px, py, pz)) < 0 { return false }
+        }
+        return true
+    }
+
     /// Construct the 6 frustum planes directly from a `CameraPose`,
     /// viewport aspect ratio, and near/far clip distances (meters).
     static func fromCamera(pose: CameraPose, aspect: Float, near: Float = 0.1, far: Float = 256) -> FrustumCuller {

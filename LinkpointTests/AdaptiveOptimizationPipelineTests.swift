@@ -1,0 +1,812 @@
+import Foundation
+import XCTest
+import simd
+#if canImport(LinkpointCore)
+@testable import LinkpointCore
+#else
+@testable import Linkpoint
+#endif
+
+/// Mirror cycle 185 — Android c6c98df0 ("feat(graphics): add
+/// atmospheric aurora and god rays"), the adaptive-optimization
+/// pipeline remainder (cycle 181 mirrored the aurora/god-rays half).
+///
+/// The trunk tests mirrored here:
+/// - `AdaptiveOptimizationPipelineTest` (governor hysteresis +
+///   battery saver; queue ordering / dedup / budget; background
+///   prep worker; indexed-vs-flat culler agreement)
+/// - `SpatialOctreeAndSceneIndexTest` (octree insert / move /
+///   overflow / remove; J2K distance target; RGB565 packing + GPU
+///   mip-pyramid bytes)
+/// - `SharedRenderResourcePoolTest` (preview/full promotion, no
+///   downgrade, top-down duplicate independence, LRU eviction,
+///   trim; async visible-before-prefetch streaming + GPU drain)
+///
+/// Two Android tests have NO iOS mirror, deliberately:
+/// - The GLES retained-draw-cache / ES3-UBO source test is an
+///   OpenGL ES backend test; iOS has one renderer (Filament on
+///   Metal) and no GLES backend.
+/// - The "both engines and host wire the pool" source test reads
+///   `ViewerHost` / `WorldRenderer` / `GlesWorldRenderer`; the iOS
+///   Metal world view (O116.5) does not exist yet, so there is no
+///   wiring to assert. The wiring is specified in
+///   docs/MIRROR-CYCLE-185.md as a renderer-leg follow-up.
+///
+/// The async streaming test runs against `TestFetchSource` below,
+/// which decodes synchronously in memory — it proves ordering,
+/// staging, and budgeting, not J2K decoding (no iOS J2K decoder
+/// exists yet).
+final class AdaptiveOptimizationPipelineTests: XCTestCase {
+
+    // MARK: - Governor
+
+    func testGovernorStepsDownAndRecoversWithHysteresisAndBatterySaver() {
+        let gov = AdaptiveFrameGovernor(
+            stepDownThresholdFrames: 4, stepUpThresholdFrames: 6)
+        XCTAssertEqual(gov.currentSnapshot.tier, .full)
+
+        // Slow frames above the 60 FPS budget push FULL -> BALANCED.
+        for _ in 0..<8 {
+            gov.recordFrameTimeNanos(
+                28_000_000, targetFps: 60, batterySaverEnabled: false)
+        }
+        XCTAssertEqual(gov.currentSnapshot.tier, .balanced)
+
+        // Ten more slow frames push BALANCED -> CONSERVE.
+        for _ in 0..<10 {
+            gov.recordFrameTimeNanos(
+                28_000_000, targetFps: 60, batterySaverEnabled: false)
+        }
+        XCTAssertEqual(gov.currentSnapshot.tier, .conserve)
+        XCTAssertTrue(gov.currentSnapshot.preferCompactOpaqueRgb565)
+        XCTAssertFalse(gov.currentSnapshot.predictivePreloadsAllowed)
+
+        // Fast frames (< 78% of 16.67 ms) recover CONSERVE -> BALANCED.
+        for _ in 0..<16 {
+            gov.recordFrameTimeNanos(
+                8_000_000, targetFps: 60, batterySaverEnabled: false)
+        }
+        XCTAssertEqual(gov.currentSnapshot.tier, .balanced)
+
+        // Twenty more fast frames recover BALANCED -> FULL.
+        for _ in 0..<20 {
+            gov.recordFrameTimeNanos(
+                8_000_000, targetFps: 60, batterySaverEnabled: false)
+        }
+        XCTAssertEqual(gov.currentSnapshot.tier, .full)
+        XCTAssertFalse(gov.currentSnapshot.preferCompactOpaqueRgb565)
+
+        // Battery saver forces immediate CONSERVE.
+        let saver = gov.recordFrameTimeNanos(
+            8_000_000, targetFps: 30, batterySaverEnabled: true)
+        XCTAssertEqual(saver.tier, .conserve)
+        XCTAssertFalse(saver.predictivePreloadsAllowed)
+    }
+
+    func testGovernorBudgetTableMatchesAndroidNumbers() {
+        let gov = AdaptiveFrameGovernor()
+        let full = gov.currentSnapshot
+        XCTAssertEqual(full.uploadTimeBudgetNs, 4_000_000)
+        XCTAssertEqual(full.maxUploadsPerFrame, 8)
+        XCTAssertEqual(full.maxPreloadUploadsPerFrame, 4)
+        XCTAssertEqual(full.maxUploadBytesPerFrame, 4 * 1024 * 1024)
+        XCTAssertEqual(full.maxCreatePerSync, 28)
+        XCTAssertEqual(full.lodScaleMultiplier, 1.0)
+        XCTAssertEqual(full.maxParticles, 1536)
+        XCTAssertEqual(full.particleStepDivisor, 1)
+        XCTAssertEqual(full.distantDiscardBoost, 0)
+    }
+
+    // MARK: - Priority queue
+
+    func testQueueOrdersByTierAndDistanceDedupesAndHonorsBudget() {
+        let queue = PriorityTextureLoadQueue()
+        let idFar = UUID()
+        let idNear = UUID()
+        let idSelf = UUID()
+        let idOtherAv = UUID()
+
+        queue.enqueue(
+            id: idFar, priorityTier: TexturePriorityTier.worldDistant,
+            distanceSq: 900, targetMaxDimension: 128)
+        queue.enqueue(
+            id: idNear, priorityTier: TexturePriorityTier.worldNear,
+            distanceSq: 25, targetMaxDimension: 512)
+        queue.enqueue(
+            id: idOtherAv,
+            priorityTier: TexturePriorityTier.otherAvatarOrHud,
+            distanceSq: 64, targetMaxDimension: 512)
+        queue.enqueue(
+            id: idSelf, priorityTier: TexturePriorityTier.selfAvatar,
+            distanceSq: 4, targetMaxDimension: 512)
+        // Promote idFar to a higher tier and closer distance; the
+        // stale entry is skipped on drain.
+        queue.enqueue(
+            id: idFar, priorityTier: TexturePriorityTier.worldNear,
+            distanceSq: 9, targetMaxDimension: 512)
+
+        XCTAssertEqual(queue.pendingCount, 4)
+
+        var drained: [UUID] = []
+        let count = queue.drainBudgeted(
+            maxItems: 3,
+            shouldContinue: { true },
+            consumer: { req in
+                drained.append(req.id)
+                return true
+            })
+        XCTAssertEqual(count, 3)
+        XCTAssertEqual(drained, [idSelf, idOtherAv, idFar])
+        XCTAssertEqual(queue.pendingCount, 1)
+
+        let last = queue.pollNext()
+        XCTAssertNotNil(last)
+        XCTAssertEqual(last?.id, idNear)
+        XCTAssertEqual(queue.pendingCount, 0)
+    }
+
+    // MARK: - Octree
+
+    func testOctreeInsertsUpdatesAcrossOctantsQueriesFrustumHandlesOverflowAndRemoves() {
+        let tree = SpatialOctree()
+        tree.upsert(id: 1, center: SIMD3<Float>(128, 128, 25), radius: 1.5)
+        tree.upsert(id: 2, center: SIMD3<Float>(128, 150, 25), radius: 1.5)
+        tree.upsert(id: 3, center: SIMD3<Float>(128, 80, 25), radius: 1.5)
+        tree.upsert(id: 4, center: SIMD3<Float>(128, 240, 25), radius: 1.5)
+        tree.upsert(id: 5, center: SIMD3<Float>(5000, 5000, 5000), radius: 2)
+        tree.upsert(id: 6, center: SIMD3<Float>(128, 95, 25), radius: 1.5)
+
+        XCTAssertEqual(tree.size, 6)
+
+        let culler = FrustumCuller.fromCamera(
+            pose: CameraPose(
+                eye: SIMD3<Float>(128, 120, 25),
+                center: SIMD3<Float>(128, 150, 25),
+                up: SIMD3<Float>(0, 0, 1),
+                fovYDegrees: 60),
+            aspect: 1.5, near: 0.1, far: 45)
+
+        var out: [Int64] = []
+        var culled = 0
+        tree.query(
+            camera: SIMD3<Float>(128, 120, 25), maxDistanceMeters: 45,
+            culler: culler, outIds: &out, onCulled: { culled += $0 })
+        XCTAssertTrue(out.contains(1))
+        XCTAssertTrue(out.contains(2))
+        XCTAssertFalse(out.contains(3))
+        XCTAssertFalse(out.contains(4))
+        XCTAssertFalse(out.contains(5))
+        XCTAssertFalse(out.contains(6))
+        XCTAssertGreaterThanOrEqual(culled, 2)
+
+        // Move object 4 close into the frustum; the tree re-indexes.
+        tree.upsert(id: 4, center: SIMD3<Float>(128, 132, 25), radius: 1.5)
+        out.removeAll()
+        tree.query(
+            camera: SIMD3<Float>(128, 120, 25), maxDistanceMeters: 45,
+            culler: culler, outIds: &out)
+        XCTAssertTrue(out.contains(4))
+
+        // Move the overflow object within the region and remove it.
+        tree.upsert(id: 5, center: SIMD3<Float>(128, 135, 25), radius: 2)
+        out.removeAll()
+        tree.query(
+            camera: SIMD3<Float>(128, 120, 25), maxDistanceMeters: 45,
+            culler: culler, outIds: &out)
+        XCTAssertTrue(out.contains(5))
+
+        tree.remove(id: 5)
+        XCTAssertEqual(tree.size, 5)
+        out.removeAll()
+        tree.query(
+            camera: SIMD3<Float>(128, 120, 25), maxDistanceMeters: 45,
+            culler: culler, outIds: &out)
+        XCTAssertFalse(out.contains(5))
+    }
+
+    // MARK: - J2K distance target + RGB565 + mip bytes
+
+    func testJ2kDistanceTargetDimensionStepsDownCleanlyAndPreservesCloseAvatars() {
+        let nearAvatar = TextureDistancePolicy.recommendedTargetDimension(
+            distanceMeters: 18, boundingRadiusMeters: 0.8,
+            maxDimension: 512, discardBoost: 2,
+            isAvatarOrAttachment: true)
+        XCTAssertEqual(nearAvatar, 512)
+
+        let closeProp = TextureDistancePolicy.recommendedTargetDimension(
+            distanceMeters: 8, boundingRadiusMeters: 1,
+            maxDimension: 512, discardBoost: 0,
+            isAvatarOrAttachment: false)
+        XCTAssertEqual(closeProp, 512)
+
+        let midProp = TextureDistancePolicy.recommendedTargetDimension(
+            distanceMeters: 30, boundingRadiusMeters: 1,
+            maxDimension: 512, discardBoost: 0,
+            isAvatarOrAttachment: false)
+        XCTAssertEqual(midProp, 256)
+
+        let farSmallUnderPressure =
+            TextureDistancePolicy.recommendedTargetDimension(
+                distanceMeters: 100, boundingRadiusMeters: 1,
+                maxDimension: 512, discardBoost: 2,
+                isAvatarOrAttachment: false)
+        XCTAssertLessThanOrEqual(farSmallUnderPressure, 64)
+    }
+
+    func testRgb565PackingAndGpuMipPyramidByteAccountingMatchHardwareMipmaps() {
+        let rgba: [UInt8] = [
+            255, 0, 0, 255,     // pure red -> 0xF800
+            0, 255, 0, 255,     // pure green -> 0x07E0
+            0, 0, 255, 255,     // pure blue -> 0x001F
+            255, 255, 255, 255, // white -> 0xFFFF
+        ]
+        let packed = TexturePixelPacking.packRgb565(rgba: rgba)
+        XCTAssertEqual(packed.count, 8)
+        func u16(_ idx: Int) -> UInt16 {
+            UInt16(packed[idx * 2])
+                | (UInt16(packed[idx * 2 + 1]) << 8)
+        }
+        XCTAssertEqual(u16(0), 0xF800)
+        XCTAssertEqual(u16(1), 0x07E0)
+        XCTAssertEqual(u16(2), 0x001F)
+        XCTAssertEqual(u16(3), 0xFFFF)
+
+        // 4x4 texture with a single CPU base level still accounts
+        // the full 4x4 + 2x2 + 1x1 GPU pyramid = (16+4+1)*4 = 84 bytes.
+        let singleLevel = PooledTextureData(
+            width: 4, height: 4, hasAlpha: false,
+            levels: [Data(count: 4 * 4 * 4)],
+            isPreviewMip: false, targetMaxDimension: 4)
+        XCTAssertEqual(singleLevel.expectedGpuMipLevels(), 3)
+        XCTAssertEqual(singleLevel.gpuBytes(), 84)
+    }
+
+    func testTopDownLevel0FlipsRows() {
+        // 2x2 RGBA, bottom-up storage: row 0 (bottom) first.
+        let bottomUp = Data([
+            10, 11, 12, 13, 14, 15, 16, 17,
+            20, 21, 22, 23, 24, 25, 26, 27,
+        ])
+        let topDown = TexturePixelPacking.topDownLevel0(
+            rgba: bottomUp, width: 2, height: 2)
+        XCTAssertEqual([UInt8](topDown), [
+            20, 21, 22, 23, 24, 25, 26, 27,
+            10, 11, 12, 13, 14, 15, 16, 17,
+        ])
+    }
+
+    // MARK: - Pool
+
+    private func sampleTexture(
+        dim: Int, fill: UInt8, preview: Bool = false
+    ) -> PooledTextureData {
+        PooledTextureData(
+            width: dim, height: dim, hasAlpha: false,
+            levels: [Data(repeating: fill, count: dim * dim * 4)],
+            isPreviewMip: preview, targetMaxDimension: dim)
+    }
+
+    private func sampleTriangleFace(faceIndex: Int = 0) -> MeshFace {
+        MeshFace(
+            faceIndex: faceIndex,
+            positions: [0, 0, 0, 1, 0, 0, 0, 1, 0],
+            normals: [0, 0, 1, 0, 0, 1, 0, 0, 1],
+            uvs: [0, 0, 1, 0, 0, 1],
+            indices: [0, 1, 2],
+            skinWeights: [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0],
+            skinJoints: [0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0])
+    }
+
+    func testTexturePoolProtectsFullResFromPreviewDowngradeAndDuplicatesTopDownSlab() {
+        let pool = SharedRenderResourcePool(
+            maxTexturePoolBytes: 256 * 1024,
+            maxGeometryPoolBytes: 256 * 1024)
+        let id = UUID(uuidString: "AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA")!
+
+        XCTAssertNil(pool.getTexture(id: id))
+        XCTAssertEqual(pool.textureMisses, 1)
+
+        let preview = sampleTexture(dim: 8, fill: 0x11, preview: true)
+        pool.putTexture(id: id, data: preview)
+        let gotPreview = pool.getTexture(id: id)
+        XCTAssertNotNil(gotPreview)
+        XCTAssertEqual(gotPreview?.data, preview)
+        XCTAssertTrue(gotPreview?.data.isPreviewMip == true)
+        XCTAssertEqual(pool.textureHits, 1)
+
+        // Full-res replaces the preview mip in place.
+        let full = sampleTexture(dim: 32, fill: 0x22, preview: false)
+        pool.putTexture(id: id, data: full)
+        let gotFull = pool.getTexture(id: id)
+        XCTAssertNotNil(gotFull)
+        XCTAssertEqual(gotFull?.data, full)
+        XCTAssertFalse(gotFull?.data.isPreviewMip == true)
+
+        // A subsequent preview mip must NEVER downgrade full-res.
+        pool.putTexture(
+            id: id, data: sampleTexture(dim: 4, fill: 0x33, preview: true))
+        XCTAssertEqual(pool.getTexture(id: id)?.data, full)
+
+        // Attach a top-down slab (simulating the Metal upload) and
+        // confirm duplicated copies stay independent.
+        let topDown = Data(full.levels[0])
+        pool.attachMetalTopDownLevel0(
+            id: id, expectedData: full, slab: topDown)
+
+        let dup1 = pool.getTexture(id: id)?.duplicateMetalTopDownLevel0()
+        let dup2 = pool.getTexture(id: id)?.duplicateMetalTopDownLevel0()
+        XCTAssertNotNil(dup1)
+        XCTAssertNotNil(dup2)
+        XCTAssertEqual(dup1?.count, full.levels[0].count)
+        var consumed = dup1
+        consumed?.removeAll() // Simulate Metal consuming dup1.
+        XCTAssertEqual(dup2?.count, full.levels[0].count)
+    }
+
+    func testTexturePoolEvictsLeastRecentlyUsedAndHonorsTrimMemory() {
+        // Each 16x16 RGBA texture = 1024 pixel bytes + 128 overhead
+        // = 1152 bytes.
+        let pool = SharedRenderResourcePool(
+            maxTexturePoolBytes: 2500,
+            maxGeometryPoolBytes: 64 * 1024)
+        let idA = UUID(uuidString: "00000001-0000-0000-0000-000000000001")!
+        let idB = UUID(uuidString: "00000002-0000-0000-0000-000000000002")!
+        let idC = UUID(uuidString: "00000003-0000-0000-0000-000000000003")!
+
+        pool.putTexture(id: idA, data: sampleTexture(dim: 16, fill: 1))
+        pool.putTexture(id: idB, data: sampleTexture(dim: 16, fill: 2))
+        // Touch idA so idB becomes the least recently used entry.
+        XCTAssertNotNil(pool.getTexture(id: idA))
+
+        pool.putTexture(id: idC, data: sampleTexture(dim: 16, fill: 3))
+        XCTAssertLessThanOrEqual(pool.texturePoolBytes, 2500)
+        XCTAssertNotNil(pool.peekTexture(id: idA),
+                        "Recently used idA must remain cached")
+        XCTAssertNil(pool.peekTexture(id: idB),
+                     "Least recently used idB must be evicted")
+        XCTAssertNotNil(pool.peekTexture(id: idC),
+                        "Newly inserted idC must be cached")
+
+        // Gentle trim targets 50% of budget (1250 bytes -> retains
+        // 1 texture).
+        pool.trimMemory(aggressive: false)
+        XCTAssertLessThanOrEqual(pool.texturePoolBytes, 1250)
+        XCTAssertEqual(pool.textureCount, 1)
+
+        // Aggressive trim empties all pools cleanly.
+        pool.trimMemory(aggressive: true)
+        XCTAssertEqual(pool.textureCount, 0)
+        XCTAssertEqual(pool.texturePoolBytes, 0)
+    }
+
+    func testGeometryPoolReusesTessellationAndPackedSlabsAcrossBackendSwaps() {
+        let pool = SharedRenderResourcePool(
+            maxTexturePoolBytes: 1024 * 1024,
+            maxGeometryPoolBytes: 1024 * 1024)
+        let params = PrimParams()
+        let key = SharedGeometryKey.prim(params: params, mirrorMask: 0)
+
+        // 1. First build tessellates once and attaches packed Metal
+        //    vertex/index slabs.
+        var buildInvocations = 0
+        let faces = pool.getOrPutFaces(key: key) {
+            buildInvocations += 1
+            return [sampleTriangleFace()]
+        }!
+        XCTAssertEqual(buildInvocations, 1)
+        let metalPacked = faces.map { face in
+            PackedMetalMeshFace(
+                faceIndex: face.faceIndex,
+                vertexCount: face.vertexCount,
+                indexCount: face.indices.count,
+                isGpuSkinned: false,
+                useUint32Indices: false,
+                vertexData: Data(count: face.vertexCount * 28),
+                skinData: nil,
+                indexData: Data(count: face.indices.count * 2),
+                boundsCenter: SIMD3<Float>(0, 0, 0),
+                boundsHalfExtents: SIMD3<Float>(0.5, 0.5, 0.5))
+        }
+        XCTAssertFalse(metalPacked.isEmpty)
+        pool.attachMetalPacked(key: key, faces: faces, packed: metalPacked)
+
+        // 2. A later lookup reuses the CPU faces and both packed
+        //    sets without rebuilding.
+        let entryAgain = pool.getGeometry(key: key)
+        XCTAssertNotNil(entryAgain)
+        XCTAssertEqual(entryAgain?.faces.count, faces.count)
+        XCTAssertEqual(entryAgain?.faces.first?.faceIndex,
+                       faces.first?.faceIndex)
+        XCTAssertNotNil(entryAgain?.currentMetalPacked())
+        pool.recordPackedHit()
+        XCTAssertEqual(
+            pool.getGeometry(key: key)?.currentMetalPacked()?.count,
+            metalPacked.count)
+        pool.recordPackedHit()
+
+        // Trying getOrPutFaces again never re-invokes the builder.
+        pool.getOrPutFaces(key: key) {
+            buildInvocations += 1
+            XCTFail("Should not rebuild cached geometry")
+            return nil
+        }
+        XCTAssertEqual(buildInvocations, 1)
+        XCTAssertEqual(pool.stats().packedHits, 2)
+
+        // A rigged attachment key also retains packed Metal buffers.
+        let riggedKey = SharedGeometryKey.riggedMesh(
+            assetId: UUID(), lod: "high_lod", maxBoneIndex: 31)
+        let riggedFace = sampleTriangleFace()
+        let riggedPacked = [PackedMetalMeshFace(
+            faceIndex: riggedFace.faceIndex,
+            vertexCount: riggedFace.vertexCount,
+            indexCount: riggedFace.indices.count,
+            isGpuSkinned: true,
+            useUint32Indices: false,
+            vertexData: Data(count: riggedFace.vertexCount * 28),
+            skinData: Data(count: riggedFace.vertexCount * 8),
+            indexData: Data(count: riggedFace.indices.count * 2),
+            boundsCenter: SIMD3<Float>(0, 0, 0),
+            boundsHalfExtents: SIMD3<Float>(0.5, 0.5, 0.5))]
+        pool.attachMetalPacked(
+            key: riggedKey, faces: [riggedFace], packed: riggedPacked)
+        let retrievedRigged = pool.getGeometry(key: riggedKey)?
+            .currentMetalPacked()
+        XCTAssertNotNil(retrievedRigged)
+        XCTAssertTrue(retrievedRigged?.single?.isGpuSkinned == true)
+
+        pool.clear()
+        XCTAssertEqual(pool.geometryCount, 0)
+        XCTAssertEqual(pool.geometryPoolBytes, 0)
+    }
+
+    // MARK: - Culler (flat vs indexed)
+
+    private func cullerTestIndex() -> SceneCullOctreeIndex {
+        let index = SceneCullOctreeIndex()
+        let identity = simd_quatf(angle: 0, axis: SIMD3<Float>(0, 0, 1))
+        index.put(SceneCullObject(
+            localId: 10, fullId: UUID(), isAvatar: true, parentId: nil,
+            attachmentPoint: nil, isHud: false,
+            position: SIMD3<Float>(128, 128, 25), rotation: identity,
+            scale: SIMD3<Float>(0.45, 0.6, 1.8), sculptKind: .prim))
+        index.put(SceneCullObject(
+            localId: 11, fullId: UUID(), isAvatar: false, parentId: 10,
+            attachmentPoint: 1, isHud: true,
+            position: SIMD3<Float>(0, 0, 0), rotation: identity,
+            scale: SIMD3<Float>(0.2, 0.2, 0.2), sculptKind: .prim))
+        index.put(SceneCullObject(
+            localId: 12, fullId: UUID(), isAvatar: false, parentId: 10,
+            attachmentPoint: 5, isHud: false,
+            position: SIMD3<Float>(0, 0, 0), rotation: identity,
+            scale: SIMD3<Float>(0.4, 0.4, 0.5), sculptKind: .prim))
+        index.put(SceneCullObject(
+            localId: 20, fullId: UUID(), isAvatar: false, parentId: nil,
+            attachmentPoint: nil, isHud: false,
+            position: SIMD3<Float>(128, 136, 25), rotation: identity,
+            scale: SIMD3<Float>(2, 2, 2), sculptKind: .prim))
+        index.put(SceneCullObject(
+            localId: 21, fullId: UUID(), isAvatar: false, parentId: nil,
+            attachmentPoint: nil, isHud: false,
+            position: SIMD3<Float>(128, 90, 25), rotation: identity,
+            scale: SIMD3<Float>(2, 2, 2), sculptKind: .prim))
+        return index
+    }
+
+    func testIndexedSceneCullerMatchesFlatCollectCandidates() {
+        let index = cullerTestIndex()
+        let camera = SIMD3<Float>(128, 120, 25)
+        let culler = FrustumCuller.fromCamera(
+            pose: CameraPose(
+                eye: camera,
+                center: SIMD3<Float>(128, 140, 25),
+                up: SIMD3<Float>(0, 0, 1),
+                fovYDegrees: 60),
+            aspect: 1.5, near: 0.1, far: 64)
+        let filter = SceneCullFilter.allowAll
+        let all = [10, 11, 12, 20, 21].compactMap { index.object(localId: $0) }
+
+        let flat = SharedSceneCuller.collectCandidates(
+            objects: all, index: index, camera: camera,
+            drawDistanceMeters: 64, culler: culler, filter: filter,
+            selfLocalId: 10, isMouselook: false,
+            waterHiddenLocalIds: [], isJellyDolled: { _ in false })
+        let indexed = SharedSceneCuller.collectCandidates(
+            index: index, camera: camera, drawDistanceMeters: 64,
+            culler: culler, filter: filter, selfLocalId: 10,
+            isMouselook: false, waterHiddenLocalIds: [],
+            isJellyDolled: { _ in false })
+
+        // Same candidates (order between equal (tier, distSq) ties is
+        // the sort's, so compare as sets), same counts. Expected:
+        // self avatar 10 + chest attachment 12 + near prim 20; the
+        // HUD 11 is skipped, the behind prim 21 is frustum-culled.
+        XCTAssertEqual(
+            flat.candidates.map { $0.object.localId }.sorted(),
+            indexed.candidates.map { $0.object.localId }.sorted())
+        XCTAssertEqual(
+            flat.candidates.map { $0.object.localId }.sorted(),
+            [10, 12, 20])
+        XCTAssertEqual(flat.avatarsCount, indexed.avatarsCount)
+        XCTAssertEqual(flat.attachmentsCount, indexed.attachmentsCount)
+        XCTAssertEqual(flat.avatarsCount, 1)
+        XCTAssertEqual(flat.attachmentsCount, 1)
+    }
+
+    // MARK: - Background prep worker
+
+    func testBackgroundFramePrepWorkerPreparesOffThreadCandidatesAndInvalidatesCleanly() {
+        let index = SceneCullOctreeIndex()
+        let identity = simd_quatf(angle: 0, axis: SIMD3<Float>(0, 0, 1))
+        index.put(SceneCullObject(
+            localId: 1, fullId: UUID(), isAvatar: false, parentId: nil,
+            attachmentPoint: nil, isHud: false,
+            position: SIMD3<Float>(128, 130, 25), rotation: identity,
+            scale: SIMD3<Float>(1, 1, 1), sculptKind: .prim))
+        let worker = BackgroundFramePrepWorker()
+        defer { worker.shutdown() }
+
+        let camera = SIMD3<Float>(128, 120, 25)
+        let filter = SceneCullFilter.allowAll
+        let culler = FrustumCuller.fromCamera(
+            pose: CameraPose(
+                eye: camera,
+                center: SIMD3<Float>(128, 140, 25),
+                up: SIMD3<Float>(0, 0, 1),
+                fovYDegrees: 60),
+            aspect: 1.5, near: 0.1, far: 64)
+        worker.schedule(
+            index: index, camera: camera, drawDistanceMeters: 64,
+            culler: culler, filter: filter, selfLocalId: nil,
+            isMouselook: false, waterHiddenLocalIds: [],
+            isJellyDolledSnapshot: [])
+
+        var consumed: SceneCullingResult?
+        let deadline = Date().addingTimeInterval(3)
+        while consumed == nil && Date() < deadline {
+            consumed = worker.consumeIfFresh(
+                sceneVersion: index.version, camera: camera,
+                drawDistanceMeters: 64, isMouselook: false,
+                filter: filter, selfLocalId: nil)
+            if consumed == nil {
+                Thread.sleep(forTimeInterval: 0.01)
+            }
+        }
+        XCTAssertNotNil(consumed,
+                        "Expected background prep worker to finish within timeout")
+        XCTAssertEqual(consumed?.candidates.map { $0.object.localId }, [1])
+
+        // A subsequent consume without reschedule returns nil.
+        XCTAssertNil(worker.consumeIfFresh(
+            sceneVersion: index.version, camera: camera,
+            drawDistanceMeters: 64, isMouselook: false,
+            filter: filter, selfLocalId: nil))
+    }
+
+    // MARK: - Local light budgeter
+
+    private struct TestLight {
+        let id: Int64
+        let position: SIMD3<Float>
+        let radius: Float
+        let intensity: Float
+    }
+
+    func testLocalLightBudgeterSelectsNearestBrightestWithinRange() {
+        let lights = [
+            TestLight(id: 1, position: SIMD3<Float>(10, 0, 0),
+                      radius: 5, intensity: 1.0),
+            TestLight(id: 2, position: SIMD3<Float>(5, 0, 0),
+                      radius: 2, intensity: 2.0),
+            TestLight(id: 3, position: SIMD3<Float>(50, 0, 0),
+                      radius: 10, intensity: 1.0),
+            TestLight(id: 4, position: SIMD3<Float>(3, 0, 0),
+                      radius: 0.01, intensity: 5.0),
+            TestLight(id: 5, position: SIMD3<Float>(200, 0, 0),
+                      radius: 5, intensity: 1.0),
+        ]
+        // Light 4 is skipped (radius <= 0.05); light 5 is out of
+        // range (200 m > 64 + 5); light 2 scores best
+        // ((25 - 2) / 2 = 11.5), then light 1 ((100 - 12.5) / 1).
+        let top = LocalLightBudgeter.selectTopLights(
+            candidates: lights, cameraPos: SIMD3<Float>(0, 0, 0),
+            maxLights: 2, maxRangeMeters: 64,
+            idOf: { $0.id }, posOf: { $0.position },
+            radiusOf: { $0.radius }, intensityOf: { $0.intensity })
+        XCTAssertEqual(top.map { $0.id }, [2, 1])
+    }
+
+    // MARK: - Async texture streaming
+
+    /// In-memory fetch source for the streaming test: `observe*`
+    /// calls RECORD their callbacks instead of decoding inline, and
+    /// the test fires them explicitly with `fireAll()`. A real
+    /// decoder completes asynchronously, never inside `pump` — this
+    /// keeps the dispatch-order assertions deterministic. The test
+    /// proves ordering / staging / budgeting, not J2K decode.
+    private final class TestFetchSource: TextureFetchSource {
+        var maxDimension = 128
+        var full: [UUID: PooledTextureData] = [:]
+        var mips: [UUID: PooledTextureData] = [:]
+        private var pendingFull: [(UUID, (PooledTextureData) -> Void)] = []
+        private var pendingMip: [(UUID, (PooledTextureData) -> Void)] = []
+
+        func peek(id: UUID) -> PooledTextureData? { nil }
+        func peekMip(id: UUID) -> PooledTextureData? { nil }
+        func hasAny(id: UUID) -> Bool { false }
+        func release(id: UUID) {}
+        func releaseMip(id: UUID) {}
+
+        func observeFullAsync(
+            id: UUID, targetMaxDimension: Int, highPriority: Bool,
+            onReady: @escaping (PooledTextureData) -> Void,
+            onFailed: @escaping () -> Void
+        ) -> Bool {
+            guard full[id] != nil else {
+                onFailed()
+                return false
+            }
+            pendingFull.append((id, onReady))
+            return true
+        }
+
+        func observeMipAsync(
+            id: UUID, targetMaxDimension: Int,
+            onReady: @escaping (PooledTextureData) -> Void,
+            onFailed: @escaping () -> Void
+        ) -> Bool {
+            guard mips[id] != nil else {
+                onFailed()
+                return false
+            }
+            pendingMip.append((id, onReady))
+            return true
+        }
+
+        /// Fire all recorded decodes in dispatch order (mips before
+        /// their full decode for the same id, as recorded).
+        func fireAll() {
+            let mipsToFire = pendingMip
+            let fullToFire = pendingFull
+            pendingMip.removeAll()
+            pendingFull.removeAll()
+            for (id, callback) in mipsToFire {
+                if let data = mips[id] { callback(data) }
+            }
+            for (id, callback) in fullToFire {
+                if let data = full[id] { callback(data) }
+            }
+        }
+    }
+
+    private func testTextureData(
+        dim: Int, preview: Bool
+    ) -> PooledTextureData {
+        PooledTextureData(
+            width: dim, height: dim, hasAlpha: false,
+            levels: [Data(count: dim * dim * 4)],
+            isPreviewMip: preview, targetMaxDimension: dim)
+    }
+
+    func testAsyncTextureStreamingPrioritizesVisibleTexturesAheadOfPrefetchesAndStagesTopDownSlab() {
+        let fetcher = TestFetchSource()
+        let prefetchId = UUID(uuidString: "11111111-0000-0000-0000-000000000001")!
+        let worldNearId = UUID(uuidString: "22222222-0000-0000-0000-000000000002")!
+        let selfAvatarId = UUID(uuidString: "33333333-0000-0000-0000-000000000003")!
+        fetcher.full[selfAvatarId] = testTextureData(dim: 128, preview: false)
+        fetcher.mips[selfAvatarId] = testTextureData(dim: 32, preview: true)
+        fetcher.full[worldNearId] = testTextureData(dim: 64, preview: false)
+        fetcher.mips[prefetchId] = testTextureData(dim: 32, preview: true)
+
+        let pool = SharedRenderResourcePool(
+            maxTexturePoolBytes: 4 * 1024 * 1024,
+            maxGeometryPoolBytes: 1024 * 1024)
+        defer { pool.shutdown() }
+
+        // Enqueue the outer-frustum prefetch first, then near world,
+        // then the self avatar.
+        XCTAssertTrue(pool.prefetchTextureMipAsync(
+            fetcher: fetcher, id: prefetchId, targetMaxDimension: 32,
+            prepareTopDownSlab: true))
+        XCTAssertNil(pool.requestTextureAsync(
+            fetcher: fetcher, id: worldNearId,
+            priorityTier: TexturePriorityTier.worldNear, distanceSq: 25,
+            targetMaxDimension: 64, highPriority: false,
+            prepareTopDownSlab: true))
+        XCTAssertNil(pool.requestTextureAsync(
+            fetcher: fetcher, id: selfAvatarId,
+            priorityTier: TexturePriorityTier.selfAvatar, distanceSq: 1,
+            targetMaxDimension: 128, highPriority: true,
+            prepareTopDownSlab: true))
+        XCTAssertGreaterThanOrEqual(pool.stats().streamingQueued, 3)
+
+        // Dispatch step 1: cap maxDispatches = 1 to verify strict
+        // priority ordering (self avatar wins).
+        XCTAssertEqual(
+            pool.pumpAsyncStreams(
+                fetcher: fetcher, maxDispatches: 1,
+                prepareTopDownSlab: true),
+            1)
+        XCTAssertEqual(pool.streamState(id: selfAvatarId), .streaming)
+
+        // Fire the self-avatar decodes (mip, then full).
+        fetcher.fireAll()
+
+        // Dispatch the remaining streams (worldNear + prefetch).
+        let more = pool.pumpAsyncStreams(
+            fetcher: fetcher, maxDispatches: 8, prepareTopDownSlab: true)
+        XCTAssertGreaterThanOrEqual(more, 2)
+
+        // Fire the remaining decodes.
+        fetcher.fireAll()
+
+        // Wait up to 5 s for async staging + off-thread top-down
+        // buffer prep to pool all three.
+        let deadline = Date().addingTimeInterval(5)
+        while Date() < deadline {
+            if pool.peekTexture(id: selfAvatarId) != nil
+                && pool.peekTexture(id: worldNearId) != nil
+                && pool.peekTexture(id: prefetchId) != nil
+                && pool.stats().readyForGpuCount >= 3 {
+                break
+            }
+            Thread.sleep(forTimeInterval: 0.015)
+        }
+
+        let selfEntry = pool.peekTexture(id: selfAvatarId)
+        let nearEntry = pool.peekTexture(id: worldNearId)
+        let preEntry = pool.peekTexture(id: prefetchId)
+        XCTAssertNotNil(selfEntry, "Self avatar texture must be pooled")
+        XCTAssertNotNil(nearEntry, "World near texture must be pooled")
+        XCTAssertNotNil(preEntry, "Prefetch mip texture must be pooled")
+        XCTAssertFalse(selfEntry?.data.isPreviewMip == true)
+        XCTAssertFalse(nearEntry?.data.isPreviewMip == true)
+        XCTAssertTrue(preEntry?.data.isPreviewMip == true)
+        XCTAssertNotNil(
+            selfEntry?.metalTopDownLevel0,
+            "Metal top-down level-0 slab must be pre-built off-thread")
+        XCTAssertNotNil(
+            preEntry?.metalTopDownLevel0,
+            "Metal top-down level-0 slab must be pre-built off-thread")
+
+        // Drain strictly visible tiers first (<= world distant);
+        // the prefetch stays queued.
+        var visibleUploadOrder: [UUID] = []
+        let visibleDrained = pool.textureStreamer.drainReadyForGpu(
+            maxItems: 8,
+            maxPriorityTier: TexturePriorityTier.worldDistant,
+            shouldContinue: { true },
+            consumer: { req, _ in
+                visibleUploadOrder.append(req.id)
+                return true
+            })
+        XCTAssertEqual(visibleDrained, 2)
+        XCTAssertEqual(visibleUploadOrder, [selfAvatarId, worldNearId])
+        XCTAssertFalse(visibleUploadOrder.contains(prefetchId),
+                       "Prefetch must not preempt visible GPU drain")
+        XCTAssertEqual(pool.stats().readyForGpuCount, 1)
+
+        // Drain the spare-budget prefetch tier afterwards.
+        var prefetchOrder: [UUID] = []
+        let preDrained = pool.textureStreamer.drainReadyForGpu(
+            maxItems: 4,
+            maxPriorityTier: TexturePriorityTier.previewMip,
+            shouldContinue: { true },
+            consumer: { req, _ in
+                prefetchOrder.append(req.id)
+                return true
+            })
+        XCTAssertEqual(preDrained, 1)
+        XCTAssertEqual(prefetchOrder, [prefetchId])
+        XCTAssertGreaterThanOrEqual(pool.stats().asyncStreamsCompleted, 2)
+        XCTAssertEqual(pool.stats().asyncPrefetchesCompleted, 1)
+    }
+}
+
+private extension Array {
+    /// The single element, or nil when the array does not hold
+    /// exactly one (test helper, mirrors Kotlin's `single()`).
+    var single: Element? {
+        count == 1 ? first : nil
+    }
+}
