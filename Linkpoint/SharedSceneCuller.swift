@@ -128,7 +128,7 @@ struct SceneCullFilter {
 
     init(
         isolatedLocalId: Int64? = nil,
-        shouldDraw: (
+        shouldDraw: @escaping (
             _ object: SceneCullObject,
             _ isAvatar: Bool,
             _ isSelfAvatar: Bool,
@@ -279,8 +279,8 @@ final class SceneCullOctreeIndex: SceneCullIndex {
         }
         octree.query(
             camera: camera, maxDistanceMeters: maxDistanceMeters,
-            culler: culler, intersectsAabb: aabbTest,
-            outIds: &ids, onCulled: onCulled)
+            culler: culler, outIds: &ids,
+            intersectsAabb: aabbTest, onCulled: onCulled)
         lock.lock(); defer { lock.unlock() }
         for id in ids {
             guard let o = objects[id] else { continue }

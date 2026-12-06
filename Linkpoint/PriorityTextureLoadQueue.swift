@@ -99,10 +99,11 @@ final class PriorityTextureLoadQueue {
         let high = highPriority
             ?? (priorityTier <= TexturePriorityTier.otherAvatarOrHud)
         lock.lock(); defer { lock.unlock() }
-        if let existing = latestById[id],
-           existing.priorityTier <= priorityTier,
-           existing.distanceSq <= safeDistSq * 1.15,
-           existing.targetMaxDimension >= targetMaxDimension {
+        let existing = latestById[id]
+        if let live = existing,
+           live.priorityTier <= priorityTier,
+           live.distanceSq <= safeDistSq * 1.15,
+           live.targetMaxDimension >= targetMaxDimension {
             return
         }
         let gen = nextGeneration

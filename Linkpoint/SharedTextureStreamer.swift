@@ -217,7 +217,7 @@ final class SharedTextureStreamer {
            !alreadyFull.isPreviewMip
             && alreadyFull.targetMaxDimension >= safeTarget {
             let topDown = prepareTopDownSlab
-                ? makeTopDownLevel0(alreadyFull) : nil
+                ? Self.makeTopDownLevel0(alreadyFull) : nil
             let stored = pool.putTexture(
                 id: id, data: alreadyFull, metalTopDownLevel0: topDown)
             if pool.peekTexture(id: id)?.data == alreadyFull {
@@ -244,7 +244,7 @@ final class SharedTextureStreamer {
         } else if currentPooled == nil,
                   let mip = fetcher.peekMip(id: id) {
             let mipTopDown = prepareTopDownSlab
-                ? makeTopDownLevel0(mip) : nil
+                ? Self.makeTopDownLevel0(mip) : nil
             let storedMip = pool.putTexture(
                 id: id, data: mip, metalTopDownLevel0: mipTopDown)
             if pool.peekTexture(id: id)?.data == mip {
@@ -616,7 +616,7 @@ final class SharedTextureStreamer {
             guard let existing = self.pool.peekTexture(id: id) else { return }
             guard existing.data == data else { return }
             guard existing.metalTopDownLevel0 == nil else { return }
-            let slab = Self.makeTopDownLevel0(data)
+            guard let slab = Self.makeTopDownLevel0(data) else { return }
             self.pool.attachMetalTopDownLevel0(
                 id: id, expectedData: data, slab: slab)
         }

@@ -1,5 +1,6 @@
 import Foundation
 import XCTest
+import simd
 #if canImport(LinkpointCore)
 @testable import LinkpointCore
 #else
@@ -109,15 +110,32 @@ final class RenderBackendSelectorTests: XCTestCase {
 
     // MARK: - Scene culler (trunk `SharedSceneCuller`)
 
-    private func input(
-        _ id: Int64, avatar: Bool = false, selfAvatar: Bool = false,
-        attachment: Bool = false, owner: Int64? = nil, distSq: Float = 100,
-        isolated: Bool = false
-    ) -> SceneDrawCandidateInput {
-        SceneDrawCandidateInput(
-            localId: id, isAvatar: avatar, isSelfAvatar: selfAvatar,
-            isBodyAttachment: attachment, ownerAvatarLocalId: owner,
-            distSq: distSq, isIsolated: isolated)
+    // The cycle-177 lightweight `SceneCulling` (input records +
+    // predicate closures) was retired by the cycle-185 run-155 fix:
+    // it duplicated `SharedSceneCuller`'s `SceneDrawCandidate` /
+    // `SceneCullingResult` / `LocalLightBudgeter` and could not
+    // compile alongside them. These tests now drive the
+    // Android-faithful `SharedSceneCuller` flat overload directly —
+    // same goldens, scene objects on the +X axis from a camera at
+    // the origin so `distSq` is exact.
+
+    private func cullObject(
+        _ id: Int64, avatar: Bool = false, parentId: Int64? = nil,
+        attachmentPoint: Int? = nil,
+        position: SIMD3<Float> = SIMD3<Float>(0, 0, 0)
+    ) -> SceneCullObject {
+        SceneCullObject(
+            localId: id, fullId: UUID(), isAvatar: avatar,
+            parentId: parentId, attachmentPoint: attachmentPoint,
+            isHud: false, position: position,
+            rotation: simd_quatf(angle: 0, axis: SIMD3<Float>(0, 0, 1)),
+            scale: SIMD3<Float>(1, 1, 1), sculptKind: .prim)
+    }
+
+    private func cullIndex(_ objects: [SceneCullObject]) -> SceneCullOctreeIndex {
+        let index = SceneCullOctreeIndex()
+        for o in objects { index.put(o) }
+        return index
     }
 
     func testCullerDrawDistanceCullRecordsOwnerWithoutCounting() {
@@ -126,10 +144,15 @@ final class RenderBackendSelectorTests: XCTestCase {
         // own distance cull does NOT increment `culled` — the trunk
         // counts only frustum culls and attachment-of-culled-owner
         // skips there. The 1 below comes from the attachment skip.
-        let result = SceneCulling.collectCandidates(
-            [input(1, avatar: true, distSq: 40_000),
-             input(2, attachment: true, owner: 1, distSq: 100)],
-            drawDistanceMeters: 128, selfLocalId: nil, isMouselook: false)
+        let camera = SIMD3<Float>(0, 0, 0)
+        let avatar = cullObject(1, avatar: true, position: SIMD3<Float>(200, 0, 0))
+        let attachment = cullObject(2, parentId: 1, attachmentPoint: 5)
+        let index = cullIndex([avatar, attachment])
+        let result = SharedSceneCuller.collectCandidates(
+            objects: [avatar, attachment], index: index, camera: camera,
+            drawDistanceMeters: 128, culler: nil, filter: .allowAll,
+            selfLocalId: nil, isMouselook: false,
+            waterHiddenLocalIds: [], isJellyDolled: { _ in false })
         XCTAssertEqual(result.avatarsCount, 1)
         XCTAssertEqual(result.candidates.count, 0)
         XCTAssertEqual(result.culledCount, 1)
@@ -137,9 +160,12 @@ final class RenderBackendSelectorTests: XCTestCase {
         XCTAssertEqual(result.attachmentsCount, 0)
 
         // Avatar alone: distance cull records the id, counts 0.
-        let alone = SceneCulling.collectCandidates(
-            [input(1, avatar: true, distSq: 40_000)],
-            drawDistanceMeters: 128, selfLocalId: nil, isMouselook: false)
+        let aloneIndex = cullIndex([avatar])
+        let alone = SharedSceneCuller.collectCandidates(
+            objects: [avatar], index: aloneIndex, camera: camera,
+            drawDistanceMeters: 128, culler: nil, filter: .allowAll,
+            selfLocalId: nil, isMouselook: false,
+            waterHiddenLocalIds: [], isJellyDolled: { _ in false })
         XCTAssertEqual(alone.culledCount, 0)
         XCTAssertEqual(alone.culledAvatarIds, [1])
     }
@@ -148,12 +174,22 @@ final class RenderBackendSelectorTests: XCTestCase {
         // Avatar at 100 m² (10 m — beyond the 8 m guard) outside
         // the frustum is culled and counted; avatar at 36 m²
         // (6 m — inside the guard) is kept without a frustum test.
-        let result = SceneCulling.collectCandidates(
-            [input(1, avatar: true, distSq: 100),
-             input(2, avatar: true, distSq: 36)],
-            drawDistanceMeters: 512, selfLocalId: nil, isMouselook: false,
-            intersectsFrustum: { id, _ in id != 1 })
-        XCTAssertEqual(result.candidates.map { $0.localId }, [2])
+        // The camera looks +X; the 10 m avatar sits behind it.
+        let camera = SIMD3<Float>(0, 0, 0)
+        let culler = FrustumCuller.fromCamera(
+            pose: CameraPose(
+                eye: camera, center: SIMD3<Float>(10, 0, 0),
+                up: SIMD3<Float>(0, 0, 1), fovYDegrees: 60),
+            aspect: 1.5, near: 0.1, far: 64)
+        let behind = cullObject(1, avatar: true, position: SIMD3<Float>(-10, 0, 0))
+        let near = cullObject(2, avatar: true, position: SIMD3<Float>(6, 0, 0))
+        let index = cullIndex([behind, near])
+        let result = SharedSceneCuller.collectCandidates(
+            objects: [behind, near], index: index, camera: camera,
+            drawDistanceMeters: 512, culler: culler, filter: .allowAll,
+            selfLocalId: nil, isMouselook: false,
+            waterHiddenLocalIds: [], isJellyDolled: { _ in false })
+        XCTAssertEqual(result.candidates.map { $0.object.localId }, [2])
         XCTAssertEqual(result.culledCount, 1)
         XCTAssertEqual(result.culledAvatarIds, [1])
     }
@@ -161,32 +197,49 @@ final class RenderBackendSelectorTests: XCTestCase {
     func testCullerSortsTierThenDistance() {
         // Self avatar (tier 0) first, then nearby avatar (tier 1),
         // then prims (tier 2) nearest-first.
-        let result = SceneCulling.collectCandidates(
-            [input(10, distSq: 900),
-             input(2, avatar: true, distSq: 400),
-             input(1, avatar: true, selfAvatar: true, distSq: 100),
-             input(11, distSq: 100)],
-            drawDistanceMeters: 512, selfLocalId: 1, isMouselook: false)
-        XCTAssertEqual(result.candidates.map { $0.localId }, [1, 2, 11, 10])
+        let camera = SIMD3<Float>(0, 0, 0)
+        let objects = [
+            cullObject(10, position: SIMD3<Float>(30, 0, 0)),
+            cullObject(2, avatar: true, position: SIMD3<Float>(20, 0, 0)),
+            cullObject(1, avatar: true, position: SIMD3<Float>(10, 0, 0)),
+            cullObject(11, position: SIMD3<Float>(10, 0, 0)),
+        ]
+        let index = cullIndex(objects)
+        let result = SharedSceneCuller.collectCandidates(
+            objects: objects, index: index, camera: camera,
+            drawDistanceMeters: 512, culler: nil, filter: .allowAll,
+            selfLocalId: 1, isMouselook: false,
+            waterHiddenLocalIds: [], isJellyDolled: { _ in false })
+        XCTAssertEqual(result.candidates.map { $0.object.localId }, [1, 2, 11, 10])
         XCTAssertEqual(result.candidates.map { $0.priorityTier }, [0, 1, 2, 2])
     }
 
     func testCullerJellyDolledOwnerAttachmentSkipped() {
-        let result = SceneCulling.collectCandidates(
-            [input(1, avatar: true, distSq: 100),
-             input(2, attachment: true, owner: 1, distSq: 100),
-             input(3, attachment: true, owner: 1, distSq: 100)],
-            drawDistanceMeters: 512, selfLocalId: nil, isMouselook: false,
-            jellyDolledLocalIds: [1])
-        XCTAssertEqual(result.candidates.map { $0.localId }, [1])
+        let camera = SIMD3<Float>(0, 0, 0)
+        let avatar = cullObject(1, avatar: true, position: SIMD3<Float>(10, 0, 0))
+        let att2 = cullObject(2, parentId: 1, attachmentPoint: 5)
+        let att3 = cullObject(3, parentId: 1, attachmentPoint: 6)
+        let index = cullIndex([avatar, att2, att3])
+        let result = SharedSceneCuller.collectCandidates(
+            objects: [avatar, att2, att3], index: index, camera: camera,
+            drawDistanceMeters: 512, culler: nil, filter: .allowAll,
+            selfLocalId: nil, isMouselook: false,
+            waterHiddenLocalIds: [], isJellyDolled: { $0 == 1 })
+        XCTAssertEqual(result.candidates.map { $0.object.localId }, [1])
         XCTAssertEqual(result.attachmentsCount, 0)
     }
 
     func testCullerIsolatedObjectBypassesDistanceCut() {
-        let result = SceneCulling.collectCandidates(
-            [input(7, distSq: 1_000_000, isolated: true)],
-            drawDistanceMeters: 128, selfLocalId: nil, isMouselook: false)
-        XCTAssertEqual(result.candidates.map { $0.localId }, [7])
+        let camera = SIMD3<Float>(0, 0, 0)
+        let prim = cullObject(7, position: SIMD3<Float>(200, 0, 0))
+        let index = cullIndex([prim])
+        let result = SharedSceneCuller.collectCandidates(
+            objects: [prim], index: index, camera: camera,
+            drawDistanceMeters: 128, culler: nil,
+            filter: SceneCullFilter(isolatedLocalId: 7),
+            selfLocalId: nil, isMouselook: false,
+            waterHiddenLocalIds: [], isJellyDolled: { _ in false })
+        XCTAssertEqual(result.candidates.map { $0.object.localId }, [7])
     }
 
     // MARK: - Local light budgeter (trunk `LocalLightBudgeter`)
@@ -205,15 +258,15 @@ final class RenderBackendSelectorTests: XCTestCase {
             Light(id: 3, pos: SIMD3<Float>(10, 0, 0), radius: 10, intensity: 10),
         ]
         let top = LocalLightBudgeter.selectTopLights(
-            lights, cameraPos: SIMD3<Float>(0, 0, 0), maxLights: 2, maxRangeMeters: 64,
-            localIdOf: { $0.id }, positionOf: { $0.pos },
+            candidates: lights, cameraPos: SIMD3<Float>(0, 0, 0), maxLights: 2, maxRangeMeters: 64,
+            idOf: { $0.id }, posOf: { $0.pos },
             radiusOf: { $0.radius }, intensityOf: { $0.intensity })
         // Scores: light 2 is 0 (inside the radius bias), light 3
         // is 5 (50 effective distSq / intensity 10), light 1 is
         // 2450 — so the top 2 are [2, 3], light 1 capped out.
         XCTAssertEqual(top.map { $0.id }, [2, 3])
-        XCTAssertEqual(LocalLightBudgeter.maxLocalLightsFullMetal, 24)
-        XCTAssertEqual(LocalLightBudgeter.maxLocalLightsReducedMetal, 8)
+        XCTAssertEqual(LocalLightBudgeter.defaultMetalMaxLocalLights, 24)
+        XCTAssertEqual(LocalLightBudgeter.defaultGlesMaxLocalLights, 8)
     }
 
     func testLightBudgeterDropsDeadAndOutOfRangeLights() {
@@ -223,8 +276,8 @@ final class RenderBackendSelectorTests: XCTestCase {
             Light(id: 3, pos: SIMD3<Float>(500, 0, 0), radius: 10, intensity: 1),
         ]
         let top = LocalLightBudgeter.selectTopLights(
-            lights, cameraPos: SIMD3<Float>(0, 0, 0), maxLights: 8, maxRangeMeters: 64,
-            localIdOf: { $0.id }, positionOf: { $0.pos },
+            candidates: lights, cameraPos: SIMD3<Float>(0, 0, 0), maxLights: 8, maxRangeMeters: 64,
+            idOf: { $0.id }, posOf: { $0.pos },
             radiusOf: { $0.radius }, intensityOf: { $0.intensity })
         XCTAssertTrue(top.isEmpty)
     }
