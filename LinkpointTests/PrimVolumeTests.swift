@@ -173,4 +173,23 @@ final class PrimVolumeTests: XCTestCase {
         XCTAssertEqual(n.y, out.y, accuracy: 1e-5)
         XCTAssertEqual(n.z, out.z, accuracy: 1e-5)
     }
+
+    func testInverseTransposeNormalTransformSubEpsilonFallsBackToPositiveZ() {
+        // d6a4cc1c mirror of GlesEngineTest :165 ("transformedLength >
+        // 1e-5"): a uniform 1e-3 scale shrinks the transformed normal
+        // to length 1e-6 — above the old 1e-12 guard (which would
+        // normalize it to (0.7071, 0.7071, 0)) but below the 1e-5
+        // guard, so it must fall back to +Z.
+        let tiny: [Float] = [
+            1e-3, 0, 0, 0,
+            0, 1e-3, 0, 0,
+            0, 0, 1e-3, 0,
+            0, 0, 0, 1,
+        ]
+        let n = CameraVec3(x: 1, y: 1, z: 0).normalized()
+        let out = GeometryNormals.transformNormal(matrix: tiny, normal: n)
+        XCTAssertEqual(0, out.x, accuracy: 1e-5)
+        XCTAssertEqual(0, out.y, accuracy: 1e-5)
+        XCTAssertEqual(1, out.z, accuracy: 1e-5)
+    }
 }

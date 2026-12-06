@@ -46,7 +46,8 @@ enum GeometryNormals {
     ///   for a singular matrix (determinant exactly 0, inverse
     ///   transpose undefined), this uses +1, so the cofactor
     ///   direction survives instead of collapsing to a zero normal.
-    /// A zero-length result falls back to +Z, matching the builder's
+    /// A result shorter than 1e-5 falls back to +Z (the d6a4cc1c
+    /// `transformedLength > 1e-5` guard), matching the builder's
     /// degenerate-normal rule.
     static func transformNormal(matrix m: [Float], normal: CameraVec3) -> CameraVec3 {
         guard m.count >= 12 else { return normal.normalized() }
@@ -59,8 +60,8 @@ enum GeometryNormals {
             y: detSign * (y.cross(z).y * normal.x + z.cross(x).y * normal.y + x.cross(y).y * normal.z),
             z: detSign * (y.cross(z).z * normal.x + z.cross(x).z * normal.y + x.cross(y).z * normal.z)
         )
-        let len = out.length()
-        return len > 1e-12 ? out * (1 / len) : CameraVec3(x: 0, y: 0, z: 1)
+        let transformedLength = out.length()
+        return transformedLength > 1e-5 ? out * (1 / transformedLength) : CameraVec3(x: 0, y: 0, z: 1)
     }
 
     /// Recompute per-vertex normals from triangles: accumulate each

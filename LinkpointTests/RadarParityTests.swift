@@ -562,10 +562,10 @@ final class RadarParityTests: XCTestCase {
         // vec3(0, 0, 1)` — a degenerate (zero-length) transformed
         // normal falls back to +Z. The CPU-side
         // GeometryNormals.transformNormal implements the same rule
-        // (len > 1e-12, else +Z); this pins the c1c850b5 guard
-        // equivalence. The 7c1b7849 rename of the GLSL local
-        // `nrmLen` -> `transformedLength` is QUEUED for cycle 185 —
-        // NOT ported here.
+        // (transformedLength > 1e-5, else +Z); this pins the
+        // c1c850b5 guard equivalence. The d6a4cc1c rename of the
+        // GLSL local `nrmLen` -> `transformedLength` LANDED cycle
+        // 186 (see docs/MIRROR-CYCLE-186.md).
         let zero: [Float] = [Float](repeating: 0, count: 16)
         let out = GeometryNormals.transformNormal(matrix: zero, normal: CameraVec3(x: 0, y: 0, z: 1))
         XCTAssertEqual(out.x, 0, accuracy: 1e-5)
