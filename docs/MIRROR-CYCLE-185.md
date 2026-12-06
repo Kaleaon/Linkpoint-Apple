@@ -214,3 +214,37 @@ chains onto `33cbefa` (or its successor), never `21af490`.
 5. Verify with an Appetize run: the 14 new
    `AdaptiveOptimizationPipelineTests` green in both harnesses,
    and the vectors.py tree checks for the new files.
+
+## Landing record (session 677, 2026-12-05 ~18:10 CST)
+
+- Code commit: local `f6585e3` (tree `ef2de1fc`) → remote
+  `bd6c5510cec39e17c5f19cacc474b5d009c6bcdc` (tree `ef2de1fc` ==
+  local tree, parent exactly `dfd7f9ac`), 11 files, +4433 lines.
+  Remote head re-read fresh immediately before the push
+  (`dfd7f9ac`, tree `5ad7fb58` == local parent tree); ref-create 422
+  as expected; patch_ref (main, remote sha) → PATCH 200; readback
+  confirms sha/tree/parent/message/files.
+- Gate: Appetize run 154 GREEN on the run-153 fix head `dfd7f9ac`
+  (SwiftPM 153/0, Xcode 154/0, all 14 suites passed in both
+  harnesses, warning census exactly 15 sites, lx/ly gone) — the
+  run-153 `Float?` fix is proven; the cycle-185 landing waited for
+  that green per the fix-first pattern.
+- Landing additions beyond the prepared files: pbxproj block
+  `...602A4`–`...602B3` (16 IDs, referential check: fileRefs 3×,
+  build files 2×, no duplicate definitions, max id now `...602B3`);
+  `FrustumCuller.intersectsAabb` (p-vertex, in
+  `PredictiveTexturePreloader.swift`); pass-in from exactly one
+  place — `SceneCullOctreeIndex.queryVisibleWorldObjects`
+  (`SharedSceneCuller.swift`, via `culler.map`), never also from the
+  prep worker. `vectors.py` swift_balance BALANCED on all 9 touched
+  Swift files.
+- Count correction: the prepared leg's doc said 12 XCTest methods;
+  the file has 14 (`func test` × 14 in one XCTestCase class, plus a
+  `private func testTextureData` helper) — the doc's two "12"
+  mentions were corrected to 14 before landing. Expected run 155:
+  167/0 + 168/0 (run-154 baseline 153/0 + 154/0 plus the 14 new
+  tests in both harnesses).
+- Appetize run 155 in progress on `bd6c5510` (created 00:08:11Z) —
+  verdict is the next session's watch. Appetize upload still skipped
+  (token not set — standing question, recorded at run 135, not
+  re-reported).
