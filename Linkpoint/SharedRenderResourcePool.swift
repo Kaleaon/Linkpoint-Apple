@@ -400,8 +400,15 @@ final class SharedRenderResourcePool {
     private var _packedHits: Int64 = 0
 
     /// Asynchronous texture streaming & priority pre-fetching
-    /// coordinator for this pool.
-    let textureStreamer: SharedTextureStreamer
+    /// coordinator for this pool. Lazy: the streamer holds the pool
+    /// unowned, so it can only be created once the pool itself is
+    /// fully initialized — `SharedTextureStreamer(pool: self)` in
+    /// `init` is a definite-initialization error ("'self' used
+    /// before all stored properties are initialized"). Every use
+    /// is post-init (method bodies + tests), so laziness changes
+    /// no behaviour.
+    lazy var textureStreamer: SharedTextureStreamer =
+        SharedTextureStreamer(pool: self)
 
     var textureCount: Int {
         textureLock.lock(); defer { textureLock.unlock() }
@@ -448,8 +455,6 @@ final class SharedRenderResourcePool {
                                        SharedRenderResourcePool.minPoolBytes)
         self.maxGeometryPoolBytes = max(maxGeometryPoolBytes,
                                         SharedRenderResourcePool.minPoolBytes)
-        // Last assignment: the streamer holds the pool unowned.
-        self.textureStreamer = SharedTextureStreamer(pool: self)
     }
 
     /// Update shared texture & geometry RAM budgets proportionally
