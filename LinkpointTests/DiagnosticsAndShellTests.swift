@@ -136,6 +136,75 @@ final class DiagnosticsAndShellTests: XCTestCase {
         }
     }
 
+    /// Design D220 (mirror cycle 234, session 746, Android 9e8e10e9):
+    /// the 11 D220 palettes land on iOS with token values verbatim
+    /// from design palettes.js mkPal (verified token-for-token
+    /// against the landed Android Palettes.kt). The two M3 baselines
+    /// keep their exact M3 seed primaries DELIBERATELY
+    /// (material_design pri 0xFF6750A4, material_design_dark pri
+    /// 0xFFD0BCFF) — iOS has no M3-purple leak assert, so no
+    /// carve-out is needed here; the values are pinned so a future
+    /// clamp change cannot silently move them. Family counts follow
+    /// the design FAMILIES table (s500 correction): Terminal 11 /
+    /// Console 9 / Metal 12 / Daylight 9.
+    func testD220ElevenPalettePresets() {
+        let d220: [String: (name: String, light: Bool, pri: UInt32, bg: UInt32)] = [
+            "cobalt": ("Linkpoint Cobalt", false, 0xFF38BDF8, 0xFF030712),
+            "gold": ("Linkpoint Gold", false, 0xFFD4AF37, 0xFF0A0D14),
+            "lcars_tng": ("LCARS — TNG", false, 0xFFFF9900, 0xFF000000),
+            "metro_cyan": ("Metro Cyan", false, 0xFF00AEEF, 0xFF000000),
+            "metro_zune": ("Metro Zune Orange", false, 0xFFF09609, 0xFF000000),
+            "stargate_atlantis": ("Stargate Atlantis", false, 0xFFC7A56A, 0xFF0B1B2E),
+            "stargate_sg1": ("Stargate SG-1", false, 0xFFFFC15A, 0xFF04141C),
+            "material_design": ("Material Design 3", true, 0xFF6750A4, 0xFFFEF7FF),
+            "material_design_dark": ("Material Design 3 Dark", false, 0xFFD0BCFF, 0xFF141218),
+            "liquid_glass": ("Liquid Glass", true, 0xFF0E64F3, 0xFFFFFFFF),
+            "liquid_glass_dark": ("Liquid Glass Dark", false, 0xFF0091FF, 0xFF000000),
+        ]
+        XCTAssertEqual(Palettes.all.count, 41)
+        for (key, want) in d220 {
+            let palette = Palettes.byKey(key)
+            XCTAssertEqual(palette.key, key, "D220: \(key) missing")
+            XCTAssertEqual(palette.name, want.name, "D220: \(key) name")
+            XCTAssertEqual(palette.light, want.light, "D220: \(key) light")
+            XCTAssertEqual(palette.tokens.count, 23, "D220: \(key) token count")
+            XCTAssertEqual(palette.tokens["pri"], want.pri, "D220: \(key) pri")
+            XCTAssertEqual(palette.tokens["bg"], want.bg, "D220: \(key) bg")
+        }
+
+        // The metro rename: the old "Metro Cyan" is now Windows Phone
+        // Metro, so the newcomer is the only entry with that name.
+        XCTAssertEqual(Palettes.byKey("metro").name, "Windows Phone Metro")
+        let names = Palettes.all.map(\.name)
+        XCTAssertEqual(names.count, Set(names).count, "D220: duplicate display names")
+
+        // Family partition per the design FAMILIES table (s500).
+        var counts: [PaletteFamily: Int] = [:]
+        for palette in Palettes.all {
+            counts[palette.family, default: 0] += 1
+        }
+        XCTAssertEqual(counts[.terminalNeon], 11, "D220: Terminal & Neon")
+        XCTAssertEqual(counts[.consoleAmber], 9, "D220: Console & Amber")
+        XCTAssertEqual(counts[.metalJewel], 12, "D220: Metal & Jewel")
+        XCTAssertEqual(counts[.daylight], 9, "D220: Daylight")
+        XCTAssertEqual(Palettes.byKey("metro_cyan").family, .terminalNeon)
+        XCTAssertEqual(Palettes.byKey("metro_zune").family, .terminalNeon)
+        XCTAssertEqual(Palettes.byKey("material_design_dark").family, .terminalNeon)
+        XCTAssertEqual(Palettes.byKey("liquid_glass_dark").family, .terminalNeon)
+        XCTAssertEqual(Palettes.byKey("lcars_tng").family, .consoleAmber)
+        XCTAssertEqual(Palettes.byKey("stargate_atlantis").family, .consoleAmber)
+        XCTAssertEqual(Palettes.byKey("stargate_sg1").family, .consoleAmber)
+        XCTAssertEqual(Palettes.byKey("forest").family, .consoleAmber)
+        XCTAssertEqual(Palettes.byKey("royalb").family, .consoleAmber)
+        XCTAssertEqual(Palettes.byKey("slateg").family, .metalJewel)
+        XCTAssertEqual(Palettes.byKey("cobalt").family, .metalJewel)
+        XCTAssertEqual(Palettes.byKey("gold").family, .metalJewel)
+
+        // Daylight ⟺ light still holds both ways with the 11 in.
+        XCTAssertTrue(Palettes.all.filter { $0.family == .daylight }.allSatisfy(\.light))
+        XCTAssertTrue(Palettes.all.filter { $0.family != .daylight }.allSatisfy { !$0.light })
+    }
+
     // MARK: - DiagnosticsLogBuffer, AutoBugReporter & SHA-256 Fingerprints
 
     func testDiagnosticsLogBufferRingAndBugReportSchemaV1() throws {
@@ -602,7 +671,7 @@ final class DiagnosticsAndShellTests: XCTestCase {
 
         // Mirror Cycle 80 layout pack and palette catalog parity + Cycle 90 milestone WCAG contrast.
         XCTAssertEqual(LayoutPacks.all.count, 8)
-        XCTAssertEqual(Palettes.all.count, 30)
+        XCTAssertEqual(Palettes.all.count, 41)
         let sampleTheme = LinkpointTheme.resolve(paletteKey: "emerald", layoutKey: "polished")
         for reached in [false, true] {
             let colors = AccessibleControlsDefaults.resolveTeleportMilestoneColors(

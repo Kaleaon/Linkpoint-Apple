@@ -4,8 +4,8 @@
 // The SwiftUI mirror of Android's AppearancePicker.kt: a
 // Layout Pack + Colour Pack switcher, accessible from the Login
 // screen and the ConnectedView button list so users can test any
-// of the 8 layout packs × 30 colour packs live in place. Layout
-// packs (8) in a two-column tile grid; colour packs (30,
+// of the 8 layout packs × 41 colour packs live in place. Layout
+// packs (8) in a two-column tile grid; colour packs (41,
 // filterable by family) in collapsible preset groups — every
 // group starts minimized (cycle 115), with an Expand all /
 // Minimize all toggle, an always-visible active-preset summary
