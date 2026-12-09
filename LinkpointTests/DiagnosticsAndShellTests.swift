@@ -78,7 +78,7 @@ final class DiagnosticsAndShellTests: XCTestCase {
         XCTAssertEqual(LayoutPacks.ruleRail.key, "rule_rail")
         XCTAssertEqual(LayoutPacks.terminal.name, "Terminal")
         XCTAssertEqual(LayoutPacks.metro.name, "Metro")
-        // The other four packs keep their names; keys unchanged.
+        // The other four of the original eight packs keep their names; keys unchanged.
         XCTAssertEqual(LayoutPacks.polished.name, "Polished / Glass")
         XCTAssertEqual(LayoutPacks.press.name, "Press")
         XCTAssertEqual(LayoutPacks.orbital.name, "Orbital HUD")
@@ -145,8 +145,10 @@ final class DiagnosticsAndShellTests: XCTestCase {
     /// 0xFFD0BCFF) — iOS has no M3-purple leak assert, so no
     /// carve-out is needed here; the values are pinned so a future
     /// clamp change cannot silently move them. Family counts follow
-    /// the design FAMILIES table (s500 correction): Terminal 11 /
-    /// Console 9 / Metal 12 / Daylight 9.
+    /// the design FAMILIES table (s500 correction), as extended by
+    /// mirror cycle 337: Terminal 16 / Console 12 / Metal 12 /
+    /// Daylight 11 (the 10 new packs are pinned by
+    /// testCycle337TenNewPalettesAndFourNewPacks).
     func testD220ElevenPalettePresets() {
         let d220: [String: (name: String, light: Bool, pri: UInt32, bg: UInt32)] = [
             "cobalt": ("Linkpoint Cobalt", false, 0xFF38BDF8, 0xFF030712),
@@ -161,7 +163,7 @@ final class DiagnosticsAndShellTests: XCTestCase {
             "liquid_glass": ("Liquid Glass", true, 0xFF0E64F3, 0xFFFFFFFF),
             "liquid_glass_dark": ("Liquid Glass Dark", false, 0xFF0091FF, 0xFF000000),
         ]
-        XCTAssertEqual(Palettes.all.count, 41)
+        XCTAssertEqual(Palettes.all.count, 51)
         for (key, want) in d220 {
             let palette = Palettes.byKey(key)
             XCTAssertEqual(palette.key, key, "D220: \(key) missing")
@@ -178,15 +180,16 @@ final class DiagnosticsAndShellTests: XCTestCase {
         let names = Palettes.all.map(\.name)
         XCTAssertEqual(names.count, Set(names).count, "D220: duplicate display names")
 
-        // Family partition per the design FAMILIES table (s500).
+        // Family partition per the design FAMILIES table (s500),
+        // as extended by mirror cycle 337 (10 new palettes).
         var counts: [PaletteFamily: Int] = [:]
         for palette in Palettes.all {
             counts[palette.family, default: 0] += 1
         }
-        XCTAssertEqual(counts[.terminalNeon], 11, "D220: Terminal & Neon")
-        XCTAssertEqual(counts[.consoleAmber], 9, "D220: Console & Amber")
+        XCTAssertEqual(counts[.terminalNeon], 16, "D220: Terminal & Neon")
+        XCTAssertEqual(counts[.consoleAmber], 12, "D220: Console & Amber")
         XCTAssertEqual(counts[.metalJewel], 12, "D220: Metal & Jewel")
-        XCTAssertEqual(counts[.daylight], 9, "D220: Daylight")
+        XCTAssertEqual(counts[.daylight], 11, "D220: Daylight")
         XCTAssertEqual(Palettes.byKey("metro_cyan").family, .terminalNeon)
         XCTAssertEqual(Palettes.byKey("metro_zune").family, .terminalNeon)
         XCTAssertEqual(Palettes.byKey("material_design_dark").family, .terminalNeon)
@@ -203,6 +206,89 @@ final class DiagnosticsAndShellTests: XCTestCase {
         // Daylight ⟺ light still holds both ways with the 11 in.
         XCTAssertTrue(Palettes.all.filter { $0.family == .daylight }.allSatisfy(\.light))
         XCTAssertTrue(Palettes.all.filter { $0.family != .daylight }.allSatisfy { !$0.light })
+    }
+
+    /// Mirror cycle 337 (Android a60b1d1c, release v2.0.0.106):
+    /// the 10 new palettes + 4 new layout packs land on iOS with
+    /// values verbatim from Palettes.kt / LayoutPacks.kt @ a60b1d1c
+    /// (Palettes.swift is generator output, never retyped; the pack
+    /// geometry is translated to iOS parameters — Font.Design for
+    /// FontFamily, headlineWeight per Android's `typographyFor`).
+    /// Combos go 41 × 8 = 328 → 51 × 12 = 612.
+    func testCycle337TenNewPalettesAndFourNewPacks() {
+        let newPalettes: [String: (name: String, light: Bool, pri: UInt32, bg: UInt32)] = [
+            "pipboy_green": ("Pip-Boy 3000 Green", false, 0xFF20FF6B, 0xFF040D06),
+            "pipboy_amber": ("Pip-Boy Mojave Amber", false, 0xFFFFB642, 0xFF100A03),
+            "pipboy_blue": ("Pip-Boy Vault Blue", false, 0xFF4CE0FF, 0xFF040C14),
+            "pipboy_white": ("Pip-Boy Monochrome", false, 0xFFE6F2EB, 0xFF060807),
+            "synthwave": ("Synthwave Arcade", false, 0xFFFF4FD8, 0xFF0B0618),
+            "cyber_ice": ("Cyber Ice", false, 0xFF5CEEFF, 0xFF050D12),
+            "lcars_picard": ("LCARS — Picard", false, 0xFFFF9C59, 0xFF000000),
+            "stargate_destiny": ("Stargate Destiny", false, 0xFFE0B46C, 0xFF0A0E14),
+            "pipboy_manual": ("Pip-Boy Field Manual", true, 0xFF166B3B, 0xFFF5F2E6),
+            "liquid_sky": ("Liquid Sky Daylight", true, 0xFF0E66D4, 0xFFF2F7FC),
+        ]
+        XCTAssertEqual(Palettes.all.count, 51)
+        XCTAssertEqual(LayoutPacks.all.count, 12)
+        XCTAssertEqual(Palettes.all.count * LayoutPacks.all.count, 612)
+        for (key, want) in newPalettes {
+            let palette = Palettes.byKey(key)
+            XCTAssertEqual(palette.key, key, "cycle 337: \(key) missing")
+            XCTAssertEqual(palette.name, want.name, "cycle 337: \(key) name")
+            XCTAssertEqual(palette.light, want.light, "cycle 337: \(key) light")
+            XCTAssertEqual(palette.tokens.count, 23, "cycle 337: \(key) token count")
+            XCTAssertEqual(palette.tokens["pri"], want.pri, "cycle 337: \(key) pri")
+            XCTAssertEqual(palette.tokens["bg"], want.bg, "cycle 337: \(key) bg")
+        }
+        let keys = Palettes.all.map(\.key)
+        XCTAssertEqual(keys.count, Set(keys).count, "cycle 337: duplicate palette keys")
+        let names = Palettes.all.map(\.name)
+        XCTAssertEqual(names.count, Set(names).count, "cycle 337: duplicate palette names")
+
+        // New palettes land in the right families (Android's
+        // PaletteDef.family() @ a60b1d1c: Terminal 16 / Console 12 /
+        // Metal 12 / Daylight 11).
+        XCTAssertEqual(Palettes.byKey("pipboy_green").family, .terminalNeon)
+        XCTAssertEqual(Palettes.byKey("pipboy_blue").family, .terminalNeon)
+        XCTAssertEqual(Palettes.byKey("pipboy_white").family, .terminalNeon)
+        XCTAssertEqual(Palettes.byKey("synthwave").family, .terminalNeon)
+        XCTAssertEqual(Palettes.byKey("cyber_ice").family, .terminalNeon)
+        XCTAssertEqual(Palettes.byKey("pipboy_amber").family, .consoleAmber)
+        XCTAssertEqual(Palettes.byKey("lcars_picard").family, .consoleAmber)
+        XCTAssertEqual(Palettes.byKey("stargate_destiny").family, .consoleAmber)
+        XCTAssertEqual(Palettes.byKey("pipboy_manual").family, .daylight)
+        XCTAssertEqual(Palettes.byKey("liquid_sky").family, .daylight)
+
+        // The 4 new packs: key / name / chrome / geometry verbatim
+        // from LayoutPacks.kt @ a60b1d1c (corners, border, spacing,
+        // letter spacing in points; headlineWeight per typographyFor).
+        let packs: [(LayoutPack, String, String, NavChrome, CGFloat, CGFloat, CGFloat, CGFloat, Bool, Bool, Font.Design, Font.Design, CGFloat, CGFloat, Font.Weight)] = [
+            (LayoutPacks.pipBoy, "pipboy", "Pip-Boy", .pipBoy, 2, 3, 4, 1.5, false, true, .monospaced, .monospaced, 8, 1.3, .bold),
+            (LayoutPacks.stargate, "stargate", "Stargate Command", .stargateCommand, 4, 6, 10, 1.25, false, true, .default, .default, 10, 1.4, .bold),
+            (LayoutPacks.liquidGlass, "liquid_glass", "Liquid Glass", .liquidGlass, 16, 22, 28, 1, false, false, .default, .default, 12, 0.15, .semibold),
+            (LayoutPacks.m3Expressive, "m3_expressive", "Material 3 Expressive", .m3Expressive, 12, 20, 28, 1, false, false, .default, .default, 12, 0.1, .bold),
+        ]
+        for (pack, key, name, chrome, cs, cm, cl, border, void, upper, display, body, spacing, tracking, weight) in packs {
+            XCTAssertEqual(pack.key, key, "cycle 337: \(key) key")
+            XCTAssertEqual(pack.name, name, "cycle 337: \(key) name")
+            XCTAssertEqual(pack.navChrome, chrome, "cycle 337: \(key) chrome")
+            XCTAssertEqual(pack.cornerSmall, cs, "cycle 337: \(key) cornerSmall")
+            XCTAssertEqual(pack.cornerMedium, cm, "cycle 337: \(key) cornerMedium")
+            XCTAssertEqual(pack.cornerLarge, cl, "cycle 337: \(key) cornerLarge")
+            XCTAssertEqual(pack.borderWidth, border, "cycle 337: \(key) borderWidth")
+            XCTAssertEqual(pack.useVoidBackground, void, "cycle 337: \(key) void")
+            XCTAssertEqual(pack.uppercaseHeaders, upper, "cycle 337: \(key) uppercase")
+            XCTAssertEqual(pack.displayDesign, display, "cycle 337: \(key) displayDesign")
+            XCTAssertEqual(pack.bodyDesign, body, "cycle 337: \(key) bodyDesign")
+            XCTAssertEqual(pack.spacingUnit, spacing, "cycle 337: \(key) spacingUnit")
+            XCTAssertEqual(pack.headerLetterSpacing, tracking, accuracy: 0.001, "cycle 337: \(key) tracking")
+            XCTAssertEqual(pack.headlineWeight, weight, "cycle 337: \(key) headlineWeight")
+            XCTAssertEqual(LayoutPacks.byKey(key).key, key, "cycle 337: \(key) byKey")
+        }
+        let packKeys = LayoutPacks.all.map(\.key)
+        XCTAssertEqual(packKeys.count, Set(packKeys).count, "cycle 337: duplicate pack keys")
+        XCTAssertEqual(LayoutPacks.default.key, "polished", "cycle 337: default pack unchanged")
+        XCTAssertEqual(Palettes.default.key, "ink", "cycle 337: default palette unchanged")
     }
 
     // MARK: - DiagnosticsLogBuffer, AutoBugReporter & SHA-256 Fingerprints
@@ -670,8 +756,8 @@ final class DiagnosticsAndShellTests: XCTestCase {
         XCTAssertNotNil(info["UILaunchScreen"])
 
         // Mirror Cycle 80 layout pack and palette catalog parity + Cycle 90 milestone WCAG contrast.
-        XCTAssertEqual(LayoutPacks.all.count, 8)
-        XCTAssertEqual(Palettes.all.count, 41)
+        XCTAssertEqual(LayoutPacks.all.count, 12)
+        XCTAssertEqual(Palettes.all.count, 51)
         let sampleTheme = LinkpointTheme.resolve(paletteKey: "emerald", layoutKey: "polished")
         for reached in [false, true] {
             let colors = AccessibleControlsDefaults.resolveTeleportMilestoneColors(

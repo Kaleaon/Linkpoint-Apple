@@ -37,8 +37,8 @@
 //   verbatim (including the active-index rule).
 // - D90.6: milestone colours reuse the iOS ColorContrast (already
 //   a bit-for-bit transliteration of Android's ColorContrast.kt) —
-//   the 328-combination check is RE-MEASURED on iOS schemes in
-//   vectors.py R18 (all 41 palettes × 8 packs), never carried from
+//   the 612-combination check is RE-MEASURED on iOS schemes in
+//   vectors.py R18 (all 51 palettes × 12 packs), never carried from
 //   the trunk's claim.
 // - D90.7: the trunk's "zero raw control calls" test has no iOS
 //   analogue as a ban — native Toggle / Slider / Stepper ARE the

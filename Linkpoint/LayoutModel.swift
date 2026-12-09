@@ -27,7 +27,7 @@
 //    list. An unknown palette key leaves the current palette
 //    unchanged (V-O1-2).
 //  F122.5 — pack resolution consults the iOS registry
-//    (LayoutPacks.byKey, 8 packs); an unknown pack key falls back to
+//    (LayoutPacks.byKey, 12 packs); an unknown pack key falls back to
 //    polished, the iOS default.
 //  F122.6 — persistence uses the SAME property keys as the bridge
 //    model (layout.pack.<key>.panel.<id>.*, schemaVersion 1), so a

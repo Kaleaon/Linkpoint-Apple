@@ -2,8 +2,8 @@
 //
 // The Swift mirror of Linkpoint-Android commit 4c7ea6f7 ("feat:
 // implement configurable layout packs and theme support", +2988/−312,
-// 19 files): the 8 layout packs (LayoutPacks.kt), the WCAG contrast
-// math (ColorContrast.kt), the 41 Ktheme colour packs (Palettes.kt —
+// 19 files): the 12 layout packs (LayoutPacks.kt), the WCAG contrast
+// math (ColorContrast.kt), the 51 Ktheme colour packs (Palettes.kt —
 // see Palettes.swift, generated, never retyped), the scheme builders
 // (Theme.kt), the Appearance picker (AppearancePicker.kt) and the
 // persisted layout/palette keys (Prefs.kt `layoutKey` / `paletteKey`).
@@ -32,8 +32,8 @@
 //   appearance governs from launch (the U-63 pre-login rule). A
 //   pre-login change with no remembered account is held pending for
 //   the next login (the pendingPreLoginLanguage pattern).
-// - The catalogue is the Android LANDED one (8 packs × 41 palettes =
-//   328 combinations), not the design site's 9 × 37 = 333: the design
+// - The catalogue is the Android LANDED one (12 packs × 51 palettes =
+//   612 combinations), not the design site's 9 × 37 = 333: the design
 //   site's frutiger_aero / art_deco / material3 / cyberpunk packs have
 //   no app pack, and rule_rail is app-only (see docs/LAYOUT-PACKS-IOS.md).
 //   Do NOT invent a pack or palette the Android commit does not define.
@@ -209,7 +209,7 @@ enum ColorContrast {
 }
 
 /// Structural navigation chrome for a layout pack — the Android
-/// NavChrome enum, same six cases, same meanings.
+/// NavChrome enum, same twelve cases, same meanings.
 enum NavChrome {
     /// Floating rounded glass/pill bottom dock (swaps to side rail on wide screens).
     case bottomDock
@@ -227,12 +227,20 @@ enum NavChrome {
     case orbitalHud
     /// Ultra-slim spatial dock/rail with compact spacing to maximize 3D viewport space.
     case compactDock
+    /// Retro-futuristic Pip-Boy CRT wrist console with notched top tabs, monospace telemetry, and optional scanlines.
+    case pipBoy
+    /// Stargate Command chevron console with 7-chevron telemetry strip and angular tactical framing.
+    case stargateCommand
+    /// Translucent floating Liquid Glass capsule dock with specular hairline rims and airy pill radii.
+    case liquidGlass
+    /// Bold Material Design 3 Expressive geometry with high-contrast pill indicators and expressive typography.
+    case m3Expressive
 }
 
 /// Immutable structural geometry & typography contract for a layout
 /// pack — the Android LayoutPack data class, same fields, same
-/// values. Any of the 8 layout packs pairs orthogonally with any of
-/// the 41 Ktheme palettes (design §7: geometry ⊥ colour).
+/// values. Any of the 12 layout packs pairs orthogonally with any of
+/// the 51 Ktheme palettes (design §7: geometry ⊥ colour).
 struct LayoutPack {
     var key: String
     var name: String
@@ -249,8 +257,9 @@ struct LayoutPack {
     var spacingUnit: CGFloat
     var headerLetterSpacing: CGFloat
     /// Headline weight per Android's `typographyFor`: TOP_PIVOT →
-    /// light, LCARS_SPLIT_FRAME / BOTTOM_TERMINAL / ORBITAL_HUD → bold,
-    /// BOTTOM_EDITORIAL and the rest → semibold.
+    /// light, LCARS_SPLIT_FRAME / BOTTOM_TERMINAL / ORBITAL_HUD /
+    /// PIP_BOY / STARGATE_COMMAND / M3_EXPRESSIVE → bold,
+    /// BOTTOM_EDITORIAL / LIQUID_GLASS and the rest → semibold.
     var headlineWeight: Font.Weight
 }
 
@@ -367,7 +376,67 @@ enum LayoutPacks {
         headerLetterSpacing: 0.2,
         headlineWeight: .semibold)
 
-    static let all: [LayoutPack] = [polished, terminal, lcars, metro, ruleRail, press, orbital, compact]
+    /// Mirror cycle 337 (Android a60b1d1c, release v2.0.0.106): the
+    /// 4 packs Android gained — values verbatim from LayoutPacks.kt
+    /// @ a60b1d1c, translated to iOS parameters (Font.Design for
+    /// FontFamily, headlineWeight per Android's `typographyFor`).
+    static let pipBoy = LayoutPack(
+        key: "pipboy",
+        name: "Pip-Boy",
+        subtitle: "CRT wrist console, notched tabs, scanlines & telemetry bar",
+        navChrome: .pipBoy,
+        cornerSmall: 2, cornerMedium: 3, cornerLarge: 4,
+        borderWidth: 1.5,
+        useVoidBackground: false,
+        uppercaseHeaders: true,
+        displayDesign: .monospaced, bodyDesign: .monospaced,
+        spacingUnit: 8,
+        headerLetterSpacing: 1.3,
+        headlineWeight: .bold)
+
+    static let stargate = LayoutPack(
+        key: "stargate",
+        name: "Stargate Command",
+        subtitle: "7-chevron telemetry strip, angular frames & tactical dock",
+        navChrome: .stargateCommand,
+        cornerSmall: 4, cornerMedium: 6, cornerLarge: 10,
+        borderWidth: 1.25,
+        useVoidBackground: false,
+        uppercaseHeaders: true,
+        displayDesign: .default, bodyDesign: .default,
+        spacingUnit: 10,
+        headerLetterSpacing: 1.4,
+        headlineWeight: .bold)
+
+    static let liquidGlass = LayoutPack(
+        key: "liquid_glass",
+        name: "Liquid Glass",
+        subtitle: "Frosted floating capsule dock, specular rims & airy depth",
+        navChrome: .liquidGlass,
+        cornerSmall: 16, cornerMedium: 22, cornerLarge: 28,
+        borderWidth: 1,
+        useVoidBackground: false,
+        uppercaseHeaders: false,
+        displayDesign: .default, bodyDesign: .default,
+        spacingUnit: 12,
+        headerLetterSpacing: 0.15,
+        headlineWeight: .semibold)
+
+    static let m3Expressive = LayoutPack(
+        key: "m3_expressive",
+        name: "Material 3 Expressive",
+        subtitle: "Bold pill indicators, expressive type & tactile M3 depth",
+        navChrome: .m3Expressive,
+        cornerSmall: 12, cornerMedium: 20, cornerLarge: 28,
+        borderWidth: 1,
+        useVoidBackground: false,
+        uppercaseHeaders: false,
+        displayDesign: .default, bodyDesign: .default,
+        spacingUnit: 12,
+        headerLetterSpacing: 0.1,
+        headlineWeight: .bold)
+
+    static let all: [LayoutPack] = [polished, terminal, lcars, metro, ruleRail, press, orbital, compact, pipBoy, stargate, liquidGlass, m3Expressive]
     static let `default`: LayoutPack = polished
 
     static func byKey(_ key: String?) -> LayoutPack {
@@ -450,16 +519,16 @@ struct PaletteDef {
     /// correction, following the design repo's explicit FAMILIES
     /// table): light palettes are Daylight; the two named key
     /// sets are Terminal & Neon / Console & Amber; everything
-    /// else is Metal & Jewel. Groups at 41 keys: 11 / 9 / 12 / 9.
+    /// else is Metal & Jewel. Groups at 51 keys: 16 / 12 / 12 / 11.
     /// The three pre-D220 corrections: forest + royalb are
     /// Console & Amber and slateg is Metal & Jewel (the old sets
     /// had them the other way round).
     var family: PaletteFamily {
         if light { return .daylight }
-        if ["ink", "metro", "noir", "aurora", "slatec", "cyberv", "phosphor", "metro_cyan", "metro_zune", "material_design_dark", "liquid_glass_dark"].contains(key) {
+        if ["ink", "metro", "noir", "aurora", "slatec", "cyberv", "phosphor", "metro_cyan", "metro_zune", "material_design_dark", "liquid_glass_dark", "pipboy_green", "pipboy_blue", "pipboy_white", "synthwave", "cyber_ice"].contains(key) {
             return .terminalNeon
         }
-        if ["lcars", "amber", "crimson", "obsidian_copper", "lcars_tng", "stargate_atlantis", "stargate_sg1", "forest", "royalb"].contains(key) {
+        if ["lcars", "amber", "crimson", "obsidian_copper", "lcars_tng", "stargate_atlantis", "stargate_sg1", "forest", "royalb", "pipboy_amber", "lcars_picard", "stargate_destiny"].contains(key) {
             return .consoleAmber
         }
         return .metalJewel

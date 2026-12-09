@@ -11,8 +11,8 @@ contrast enforcement, never an Android copy.
 - `Linkpoint/Theme.swift` — `LinkpointRGB` (0xAARRGGBB, sRGB),
   `ColorContrast` (WCAG 2.1 linearize / luminance / ratio / blend /
   `ensureMinContrast` / `ensureMinContrastAgainstBoth` / `bestOnColor`,
-  16-iteration binary search), `NavChrome` (8 cases), `LayoutPack` +
-  `LayoutPacks` (8 packs), `PaletteFamily` + labels, `PaletteDef`
+  16-iteration binary search), `NavChrome` (12 cases), `LayoutPack` +
+  `LayoutPacks` (12 packs), `PaletteFamily` + labels, `PaletteDef`
   (tokens, `color(_:)`, `family` rule), `LinkpointScheme` (40 slots)
   + `buildLinkpointScheme`, `LinkpointExtraColors` +
   `buildLinkpointExtraColors`, `LinkpointTheme` (resolve by keys,

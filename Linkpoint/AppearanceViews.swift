@@ -4,8 +4,8 @@
 // The SwiftUI mirror of Android's AppearancePicker.kt: a
 // Layout Pack + Colour Pack switcher, accessible from the Login
 // screen and the ConnectedView button list so users can test any
-// of the 8 layout packs × 41 colour packs live in place. Layout
-// packs (8) in a two-column tile grid; colour packs (41,
+// of the 12 layout packs × 51 colour packs live in place. Layout
+// packs (12) in a two-column tile grid; colour packs (51,
 // filterable by family) in collapsible preset groups — every
 // group starts minimized (cycle 115), with an Expand all /
 // Minimize all toggle, an always-visible active-preset summary
@@ -325,6 +325,55 @@ private struct LayoutWireframePreview: View {
                     Rectangle().fill(muted).frame(height: 3)
                     Rectangle().fill(surface)
                     Rectangle().fill(accent).frame(height: 3)
+                }
+                .padding(2)
+            case .pipBoy:
+                // CRT wrist console: notched top tabs over a
+                // telemetry bar with a scanline accent.
+                VStack(spacing: 2) {
+                    HStack(spacing: 2) {
+                        Rectangle().fill(accent).frame(width: 8, height: 4)
+                        Rectangle().fill(muted).frame(width: 8, height: 4)
+                        Rectangle().fill(accent).frame(width: 8, height: 4)
+                    }
+                    Rectangle().fill(surface)
+                    Rectangle().fill(accent).frame(height: 3)
+                }
+                .padding(2)
+            case .stargateCommand:
+                // 7-chevron telemetry strip over an angular frame.
+                VStack(spacing: 2) {
+                    HStack(spacing: 1) {
+                        ForEach(0..<7, id: \.self) { _ in
+                            Rectangle().fill(accent).frame(width: 3, height: 4)
+                        }
+                    }
+                    Rectangle().fill(surface)
+                    Rectangle().fill(muted).frame(height: 3)
+                }
+                .padding(2)
+            case .liquidGlass:
+                // Frosted floating capsule dock, airy pill radii.
+                VStack(spacing: 2) {
+                    Rectangle().fill(surface)
+                    Capsule()
+                        .fill(accent)
+                        .frame(height: 5)
+                        .padding(.horizontal, 6)
+                    Capsule()
+                        .fill(muted)
+                        .frame(height: 3)
+                        .padding(.horizontal, 10)
+                }
+                .padding(3)
+            case .m3Expressive:
+                // Bold pill indicator over expressive type bars.
+                VStack(alignment: .leading, spacing: 2) {
+                    Capsule()
+                        .fill(accent)
+                        .frame(width: 24, height: 5)
+                    Rectangle().fill(surface)
+                    Rectangle().fill(muted).frame(width: 18, height: 3)
                 }
                 .padding(2)
             }
