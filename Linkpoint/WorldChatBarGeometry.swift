@@ -1,0 +1,253 @@
+// WorldChatBarGeometry.swift — Mirror cycle 348 (STAGED, not landed)
+//
+// The WorldChatBar-geometry half of the 4-new-packs NavChrome
+// piece from Android `a60b1d1c` ("feat(viewer): add new UI layout
+// packs and movement preferences", v2.0.0.106), remote Android
+// head `d7557524`: `WorldChatBar.kt` (blob `dabd1dbf…`, 742
+// lines, re-pinned fresh this cycle, SHA recomputed locally
+// and matched) — the four NavChrome geometry `when`s (bar
+// shape, feed shape, container colour, border) plus the range
+// accents and the mini-feed constants, with the four new packs
+// (PIP_BOY / STARGATE_COMMAND / LIQUID_GLASS / M3_EXPRESSIVE)
+// pinned exactly from the `a60b1d1c` diff (parent `cea65f1a`,
+// `c346-WorldChatBar.patch`, 19 added lines).
+//
+// What is NOT here (separation, D348-6):
+// - `onMessageSent` + the focus-clear in `sendCurrentMessage`
+//   belong to W9 and were staged by cycle 347
+//   (`ChatComposer.swift.patch`): they are NOT re-mirrored.
+// - The bar VIEW itself (bottom-center dock, text field, send
+//   button, collapsible mini-feed, range toggle) is a queued
+//   follow-up: it needs the session chat feed + the composer
+//   wiring, and iOS has only the `ChatComposer` sheet today.
+//   This file is the NavChrome geometry that view will
+//   consume — bar/feed/container/border/elevation, range
+//   accents, testTags, and the feed constants — so the view
+//   lands with no geometry left to invent.
+//
+// iOS parameters: dp → pt 1:1; colours from `LinkpointTheme`
+// (never hardcoded); the mount geometry (BottomCenter, max
+// 680 pt — WorldScreen.kt:2078–2085, pinned by cycle 347)
+//   lives with the future bar view, not here.
+// No movement, no session verbs, no forward/back path:
+// pure geometry. Nothing here sends chat.
+//
+// Landing: 338 → 339 → 340 → 341 → 342 → 343 → 344 → 346 → 347,
+// then 348 (this leg). Blocked on Joe's s896 call.
+
+import SwiftUI
+
+/// Local-chat range — Android's `LocalChatRange`
+/// (WorldChatBar.kt:84–99). `chatType` is the wire type
+/// (Say 1, Shout 2, Whisper 0); `next()` cycles
+/// Say → Shout → Whisper → Say.
+enum WorldChatRange: String, CaseIterable, Equatable {
+    case say
+    case shout
+    case whisper
+
+    var chatType: Int {
+        switch self {
+        case .say: return 1
+        case .shout: return 2
+        case .whisper: return 0
+        }
+    }
+
+    /// Android's `shortLabel`, verbatim.
+    var shortLabel: String {
+        switch self {
+        case .say: return "Say"
+        case .shout: return "Shout"
+        case .whisper: return "Whisper"
+        }
+    }
+
+    /// Android's `placeholder`, verbatim (ellipsis is U+2026).
+    var placeholder: String {
+        switch self {
+        case .say: return "Say in local chat…"
+        case .shout: return "Shout in local chat…"
+        case .whisper: return "Whisper in local chat…"
+        }
+    }
+
+    func next() -> WorldChatRange {
+        switch self {
+        case .say: return .shout
+        case .shout: return .whisper
+        case .whisper: return .say
+        }
+    }
+}
+
+/// The pure NavChrome geometry for the world chat bar
+/// (`WorldChatBar.kt:426–468`) and its mini-feed. Every
+/// function is a direct translation of the matching `when
+/// (pack.navChrome)` at `d7557524`; the 4-new-packs branches
+/// are marked NEW below.
+enum WorldChatBarGeometry {
+
+    // MARK: Test tags (Android `testTag`, verbatim)
+
+    static let barTestTag = "world_chat_bar"
+    static let feedTestTag = "world_chat_feed"
+    static let historyToggleTestTag = "world_chat_history_toggle"
+    static let rangeToggleTestTag = "world_chat_range_toggle"
+    static let inputTestTag = "world_chat_input"
+    static let sendTestTag = "world_chat_send"
+    static let openFullChatTestTag = "world_chat_open_full"
+
+    // MARK: Feed constants
+
+    /// The mini-feed shows the last 12 LOCAL / OBJECT_IM /
+    /// SYSTEM lines, muted senders filtered
+    /// (WorldChatBar.kt:411–421).
+    static let recentLineLimit = 12
+    /// The feed list caps at 144 pt tall
+    /// (WorldChatBar.kt, `WorldChatMiniFeed`).
+    static let feedMaxHeight: CGFloat = 144
+    /// Empty-feed copy, verbatim.
+    static let emptyFeedText = "No nearby chat yet."
+    /// Feed header row background: surfaceContainerHighest
+    /// at 0.35 alpha (WorldChatBar.kt, mini-feed header).
+    static let feedHeaderBackgroundAlpha = 0.35
+
+    // MARK: Bar shape (WorldChatBar.kt:426–440)
+
+    /// NEW: PIP_BOY joins BOTTOM_TERMINAL / BOTTOM_EDITORIAL
+    /// (2 pt); STARGATE_COMMAND (4 pt); LIQUID_GLASS joins
+    /// ORBITAL_HUD (pill); M3_EXPRESSIVE joins BOTTOM_DOCK
+    /// (`cornerLarge`). LCARS is the uneven 20/10/20/10
+    /// (topStart/bottomStart 20, topEnd/bottomEnd 10).
+    static func barCornerRadii(navChrome: NavChrome, pack: LayoutPack) -> ChromeCornerRadii {
+        switch navChrome {
+        case .topPivot:
+            return .rectangle
+        case .lcarsSplitFrame:
+            return ChromeCornerRadii(topLeading: 20, topTrailing: 10, bottomLeading: 20, bottomTrailing: 10)
+        case .bottomTerminal, .bottomEditorial, .pipBoy:
+            return .uniform(2)
+        case .stargateCommand:
+            return .uniform(4)
+        case .leftRail:
+            return .uniform(6)
+        case .orbitalHud, .liquidGlass:
+            return .pill
+        case .compactDock:
+            return .uniform(pack.cornerMedium)
+        case .bottomDock, .m3Expressive:
+            return .uniform(pack.cornerLarge)
+        }
+    }
+
+    // MARK: Feed shape (WorldChatBar.kt:442–449)
+
+    /// NEW: PIP_BOY joins BOTTOM_TERMINAL / BOTTOM_EDITORIAL
+    /// (2 pt); STARGATE_COMMAND (4 pt); LIQUID_GLASS (24 pt);
+    /// M3_EXPRESSIVE (20 pt). LCARS is the uneven
+    /// 16/8/8/8 (topStart 16, topEnd 8, bottomStart 8,
+    /// bottomEnd 8). Everything else takes `cornerMedium`.
+    static func feedCornerRadii(navChrome: NavChrome, pack: LayoutPack) -> ChromeCornerRadii {
+        switch navChrome {
+        case .topPivot:
+            return .rectangle
+        case .bottomTerminal, .bottomEditorial, .pipBoy:
+            return .uniform(2)
+        case .stargateCommand:
+            return .uniform(4)
+        case .lcarsSplitFrame:
+            return ChromeCornerRadii(topLeading: 16, topTrailing: 8, bottomLeading: 8, bottomTrailing: 8)
+        case .liquidGlass:
+            return .uniform(24)
+        case .m3Expressive:
+            return .uniform(20)
+        default:
+            return .uniform(pack.cornerMedium)
+        }
+    }
+
+    // MARK: Container colour (WorldChatBar.kt:452–459)
+
+    /// NEW: PIP_BOY joins BOTTOM_TERMINAL (background α0.92
+    /// — note the value changed in `a60b1d1c` from α0.90 at
+    /// `cea65f1a` to α0.92); STARGATE_COMMAND
+    /// (surfaceContainerLow α0.92); LIQUID_GLASS
+    /// (surfaceContainerHigh α0.80); M3_EXPRESSIVE joins
+    /// ORBITAL_HUD (surfaceContainerHigh α0.90).
+    static func containerFill(navChrome: NavChrome, scheme: LinkpointScheme) -> ChromeFill {
+        switch navChrome {
+        case .lcarsSplitFrame:
+            return ChromeFill(rgb: .black, alpha: 0.88)
+        case .bottomTerminal, .pipBoy:
+            return ChromeFill(rgb: scheme.background, alpha: 0.92)
+        case .stargateCommand:
+            return ChromeFill(rgb: scheme.surfaceContainerLow, alpha: 0.92)
+        case .liquidGlass:
+            return ChromeFill(rgb: scheme.surfaceContainerHigh, alpha: 0.80)
+        case .orbitalHud, .m3Expressive:
+            return ChromeFill(rgb: scheme.surfaceContainerHigh, alpha: 0.90)
+        default:
+            return ChromeFill(rgb: scheme.surfaceContainer, alpha: 0.90)
+        }
+    }
+
+    // MARK: Border (WorldChatBar.kt:461–468)
+
+    /// NEW: PIP_BOY joins BOTTOM_TERMINAL (1.25 pt, primary
+    /// when focused else primary α0.65 — the width/alpha
+    /// changed in `a60b1d1c` from 1 pt / α0.55 at `cea65f1a`);
+    /// STARGATE_COMMAND (1.25 pt, primary α0.55 unfocused);
+    /// LIQUID_GLASS (1 pt, onSurface α0.24 unfocused);
+    /// M3_EXPRESSIVE joins ORBITAL_HUD (1 pt, primary α0.45
+    /// unfocused). The focused colour is always the primary.
+    static func border(navChrome: NavChrome, scheme: LinkpointScheme, focused: Bool) -> ChromeBorder {
+        let primary = scheme.primary
+        switch navChrome {
+        case .bottomTerminal, .pipBoy:
+            return ChromeBorder(width: 1.25, rgb: primary, alpha: focused ? 1.0 : 0.65)
+        case .stargateCommand:
+            return ChromeBorder(width: 1.25, rgb: primary, alpha: focused ? 1.0 : 0.55)
+        case .lcarsSplitFrame:
+            return ChromeBorder(width: 1.5, rgb: focused ? primary : scheme.secondary, alpha: focused ? 1.0 : 0.7)
+        case .liquidGlass:
+            return ChromeBorder(width: 1, rgb: focused ? primary : scheme.onSurface, alpha: focused ? 1.0 : 0.24)
+        case .orbitalHud, .m3Expressive:
+            return ChromeBorder(width: 1, rgb: primary, alpha: focused ? 1.0 : 0.45)
+        default:
+            return ChromeBorder(width: 1, rgb: focused ? primary : scheme.outlineVariant, alpha: focused ? 1.0 : 0.75)
+        }
+    }
+
+    // MARK: Elevation (WorldChatBar.kt:512, pre-existing)
+
+    /// Tonal elevation 4 dp for BOTTOM_DOCK / ORBITAL_HUD,
+    /// 0 otherwise. UNCHANGED in `a60b1d1c` — pinned here
+    /// because the future bar view needs it with the rest of
+    /// the geometry; no new pack joins the set.
+    static func tonalElevation(navChrome: NavChrome) -> CGFloat {
+        switch navChrome {
+        case .bottomDock, .orbitalHud:
+            return 4
+        default:
+            return 0
+        }
+    }
+
+    // MARK: Range accent (WorldChatBar.kt:541–554)
+
+    /// The range toggle chip: Say → primaryContainer,
+    /// Shout → tertiaryContainer, Whisper →
+    /// secondaryContainer (background / on-colour pair).
+    /// Range-independent — no NavChrome branch.
+    static func rangeAccent(range: WorldChatRange, scheme: LinkpointScheme) -> ChromeColorPair {
+        switch range {
+        case .say:
+            return ChromeColorPair(foreground: scheme.onPrimaryContainer, background: scheme.primaryContainer)
+        case .shout:
+            return ChromeColorPair(foreground: scheme.onTertiaryContainer, background: scheme.tertiaryContainer)
+        case .whisper:
+            return ChromeColorPair(foreground: scheme.onSecondaryContainer, background: scheme.secondaryContainer)
+        }
+    }
+}

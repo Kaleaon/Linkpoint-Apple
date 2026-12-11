@@ -174,7 +174,8 @@ struct WorldCockpitState: Equatable {
 // MARK: - Chip
 
 /// One cockpit chip: 48 pt min height, bordered, tinted while
-/// active — the iOS shape of Android's `ThemedHudChip`. The
+/// active — now the shared `ThemedHudChip` itself (cycle 348,
+/// `ThemedToolChrome.swift`), not a local lookalike. The
 /// `accessibilityIdentifier` carries the Android testTag
 /// verbatim so the UI tests address the same names.
 struct WorldCockpitChip: View {
@@ -185,15 +186,18 @@ struct WorldCockpitChip: View {
     var onTap: () -> Void
 
     var body: some View {
-        Button(action: onTap) {
-            Label(label, systemImage: systemImage)
-                .labelStyle(.titleAndIcon)
-        }
-        .buttonStyle(.bordered)
-        .controlSize(.regular)
-        .tint(active ? .accentColor : nil)
+        ThemedHudChip(
+            label: label,
+            systemImage: systemImage,
+            active: active,
+            accessibilityId: accessibilityId,
+            onTap: onTap
+        )
+        // The 48 pt cockpit floor stays at the CALL SITE:
+        // `ThemedHudChip` itself is 36 pt min (Android's
+        // `defaultMinSize(minHeight = 36.dp)`); the cockpit
+        // chips carry Android's 48 dp call-site floor.
         .frame(minHeight: 48)
-        .accessibilityIdentifier(accessibilityId)
     }
 }
 

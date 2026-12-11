@@ -143,19 +143,16 @@ struct WorldToolsMenu: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("World Tools")
-                        .font(.headline)
-                    Text("Photo, Gestures, Search, Camera & Tap Mode")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                Button("Done", action: onClose)
-                    .accessibilityIdentifier("tool_panel_close")
-            }
+        // The menu IS a ThemedToolPanel on Android ("World
+        // Tools", subtitle verbatim, TopStart top 112 pt max
+        // 380 pt per WorldDrawerMounts). The local header
+        // (title + subtitle + "Done") is replaced by the
+        // panel's own per-pack header; the close button keeps
+        // the `tool_panel_close` identifier (the panel sets
+        // it). The panel supplies the content padding
+        // (14/14/10 per branch), so the old uniform
+        // `.padding()` goes with the old header.
+        ThemedToolPanel(title: "World Tools", subtitle: "Photo, Gestures, Search, Camera & Tap Mode", onClose: onClose) {
             LazyVGrid(
                 columns: [GridItem(.adaptive(minimum: 120), spacing: 8)],
                 alignment: .leading,
@@ -166,7 +163,6 @@ struct WorldToolsMenu: View {
                 }
             }
         }
-        .padding()
         .accessibilityIdentifier("world_tools_drawer")
     }
 
@@ -174,46 +170,42 @@ struct WorldToolsMenu: View {
     private func menuChip(for item: WorldToolsMenuItem) -> some View {
         switch item {
         case .camera:
-            Button(action: onCycleCameraMode) {
-                Label("Camera: \(cockpit.cameraModeLabel)", systemImage: item.systemImage)
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-            .tint(cockpit.cameraModeLabel == "Orbit" ? nil : .accentColor)
+            ThemedHudChip(
+                label: "Camera: \(cockpit.cameraModeLabel)",
+                systemImage: item.systemImage,
+                active: cockpit.cameraModeLabel != "Orbit",
+                accessibilityId: item.testTag,
+                onTap: onCycleCameraMode
+            )
             .frame(minHeight: 48)
-            .accessibilityIdentifier(item.testTag)
         case .quickTouch:
-            Button(action: onToggleQuickTouch) {
-                Label(cockpit.quickTouchEnabled ? "Quick-Touch" : "Sheet Tap",
-                      systemImage: item.systemImage)
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-            .tint(cockpit.quickTouchEnabled ? .accentColor : nil)
+            ThemedHudChip(
+                label: cockpit.quickTouchEnabled ? "Quick-Touch" : "Sheet Tap",
+                systemImage: item.systemImage,
+                active: cockpit.quickTouchEnabled,
+                accessibilityId: item.testTag,
+                onTap: onToggleQuickTouch
+            )
             .frame(minHeight: 48)
-            .accessibilityIdentifier(item.testTag)
         case .rlva:
-            Button(action: { onSelectItem(.rlva) }) {
-                Label(
-                    cockpit.rlvaRestrictionCount > 0
-                        ? "RLVa (\(cockpit.rlvaRestrictionCount))"
-                        : "RLVa",
-                    systemImage: item.systemImage
-                )
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-            .tint(cockpit.rlvaRestrictionCount > 0 ? .accentColor : nil)
+            ThemedHudChip(
+                label: cockpit.rlvaRestrictionCount > 0
+                    ? "RLVa (\(cockpit.rlvaRestrictionCount))"
+                    : "RLVa",
+                systemImage: item.systemImage,
+                active: cockpit.rlvaRestrictionCount > 0,
+                accessibilityId: item.testTag,
+                onTap: { onSelectItem(.rlva) }
+            )
             .frame(minHeight: 48)
-            .accessibilityIdentifier(item.testTag)
         default:
-            Button(action: { onSelectItem(item) }) {
-                Label(item.label, systemImage: item.systemImage)
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
+            ThemedHudChip(
+                label: item.label,
+                systemImage: item.systemImage,
+                accessibilityId: item.testTag,
+                onTap: { onSelectItem(item) }
+            )
             .frame(minHeight: 48)
-            .accessibilityIdentifier(item.testTag)
         }
     }
 }

@@ -1,0 +1,445 @@
+// ThemedToolChromeTests.swift — Mirror cycle 348 (STAGED, not landed)
+//
+// XCTest cases for the pure NavChrome geometry staged this
+// cycle (`ThemedToolChrome.swift`, `WorldChatBarGeometry.swift`,
+// `AdaptiveSplitCockpit.swift`). Every expectation is pinned
+// from the Android source at `d7557524` (`ThemedToolChrome.kt`
+// blob `f86fefbb…`, `WorldChatBar.kt` blob `dabd1dbf…`,
+// `AdaptiveSplitCockpit.kt` blob `d4f62ae9…`); the independent
+// vectors script (`test-vectors/c348-ios-navchrome-vectors.py`)
+// re-implements the same tables from the Kotlin and must agree
+// with this file. The SwiftUI views (`ThemedToolPanel` /
+// `ThemedHudChip` / `ThemedSectionTitle`) are not hosted here —
+// no Xcode in this sandbox — so they are verified by balance
+// checks + review, not by these tests (see LANDING-NOTE §7).
+//
+// The default theme is the fixture; each test overrides only
+// `layout.navChrome` (and reads `scheme` / `extra` from the
+// same theme). Accent is the primary slot throughout, as in
+// the Android call sites (`accentColor` defaults to
+// `colorScheme.primary`).
+
+import XCTest
+@testable import Linkpoint
+
+final class ThemedToolChromeTests: XCTestCase {
+
+    private func theme(for navChrome: NavChrome) -> LinkpointTheme {
+        var theme = LinkpointTheme.default
+        theme.layout.navChrome = navChrome
+        return theme
+    }
+
+    private func headerColors(for navChrome: NavChrome) -> (theme: LinkpointTheme, pair: ChromeColorPair) {
+        let theme = theme(for: navChrome)
+        let pair = ThemedToolChromeGeometry.panelHeaderColors(
+            navChrome: navChrome, accent: theme.scheme.primary, accentSlot: .primary,
+            scheme: theme.scheme, extra: theme.extra
+        )
+        return (theme, pair)
+    }
+
+    private func chipColors(for navChrome: NavChrome, active: Bool) -> (theme: LinkpointTheme, pair: ChromeColorPair) {
+        let theme = theme(for: navChrome)
+        let pair = ThemedToolChromeGeometry.hudChipColors(
+            active: active, accent: theme.scheme.primary, accentSlot: .primary,
+            navChrome: navChrome, scheme: theme.scheme, extra: theme.extra
+        )
+        return (theme, pair)
+    }
+
+    // MARK: - Panel header colours
+
+    func testPipBoyHeaderJoinsBottomTerminal() {
+        let (_, pipBoy) = headerColors(for: .pipBoy)
+        let (_, terminal) = headerColors(for: .bottomTerminal)
+        XCTAssertEqual(pipBoy, terminal)
+        let theme = theme(for: .pipBoy)
+        XCTAssertEqual(pipBoy.background, ColorContrast.blend(theme.scheme.background, theme.scheme.primary, fraction: 0.14))
+        XCTAssertGreaterThanOrEqual(ColorContrast.contrastRatio(pipBoy.foreground, pipBoy.background), ColorContrast.wcagAAText)
+    }
+
+    func testStargateHeaderBlendsSurfaceContainerLow() {
+        let (theme, pair) = headerColors(for: .stargateCommand)
+        XCTAssertEqual(pair.background, ColorContrast.blend(theme.scheme.surfaceContainerLow, theme.scheme.primary, fraction: 0.14))
+        XCTAssertGreaterThanOrEqual(ColorContrast.contrastRatio(pair.foreground, pair.background), ColorContrast.wcagAAText)
+    }
+
+    func testLiquidGlassHeaderBlendsSurfaceContainerHigh() {
+        let (theme, pair) = headerColors(for: .liquidGlass)
+        XCTAssertEqual(pair.background, ColorContrast.blend(theme.scheme.surfaceContainerHigh, theme.scheme.primary, fraction: 0.10))
+        XCTAssertEqual(pair, headerColors(for: .orbitalHud).pair)
+        XCTAssertGreaterThanOrEqual(ColorContrast.contrastRatio(pair.foreground, pair.background), ColorContrast.wcagAAText)
+    }
+
+    func testM3HeaderIsPlainSurfaceContainerHigh() {
+        let (theme, pair) = headerColors(for: .m3Expressive)
+        XCTAssertEqual(pair.background, theme.scheme.surfaceContainerHigh)
+        XCTAssertGreaterThanOrEqual(ColorContrast.contrastRatio(pair.foreground, pair.background), ColorContrast.wcagAAText)
+    }
+
+    func testPreExistingHeaderBranchesUnchanged() {
+        XCTAssertEqual(headerColors(for: .lcarsSplitFrame).pair.background, theme(for: .lcarsSplitFrame).scheme.primary)
+        XCTAssertEqual(headerColors(for: .topPivot).pair.background, theme(for: .topPivot).scheme.surface)
+        XCTAssertEqual(headerColors(for: .bottomDock).pair.background, theme(for: .bottomDock).scheme.surfaceContainerHigh)
+        XCTAssertEqual(headerColors(for: .leftRail).pair.background, theme(for: .leftRail).scheme.surfaceContainer)
+        XCTAssertEqual(headerColors(for: .compactDock).pair.background, theme(for: .compactDock).scheme.surfaceContainer)
+    }
+
+    // MARK: - Panel shape / container / border / elevation
+
+    func testPanelCornerRadiiNewPacks() {
+        let theme = theme(for: .pipBoy)
+        XCTAssertEqual(ThemedToolChromeGeometry.panelCornerRadii(navChrome: .pipBoy, pack: theme.layout), .uniform(2))
+        XCTAssertEqual(ThemedToolChromeGeometry.panelCornerRadii(navChrome: .stargateCommand, pack: theme.layout), .uniform(6))
+        XCTAssertEqual(ThemedToolChromeGeometry.panelCornerRadii(navChrome: .liquidGlass, pack: theme.layout), .uniform(theme.layout.cornerLarge))
+        XCTAssertEqual(ThemedToolChromeGeometry.panelCornerRadii(navChrome: .m3Expressive, pack: theme.layout), .uniform(theme.layout.cornerLarge))
+        XCTAssertEqual(ThemedToolChromeGeometry.panelCornerRadii(navChrome: .compactDock, pack: theme.layout), .uniform(theme.layout.cornerMedium))
+        XCTAssertEqual(
+            ThemedToolChromeGeometry.panelCornerRadii(navChrome: .lcarsSplitFrame, pack: theme.layout),
+            ChromeCornerRadii(topLeading: 24, topTrailing: 10, bottomLeading: 24, bottomTrailing: 10)
+        )
+        XCTAssertEqual(ThemedToolChromeGeometry.panelCornerRadii(navChrome: .topPivot, pack: theme.layout), .rectangle)
+    }
+
+    func testPanelContainerFillNewPacks() {
+        let theme = theme(for: .pipBoy)
+        XCTAssertEqual(
+            ThemedToolChromeGeometry.panelContainerFill(navChrome: .pipBoy, scheme: theme.scheme),
+            ChromeFill(rgb: theme.scheme.background, alpha: 0.95)
+        )
+        XCTAssertEqual(
+            ThemedToolChromeGeometry.panelContainerFill(navChrome: .stargateCommand, scheme: theme.scheme),
+            ChromeFill(rgb: theme.scheme.surfaceContainerLow, alpha: 0.95)
+        )
+        XCTAssertEqual(
+            ThemedToolChromeGeometry.panelContainerFill(navChrome: .liquidGlass, scheme: theme.scheme),
+            ChromeFill(rgb: theme.scheme.surfaceContainerHigh, alpha: 0.85)
+        )
+        XCTAssertEqual(
+            ThemedToolChromeGeometry.panelContainerFill(navChrome: .m3Expressive, scheme: theme.scheme),
+            ChromeFill(rgb: theme.scheme.surfaceContainerHigh, alpha: 0.96)
+        )
+        XCTAssertEqual(
+            ThemedToolChromeGeometry.panelContainerFill(navChrome: .lcarsSplitFrame, scheme: theme.scheme),
+            ChromeFill(rgb: .black, alpha: 0.94)
+        )
+    }
+
+    func testPanelBorderNewPacks() {
+        let theme = theme(for: .pipBoy)
+        XCTAssertEqual(
+            ThemedToolChromeGeometry.panelBorder(navChrome: .pipBoy, accent: theme.scheme.primary, scheme: theme.scheme),
+            ChromeBorder(width: 1.5, rgb: theme.scheme.primary, alpha: 0.85)
+        )
+        XCTAssertEqual(
+            ThemedToolChromeGeometry.panelBorder(navChrome: .stargateCommand, accent: theme.scheme.primary, scheme: theme.scheme),
+            ChromeBorder(width: 1.25, rgb: theme.scheme.primary, alpha: 0.65)
+        )
+        XCTAssertEqual(
+            ThemedToolChromeGeometry.panelBorder(navChrome: .liquidGlass, accent: theme.scheme.primary, scheme: theme.scheme),
+            ChromeBorder(width: 1, rgb: theme.scheme.onSurface, alpha: 0.24)
+        )
+        XCTAssertEqual(
+            ThemedToolChromeGeometry.panelBorder(navChrome: .m3Expressive, accent: theme.scheme.primary, scheme: theme.scheme),
+            ChromeBorder(width: 1, rgb: theme.scheme.outlineVariant, alpha: 0.5)
+        )
+        XCTAssertNil(ThemedToolChromeGeometry.panelBorder(navChrome: .lcarsSplitFrame, accent: theme.scheme.primary, scheme: theme.scheme))
+        XCTAssertNil(ThemedToolChromeGeometry.panelBorder(navChrome: .topPivot, accent: theme.scheme.primary, scheme: theme.scheme))
+        XCTAssertEqual(
+            ThemedToolChromeGeometry.panelBorder(navChrome: .bottomTerminal, accent: theme.scheme.primary, scheme: theme.scheme),
+            ChromeBorder(width: 1, rgb: theme.scheme.primary, alpha: 0.7)
+        )
+    }
+
+    func testPanelElevatedSet() {
+        for chrome: NavChrome in [.bottomDock, .orbitalHud, .liquidGlass, .m3Expressive] {
+            XCTAssertTrue(ThemedToolChromeGeometry.panelIsElevated(navChrome: chrome), "\(chrome) must be elevated")
+        }
+        for chrome: NavChrome in [.topPivot, .lcarsSplitFrame, .bottomTerminal, .pipBoy, .stargateCommand, .leftRail, .bottomEditorial, .compactDock] {
+            XCTAssertFalse(ThemedToolChromeGeometry.panelIsElevated(navChrome: chrome), "\(chrome) must not be elevated")
+        }
+    }
+
+    // MARK: - HUD chip colours / shape / background / border
+
+    func testActiveChipIsAccentFill() {
+        let (theme, pair) = chipColors(for: .pipBoy, active: true)
+        XCTAssertEqual(pair.background, theme.scheme.primary)
+        XCTAssertGreaterThanOrEqual(ColorContrast.contrastRatio(pair.foreground, pair.background), ColorContrast.wcagAAText)
+    }
+
+    func testInactiveChipColorsNewPacks() {
+        let (theme, pipBoy) = chipColors(for: .pipBoy, active: false)
+        XCTAssertEqual(pipBoy.background, theme.scheme.background)
+        XCTAssertEqual(pipBoy, chipColors(for: .bottomTerminal, active: false).pair)
+        let (_, stargate) = chipColors(for: .stargateCommand, active: false)
+        XCTAssertEqual(stargate.background, theme.scheme.surfaceContainerLow)
+        XCTAssertEqual(stargate.foreground, ColorContrast.ensureMinContrast(fg: theme.scheme.onSurface, bg: theme.scheme.surfaceContainerLow))
+        let (_, lcars) = chipColors(for: .lcarsSplitFrame, active: false)
+        XCTAssertEqual(lcars.background, .black)
+    }
+
+    func testHudChipCornerRadiiNewPacks() {
+        let theme = theme(for: .pipBoy)
+        XCTAssertEqual(ThemedToolChromeGeometry.hudChipCornerRadii(navChrome: .pipBoy, pack: theme.layout), .uniform(2))
+        XCTAssertEqual(ThemedToolChromeGeometry.hudChipCornerRadii(navChrome: .stargateCommand, pack: theme.layout), .uniform(4))
+        XCTAssertTrue(ThemedToolChromeGeometry.hudChipCornerRadii(navChrome: .liquidGlass, pack: theme.layout).isPill)
+        XCTAssertTrue(ThemedToolChromeGeometry.hudChipCornerRadii(navChrome: .m3Expressive, pack: theme.layout).isPill)
+        XCTAssertTrue(ThemedToolChromeGeometry.hudChipCornerRadii(navChrome: .lcarsSplitFrame, pack: theme.layout).isPill)
+        XCTAssertEqual(ThemedToolChromeGeometry.hudChipCornerRadii(navChrome: .compactDock, pack: theme.layout), .uniform(8))
+        XCTAssertEqual(ThemedToolChromeGeometry.hudChipCornerRadii(navChrome: .topPivot, pack: theme.layout), .rectangle)
+    }
+
+    func testHudChipBackgroundNewPacks() {
+        let theme = theme(for: .pipBoy)
+        XCTAssertEqual(
+            ThemedToolChromeGeometry.hudChipBackground(active: false, navChrome: .liquidGlass, scheme: theme.scheme, baseBackground: theme.scheme.surfaceContainerHigh),
+            ChromeFill(rgb: theme.scheme.surfaceContainerHigh, alpha: 0.78)
+        )
+        XCTAssertEqual(
+            ThemedToolChromeGeometry.hudChipBackground(active: false, navChrome: .stargateCommand, scheme: theme.scheme, baseBackground: theme.scheme.surfaceContainerLow),
+            ChromeFill(rgb: theme.scheme.surfaceContainerLow, alpha: 0.88)
+        )
+        XCTAssertEqual(
+            ThemedToolChromeGeometry.hudChipBackground(active: false, navChrome: .pipBoy, scheme: theme.scheme, baseBackground: theme.scheme.background),
+            ChromeFill(rgb: theme.scheme.background, alpha: 0.88)
+        )
+        XCTAssertEqual(
+            ThemedToolChromeGeometry.hudChipBackground(active: false, navChrome: .lcarsSplitFrame, scheme: theme.scheme, baseBackground: .black),
+            ChromeFill(rgb: .black, alpha: 0.85)
+        )
+    }
+
+    func testHudChipBorderNewPacks() {
+        let theme = theme(for: .pipBoy)
+        XCTAssertEqual(
+            ThemedToolChromeGeometry.hudChipBorder(navChrome: .pipBoy, accent: theme.scheme.primary, scheme: theme.scheme, active: true),
+            ChromeBorder(width: 1.5, rgb: theme.scheme.primary, alpha: 1.0)
+        )
+        XCTAssertEqual(
+            ThemedToolChromeGeometry.hudChipBorder(navChrome: .pipBoy, accent: theme.scheme.primary, scheme: theme.scheme, active: false),
+            ChromeBorder(width: 1.5, rgb: theme.scheme.primary, alpha: 0.55)
+        )
+        XCTAssertEqual(
+            ThemedToolChromeGeometry.hudChipBorder(navChrome: .stargateCommand, accent: theme.scheme.primary, scheme: theme.scheme, active: true),
+            ChromeBorder(width: 1.25, rgb: theme.scheme.primary, alpha: 1.0)
+        )
+        XCTAssertEqual(
+            ThemedToolChromeGeometry.hudChipBorder(navChrome: .liquidGlass, accent: theme.scheme.primary, scheme: theme.scheme, active: false),
+            ChromeBorder(width: 1, rgb: theme.scheme.onSurface, alpha: 0.22)
+        )
+        XCTAssertEqual(
+            ThemedToolChromeGeometry.hudChipBorder(navChrome: .m3Expressive, accent: theme.scheme.primary, scheme: theme.scheme, active: false),
+            ChromeBorder(width: 1, rgb: theme.scheme.outlineVariant, alpha: 1.0)
+        )
+        XCTAssertNil(ThemedToolChromeGeometry.hudChipBorder(navChrome: .topPivot, accent: theme.scheme.primary, scheme: theme.scheme, active: false))
+    }
+
+    // MARK: - Chat bar geometry
+
+    func testChatBarCornerRadiiNewPacks() {
+        let theme = theme(for: .pipBoy)
+        XCTAssertEqual(WorldChatBarGeometry.barCornerRadii(navChrome: .pipBoy, pack: theme.layout), .uniform(2))
+        XCTAssertEqual(WorldChatBarGeometry.barCornerRadii(navChrome: .stargateCommand, pack: theme.layout), .uniform(4))
+        XCTAssertTrue(WorldChatBarGeometry.barCornerRadii(navChrome: .liquidGlass, pack: theme.layout).isPill)
+        XCTAssertEqual(WorldChatBarGeometry.barCornerRadii(navChrome: .m3Expressive, pack: theme.layout), .uniform(theme.layout.cornerLarge))
+        XCTAssertEqual(
+            WorldChatBarGeometry.barCornerRadii(navChrome: .lcarsSplitFrame, pack: theme.layout),
+            ChromeCornerRadii(topLeading: 20, topTrailing: 10, bottomLeading: 20, bottomTrailing: 10)
+        )
+        XCTAssertEqual(WorldChatBarGeometry.barCornerRadii(navChrome: .compactDock, pack: theme.layout), .uniform(theme.layout.cornerMedium))
+    }
+
+    func testChatFeedCornerRadiiNewPacks() {
+        let theme = theme(for: .pipBoy)
+        XCTAssertEqual(WorldChatBarGeometry.feedCornerRadii(navChrome: .liquidGlass, pack: theme.layout), .uniform(24))
+        XCTAssertEqual(WorldChatBarGeometry.feedCornerRadii(navChrome: .m3Expressive, pack: theme.layout), .uniform(20))
+        XCTAssertEqual(WorldChatBarGeometry.feedCornerRadii(navChrome: .pipBoy, pack: theme.layout), .uniform(2))
+        XCTAssertEqual(WorldChatBarGeometry.feedCornerRadii(navChrome: .stargateCommand, pack: theme.layout), .uniform(4))
+        XCTAssertEqual(
+            WorldChatBarGeometry.feedCornerRadii(navChrome: .lcarsSplitFrame, pack: theme.layout),
+            ChromeCornerRadii(topLeading: 16, topTrailing: 8, bottomLeading: 8, bottomTrailing: 8)
+        )
+        XCTAssertEqual(WorldChatBarGeometry.feedCornerRadii(navChrome: .topPivot, pack: theme.layout), .rectangle)
+        XCTAssertEqual(WorldChatBarGeometry.feedCornerRadii(navChrome: .bottomDock, pack: theme.layout), .uniform(theme.layout.cornerMedium))
+    }
+
+    func testChatBarContainerFillNewPacks() {
+        let theme = theme(for: .pipBoy)
+        XCTAssertEqual(
+            WorldChatBarGeometry.containerFill(navChrome: .pipBoy, scheme: theme.scheme),
+            ChromeFill(rgb: theme.scheme.background, alpha: 0.92)
+        )
+        XCTAssertEqual(
+            WorldChatBarGeometry.containerFill(navChrome: .stargateCommand, scheme: theme.scheme),
+            ChromeFill(rgb: theme.scheme.surfaceContainerLow, alpha: 0.92)
+        )
+        XCTAssertEqual(
+            WorldChatBarGeometry.containerFill(navChrome: .liquidGlass, scheme: theme.scheme),
+            ChromeFill(rgb: theme.scheme.surfaceContainerHigh, alpha: 0.80)
+        )
+        XCTAssertEqual(
+            WorldChatBarGeometry.containerFill(navChrome: .m3Expressive, scheme: theme.scheme),
+            ChromeFill(rgb: theme.scheme.surfaceContainerHigh, alpha: 0.90)
+        )
+        XCTAssertEqual(
+            WorldChatBarGeometry.containerFill(navChrome: .lcarsSplitFrame, scheme: theme.scheme),
+            ChromeFill(rgb: .black, alpha: 0.88)
+        )
+        XCTAssertEqual(
+            WorldChatBarGeometry.containerFill(navChrome: .bottomDock, scheme: theme.scheme),
+            ChromeFill(rgb: theme.scheme.surfaceContainer, alpha: 0.90)
+        )
+    }
+
+    func testChatBarBorderNewPacks() {
+        let theme = theme(for: .pipBoy)
+        XCTAssertEqual(
+            WorldChatBarGeometry.border(navChrome: .pipBoy, scheme: theme.scheme, focused: false),
+            ChromeBorder(width: 1.25, rgb: theme.scheme.primary, alpha: 0.65)
+        )
+        XCTAssertEqual(
+            WorldChatBarGeometry.border(navChrome: .pipBoy, scheme: theme.scheme, focused: true),
+            ChromeBorder(width: 1.25, rgb: theme.scheme.primary, alpha: 1.0)
+        )
+        XCTAssertEqual(
+            WorldChatBarGeometry.border(navChrome: .stargateCommand, scheme: theme.scheme, focused: false),
+            ChromeBorder(width: 1.25, rgb: theme.scheme.primary, alpha: 0.55)
+        )
+        XCTAssertEqual(
+            WorldChatBarGeometry.border(navChrome: .liquidGlass, scheme: theme.scheme, focused: false),
+            ChromeBorder(width: 1, rgb: theme.scheme.onSurface, alpha: 0.24)
+        )
+        XCTAssertEqual(
+            WorldChatBarGeometry.border(navChrome: .lcarsSplitFrame, scheme: theme.scheme, focused: false),
+            ChromeBorder(width: 1.5, rgb: theme.scheme.secondary, alpha: 0.7)
+        )
+        XCTAssertEqual(
+            WorldChatBarGeometry.border(navChrome: .bottomDock, scheme: theme.scheme, focused: false),
+            ChromeBorder(width: 1, rgb: theme.scheme.outlineVariant, alpha: 0.75)
+        )
+    }
+
+    func testChatBarElevationUnchangedSet() {
+        XCTAssertEqual(WorldChatBarGeometry.tonalElevation(navChrome: .bottomDock), 4)
+        XCTAssertEqual(WorldChatBarGeometry.tonalElevation(navChrome: .orbitalHud), 4)
+        XCTAssertEqual(WorldChatBarGeometry.tonalElevation(navChrome: .liquidGlass), 0)
+        XCTAssertEqual(WorldChatBarGeometry.tonalElevation(navChrome: .m3Expressive), 0)
+        XCTAssertEqual(WorldChatBarGeometry.tonalElevation(navChrome: .pipBoy), 0)
+    }
+
+    func testChatRangeCycleAndLabels() {
+        XCTAssertEqual(WorldChatRange.say.next(), .shout)
+        XCTAssertEqual(WorldChatRange.shout.next(), .whisper)
+        XCTAssertEqual(WorldChatRange.whisper.next(), .say)
+        XCTAssertEqual(WorldChatRange.say.chatType, 1)
+        XCTAssertEqual(WorldChatRange.shout.chatType, 2)
+        XCTAssertEqual(WorldChatRange.whisper.chatType, 0)
+        XCTAssertEqual(WorldChatRange.say.shortLabel, "Say")
+        XCTAssertEqual(WorldChatRange.shout.shortLabel, "Shout")
+        XCTAssertEqual(WorldChatRange.whisper.shortLabel, "Whisper")
+        XCTAssertEqual(WorldChatRange.say.placeholder, "Say in local chat…")
+        XCTAssertEqual(WorldChatRange.shout.placeholder, "Shout in local chat…")
+        XCTAssertEqual(WorldChatRange.whisper.placeholder, "Whisper in local chat…")
+    }
+
+    func testChatRangeAccents() {
+        let theme = theme(for: .pipBoy)
+        XCTAssertEqual(
+            WorldChatBarGeometry.rangeAccent(range: .say, scheme: theme.scheme),
+            ChromeColorPair(foreground: theme.scheme.onPrimaryContainer, background: theme.scheme.primaryContainer)
+        )
+        XCTAssertEqual(
+            WorldChatBarGeometry.rangeAccent(range: .shout, scheme: theme.scheme),
+            ChromeColorPair(foreground: theme.scheme.onTertiaryContainer, background: theme.scheme.tertiaryContainer)
+        )
+        XCTAssertEqual(
+            WorldChatBarGeometry.rangeAccent(range: .whisper, scheme: theme.scheme),
+            ChromeColorPair(foreground: theme.scheme.onSecondaryContainer, background: theme.scheme.secondaryContainer)
+        )
+    }
+
+    func testChatFeedConstants() {
+        XCTAssertEqual(WorldChatBarGeometry.recentLineLimit, 12)
+        XCTAssertEqual(WorldChatBarGeometry.feedMaxHeight, 144)
+        XCTAssertEqual(WorldChatBarGeometry.emptyFeedText, "No nearby chat yet.")
+        XCTAssertEqual(WorldChatBarGeometry.feedHeaderBackgroundAlpha, 0.35, accuracy: 0.001)
+        XCTAssertEqual(WorldChatBarGeometry.barTestTag, "world_chat_bar")
+        XCTAssertEqual(WorldChatBarGeometry.feedTestTag, "world_chat_feed")
+        XCTAssertEqual(WorldChatBarGeometry.historyToggleTestTag, "world_chat_history_toggle")
+        XCTAssertEqual(WorldChatBarGeometry.rangeToggleTestTag, "world_chat_range_toggle")
+        XCTAssertEqual(WorldChatBarGeometry.inputTestTag, "world_chat_input")
+        XCTAssertEqual(WorldChatBarGeometry.sendTestTag, "world_chat_send")
+        XCTAssertEqual(WorldChatBarGeometry.openFullChatTestTag, "world_chat_open_full")
+    }
+
+    // MARK: - Adaptive split cockpit
+
+    func testSplitHeaderBackgroundNewPacks() {
+        let theme = theme(for: .pipBoy)
+        XCTAssertEqual(AdaptiveSplitCockpitGeometry.headerBackground(navChrome: .pipBoy, scheme: theme.scheme), theme.scheme.background)
+        XCTAssertEqual(AdaptiveSplitCockpitGeometry.headerBackground(navChrome: .stargateCommand, scheme: theme.scheme), theme.scheme.surfaceContainerLow)
+        XCTAssertEqual(AdaptiveSplitCockpitGeometry.headerBackground(navChrome: .liquidGlass, scheme: theme.scheme), theme.scheme.surfaceContainerHigh)
+        XCTAssertEqual(AdaptiveSplitCockpitGeometry.headerBackground(navChrome: .m3Expressive, scheme: theme.scheme), theme.scheme.surfaceContainerHigh)
+        XCTAssertEqual(AdaptiveSplitCockpitGeometry.headerBackground(navChrome: .lcarsSplitFrame, scheme: theme.scheme), theme.scheme.surface)
+        XCTAssertEqual(AdaptiveSplitCockpitGeometry.headerBackground(navChrome: .bottomDock, scheme: theme.scheme), theme.scheme.surfaceContainerLow)
+    }
+
+    func testSplitPaneTabs() {
+        XCTAssertEqual(SplitCockpitPane.allCases.count, 5)
+        XCTAssertEqual(SplitCockpitPane.chat.label, "Chat")
+        XCTAssertEqual(SplitCockpitPane.radar.label, "Radar")
+        XCTAssertEqual(SplitCockpitPane.search.label, "Search")
+        XCTAssertEqual(SplitCockpitPane.outfits.label, "Outfits")
+        XCTAssertEqual(SplitCockpitPane.voice.label, "Voice")
+        XCTAssertEqual(SplitCockpitPane.chat.testTag, "split_pane_tab_chat")
+        XCTAssertEqual(SplitCockpitPane.radar.testTag, "split_pane_tab_radar")
+        XCTAssertEqual(SplitCockpitPane.search.testTag, "split_pane_tab_search")
+        XCTAssertEqual(SplitCockpitPane.outfits.testTag, "split_pane_tab_outfits")
+        XCTAssertEqual(SplitCockpitPane.voice.testTag, "split_pane_tab_voice")
+        for pane in SplitCockpitPane.allCases {
+            XCTAssertFalse(pane.systemImage.isEmpty, "\(pane) needs an SF Symbol")
+        }
+        XCTAssertEqual(AdaptiveSplitCockpitGeometry.paneTestTag, "adaptive_split_cockpit_pane")
+        XCTAssertEqual(AdaptiveSplitCockpitGeometry.collapseTestTag, "split_cockpit_collapse")
+        XCTAssertEqual(AdaptiveSplitCockpitGeometry.collapseContentDescription, "Collapse side cockpit")
+        XCTAssertEqual(AdaptiveSplitCockpitGeometry.wideLayoutMinWidth, 840)
+    }
+
+    // MARK: - Header-colour contrast floor (all 12 chromes)
+
+    func testPanelHeaderContrastFloorAllChromes() {
+        let chromes: [NavChrome] = [
+            .bottomDock, .bottomTerminal, .lcarsSplitFrame, .topPivot,
+            .leftRail, .bottomEditorial, .orbitalHud, .compactDock,
+            .pipBoy, .stargateCommand, .liquidGlass, .m3Expressive,
+        ]
+        for chrome in chromes {
+            let (_, pair) = headerColors(for: chrome)
+            XCTAssertGreaterThanOrEqual(
+                ColorContrast.contrastRatio(pair.foreground, pair.background),
+                ColorContrast.wcagAAText,
+                "\(chrome) panel header must meet WCAG AA text"
+            )
+        }
+    }
+
+    func testChipContrastFloorAllChromes() {
+        let chromes: [NavChrome] = [
+            .bottomDock, .bottomTerminal, .lcarsSplitFrame, .topPivot,
+            .leftRail, .bottomEditorial, .orbitalHud, .compactDock,
+            .pipBoy, .stargateCommand, .liquidGlass, .m3Expressive,
+        ]
+        for chrome in chromes {
+            for active in [true, false] {
+                let (_, pair) = chipColors(for: chrome, active: active)
+                XCTAssertGreaterThanOrEqual(
+                    ColorContrast.contrastRatio(pair.foreground, pair.background),
+                    ColorContrast.wcagAAText,
+                    "\(chrome) chip (active=\(active)) must meet WCAG AA text"
+                )
+            }
+        }
+    }
+}

@@ -1,0 +1,1094 @@
+// ThemedToolChrome.swift — Mirror cycle 348 (STAGED, not landed)
+//
+// The 4-new-packs NavChrome piece from Android `a60b1d1c`
+// ("feat(viewer): add new UI layout packs and movement preferences",
+// v2.0.0.106), remote Android head `d7557524`:
+// `ThemedToolChrome.kt` (blob `f86fefbb…`, 891 lines, re-pinned
+// fresh this cycle, SHA recomputed locally and matched) —
+// `ThemedToolPanel` + `ThemedHudChip` + `ThemedSectionTitle` +
+// `panelHeaderColors` + `hudChipColors`, with the four new
+// NavChrome branches (PIP_BOY / STARGATE_COMMAND / LIQUID_GLASS /
+// M3_EXPRESSIVE) pinned exactly from the `a60b1d1c` diff
+// (parent `cea65f1a`, `c346-ThemedToolChrome.patch`, +127/−17).
+//
+// iOS parameters (D348-1…D348-12, see LANDING-NOTE.md §6):
+// - Full-switch port, not diff-only: this component does not
+//   exist on iOS at all (no ThemedToolPanel / ThemedHudChip in
+//   the 350-entry live tree at `22510a82`), so it must be
+//   exhaustive over all 12 NavChrome cases. The 4 new branches
+//   are the cycle-348 scope; the 8 pre-existing branches are
+//   ported from the same `d7557524` file so the component is
+//   usable under every pack. The login headers/containers + CRT
+//   overlay are a separate queued piece (different call sites,
+//   not this component).
+// - dp → pt 1:1 (cycle-347 precedent: 48 dp → 48 pt).
+// - Colours come from `@Environment(\.linkpointTheme)` — the
+//   live `LinkpointTheme` (Theme.swift), never hardcoded.
+// - The accent is a `LinkpointAccent` slot, resolved through
+//   `LinkpointTheme.onColor(for:)` — never a colour-equality
+//   match (Theme.swift's own rule; Swift has no cheap
+//   Color-identity for the slots).
+// - No movement, no session verbs, no forward/back path: this
+//   file is pure chrome/geometry. Nothing here calls
+//   `setMovement`, touches a joystick, or changes a style.
+//
+// Landing: 338 → 339 → 340 → 341 → 342 → 343 → 344 → 346 → 347,
+// then 348 (this leg). Blocked on Joe's s896 call. The
+// cycle-347 staged files adopt this component through the two
+// staged patches (`WorldCockpit.swift.patch`,
+// `WorldToolsMenu.swift.patch`), applied after 347 lands.
+
+import SwiftUI
+
+// MARK: - Geometry model (pure, testable — no View code below this line owns state)
+
+/// `LinkpointRGB` (Theme.swift) carries no `Equatable`
+/// conformance; the geometry structs below compare by value,
+/// so this file adds it. No other staged or live file adds
+/// this conformance (checked this cycle).
+extension LinkpointRGB: Equatable {}
+
+// MARK: Corner radii
+
+/// Per-corner radii, in points. Android's `RoundedCornerShape`
+/// with four values maps to topLeading / topTrailing /
+/// bottomLeading / bottomTrailing (RTL-aware, same order as
+/// SwiftUI's `UnevenRoundedRectangle`).
+struct ChromeCornerRadii: Equatable {
+    var topLeading: CGFloat
+    var topTrailing: CGFloat
+    var bottomLeading: CGFloat
+    var bottomTrailing: CGFloat
+
+    static let rectangle = ChromeCornerRadii(topLeading: 0, topTrailing: 0, bottomLeading: 0, bottomTrailing: 0)
+
+    static func uniform(_ radius: CGFloat) -> ChromeCornerRadii {
+        ChromeCornerRadii(topLeading: radius, topTrailing: radius, bottomLeading: radius, bottomTrailing: radius)
+    }
+
+    /// Android's `RoundedCornerShape(999.dp)` — a full pill.
+    static let pill = ChromeCornerRadii.uniform(999)
+
+    var isRectangle: Bool {
+        topLeading == 0 && topTrailing == 0 && bottomLeading == 0 && bottomTrailing == 0
+    }
+
+    var isPill: Bool {
+        topLeading >= 999 && topTrailing >= 999 && bottomLeading >= 999 && bottomTrailing >= 999
+    }
+
+    var isUniform: Bool {
+        topLeading == topTrailing && topTrailing == bottomLeading && bottomLeading == bottomTrailing
+    }
+
+    /// The SwiftUI shape for these radii. `UnevenRoundedRectangle`
+    /// needs iOS 16+; the app targets iOS 17.
+    func shape() -> AnyChromeShape {
+        if isRectangle { return AnyChromeShape(Rectangle()) }
+        if isPill { return AnyChromeShape(Capsule()) }
+        if isUniform { return AnyChromeShape(RoundedRectangle(cornerRadius: topLeading)) }
+        return AnyChromeShape(UnevenRoundedRectangle(
+            topLeadingRadius: topLeading,
+            bottomLeadingRadius: bottomLeading,
+            bottomTrailingRadius: bottomTrailing,
+            topTrailingRadius: topTrailing
+        ))
+    }
+}
+
+/// Type-erased `Shape` so chrome can pick Rectangle /
+/// RoundedRectangle / UnevenRoundedRectangle / Capsule at runtime.
+struct AnyChromeShape: Shape {
+    private let pathBuilder: (CGRect) -> Path
+
+    init<S: Shape>(_ shape: S) {
+        pathBuilder = shape.path(in:)
+    }
+
+    func path(in rect: CGRect) -> Path {
+        pathBuilder(rect)
+    }
+}
+
+// MARK: Colour pairs
+
+/// An opaque colour + alpha fill. Android's
+/// `Color.copy(alpha = …)` is a (base, alpha) pair; SwiftUI
+/// renders it as `base.color.opacity(alpha)`.
+struct ChromeFill: Equatable {
+    var rgb: LinkpointRGB
+    var alpha: Double
+
+    var color: Color { rgb.color.opacity(alpha) }
+}
+
+/// A border stroke: width in points + (colour, alpha).
+/// `nil` where Android returns no border.
+struct ChromeBorder: Equatable {
+    var width: CGFloat
+    var rgb: LinkpointRGB
+    var alpha: Double
+
+    var color: Color { rgb.color.opacity(alpha) }
+}
+
+/// A (foreground, background) pair — the return shape of both
+/// `panelHeaderColors` and `hudChipColors` on Android.
+struct ChromeColorPair: Equatable {
+    var foreground: LinkpointRGB
+    var background: LinkpointRGB
+}
+
+// MARK: Geometry tables
+
+/// The pure NavChrome geometry for `ThemedToolPanel` /
+/// `ThemedHudChip` / `ThemedSectionTitle`. Every function is a
+/// direct translation of the matching `when (pack.navChrome)`
+/// in `ThemedToolChrome.kt` at `d7557524`; the 4-new-packs
+/// branches are marked NEW below. `pack` supplies the per-pack
+/// corner radii (`cornerMedium` / `cornerLarge`); `scheme` /
+/// `extra` supply the palette slots; `accent` is the resolved
+/// accent RGB and `accentSlot` the slot it came from (for the
+/// matched on-colour — see `matchedOnColor`).
+enum ThemedToolChromeGeometry {
+
+    /// Android's `activeAccentForeground`, factored so the pure
+    /// geometry can use it without a theme instance: the matched
+    /// on-colour is exactly `LinkpointTheme.onColor(for:)` —
+    /// same switch, same fallback (`onPrimary` for primary and
+    /// any custom accent). See Theme.swift's `onColor(for:)`.
+    static func matchedOnColor(
+        for accentSlot: LinkpointAccent,
+        scheme: LinkpointScheme,
+        extra: LinkpointExtraColors
+    ) -> LinkpointRGB {
+        switch accentSlot {
+        case .secondary: return scheme.onSecondary
+        case .tertiary: return scheme.onTertiary
+        case .error: return scheme.onError
+        case .ok: return extra.onOk
+        case .warn: return extra.onWarn
+        case .info: return extra.onInfo
+        case .badge: return extra.onBadge
+        case .primary, .custom: return scheme.onPrimary
+        }
+    }
+
+    /// Android's `activeAccentForeground(accent, colorScheme,
+    /// extra)`: keep the matched on-colour when it meets
+    /// WCAG AA on the accent fill, else `onSurface`, else
+    /// adjust the preferred colour until it does.
+    static func activeAccentForeground(
+        accent: LinkpointRGB,
+        accentSlot: LinkpointAccent,
+        scheme: LinkpointScheme,
+        extra: LinkpointExtraColors
+    ) -> LinkpointRGB {
+        ColorContrast.bestOnColor(
+            container: accent,
+            preferred: matchedOnColor(for: accentSlot, scheme: scheme, extra: extra),
+            alternate: scheme.onSurface
+        )
+    }
+
+    /// Android `panelHeaderColors` (ThemedToolChrome.kt:96–134).
+    /// NEW in `a60b1d1c`: PIP_BOY joins BOTTOM_TERMINAL;
+    /// STARGATE_COMMAND, LIQUID_GLASS, M3_EXPRESSIVE added.
+    static func panelHeaderColors(
+        navChrome: NavChrome,
+        accent: LinkpointRGB,
+        accentSlot: LinkpointAccent,
+        scheme: LinkpointScheme,
+        extra: LinkpointExtraColors
+    ) -> ChromeColorPair {
+        switch navChrome {
+        case .lcarsSplitFrame:
+            let bg = accent
+            return ChromeColorPair(
+                foreground: activeAccentForeground(accent: bg, accentSlot: accentSlot, scheme: scheme, extra: extra),
+                background: bg
+            )
+        case .bottomTerminal, .pipBoy:
+            let bg = ColorContrast.blend(scheme.background, accent, fraction: 0.14)
+            return ChromeColorPair(
+                foreground: ColorContrast.ensureMinContrast(fg: accent, bg: bg),
+                background: bg
+            )
+        case .stargateCommand:
+            let bg = ColorContrast.blend(scheme.surfaceContainerLow, accent, fraction: 0.14)
+            return ChromeColorPair(
+                foreground: ColorContrast.ensureMinContrast(fg: accent, bg: bg),
+                background: bg
+            )
+        case .orbitalHud, .liquidGlass:
+            let bg = ColorContrast.blend(scheme.surfaceContainerHigh, accent, fraction: 0.10)
+            return ChromeColorPair(
+                foreground: ColorContrast.ensureMinContrast(fg: scheme.onSurface, bg: bg),
+                background: bg
+            )
+        case .m3Expressive:
+            let bg = scheme.surfaceContainerHigh
+            return ChromeColorPair(
+                foreground: ColorContrast.ensureMinContrast(fg: scheme.onSurface, bg: bg),
+                background: bg
+            )
+        case .topPivot:
+            let bg = scheme.surface
+            return ChromeColorPair(
+                foreground: ColorContrast.ensureMinContrast(fg: scheme.onSurface, bg: bg),
+                background: bg
+            )
+        case .bottomDock:
+            let bg = scheme.surfaceContainerHigh
+            return ChromeColorPair(
+                foreground: ColorContrast.ensureMinContrast(fg: scheme.onSurface, bg: bg),
+                background: bg
+            )
+        case .leftRail, .bottomEditorial, .compactDock:
+            let bg = scheme.surfaceContainer
+            return ChromeColorPair(
+                foreground: ColorContrast.ensureMinContrast(fg: scheme.onSurface, bg: bg),
+                background: bg
+            )
+        }
+    }
+
+    /// Android `ThemedToolPanel` shape `when`
+    /// (ThemedToolChrome.kt:152–164). NEW: PIP_BOY joins
+    /// BOTTOM_TERMINAL (2 pt); STARGATE_COMMAND joins
+    /// LEFT_RAIL (6 pt); LIQUID_GLASS + M3_EXPRESSIVE join
+    /// ORBITAL_HUD (`cornerLarge`).
+    static func panelCornerRadii(navChrome: NavChrome, pack: LayoutPack) -> ChromeCornerRadii {
+        switch navChrome {
+        case .topPivot:
+            return .rectangle
+        case .lcarsSplitFrame:
+            return ChromeCornerRadii(topLeading: 24, topTrailing: 10, bottomLeading: 24, bottomTrailing: 10)
+        case .bottomTerminal, .pipBoy, .bottomEditorial:
+            return .uniform(2)
+        case .leftRail, .stargateCommand:
+            return .uniform(6)
+        case .orbitalHud, .liquidGlass, .m3Expressive, .bottomDock:
+            return .uniform(pack.cornerLarge)
+        case .compactDock:
+            return .uniform(pack.cornerMedium)
+        }
+    }
+
+    /// Android `ThemedToolPanel` `containerColor` `when`
+    /// (ThemedToolChrome.kt:166–178). NEW: PIP_BOY joins
+    /// BOTTOM_TERMINAL (background α0.95); STARGATE_COMMAND
+    /// (surfaceContainerLow α0.95); LIQUID_GLASS
+    /// (surfaceContainerHigh α0.85); M3_EXPRESSIVE
+    /// (surfaceContainerHigh α0.96).
+    static func panelContainerFill(navChrome: NavChrome, scheme: LinkpointScheme) -> ChromeFill {
+        switch navChrome {
+        case .lcarsSplitFrame:
+            return ChromeFill(rgb: .black, alpha: 0.94)
+        case .bottomTerminal, .pipBoy:
+            return ChromeFill(rgb: scheme.background, alpha: 0.95)
+        case .stargateCommand:
+            return ChromeFill(rgb: scheme.surfaceContainerLow, alpha: 0.95)
+        case .topPivot:
+            return ChromeFill(rgb: scheme.surface, alpha: 0.97)
+        case .orbitalHud:
+            return ChromeFill(rgb: scheme.surfaceContainerHigh, alpha: 0.89)
+        case .liquidGlass:
+            return ChromeFill(rgb: scheme.surfaceContainerHigh, alpha: 0.85)
+        case .m3Expressive:
+            return ChromeFill(rgb: scheme.surfaceContainerHigh, alpha: 0.96)
+        case .compactDock:
+            return ChromeFill(rgb: scheme.surfaceContainer, alpha: 0.94)
+        case .bottomDock:
+            return ChromeFill(rgb: scheme.surfaceContainerHigh, alpha: 0.92)
+        case .leftRail, .bottomEditorial:
+            return ChromeFill(rgb: scheme.surfaceContainer, alpha: 0.96)
+        }
+    }
+
+    /// Android `ThemedToolPanel` `border` `when`
+    /// (ThemedToolChrome.kt:180–193). NEW: PIP_BOY
+    /// (1.5 pt, accent α0.85); STARGATE_COMMAND (1.25 pt,
+    /// accent α0.65); LIQUID_GLASS (1 pt, onSurface α0.24);
+    /// M3_EXPRESSIVE (1 pt, outlineVariant α0.5).
+    static func panelBorder(
+        navChrome: NavChrome,
+        accent: LinkpointRGB,
+        scheme: LinkpointScheme
+    ) -> ChromeBorder? {
+        switch navChrome {
+        case .bottomTerminal:
+            return ChromeBorder(width: 1, rgb: accent, alpha: 0.7)
+        case .pipBoy:
+            return ChromeBorder(width: 1.5, rgb: accent, alpha: 0.85)
+        case .stargateCommand:
+            return ChromeBorder(width: 1.25, rgb: accent, alpha: 0.65)
+        case .orbitalHud:
+            return ChromeBorder(width: 1, rgb: accent, alpha: 0.48)
+        case .liquidGlass:
+            return ChromeBorder(width: 1, rgb: scheme.onSurface, alpha: 0.24)
+        case .m3Expressive:
+            return ChromeBorder(width: 1, rgb: scheme.outlineVariant, alpha: 0.5)
+        case .compactDock:
+            return ChromeBorder(width: 0.75, rgb: scheme.outlineVariant, alpha: 0.65)
+        case .leftRail, .bottomEditorial:
+            return ChromeBorder(width: 1, rgb: scheme.outlineVariant, alpha: 1.0)
+        case .bottomDock:
+            return ChromeBorder(width: 1, rgb: scheme.outlineVariant, alpha: 0.55)
+        case .lcarsSplitFrame, .topPivot:
+            return nil
+        }
+    }
+
+    /// Android's `elevatedChrome` (ThemedToolChrome.kt:195–198):
+    /// BOTTOM_DOCK / ORBITAL_HUD / LIQUID_GLASS / M3_EXPRESSIVE
+    /// get tonalElevation 6 dp + shadowElevation 8 dp. NEW:
+    /// LIQUID_GLASS + M3_EXPRESSIVE join the set. iOS has no
+    /// tonal elevation; the view renders it as a soft shadow
+    /// (see `ThemedToolPanel`, D348-10).
+    static func panelIsElevated(navChrome: NavChrome) -> Bool {
+        switch navChrome {
+        case .bottomDock, .orbitalHud, .liquidGlass, .m3Expressive:
+            return true
+        default:
+            return false
+        }
+    }
+
+    /// Android `hudChipColors` (ThemedToolChrome.kt:699–727).
+    /// NEW: PIP_BOY joins BOTTOM_TERMINAL (inactive fg/bg);
+    /// STARGATE_COMMAND added (inactive onSurface on
+    /// surfaceContainerLow). The active branch is unchanged.
+    static func hudChipColors(
+        active: Bool,
+        accent: LinkpointRGB,
+        accentSlot: LinkpointAccent,
+        navChrome: NavChrome,
+        scheme: LinkpointScheme,
+        extra: LinkpointExtraColors
+    ) -> ChromeColorPair {
+        if active {
+            let bg = accent
+            return ChromeColorPair(
+                foreground: activeAccentForeground(accent: bg, accentSlot: accentSlot, scheme: scheme, extra: extra),
+                background: bg
+            )
+        }
+        switch navChrome {
+        case .lcarsSplitFrame:
+            return ChromeColorPair(
+                foreground: ColorContrast.ensureMinContrast(fg: accent, bg: .black),
+                background: .black
+            )
+        case .bottomTerminal, .pipBoy:
+            return ChromeColorPair(
+                foreground: ColorContrast.ensureMinContrast(fg: accent, bg: scheme.background),
+                background: scheme.background
+            )
+        case .stargateCommand:
+            return ChromeColorPair(
+                foreground: ColorContrast.ensureMinContrast(fg: scheme.onSurface, bg: scheme.surfaceContainerLow),
+                background: scheme.surfaceContainerLow
+            )
+        default:
+            return ChromeColorPair(
+                foreground: ColorContrast.ensureMinContrast(fg: scheme.onSurface, bg: scheme.surfaceContainerHigh),
+                background: scheme.surfaceContainerHigh
+            )
+        }
+    }
+
+    /// Android `ThemedHudChip` shape `when`
+    /// (ThemedToolChrome.kt:737–747). NEW: LIQUID_GLASS +
+    /// M3_EXPRESSIVE join the pill set; PIP_BOY joins
+    /// BOTTOM_TERMINAL (2 pt); STARGATE_COMMAND joins
+    /// LEFT_RAIL / BOTTOM_EDITORIAL (4 pt).
+    static func hudChipCornerRadii(navChrome: NavChrome, pack: LayoutPack) -> ChromeCornerRadii {
+        switch navChrome {
+        case .topPivot:
+            return .rectangle
+        case .lcarsSplitFrame, .orbitalHud, .bottomDock, .liquidGlass, .m3Expressive:
+            return .pill
+        case .bottomTerminal, .pipBoy:
+            return .uniform(2)
+        case .leftRail, .bottomEditorial, .stargateCommand:
+            return .uniform(4)
+        case .compactDock:
+            return .uniform(8)
+        }
+    }
+
+    /// Android `ThemedHudChip` inactive background `when`
+    /// (ThemedToolChrome.kt:755–765). NEW: PIP_BOY joins
+    /// BOTTOM_TERMINAL (background α0.88); STARGATE_COMMAND
+    /// (surfaceContainerLow α0.88); LIQUID_GLASS
+    /// (surfaceContainerHigh α0.78). The active background is
+    /// the accent itself (`hudChipColors`, active branch).
+    static func hudChipBackground(
+        active: Bool,
+        navChrome: NavChrome,
+        scheme: LinkpointScheme,
+        baseBackground: LinkpointRGB
+    ) -> ChromeFill {
+        if active { return ChromeFill(rgb: baseBackground, alpha: 1.0) }
+        switch navChrome {
+        case .lcarsSplitFrame:
+            return ChromeFill(rgb: .black, alpha: 0.85)
+        case .bottomTerminal, .pipBoy:
+            return ChromeFill(rgb: scheme.background, alpha: 0.88)
+        case .stargateCommand:
+            return ChromeFill(rgb: scheme.surfaceContainerLow, alpha: 0.88)
+        case .liquidGlass:
+            return ChromeFill(rgb: scheme.surfaceContainerHigh, alpha: 0.78)
+        case .orbitalHud:
+            return ChromeFill(rgb: scheme.surfaceContainerHigh, alpha: 0.82)
+        default:
+            return ChromeFill(rgb: scheme.surfaceContainerHigh, alpha: 0.86)
+        }
+    }
+
+    /// Android `ThemedHudChip` border `when`
+    /// (ThemedToolChrome.kt:766–778). NEW: PIP_BOY (1.5 pt,
+    /// accent when active else accent α0.55); STARGATE_COMMAND
+    /// (1.25 pt); LIQUID_GLASS (1 pt, onSurface α0.22 when
+    /// inactive); M3_EXPRESSIVE (1 pt). `nil` only for
+    /// TOP_PIVOT.
+    static func hudChipBorder(
+        navChrome: NavChrome,
+        accent: LinkpointRGB,
+        scheme: LinkpointScheme,
+        active: Bool
+    ) -> ChromeBorder? {
+        switch navChrome {
+        case .bottomTerminal:
+            return ChromeBorder(width: 1, rgb: active ? accent : scheme.outlineVariant, alpha: 1.0)
+        case .pipBoy:
+            return ChromeBorder(width: 1.5, rgb: accent, alpha: active ? 1.0 : 0.55)
+        case .stargateCommand:
+            return ChromeBorder(width: 1.25, rgb: active ? accent : scheme.outlineVariant, alpha: 1.0)
+        case .orbitalHud:
+            return ChromeBorder(width: 1, rgb: active ? accent : scheme.outlineVariant, alpha: 1.0)
+        case .liquidGlass:
+            return ChromeBorder(width: 1, rgb: active ? accent : scheme.onSurface, alpha: active ? 1.0 : 0.22)
+        case .m3Expressive:
+            return ChromeBorder(width: 1, rgb: active ? accent : scheme.outlineVariant, alpha: 1.0)
+        case .lcarsSplitFrame:
+            return ChromeBorder(width: 1.5, rgb: accent, alpha: 1.0)
+        case .leftRail, .bottomEditorial:
+            return ChromeBorder(width: 1, rgb: scheme.outlineVariant, alpha: 1.0)
+        case .compactDock:
+            return ChromeBorder(width: 0.75, rgb: active ? accent : scheme.outlineVariant, alpha: 1.0)
+        case .bottomDock:
+            return ChromeBorder(width: 1, rgb: active ? accent : scheme.outlineVariant, alpha: 1.0)
+        case .topPivot:
+            return nil
+        }
+    }
+}
+
+// MARK: - Theme helpers
+
+extension LinkpointTheme {
+    /// The RGB for an accent slot — the colour side of
+    /// `onColor(for:)`. Primary and custom fall back to
+    /// `primary`, exactly as Android's `activeAccentForeground`
+    /// prefers `onPrimary` for those slots.
+    func accentRGB(for slot: LinkpointAccent) -> LinkpointRGB {
+        switch slot {
+        case .primary, .custom: return scheme.primary
+        case .secondary: return scheme.secondary
+        case .tertiary: return scheme.tertiary
+        case .error: return scheme.error
+        case .ok: return extra.ok
+        case .warn: return extra.warn
+        case .info: return extra.info
+        case .badge: return extra.badge
+        }
+    }
+}
+
+// MARK: - Views
+
+/// Shared theme-aware tool chrome: every floating panel,
+/// drawer, sheet, pill, and HUD widget adapts natively to all
+/// 12 Linkpoint Layout Packs and all Ktheme palettes without a
+/// single hardcoded colour.
+///
+/// Font mapping (Android → SwiftUI): labelLarge → `.callout`,
+/// labelMedium → `.subheadline`, labelSmall → `.caption`,
+/// titleSmall → `.subheadline`, titleMedium → `.headline`,
+/// titleLarge → `.title2`, headlineSmall → `.title3`,
+/// bodyMedium → `.body`. Letter-spacing values are the
+/// hardcoded tracking from the Kotlin headers (1.6 / 1.4 /
+/// 1.1 / 1.2 sp); only `ThemedSectionTitle` uses the pack's
+/// `headerLetterSpacing`.
+///
+/// `headerActions` (Android's optional header slot) is NOT
+/// ported: no call site in scope passes one (D348-11).
+/// The panel is unmounted by its host — it owns no session.
+struct ThemedToolPanel<Content: View>: View {
+    var title: String
+    var subtitle: String? = nil
+    var accentSlot: LinkpointAccent = .primary
+    var onClose: (() -> Void)? = nil
+    @ViewBuilder var content: Content
+
+    @Environment(\.linkpointTheme) private var theme
+
+    private var pack: LayoutPack { theme.layout }
+    private var scheme: LinkpointScheme { theme.scheme }
+    private var accent: LinkpointRGB { theme.accentRGB(for: accentSlot) }
+
+    private var header: ChromeColorPair {
+        ThemedToolChromeGeometry.panelHeaderColors(
+            navChrome: pack.navChrome, accent: accent, accentSlot: accentSlot,
+            scheme: scheme, extra: theme.extra
+        )
+    }
+
+    private var fill: ChromeFill {
+        ThemedToolChromeGeometry.panelContainerFill(navChrome: pack.navChrome, scheme: scheme)
+    }
+
+    private var border: ChromeBorder? {
+        ThemedToolChromeGeometry.panelBorder(navChrome: pack.navChrome, accent: accent, scheme: scheme)
+    }
+
+    private var radii: ChromeCornerRadii {
+        ThemedToolChromeGeometry.panelCornerRadii(navChrome: pack.navChrome, pack: pack)
+    }
+
+    var body: some View {
+        let shape = radii.shape()
+        Group {
+            switch pack.navChrome {
+            case .lcarsSplitFrame: lcarsBranch
+            case .bottomTerminal, .pipBoy: terminalBranch
+            case .topPivot: topPivotBranch
+            case .leftRail: leftRailBranch
+            case .bottomEditorial: editorialBranch
+            case .orbitalHud: orbitalBranch
+            case .compactDock: compactDockBranch
+            case .stargateCommand: stargateBranch
+            case .bottomDock, .liquidGlass, .m3Expressive: dockBranch
+            }
+        }
+        .background(shape.fill(fill.color))
+        .overlay {
+            if let border {
+                shape.stroke(border.color, lineWidth: border.width)
+            }
+        }
+        .clipShape(shape)
+        .shadow(
+            color: .black.opacity(0.18),
+            radius: ThemedToolChromeGeometry.panelIsElevated(navChrome: pack.navChrome) ? 8 : 0,
+            x: 0, y: 4
+        )
+    }
+
+    // MARK: Header pieces
+
+    /// The 48 pt close button, testTag `tool_panel_close`
+    /// (Android: `tool_panel_close`, 48 dp min). `tint` is the
+    /// per-branch close colour from the Kotlin.
+    private func closeButton(tint: Color) -> some View {
+        Group {
+            if let onClose {
+                Button(action: onClose) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 18))
+                        .foregroundStyle(tint)
+                }
+                .frame(minWidth: 48, minHeight: 48)
+                .accessibilityIdentifier("tool_panel_close")
+                .accessibilityLabel("Close \(title)")
+            }
+        }
+    }
+
+    private func titleText(_ text: String, font: Font, weight: Font.Weight = .regular, tracking: CGFloat = 0) -> some View {
+        Text(text)
+            .font(font)
+            .fontWeight(weight)
+            .tracking(tracking)
+            .foregroundStyle(header.foreground.color)
+            .lineLimit(1)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private func subtitleText(_ text: String, font: Font = .caption, color: Color? = nil, uppercase: Bool = false) -> some View {
+        Text(uppercase ? text.uppercased() : text)
+            .font(font)
+            .foregroundStyle(color ?? scheme.onSurfaceVariant.color)
+    }
+
+    /// The content column every branch ends in (padding /
+    /// spacing are the branch's own, from the Kotlin).
+    private func contentColumn(horizontal: CGFloat, vertical: CGFloat, spacing: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: spacing) {
+            content
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, horizontal)
+        .padding(.vertical, vertical)
+    }
+
+    // MARK: Branches (one per Android `when` arm)
+
+    /// LCARS: elbow spine + top sweep bar. Spine weights
+    /// 1.4 / 0.6 / 0.8 over the column height (minus 6 pt
+    /// spacing), topStart radius 20 on the accent block,
+    /// bottomStart 20 on the tertiary block.
+    private var lcarsBranch: some View {
+        HStack(spacing: 0) {
+            GeometryReader { proxy in
+                let total = max(proxy.size.height - 6, 0)
+                VStack(spacing: 3) {
+                    UnevenRoundedRectangle(topLeadingRadius: 20, bottomLeadingRadius: 0, bottomTrailingRadius: 0, topTrailingRadius: 0)
+                        .fill(accent.color)
+                        .frame(height: total * 1.4 / 2.8)
+                    Rectangle()
+                        .fill(scheme.secondary.color)
+                        .frame(height: total * 0.6 / 2.8)
+                    UnevenRoundedRectangle(topLeadingRadius: 0, bottomLeadingRadius: 20, bottomTrailingRadius: 0, topTrailingRadius: 0)
+                        .fill(scheme.tertiary.color)
+                        .frame(height: total * 0.8 / 2.8)
+                }
+                .padding(.vertical, 4)
+            }
+            .frame(width: 14)
+            VStack(alignment: .leading, spacing: 0) {
+                HStack {
+                    // T-6: the LCARS title is uppercased AT RENDER
+                    // TIME by the branch itself (`title.uppercase()`),
+                    // not via the pack flag — the two must not be
+                    // conflated.
+                    titleText(title.uppercased(), font: .callout, weight: .bold, tracking: 1.6)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    closeButton(tint: header.foreground.color)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(accent.color)
+                if let subtitle {
+                    subtitleText(subtitle.uppercased(), font: .caption, color: scheme.secondary.color)
+                        .tracking(1.2)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 4)
+                }
+                contentColumn(horizontal: 12, vertical: 12, spacing: 8)
+            }
+        }
+    }
+
+    /// BOTTOM_TERMINAL + PIP_BOY: "[ TITLE ]" on an accent
+    /// wash, divider, "// subtitle". PIP_BOY adds the 2 pt
+    /// accent strip on top (the only difference between the
+    /// two arms).
+    private var terminalBranch: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if pack.navChrome == .pipBoy {
+                Rectangle()
+                    .fill(accent.color)
+                    .frame(height: 2)
+            }
+            HStack {
+                // T-6: "[ TITLE ]" uppercases at render time
+                // (`"[ ${title.uppercase()} ]"`), not via the pack flag.
+                titleText("[ \(title.uppercased()) ]", font: .callout, tracking: 1.1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                closeButton(tint: header.foreground.color)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(accent.color.opacity(0.14))
+            Divider()
+                .background(accent.color.opacity(0.5))
+            if let subtitle {
+                subtitleText("// \(subtitle)")
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+            }
+            contentColumn(horizontal: 10, vertical: 10, spacing: 8)
+        }
+    }
+
+    /// TOP_PIVOT (Metro): flat tile, 4 pt accent strip,
+    /// lowercase light oversized title. The subtitle colour is
+    /// the accent contrast-checked against the surface.
+    private var topPivotBranch: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Rectangle()
+                .fill(accent.color)
+                .frame(height: 4)
+            HStack(alignment: .center) {
+                VStack(alignment: .leading, spacing: 0) {
+                    titleText(title.lowercased(), font: .title3, weight: .light)
+                    if let subtitle {
+                        subtitleText(
+                            subtitle,
+                            color: ColorContrast.ensureMinContrast(fg: accent, bg: scheme.surface).color
+                        )
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                closeButton(tint: header.foreground.color)
+            }
+            .padding(.leading, 14)
+            .padding(.trailing, 6)
+            .padding(.top, 10)
+            .padding(.bottom, 4)
+            contentColumn(horizontal: 14, vertical: 10, spacing: 10)
+        }
+    }
+
+    /// LEFT_RAIL (Art Deco): 3 pt accent rule + tracked
+    /// uppercase header. The close button tints
+    /// onSurfaceVariant, as in the Kotlin.
+    private var leftRailBranch: some View {
+        HStack(spacing: 0) {
+            Rectangle()
+                .fill(accent.color)
+                .frame(width: 3)
+            VStack(alignment: .leading, spacing: 0) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 0) {
+                        // T-6: uppercased at render time by the branch.
+                        titleText(title.uppercased(), font: .callout, tracking: 1.4)
+                        if let subtitle {
+                            subtitleText(subtitle)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    closeButton(tint: scheme.onSurfaceVariant.color)
+                }
+                .padding(.leading, 12)
+                .padding(.trailing, 6)
+                .padding(.top, 8)
+                .padding(.bottom, 6)
+                Divider()
+                    .background(scheme.outlineVariant.color)
+                contentColumn(horizontal: 12, vertical: 12, spacing: 8)
+            }
+        }
+    }
+
+    /// BOTTOM_EDITORIAL (Press): titleLarge masthead + double
+    /// hairline rule (1.5 pt onSurface α0.7, then 2 pt gap,
+    /// then 0.5 pt outlineVariant). The Kotlin comment says
+    /// "serif masthead" but sets no serif typeface in code —
+    /// no serif font is applied here either.
+    private var editorialBranch: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                VStack(alignment: .leading, spacing: 0) {
+                    titleText(title, font: .title2)
+                    if let subtitle {
+                        subtitleText(subtitle)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                closeButton(tint: header.foreground.color)
+            }
+            .padding(.leading, 14)
+            .padding(.trailing, 6)
+            .padding(.top, 10)
+            .padding(.bottom, 6)
+            Divider()
+                .background(scheme.onSurface.color.opacity(0.7))
+                .frame(height: 1.5)
+            Spacer()
+                .frame(height: 2)
+            Divider()
+                .background(scheme.outlineVariant.color)
+                .frame(height: 0.5)
+            contentColumn(horizontal: 14, vertical: 14, spacing: 10)
+        }
+    }
+
+    /// ORBITAL_HUD: glowing orbital dot + tracked uppercase
+    /// title. The subtitle / close tint is the accent
+    /// contrast-checked against the blended header bg.
+    private var orbitalBranch: some View {
+        let orbitalHeaderBg = ColorContrast.blend(scheme.surfaceContainerHigh, accent, fraction: 0.10)
+        let orbitalAccentFg = ColorContrast.ensureMinContrast(fg: accent, bg: orbitalHeaderBg)
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(accent.color)
+                    .frame(width: 10, height: 10)
+                VStack(alignment: .leading, spacing: 0) {
+                    // T-6: uppercased at render time by the branch.
+                    titleText(title.uppercased(), font: .subheadline, tracking: 1.1)
+                    if let subtitle {
+                        subtitleText(subtitle, color: orbitalAccentFg.color)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                closeButton(tint: orbitalAccentFg.color)
+            }
+            .padding(.leading, 14)
+            .padding(.trailing, 8)
+            .padding(.top, 10)
+            .padding(.bottom, 8)
+            .background(accent.color.opacity(0.10))
+            Divider()
+                .background(accent.color.opacity(0.35))
+            contentColumn(horizontal: 14, vertical: 14, spacing: 10)
+        }
+    }
+
+    /// COMPACT_DOCK: tight spatial header for maximum canvas
+    /// visibility. Close button tints onSurfaceVariant.
+    private var compactDockBranch: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                VStack(alignment: .leading, spacing: 0) {
+                    titleText(title, font: .subheadline)
+                    if let subtitle {
+                        subtitleText(subtitle)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                closeButton(tint: scheme.onSurfaceVariant.color)
+            }
+            .padding(.leading, 12)
+            .padding(.trailing, 6)
+            .padding(.top, 8)
+            .padding(.bottom, 6)
+            Divider()
+                .background(scheme.outlineVariant.color.opacity(0.45))
+            contentColumn(horizontal: 10, vertical: 10, spacing: 8)
+        }
+    }
+
+    /// STARGATE_COMMAND: angular chevron header band — 14×6
+    /// accent block, bold tracked uppercase title, 1.25 pt
+    /// divider at accent α0.55. Subtitle is uppercased.
+    private var stargateBranch: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                RoundedRectangle(cornerRadius: 2)
+                    .fill(accent.color)
+                    .frame(width: 14, height: 6)
+                VStack(alignment: .leading, spacing: 0) {
+                    // T-6: title AND subtitle uppercase at render
+                    // time by the branch (`title.uppercase()` /
+                    // `subtitle.uppercase()`), not via the pack flag.
+                    titleText(title.uppercased(), font: .callout, weight: .bold, tracking: 1.4)
+                    if let subtitle {
+                        subtitleText(subtitle, uppercase: true)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                closeButton(tint: header.foreground.color)
+            }
+            .padding(.leading, 12)
+            .padding(.trailing, 6)
+            .padding(.top, 8)
+            .padding(.bottom, 6)
+            .background(accent.color.opacity(0.14))
+            Divider()
+                .background(accent.color.opacity(0.55))
+                .frame(height: 1.25)
+            contentColumn(horizontal: 12, vertical: 12, spacing: 8)
+        }
+    }
+
+    /// BOTTOM_DOCK / LIQUID_GLASS / M3_EXPRESSIVE: sculpted
+    /// rounded card with a crisp header. M3_EXPRESSIVE adds
+    /// the 4×22 accent bar + 10 pt spacer and a bold title —
+    /// the only differences between the three arms.
+    private var dockBranch: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                if pack.navChrome == .m3Expressive {
+                    Capsule()
+                        .fill(accent.color)
+                        .frame(width: 4, height: 22)
+                    Spacer()
+                        .frame(width: 10)
+                }
+                VStack(alignment: .leading, spacing: 0) {
+                    titleText(
+                        title,
+                        font: .headline,
+                        weight: pack.navChrome == .m3Expressive ? .bold : .regular
+                    )
+                    if let subtitle {
+                        subtitleText(subtitle)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                closeButton(tint: scheme.onSurfaceVariant.color)
+            }
+            .padding(.leading, 16)
+            .padding(.trailing, 8)
+            .padding(.top, 12)
+            .padding(.bottom, 8)
+            Divider()
+                .background(scheme.outlineVariant.color.opacity(0.45))
+            contentColumn(horizontal: 14, vertical: 14, spacing: 10)
+        }
+    }
+}
+
+// MARK: - ThemedHudChip
+
+/// Theme-adapted compact action pill/tile for the 3D HUD
+/// cockpit and toolbars — Android's `ThemedHudChip`.
+///
+/// The chip itself is 36 pt min height (Android
+/// `defaultMinSize(minHeight = 36.dp)`); the 48 pt floor on
+/// cockpit chips comes from the CALL SITE (Android's
+/// `defaultMinSize(minHeight = 48.dp)` on the chip call), so
+/// call sites that need it add `.frame(minHeight: 48)`.
+/// The label uppercases when the pack does
+/// (`uppercaseHeaders`); the haptic is iOS sensory feedback —
+/// `.selection` for a selected/tab chip, a light impact
+/// otherwise (D348-12; Android fires CHIP_TAP /
+/// SELECTION_TICK through `rememberHapticPerformer`).
+struct ThemedHudChip: View {
+    var label: String
+    var systemImage: String? = nil
+    var active: Bool = false
+    var accentSlot: LinkpointAccent = .primary
+    /// When non-nil the chip is selectable (Android's
+    /// `selected` param): the `isSelected` trait is set and
+    /// the tap haptic is `.selection`.
+    var selected: Bool? = nil
+    var accessibilityId: String
+    var onTap: () -> Void
+
+    @Environment(\.linkpointTheme) private var theme
+    @State private var tapCount = 0
+
+    private var pack: LayoutPack { theme.layout }
+    private var scheme: LinkpointScheme { theme.scheme }
+    private var accent: LinkpointRGB { theme.accentRGB(for: accentSlot) }
+    private var isActive: Bool { selected ?? active }
+
+    var body: some View {
+        let colors = ThemedToolChromeGeometry.hudChipColors(
+            active: isActive, accent: accent, accentSlot: accentSlot,
+            navChrome: pack.navChrome, scheme: scheme, extra: theme.extra
+        )
+        let bg = ThemedToolChromeGeometry.hudChipBackground(
+            active: isActive, navChrome: pack.navChrome, scheme: scheme,
+            baseBackground: colors.background
+        )
+        let radii = ThemedToolChromeGeometry.hudChipCornerRadii(navChrome: pack.navChrome, pack: pack)
+        let shape = radii.shape()
+        let border = ThemedToolChromeGeometry.hudChipBorder(
+            navChrome: pack.navChrome, accent: accent, scheme: scheme, active: isActive
+        )
+        let displayLabel = pack.uppercaseHeaders ? label.uppercased() : label
+        Button(action: {
+            tapCount += 1
+            onTap()
+        }) {
+            HStack(spacing: 6) {
+                if let systemImage {
+                    Image(systemName: systemImage)
+                        .font(.system(size: 16))
+                        .foregroundStyle(colors.foreground.color)
+                }
+                Text(displayLabel)
+                    .font(.callout)
+                    .fontWeight(isActive || pack.navChrome == .lcarsSplitFrame ? .bold : .semibold)
+                    .tracking(pack.uppercaseHeaders ? 0.9 : 0)
+                    .foregroundStyle(colors.foreground.color)
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+        }
+        .buttonStyle(.plain)
+        .frame(minHeight: 36)
+        .background(shape.fill(bg.color))
+        .overlay {
+            if let border {
+                shape.stroke(border.color, lineWidth: border.width)
+            }
+        }
+        .clipShape(shape)
+        .accessibilityIdentifier(accessibilityId)
+        .accessibilityAddTraits(selected == nil ? [] : (isActive ? [.isSelected] : []))
+        .sensoryFeedback(
+            selected == nil ? .impact(weight: .light) : .selection,
+            trigger: tapCount
+        )
+    }
+}
+
+// MARK: - ThemedSectionTitle
+
+/// Theme-adapted section divider label inside tool panels and
+/// settings screens — Android's `ThemedSectionTitle`.
+/// The per-chrome glyph is part of the contract: LCARS gets
+/// an 18×8 secondary pill, ORBITAL_HUD a 10 pt primary dot,
+/// LEFT_RAIL a 3×14 primary bar, BOTTOM_TERMINAL a ">"
+/// prefix; BOTTOM_EDITORIAL gains a divider underneath.
+/// New packs add no glyph of their own — they share the
+/// default (plain tracked label, primary colour).
+struct ThemedSectionTitle: View {
+    var title: String
+
+    @Environment(\.linkpointTheme) private var theme
+
+    private var pack: LayoutPack { theme.layout }
+    private var scheme: LinkpointScheme { theme.scheme }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                switch pack.navChrome {
+                case .lcarsSplitFrame:
+                    Capsule()
+                        .fill(scheme.secondary.color)
+                        .frame(width: 18, height: 8)
+                case .orbitalHud:
+                    Circle()
+                        .fill(scheme.primary.color)
+                        .frame(width: 10, height: 10)
+                case .leftRail:
+                    Rectangle()
+                        .fill(scheme.primary.color)
+                        .frame(width: 3, height: 14)
+                case .bottomTerminal:
+                    Text(">")
+                        .font(.callout)
+                        .tracking(pack.headerLetterSpacing)
+                        .foregroundStyle(scheme.primary.color)
+                        .accessibilityHidden(true)
+                default:
+                    EmptyView()
+                }
+                Text(theme.header(title))
+                    .font(.callout)
+                    .tracking(pack.headerLetterSpacing)
+                    .foregroundStyle(sectionColor)
+            }
+            if pack.navChrome == .bottomEditorial {
+                Spacer()
+                    .frame(height: 4)
+                Divider()
+                    .background(scheme.outlineVariant.color)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    /// LCARS → secondary, BOTTOM_TERMINAL → primary, else
+    /// primary (Android's `when` has the same three arms).
+    private var sectionColor: Color {
+        switch pack.navChrome {
+        case .lcarsSplitFrame: return scheme.secondary.color
+        case .bottomTerminal: return scheme.primary.color
+        default: return scheme.primary.color
+        }
+    }
+}
