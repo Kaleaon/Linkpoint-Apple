@@ -15260,6 +15260,974 @@
           }
         }
       }
+    },
+    "camera.editor.footer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sliders edit the selected preset in memory until you tap Save. Tap Discard or swipe down to revert unsaved changes. Field of view is stored in radians and shown in degrees."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Sliders edit the selected preset in memory until you tap Save. Tap Discard or swipe down to revert unsaved changes. Field of view is stored in radians and shown in degrees."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Sliders edit the selected preset in memory until you tap Save. Tap Discard or swipe down to revert unsaved changes. Field of view is stored in radians and shown in degrees."
+          }
+        }
+      }
+    },
+    "camera.mode.footer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switching camera modes requires the 3D world view. Use the preset list above to adjust Third Person framing."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Switching camera modes requires the 3D world view. Use the preset list above to adjust Third Person framing."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Switching camera modes requires the 3D world view. Use the preset list above to adjust Third Person framing."
+          }
+        }
+      }
+    },
+    "camera.pose.footer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read-only live camera state measured from your avatar position. Head-height offset refinement will be added with the 3D view."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Read-only live camera state measured from your avatar position. Head-height offset refinement will be added with the 3D view."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Read-only live camera state measured from your avatar position. Head-height offset refinement will be added with the 3D view."
+          }
+        }
+      }
+    },
+    "camera.presets.storage_footer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offsets are relative to your avatar: X is forward (negative is behind you), Y is side (positive is left), Z is up. Saving under a built-in preset's name replaces it; Reset restores the defaults."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Offsets are relative to your avatar: X is forward (negative is behind you), Y is side (positive is left), Z is up. Saving under a built-in preset's name replaces it; Reset restores the defaults."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Offsets are relative to your avatar: X is forward (negative is behind you), Y is side (positive is left), Z is up. Saving under a built-in preset's name replaces it; Reset restores the defaults."
+          }
+        }
+      }
+    },
+    "camera.script_readout.footer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read-only camera readout showing position, rotation, field of view, and focus in avatar coordinates."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Read-only camera readout showing position, rotation, field of view, and focus in avatar coordinates."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Read-only camera readout showing position, rotation, field of view, and focus in avatar coordinates."
+          }
+        }
+      }
+    },
+    "diagnostics.reports.auto_send_note": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On by default. When turned off, reports stay queued on this device until you send them from this screen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "On by default. When turned off, reports stay queued on this device until you send them from this screen."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "On by default. When turned off, reports stay queued on this device until you send them from this screen."
+          }
+        }
+      }
+    },
+    "diagnostics.reports.queue_status": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reports are queued locally on this device and sent automatically when the reporting service is reachable. You can also send any queued report manually below."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Reports are queued locally on this device and sent automatically when the reporting service is reachable. You can also send any queued report manually below."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Reports are queued locally on this device and sent automatically when the reporting service is reachable. You can also send any queued report manually below."
+          }
+        }
+      }
+    },
+    "director.capture.description": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Captures the live camera—position, rotation with roll, and view angle—at the current playhead time. Tracks stay local and never move your avatar or send data to the grid."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Captures the live camera—position, rotation with roll, and view angle—at the current playhead time. Tracks stay local and never move your avatar or send data to the grid."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Captures the live camera—position, rotation with roll, and view angle—at the current playhead time. Tracks stay local and never move your avatar or send data to the grid."
+          }
+        }
+      }
+    },
+    "director.keyframe.first_locked": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The first keyframe is fixed at 0 seconds."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "The first keyframe is fixed at 0 seconds."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "The first keyframe is fixed at 0 seconds."
+          }
+        }
+      }
+    },
+    "director.keyframe.lock_note": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A target lock steers camera rotation only. Target names are not displayed."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "A target lock steers camera rotation only. Target names are not displayed."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "A target lock steers camera rotation only. Target names are not displayed."
+          }
+        }
+      }
+    },
+    "director.keyframe.no_lock_note": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No lock set. Selecting a target requires the 3D world view."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "No lock set. Selecting a target requires the 3D world view."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "No lock set. Selecting a target requires the 3D world view."
+          }
+        }
+      }
+    },
+    "director.recorder.capture_note": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recording uses the device's built-in screen capture. Playback runs in real time so late frames are held rather than skipped."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Recording uses the device's built-in screen capture. Playback runs in real time so late frames are held rather than skipped."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Recording uses the device's built-in screen capture. Playback runs in real time so late frames are held rather than skipped."
+          }
+        }
+      }
+    },
+    "director.recorder.privacy_note": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recording is saved locally only. Your recording-consent setting in Privacy controls whether others appear in captures."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Recording is saved locally only. Your recording-consent setting in Privacy controls whether others appear in captures."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Recording is saved locally only. Your recording-consent setting in Privacy controls whether others appear in captures."
+          }
+        }
+      }
+    },
+    "director.track.focus_note": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leave blank to follow the locked target. Frame guides and rule-of-thirds overlays will be available in the 3D view."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Leave blank to follow the locked target. Frame guides and rule-of-thirds overlays will be available in the 3D view."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Leave blank to follow the locked target. Frame guides and rule-of-thirds overlays will be available in the 3D view."
+          }
+        }
+      }
+    },
+    "director.track.isolation_note": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Key color is saved with the track and will be applied once the 3D renderer supports isolation."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Key color is saved with the track and will be applied once the 3D renderer supports isolation."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Key color is saved with the track and will be applied once the 3D renderer supports isolation."
+          }
+        }
+      }
+    },
+    "payment.object.load_failed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not load prices for this object. Please try again. No funds were sent."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Could not load prices for this object. Please try again. No funds were sent."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Could not load prices for this object. Please try again. No funds were sent."
+          }
+        }
+      }
+    },
+    "payment.object.unavailable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Object payments are not available in this build yet. No funds were sent."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Object payments are not available in this build yet. No funds were sent."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Object payments are not available in this build yet. No funds were sent."
+          }
+        }
+      }
+    },
+    "payment.transfer.disabled": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live L$ transfers are disabled in this build. Your payment was validated, and no funds moved."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Live L$ transfers are disabled in this build. Your payment was validated, and no funds moved."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Live L$ transfers are disabled in this build. Your payment was validated, and no funds moved."
+          }
+        }
+      }
+    },
+    "settings.graphics.adaptive.disabled_detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off — your quality preset is never changed automatically. Turn it on to let the viewer lower quality on sustained low frame rates (below 24 FPS) and restore it when performance recovers (above 55 FPS), never exceeding your selected preset."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Off — your quality preset is never changed automatically. Turn it on to let the viewer lower quality on sustained low frame rates (below 24 FPS) and restore it when performance recovers (above 55 FPS), never exceeding your selected preset."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Off — your quality preset is never changed automatically. Turn it on to let the viewer lower quality on sustained low frame rates (below 24 FPS) and restore it when performance recovers (above 55 FPS), never exceeding your selected preset."
+          }
+        }
+      }
+    },
+    "settings.graphics.adaptive.enabled_detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatically lowers quality on sustained low frame rates (below 24 FPS) and restores it when performance recovers (above 55 FPS), never exceeding your selected preset. Frame-rate adjustments will begin once the 3D world view is active."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Automatically lowers quality on sustained low frame rates (below 24 FPS) and restores it when performance recovers (above 55 FPS), never exceeding your selected preset. Frame-rate adjustments will begin once the 3D world view is active."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Automatically lowers quality on sustained low frame rates (below 24 FPS) and restores it when performance recovers (above 55 FPS), never exceeding your selected preset. Frame-rate adjustments will begin once the 3D world view is active."
+          }
+        }
+      }
+    },
+    "settings.graphics.adaptive.footer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Requires several consecutive low-FPS samples before lowering quality and sustained headroom before restoring, with a cooldown between changes so brief dips do not cause flickering."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Requires several consecutive low-FPS samples before lowering quality and sustained headroom before restoring, with a cooldown between changes so brief dips do not cause flickering."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Requires several consecutive low-FPS samples before lowering quality and sustained headroom before restoring, with a cooldown between changes so brief dips do not cause flickering."
+          }
+        }
+      }
+    },
+    "settings.graphics.aurora.footer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Atmosphere and shader preferences are saved now and will take effect when the 3D world view is active."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Atmosphere and shader preferences are saved now and will take effect when the 3D world view is active."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Atmosphere and shader preferences are saved now and will take effect when the 3D world view is active."
+          }
+        }
+      }
+    },
+    "settings.graphics.engine.footer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your render engine choice is saved and will apply when the 3D world view is active. Switching engines reloads the world view without signing out."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Your render engine choice is saved and will apply when the 3D world view is active. Switching engines reloads the world view without signing out."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Your render engine choice is saved and will apply when the 3D world view is active. Switching engines reloads the world view without signing out."
+          }
+        }
+      }
+    },
+    "settings.graphics.haptics.unavailable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Haptic feedback is not available in this build. Your preference is saved for a future update."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Haptic feedback is not available in this build. Your preference is saved for a future update."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Haptic feedback is not available in this build. Your preference is saved for a future update."
+          }
+        }
+      }
+    },
+    "settings.graphics.lod.description": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adjusts object and mesh detail (0.5x–4.0x, default 1.25x). Higher values keep distant mesh detail; lower values improve frame rate."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Adjusts object and mesh detail (0.5x–4.0x, default 1.25x). Higher values keep distant mesh detail; lower values improve frame rate."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Adjusts object and mesh detail (0.5x–4.0x, default 1.25x). Higher values keep distant mesh detail; lower values improve frame rate."
+          }
+        }
+      }
+    },
+    "settings.graphics.mesh_avatars.footer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Additional rendering options such as shadow detail, glow, memory budget, and dynamic sky are managed in their dedicated settings sections."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Additional rendering options such as shadow detail, glow, memory budget, and dynamic sky are managed in their dedicated settings sections."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Additional rendering options such as shadow detail, glow, memory budget, and dynamic sky are managed in their dedicated settings sections."
+          }
+        }
+      }
+    },
+    "streaming.budget.unavailable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "— · Available once frame-paced streaming is active"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "— · Available once frame-paced streaming is active"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "— · Available once frame-paced streaming is active"
+          }
+        }
+      }
+    },
+    "streaming.cache.footer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manage local cache storage in the Cache screen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Manage local cache storage in the Cache screen."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Manage local cache storage in the Cache screen."
+          }
+        }
+      }
+    },
+    "streaming.cache.status_note": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Animations stream live. Textures, meshes, sculpts, and sounds are not yet connected to the streaming queue."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Animations stream live. Textures, meshes, sculpts, and sounds are not yet connected to the streaming queue."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Animations stream live. Textures, meshes, sculpts, and sounds are not yet connected to the streaming queue."
+          }
+        }
+      }
+    },
+    "streaming.cache.store_note": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local cache storage is managed in the Cache screen. Asset downloads are not yet served from disk across sessions."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Local cache storage is managed in the Cache screen. Asset downloads are not yet served from disk across sessions."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Local cache storage is managed in the Cache screen. Asset downloads are not yet served from disk across sessions."
+          }
+        }
+      }
+    },
+    "streaming.capabilities.footer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Capabilities are reported as active only when live in the running build."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Capabilities are reported as active only when live in the running build."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Capabilities are reported as active only when live in the running build."
+          }
+        }
+      }
+    },
+    "streaming.capabilities.summary": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Advanced streaming features—including priority queuing, live reprioritization, on-demand fetch, progressive refinement, persistent disk caching, and bandwidth adaptation—are not active in this build."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Advanced streaming features—including priority queuing, live reprioritization, on-demand fetch, progressive refinement, persistent disk caching, and bandwidth adaptation—are not active in this build."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Advanced streaming features—including priority queuing, live reprioritization, on-demand fetch, progressive refinement, persistent disk caching, and bandwidth adaptation—are not active in this build."
+          }
+        }
+      }
+    },
+    "streaming.capabilities.tick_detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frame-paced streaming updates will run alongside the 3D renderer once it is active."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Frame-paced streaming updates will run alongside the 3D renderer once it is active."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Frame-paced streaming updates will run alongside the 3D renderer once it is active."
+          }
+        }
+      }
+    },
+    "streaming.capabilities.tick_prefix": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tick state:"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Tick state:"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Tick state:"
+          }
+        }
+      }
+    },
+    "streaming.network.bandwidth_note": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maximum Bandwidth is currently disabled. Bandwidth limiting will be enabled in a future update."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Maximum Bandwidth is currently disabled. Bandwidth limiting will be enabled in a future update."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Maximum Bandwidth is currently disabled. Bandwidth limiting will be enabled in a future update."
+          }
+        }
+      }
+    },
+    "streaming.network.cache_budget_note": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Displayed budget only. Downloaded assets are currently tracked for this session and are re-downloaded after signing in again."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Displayed budget only. Downloaded assets are currently tracked for this session and are re-downloaded after signing in again."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Displayed budget only. Downloaded assets are currently tracked for this session and are re-downloaded after signing in again."
+          }
+        }
+      }
+    },
+    "streaming.network.footer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Network bandwidth controls will become available when bandwidth adaptation is enabled."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Network bandwidth controls will become available when bandwidth adaptation is enabled."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Network bandwidth controls will become available when bandwidth adaptation is enabled."
+          }
+        }
+      }
+    },
+    "streaming.ondemand.availability_note": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On-demand texture fetching is not available until the 3D world view is active. Once available, it reserves a slot while keeping the scene queue responsive."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "On-demand texture fetching is not available until the 3D world view is active. Once available, it reserves a slot while keeping the scene queue responsive."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "On-demand texture fetching is not available until the 3D world view is active. Once available, it reserves a slot while keeping the scene queue responsive."
+          }
+        }
+      }
+    },
+    "streaming.ondemand.footer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A streaming status indicator will appear in the 3D view once it is available."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "A streaming status indicator will appear in the 3D view once it is available."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "A streaming status indicator will appear in the 3D view once it is available."
+          }
+        }
+      }
+    },
+    "streaming.ondemand.limit_note": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On-demand fetch prioritizes an item in the queue; it cannot make the grid respond faster."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "On-demand fetch prioritizes an item in the queue; it cannot make the grid respond faster."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "On-demand fetch prioritizes an item in the queue; it cannot make the grid respond faster."
+          }
+        }
+      }
+    },
+    "streaming.ondemand.scope_note": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On-demand fetching will initially support textures, with meshes and materials planned for a later update."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "On-demand fetching will initially support textures, with meshes and materials planned for a later update."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "On-demand fetching will initially support textures, with meshes and materials planned for a later update."
+          }
+        }
+      }
+    },
+    "streaming.ondemand.unavailable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "— · Available once the 3D view is active"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "— · Available once the 3D view is active"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "— · Available once the 3D view is active"
+          }
+        }
+      }
+    },
+    "streaming.status.footer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Streaming counts refresh every second while connected. Meshes and materials update live; texture and sculpt counts are not yet tracked. A dash means no sample has been recorded yet."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Streaming counts refresh every second while connected. Meshes and materials update live; texture and sculpt counts are not yet tracked. A dash means no sample has been recorded yet."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Streaming counts refresh every second while connected. Meshes and materials update live; texture and sculpt counts are not yet tracked. A dash means no sample has been recorded yet."
+          }
+        }
+      }
+    },
+    "world.placeholder.coming_soon": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The 3D world view is coming in a future update."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "The 3D world view is coming in a future update."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "The 3D world view is coming in a future update."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

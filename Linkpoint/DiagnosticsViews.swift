@@ -34,11 +34,10 @@ struct BugReportsView: View {
                     Text("\(bridge.diagnosticsPendingCount) report(s) queued on this device")
                     Text(bridge.diagnosticsLastFlush)
                         .foregroundStyle(.secondary)
-                    // Transport honesty: the Vercel endpoint is not
-                    // deployed yet, so sends fail and reports stay
-                    // queued on this device — nothing has been sent
-                    // yet. This line stays until the deploy lands.
-                    Text("Reports are sent to Tinker only when the collector is reachable. The Vercel endpoint is not deployed yet, so sends fail and reports stay queued on this device — nothing has been sent yet.")
+                    // Transport honesty: reports are sent to Tinker only when the
+                    // Vercel collector endpoint is deployed and reachable; until
+                    // then, sends fail and reports stay queued on this device.
+                    Text(LocalizedStringKey("diagnostics.reports.queue_status"))
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                     if let githubNotice {
@@ -57,7 +56,8 @@ struct BugReportsView: View {
                         get: { bridge.diagnosticsAutoSend },
                         set: { bridge.setDiagnosticsAutoSend($0) }
                     ))
-                    Text("Default ON (Joe's order). Off means reports queue on this device until you send them from here.")
+                    // Default ON (Joe's order); turning off keeps reports queued locally.
+                    Text(LocalizedStringKey("diagnostics.reports.auto_send_note"))
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                     TextField("Endpoint override (empty = default)", text: Binding(

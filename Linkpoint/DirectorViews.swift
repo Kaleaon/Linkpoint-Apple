@@ -287,7 +287,9 @@ struct DirectorView: View {
             .buttonStyle(.borderedProminent)
             .disabled(bridge.directorTrack == nil || bridge.cameraState == nil)
             .accessibilityLabel("Capture keyframe from the live camera")
-            Text("Captures the live camera — position, full rotation with roll, view angle — at the playhead time (D66.24). Positions are global (D66.1); the track never moves the avatar and is never sent to the grid.")
+            // Captures position, rotation with roll, view angle at playhead (D66.24);
+            // positions are global (D66.1).
+            Text(LocalizedStringKey("director.capture.description"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
             if let track = bridge.directorTrack, let kf = track.keyframes.last {
@@ -315,7 +317,8 @@ struct DirectorView: View {
                 Text("Keyframe \(index) at \(formatTime(kf.timeSeconds))")
                     .font(.headline)
                 if index == 0 {
-                    Text("The first keyframe stays at 0 (D66.20).")
+                    // First keyframe stays at 0 (D66.20).
+                    Text(LocalizedStringKey("director.keyframe.first_locked"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } else {
@@ -374,11 +377,13 @@ struct DirectorView: View {
                         .buttonStyle(.bordered)
                     }
                     .font(.caption)
-                    Text("A lock steers rotation only (D66.4). No name is ever shown for a lock target.")
+                    // Lock steers rotation only (D66.4).
+                    Text(LocalizedStringKey("director.keyframe.lock_note"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } else {
-                    Text("No lock. Setting a lock target needs the in-world picking surface (follow-up).")
+                    // Setting a lock target needs the in-world picking surface (follow-up).
+                    Text(LocalizedStringKey("director.keyframe.no_lock_note"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -456,7 +461,8 @@ struct DirectorView: View {
                     .frame(width: 90)
                     .accessibilityLabel("Focus distance in metres, blank for lock target")
                 }
-                Text("Blank focus distance follows the lock target (D66.13); the format bars and rule-of-thirds overlay need the 3D view (follow-up).")
+                // Blank focus distance follows lock target (D66.13); overlays need 3D view.
+                Text(LocalizedStringKey("director.track.focus_note"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 HStack {
@@ -470,7 +476,8 @@ struct DirectorView: View {
                     .frame(width: 110)
                     .accessibilityLabel("Green-screen key color")
                 }
-                Text("Isolation is stored for round-trip; applying it is the M3 renderer's job, not this sheet's.")
+                // Isolation stored for round-trip; applying it is M3 renderer work.
+                Text(LocalizedStringKey("director.track.isolation_note"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -507,10 +514,13 @@ struct DirectorView: View {
                         .accessibilityLabel(frame >= 0 ? "Recording frame \(frame)" : "Recording frame unknown")
                 }
             }
-            Text("No encoder in this build — recording captures through the platform capture session (ReplayKit, U-73); ffmpeg is user-supplied, never shipped (D66.6). This panel drives the playback clock only: the film keeps real time and a late frame is repeated, never skipped.")
+            // Captures via platform capture session (ReplayKit, U-73); ffmpeg is
+            // user-supplied, never shipped (D66.6).
+            Text(LocalizedStringKey("director.recorder.capture_note"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            Text("Recording is local capture only. The U-67 recording-consent flag governs whether others appear in your capture — see the Privacy sheet.")
+            // U-67 recording-consent flag governs whether others appear in capture.
+            Text(LocalizedStringKey("director.recorder.privacy_note"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

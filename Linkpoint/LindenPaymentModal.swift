@@ -455,13 +455,14 @@ enum PaymentSubmissionResult {
 }
 
 /// Outcome of `SessionBridge.requestObjectPayPrice`. The base has
-/// no pay-price request verb yet (O-PAY-1), so today the only
-/// outcome is `.pendingCoreVerb` — the sheet shows the honest
-/// load-failed state with a retry, and the object presets stay
-/// hidden until the verb lands.
-enum PaymentPayPriceOutcome {
+/// no pay-price request verb yet (O-PAY-1), so today the outcome
+/// is `.pendingCoreVerb` — the sheet displays an unavailable notice
+/// with only a Close action (no dead-end Retry loop). `.loadFailed`
+/// represents a retryable transport/read failure once the verb lands.
+enum PaymentPayPriceOutcome: Equatable {
     case loaded(ObjectPayPrice)
     case pendingCoreVerb
+    case loadFailed(reason: String? = nil)
 }
 
 struct PaymentDraftEvaluation {
@@ -473,6 +474,30 @@ struct PaymentDraftEvaluation {
 /// Pure presentation & guardrail rules for `LindenPaymentView`,
 /// mirroring official viewer `llfloaterpay.cpp` / `llpayinfo.h`.
 enum LindenPaymentModalDefaults {
+    /// Presentation state for an object pay-price request, distinguishing
+    /// an unsupported capability (`.unavailable`, Close only) from a
+    /// retryable load error (`.loadFailed`, Close + Retry).
+    enum PaymentPayPricePresentation: Equatable {
+        case loaded(ObjectPayPrice)
+        case unavailable
+        case loadFailed
+
+        var showsRetryAction: Bool {
+            self == .loadFailed
+        }
+    }
+
+    static func payPricePresentation(for outcome: PaymentPayPriceOutcome) -> PaymentPayPricePresentation {
+        switch outcome {
+        case .loaded(let reply):
+            return .loaded(reply)
+        case .pendingCoreVerb:
+            return .unavailable
+        case .loadFailed:
+            return .loadFailed
+        }
+    }
+
     static func visiblePresetAmounts(isResident: Bool, payPrice: ObjectPayPrice?) -> [Int] {
         if isResident { return ObjectPayPrice.defaultButtons }
         return payPrice?.visiblePresetButtons ?? []
@@ -582,7 +607,7 @@ struct LindenPaymentView: View {
     @State private var step: PaymentModalStep = .entry
     @State private var payPrice: ObjectPayPrice?
     @State private var loadingPayPrice = false
-    @State private var payPriceLoadFailed = false
+    @State private var payPricePresentation: LindenPaymentModalDefaults.PaymentPayPricePresentation?
     @State private var retryToken = 0
     @State private var selectedPreset: Int?
     @State private var customInput = ""
@@ -685,8 +710,22 @@ struct LindenPaymentView: View {
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .accessibilityIdentifier("payment_pay_price_loading")
-                    } else if target.isResident == false && payPriceLoadFailed && payPrice == nil {
-                        Text("The core has no pay-price request verb yet — the object’s prices cannot be read. Nothing was sent.")
+                    } else if target.isResident == false && payPricePresentation == .unavailable && payPrice == nil {
+                        // O-PAY-1: core has no pay-price request verb yet; hide Retry
+                        // so users are not trapped in a dead-end retry loop.
+                        Text(LocalizedStringKey("payment.object.unavailable"))
+                            .font(.body)
+                            .foregroundStyle(.secondary)
+                            .accessibilityIdentifier("payment_object_unavailable_message")
+                        HStack {
+                            Spacer()
+                            Button("Close", action: onDismiss)
+                                .buttonStyle(.bordered)
+                                .controlSize(.large)
+                                .frame(minHeight: 44)
+                        }
+                    } else if target.isResident == false && payPricePresentation == .loadFailed && payPrice == nil {
+                        Text(LocalizedStringKey("payment.object.load_failed"))
                             .font(.body)
                             .foregroundStyle(.secondary)
                         HStack {
@@ -736,6 +775,7 @@ struct LindenPaymentView: View {
         .onChange(of: target) { _, _ in
             step = .entry
             payPrice = nil
+            payPricePresentation = nil
             selectedPreset = nil
             customInput = ""
             paymentNote = ""
@@ -893,20 +933,21 @@ struct LindenPaymentView: View {
         switch target {
         case .resident:
             loadingPayPrice = false
-            payPriceLoadFailed = false
+            payPricePresentation = nil
         case .inWorldObject:
             loadingPayPrice = true
-            payPriceLoadFailed = false
-            switch bridge.requestObjectPayPrice(objectId: target.targetId, ownerId: target.ownerId) {
+            payPricePresentation = nil
+            let outcome = bridge.requestObjectPayPrice(objectId: target.targetId, ownerId: target.ownerId)
+            let presentation = LindenPaymentModalDefaults.payPricePresentation(for: outcome)
+            payPricePresentation = presentation
+            loadingPayPrice = false
+            switch presentation {
             case .loaded(let reply):
                 payPrice = reply
-                loadingPayPrice = false
                 customInput = LindenPaymentModalDefaults.initialCustomInput(isResident: false, payPrice: reply)
                 selectedPreset = nil
-            case .pendingCoreVerb:
+            case .unavailable, .loadFailed:
                 payPrice = nil
-                loadingPayPrice = false
-                payPriceLoadFailed = true
             }
         }
     }
@@ -929,7 +970,8 @@ struct LindenPaymentView: View {
         case .disconnected:
             submitError = "Disconnected from simulator. Payment was not sent."
         case .transferGated:
-            submitError = "Live L$ transfers are Joe-gated — this payment was validated but NOT sent. Nothing moved."
+            // D77.5: live transfers are gated in this build.
+            submitError = String(localized: "payment.transfer.disabled")
         }
     }
 }
