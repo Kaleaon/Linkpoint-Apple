@@ -267,6 +267,8 @@
 		A1B2C3D4E5F60149 /* AppUpdateViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6014A /* AppUpdateViews.swift */; };
 		A1B2C3D4E5F6014B /* LindenPaymentModal.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6014C /* LindenPaymentModal.swift */; };
 		A1B2C3D4E5F6014D /* WorldInput.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6014E /* WorldInput.swift */; };
+		A1B2C3D4E5F603DC /* WorldHardwareInputAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603DD /* WorldHardwareInputAdapter.swift */; };
+		A1B2C3D4E5F603DE /* WorldHardwareInputAdapterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603DF /* WorldHardwareInputAdapterTests.swift */; };
 		A1B2C3D4E5F6014F /* WorldAccessibility.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60150 /* WorldAccessibility.swift */; };
 		A1B2C3D4E5F60151 /* WorldInputFocus.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60152 /* WorldInputFocus.swift */; };
 		A1B2C3D4E5F60153 /* WorldInputSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60154 /* WorldInputSettings.swift */; };
@@ -597,6 +599,8 @@
 		A1B2C3D4E5F6014A /* AppUpdateViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppUpdateViews.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6014C /* LindenPaymentModal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LindenPaymentModal.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6014E /* WorldInput.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldInput.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F603DD /* WorldHardwareInputAdapter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldHardwareInputAdapter.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F603DF /* WorldHardwareInputAdapterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldHardwareInputAdapterTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60150 /* WorldAccessibility.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldAccessibility.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60152 /* WorldInputFocus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldInputFocus.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60154 /* WorldInputSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldInputSettings.swift; sourceTree = "<group>"; };
@@ -823,6 +827,7 @@
 				A1B2C3D4E5F6014A /* AppUpdateViews.swift */,
 				A1B2C3D4E5F6014C /* LindenPaymentModal.swift */,
 				A1B2C3D4E5F6014E /* WorldInput.swift */,
+				A1B2C3D4E5F603DD /* WorldHardwareInputAdapter.swift */,
 				A1B2C3D4E5F60150 /* WorldAccessibility.swift */,
 				A1B2C3D4E5F60152 /* WorldInputFocus.swift */,
 				A1B2C3D4E5F60154 /* WorldInputSettings.swift */,
@@ -941,6 +946,7 @@
 				A1B2C3D4E5F60208 /* DiagnosticsAndShellTests.swift */,
 				A1B2C3D4E5F6020A /* CacheUpdatesAndPaymentsTests.swift */,
 				A1B2C3D4E5F6024D /* GamepadVisualMappingTests.swift */,
+				A1B2C3D4E5F603DF /* WorldHardwareInputAdapterTests.swift */,
 				A1B2C3D4E5F6026F /* AnimConstraintsTests.swift */,
 				A1B2C3D4E5F60273 /* RenderBackendSelectorTests.swift */,
 				A1B2C3D4E5F60283 /* PrimVolumeTests.swift */,
@@ -1266,6 +1272,7 @@
 				A1B2C3D4E5F60149 /* AppUpdateViews.swift in Sources */,
 				A1B2C3D4E5F6014B /* LindenPaymentModal.swift in Sources */,
 				A1B2C3D4E5F6014D /* WorldInput.swift in Sources */,
+				A1B2C3D4E5F603DC /* WorldHardwareInputAdapter.swift in Sources */,
 				A1B2C3D4E5F6014F /* WorldAccessibility.swift in Sources */,
 				A1B2C3D4E5F60151 /* WorldInputFocus.swift in Sources */,
 				A1B2C3D4E5F60153 /* WorldInputSettings.swift in Sources */,
@@ -1371,6 +1378,7 @@
 				A1B2C3D4E5F60207 /* DiagnosticsAndShellTests.swift in Sources */,
 				A1B2C3D4E5F60209 /* CacheUpdatesAndPaymentsTests.swift in Sources */,
 				A1B2C3D4E5F6024E /* GamepadVisualMappingTests.swift in Sources */,
+				A1B2C3D4E5F603DE /* WorldHardwareInputAdapterTests.swift in Sources */,
 				A1B2C3D4E5F60270 /* AnimConstraintsTests.swift in Sources */,
 				A1B2C3D4E5F60274 /* RenderBackendSelectorTests.swift in Sources */,
 				A1B2C3D4E5F60284 /* PrimVolumeTests.swift in Sources */,

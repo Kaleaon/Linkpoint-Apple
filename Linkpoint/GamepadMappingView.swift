@@ -145,7 +145,7 @@ struct GamepadMappingDiagramView: View {
             }
 
             Section {
-                Text("The diagram edits the same bindings the Controls pane owns — they persist per account and the world view applies them when it lands. Live controller highlights arrive with the GameController binding (O-U74-IOS-3); until then, tap a button to rebind it.")
+                Text("The diagram edits the same bindings the Controls pane owns — they persist per account and apply live to world input. Connected controllers highlight buttons and sticks here in real time via GameController, and you can also tap any button to rebind it.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

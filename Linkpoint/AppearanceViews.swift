@@ -50,6 +50,7 @@ struct AppearanceView: View {
     /// re-creation — expansion is never persisted to the account
     /// file, only the selected palette is.
     @State private var expandedGroups: Set<PaletteFamily> = []
+    @State private var expandAllHapticCount = 0
 
     /// The groups this sheet renders: all four in trunk order
     /// when the filter is All, the single selected family
@@ -137,6 +138,7 @@ struct AppearanceView: View {
                             .foregroundStyle(theme.scheme.primary.color)
                         Spacer()
                         Button(allVisibleExpanded ? "Minimize all" : "Expand all") {
+                            expandAllHapticCount += 1
                             if allVisibleExpanded {
                                 expandedGroups.subtract(groupsToRender)
                             } else {
@@ -147,6 +149,7 @@ struct AppearanceView: View {
                         .foregroundStyle(theme.scheme.primary.color)
                         .frame(minHeight: 44)
                         .accessibilityIdentifier("colour_presets_expand_all_toggle")
+                        .gatedSensoryFeedback(.impact(weight: .light), trigger: expandAllHapticCount)
                     }
                     ActivePresetSummaryCard(
                         palette: activePalette,
@@ -576,6 +579,7 @@ private struct PresetGroupSection: View {
     var selectedKey: String
 
     @Environment(\.linkpointTheme) private var theme
+    @State private var toggleHapticCount = 0
 
     private var containsActive: Bool { activePalette.family == group }
     private var groupAccent: Color { theme.presetGroupAccent(group).color }
@@ -595,7 +599,10 @@ private struct PresetGroupSection: View {
         DisclosureGroup(
             isExpanded: Binding(
                 get: { isExpanded },
-                set: { _ in onToggle() }
+                set: { _ in
+                    toggleHapticCount += 1
+                    onToggle()
+                }
             )
         ) {
             VStack(alignment: .leading, spacing: 8) {
@@ -623,6 +630,7 @@ private struct PresetGroupSection: View {
             .frame(minHeight: 56)
         }
         .accessibilityIdentifier("preset_group_toggle_\(group.tagName)")
+        .gatedSensoryFeedback(.impact(weight: .light), trigger: toggleHapticCount)
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .background(
@@ -748,11 +756,15 @@ private struct PaletteRow: View {
     var onTap: () -> Void
 
     @Environment(\.linkpointTheme) private var theme
+    @State private var selectHapticCount = 0
 
     private static let swatchTokens = ["bg", "surf", "pri", "sec", "sec2"]
 
     var body: some View {
-        Button(action: onTap) {
+        Button(action: {
+            selectHapticCount += 1
+            onTap()
+        }) {
             HStack(spacing: 10) {
                 Image(systemName: selected ? "checkmark.circle.fill" : "circle")
                     .foregroundStyle(
@@ -802,5 +814,6 @@ private struct PaletteRow: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("palette_\(palette.key)")
+        .gatedSensoryFeedback(.selection, trigger: selectHapticCount)
     }
 }

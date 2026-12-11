@@ -778,6 +778,10 @@ final class SessionBridge: ObservableObject {
     /// No session push — the axes feed the world view's
     /// movement dispatch when it lands, not the core.
     let worldInputController = WorldInputController()
+    /// Live GameController adapter (O-U74-IOS-3) feeding
+    /// `worldInputController` with connected gamepads, live visual-mapper
+    /// state, press-to-rebind capture, and in-world stick/button inputs.
+    lazy var hardwareInputAdapter = WorldHardwareInputAdapter(controller: worldInputController)
     /// The live minimap snapshot (U-79, mirror cycle 44): the
     /// region, self position, markers, waypoint and vector-grid
     /// flag the Minimap strip + the text-mode MARKERS section
@@ -1242,6 +1246,10 @@ final class SessionBridge: ObservableObject {
         if AutoBugReporter.shouldAutoUpload() {
             flushBugReports()
         }
+        // Start observing GameController connect/disconnect so
+        // `connectedGamepads`, `gamepadLive`, and press-to-rebind
+        // capture work immediately when Settings or World opens.
+        hardwareInputAdapter.start()
     }
 
     // MARK: - Grids
