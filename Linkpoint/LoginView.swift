@@ -35,7 +35,7 @@ import SwiftUI
 import linkpoint_base
 
 struct LoginView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     /// External-browser opener for FORGOT PASSWORD? (U-64 core:
     /// the official viewer opens it via LLWeb::loadURLExternal —
     /// never in a floater, never in the WKWebView sheet).

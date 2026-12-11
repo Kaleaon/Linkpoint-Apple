@@ -17,7 +17,7 @@
 import SwiftUI
 
 struct BugReportsView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.openURL) private var openURL
     @State private var manualTitle = ""
     @State private var manualDetail = ""

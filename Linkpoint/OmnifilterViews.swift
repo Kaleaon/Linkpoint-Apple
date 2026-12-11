@@ -36,7 +36,7 @@ import SwiftUI
 /// a unified Settings screen and a CHAT · 2010 screen — the same
 /// placeholder pattern as Camera and Text Mode.
 struct OmnifilterSettingsView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.dismiss) private var dismiss
 
     @State private var tab: Tab = .rules

@@ -91,7 +91,7 @@ let cacheBudgetPresetsMb: [(mb: Int, label: String)] = [
 /// root is per-account, so there is nothing to manage until
 /// an account is bound (D75.1).
 struct CacheSettingsView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @State private var sliderMb: Int = CachePreferences.defaultTotalLimitMb
     @State private var confirmClearAll = false
 

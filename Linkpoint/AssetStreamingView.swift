@@ -74,7 +74,7 @@ import SwiftUI
 /// bridge's snapshot or "—" with the honest line; nothing here
 /// writes, simulates, or smooths.
 struct AssetStreamingView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
 
     /// "—" before the first real arrival (spec §3.2): nil is
     /// "no snapshot yet", never a measured zero.

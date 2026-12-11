@@ -46,7 +46,7 @@ import SwiftUI
 /// the inventory may have changed since the last open, and the
 /// sheet never caches a stale list.
 struct GesturesView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @State private var gestures: [TextModeGesture] = []
     @State private var status: String?
 

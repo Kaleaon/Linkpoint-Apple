@@ -35,7 +35,7 @@ import SwiftUI
 /// The inventory workspace: folder navigation, global search, and
 /// the organisation actions for one folder or item at a time.
 struct InventoryView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @State private var path: [UUID] = []
     @State private var filterQuery = ""
     // Mirror cycle 140: the active filter tab — in-memory view
@@ -738,7 +738,7 @@ private struct InventoryItemRow: View {
 /// faked (Empty Trash — BF-83-1; Wear / Attach / Rez / Activate
 /// — BF-83-6).
 private struct InventoryActionSheetView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     let target: InventoryTarget
     let snapshot: InventorySnapshot
     let onPrimaryLandmarkTeleport: (InventoryItemInfo) -> Void

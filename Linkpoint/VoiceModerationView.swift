@@ -58,7 +58,7 @@ import SwiftUI
 /// moderation menu + self-mute banner + voice-processing settings.
 /// Presented from ConnectedView ("Voice moderation").
 struct VoiceModerationView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -165,7 +165,7 @@ struct VoiceModerationView: View {
 /// personal-mute button (separate affordance, D-VMM-5), and the
 /// moderation context menu (hidden when not a moderator, D-VMM-3).
 private struct VoiceParticipantRowView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     let row: VoiceParticipantRow
 
     /// The row's trust rank for the menu header — display-only.

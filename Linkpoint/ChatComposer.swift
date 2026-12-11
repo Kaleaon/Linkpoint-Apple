@@ -113,7 +113,7 @@ enum ChatComposer {
 /// `ConnectedView` until the iOS shell grows a CHAT · 2010 screen —
 /// the same placeholder pattern as the other sheets.
 struct ChatComposerView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @State private var text = ""
     @State private var lastOutcome: String?
 
@@ -202,7 +202,7 @@ struct ChatComposerView: View {
             }
             .sheet(isPresented: $showingPresenceSettings) {
                 PresenceSettingsView(config: bridge.presenceConfig)
-                    .environmentObject(bridge)
+                    .environment(bridge)
             }
         }
     }

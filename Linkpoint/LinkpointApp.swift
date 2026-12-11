@@ -25,7 +25,7 @@ import SwiftUI
 
 @main
 struct LinkpointApp: App {
-    @StateObject private var bridge = SessionBridge()
+    @State private var bridge = SessionBridge()
     /// D261 client-side AO (mirror cycle 339, fork (b)): the
     /// per-account profile store + the live session adapter.
     /// App-level so the sheet, the world view, and the login
@@ -38,7 +38,7 @@ struct LinkpointApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
-                .environmentObject(bridge)
+                .environment(bridge)
                 .environmentObject(clientAoStore)
                 .environmentObject(clientAoAdapter)
                 // SLurl deep links (mirror cycle 74): the app
@@ -106,7 +106,7 @@ struct LinkpointApp: App {
 /// mid-session (D-O2-1/D-O2-2). The tabbed window stays the
 /// fallback when the flag is off; nothing in it is removed.
 struct ContentView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
 
     var body: some View {
         Group {
@@ -151,7 +151,7 @@ private final class DockedWindowRef {
 /// this VM, Apple proof pending.
 struct DockedSessionHost: View {
     @StateObject private var window: DockedSessionWindow
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
 
     init(layoutPackKey: String) {
         // The window is built once per host identity. The
@@ -243,7 +243,7 @@ struct DockedSessionHost: View {
 /// logout button. The world view replaces this in a later milestone.
 struct ConnectedView: View {
     let session: ConnectedSession
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @EnvironmentObject private var clientAoStore: ClientAoStore
     @EnvironmentObject private var clientAoAdapter: ClientAoSessionAdapter
     @Environment(\.linkpointTheme) private var theme
@@ -560,11 +560,11 @@ struct ConnectedView: View {
             .sheet(isPresented: $showingGestures) { GesturesView() }
             .sheet(isPresented: $showingQuickPrefs) {
                 QuickPrefsView()
-                    .environmentObject(bridge)
+                    .environment(bridge)
             }
             .sheet(isPresented: $showingMinimap) {
                 MinimapView()
-                    .environmentObject(bridge)
+                    .environment(bridge)
             }
             .sheet(isPresented: $showingCamera) { CameraView() }
             .sheet(isPresented: $showingDirector) { DirectorView() }
@@ -591,16 +591,16 @@ struct ConnectedView: View {
             .sheet(isPresented: $showingShadowDetail) { SpotShadowView() }
             .sheet(isPresented: $showingGraphicsSettings) {
                 GraphicsSettingsView()
-                    .environmentObject(bridge)
+                    .environment(bridge)
             }
             .sheet(isPresented: $showingGlow) {
                 GlowSettingsView()
-                    .environmentObject(bridge)
+                    .environment(bridge)
             }
             .sheet(isPresented: $showingAssetStreaming) { AssetStreamingView() }
             .sheet(isPresented: $showingCache) {
                 CacheSettingsView()
-                    .environmentObject(bridge)
+                    .environment(bridge)
             }
             .sheet(isPresented: $showingOmnifilter) { OmnifilterSettingsView() }
             .sheet(isPresented: $showingBugReports) { BugReportsView() }
@@ -616,23 +616,23 @@ struct ConnectedView: View {
             .sheet(isPresented: $showingBalance) { BalanceAndPaymentsView() }
             .sheet(isPresented: $showingGroups) {
                 GroupChatView()
-                    .environmentObject(bridge)
+                    .environment(bridge)
             }
             .sheet(isPresented: $showingSavedAccounts) {
                 SavedAccountsSheet()
-                    .environmentObject(bridge)
+                    .environment(bridge)
             }
             .sheet(isPresented: $showingChatLogs) {
                 ChatLogHistoryView()
-                    .environmentObject(bridge)
+                    .environment(bridge)
             }
             .sheet(isPresented: $showingInventory) {
                 InventoryView()
-                    .environmentObject(bridge)
+                    .environment(bridge)
             }
             .sheet(isPresented: $showingAssetUpload) {
                 AssetUploadView()
-                    .environmentObject(bridge)
+                    .environment(bridge)
             }
     }
 

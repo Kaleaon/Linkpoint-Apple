@@ -50,14 +50,16 @@ import SwiftUI
 
 /// The Director timeline sheet.
 struct DirectorView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
 
     /// The selected keyframe's id, or nil when none is selected.
     @State private var selectedKeyframeId: String?
     /// The new-track name field.
     @State private var newTrackName = ""
-    /// The 30 fps tick that drives playback while the sheet is up.
-    @State private var tickTimer = Timer.publish(every: 1.0 / 30.0, on: .main, in: .common).autoconnect()
+
+    private var isPlaybackActive: Bool {
+        bridge.directorPlaybackState != .idle
+    }
 
     var body: some View {
         NavigationStack {
@@ -72,8 +74,11 @@ struct DirectorView: View {
             }
             .navigationTitle("Director")
             .navigationBarTitleDisplayMode(.inline)
-            .onReceive(tickTimer) { _ in
-                if bridge.directorPlaybackState != .idle {
+            .task(id: isPlaybackActive) {
+                guard isPlaybackActive else { return }
+                while !Task.isCancelled && bridge.directorPlaybackState != .idle {
+                    try? await Task.sleep(nanoseconds: 33_333_333)
+                    guard !Task.isCancelled, bridge.directorPlaybackState != .idle else { break }
                     bridge.directorTick()
                 }
             }

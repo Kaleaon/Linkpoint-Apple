@@ -428,7 +428,7 @@ struct ImChatEntry: Identifiable, Equatable {
 /// The sheet, the registry and the verbs are the landable
 /// shell-side piece; the host lands with the Messages view.
 struct DetachedConversationSheet: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.dismiss) private var dismiss
 
     let partnerId: UUID

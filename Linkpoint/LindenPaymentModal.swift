@@ -575,7 +575,7 @@ private extension Array {
 /// confirmation review showing recipient name, object owner name,
 /// and exact L$ amount before transmitting `MoneyTransferRequest`.
 struct LindenPaymentView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     let target: PaymentTarget
     let onDismiss: () -> Void
 
@@ -941,7 +941,7 @@ struct LindenPaymentView: View {
 /// Tapping a notice opens the payment sheet for that notice's
 /// target; notices with no target are rows, not buttons.
 struct BalanceAndPaymentsView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.dismiss) private var dismiss
     @State private var noticeTarget: PaymentTarget?
 

@@ -40,7 +40,7 @@ import UIKit
 /// before one exists (the console can edit while disconnected — it
 /// just cannot run until login).
 struct MacroConsoleView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.dismiss) private var dismiss
 
     @State private var scriptText: String = ""
