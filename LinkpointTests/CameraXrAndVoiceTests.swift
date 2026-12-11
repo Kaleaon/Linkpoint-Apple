@@ -130,6 +130,46 @@ final class CameraXrAndVoiceTests: XCTestCase {
         }
     }
 
+    func testXrCameraRigStereoEyeHandednessAndZeroIPD() {
+        let head = [128.0, 128.0, 25.0]
+        let ipd = 0.064
+        let halfIpd = ipd / 2.0
+
+        // Identity orientation (+X forward, +Z up): forward x up = -Y (right),
+        // so left eye is at +Y and right eye is at -Y.
+        let identity = [0.0, 0.0, 0.0, 1.0]
+        let idLeft = XrCameraRig.eyeView(headPosition: head, headOrientation: identity, eye: .left, ipdMeters: ipd)
+        let idRight = XrCameraRig.eyeView(headPosition: head, headOrientation: identity, eye: .right, ipdMeters: ipd)
+        XCTAssertEqual(idLeft.eye[0], head[0], accuracy: 1e-9)
+        XCTAssertEqual(idLeft.eye[1], head[1] + halfIpd, accuracy: 1e-9)
+        XCTAssertEqual(idLeft.eye[2], head[2], accuracy: 1e-9)
+        XCTAssertEqual(idRight.eye[0], head[0], accuracy: 1e-9)
+        XCTAssertEqual(idRight.eye[1], head[1] - halfIpd, accuracy: 1e-9)
+        XCTAssertEqual(idRight.eye[2], head[2], accuracy: 1e-9)
+
+        // +90 degree yaw (+Y forward, +Z up): forward x up = +X (right),
+        // so left eye is at -X and right eye is at +X.
+        let s = (0.5).squareRoot()
+        let yaw90 = [0.0, 0.0, s, s]
+        let yawLeft = XrCameraRig.eyeView(headPosition: head, headOrientation: yaw90, eye: .left, ipdMeters: ipd)
+        let yawRight = XrCameraRig.eyeView(headPosition: head, headOrientation: yaw90, eye: .right, ipdMeters: ipd)
+        XCTAssertEqual(yawLeft.eye[0], head[0] - halfIpd, accuracy: 1e-9)
+        XCTAssertEqual(yawLeft.eye[1], head[1], accuracy: 1e-9)
+        XCTAssertEqual(yawLeft.eye[2], head[2], accuracy: 1e-9)
+        XCTAssertEqual(yawRight.eye[0], head[0] + halfIpd, accuracy: 1e-9)
+        XCTAssertEqual(yawRight.eye[1], head[1], accuracy: 1e-9)
+        XCTAssertEqual(yawRight.eye[2], head[2], accuracy: 1e-9)
+
+        // Zero IPD returns identical left and right eye positions at headPosition.
+        let zeroLeft = XrCameraRig.eyeView(headPosition: head, headOrientation: identity, eye: .left, ipdMeters: 0.0)
+        let zeroRight = XrCameraRig.eyeView(headPosition: head, headOrientation: identity, eye: .right, ipdMeters: 0.0)
+        for i in 0..<3 {
+            XCTAssertEqual(zeroLeft.eye[i], head[i], accuracy: 1e-9)
+            XCTAssertEqual(zeroRight.eye[i], head[i], accuracy: 1e-9)
+        }
+        XCTAssertEqual(zeroLeft, zeroRight)
+    }
+
     func testXrSessionControllerLifecycleTransitions() {
         let absentController = XrSessionController(probe: NoRuntimeXrProbe())
         XCTAssertEqual(absentController.state, .idle)
