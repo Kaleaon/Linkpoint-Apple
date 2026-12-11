@@ -254,7 +254,8 @@ enum MeshUploadEncoder {
                 }
                 guard triCorners.count >= 3 else { continue }
 
-                var vertKeyMap: [String: Int] = [:]
+                var vertKeyMap: [VertexCornerKey: Int] = [:]
+                vertKeyMap.reserveCapacity(triCorners.count)
                 var outPos: [Float] = []
                 var outNorm: [Float] = []
                 var outUv: [Float] = []
@@ -265,7 +266,7 @@ enum MeshUploadEncoder {
                     let pi = rawIndices[base + posOffset]
                     let ni = normOffset >= 0 ? rawIndices[base + normOffset] : -1
                     let ui = uvOffset >= 0 ? rawIndices[base + uvOffset] : -1
-                    let key = "\(pi)/\(ni)/\(ui)"
+                    let key = VertexCornerKey(positionIndex: pi, normalIndex: ni, uvIndex: ui)
                     if let mapped = vertKeyMap[key] { outIdx[i] = mapped; continue }
                     let idx = vertKeyMap.count
                     vertKeyMap[key] = idx
@@ -305,7 +306,7 @@ enum MeshUploadEncoder {
         guard readUInt32LE(bytes, at: 0) == 0x46546C67 else {
             throw AssetUploadError.malformedMesh("Not a valid binary glTF (.glb) file")
         }
-        var jsonText: String? = nil
+        var jsonChunkData: Data? = nil
         var binChunk = Data()
         var pos = 12
         while pos + 8 <= bytes.count {
@@ -316,25 +317,26 @@ enum MeshUploadEncoder {
             }
             let chunkData = bytes.subdata(in: (pos + 8)..<(pos + 8 + chunkLen))
             if chunkType == 0x4E4F534A {
-                jsonText = String(data: chunkData, encoding: .utf8)
+                jsonChunkData = chunkData
             } else if chunkType == 0x004E4942 {
                 binChunk = chunkData
             }
             pos += 8 + chunkLen
         }
-        guard let jsonStr = jsonText else {
+        guard let jsonChunkData else {
             throw AssetUploadError.malformedMesh("GLB missing JSON chunk")
         }
-        return try parseGltfDocument(jsonStr, buffers: [binChunk], fileName: fileName)
+        guard let root = try? JSONSerialization.jsonObject(with: jsonChunkData) as? [String: Any] else {
+            throw AssetUploadError.malformedMesh("Not a valid glTF JSON document")
+        }
+        return parseGltfDocument(root, buffers: [binChunk], fileName: fileName)
     }
 
     /// Parse a standalone `.gltf` JSON file whose `buffers[].uri` uses embedded
     /// base64 `data:` URIs. External `.bin` buffers throw — the file is not
     /// self-contained (export as binary .glb or embedded .gltf).
     static func parseGltfJson(_ bytes: Data, fileName: String = "model.gltf") throws -> ParsedModel {
-        guard let jsonStr = String(data: bytes, encoding: .utf8),
-              let rootData = jsonStr.data(using: .utf8),
-              let root = try? JSONSerialization.jsonObject(with: rootData) as? [String: Any] else {
+        guard let root = try? JSONSerialization.jsonObject(with: bytes) as? [String: Any] else {
             throw AssetUploadError.malformedMesh("Not a valid glTF JSON document")
         }
         let buffersArr = root["buffers"] as? [[String: Any]] ?? []
@@ -352,14 +354,10 @@ enum MeshUploadEncoder {
             }
             decodedBuffers.append(decoded)
         }
-        return try parseGltfDocument(jsonStr, buffers: decodedBuffers, fileName: fileName)
+        return parseGltfDocument(root, buffers: decodedBuffers, fileName: fileName)
     }
 
-    private static func parseGltfDocument(_ jsonStr: String, buffers: [Data], fileName: String) throws -> ParsedModel {
-        guard let rootData = jsonStr.data(using: .utf8),
-              let root = try? JSONSerialization.jsonObject(with: rootData) as? [String: Any] else {
-            throw AssetUploadError.malformedMesh("Not a valid glTF JSON document")
-        }
+    private static func parseGltfDocument(_ root: [String: Any], buffers: [Data], fileName: String) -> ParsedModel {
         let accessors = root["accessors"] as? [[String: Any]] ?? []
         let bufferViews = root["bufferViews"] as? [[String: Any]] ?? []
         let meshes = root["meshes"] as? [[String: Any]] ?? []
