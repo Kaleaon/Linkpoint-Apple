@@ -114,6 +114,7 @@ enum ChatComposer {
 /// the same placeholder pattern as the other sheets.
 struct ChatComposerView: View {
     @EnvironmentObject private var bridge: SessionBridge
+    @EnvironmentObject private var navigation: NavigationCoordinator
     @State private var text = ""
     @State private var lastOutcome: String?
 
@@ -209,6 +210,24 @@ struct ChatComposerView: View {
 
     private func submit() {
         let line = text
+        switch navigation.handleChatLine(line) {
+        case .empty:
+            return
+        case .handled(let notice):
+            text = ""
+            fieldFocused = false
+            onMessageSent?()
+            lastOutcome = notice ?? "Command ran."
+            return
+        case .notice(let message):
+            text = ""
+            fieldFocused = false
+            onMessageSent?()
+            lastOutcome = message
+            return
+        case .forwardToMacro, .sendChat:
+            break
+        }
         bridge.sendChatLine(line) { outcome in
             switch outcome {
             case .sent:

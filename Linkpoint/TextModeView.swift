@@ -92,6 +92,7 @@ struct TextModeView: View {
                 LindenPaymentView(target: target, onDismiss: { paymentTarget = nil })
             }
         }
+        .teleportProgressOverlay()
     }
 
     // MARK: - Settings

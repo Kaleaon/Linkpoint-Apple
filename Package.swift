@@ -119,6 +119,7 @@ let package = Package(
                 "WorldAccessibility.swift",
                 "WorldInputFocus.swift",
                 "WorldInputSettings.swift",
+                "WorldMapView.swift",
                 "weather_precip.mat",
             ]
         ),

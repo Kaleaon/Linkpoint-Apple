@@ -152,7 +152,59 @@ struct RadarScreenView: View {
     var layout: LayoutPack
     var inputs: RadarMountInputs = RadarMountInputs()
 
+    #if canImport(UIKit)
+    @EnvironmentObject private var bridge: SessionBridge
+    @EnvironmentObject private var navigation: NavigationCoordinator
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var actionAvatar: RadarNearbyAvatar?
+    @State private var pollTimer: Timer?
+
+    private static let waterColor = Color(red: 27 / 255, green: 58 / 255, blue: 92 / 255)
+    #endif
+
     var body: some View {
+        #if canImport(UIKit)
+        VStack(spacing: 0) {
+            if navigation.autoPilotState != .idle {
+                autoPilotBanner
+            }
+            radarCanvas
+            radarControlsAndList
+        }
+        .onAppear { startForegroundRadar() }
+        .onDisappear { stopForegroundRadar() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                startForegroundRadar()
+            } else {
+                stopForegroundRadar()
+            }
+        }
+        .confirmationDialog(
+            actionAvatar?.name ?? "Resident",
+            isPresented: Binding(
+                get: { actionAvatar != nil },
+                set: { showing in if !showing { actionAvatar = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            if let avatar = actionAvatar {
+                Button("Teleport to \(avatar.name ?? "Resident")") {
+                    navigation.teleportToAvatar(avatar)
+                }
+                Button("Walk To") {
+                    navigation.walkToAvatar(avatar)
+                }
+                Button("Follow") {
+                    _ = navigation.followAvatar(avatar)
+                }
+                Button("Look At") {
+                    navigation.lookAtAvatar(avatar)
+                }
+                Button("Cancel", role: .cancel) {}
+            }
+        }
+        #else
         RadarScopeOverlayView(
             layout: layout,
             crtEffectsEnabled: CrtEffectsPreference.shared.isEnabled,
@@ -160,7 +212,244 @@ struct RadarScreenView: View {
             selfPoint: inputs.selfPoint,
             showMapBackdrop: inputs.showMapBackdrop
         )
+        #endif
     }
+
+    #if canImport(UIKit)
+    private var autoPilotBanner: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "figure.walk")
+                .accessibilityHidden(true)
+            Text(autoPilotBannerText)
+                .font(.subheadline)
+                .lineLimit(2)
+            Spacer()
+            Button("Stop", role: .destructive) {
+                navigation.stopAutoPilot()
+            }
+            .buttonStyle(.borderedProminent)
+            .frame(minHeight: 44)
+            .accessibilityLabel("Stop auto-pilot")
+        }
+        .padding(.horizontal)
+        .padding(.vertical, 8)
+        .background(.regularMaterial)
+    }
+
+    private var autoPilotBannerText: String {
+        switch navigation.autoPilotState {
+        case .idle:
+            return ""
+        case .walkingTo(_, _, _, let label):
+            return "Walking to \(label)"
+        case .following(_, let targetName, _):
+            return "Following \(targetName ?? "Resident")"
+        }
+    }
+
+    private var nearbyAvatars: [RadarNearbyAvatar] {
+        guard let markers = bridge.minimapSnapshot?.markers else { return [] }
+        return markers.compactMap { marker in
+            guard marker.kind == .friend || marker.kind == .other || marker.kind == .party,
+                  let uuid = UUID(uuidString: marker.id) else { return nil }
+            return RadarNearbyAvatar(
+                id: uuid,
+                name: marker.name,
+                x: Int(marker.x.rounded()),
+                y: Int(marker.y.rounded()),
+                z: Int(marker.z.rounded())
+            )
+        }
+    }
+
+    private var radarCanvas: some View {
+        GeometryReader { proxy in
+            let size = min(proxy.size.width, proxy.size.height)
+            let snapshot = bridge.minimapSnapshot
+            let selfPos = snapshot?.selfPosition
+            let selfPoint = selfPos.map {
+                CGPoint(
+                    x: min(max($0.x / 256.0, 0), 1),
+                    y: min(max(1.0 - $0.y / 256.0, 0), 1)
+                )
+            } ?? inputs.selfPoint
+            let yawDegrees: CGFloat = snapshot?.cameraYawRadians.map {
+                CGFloat(-Double($0) * 180.0 / Double.pi)
+            } ?? inputs.yawDegrees
+            let showBackdrop = navigation.showRadarMapBackdrop || inputs.showMapBackdrop
+            let _ = navigation.tileLoader.revision
+
+            ZStack {
+                RoundedRectangle(cornerRadius: 12)
+                    .fill(Self.waterColor)
+
+                if showBackdrop,
+                   let snapshot,
+                   !snapshot.isVectorGrid,
+                   snapshot.regionHandle != 0,
+                   let server = navigation.mapServerURL {
+                    let grid = MinimapGeometry.regionGridXY(handle: snapshot.regionHandle)
+                    if let uiImage = navigation.tileLoader.cachedImage(
+                        x: grid.x, y: grid.y, mapServerURL: server, zoomLevel: 1
+                    ) {
+                        Image(uiImage: uiImage)
+                            .resizable()
+                            .interpolation(.medium)
+                            .frame(width: size, height: size)
+                            .clipShape(RoundedRectangle(cornerRadius: 12))
+                            .accessibilityHidden(true)
+                    }
+                }
+
+                RadarScopeOverlayView(
+                    layout: layout,
+                    crtEffectsEnabled: CrtEffectsPreference.shared.isEnabled,
+                    yawDegrees: yawDegrees,
+                    selfPoint: selfPoint,
+                    showMapBackdrop: showBackdrop
+                )
+                .frame(width: size, height: size)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+
+                // Nearby avatar dots positioned via RadarMapGeometry
+                ForEach(nearbyAvatars, id: \.id) { avatar in
+                    let pt = RadarMapGeometry.regionCoordsToCanvasOffset(
+                        regionX: Float(avatar.x),
+                        regionY: Float(avatar.y),
+                        canvasWidth: Float(size),
+                        canvasHeight: Float(size)
+                    )
+                    Circle()
+                        .fill(Color.cyan)
+                        .frame(width: 12, height: 12)
+                        .overlay(Circle().stroke(Color.white, lineWidth: 1.5))
+                        .position(x: CGFloat(pt.x), y: CGFloat(pt.y))
+                        .accessibilityHidden(true)
+                }
+
+                // Self marker
+                if let selfPos {
+                    let pt = RadarMapGeometry.regionCoordsToCanvasOffset(
+                        regionX: Float(selfPos.x),
+                        regionY: Float(selfPos.y),
+                        canvasWidth: Float(size),
+                        canvasHeight: Float(size)
+                    )
+                    Circle()
+                        .fill(Color.yellow)
+                        .frame(width: 14, height: 14)
+                        .overlay(Circle().stroke(Color.white, lineWidth: 2))
+                        .position(x: CGFloat(pt.x), y: CGFloat(pt.y))
+                        .accessibilityHidden(true)
+                }
+            }
+            .frame(width: size, height: size)
+            .position(x: proxy.size.width / 2, y: proxy.size.height / 2)
+            .contentShape(Rectangle())
+            .onTapGesture { point in
+                let originX = (proxy.size.width - size) / 2
+                let originY = (proxy.size.height - size) / 2
+                let localX = Float(point.x - originX)
+                let localY = Float(point.y - originY)
+                if let hit = RadarMapGeometry.hitTestAvatarOnCanvas(
+                    tapX: localX,
+                    tapY: localY,
+                    canvasWidth: Float(size),
+                    canvasHeight: Float(size),
+                    nearby: nearbyAvatars,
+                    hitRadiusPx: 22
+                ) {
+                    navigation.selectedRadarAvatar = hit
+                    actionAvatar = hit
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(radarAccessibilitySummary)
+        }
+        .aspectRatio(1, contentMode: .fit)
+        .frame(maxWidth: 440)
+        .padding(.horizontal)
+    }
+
+    private var radarAccessibilitySummary: String {
+        if let snapshot = bridge.minimapSnapshot {
+            return "Radar scope. \(RadarAccessibility.summarizeMinimap(snapshot))"
+        }
+        return "Radar scope. Not connected."
+    }
+
+    private var radarControlsAndList: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Toggle("Map backdrop", isOn: $navigation.showRadarMapBackdrop)
+                .frame(minHeight: 44)
+                .padding(.horizontal)
+                .accessibilityLabel("Show map tile backdrop under radar scope")
+
+            if let notice = navigation.lastNavigationNotice, !notice.isEmpty {
+                Text(notice)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal)
+            }
+
+            List {
+                Section("Nearby Residents (\(nearbyAvatars.count))") {
+                    if nearbyAvatars.isEmpty {
+                        Text("No nearby residents detected.")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(nearbyAvatars, id: \.id) { avatar in
+                            Button {
+                                navigation.selectedRadarAvatar = avatar
+                                actionAvatar = avatar
+                            } label: {
+                                HStack {
+                                    Text(avatar.name ?? "Resident")
+                                        .font(.body)
+                                    Spacer()
+                                    Text("(\(avatar.x), \(avatar.y), \(avatar.z))")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                .frame(minHeight: 44)
+                            }
+                            .accessibilityLabel("\(avatar.name ?? "Resident") at \(avatar.x), \(avatar.y), \(avatar.z)")
+                        }
+                    }
+                }
+            }
+            .listStyle(.insetGrouped)
+        }
+    }
+
+    private func startForegroundRadar() {
+        guard scenePhase == .active else { return }
+        navigation.setMapOrRadarVisible(true)
+        bridge.refreshMinimap()
+        requestRadarTile()
+        pollTimer?.invalidate()
+        pollTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { _ in
+            Task { @MainActor in
+                bridge.refreshMinimap()
+            }
+        }
+    }
+
+    private func stopForegroundRadar() {
+        pollTimer?.invalidate()
+        pollTimer = nil
+        navigation.setMapOrRadarVisible(false)
+    }
+
+    private func requestRadarTile() {
+        guard let snapshot = bridge.minimapSnapshot,
+              !snapshot.isVectorGrid,
+              snapshot.regionHandle != 0,
+              let server = navigation.mapServerURL else { return }
+        let grid = MinimapGeometry.regionGridXY(handle: snapshot.regionHandle)
+        navigation.tileLoader.requestTile(x: grid.x, y: grid.y, mapServerURL: server, zoomLevel: 1)
+    }
+    #endif
 }
 
 // MARK: - Dispatcher
@@ -273,6 +562,7 @@ enum AppContentDispatcher {
 /// the bridge, which are the standing base gaps, so no
 /// ContentView patch is staged here and no bridge API is
 /// invented.
+#if canImport(UIKit)
 struct AppContentDispatcherView: View {
     var layout: LayoutPack
     var radar: RadarMountInputs = RadarMountInputs()
@@ -326,7 +616,7 @@ struct AppContentDispatcherView: View {
         case .radar:
             RadarScreenView(layout: layout, inputs: radar)
         case .map:
-            MinimapView()
+            MapTabView()
         case .world:
             Text("The 3D world view lands in a later milestone — this cycle is the login milestone.")
                 .accessibilityLabel("3D world view not available yet")
@@ -340,3 +630,4 @@ struct AppContentDispatcherView: View {
         }
     }
 }
+#endif

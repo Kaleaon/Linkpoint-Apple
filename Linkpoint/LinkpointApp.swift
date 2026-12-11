@@ -26,6 +26,7 @@ import SwiftUI
 @main
 struct LinkpointApp: App {
     @StateObject private var bridge = SessionBridge()
+    @StateObject private var navigationCoordinator = NavigationCoordinator()
     /// D261 client-side AO (mirror cycle 339, fork (b)): the
     /// per-account profile store + the live session adapter.
     /// App-level so the sheet, the world view, and the login
@@ -39,8 +40,16 @@ struct LinkpointApp: App {
         WindowGroup {
             ContentView()
                 .environmentObject(bridge)
+                .environmentObject(navigationCoordinator)
                 .environmentObject(clientAoStore)
                 .environmentObject(clientAoAdapter)
+                .onAppear {
+                    navigationCoordinator.attach(driver: SessionBridgeNavigationDriver(bridge: bridge))
+                    bridge.onManualMovement = { [weak navigationCoordinator] forward, strafe, up, turn in
+                        navigationCoordinator?.noteManualMovement(forward: forward, strafe: strafe, up: up, turn: turn)
+                    }
+                    navigationCoordinator.setForegroundActive(scenePhase == .active)
+                }
                 // SLurl deep links (mirror cycle 74): the app
                 // opens secondlife://, sl:// and hop:// URLs
                 // (CFBundleURLTypes in Info.plist). A non-SLurl
@@ -57,10 +66,16 @@ struct LinkpointApp: App {
                     if case .connected = state {
                         clientAoStore.setAccount(bridge.signedInDisplayName)
                         clientAoAdapter.attach(bridge: bridge)
+                        navigationCoordinator.attach(driver: SessionBridgeNavigationDriver(bridge: bridge))
+                        navigationCoordinator.syncFromDriver()
                     } else {
                         clientAoAdapter.detach()
                         clientAoStore.setAccount(nil)
+                        navigationCoordinator.resetForDisconnect()
                     }
+                }
+                .onChange(of: bridge.teleportSession) { _, session in
+                    navigationCoordinator.observeTeleportUpdate(session)
                 }
                 // U-63 live switch (D-LANG-4, mirror cycle 27):
                 // the app renders catalogue strings
@@ -87,6 +102,7 @@ struct LinkpointApp: App {
         }
         .onChange(of: scenePhase) { _, phase in
             bridge.scenePhaseChanged(phase)
+            navigationCoordinator.setForegroundActive(phase == .active)
         }
     }
 }
@@ -126,6 +142,9 @@ struct ContentView: View {
         // launch check + the update alert, attached at the root so
         // it pops on the login screen as well as in session.
         .appUpdateGate(bridge.updates)
+        // Non-conflicting root teleport overlay: surfaces teleport
+        // progress across connected screens without fighting sheets.
+        .teleportProgressOverlay()
     }
 }
 
@@ -225,7 +244,7 @@ struct DockedSessionHost: View {
                         .accessibilityLabel("3D world view not available yet"))
             },
             "chat": { AnyView(ChatComposerView()) },
-            "map": { AnyView(MinimapView()) },
+            "map": { AnyView(MapTabView()) },
             "offers": { AnyView(PendingOffersBannerView()) },
             "groups": { AnyView(GroupChatView()) },
             "inventory": { AnyView(InventoryView()) },
@@ -244,6 +263,7 @@ struct DockedSessionHost: View {
 struct ConnectedView: View {
     let session: ConnectedSession
     @EnvironmentObject private var bridge: SessionBridge
+    @EnvironmentObject private var navigationCoordinator: NavigationCoordinator
     @EnvironmentObject private var clientAoStore: ClientAoStore
     @EnvironmentObject private var clientAoAdapter: ClientAoSessionAdapter
     @Environment(\.linkpointTheme) private var theme
@@ -556,15 +576,20 @@ struct ConnectedView: View {
     private func applyPrimarySheets<V: View>(to content: V) -> some View {
         content
             .sheet(isPresented: $showingMacroConsole) { MacroConsoleView() }
-            .sheet(isPresented: $showingTextMode) { TextModeView() }
+            .sheet(isPresented: $showingTextMode) {
+                TextModeView()
+                    .environmentObject(bridge)
+                    .environmentObject(navigationCoordinator)
+            }
             .sheet(isPresented: $showingGestures) { GesturesView() }
             .sheet(isPresented: $showingQuickPrefs) {
                 QuickPrefsView()
                     .environmentObject(bridge)
             }
             .sheet(isPresented: $showingMinimap) {
-                MinimapView()
+                MapTabView()
                     .environmentObject(bridge)
+                    .environmentObject(navigationCoordinator)
             }
             .sheet(isPresented: $showingCamera) { CameraView() }
             .sheet(isPresented: $showingDirector) { DirectorView() }
@@ -638,23 +663,6 @@ struct ConnectedView: View {
 
     private func applySessionPrompts<V: View>(to content: V) -> some View {
         content
-            .sheet(isPresented: Binding(
-                get: { bridge.teleportSession != nil },
-                set: { showing in if !showing { bridge.cancelTeleportSession() } }
-            )) {
-                if let teleportSession = bridge.teleportSession {
-                    TeleportProgressView(
-                        session: teleportSession,
-                        isConnected: isConnected,
-                        onRetry: { bridge.retryTeleport() },
-                        onCancel: { bridge.cancelTeleportSession() },
-                        onDismiss: { bridge.cancelTeleportSession() }
-                    )
-                    .onAppear {
-                        bridge.refreshTeleportSession()
-                    }
-                }
-            }
             .sheet(isPresented: Binding(
                 get: { bridge.scriptDialogs.first != nil },
                 set: { showing in if !showing, let dialog = bridge.scriptDialogs.first { bridge.dismissScriptDialog(dialog) } }

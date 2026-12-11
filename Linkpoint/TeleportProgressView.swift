@@ -383,3 +383,58 @@ struct TeleportProgressView: View {
         }
     }
 }
+
+/// Non-conflicting root/sheet overlay host for `TeleportProgressView`.
+///
+/// Using an overlay rather than a SwiftUI `.sheet` avoids iOS's
+/// one-modal-at-a-time conflict so teleports initiated from inside
+/// presented sheets (such as `TextModeView`, `MinimapView`, or
+/// directory inspector sheets) surface immediately without dismissing
+/// the presenter.
+struct TeleportProgressOverlayModifier: ViewModifier {
+    @EnvironmentObject private var bridge: SessionBridge
+    @EnvironmentObject private var navigation: NavigationCoordinator
+
+    private var isConnected: Bool {
+        if case .connected = bridge.state { return true }
+        return false
+    }
+
+    func body(content: Content) -> some View {
+        ZStack {
+            content
+            if let teleportSession = bridge.teleportSession {
+                Color.black.opacity(0.45)
+                    .ignoresSafeArea()
+                    .accessibilityHidden(true)
+                TeleportProgressView(
+                    session: teleportSession,
+                    isConnected: isConnected,
+                    onRetry: { navigation.retryTeleport() },
+                    onCancel: { navigation.cancelTeleport() },
+                    onDismiss: { navigation.cancelTeleport() }
+                )
+                .frame(maxWidth: 500, maxHeight: 580)
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .shadow(color: .black.opacity(0.28), radius: 18, x: 0, y: 8)
+                .padding()
+                .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                .zIndex(100)
+                .onAppear {
+                    bridge.refreshTeleportSession()
+                    navigation.observeTeleportUpdate(teleportSession)
+                }
+            }
+        }
+        .animation(.easeInOut(duration: 0.2), value: bridge.teleportSession != nil)
+    }
+}
+
+extension View {
+    /// Mounts the non-conflicting `TeleportProgressView` overlay above
+    /// this view whenever `SessionBridge.teleportSession` is active.
+    func teleportProgressOverlay() -> some View {
+        modifier(TeleportProgressOverlayModifier())
+    }
+}
+
