@@ -3755,18 +3755,19 @@ final class SessionBridge: ObservableObject {
     }
 
     /// Compute (and cache) the render plan for a marked object from
-    /// a supplied mesh — the renderer calls this per marked object
-    /// once its mesh exists. `eep` defaults to the trunk's default
-    /// water; the region/parcel EEP water feeds in here when the
-    /// environment sync exposes it (O85-4). Unmarked objects have no
-    /// settings and plan `.notWater` only through the mesh/surface
-    /// rules — the marker gate itself lives in
+    /// a supplied `PrimMesh` (`PrimVolume.build` for parametric prims,
+    /// `PrimMesh.triangulated()` for mesh/sculpt prims) — the renderer
+    /// calls this per marked object once its mesh exists. `eep` defaults
+    /// to the trunk's default water; the region/parcel EEP water feeds
+    /// in here when the environment sync exposes it (O85-4). Unmarked
+    /// objects have no settings and plan `.notWater` only through the
+    /// mesh/surface rules — the marker gate itself lives in
     /// `refreshWaterPrimMarkers`, as on the trunk.
     @discardableResult
     func planWaterPrim(
         objectId: UUID,
         input: WaterPrimObjectInput,
-        mesh: WaterPrimMesh,
+        mesh: PrimMesh,
         eep: WaterPrimEepWater = .defaultWater
     ) -> WaterPrimPlan {
         let settings = waterPrimSettings[objectId.uuidString] ?? WaterPrimSettings()
@@ -8146,18 +8147,18 @@ final class SessionBridge: ObservableObject {
         waterPrimMeshSupply.request(assetId: assetId)
     }
 
-    /// The triangulated mesh for a sculpt asset id if its faces have
-    /// arrived, nil while the asset is still downloading, failed or
+    /// The triangulated `PrimMesh` for a sculpt asset id if its faces
+    /// have arrived, nil while the asset is still downloading, failed or
     /// unavailable — the world view returns no supply for that prim
     /// this sync and it is planned on a later sync.
-    func peekWaterPrimMesh(assetId: UUID) -> WaterPrimMesh? {
+    func peekWaterPrimMesh(assetId: UUID) -> PrimMesh? {
         waterPrimMeshSupply.peekTriangulated(assetId: assetId)
     }
 
-    /// Record the decoded faces for a sculpt asset id (the feed point
-    /// calls this with the base's LlMesh decode / Sculpt.build
-    /// result).
-    func noteWaterPrimMeshSupplied(assetId: UUID, mesh: WaterPrimMesh) {
+    /// Record the decoded `PrimMesh` faces for a sculpt asset id (the
+    /// feed point calls this with the base's LlMesh decode /
+    /// Sculpt.build result).
+    func noteWaterPrimMeshSupplied(assetId: UUID, mesh: PrimMesh) {
         waterPrimMeshSupply.noteSupplied(assetId: assetId, mesh: mesh)
     }
 
