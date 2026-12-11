@@ -1,0 +1,621 @@
+// Mirror cycle 434 (iOS, STAGED behind s896): pure policy mirror of
+// Android PR76 f8a07de4 "Implement persistent notification center
+// drawer, LoadURL, and script debit caution modal". iOS translation:
+// touch sheet/drawer in safe areas, single window, 48pt targets,
+// per-account UserDefaults persistence, external-browser open via
+// the app layer; no macOS window/menu or Android Intent assumptions.
+// No live wiring yet: base session owns codecs/queues (U-67).
+// UNVERIFIED-ON-APPLE (no Xcode).
+import Foundation
+
+public enum NotificationCategory: String, Codable, Equatable {
+    case actionable = "ACTIONABLE"
+    case links = "LINKS"
+    case alerts = "ALERTS"
+}
+
+public enum NotificationKind: String, Codable, Equatable {
+    case scriptPermission = "SCRIPT_PERMISSION"
+    case webLink = "WEB_LINK"
+    case offer = "OFFER"
+    case scriptDialog = "SCRIPT_DIALOG"
+    case simulatorAlert = "SIMULATOR_ALERT"
+}
+
+public enum NotificationStatus: String, Codable, Equatable {
+    case unread = "UNREAD"
+    case read = "READ"
+    case resolved = "RESOLVED"
+    case dismissed = "DISMISSED"
+    case expired = "EXPIRED"
+}
+
+public struct NotificationRecord: Codable, Equatable {
+    public var id: String
+    public var category: NotificationCategory
+    public var kind: NotificationKind
+    public var title: String
+    public var subtitle: String
+    public var body: String
+    public var timestampMs: Int64
+    public var status: NotificationStatus
+    public var resolutionSummary: String?
+    public var requiresCaution: Bool
+    public var modal: Bool
+    public var url: String?
+    public var host: String?
+    public var senderId: String?
+    public var senderName: String?
+    public var senderIsObject: Bool
+    public var referenceId: String?
+    public var sessionBound: Bool
+
+    public init(id: String, category: NotificationCategory, kind: NotificationKind,
+                title: String, subtitle: String = "", body: String = "",
+                timestampMs: Int64, status: NotificationStatus = .unread,
+                resolutionSummary: String? = nil, requiresCaution: Bool = false,
+                modal: Bool = false, url: String? = nil, host: String? = nil,
+                senderId: String? = nil, senderName: String? = nil,
+                senderIsObject: Bool = false, referenceId: String? = nil,
+                sessionBound: Bool = false) {
+        self.id = id; self.category = category; self.kind = kind
+        self.title = title; self.subtitle = subtitle; self.body = body
+        self.timestampMs = timestampMs; self.status = status
+        self.resolutionSummary = resolutionSummary
+        self.requiresCaution = requiresCaution; self.modal = modal
+        self.url = url; self.host = host; self.senderId = senderId
+        self.senderName = senderName; self.senderIsObject = senderIsObject
+        self.referenceId = referenceId; self.sessionBound = sessionBound
+    }
+
+    public var isActive: Bool { status == .unread || status == .read }
+    public var isHistory: Bool { !isActive }
+}
+
+public struct PersistedNotifications: Codable, Equatable {
+    public var items: [NotificationRecord]
+    public var doNotDisturb: Bool
+    public init(items: [NotificationRecord] = [], doNotDisturb: Bool = false) {
+        self.items = items; self.doNotDisturb = doNotDisturb
+    }
+}
+
+public enum NotificationCenterPolicy {
+    public static let maxHistory = 200
+    // Wire IDs (Low): AlertMessage 134, AgentAlertMessage 135,
+    // LoadURL 194. ImDialog: MESSAGE_BOX 1, GOTO_URL 28,
+    // FROM_TASK_AS_ALERT 31, FRIENDSHIP_OFFERED 38,
+    // TYPING_START 41, TYPING_STOP 42.
+    public static let alertMessageLow = 134
+    public static let agentAlertMessageLow = 135
+    public static let loadURLLow = 194
+    public static let imMessageBox = 1
+    public static let imGotoURL = 28
+    public static let imFromTaskAsAlert = 31
+    public static let imFriendshipOffered = 38
+    public static let imTypingStart = 41
+    public static let imTypingStop = 42
+    public static let nullUUIDString = "00000000-0000-0000-0000-000000000000"
+
+    // Per-account persistence key (Android SharedPreferences key;
+    // iOS: same key in UserDefaults, isolated per agent).
+    public static func storageKey(agentId: String) -> String {
+        "notifications_" + agentId
+    }
+
+    // Codec: JSON, unknown keys ignored, defaults encoded,
+    // items truncated to maxHistory on both encode and decode;
+    // blank or undecodable input decodes to nil.
+    public static func capped(_ state: PersistedNotifications) -> PersistedNotifications {
+        PersistedNotifications(items: Array(state.items.prefix(maxHistory)),
+                               doNotDisturb: state.doNotDisturb)
+    }
+
+    public static func encode(_ state: PersistedNotifications) -> String? {
+        guard let data = try? JSONEncoder().encode(capped(state)) else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    public static func decode(_ raw: String) -> PersistedNotifications? {
+        if raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return nil }
+        guard let data = raw.data(using: .utf8),
+              let decoded = try? JSONDecoder().decode(PersistedNotifications.self, from: data)
+        else { return nil }
+        return capped(decoded)
+    }
+
+    // MARK: LoadURL validation (http/https with host only)
+
+    public enum LoadURLValidation: Equatable {
+        case valid(url: String, scheme: String, host: String)
+        case rejected(reason: String)
+    }
+
+    public static func validateLoadURL(_ raw: String?) -> LoadURLValidation {
+        let trimmed = (raw ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty { return .rejected(reason: "Empty URL") }
+        if trimmed.unicodeScalars.contains(where: {
+            CharacterSet.whitespacesAndNewlines.contains($0)
+                || CharacterSet.controlCharacters.contains($0)
+        }) {
+            return .rejected(reason: "URL contains invalid whitespace or control characters")
+        }
+        // Scheme = ALPHA *( ALPHA / DIGIT / "+" / "-" / "." ) ":"
+        guard let colon = trimmed.firstIndex(of: ":") else {
+            // No colon at all: Android URI parses it scheme-less.
+            if trimmed.contains("/") || !trimmed.contains(".") {
+                return .rejected(reason: "Missing URL scheme")
+            }
+            return .rejected(reason: "Missing URL scheme")
+        }
+        let schemeRaw = String(trimmed[..<colon])
+        let schemeOK = !schemeRaw.isEmpty
+            && schemeRaw.first!.isLetter
+            && schemeRaw.allSatisfy { $0.isLetter || $0.isNumber || $0 == "+" || $0 == "-" || $0 == "." }
+        if !schemeOK { return .rejected(reason: "Malformed URL") }
+        let scheme = schemeRaw.lowercased()
+        if scheme != "https" && scheme != "http" {
+            return .rejected(reason: "Unsupported scheme '\(scheme)' (only https and http are allowed)")
+        }
+        guard let comps = URLComponents(string: trimmed),
+              let host = comps.host, !host.trimmingCharacters(in: .whitespaces).isEmpty
+        else { return .rejected(reason: "URL must include a destination host") }
+        return .valid(url: trimmed, scheme: scheme, host: host)
+    }
+
+    // IM_GOTO_URL payload: NUL-terminated URL in binaryBucket wins;
+    // else first https?://\S+ in message (trailing .,;) stripped,
+    // prompt = message with the match removed, trimmed); else
+    // (trimmed message, "").
+    public static func parseGotoURLPayload(message: String,
+                                           binaryBucket: [UInt8]) -> (prompt: String, url: String) {
+        var bucket = String(bytes: binaryBucket, encoding: .utf8) ?? ""
+        while bucket.hasSuffix("\0") { bucket.removeLast() }
+        bucket = bucket.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !bucket.isEmpty {
+            return (message.trimmingCharacters(in: .whitespacesAndNewlines), bucket)
+        }
+        if let regex = try? NSRegularExpression(pattern: "https?://\\S+",
+                                                options: [.caseInsensitive]),
+           let match = regex.firstMatch(in: message,
+                                        range: NSRange(message.startIndex..., in: message)),
+           let range = Range(match.range, in: message) {
+            var extracted = String(message[range])
+            while let last = extracted.last, ".,;)".contains(last) { extracted.removeLast() }
+            var prompt = message
+            prompt.removeSubrange(range)
+            return (prompt.trimmingCharacters(in: .whitespacesAndNewlines), extracted)
+        }
+        return (message.trimmingCharacters(in: .whitespacesAndNewlines), "")
+    }
+
+    // MARK: Script permissions
+
+    public static let permDebit = 0x0002
+    public static let permPrivilegedDebit = 0x80000
+    public static let cautionPermissions = permDebit | permPrivilegedDebit
+
+    public static func requiresCaution(questions: Int) -> Bool {
+        questions & cautionPermissions != 0
+    }
+
+    public static func isDebitRequest(questions: Int) -> Bool {
+        questions & permDebit != 0
+    }
+
+    public static func permissionLabels(questions: Int) -> [String] {
+        let table: [(Int, String)] = [
+            (0x0002, "Debit L$"), (0x0004, "Take Controls"),
+            (0x0008, "Remap Controls"), (0x0010, "Animate Avatar"),
+            (0x0020, "Attach to Avatar"), (0x0040, "Release Ownership"),
+            (0x0080, "Change Links"), (0x0100, "Change Joints"),
+            (0x0200, "Change Permissions"), (0x0400, "Track Camera"),
+            (0x0800, "Control Camera"), (0x1000, "Teleport"),
+            (0x2000, "Experience"), (0x4000, "Manage Estate"),
+            (0x8000, "Override Animations"), (0x10000, "Return Objects"),
+            (0x20000, "Force Sit Avatar"), (0x40000, "Change Environment"),
+            (0x80000, "Transfer L$ (Elevated)"),
+        ]
+        var out = table.filter { questions & $0.0 != 0 }.map { $0.1 }
+        if out.isEmpty {
+            out.append("Script Permission (0x" + String(questions, radix: 16) + ")")
+        }
+        return out
+    }
+
+    public static func scriptPermissionRefId(taskId: String, itemId: String,
+                                             questions: Int) -> String {
+        "perm:\(taskId):\(itemId):\(questions)"
+    }
+
+    public static func scriptDialogRefId(objectId: String, channel: Int,
+                                         receivedAt: Int64) -> String {
+        "dlg:\(objectId):\(channel):\(receivedAt)"
+    }
+
+    // Grant answers with the full requested bitmask, Deny with 0.
+    public static func scriptAnswerBits(questions: Int, grant: Bool) -> Int {
+        grant ? questions : 0
+    }
+
+    public static func scriptAuditMessage(objectName: String, objectOwner: String,
+                                          questions: Int, grant: Bool) -> String {
+        let action = grant ? "Granted" : "Denied"
+        let perms = permissionLabels(questions: questions).joined(separator: ", ")
+        let obj = objectName.trimmingCharacters(in: .whitespaces).isEmpty
+            ? "Scripted Object" : objectName
+        let owner = objectOwner.trimmingCharacters(in: .whitespaces).isEmpty
+            ? "Unknown" : objectOwner
+        let prefix = requiresCaution(questions: questions)
+            ? "[Script Security Audit] " : "[Script Permissions] "
+        return "\(prefix)\(action) \(perms) for \(obj) (Owner: \(owner))"
+    }
+
+    // Caution modal copy: debit wins over generic elevated; Deny is
+    // the emphasised/default action and dismissing the modal denies.
+    public static func cautionTitle(questions: Int) -> String {
+        isDebitRequest(questions: questions)
+            ? "L$ Debit Permission Warning" : "Elevated Script Permission Warning"
+    }
+
+    public static func cautionBody(questions: Int) -> String {
+        if isDebitRequest(questions: questions) {
+            return "Granting Debit L$ lets this script take L$ from your account. Deny unless you trust the owner."
+        }
+        let perms = permissionLabels(questions: questions).joined(separator: ", ")
+        return "This script requests elevated permissions (\(perms)). Deny unless you trust the owner."
+    }
+
+    // MARK: Record factories (caller supplies nextId/clock)
+
+    public static func alertRecord(nextId: Int64, nowMs: Int64, message: String,
+                                   modal: Bool, senderName: String = "",
+                                   senderId: String? = nil,
+                                   senderIsObject: Bool = false) -> NotificationRecord? {
+        let clean = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        if clean.isEmpty { return nil }
+        let title = senderIsObject ? "Object Alert" : "Simulator Alert"
+        let subtitle = senderName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return NotificationRecord(
+            id: "alert:\(nextId):\(nowMs)", category: .alerts,
+            kind: .simulatorAlert, title: title, subtitle: subtitle,
+            body: clean, timestampMs: nowMs, modal: modal,
+            senderId: senderId, senderName: subtitle.isEmpty ? nil : subtitle,
+            senderIsObject: senderIsObject, sessionBound: false)
+    }
+
+    public static func alertSystemMessage(title: String, subtitle: String,
+                                          message: String) -> String {
+        subtitle.isEmpty ? "[\(title)] \(message)" : "[\(title) · \(subtitle)] \(message)"
+    }
+
+    // LoadURL/GOTO_URL record: invalid URLs are still recorded
+    // (host nil); the caution modal blocks opening them. Mute gate
+    // is the caller's (object, or non-group owner).
+    public static func webLinkRecord(nextId: Int64, nowMs: Int64, objectName: String,
+                                     objectId: String, message: String,
+                                     url: String) -> NotificationRecord {
+        let cleanURL = url.trimmingCharacters(in: .whitespacesAndNewlines)
+        var validHost: String? = nil
+        if case .valid(_, _, let host) = validateLoadURL(cleanURL) { validHost = host }
+        let sender = objectName.trimmingCharacters(in: .whitespaces).isEmpty
+            ? "Scripted Object" : objectName
+        return NotificationRecord(
+            id: "url:\(nextId):\(nowMs)", category: .links, kind: .webLink,
+            title: "Web Link Request", subtitle: sender,
+            body: message.trimmingCharacters(in: .whitespacesAndNewlines),
+            timestampMs: nowMs, url: cleanURL, host: validHost,
+            senderId: objectId == nullUUIDString ? nil : objectId,
+            senderName: sender, senderIsObject: true, sessionBound: false)
+    }
+
+    public static func webLinkSystemMessage(sender: String, host: String?,
+                                            url: String) -> String {
+        if let host = host { return "[Web Link] \(sender) sent a link (\(host)): \(url)" }
+        return "[Web Link] \(sender) sent a link: \(url)"
+    }
+
+    public static func scriptPermissionRecord(nextId: Int64, nowMs: Int64,
+                                              taskId: String, itemId: String,
+                                              objectName: String, objectOwner: String,
+                                              questions: Int,
+                                              receivedAt: Int64) -> NotificationRecord {
+        let obj = objectName.trimmingCharacters(in: .whitespaces).isEmpty
+            ? "Scripted Object" : objectName
+        let owner = objectOwner.trimmingCharacters(in: .whitespaces).isEmpty
+            ? "Unknown" : objectOwner
+        let perms = permissionLabels(questions: questions).joined(separator: ", ")
+        let title = isDebitRequest(questions: questions)
+            ? "L$ Debit Permission Warning"
+            : (requiresCaution(questions: questions)
+                ? "Elevated Script Permission Warning" : "Script Permission Request")
+        let body = isDebitRequest(questions: questions)
+            ? "Granting Debit L$ lets this script take L$ from your account. Deny unless you trust the owner."
+            : (requiresCaution(questions: questions)
+                ? "This script requests elevated permissions (\(perms)). Deny unless you trust the owner."
+                : "Requests: \(perms)")
+        return NotificationRecord(
+            id: "notif_perm:\(nextId):\(nowMs)", category: .actionable,
+            kind: .scriptPermission, title: title,
+            subtitle: "\(obj) · Owner: \(owner)", body: body,
+            timestampMs: receivedAt > 0 ? receivedAt : nowMs,
+            requiresCaution: requiresCaution(questions: questions),
+            senderId: taskId, senderName: obj, senderIsObject: true,
+            referenceId: scriptPermissionRefId(taskId: taskId, itemId: itemId,
+                                               questions: questions),
+            sessionBound: true)
+    }
+
+    public static func scriptDialogRecord(nextId: Int64, nowMs: Int64,
+                                          objectId: String, objectName: String,
+                                          ownerName: String, message: String,
+                                          channel: Int,
+                                          receivedAt: Int64) -> NotificationRecord {
+        let obj = objectName.trimmingCharacters(in: .whitespaces).isEmpty
+            ? "Scripted Object" : objectName
+        let subtitle = ownerName.trimmingCharacters(in: .whitespaces).isEmpty
+            ? obj : "\(obj) · by \(ownerName)"
+        return NotificationRecord(
+            id: "notif_dlg:\(nextId):\(nowMs)", category: .actionable,
+            kind: .scriptDialog, title: "Script Dialog", subtitle: subtitle,
+            body: message.trimmingCharacters(in: .whitespaces).isEmpty
+                ? "Script menu awaiting response" : message,
+            timestampMs: receivedAt > 0 ? receivedAt : nowMs,
+            senderId: objectId, senderName: obj, senderIsObject: true,
+            referenceId: scriptDialogRefId(objectId: objectId, channel: channel,
+                                           receivedAt: receivedAt),
+            sessionBound: true)
+    }
+
+    public enum OfferKind: Equatable {
+        case lure, teleportRequest, friend, inventoryOffer, groupInvitation
+    }
+
+    // Offer record: id/referenceId are the live offer id; only lure
+    // and teleport-request are session-bound.
+    public static func offerRecord(offerId: String, nowMs: Int64, kind: OfferKind,
+                                   fromName: String, text: String,
+                                   senderId: String?, groupName: String = "",
+                                   membershipFee: Int = 0, assetTypeLabel: String = "",
+                                   isTaskOffer: Bool = false) -> NotificationRecord {
+        let dash = "—"
+        var title = ""; var subtitle = ""; var body = ""
+        var senderName: String? = fromName; var isObject = false
+        switch kind {
+        case .lure:
+            title = "Teleport Offer"
+            subtitle = fromName.isEmpty ? dash : fromName
+            body = text.isEmpty ? "\(fromName) offered you a teleport." : text
+        case .teleportRequest:
+            title = "Teleport Request"
+            subtitle = fromName.isEmpty ? dash : fromName
+            body = text.isEmpty ? "\(fromName) requested a teleport." : text
+        case .friend:
+            title = "Friendship Offer"
+            subtitle = fromName.isEmpty ? dash : fromName
+            body = text.isEmpty ? "\(fromName) wants to be friends." : text
+        case .inventoryOffer:
+            title = isTaskOffer ? "Object Inventory Offer" : "Inventory Offer"
+            subtitle = fromName.isEmpty ? dash : fromName
+            body = "\(assetTypeLabel): \(text.isEmpty ? "Item" : text)"
+            isObject = isTaskOffer
+        case .groupInvitation:
+            title = "Group Invitation"
+            subtitle = groupName.isEmpty ? dash : groupName
+            body = "Invited by \(fromName.isEmpty ? dash : fromName)"
+            if membershipFee > 0 { body += " · Fee: L$\(membershipFee)" }
+            senderName = groupName
+        }
+        return NotificationRecord(
+            id: "notif_offer:\(offerId)", category: .actionable, kind: .offer,
+            title: title, subtitle: subtitle, body: body, timestampMs: nowMs,
+            senderId: senderId, senderName: senderName, senderIsObject: isObject,
+            referenceId: offerId,
+            sessionBound: kind == .lure || kind == .teleportRequest)
+    }
+
+    // MARK: Feed mutations (newest first, capped)
+
+    public static func add(_ record: NotificationRecord,
+                           to list: [NotificationRecord]) -> [NotificationRecord] {
+        Array(([record] + list.filter { $0.id != record.id }).prefix(maxHistory))
+    }
+
+    public static func markRead(id: String,
+                                in list: [NotificationRecord]) -> [NotificationRecord] {
+        list.map { item in
+            var item = item
+            if item.id == id && item.status == .unread { item.status = .read }
+            return item
+        }
+    }
+
+    public static func markAllRead(_ list: [NotificationRecord]) -> [NotificationRecord] {
+        list.map { item in
+            var item = item
+            if item.status == .unread { item.status = .read }
+            return item
+        }
+    }
+
+    public static func dismiss(id: String,
+                               in list: [NotificationRecord]) -> [NotificationRecord] {
+        list.map { item in
+            var item = item
+            if item.id == id && item.isActive {
+                item.status = .dismissed
+                if item.resolutionSummary == nil { item.resolutionSummary = "Dismissed" }
+            }
+            return item
+        }
+    }
+
+    // Android marks opened regardless of prior status.
+    public static func markWebLinkOpened(id: String,
+                                         in list: [NotificationRecord]) -> [NotificationRecord] {
+        list.map { item in
+            var item = item
+            if item.id == id {
+                item.status = .resolved; item.resolutionSummary = "Opened"
+            }
+            return item
+        }
+    }
+
+    // Clear Read keeps only UNREAD (read/resolved/dismissed/expired go).
+    public static func clearRead(_ list: [NotificationRecord]) -> [NotificationRecord] {
+        list.filter { $0.status == .unread }
+    }
+
+    public static func unreadCount(_ list: [NotificationRecord]) -> Int {
+        list.filter { $0.status == .unread }.count
+    }
+
+    public static func resolveByReference(referenceId: String,
+                                          status: NotificationStatus, summary: String,
+                                          in list: [NotificationRecord]) -> [NotificationRecord] {
+        list.map { item in
+            var item = item
+            if item.referenceId == referenceId && item.isActive {
+                item.status = status; item.resolutionSummary = summary
+            }
+            return item
+        }
+    }
+
+    // Restore: active session-bound items expire ("previous
+    // session"); logout expiry uses "logged out", then the feed,
+    // unread count and DND reset in memory (persisted first).
+    public static func expireSessionBound(_ list: [NotificationRecord],
+                                          summary: String) -> [NotificationRecord] {
+        list.map { item in
+            var item = item
+            if item.sessionBound && item.isActive {
+                item.status = .expired
+                if item.resolutionSummary == nil { item.resolutionSummary = summary }
+            }
+            return item
+        }
+    }
+
+    // MARK: Drawer / bell / DND presentation policy
+
+    public enum FilterTab: String, Equatable {
+        case all = "All", actionable = "Actionable", links = "Links", alerts = "Alerts"
+    }
+
+    public static func filtered(_ list: [NotificationRecord],
+                                tab: FilterTab) -> [NotificationRecord] {
+        switch tab {
+        case .all: return list
+        case .actionable: return list.filter { $0.category == .actionable }
+        case .links: return list.filter { $0.category == .links }
+        case .alerts: return list.filter { $0.category == .alerts }
+        }
+    }
+
+    public static func emptyStateLabel(tab: FilterTab) -> String {
+        "No notifications in \(tab.rawValue)"
+    }
+
+    public static func badgeLabel(unread: Int) -> String? {
+        if unread <= 0 { return nil }
+        return unread > 99 ? "99+" : String(unread)
+    }
+
+    public static func bellAccessibilityLabel(unread: Int, hasCaution: Bool,
+                                              doNotDisturb: Bool) -> String {
+        var label = "Notifications"
+        if unread > 0 { label += ", \(unread) unread" }
+        if hasCaution { label += ", security warning pending" }
+        if doNotDisturb { label += ", Do Not Disturb enabled" }
+        return label
+    }
+
+    // DND suppresses offer banners, script-dialog cards and
+    // non-caution script-permission banners; the caution modal,
+    // bell and drawer are never suppressed. Zen mode hides the
+    // banners but keeps a compact bell beside the Zen toggle.
+    public static func showOffersBanner(doNotDisturb: Bool, zen: Bool) -> Bool {
+        !zen && !doNotDisturb
+    }
+
+    public static func showScriptDialogCard(doNotDisturb: Bool, zen: Bool) -> Bool {
+        !zen && !doNotDisturb
+    }
+
+    public static func showCautionModal(hasCautionPrompt: Bool) -> Bool {
+        hasCautionPrompt
+    }
+
+    public static func showScriptPermissionBanner(hasPrompt: Bool,
+                                                  hasCautionPrompt: Bool,
+                                                  doNotDisturb: Bool, zen: Bool) -> Bool {
+        !zen && hasPrompt && !hasCautionPrompt && !doNotDisturb
+    }
+
+    // Drawer geometry (Android dp -> iOS pt): 88% width, max 420,
+    // scrim alpha 0.55, 48pt minimum touch targets.
+    public static let drawerWidthFraction: Double = 0.88
+    public static let drawerMaxWidthPt: Double = 420
+    public static let scrimAlpha: Double = 0.55
+    public static let minTouchTargetPt: Double = 48
+
+    // Card action availability: live-queue actions only while the
+    // referenced prompt/offer/dialog is still live; otherwise a
+    // plain Dismiss. Web links always offer Open Link + Dismiss
+    // while active; alerts Dismiss only.
+    public enum CardAction: Equatable {
+        case grantDeny, openLinkDismiss, acceptDecline, dialogButtons,
+             dialogTextBox, dismissOnly, none
+    }
+
+    public static func cardAction(item: NotificationRecord, hasLivePermission: Bool,
+                                  hasLiveOffer: Bool, hasLiveDialog: Bool,
+                                  dialogIsTextBox: Bool) -> CardAction {
+        if !item.isActive { return .none }
+        switch item.kind {
+        case .scriptPermission: return hasLivePermission ? .grantDeny : .dismissOnly
+        case .webLink: return .openLinkDismiss
+        case .offer: return hasLiveOffer ? .acceptDecline : .dismissOnly
+        case .scriptDialog:
+            if !hasLiveDialog { return .dismissOnly }
+            return dialogIsTextBox ? .dialogTextBox : .dialogButtons
+        case .simulatorAlert: return .dismissOnly
+        }
+    }
+
+    // Offer Block button: never for group invitations, null or self.
+    public static func offerBlockable(isGroupInvitation: Bool,
+                                      fromAgentId: String?,
+                                      selfId: String?) -> Bool {
+        if isGroupInvitation { return false }
+        guard let from = fromAgentId, from != nullUUIDString else { return false }
+        return from != selfId
+    }
+
+    // MARK: Typing peers (side fix in PR76)
+
+    // TYPING_START adds, TYPING_STOP removes, a non-group
+    // MESSAGE_FROM_AGENT removes; null UUID never tracked.
+    // Login/disconnect clear the set.
+    public static func typingPeers(_ peers: Set<String>, dialog: Int,
+                                   from: String, fromGroup: Bool) -> Set<String> {
+        var peers = peers
+        switch dialog {
+        case imTypingStart:
+            if from != nullUUIDString { peers.insert(from) }
+        case imTypingStop:
+            if from != nullUUIDString { peers.remove(from) }
+        case 0: // MESSAGE_FROM_AGENT
+            if !fromGroup { peers.remove(from) }
+        default:
+            break
+        }
+        return peers
+    }
+
+    public static func typingIndicatorLabel(name: String) -> String {
+        "\(name) is typing…"
+    }
+}
