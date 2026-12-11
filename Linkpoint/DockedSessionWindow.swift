@@ -981,6 +981,7 @@ public struct DockedSessionView: View {
                     .frame(
                         width: proxy.size.width,
                         height: proxy.size.height)
+                    .linkpointLandmarkRegion("3D world view", sortPriority: 1)
 
                 // O5 header row (spec §2.2, iOS form): the Zen
                 // toggle + the layout-pack quick-switcher, in the
@@ -989,6 +990,7 @@ public struct DockedSessionView: View {
                 // (D-O5-9: the switcher stays enabled in Zen; the
                 // note says the geometry applies when Zen is off).
                 headerRow()
+                    .linkpointLandmarkRegion("Session toolbar", sortPriority: 5)
 
                 if !window.state.zen {
                     // Side docks + bottom chat, at their model rects.
@@ -1003,9 +1005,11 @@ public struct DockedSessionView: View {
                                 .offset(
                                     x: CGFloat(rect.xDp),
                                     y: CGFloat(rect.yDp))
+                                .linkpointLandmarkRegion(def.title, sortPriority: 4)
                         }
                     }
                     chatDock(in: proxy.size)
+                        .linkpointLandmarkRegion("Chat dock", sortPriority: 3)
 
                     // Minimap corner (empty when the Map panel is
                     // open — the full map is visible in the dock
@@ -1022,7 +1026,9 @@ public struct DockedSessionView: View {
                                     - CGFloat(geo.chatBarHeightDp)
                                     - CGFloat(geo.minimapSizeDp))
                             .onTapGesture { window.raisePanel("map") }
-                            .accessibilityLabel("Map — tap to open the full map")
+                            .linkpointLandmarkRegion(
+                                "Minimap — tap to open the full map",
+                                sortPriority: 2)
                     }
 
                     // MORE · LEGACY — the unmigrated panels.

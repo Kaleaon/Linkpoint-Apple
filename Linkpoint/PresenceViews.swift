@@ -356,6 +356,7 @@ struct AltSwitcherPresenceSection: View {
             HStack {
                 Text("Presence Status")
                     .font(.headline)
+                    .linkpointHeading(.h2)
                 Spacer()
                 Button(action: onOpenSettings) {
                     HStack(spacing: 4) {

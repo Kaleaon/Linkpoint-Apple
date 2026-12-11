@@ -207,6 +207,7 @@ struct TeleportProgressView: View {
                 HStack {
                     Text("Teleport")
                         .font(.title2)
+                        .linkpointHeading(.h1)
                     Spacer()
                     Text(session.phase.displayName)
                         .font(.headline)

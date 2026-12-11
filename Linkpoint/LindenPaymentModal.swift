@@ -749,6 +749,7 @@ struct LindenPaymentView: View {
             if !presets.isEmpty {
                 Text(target.isResident ? "Quick Amounts" : "Vendor Amounts")
                     .font(.headline)
+                    .linkpointHeading(.h2)
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 100))], spacing: 8) {
                     ForEach(presets, id: \.self) { amount in
                         Button("L$ \(amount)") {
@@ -831,6 +832,7 @@ struct LindenPaymentView: View {
                 Text("Please confirm exact payment details")
                     .font(.subheadline)
                     .bold()
+                    .linkpointHeading(.h2)
                 confirmationRow(label: target.isResident ? "Recipient" : "Object", value: recipientName)
                 if target.isResident == false {
                     confirmationRow(label: "Owner", value: ownerDisplayName ?? "—")
@@ -980,6 +982,7 @@ struct BalanceAndPaymentsView: View {
 
                     Text("Session Payment Notices (\(bridge.paymentNotices.count))")
                         .font(.headline)
+                        .linkpointHeading(.h2)
 
                     if bridge.paymentNotices.isEmpty {
                         Text("No payments yet this session.")

@@ -297,6 +297,7 @@ private struct GroupSessionView: View {
                         .font(.headline)
                         .lineLimit(1)
                         .truncationMode(.tail)
+                        .linkpointHeading(.h1)
                     Text(groupSessionStatus(isActive: isActive))
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -582,6 +583,7 @@ struct GroupNoticeCardView: View {
                 Text(notice.subject.isEmpty ? "Group Notice" : notice.subject)
                     .font(.subheadline)
                     .fontWeight(.bold)
+                    .linkpointHeading(.h3)
                 Spacer()
                 Text(Date(timeIntervalSince1970: TimeInterval(notice.timestampMs) / 1000), format: .dateTime)
                     .font(.caption)
@@ -741,6 +743,7 @@ struct PendingOffersBannerView: View {
                     Text(first.badgeTitle)
                         .font(.subheadline)
                         .fontWeight(.bold)
+                        .linkpointHeading(.h2)
                     if let chip = first.assetTypeChip {
                         Text(chip)
                             .font(.caption)
@@ -810,6 +813,7 @@ private struct PendingOfferBodyView: View {
             Text(bridge.groupMemberships.first { $0.id == groupId }?.name ?? "—")
                 .font(.headline)
                 .fontWeight(.bold)
+                .linkpointHeading(.h3)
             Text("Invited by \(fromName.isEmpty ? "—" : fromName)")
                 .font(.body)
             if let fee = offer.feeBadgeText {

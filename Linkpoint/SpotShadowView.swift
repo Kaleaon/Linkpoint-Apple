@@ -78,6 +78,7 @@ struct SpotShadowView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Spot shadow maps in use")
                             .font(.headline)
+                            .linkpointHeading(.h3)
                         Text("\(bridge.spotShadowWinners.count) of \(maxSpotShadows) — the ≤ 2 winning spots by projected pixel area, gated on shadow detail ≥ 2. The count is the sync's winner set; no Filament shadow map exists yet, because there is no 3D view to apply the castShadows the sync issues — spot shadows arrive with the 3D view (M3).")
                             .font(.footnote)
                             .foregroundStyle(.secondary)

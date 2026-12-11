@@ -240,6 +240,7 @@ struct LoginView: View {
                     Text("Grid")
                         .linkpointFont(12)
                         .foregroundStyle(.secondary)
+                        .linkpointHeading(.h2)
                     Menu {
                         ForEach(SessionBridge.grids, id: \.key) { candidate in
                             Button(candidate.label) { grid = candidate }
@@ -274,6 +275,7 @@ struct LoginView: View {
                         Text("Saved Accounts")
                             .linkpointFont(12)
                             .foregroundStyle(.secondary)
+                            .linkpointHeading(.h2)
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 6) {
                                 ForEach(profiles, id: \.label) { profile in
@@ -314,6 +316,7 @@ struct LoginView: View {
                     Text("Saved profile")
                         .linkpointFont(12)
                         .foregroundStyle(.secondary)
+                        .linkpointHeading(.h2)
                     HStack(spacing: 8) {
                         Menu {
                             Button("-- Custom profile --") { applyProfile(nil) }
@@ -431,6 +434,7 @@ struct LoginView: View {
                     Text("Start at")
                         .linkpointFont(12)
                         .foregroundStyle(.secondary)
+                        .linkpointHeading(.h2)
                     Menu {
                         Button("Last location") { start = "last" }
                         Button("Home") { start = "home" }

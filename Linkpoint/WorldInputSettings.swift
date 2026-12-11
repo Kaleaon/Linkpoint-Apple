@@ -468,6 +468,7 @@ struct WorldInputSettingsView: View {
                 if let action = capture.action {
                     Text("Press a key for \(action.label) (\(capture.slot == 0 ? "Primary" : "Alternate")).")
                         .font(.headline)
+                        .linkpointHeading(.h2)
                 }
                 Text("Press Esc to cancel or Tab to navigate dialog actions.")
                     .font(.callout)

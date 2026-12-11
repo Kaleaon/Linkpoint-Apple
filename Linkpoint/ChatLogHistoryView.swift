@@ -199,6 +199,7 @@ struct ChatLogHistoryView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Chat & IM Logs")
                     .font(.headline)
+                    .linkpointHeading(.h2)
                 Text("\(bridge.chatLogAccountLabel) · \(allRecords.count) stored lines")
                     .font(.caption)
                     .foregroundStyle(.secondary)

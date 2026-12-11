@@ -281,6 +281,7 @@ struct CameraView: View {
             Text("Editing \(selectedPreset.name)")
                 .font(.headline)
                 .accessibilityLabel("Editing preset \(selectedPreset.name)")
+                .linkpointHeading(.h2)
             if hasUnsavedEdits {
                 Text("Unsaved edits — Save persists them, Discard restores the saved values.")
                     .font(.caption)

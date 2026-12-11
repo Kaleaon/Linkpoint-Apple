@@ -539,6 +539,92 @@ extension View {
             .accessibilityAddTraits(.updatesFrequently)
             .linkpointPoliteStatus(description)
     }
+
+    /// Semantic section or panel heading (WCAG 2.2 SC 1.3.1, 2.4.6, 4.1.2).
+    /// Always pairs `.accessibilityAddTraits(.isHeader)` (so VoiceOver's
+    /// Headings rotor discovers the heading across iOS configurations) with
+    /// `.accessibilityHeading(level)` (for heading level hierarchy).
+    func linkpointHeading(_ level: AccessibilityHeadingLevel = .h2) -> some View {
+        self
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityHeading(level)
+    }
+
+    /// Semantic container landmark region (WCAG 2.2 SC 1.3.1 — H101, ARIA11).
+    /// Groups child elements into a named VoiceOver container with an explicit
+    /// sort priority for predictable multi-region navigation order.
+    func linkpointLandmarkRegion(
+        _ label: String,
+        sortPriority: Double = 0
+    ) -> some View {
+        self
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(label)
+            .accessibilitySortPriority(sortPriority)
+    }
+}
+
+/// Shared semantic section header (WCAG 2.2 SC 1.3.1, 2.4.6, 4.1.2).
+/// Supports optional `theme.header(_:)` casing, shell-scaled `.linkpointFont`
+/// sizing or semantic SwiftUI `Font` styles, and always attaches
+/// `.linkpointHeading(level)`.
+struct AccessibleSectionHeader: View {
+    @Environment(\.linkpointTheme) private var theme
+
+    let title: String
+    var level: AccessibilityHeadingLevel = .h2
+    var useThemeHeaderCasing: Bool = false
+    var font: Font? = .headline
+    var fontWeight: Font.Weight? = nil
+    var basePointSize: CGFloat? = nil
+    var foregroundColor: Color? = nil
+
+    init(
+        _ title: String,
+        level: AccessibilityHeadingLevel = .h2,
+        useThemeHeaderCasing: Bool = false,
+        font: Font? = .headline,
+        fontWeight: Font.Weight? = nil,
+        basePointSize: CGFloat? = nil,
+        foregroundColor: Color? = nil
+    ) {
+        self.title = title
+        self.level = level
+        self.useThemeHeaderCasing = useThemeHeaderCasing
+        self.font = font
+        self.fontWeight = fontWeight
+        self.basePointSize = basePointSize
+        self.foregroundColor = foregroundColor
+    }
+
+    private var displayTitle: String {
+        useThemeHeaderCasing ? theme.header(title) : title
+    }
+
+    @ViewBuilder
+    private var styledText: some View {
+        if let basePointSize {
+            Text(displayTitle)
+                .linkpointFont(basePointSize)
+                .fontWeight(fontWeight)
+        } else {
+            Text(displayTitle)
+                .font(font ?? .headline)
+                .fontWeight(fontWeight)
+        }
+    }
+
+    @ViewBuilder
+    var body: some View {
+        if let foregroundColor {
+            styledText
+                .foregroundStyle(foregroundColor)
+                .linkpointHeading(level)
+        } else {
+            styledText
+                .linkpointHeading(level)
+        }
+    }
 }
 
 // MARK: - Accessible rows (D90.1, D90.7)

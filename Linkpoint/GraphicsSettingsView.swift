@@ -192,6 +192,7 @@ struct GraphicsSettingsView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("V-Sync & Frame Pacing")
                             .font(.headline)
+                            .linkpointHeading(.h3)
                         Picker("V-Sync mode", selection: Binding(
                             get: { prefs.vsyncMode },
                             set: { next in

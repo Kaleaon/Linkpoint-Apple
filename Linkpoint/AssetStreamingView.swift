@@ -210,6 +210,7 @@ struct AssetStreamingView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Streaming capabilities")
                             .font(.headline)
+                            .linkpointHeading(.h3)
                         Text("Priority queue, live reprioritization, on-demand, discard refinement, frame-budget pump, persistent cache, bandwidth adaptation, mesh LOD fetch — none live yet. A capability reads true only when it is live in the running build, never when it is specced.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
