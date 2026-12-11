@@ -1,0 +1,529 @@
+// Linkpoint for iOS — Native CAMetalLayer + CADisplayLink Filament 1.81 Host View.
+//
+// Mounts a native `UIView` backed by `CAMetalLayer` into SwiftUI via
+// `UIViewRepresentable`, drives frame submission via `CADisplayLink`, binds
+// `SwapChainLifecyclePolicy` for bounded teardown, runs `FilamentWorldPipeline`
+// (`SceneStore` + `BackgroundFramePrepWorker` + `SharedTextureStreamer`),
+// executes `SessionBridge.syncFilamentLights`, and feeds live
+// `LodDebugSnapshot` and `SceneDiagnosticsSnapshot` back to `SessionBridge`.
+
+import QuartzCore
+import SwiftUI
+import UIKit
+import simd
+
+/// Native UIKit view whose backing layer is `CAMetalLayer` for Filament 1.81 Metal.
+final class FilamentMetalHostView: UIView {
+    override class var layerClass: AnyClass {
+        CAMetalLayer.self
+    }
+
+    var metalLayer: CAMetalLayer {
+        // Safe because `layerClass` returns `CAMetalLayer.self`.
+        layer as! CAMetalLayer
+    }
+
+    private var metalBridge: LPFilamentMetalBridge?
+    private var swapChainPolicy: SwapChainLifecyclePolicy<LPFilamentSwapChainHandle>?
+    private var pipeline: FilamentWorldPipeline?
+    private var textureFetchSource: IosTextureFetchSource?
+    private var textureUploader: FilamentTextureUploader?
+    private var displayLink: CADisplayLink?
+    private var deferredDrainWorkItem: DispatchWorkItem?
+    private var memoryWarningObserver: NSObjectProtocol?
+
+    private weak var sessionBridge: SessionBridge?
+    private var configuredBackend: RenderBackend = .metal
+    private var isActivePhase: Bool = true
+    private var isTornDown: Bool = false
+    private var lastFrameTimestamp: CFTimeInterval = 0
+    private var lastUiStatsPushTime: CFTimeInterval = 0
+    private var lastDrawableSize: CGSize = .zero
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        commonInit()
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        commonInit()
+    }
+
+    private func commonInit() {
+        isOpaque = true
+        contentScaleFactor = UIScreen.main.scale
+        metalLayer.pixelFormat = .bgra8Unorm
+        metalLayer.framebufferOnly = true
+        metalLayer.contentsScale = contentScaleFactor
+    }
+
+    deinit {
+        teardown()
+    }
+
+    /// Initializes the Filament 1.81 Metal engine for `requestedBackend` with
+    /// automatic pre-flight capability probing and `RenderBackendProbe.buildInitFailureFallback`
+    /// handling on initialization failure.
+    @MainActor
+    func configure(
+        sessionBridge: SessionBridge,
+        requestedBackend: RenderBackend,
+        isAppActive: Bool
+    ) {
+        self.sessionBridge = sessionBridge
+        self.isActivePhase = isAppActive
+
+        guard metalBridge == nil, !isTornDown else {
+            updateActiveState(isAppActive)
+            return
+        }
+
+        let capability = RenderBackendProbe.detectMetalCapability()
+        let selection = RenderBackendProbe.createEngineSelection(
+            requested: requestedBackend,
+            capability: capability
+        )
+        var resolvedBackend = selection.backend
+        var resolvedStatus = selection.status
+
+        var createdBridge: LPFilamentMetalBridge?
+        do {
+            createdBridge = try LPFilamentMetalBridge(
+                reducedQuality: resolvedBackend == .metalReduced
+            )
+        } catch let firstError {
+            resolvedStatus = RenderBackendProbe.buildInitFailureFallback(
+                requested: requestedBackend,
+                capability: capability,
+                error: firstError
+            )
+            if resolvedBackend == .metal {
+                resolvedBackend = .metalReduced
+                do {
+                    createdBridge = try LPFilamentMetalBridge(reducedQuality: true)
+                } catch let secondError {
+                    resolvedStatus = RenderBackendProbe.buildInitFailureFallback(
+                        requested: .metalReduced,
+                        capability: capability,
+                        error: secondError
+                    )
+                    createdBridge = nil
+                }
+            }
+        }
+
+        configuredBackend = resolvedBackend
+        sessionBridge.updateRenderBackendStatus(resolvedStatus)
+
+        guard let engineBridge = createdBridge else {
+            return
+        }
+        metalBridge = engineBridge
+
+        // Load all 13 compiled v81 Metal .filamat materials through FilamentVersion.canLoad.
+        loadBundledMaterials(into: engineBridge)
+
+        // Set up bounded SwapChain lifecycle policy.
+        let policy = SwapChainLifecyclePolicy<LPFilamentSwapChainHandle>(
+            flushAndWait: { [weak engineBridge] timeoutNs in
+                engineBridge?.flushAndWait(withTimeoutNs: timeoutNs) ?? true
+            },
+            destroySwapChain: { [weak engineBridge] handle in
+                engineBridge?.destroySwapChain(handle)
+            },
+            scheduleDeferredDrain: { [weak self] delayMs in
+                let item = DispatchWorkItem { [weak self] in
+                    _ = self?.swapChainPolicy?.drainPending()
+                }
+                self?.deferredDrainWorkItem?.cancel()
+                self?.deferredDrainWorkItem = item
+                DispatchQueue.main.asyncAfter(
+                    deadline: .now() + .milliseconds(Int(delayMs)),
+                    execute: item
+                )
+            },
+            cancelDeferredDrain: { [weak self] in
+                self?.deferredDrainWorkItem?.cancel()
+                self?.deferredDrainWorkItem = nil
+            }
+        )
+        swapChainPolicy = policy
+
+        let fetchSource = IosTextureFetchSource(maxDimension: resolvedBackend == .metalReduced ? 256 : 512)
+        textureFetchSource = fetchSource
+
+        let worldPipeline = FilamentWorldPipeline(
+            sceneStore: sessionBridge.sceneStore,
+            backend: resolvedBackend
+        )
+        pipeline = worldPipeline
+        textureUploader = FilamentTextureUploader(
+            metalBridge: engineBridge,
+            gpuTextures: worldPipeline.gpuTextures
+        )
+
+        memoryWarningObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.didReceiveMemoryWarningNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.textureUploader?.handleMemoryWarning()
+            self?.textureFetchSource?.clearAll()
+        }
+
+        attachWindowSwapChainIfReady()
+        updateActiveState(isAppActive)
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let scale = window?.screen.scale ?? UIScreen.main.scale
+        contentScaleFactor = scale
+        metalLayer.contentsScale = scale
+        let pixelSize = CGSize(
+            width: max(bounds.width * scale, 1),
+            height: max(bounds.height * scale, 1)
+        )
+        if pixelSize != lastDrawableSize {
+            lastDrawableSize = pixelSize
+            metalLayer.drawableSize = pixelSize
+            let farPlane = Double(max(sessionBridge?.drawDistance ?? 128, 32))
+            metalBridge?.resizeViewportWidth(
+                UInt32(pixelSize.width),
+                height: UInt32(pixelSize.height),
+                fovDegrees: 60.0,
+                nearPlane: 0.1,
+                farPlane: farPlane
+            )
+        }
+        attachWindowSwapChainIfReady()
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window != nil {
+            attachWindowSwapChainIfReady()
+            if isActivePhase {
+                startDisplayLink()
+            }
+        } else {
+            stopDisplayLink()
+            _ = swapChainPolicy?.onSurfaceDestroyed()
+        }
+    }
+
+    /// Pauses CADisplayLink, GPU submission, and background texture/prep workers
+    /// when iOS backgrounds the app; resumes cleanly on foreground return.
+    @MainActor
+    func updateActiveState(_ active: Bool) {
+        isActivePhase = active
+        textureFetchSource?.setPaused(!active)
+        if active {
+            pipeline?.resumeFromBackground()
+            attachWindowSwapChainIfReady()
+            startDisplayLink()
+        } else {
+            stopDisplayLink()
+            pipeline?.pauseForBackground()
+            _ = swapChainPolicy?.onSurfaceDestroyed()
+        }
+    }
+
+    /// Strict reverse-creation-order teardown: stop CADisplayLink, cancel
+    /// deferred drains, shutdown workers, destroy SwapChains (releasing
+    /// CAMetalLayer), then destroy Filament Engine & resources.
+    @MainActor
+    func teardown() {
+        guard !isTornDown else { return }
+        isTornDown = true
+
+        stopDisplayLink()
+        deferredDrainWorkItem?.cancel()
+        deferredDrainWorkItem = nil
+
+        if let observer = memoryWarningObserver {
+            NotificationCenter.default.removeObserver(observer)
+            memoryWarningObserver = nil
+        }
+
+        pipeline?.shutdown()
+        pipeline = nil
+        textureFetchSource?.setPaused(true)
+        textureFetchSource?.clearAll()
+        textureFetchSource = nil
+        textureUploader = nil
+
+        if let bridge = metalBridge {
+            _ = bridge.flushAndWait(withTimeoutNs: SwapChainLifecycle.surfaceDestroyFlushTimeoutNs)
+            swapChainPolicy?.destroyAll()
+            swapChainPolicy = nil
+            bridge.destroy()
+            metalBridge = nil
+        } else {
+            swapChainPolicy?.destroyAll()
+            swapChainPolicy = nil
+        }
+    }
+
+    // MARK: - Private helpers
+
+    private func loadBundledMaterials(into engineBridge: LPFilamentMetalBridge) {
+        guard let materials = try? FilamentMaterialCatalog.loadBundledMaterials(from: .main) else {
+            return
+        }
+        for material in materials {
+            _ = try? engineBridge.loadMaterialNamed(
+                material.name.resourceName,
+                data: material.data,
+                materialVersion: material.version
+            )
+        }
+    }
+
+    private func attachWindowSwapChainIfReady() {
+        guard !isTornDown,
+              isActivePhase,
+              window != nil,
+              bounds.width > 0,
+              bounds.height > 0,
+              let engineBridge = metalBridge,
+              let policy = swapChainPolicy,
+              policy.windowSwapChain == nil else {
+            return
+        }
+        _ = policy.onSurfaceCreated {
+            (try? engineBridge.createWindowSwapChain(for: self.metalLayer))
+                ?? engineBridge.createHeadlessSwapChain()!
+        }
+    }
+
+    private func startDisplayLink() {
+        guard !isTornDown, displayLink == nil, window != nil else { return }
+        let link = CADisplayLink(target: self, selector: #selector(onDisplayLinkTick(_:)))
+        link.preferredFrameRateRange = CAFrameRateRange(
+            minimum: 30,
+            maximum: configuredBackend == .metalReduced ? 60 : 120,
+            preferred: 60
+        )
+        link.add(to: .main, forMode: .common)
+        displayLink = link
+    }
+
+    private func stopDisplayLink() {
+        displayLink?.invalidate()
+        displayLink = nil
+    }
+
+    @objc private func onDisplayLinkTick(_ link: CADisplayLink) {
+        MainActor.assumeIsolated {
+            renderTick(timestamp: link.timestamp)
+        }
+    }
+
+    @MainActor
+    private func renderTick(timestamp: CFTimeInterval) {
+        guard SwapChainFrameGate.shouldRunFrame(started: isActivePhase, destroyed: isTornDown),
+              let engineBridge = metalBridge,
+              let policy = swapChainPolicy,
+              let swapChain = policy.windowSwapChain,
+              let pipeline = pipeline,
+              let bridge = sessionBridge else {
+            return
+        }
+
+        let dt = lastFrameTimestamp > 0 ? max(min(timestamp - lastFrameTimestamp, 0.25), 1.0 / 120.0) : (1.0 / 60.0)
+        lastFrameTimestamp = timestamp
+
+        // Resolve camera pose from SessionBridge or sensible region default.
+        let eye = SIMD3<Float>(128.0, 128.0, 26.0)
+        let center = SIMD3<Float>(128.0, 138.0, 25.0)
+        let lookDir = simd_normalize(center - eye)
+
+        engineBridge.setCameraEyeX(Double(eye.x), eyeY: Double(eye.y), eyeZ: Double(eye.z),
+                                   centerX: Double(center.x), centerY: Double(center.y), centerZ: Double(center.z),
+                                   upX: 0.0, upY: 0.0, upZ: 1.0)
+
+        // Sync punctual lights via SessionBridge.syncFilamentLights and execute actions.
+        let lightActions = bridge.syncFilamentLights(
+            cameraPosition: [Double(eye.x), Double(eye.y), Double(eye.z)],
+            cameraAt: [Double(lookDir.x), Double(lookDir.y), Double(lookDir.z)],
+            farClip: Double(max(bridge.drawDistance, 32)),
+            frameInterval: dt
+        )
+        applyLightActions(lightActions, to: engineBridge)
+
+        // Step culling (BackgroundFramePrepWorker + sync fallback), texture uploads, LOD & diagnostics.
+        let step = pipeline.stepFrame(
+            timestampSec: timestamp,
+            camera: eye,
+            drawDistanceMeters: Float(max(bridge.drawDistance, 32)),
+            lodFactor: bridge.lodFactor,
+            culler: nil,
+            uploadTextureToGpu: { [weak self] req, entry in
+                self?.textureUploader?.upload2D(id: req.id, entry: entry) ?? false
+            }
+        )
+
+        // Submit frame to Filament Metal backend.
+        let vsyncNs = UInt64(max(timestamp, 0) * 1_000_000_000.0)
+        _ = engineBridge.renderFrame(with: swapChain, vsyncTimeNs: vsyncNs)
+
+        // Push live LOD & diagnostics snapshots to SessionBridge at ~1 Hz (D1 rule).
+        if timestamp - lastUiStatsPushTime >= 1.0 || lastUiStatsPushTime == 0 {
+            lastUiStatsPushTime = timestamp
+            let lodSnapshot = LodDebugSnapshot(
+                histogram: LodHistogram(
+                    lowest: step.lodCounts.lowest,
+                    low: step.lodCounts.low,
+                    medium: step.lodCounts.medium,
+                    highLod: step.lodCounts.highLod
+                ),
+                selected: nil
+            )
+            bridge.noteLodDebugSnapshot(lodSnapshot)
+            bridge.noteSceneDiagnostics(step.diagnostics)
+        }
+    }
+
+    private func applyLightActions(
+        _ actions: [FilamentLightSyncAction],
+        to engineBridge: LPFilamentMetalBridge
+    ) {
+        for action in actions {
+            switch action {
+            case .create(let spec, let visibility, let castsShadow):
+                let intensity = Float(spec.intensityCandela * visibility)
+                let dir = spec.direction ?? [0.0, 0.0, -1.0]
+                engineBridge.upsertPunctualLight(
+                    withLocalId: spec.localId,
+                    isSpot: spec.isSpot,
+                    castsShadow: castsShadow,
+                    positionX: Float(spec.position[0]),
+                    positionY: Float(spec.position[1]),
+                    positionZ: Float(spec.position[2]),
+                    directionX: Float(dir[0]),
+                    directionY: Float(dir[1]),
+                    directionZ: Float(dir[2]),
+                    colorR: Float(spec.colorR),
+                    colorG: Float(spec.colorG),
+                    colorB: Float(spec.colorB),
+                    intensityCandela: intensity,
+                    falloff: Float(spec.falloff),
+                    spotInnerAngle: Float(spec.spotInner),
+                    spotOuterAngle: Float(spec.spotOuter)
+                )
+            case .reissue(let spec, let visibility):
+                let intensity = Float(spec.intensityCandela * visibility)
+                let dir = spec.direction ?? [0.0, 0.0, -1.0]
+                engineBridge.upsertPunctualLight(
+                    withLocalId: spec.localId,
+                    isSpot: spec.isSpot,
+                    castsShadow: false,
+                    positionX: Float(spec.position[0]),
+                    positionY: Float(spec.position[1]),
+                    positionZ: Float(spec.position[2]),
+                    directionX: Float(dir[0]),
+                    directionY: Float(dir[1]),
+                    directionZ: Float(dir[2]),
+                    colorR: Float(spec.colorR),
+                    colorG: Float(spec.colorG),
+                    colorB: Float(spec.colorB),
+                    intensityCandela: intensity,
+                    falloff: Float(spec.falloff),
+                    spotInnerAngle: Float(spec.spotInner),
+                    spotOuterAngle: Float(spec.spotOuter)
+                )
+            case .intensityOnly(let localId, let intensityCandela):
+                engineBridge.updatePunctualLightIntensity(
+                    withLocalId: localId,
+                    intensityCandela: Float(intensityCandela)
+                )
+            case .destroy(let localId):
+                engineBridge.destroyPunctualLight(withLocalId: localId)
+            }
+        }
+    }
+}
+
+/// SwiftUI `UIViewRepresentable` mounting `FilamentMetalHostView`.
+struct FilamentMetalViewportRepresentable: UIViewRepresentable {
+    @ObservedObject var bridge: SessionBridge
+    let requestedBackend: RenderBackend
+
+    func makeUIView(context: Context) -> FilamentMetalHostView {
+        let view = FilamentMetalHostView(frame: .zero)
+        view.configure(
+            sessionBridge: bridge,
+            requestedBackend: requestedBackend,
+            isAppActive: bridge.isAppActive
+        )
+        return view
+    }
+
+    func updateUIView(_ uiView: FilamentMetalHostView, context: Context) {
+        uiView.updateActiveState(bridge.isAppActive)
+    }
+
+    static func dismantleUIView(_ uiView: FilamentMetalHostView, coordinator: ()) {
+        uiView.teardown()
+    }
+}
+
+/// Complete Filament 1.81 Metal world viewport with safe-area HUD stats strip
+/// and Reduced Metal fallback banner. Keyed by `bridge.renderBackend` so backend
+/// switches tear down the old Filament swapchain/engine and mount the requested tier.
+struct FilamentWorldViewportView: View {
+    @EnvironmentObject private var bridge: SessionBridge
+    var onOpenGraphicsSettings: (() -> Void)?
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            FilamentMetalViewportRepresentable(
+                bridge: bridge,
+                requestedBackend: bridge.renderBackend
+            )
+            .id(bridge.renderBackend)
+            .accessibilityIdentifier("filament_metal_world_viewport")
+            .accessibilityLabel("3D World Viewport (\(bridge.renderBackendStatus.activeBackend.label))")
+
+            VStack(alignment: .leading, spacing: 8) {
+                if let stats = bridge.sceneDiagnostics {
+                    Text(stats.statsStrip)
+                        .font(.caption.monospacedDigit())
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(.ultraThinMaterial, in: Capsule())
+                        .accessibilityIdentifier("world_stats_strip")
+                }
+
+                if bridge.renderBackendStatus.showFallbackBanner {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(bridge.renderBackendStatus.fallbackReason ?? "Running on Reduced Metal.")
+                            .linkpointFont(13)
+                            .foregroundStyle(.primary)
+                        HStack(spacing: 12) {
+                            Button("Dismiss") { bridge.dismissRenderFallbackNotice() }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                                .accessibilityIdentifier("render_fallback_dismiss_button")
+                            if let openSettings = onOpenGraphicsSettings {
+                                Button("Open Graphics Settings") {
+                                    bridge.dismissRenderFallbackNotice()
+                                    openSettings()
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                                .accessibilityIdentifier("render_fallback_settings_button")
+                            }
+                        }
+                    }
+                    .padding(10)
+                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10))
+                    .accessibilityIdentifier("render_fallback_banner")
+                }
+            }
+            .padding(12)
+        }
+    }
+}

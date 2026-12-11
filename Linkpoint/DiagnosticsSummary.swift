@@ -84,6 +84,12 @@ struct DiagnosticsSummaryView: View {
         // backend + detected GPU, from the live probe status —
         // the trunk's stats strip shows `[engineLabel]` first.
         + ["3D render engine: \(bridge.renderBackendStatus.statusLine)"]
+        + (bridge.sceneDiagnostics.map { snap in
+            [
+                "Live scene stats: \(snap.statsStrip)",
+                "Scene objects: \(snap.drawn) drawn / \(snap.objectsInRegion) in region (\(snap.culled) culled, \(snap.avatars) avatars)",
+            ]
+        } ?? [])
     }
 
     var body: some View {

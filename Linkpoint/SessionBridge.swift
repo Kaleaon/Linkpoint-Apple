@@ -530,6 +530,14 @@ final class SessionBridge: ObservableObject {
     /// through `updateRenderBackendStatus`.
     @Published private(set) var renderBackendStatus: RenderBackendStatus = RenderBackendStatus.initial(
         requested: .default, capability: RenderBackendProbe.detectMetalCapability())
+    /// Native iOS SceneStore conforming to `SceneCullIndex`, populated from
+    /// active region object updates and queried by the Filament Metal renderer.
+    let sceneStore = SceneStore()
+    /// Latest live scene diagnostics snapshot published by the Filament Metal viewport.
+    @Published private(set) var sceneDiagnostics: SceneDiagnosticsSnapshot?
+    /// True while `scenePhase == .active`; observed by the Metal CADisplayLink
+    /// render loop and background workers to pause GPU submission when backgrounded.
+    @Published private(set) var isAppActive: Bool = true
     /// The DeltaFPS adaptive-quality session (mirror cycle 142, pc
     /// `be19cf5b` slice 5): the PC `SessionWindow`'s nullable
     /// `adaptiveQuality` controller, armed from the stored
@@ -1763,6 +1771,9 @@ final class SessionBridge: ObservableObject {
                 // camera state on disconnect.
                 self.cameraAccount = nil
                 self.cameraState = nil
+                self.sceneStore.clear()
+                self.sceneDiagnostics = nil
+                self.clearLodDebugSnapshot()
                 self.leapCameraReply = nil
                 // U-66: the Director track files survive logout
                 // (per-account, NOT cleared on connect/disconnect)
@@ -9007,11 +9018,40 @@ final class SessionBridge: ObservableObject {
     /// bridge re-reads state. If the session died while suspended,
     /// the next foregrounding surfaces the login screen again.
     /// Background UDP keepalive is an open follow-up, not assumed.
+    /// Ingest a region object into the native iOS `SceneStore`.
+    func ingestSceneObject(_ object: SceneCullObject) {
+        sceneStore.upsert(object)
+    }
+
+    /// Ingest a batch of region objects into the native iOS `SceneStore`.
+    func ingestSceneObjects(_ objects: [SceneCullObject]) {
+        sceneStore.upsertBatch(objects)
+    }
+
+    /// Remove a killed region object from the native iOS `SceneStore`.
+    func removeSceneObject(localId: Int64) {
+        sceneStore.remove(localId: localId)
+    }
+
+    /// Clear all region objects on region change or logout.
+    func clearSceneStore() {
+        sceneStore.clear()
+    }
+
+    /// Record a live `SceneDiagnosticsSnapshot` produced by the Filament Metal renderer.
+    func noteSceneDiagnostics(_ snapshot: SceneDiagnosticsSnapshot) {
+        sceneDiagnostics = snapshot
+    }
+
+    /// Clear live scene diagnostics on logout.
+    func clearSceneDiagnostics() {
+        sceneDiagnostics = nil
+    }
+
     func scenePhaseChanged(_ phase: ScenePhase) {
-        // No-op in this milestone beyond the documented contract
-        // above; the hook exists so the lifecycle decision has one
-        // home when the world view lands.
-        _ = phase
+        // Pause Metal CADisplayLink and background workers when leaving .active;
+        // resume cleanly on foreground return without tearing down the session.
+        isAppActive = (phase == .active)
     }
 
     // MARK: - Device id (Keychain)

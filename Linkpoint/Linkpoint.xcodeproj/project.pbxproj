@@ -322,6 +322,41 @@
 		A1B2C3D4E5F60252 /* DockedLayoutSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60251 /* DockedLayoutSettingsView.swift */; };
 		A1B2C3D4E5F6024E /* GamepadVisualMappingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6024D /* GamepadVisualMappingTests.swift */; };
 		A1B2C3D4E5F60254 /* AnimSlerp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60253 /* AnimSlerp.swift */; };
+		A1B2C3D4E5F603D9 /* Metal.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603D8 /* Metal.framework */; };
+		A1B2C3D4E5F603DB /* QuartzCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603DA /* QuartzCore.framework */; };
+		A1B2C3D4E5F603DD /* libfilament.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603DC /* libfilament.xcframework */; };
+		A1B2C3D4E5F603DF /* libbackend.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603DE /* libbackend.xcframework */; };
+		A1B2C3D4E5F603E1 /* libfilabridge.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603E0 /* libfilabridge.xcframework */; };
+		A1B2C3D4E5F603E3 /* libfilaflat.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603E2 /* libfilaflat.xcframework */; };
+		A1B2C3D4E5F603E5 /* libutils.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603E4 /* libutils.xcframework */; };
+		A1B2C3D4E5F603E7 /* libgeometry.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603E6 /* libgeometry.xcframework */; };
+		A1B2C3D4E5F603E9 /* libsmol-v.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603E8 /* libsmol-v.xcframework */; };
+		A1B2C3D4E5F603EB /* libzstd.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603EA /* libzstd.xcframework */; };
+		A1B2C3D4E5F603ED /* libabseil.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603EC /* libabseil.xcframework */; };
+		A1B2C3D4E5F603EF /* libibl-lite.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603EE /* libibl-lite.xcframework */; };
+		A1B2C3D4E5F603F1 /* libshaders.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603F0 /* libshaders.xcframework */; };
+		A1B2C3D4E5F603F3 /* libuberarchive.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603F2 /* libuberarchive.xcframework */; };
+		A1B2C3D4E5F603F5 /* libuberzlib.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603F4 /* libuberzlib.xcframework */; };
+		A1B2C3D4E5F603F7 /* FilamentMaterialCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603F6 /* FilamentMaterialCatalog.swift */; };
+		A1B2C3D4E5F603F9 /* SceneStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603F8 /* SceneStore.swift */; };
+		A1B2C3D4E5F603FB /* FilamentWorldPipeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603FA /* FilamentWorldPipeline.swift */; };
+		A1B2C3D4E5F603FD /* IosTextureFetchSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603FC /* IosTextureFetchSource.swift */; };
+		A1B2C3D4E5F603FF /* FilamentMetalView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603FE /* FilamentMetalView.swift */; };
+		A1B2C3D4E5F60401 /* FilamentMetalBridge.mm in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60400 /* FilamentMetalBridge.mm */; };
+		A1B2C3D4E5F60405 /* clouds.filamat in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60404 /* clouds.filamat */; };
+		A1B2C3D4E5F60407 /* flat.filamat in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60406 /* flat.filamat */; };
+		A1B2C3D4E5F60409 /* particle.filamat in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60408 /* particle.filamat */; };
+		A1B2C3D4E5F6040B /* particle_add.filamat in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6040A /* particle_add.filamat */; };
+		A1B2C3D4E5F6040D /* prim.filamat in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6040C /* prim.filamat */; };
+		A1B2C3D4E5F6040F /* prim_blend.filamat in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6040E /* prim_blend.filamat */; };
+		A1B2C3D4E5F60411 /* prim_lit.filamat in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60410 /* prim_lit.filamat */; };
+		A1B2C3D4E5F60413 /* prim_lit_mask.filamat in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60412 /* prim_lit_mask.filamat */; };
+		A1B2C3D4E5F60415 /* sky.filamat in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60414 /* sky.filamat */; };
+		A1B2C3D4E5F60417 /* stars.filamat in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60416 /* stars.filamat */; };
+		A1B2C3D4E5F60419 /* terrain.filamat in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60418 /* terrain.filamat */; };
+		A1B2C3D4E5F6041B /* underwater.filamat in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6041A /* underwater.filamat */; };
+		A1B2C3D4E5F6041D /* water.filamat in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6041C /* water.filamat */; };
+		A1B2C3D4E5F6041F /* FilamentMetalHostIntegrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6041E /* FilamentMetalHostIntegrationTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -653,6 +688,43 @@
 		A1B2C3D4E5F60251 /* DockedLayoutSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DockedLayoutSettingsView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6024D /* GamepadVisualMappingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GamepadVisualMappingTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60253 /* AnimSlerp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnimSlerp.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F603D8 /* Metal.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Metal.framework; path = System/Library/Frameworks/Metal.framework; sourceTree = SDKROOT; };
+		A1B2C3D4E5F603DA /* QuartzCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = QuartzCore.framework; path = System/Library/Frameworks/QuartzCore.framework; sourceTree = SDKROOT; };
+		A1B2C3D4E5F603DC /* libfilament.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = libfilament.xcframework; path = Frameworks/Filament/lib/libfilament.xcframework; sourceTree = "<group>"; };
+		A1B2C3D4E5F603DE /* libbackend.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = libbackend.xcframework; path = Frameworks/Filament/lib/libbackend.xcframework; sourceTree = "<group>"; };
+		A1B2C3D4E5F603E0 /* libfilabridge.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = libfilabridge.xcframework; path = Frameworks/Filament/lib/libfilabridge.xcframework; sourceTree = "<group>"; };
+		A1B2C3D4E5F603E2 /* libfilaflat.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = libfilaflat.xcframework; path = Frameworks/Filament/lib/libfilaflat.xcframework; sourceTree = "<group>"; };
+		A1B2C3D4E5F603E4 /* libutils.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = libutils.xcframework; path = Frameworks/Filament/lib/libutils.xcframework; sourceTree = "<group>"; };
+		A1B2C3D4E5F603E6 /* libgeometry.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = libgeometry.xcframework; path = Frameworks/Filament/lib/libgeometry.xcframework; sourceTree = "<group>"; };
+		A1B2C3D4E5F603E8 /* libsmol-v.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = libsmol-v.xcframework; path = Frameworks/Filament/lib/libsmol-v.xcframework; sourceTree = "<group>"; };
+		A1B2C3D4E5F603EA /* libzstd.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = libzstd.xcframework; path = Frameworks/Filament/lib/libzstd.xcframework; sourceTree = "<group>"; };
+		A1B2C3D4E5F603EC /* libabseil.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = libabseil.xcframework; path = Frameworks/Filament/lib/libabseil.xcframework; sourceTree = "<group>"; };
+		A1B2C3D4E5F603EE /* libibl-lite.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = libibl-lite.xcframework; path = Frameworks/Filament/lib/libibl-lite.xcframework; sourceTree = "<group>"; };
+		A1B2C3D4E5F603F0 /* libshaders.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = libshaders.xcframework; path = Frameworks/Filament/lib/libshaders.xcframework; sourceTree = "<group>"; };
+		A1B2C3D4E5F603F2 /* libuberarchive.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = libuberarchive.xcframework; path = Frameworks/Filament/lib/libuberarchive.xcframework; sourceTree = "<group>"; };
+		A1B2C3D4E5F603F4 /* libuberzlib.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = libuberzlib.xcframework; path = Frameworks/Filament/lib/libuberzlib.xcframework; sourceTree = "<group>"; };
+		A1B2C3D4E5F603F6 /* FilamentMaterialCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilamentMaterialCatalog.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F603F8 /* SceneStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneStore.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F603FA /* FilamentWorldPipeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilamentWorldPipeline.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F603FC /* IosTextureFetchSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IosTextureFetchSource.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F603FE /* FilamentMetalView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilamentMetalView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60400 /* FilamentMetalBridge.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = FilamentMetalBridge.mm; sourceTree = "<group>"; };
+		A1B2C3D4E5F60402 /* FilamentMetalBridge.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "FilamentMetalBridge.h"; sourceTree = "<group>"; };
+		A1B2C3D4E5F60403 /* Linkpoint-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Linkpoint-Bridging-Header.h"; sourceTree = "<group>"; };
+		A1B2C3D4E5F60404 /* clouds.filamat */ = {isa = PBXFileReference; lastKnownFileType = file; name = clouds.filamat; path = Materials/clouds.filamat; sourceTree = "<group>"; };
+		A1B2C3D4E5F60406 /* flat.filamat */ = {isa = PBXFileReference; lastKnownFileType = file; name = flat.filamat; path = Materials/flat.filamat; sourceTree = "<group>"; };
+		A1B2C3D4E5F60408 /* particle.filamat */ = {isa = PBXFileReference; lastKnownFileType = file; name = particle.filamat; path = Materials/particle.filamat; sourceTree = "<group>"; };
+		A1B2C3D4E5F6040A /* particle_add.filamat */ = {isa = PBXFileReference; lastKnownFileType = file; name = particle_add.filamat; path = Materials/particle_add.filamat; sourceTree = "<group>"; };
+		A1B2C3D4E5F6040C /* prim.filamat */ = {isa = PBXFileReference; lastKnownFileType = file; name = prim.filamat; path = Materials/prim.filamat; sourceTree = "<group>"; };
+		A1B2C3D4E5F6040E /* prim_blend.filamat */ = {isa = PBXFileReference; lastKnownFileType = file; name = prim_blend.filamat; path = Materials/prim_blend.filamat; sourceTree = "<group>"; };
+		A1B2C3D4E5F60410 /* prim_lit.filamat */ = {isa = PBXFileReference; lastKnownFileType = file; name = prim_lit.filamat; path = Materials/prim_lit.filamat; sourceTree = "<group>"; };
+		A1B2C3D4E5F60412 /* prim_lit_mask.filamat */ = {isa = PBXFileReference; lastKnownFileType = file; name = prim_lit_mask.filamat; path = Materials/prim_lit_mask.filamat; sourceTree = "<group>"; };
+		A1B2C3D4E5F60414 /* sky.filamat */ = {isa = PBXFileReference; lastKnownFileType = file; name = sky.filamat; path = Materials/sky.filamat; sourceTree = "<group>"; };
+		A1B2C3D4E5F60416 /* stars.filamat */ = {isa = PBXFileReference; lastKnownFileType = file; name = stars.filamat; path = Materials/stars.filamat; sourceTree = "<group>"; };
+		A1B2C3D4E5F60418 /* terrain.filamat */ = {isa = PBXFileReference; lastKnownFileType = file; name = terrain.filamat; path = Materials/terrain.filamat; sourceTree = "<group>"; };
+		A1B2C3D4E5F6041A /* underwater.filamat */ = {isa = PBXFileReference; lastKnownFileType = file; name = underwater.filamat; path = Materials/underwater.filamat; sourceTree = "<group>"; };
+		A1B2C3D4E5F6041C /* water.filamat */ = {isa = PBXFileReference; lastKnownFileType = file; name = water.filamat; path = Materials/water.filamat; sourceTree = "<group>"; };
+		A1B2C3D4E5F6041E /* FilamentMetalHostIntegrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilamentMetalHostIntegrationTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -661,6 +733,21 @@
 			buildActionMask = 2147483647;
 			files = (
 				A1B2C3D4E5F600D2 /* linkpoint_base.xcframework in Frameworks */,
+				A1B2C3D4E5F603D9 /* Metal.framework in Frameworks */,
+				A1B2C3D4E5F603DB /* QuartzCore.framework in Frameworks */,
+				A1B2C3D4E5F603DD /* libfilament.xcframework in Frameworks */,
+				A1B2C3D4E5F603DF /* libbackend.xcframework in Frameworks */,
+				A1B2C3D4E5F603E1 /* libfilabridge.xcframework in Frameworks */,
+				A1B2C3D4E5F603E3 /* libfilaflat.xcframework in Frameworks */,
+				A1B2C3D4E5F603E5 /* libutils.xcframework in Frameworks */,
+				A1B2C3D4E5F603E7 /* libgeometry.xcframework in Frameworks */,
+				A1B2C3D4E5F603E9 /* libsmol-v.xcframework in Frameworks */,
+				A1B2C3D4E5F603EB /* libzstd.xcframework in Frameworks */,
+				A1B2C3D4E5F603ED /* libabseil.xcframework in Frameworks */,
+				A1B2C3D4E5F603EF /* libibl-lite.xcframework in Frameworks */,
+				A1B2C3D4E5F603F1 /* libshaders.xcframework in Frameworks */,
+				A1B2C3D4E5F603F3 /* libuberarchive.xcframework in Frameworks */,
+				A1B2C3D4E5F603F5 /* libuberzlib.xcframework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -914,6 +1001,42 @@
 				A1B2C3D4E5F6038B /* weather_precip.mat */,
 				A1B2C3D4E5F60014 /* Info.plist */,
 				A1B2C3D4E5F600D1 /* linkpoint_base.xcframework */,
+				A1B2C3D4E5F603D8 /* Metal.framework */,
+				A1B2C3D4E5F603DA /* QuartzCore.framework */,
+				A1B2C3D4E5F603DC /* libfilament.xcframework */,
+				A1B2C3D4E5F603DE /* libbackend.xcframework */,
+				A1B2C3D4E5F603E0 /* libfilabridge.xcframework */,
+				A1B2C3D4E5F603E2 /* libfilaflat.xcframework */,
+				A1B2C3D4E5F603E4 /* libutils.xcframework */,
+				A1B2C3D4E5F603E6 /* libgeometry.xcframework */,
+				A1B2C3D4E5F603E8 /* libsmol-v.xcframework */,
+				A1B2C3D4E5F603EA /* libzstd.xcframework */,
+				A1B2C3D4E5F603EC /* libabseil.xcframework */,
+				A1B2C3D4E5F603EE /* libibl-lite.xcframework */,
+				A1B2C3D4E5F603F0 /* libshaders.xcframework */,
+				A1B2C3D4E5F603F2 /* libuberarchive.xcframework */,
+				A1B2C3D4E5F603F4 /* libuberzlib.xcframework */,
+				A1B2C3D4E5F603F6 /* FilamentMaterialCatalog.swift */,
+				A1B2C3D4E5F603F8 /* SceneStore.swift */,
+				A1B2C3D4E5F603FA /* FilamentWorldPipeline.swift */,
+				A1B2C3D4E5F603FC /* IosTextureFetchSource.swift */,
+				A1B2C3D4E5F603FE /* FilamentMetalView.swift */,
+				A1B2C3D4E5F60400 /* FilamentMetalBridge.mm */,
+				A1B2C3D4E5F60402 /* FilamentMetalBridge.h */,
+				A1B2C3D4E5F60403 /* Linkpoint-Bridging-Header.h */,
+				A1B2C3D4E5F60404 /* clouds.filamat */,
+				A1B2C3D4E5F60406 /* flat.filamat */,
+				A1B2C3D4E5F60408 /* particle.filamat */,
+				A1B2C3D4E5F6040A /* particle_add.filamat */,
+				A1B2C3D4E5F6040C /* prim.filamat */,
+				A1B2C3D4E5F6040E /* prim_blend.filamat */,
+				A1B2C3D4E5F60410 /* prim_lit.filamat */,
+				A1B2C3D4E5F60412 /* prim_lit_mask.filamat */,
+				A1B2C3D4E5F60414 /* sky.filamat */,
+				A1B2C3D4E5F60416 /* stars.filamat */,
+				A1B2C3D4E5F60418 /* terrain.filamat */,
+				A1B2C3D4E5F6041A /* underwater.filamat */,
+				A1B2C3D4E5F6041C /* water.filamat */,
 			);
 			name = Linkpoint;
 			sourceTree = "<group>";
@@ -1009,6 +1132,7 @@
 				A1B2C3D4E5F602D1 /* ChatLogStoreTests.swift */,
 				A1B2C3D4E5F602CB /* ClientAoTests.swift */,
 				A1B2C3D4E5F602B7 /* VirtualTouchJoystickTests.swift */,
+				A1B2C3D4E5F6041E /* FilamentMetalHostIntegrationTests.swift */,
 			);
 			name = LinkpointTests;
 			path = ../LinkpointTests;
@@ -1101,6 +1225,19 @@
 			files = (
 				A1B2C3D4E5F600A3 /* Localizable.xcstrings in Resources */,
 				A1B2C3D4E5F6038A /* weather_precip.mat in Resources */,
+				A1B2C3D4E5F60405 /* clouds.filamat in Resources */,
+				A1B2C3D4E5F60407 /* flat.filamat in Resources */,
+				A1B2C3D4E5F60409 /* particle.filamat in Resources */,
+				A1B2C3D4E5F6040B /* particle_add.filamat in Resources */,
+				A1B2C3D4E5F6040D /* prim.filamat in Resources */,
+				A1B2C3D4E5F6040F /* prim_blend.filamat in Resources */,
+				A1B2C3D4E5F60411 /* prim_lit.filamat in Resources */,
+				A1B2C3D4E5F60413 /* prim_lit_mask.filamat in Resources */,
+				A1B2C3D4E5F60415 /* sky.filamat in Resources */,
+				A1B2C3D4E5F60417 /* stars.filamat in Resources */,
+				A1B2C3D4E5F60419 /* terrain.filamat in Resources */,
+				A1B2C3D4E5F6041B /* underwater.filamat in Resources */,
+				A1B2C3D4E5F6041D /* water.filamat in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1351,6 +1488,12 @@
 				A1B2C3D4E5F602C4 /* ClientAoStore.swift in Sources */,
 				A1B2C3D4E5F602C2 /* ClientAo.swift in Sources */,
 				A1B2C3D4E5F602B4 /* VirtualTouchJoystick.swift in Sources */,
+				A1B2C3D4E5F603F7 /* FilamentMaterialCatalog.swift in Sources */,
+				A1B2C3D4E5F603F9 /* SceneStore.swift in Sources */,
+				A1B2C3D4E5F603FB /* FilamentWorldPipeline.swift in Sources */,
+				A1B2C3D4E5F603FD /* IosTextureFetchSource.swift in Sources */,
+				A1B2C3D4E5F603FF /* FilamentMetalView.swift in Sources */,
+				A1B2C3D4E5F60401 /* FilamentMetalBridge.mm in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1437,6 +1580,7 @@
 				A1B2C3D4E5F602D0 /* ChatLogStoreTests.swift in Sources */,
 				A1B2C3D4E5F602CA /* ClientAoTests.swift in Sources */,
 				A1B2C3D4E5F602B6 /* VirtualTouchJoystickTests.swift in Sources */,
+				A1B2C3D4E5F6041F /* FilamentMetalHostIntegrationTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1471,7 +1615,16 @@
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GENERATE_INFOPLIST_FILE = NO;
-				INFOPLIST_FILE = Info.plist;
+								HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/Frameworks/Filament/include",
+				);
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-lc++",
+				);
+				SWIFT_OBJC_BRIDGING_HEADER = "Linkpoint-Bridging-Header.h";
+INFOPLIST_FILE = Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LOCALIZATION_PREFS = "";
 				MARKETING_VERSION = 2.0.0;
@@ -1508,7 +1661,16 @@
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GENERATE_INFOPLIST_FILE = NO;
-				INFOPLIST_FILE = Info.plist;
+								HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/Frameworks/Filament/include",
+				);
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-lc++",
+				);
+				SWIFT_OBJC_BRIDGING_HEADER = "Linkpoint-Bridging-Header.h";
+INFOPLIST_FILE = Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LOCALIZATION_PREFS = "";
 				MARKETING_VERSION = 2.0.0;
