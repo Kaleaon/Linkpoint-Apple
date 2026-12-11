@@ -1,0 +1,185 @@
+// AppContentDispatcherTests.swift — Mirror cycle 357 (STAGED, not landed)
+//
+// 20 XCTest cases pinning the iOS `activeContent` dispatcher
+// (AppContentDispatcher.swift): the six-arm table, the wide
+// rule, the shell-context builder, and the mount-input
+// defaults. The view itself is not rendered here — no Xcode
+// run on this VM (Apple proof pending); the pure statics are
+// what these tests pin, and the vectors re-check the arm
+// table against Android `Root.kt` independently.
+
+import XCTest
+@testable import Linkpoint
+
+final class AppContentDispatcherTests: XCTestCase {
+
+    // MARK: - Tab inventory (staged-353 DesignPackTab)
+
+    func testTabCountIsSix() {
+        XCTAssertEqual(DesignPackTab.allCases.count, 6)
+    }
+
+    func testTabLabels() {
+        XCTAssertEqual(DesignPackTab.chat.label, "Chat")
+        XCTAssertEqual(DesignPackTab.people.label, "People")
+        XCTAssertEqual(DesignPackTab.radar.label, "Radar")
+        XCTAssertEqual(DesignPackTab.map.label, "Map")
+        XCTAssertEqual(DesignPackTab.world.label, "World")
+        XCTAssertEqual(DesignPackTab.more.label, "More")
+    }
+
+    func testTabSystemImagesNonEmpty() {
+        for tab in DesignPackTab.allCases {
+            XCTAssertFalse(tab.systemImage.isEmpty, "\(tab) has no SF Symbol")
+        }
+        XCTAssertEqual(DesignPackTab.radar.systemImage, "antenna.radiowaves.left.and.right")
+        XCTAssertEqual(DesignPackTab.more.systemImage, "ellipsis")
+    }
+
+    // MARK: - Arm table (Android Root.kt:261-280)
+
+    func testScreenKindChat() {
+        XCTAssertEqual(AppContentDispatcher.screenKind(for: .chat), .chat)
+    }
+
+    func testScreenKindPeople() {
+        XCTAssertEqual(AppContentDispatcher.screenKind(for: .people), .people)
+    }
+
+    func testScreenKindRadar() {
+        XCTAssertEqual(AppContentDispatcher.screenKind(for: .radar), .radar)
+    }
+
+    func testScreenKindMap() {
+        XCTAssertEqual(AppContentDispatcher.screenKind(for: .map), .map)
+    }
+
+    func testScreenKindWorld() {
+        XCTAssertEqual(AppContentDispatcher.screenKind(for: .world), .world)
+    }
+
+    func testScreenKindMore() {
+        XCTAssertEqual(AppContentDispatcher.screenKind(for: .more), .more)
+    }
+
+    func testScreenKindCoversEveryTab() {
+        // Every tab maps to exactly one arm — no tab falls
+        // through, no arm is unreachable.
+        let kinds = DesignPackTab.allCases.map { AppContentDispatcher.screenKind(for: $0) }
+        XCTAssertEqual(kinds.count, 6)
+        XCTAssertEqual(Set(kinds).count, 6)
+    }
+
+    // MARK: - Wide rule (Android Root.kt:302, maxWidth >= 680.dp)
+
+    func testIsWideAtThreshold() {
+        XCTAssertFalse(AppContentDispatcher.isWide(width: 679))
+        XCTAssertFalse(AppContentDispatcher.isWide(width: 679.9))
+        XCTAssertTrue(AppContentDispatcher.isWide(width: 680))
+        XCTAssertTrue(AppContentDispatcher.isWide(width: 681))
+        XCTAssertFalse(AppContentDispatcher.isWide(width: 0))
+    }
+
+    func testWideThresholdMatchesShellDispatch() {
+        XCTAssertEqual(DesignPackShellDispatch.wideWidthThreshold, 680)
+        XCTAssertTrue(AppContentDispatcher.isWide(width: DesignPackShellDispatch.wideWidthThreshold))
+        XCTAssertFalse(AppContentDispatcher.isWide(width: DesignPackShellDispatch.wideWidthThreshold - 0.1))
+    }
+
+    // MARK: - Shell framing (D-MOUNT-4: legacy chromes bare)
+
+    func testShellKindNilForLegacyChrome() {
+        // Legacy chromes render the content bare until their
+        // shells are ported — the dispatcher must not force a
+        // design-pack shell onto them.
+        XCTAssertNil(DesignPackShellDispatch.shellKind(for: .lcarsSplitFrame))
+        XCTAssertNil(DesignPackShellDispatch.shellKind(for: .orbitalHud))
+        XCTAssertNil(DesignPackShellDispatch.shellKind(for: .leftRail))
+        XCTAssertNil(DesignPackShellDispatch.shellKind(for: .bottomTerminal))
+        XCTAssertNil(DesignPackShellDispatch.shellKind(for: .bottomEditorial))
+    }
+
+    func testShellKindNonNilForFourPacks() {
+        XCTAssertEqual(DesignPackShellDispatch.shellKind(for: .pipBoy), .pipBoy)
+        XCTAssertEqual(DesignPackShellDispatch.shellKind(for: .stargateCommand), .stargateCommand)
+        XCTAssertEqual(DesignPackShellDispatch.shellKind(for: .liquidGlass), .liquidGlass)
+        XCTAssertEqual(DesignPackShellDispatch.shellKind(for: .m3Expressive), .m3Expressive)
+    }
+
+    // MARK: - Shell-context builder
+
+    private func shellInputs() -> AppContentShellInputs {
+        AppContentShellInputs(title: "Title", subtitle: "Sub", balance: "L$1,000")
+    }
+
+    func testMakeShellContextPassesDispatcherFacts() {
+        let context = AppContentDispatcher.makeShellContext(
+            shell: shellInputs(),
+            selectedTab: .radar,
+            isWide: true,
+            presenceStatus: .away
+        )
+        XCTAssertEqual(context.selectedTab, .radar)
+        XCTAssertTrue(context.isWide)
+        XCTAssertEqual(context.presenceStatus, .away)
+        XCTAssertEqual(context.title, "Title")
+        XCTAssertEqual(context.subtitle, "Sub")
+        XCTAssertEqual(context.balance, "L$1,000")
+    }
+
+    func testMakeShellContextHonestDefaults() {
+        // Presence has NO default anywhere in the chain; the
+        // rest default to the honest "unknown" values (D353-9).
+        let context = AppContentDispatcher.makeShellContext(
+            shell: shellInputs(),
+            selectedTab: .chat,
+            isWide: false,
+            presenceStatus: .online
+        )
+        XCTAssertFalse(context.isWide)
+        XCTAssertFalse(context.canGoBack)
+        XCTAssertFalse(context.canGoForward)
+        XCTAssertEqual(context.savedAccountCount, 0)
+        XCTAssertEqual(context.accountLabel, "Resident")
+        XCTAssertEqual(context.gridLabel, "—")
+    }
+
+    func testMakeShellContextOnSelectTabDefaultIsNoop() {
+        // The default callback must not crash and must not
+        // switch anything on its own — the view supplies the
+        // real switch.
+        let context = AppContentDispatcher.makeShellContext(
+            shell: shellInputs(),
+            selectedTab: .chat,
+            isWide: false,
+            presenceStatus: .busy
+        )
+        context.onSelectTab(.more)
+    }
+
+    // MARK: - Mount inputs
+
+    func testRadarMountInputsDefaults() {
+        let inputs = RadarMountInputs()
+        XCTAssertEqual(inputs.yawDegrees, 0)
+        XCTAssertEqual(inputs.selfPoint, CGPoint(x: 0.5, y: 0.5))
+        XCTAssertFalse(inputs.showMapBackdrop)
+    }
+
+    func testMoreMountInputsCarriesPresence() {
+        let inputs = MoreMountInputs(accountLabel: "Resident (Agni)", presenceStatus: .busy)
+        XCTAssertEqual(inputs.accountLabel, "Resident (Agni)")
+        XCTAssertEqual(inputs.presenceStatus, .busy)
+        XCTAssertEqual(inputs.presenceStatus.label, "Busy (Do Not Disturb)")
+    }
+
+    func testShellInputsDefaults() {
+        let inputs = AppContentShellInputs(title: "T", subtitle: "S", balance: "L$0")
+        XCTAssertFalse(inputs.canGoBack)
+        XCTAssertFalse(inputs.canGoForward)
+        XCTAssertEqual(inputs.savedAccountCount, 0)
+        XCTAssertEqual(inputs.accountLabel, "Resident")
+        XCTAssertEqual(inputs.gridLabel, "—")
+        XCTAssertFalse(inputs.isKeyboardVisible)
+    }
+}
