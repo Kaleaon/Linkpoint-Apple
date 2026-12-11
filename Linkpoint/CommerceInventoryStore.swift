@@ -352,14 +352,46 @@ final class CommerceInventoryStore {
         unpackProgress = .idle
     }
 
-    func unpackBoxItem(item: InventoryItemInfo) {
-        guard hasActiveSession else {
-            unpackProgress = .failed(boxName: item.name, message: InventoryBridgeError.noSession.localizedDescription)
+    /// Cycle 463 (#117B): manually delete a temporary rezzed
+    /// box kept in-world after an unconfirmed unpack (Android
+    /// ViewerHost.deleteUnpackedBox: delete if connected, then
+    /// Idle). D342.1: base has no deleteObject verb on iOS, so
+    /// this reports the honest pending error (box local id in
+    /// the reason) instead of pretending the box is gone.
+    func deleteUnpackedBox(localId: Int64) {
+        guard case .unconfirmed(let name, _, _) = unpackProgress else {
+            unpackProgress = .idle
             return
         }
-        unpackProgress = .failed(
-            boxName: item.name,
-            message: "Box unpacking requires base rez-and-copy verbs (not yet landed)."
+        unpackProgress = .error(
+            itemName: name,
+            reason: "Deleting the kept box (local id \(localId)) needs the base deleteObject verb — not yet available on iOS. The box is still in-world."
+        )
+    }
+
+    /// Cycle 463 (#117B): Rez in World row (Android
+    /// session.rezInventoryItem, 2 m in front of avatar).
+    /// D342.1: no base rezInventoryItem verb on iOS — honest
+    /// pending error through the banner, never a fake rez.
+    func rezInventoryItemInWorld(item: InventoryItemInfo) {
+        guard hasActiveSession else {
+            unpackProgress = .error(itemName: item.name, reason: UnpackStepLabels.notConnected)
+            return
+        }
+        unpackProgress = .error(
+            itemName: item.name,
+            reason: "Rez in World needs the base rezInventoryItem verb — not yet available on iOS."
+        )
+    }
+
+    func unpackBoxItem(item: InventoryItemInfo) {
+        guard hasActiveSession else {
+            unpackProgress = .error(itemName: item.name, reason: UnpackStepLabels.notConnected)
+            return
+        }
+        unpackProgress = .error(
+            itemName: item.name,
+            reason: UnpackStepLabels.baseVerbsPending
         )
     }
 
