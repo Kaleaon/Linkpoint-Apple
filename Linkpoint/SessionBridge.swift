@@ -1453,6 +1453,7 @@ final class SessionBridge: ObservableObject {
         // no balance, no notices and no open payment target.
         clearPaymentState()
         inventorySnapshot = InventorySnapshot()
+        activeGestureIds = []
         // connect/logout return Unit, so their exported completion
         // handlers carry only the error (no result parameter).
         session.connect(result: result) { [weak self] error in
@@ -1810,6 +1811,7 @@ final class SessionBridge: ObservableObject {
                 // and any open payment target never survive logout.
                 self.clearPaymentState()
                 self.inventorySnapshot = InventorySnapshot()
+                self.activeGestureIds = []
                 // GPU texture eviction (design §6): a texture never
                 // survives logout into the next region — the store
                 // is per-session state.
@@ -4895,6 +4897,10 @@ final class SessionBridge: ObservableObject {
     /// re-reads it after every fetch and every mutation.
     @Published private(set) var inventorySnapshot = InventorySnapshot()
 
+    /// Inventory item ids of gestures currently active on the simulator
+    /// this session, mirrored from the base `session.activeGestureIds`.
+    @Published private(set) var activeGestureIds: Set<UUID> = []
+
     /// Mirror cycle 342: Quick Unpacker progress (Android
     /// ViewerHost.unpackProgress). Published so InventoryView's
     /// banner renders it. D342.1 — the live flow cannot run
@@ -4903,15 +4909,10 @@ final class SessionBridge: ObservableObject {
     /// this same state machine.
     @Published var unpackProgress: UnpackProgressState = .idle
 
-    /// The base has NO purge verb (no `purgeInventoryFolder` in
-    /// ViewerSession, no `purgeFolder` in InventoryRepository /
-    /// UdpInventoryDataSource — BF-83-1). The trunk's Empty Trash
-    /// (AIS DELETE `category/{id}/children`, else UDP
-    /// PurgeInventoryDescendents) has no honest shell path until
-    /// the base lands it, so the view shows no Empty Trash row
-    /// and this stays false. Flip it only when the base verb
-    /// exists and `purgeInventoryFolder` below is wired to it.
-    let supportsPurgeInventoryFolder = false
+    /// Wired to the base `ViewerSession.purgeInventoryFolder` verb
+    /// (BF-83-1: AIS3 DELETE `category/{id}/children`, else UDP
+    /// `PurgeInventoryDescendents`). Enables Empty Trash in `InventoryView`.
+    let supportsPurgeInventoryFolder = true
 
     /// Re-reads the live base inventory state into the published
     /// snapshot. No-op while disconnected (the snapshot keeps
@@ -4919,6 +4920,14 @@ final class SessionBridge: ObservableObject {
     func refreshInventorySnapshot() {
         guard let session, let inv = session.inventory.value_ as? InventoryState else { return }
         inventorySnapshot = InventorySnapshot(inv)
+        if let rawGestures = session.activeGestureIds.value_ as? Set<AnyHashable> {
+            activeGestureIds = Set(rawGestures.compactMap { UUID(uuidString: "\($0)") })
+        }
+    }
+
+    /// True when the gesture with [itemId] is currently active on the simulator.
+    func isGestureActive(itemId: UUID) -> Bool {
+        activeGestureIds.contains(itemId)
     }
 
     /// Fetches one folder's contents (FetchInventoryDescendents2
@@ -5116,6 +5125,73 @@ final class SessionBridge: ObservableObject {
             return
         }
         session.deleteInventoryItem(itemId: item) { error in
+            completion(error)
+        }
+    }
+
+    /// Permanently purges all descendents of Trash (`typeDefault == 14`)
+    /// or Lost and Found (`typeDefault == 16`) via the base suspend
+    /// `purgeInventoryFolder` verb (BF-83-1: AIS3 DELETE
+    /// `category/{id}/children` with UDP `PurgeInventoryDescendents`
+    /// fallback). Never mutates `inventorySnapshot` locally; caller
+    /// refreshes via `refreshInventorySnapshot()` on success.
+    func purgeInventoryFolder(folderId: UUID, completion: @escaping (Error?) -> Void) {
+        guard case .connected = state, let session, let folder = Uuid.companion.parse(text: folderId.uuidString) else {
+            completion(InventoryBridgeError.noSession)
+            return
+        }
+        session.purgeInventoryFolder(folderId: folder) { error in
+            completion(error)
+        }
+    }
+
+    /// Wears a clothing/body-part item or attaches an inventory object
+    /// to the avatar via the base suspend `attachInventoryItem` verb
+    /// (BF-83-6). Pass `replace: false` to Add an attachment without
+    /// replacing existing items at the attachment point.
+    func attachInventoryItem(
+        itemId: UUID,
+        attachPoint: Int = 0,
+        replace: Bool = false,
+        completion: @escaping (Error?) -> Void
+    ) {
+        guard case .connected = state, let session, let item = Uuid.companion.parse(text: itemId.uuidString) else {
+            completion(InventoryBridgeError.noSession)
+            return
+        }
+        session.attachInventoryItem(itemId: item, attachPoint: Int32(attachPoint), replace: replace) { error in
+            completion(error)
+        }
+    }
+
+    /// Rezzes an inventory object in world in front of the avatar via
+    /// the base suspend `rezInventoryItem` verb (BF-83-6, `RezObject`).
+    func rezInventoryItem(
+        itemId: UUID,
+        distanceMeters: Float = 2.0,
+        completion: @escaping (Error?) -> Void
+    ) {
+        guard case .connected = state, let session, let item = Uuid.companion.parse(text: itemId.uuidString) else {
+            completion(InventoryBridgeError.noSession)
+            return
+        }
+        session.rezInventoryItem(itemId: item, distanceMeters: distanceMeters) { error in
+            completion(error)
+        }
+    }
+
+    /// Activates or deactivates an inventory gesture on the simulator
+    /// via the base suspend `activateGesture` verb (BF-83-6).
+    func setGestureActive(
+        itemId: UUID,
+        active: Bool,
+        completion: @escaping (Error?) -> Void
+    ) {
+        guard case .connected = state, let session, let item = Uuid.companion.parse(text: itemId.uuidString) else {
+            completion(InventoryBridgeError.noSession)
+            return
+        }
+        session.activateGesture(itemId: item, active: active) { error in
             completion(error)
         }
     }
