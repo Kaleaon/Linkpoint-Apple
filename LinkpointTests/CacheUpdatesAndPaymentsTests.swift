@@ -203,6 +203,20 @@ final class CacheUpdatesAndPaymentsTests: XCTestCase {
         XCTAssertEqual(truncated.utf8.count % 4, 0)
     }
 
+    func testBalancePillLabelAndBuyLindenUrl() {
+        XCTAssertEqual(LindenPaymentModalDefaults.balancePillLabel(for: nil), "L$ —")
+        XCTAssertEqual(LindenPaymentModalDefaults.balancePillLabel(for: 0), "L$ 0")
+        XCTAssertEqual(LindenPaymentModalDefaults.balancePillLabel(for: 250), "L$ 250")
+        XCTAssertEqual(LindenPaymentModalDefaults.balancePillLabel(for: 100_000), "L$ 100000")
+
+        XCTAssertEqual(LindenPaymentModalDefaults.buyLindenUrl.scheme, "https")
+        XCTAssertEqual(LindenPaymentModalDefaults.buyLindenUrl.host, "secondlife.com")
+        XCTAssertEqual(
+            LindenPaymentModalDefaults.buyLindenUrl.absoluteString,
+            "https://secondlife.com/my/lindex/buy.php"
+        )
+    }
+
     // MARK: - Group-Owned Object Owner Resolution (Mirror Cycle 86, PR #18)
 
     func testGroupOwnedObjectOwnerResolverAndZeroUuidFallback() {
