@@ -580,8 +580,11 @@ enum InventoryActionLogic {
 /// the body, not UTF-16 code units. If the asset is raw UTF-8
 /// text without a `Linden text version` header (e.g. a custom
 /// OpenSim text asset), the full UTF-8 string is returned
-/// directly. The base has NO NotecardParser (BF-83-4) — this is
-/// the shell-local port, byte-for-byte the trunk's algorithm
+/// directly. BC-1 (base ecf69357) made NotecardParser canonical
+/// in linkpoint-base commonMain; this shell-local copy is
+/// byte-identical and stays until the base XCFramework binding
+/// is verified (mirror cycle 425, G-425-1) — byte-for-byte the
+/// trunk's algorithm
 /// (scan raw bytes line by line; never decode-then-slice, so
 /// multi-byte UTF-8 inside embedded item names or body text
 /// never skews byte offsets).
