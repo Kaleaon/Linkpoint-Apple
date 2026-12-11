@@ -65,3 +65,8 @@ before landing. Disk 66 GB. No Xcode: UNVERIFIED-ON-APPLE.
   base verbs land; SafeUnpackPolicy is the contract it must
   match (collect deliveries before copying).
 - G-463-3: Xcode/Appetize verdict owed.
+
+Landed: remote 2d4bf8ddcd90a2fb584336a451c00e827d4f0a2f
+(parent 3ca45acc, tree c2adfa46 verified equal to local,
+10 files +969/-6), PATCH ref 200, fresh commit readback
+verified.
