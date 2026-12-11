@@ -229,6 +229,7 @@ struct DockedSessionHost: View {
             "offers": { AnyView(PendingOffersBannerView()) },
             "groups": { AnyView(GroupChatView()) },
             "inventory": { AnyView(InventoryView()) },
+            "outfits": { AnyView(OutfitsView()) },
             "asset_upload": { AnyView(AssetUploadView()) },
             "settings": { AnyView(DockedLayoutSettingsView()) },
             "automation": { AnyView(MacroConsoleView()) },
@@ -294,6 +295,7 @@ struct ConnectedView: View {
     /// "Groups" opening the searchable transcript history.
     @State private var showingChatLogs = false
     @State private var showingInventory = false
+    @State private var showingOutfits = false
     @State private var showingAssetUpload = false
     @State private var showingDockedLayout = false
 
@@ -530,6 +532,10 @@ struct ConnectedView: View {
         Button("Inventory") { showingInventory = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
+        Button("Outfits") { showingOutfits = true }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
+            .accessibilityIdentifier("connected_outfits_button")
         Button("Upload") { showingAssetUpload = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
@@ -628,6 +634,10 @@ struct ConnectedView: View {
             }
             .sheet(isPresented: $showingInventory) {
                 InventoryView()
+                    .environmentObject(bridge)
+            }
+            .sheet(isPresented: $showingOutfits) {
+                OutfitsView()
                     .environmentObject(bridge)
             }
             .sheet(isPresented: $showingAssetUpload) {

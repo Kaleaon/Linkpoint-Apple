@@ -62,6 +62,7 @@ struct InventoryView: View {
     @State private var movingTarget: InventoryTarget?
     @State private var moveSearchQuery = ""
     @State private var confirmPermanentDelete: InventoryTarget?
+    @State private var confirmEmptyTrashFolder: InventoryFolderInfo?
     // Primary tap modals: landmark teleport confirmation and the
     // notecard UTF-8 reader.
     @State private var confirmLandmarkTeleport: InventoryItemInfo?
@@ -203,6 +204,26 @@ struct InventoryView: View {
                     activeSheetTarget = nil
                     confirmPermanentDelete = target
                 },
+                onEmptyTrashRequest: { folder in
+                    activeSheetTarget = nil
+                    confirmEmptyTrashFolder = folder
+                },
+                onWearItem: { item in
+                    activeSheetTarget = nil
+                    _ = bridge.wearInventoryItem(itemId: item.id)
+                },
+                onAttachItem: { item in
+                    activeSheetTarget = nil
+                    _ = bridge.attachInventoryItem(itemId: item.id)
+                },
+                onRezItem: { item in
+                    activeSheetTarget = nil
+                    _ = bridge.rezInventoryItem(itemId: item.id)
+                },
+                onActivateGesture: { item in
+                    activeSheetTarget = nil
+                    _ = bridge.activateGesture(itemId: item.id, active: true)
+                },
                 onToggleFavourite: { item in
                     activeSheetTarget = nil
                     bridge.toggleInventoryFavourite(itemId: item.id)
@@ -308,6 +329,20 @@ struct InventoryView: View {
                 Text("Permanently delete \"\(target.name)\"? This cannot be undone.")
             }
         }
+        .alert("Empty Trash?", isPresented: Binding(
+            get: { confirmEmptyTrashFolder != nil },
+            set: { if !$0 { confirmEmptyTrashFolder = nil } })) {
+            Button("Empty Trash", role: .destructive) {
+                guard let folder = confirmEmptyTrashFolder else { return }
+                confirmEmptyTrashFolder = nil
+                runMutation("empty Trash") { done in
+                    bridge.purgeInventoryFolder(folderId: folder.id, completion: done)
+                }
+            }
+            Button("Cancel", role: .cancel) { confirmEmptyTrashFolder = nil }
+        } message: {
+            Text("Permanently delete everything in Trash? This cannot be undone.")
+        }
         .alert("Teleport to Landmark?", isPresented: Binding(
             get: { confirmLandmarkTeleport != nil },
             set: { if !$0 { confirmLandmarkTeleport = nil } })) {
@@ -349,9 +384,8 @@ struct InventoryView: View {
                 onClose: { readingNotecard = nil })
         }
         .sheet(item: $previewingTexture) { item in
-            InventoryTexturePreviewView(item: item, loadImage: { _ in
-                // D342.3: no J2K fetch source on iOS yet.
-                .failure(TexturePreviewLoadError.noFetchSource)
+            InventoryTexturePreviewView(item: item, loadImage: { assetId in
+                await bridge.loadTexturePreview(assetId: assetId)
             }, onDismiss: { previewingTexture = nil })
         }
         .sheet(item: $notecardEditorMode) { mode in
@@ -389,7 +423,16 @@ struct InventoryView: View {
                     .accessibilityLabel("Loading inventory")
             }
             Spacer()
-            if !isTrash {
+            if isTrash && bridge.supportsPurgeInventoryFolder, let folder = currentFolder {
+                Button(role: .destructive) {
+                    confirmEmptyTrashFolder = folder
+                } label: {
+                    Label("Empty Trash", systemImage: "trash.slash")
+                        .frame(minHeight: 44)
+                }
+                .accessibilityLabel("Empty Trash")
+                .accessibilityIdentifier("inventory_empty_trash_button")
+            } else if !isTrash {
                 Button {
                     newFolderName = ""
                     createFolderParentId = current
@@ -748,6 +791,11 @@ private struct InventoryActionSheetView: View {
     let onMove: (InventoryTarget) -> Void
     let onMoveToTrash: (InventoryTarget) -> Void
     let onDeletePermanentlyRequest: (InventoryTarget) -> Void
+    let onEmptyTrashRequest: (InventoryFolderInfo) -> Void
+    let onWearItem: (InventoryItemInfo) -> Void
+    let onAttachItem: (InventoryItemInfo) -> Void
+    let onRezItem: (InventoryItemInfo) -> Void
+    let onActivateGesture: (InventoryItemInfo) -> Void
     /// Mirror cycle 140: star / unstar one item (the pc's
     /// "★ Favourite" button, as an action-sheet row on iOS).
     let onToggleFavourite: (InventoryItemInfo) -> Void
@@ -822,13 +870,48 @@ private struct InventoryActionSheetView: View {
                                 Label("Edit Notecard", systemImage: "square.and.pencil")
                             }
                             .accessibilityIdentifier("inventory_sheet_edit_notecard")
+                        case InventoryActionLogic.assetClothing, InventoryActionLogic.assetBodyPart:
+                            Button {
+                                onWearItem(item)
+                            } label: {
+                                Label("Wear", systemImage: "tshirt")
+                                    .frame(minHeight: 44)
+                            }
+                            .accessibilityLabel("Wear \(item.name)")
+                            .accessibilityIdentifier("inventory_sheet_wear")
+                        case InventoryActionLogic.assetObject, 49:
+                            Button {
+                                onAttachItem(item)
+                            } label: {
+                                Label("Attach", systemImage: "cube")
+                                    .frame(minHeight: 44)
+                            }
+                            .accessibilityLabel("Attach \(item.name)")
+                            .accessibilityIdentifier("inventory_sheet_attach")
+                            Button {
+                                onRezItem(item)
+                            } label: {
+                                Label("Rez in World", systemImage: "arrow.down.to.line")
+                                    .frame(minHeight: 44)
+                            }
+                            .accessibilityLabel("Rez \(item.name) in world")
+                            .accessibilityIdentifier("inventory_sheet_rez")
                         case InventoryActionLogic.assetGesture:
                             Button {
                                 dismiss()
                                 _ = bridge.playGesture(itemId: item.id.uuidString)
                             } label: {
                                 Label("Play Gesture", systemImage: "play")
+                                    .frame(minHeight: 44)
                             }
+                            Button {
+                                onActivateGesture(item)
+                            } label: {
+                                Label("Activate Gesture", systemImage: "checkmark.circle")
+                                    .frame(minHeight: 44)
+                            }
+                            .accessibilityLabel("Activate gesture \(item.name)")
+                            .accessibilityIdentifier("inventory_sheet_activate_gesture")
                         default:
                             EmptyView()
                         }
@@ -880,6 +963,17 @@ private struct InventoryActionSheetView: View {
                         } label: {
                             Label("Move to Trash", systemImage: "trash")
                         }
+                    }
+                    if caps.canEmptyTrashWithConfirm && bridge.supportsPurgeInventoryFolder,
+                       case .folder(let folder) = target {
+                        Button(role: .destructive) {
+                            onEmptyTrashRequest(folder)
+                        } label: {
+                            Label("Empty Trash…", systemImage: "trash.slash")
+                                .frame(minHeight: 44)
+                        }
+                        .accessibilityLabel("Empty Trash")
+                        .accessibilityIdentifier("inventory_sheet_empty_trash")
                     }
                     if caps.canDeletePermanentlyWithConfirm {
                         Button(role: .destructive) {

@@ -1756,6 +1756,9 @@ final class SessionBridge: ObservableObject {
                 self.glowPostProcessingEnabled = false
                 self.appliedGlowBloom = nil
                 self.textModeAccount = nil
+                self.wornWearables = []
+                self.outfitStatusMessage = nil
+                self.textureFetchSource.clearAll()
                 // The stored camera preset file survives logout
                 // (per-account, NOT cleared on connect/disconnect)
                 // — only the live account binding and the live
@@ -4903,15 +4906,30 @@ final class SessionBridge: ObservableObject {
     /// this same state machine.
     @Published var unpackProgress: UnpackProgressState = .idle
 
-    /// The base has NO purge verb (no `purgeInventoryFolder` in
-    /// ViewerSession, no `purgeFolder` in InventoryRepository /
-    /// UdpInventoryDataSource — BF-83-1). The trunk's Empty Trash
-    /// (AIS DELETE `category/{id}/children`, else UDP
-    /// PurgeInventoryDescendents) has no honest shell path until
-    /// the base lands it, so the view shows no Empty Trash row
-    /// and this stays false. Flip it only when the base verb
-    /// exists and `purgeInventoryFolder` below is wired to it.
-    let supportsPurgeInventoryFolder = false
+    /// Live worn wearables mirrored from `ViewerSession.wornWearables`
+    /// (`AgentWearablesUpdate`, Low 382), sorted in slot order.
+    @Published private(set) var wornWearables: [WornWearableInfo] = []
+
+    /// Transient user-facing feedback for outfit and inventory verb actions
+    /// (e.g. mandatory body-part guard notices or verb confirmations).
+    @Published private(set) var outfitStatusMessage: String?
+
+    /// Foreground-only `TextureFetchSource` backed by the region `ViewerAsset`
+    /// capability and Apple `ImageIO` JPEG 2000 decoding. Honors
+    /// `textModePreferences.noAssetFetch` before touching the network.
+    lazy var textureFetchSource: ViewerAssetTextureFetchSource = ViewerAssetTextureFetchSource(
+        capabilityUrlProvider: { [weak self] in
+            (self?.session?.capabilities.value_ as? [String: String])?["ViewerAsset"]
+        },
+        isAssetFetchAllowed: { [weak self] in
+            !(self?.textModePreferences.noAssetFetch ?? false)
+        }
+    )
+
+    /// True now that `linkpoint-base` implements `purgeInventoryFolder`
+    /// (AISv3 `DELETE /category/{id}/children` with UDP
+    /// `PurgeInventoryDescendents` fallback and protected system-folder guards).
+    let supportsPurgeInventoryFolder = true
 
     /// Re-reads the live base inventory state into the published
     /// snapshot. No-op while disconnected (the snapshot keeps
@@ -5117,6 +5135,188 @@ final class SessionBridge: ObservableObject {
         }
         session.deleteInventoryItem(itemId: item) { error in
             completion(error)
+        }
+    }
+
+    /// Empties a purgeable folder (Trash `typeDefault == 14`, Lost and Found
+    /// `typeDefault == 16`, or user folders `-1`) via `ViewerSession.purgeInventoryFolder`
+    /// (AISv3 `DELETE /category/{id}/children` with UDP `PurgeInventoryDescendents` fallback).
+    func purgeInventoryFolder(folderId: UUID, completion: @escaping (Error?) -> Void) {
+        guard case .connected = state, let session, let folder = Uuid.companion.parse(text: folderId.uuidString) else {
+            completion(InventoryBridgeError.noSession)
+            return
+        }
+        session.purgeInventoryFolder(folderId: folder) { [weak self] error in
+            Task { @MainActor in
+                if error == nil {
+                    self?.refreshInventorySnapshot()
+                }
+                completion(error)
+            }
+        }
+    }
+
+    // MARK: - Wearables, Outfits & Inventory Item Verbs
+
+    /// Clears the transient outfit status banner message.
+    func clearOutfitStatusMessage() {
+        outfitStatusMessage = nil
+    }
+
+    /// Re-reads the live base worn-wearables map (`ViewerSession.wornWearables`)
+    /// into the published SwiftUI array.
+    func refreshWornWearables() {
+        guard let session,
+              let rawMap = session.wornWearables.value_ as? [linkpoint_base.WearableType: linkpoint_base.WornWearable] else {
+            return
+        }
+        wornWearables = rawMap.values.compactMap { worn in
+            guard let itemId = UUID(uuidString: "\(worn.itemId)") else { return nil }
+            let assetId = UUID(uuidString: "\(worn.assetId)")
+            let slot = worn.slot
+            return WornWearableInfo(
+                slotCode: Int(slot.id),
+                slotLabel: slot.label,
+                itemId: itemId,
+                assetId: assetId,
+                name: worn.name,
+                isBodyPart: slot.isBodyPart,
+                isMandatoryBodyPart: slot.isMandatoryBodyPart
+            )
+        }
+        .sorted { $0.slotCode < $1.slotCode }
+    }
+
+    /// Wears a clothing or body-part inventory item via `ViewerSession.wearInventoryItem`.
+    @discardableResult
+    func wearInventoryItem(itemId: UUID) -> Bool {
+        guard case .connected = state, let session, let item = Uuid.companion.parse(text: itemId.uuidString) else {
+            outfitStatusMessage = InventoryBridgeError.noSession.errorDescription
+            return false
+        }
+        let ok = session.wearInventoryItem(itemId: item)
+        refreshWornWearables()
+        if !ok {
+            outfitStatusMessage = "Could not wear item (blocked by RLVa or item not wearable)."
+        }
+        return ok
+    }
+
+    /// Takes off a worn wearable slot. Mandatory body parts (Shape, Skin, Hair,
+    /// Eyes) cannot be removed without wearing a replacement.
+    @discardableResult
+    func takeOffWearable(slotCode: Int) -> Bool {
+        if let existing = wornWearables.first(where: { $0.slotCode == slotCode }),
+           existing.isMandatoryBodyPart {
+            outfitStatusMessage = OutfitsPresentationLogic.mandatoryRemovalMessage(for: existing)
+            return false
+        }
+        guard !OutfitsPresentationLogic.isMandatoryBodyPart(slotCode: slotCode) else {
+            outfitStatusMessage = "Required body parts cannot be taken off without wearing a replacement."
+            return false
+        }
+        guard case .connected = state,
+              let session,
+              let slot = linkpoint_base.WearableType.companion.fromCode(code: Int32(slotCode)) else {
+            outfitStatusMessage = InventoryBridgeError.noSession.errorDescription
+            return false
+        }
+        let ok = session.takeOffWearable(slot: slot)
+        refreshWornWearables()
+        if !ok {
+            outfitStatusMessage = "Could not take off wearable."
+        }
+        return ok
+    }
+
+    /// Attaches an inventory object or mesh (`assetType == 6` or `49`).
+    @discardableResult
+    func attachInventoryItem(itemId: UUID, attachmentPoint: Int = 0) -> Bool {
+        guard case .connected = state, let session, let item = Uuid.companion.parse(text: itemId.uuidString) else {
+            outfitStatusMessage = InventoryBridgeError.noSession.errorDescription
+            return false
+        }
+        let ok = session.attachInventoryItem(itemId: item, attachmentPoint: Int32(attachmentPoint))
+        refreshInventorySnapshot()
+        if !ok {
+            outfitStatusMessage = "Could not attach item."
+        }
+        return ok
+    }
+
+    /// Detaches an inventory attachment via `ViewerSession.detachInventoryItem`.
+    @discardableResult
+    func detachInventoryItem(itemId: UUID) -> Bool {
+        guard case .connected = state, let session, let item = Uuid.companion.parse(text: itemId.uuidString) else {
+            outfitStatusMessage = InventoryBridgeError.noSession.errorDescription
+            return false
+        }
+        let ok = session.detachInventoryItem(itemId: item)
+        refreshInventorySnapshot()
+        if !ok {
+            outfitStatusMessage = "Could not detach item."
+        }
+        return ok
+    }
+
+    /// Rezzes an inventory object (`assetType == 6` or `49`) in front of the avatar.
+    @discardableResult
+    func rezInventoryItem(itemId: UUID) -> Bool {
+        guard case .connected = state, let session, let item = Uuid.companion.parse(text: itemId.uuidString) else {
+            outfitStatusMessage = InventoryBridgeError.noSession.errorDescription
+            return false
+        }
+        let ok = session.rezInventoryItem(itemId: item, position: nil)
+        if !ok {
+            outfitStatusMessage = "Could not rez object in world."
+        }
+        return ok
+    }
+
+    /// Activates or deactivates an inventory gesture (`assetType == 21`).
+    @discardableResult
+    func activateGesture(itemId: UUID, active: Bool = true) -> Bool {
+        guard case .connected = state, let session, let item = Uuid.companion.parse(text: itemId.uuidString) else {
+            outfitStatusMessage = InventoryBridgeError.noSession.errorDescription
+            return false
+        }
+        return session.activateGesture(itemId: item, active: active)
+    }
+
+    /// Wears a saved outfit folder (`replace == true` replaces non-mandatory wearables;
+    /// `replace == false` adds to the current outfit).
+    @discardableResult
+    func wearOutfitFolder(folderId: UUID, replace: Bool = true) -> Int {
+        guard case .connected = state, let session, let folder = Uuid.companion.parse(text: folderId.uuidString) else {
+            outfitStatusMessage = InventoryBridgeError.noSession.errorDescription
+            return 0
+        }
+        let applied = Int(session.wearOutfitFolder(folderId: folder, replace: replace))
+        refreshWornWearables()
+        refreshInventorySnapshot()
+        outfitStatusMessage = applied > 0
+            ? (replace ? "Wearing outfit (\(applied) items)." : "Added \(applied) items to outfit.")
+            : "No wearable items found in that outfit folder."
+        return applied
+    }
+
+    /// Fetches and decodes an inventory texture (`assetType == 0`) through the
+    /// foreground-only `ViewerAssetTextureFetchSource` using Apple `ImageIO`.
+    func loadTexturePreview(assetId: UUID) async -> Result<TexturePreviewImage, Error> {
+        guard case .connected = state, session != nil else {
+            return .failure(InventoryBridgeError.noSession)
+        }
+        let result = await textureFetchSource.fetchDecodedImage(id: assetId)
+        switch result {
+        case .success(let decoded):
+            return .success(TexturePreviewImage(
+                cgImage: decoded.cgImage,
+                width: decoded.width,
+                height: decoded.height,
+                hasAlpha: decoded.hasAlpha
+            ))
+        case .failure(let error):
+            return .failure(TexturePreviewLoadError.underlying(error))
         }
     }
 
