@@ -324,6 +324,9 @@
 		A1B2C3D4E5F60252 /* DockedLayoutSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60251 /* DockedLayoutSettingsView.swift */; };
 		A1B2C3D4E5F6024E /* GamepadVisualMappingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6024D /* GamepadVisualMappingTests.swift */; };
 		A1B2C3D4E5F60254 /* AnimSlerp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60253 /* AnimSlerp.swift */; };
+		A1B2C3D4E5F60401 /* LoginValidation.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60402 /* LoginValidation.swift */; };
+		A1B2C3D4E5F60403 /* LaunchModalCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60404 /* LaunchModalCoordinator.swift */; };
+		A1B2C3D4E5F60405 /* LaunchModalAndLoginValidationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60406 /* LaunchModalAndLoginValidationTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -657,6 +660,9 @@
 		A1B2C3D4E5F60251 /* DockedLayoutSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DockedLayoutSettingsView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6024D /* GamepadVisualMappingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GamepadVisualMappingTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60253 /* AnimSlerp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnimSlerp.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60402 /* LoginValidation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginValidation.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60404 /* LaunchModalCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchModalCoordinator.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60406 /* LaunchModalAndLoginValidationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchModalAndLoginValidationTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -871,6 +877,8 @@
 				A1B2C3D4E5F60178 /* WaterMaterialScroll.swift */,
 				A1B2C3D4E5F60180 /* WaterTurbulence.swift */,
 				A1B2C3D4E5F60253 /* AnimSlerp.swift */,
+				A1B2C3D4E5F60402 /* LoginValidation.swift */,
+				A1B2C3D4E5F60404 /* LaunchModalCoordinator.swift */,
 				A1B2C3D4E5F60266 /* AdaptiveQuality.swift */,
 				A1B2C3D4E5F60268 /* UiFontScale.swift */,
 				A1B2C3D4E5F6026A /* GesturesSheet.swift */,
@@ -1015,6 +1023,7 @@
 				A1B2C3D4E5F602D1 /* ChatLogStoreTests.swift */,
 				A1B2C3D4E5F602CB /* ClientAoTests.swift */,
 				A1B2C3D4E5F602B7 /* VirtualTouchJoystickTests.swift */,
+				A1B2C3D4E5F60406 /* LaunchModalAndLoginValidationTests.swift */,
 			);
 			name = LinkpointTests;
 			path = ../LinkpointTests;
@@ -1314,6 +1323,8 @@
 				A1B2C3D4E5F60177 /* WaterMaterialScroll.swift in Sources */,
 				A1B2C3D4E5F60179 /* WaterTurbulence.swift in Sources */,
 				A1B2C3D4E5F60254 /* AnimSlerp.swift in Sources */,
+				A1B2C3D4E5F60401 /* LoginValidation.swift in Sources */,
+				A1B2C3D4E5F60403 /* LaunchModalCoordinator.swift in Sources */,
 				A1B2C3D4E5F60265 /* AdaptiveQuality.swift in Sources */,
 				A1B2C3D4E5F60267 /* UiFontScale.swift in Sources */,
 				A1B2C3D4E5F60269 /* GesturesSheet.swift in Sources */,
@@ -1445,6 +1456,7 @@
 				A1B2C3D4E5F602D0 /* ChatLogStoreTests.swift in Sources */,
 				A1B2C3D4E5F602CA /* ClientAoTests.swift in Sources */,
 				A1B2C3D4E5F602B6 /* VirtualTouchJoystickTests.swift in Sources */,
+				A1B2C3D4E5F60405 /* LaunchModalAndLoginValidationTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

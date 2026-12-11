@@ -681,7 +681,11 @@ final class AutoBugReporter {
     /// notes) { GitHubBugReportBuilder.build(...) }`) and the
     /// sheet's status notices read this; the send below is the
     /// only path that copies, opens, or marks anything.
-    func githubPayload(for report: BugReport, additionalNotes: String = "") -> GitHubIssuePayload {
+    func githubPayload(
+        for report: BugReport,
+        additionalNotes: String = "",
+        deviceDescription: String? = nil
+    ) -> GitHubIssuePayload {
         let latest = reporter.pendingReports().first { $0.id == report.id } ?? report
         let (fingerprint, occurrences): (String?, Int) = {
             lock.lock()
@@ -697,7 +701,8 @@ final class AutoBugReporter {
             occurrenceCount: occurrences,
             breadcrumbs: breadcrumbs,
             additionalNotes: additionalNotes,
-            fullMarkdown: markdown(for: latest))
+            fullMarkdown: markdown(for: latest),
+            deviceDescription: deviceDescription)
     }
 
     /// Update a queued report's user notes (the Android

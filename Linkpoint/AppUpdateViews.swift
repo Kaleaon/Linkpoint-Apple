@@ -30,32 +30,28 @@ import SwiftUI
 /// in session — the Android gate is root-level too.
 struct AppUpdateGateModifier: ViewModifier {
     @ObservedObject var controller: AppUpdateController
+    @ObservedObject var coordinator: LaunchModalCoordinator
 
     private var availableRelease: AppStoreRelease? {
-        if case .available(let release, _) = controller.state {
-            return release
-        }
-        return nil
+        coordinator.activeUpdateAvailable?.release
     }
 
     private var availableCurrentVersion: String? {
-        if case .available(_, let current) = controller.state {
-            return current
-        }
-        return nil
+        coordinator.activeUpdateAvailable?.currentVersion
     }
 
     private var failedMessage: String? {
-        if case .failed(let message, _) = controller.state {
-            return message
-        }
-        return nil
+        coordinator.activeUpdateFailedMessage
     }
 
     func body(content: Content) -> some View {
         content
             .onAppear {
                 controller.checkAuto()
+                syncUpdateState(controller.state)
+            }
+            .onChange(of: controller.state) { _, newState in
+                syncUpdateState(newState)
             }
             // "Update available" (Android `UpdateGate` Available
             // dialog, iOS edition): Update now opens the App Store
@@ -65,7 +61,15 @@ struct AppUpdateGateModifier: ViewModifier {
                 "Update available",
                 isPresented: Binding(
                     get: { availableRelease != nil },
-                    set: { showing in if !showing { controller.dismiss() } }
+                    set: { showing in
+                        if !showing {
+                            controller.dismiss()
+                            coordinator.cancelAll { modal in
+                                if case .updateAvailable = modal { return true }
+                                return false
+                            }
+                        }
+                    }
                 ),
                 presenting: availableRelease
             ) { release in
@@ -90,7 +94,15 @@ struct AppUpdateGateModifier: ViewModifier {
                 "Update failed",
                 isPresented: Binding(
                     get: { failedMessage != nil },
-                    set: { showing in if !showing { controller.dismiss() } }
+                    set: { showing in
+                        if !showing {
+                            controller.dismiss()
+                            coordinator.cancelAll { modal in
+                                if case .updateFailed = modal { return true }
+                                return false
+                            }
+                        }
+                    }
                 ),
                 presenting: failedMessage
             ) { _ in
@@ -105,6 +117,32 @@ struct AppUpdateGateModifier: ViewModifier {
             } message: { message in
                 Text(message)
             }
+    }
+
+    private func syncUpdateState(_ state: AppUpdateState) {
+        switch state {
+        case .available(let release, let currentVersion):
+            coordinator.cancelAll { modal in
+                if case .updateFailed = modal { return true }
+                return false
+            }
+            coordinator.enqueue(.updateAvailable(release: release, currentVersion: currentVersion))
+        case .failed(let message, _):
+            coordinator.cancelAll { modal in
+                if case .updateAvailable = modal { return true }
+                return false
+            }
+            coordinator.enqueue(.updateFailed(message: message))
+        case .idle, .checking, .upToDate:
+            coordinator.cancelAll { modal in
+                switch modal {
+                case .updateAvailable, .updateFailed:
+                    return true
+                case .crashReport:
+                    return false
+                }
+            }
+        }
     }
 
     private func availableMessageText(for release: AppStoreRelease) -> String {
@@ -123,9 +161,12 @@ struct AppUpdateGateModifier: ViewModifier {
 
 extension View {
     /// Attach the App Store update gate (auto check + alerts) to a
-    /// root view.
-    func appUpdateGate(_ controller: AppUpdateController) -> some View {
-        modifier(AppUpdateGateModifier(controller: controller))
+    /// root view, serialized through `coordinator`.
+    func appUpdateGate(
+        _ controller: AppUpdateController,
+        coordinator: LaunchModalCoordinator
+    ) -> some View {
+        modifier(AppUpdateGateModifier(controller: controller, coordinator: coordinator))
     }
 }
 

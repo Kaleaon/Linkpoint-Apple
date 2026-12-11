@@ -39,6 +39,7 @@ struct LinkpointApp: App {
         WindowGroup {
             ContentView()
                 .environmentObject(bridge)
+                .environmentObject(bridge.launchModals)
                 .environmentObject(clientAoStore)
                 .environmentObject(clientAoAdapter)
                 // SLurl deep links (mirror cycle 74): the app
@@ -124,8 +125,9 @@ struct ContentView: View {
         }
         // App Store update gate (mirror cycle 76): the throttled
         // launch check + the update alert, attached at the root so
-        // it pops on the login screen as well as in session.
-        .appUpdateGate(bridge.updates)
+        // it pops on the login screen as well as in session,
+        // coordinated with LoginView's post-crash sheet.
+        .appUpdateGate(bridge.updates, coordinator: bridge.launchModals)
     }
 }
 

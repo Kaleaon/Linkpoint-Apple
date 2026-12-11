@@ -506,6 +506,9 @@ final class SessionBridge: ObservableObject {
     /// root gate alert and the Updates sheet read the same state.
     /// iOS has no in-app installer — see docs/SELF-UPDATE-IOS.md.
     let updates = AppUpdateController()
+    /// Serializes root App Store update alerts and LoginView post-crash
+    /// sheets so only one launch modal displays at a time.
+    let launchModals = LaunchModalCoordinator()
     @Published private(set) var state: LoginState = .idle
     @Published private(set) var lastGridKey: String
     @Published private(set) var rememberedName: String
