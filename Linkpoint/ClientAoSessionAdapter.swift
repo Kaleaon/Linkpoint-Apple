@@ -176,6 +176,27 @@ final class ClientAoSessionAdapter: ObservableObject {
         if groundSitting { lastLocomotion.isSeated = false }
     }
 
+    /// Record flight state (mirror cycle 354): call alongside
+    /// the fly toggle. Feeds the next evaluate's `isFlying`.
+    func noteFlying(_ flying: Bool) {
+        lastLocomotion.isFlying = flying
+    }
+
+    /// Build a locomotion snapshot from live axes (mirror
+    /// cycle 354): `LocomotionSnapshotFeed` combines the axes
+    /// (incl. `axes.runDetent` for `isRunning`) with the
+    /// avatar flags tracked by the `note*` hooks above.
+    func locomotionSnapshot(axes: WorldInputAxes) -> ClientAoLocomotionState {
+        LocomotionSnapshotFeed.snapshot(
+            axes: axes,
+            avatar: AvatarLocomotionFlags(
+                isFlying: lastLocomotion.isFlying,
+                isRunning: lastLocomotion.isRunning,
+                isSeated: lastLocomotion.isSeated,
+                isGroundSitting: lastLocomotion.isGroundSitting),
+            runDetent: axes.runDetent)
+    }
+
     /// Record standing up: call alongside
     /// `bridge.standUp()`. Clears both sit flags.
     func noteStandUp() {
