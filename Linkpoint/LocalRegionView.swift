@@ -55,12 +55,13 @@ struct LocalRegionView: View {
                     // server engine) lands: a Run switch that
                     // reports Hosting with no socket behind it
                     // would be a fake.
-                    Toggle("Run local region", isOn: .constant(false))
-                        .disabled(true)
-                        .accessibilityIdentifier("settings_local_region_toggle")
-                    Text("Hosting runs only while the app is in the foreground — iOS has no Android-style foreground service to keep a region listening in the background.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                    AccessibleSwitchRow(
+                        title: "Run local region",
+                        isOn: .constant(false),
+                        summary: "Hosting runs only while the app is in the foreground — iOS has no Android-style foreground service to keep a region listening in the background.",
+                        enabled: false,
+                        accessibilityIdentifier: "settings_local_region_toggle"
+                    )
                 }
 
                 Section("Access") {

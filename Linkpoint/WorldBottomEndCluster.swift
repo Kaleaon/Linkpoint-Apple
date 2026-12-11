@@ -312,19 +312,21 @@ struct WorldBottomEndCluster: View {
                 .accessibilityLabel("Close hover height")
                 .accessibilityIdentifier("world_hover_close")
             }
-            Slider(
+            AccessibleLabeledSlider(
+                label: "Hover Height",
                 value: Binding(
                     get: { hoverDraft },
                     set: { hoverDraft = $0 }
                 ),
-                in: Double(WorldCameraConstants.hoverMinMeters)...Double(WorldCameraConstants.hoverMaxMeters),
+                range: Double(WorldCameraConstants.hoverMinMeters)...Double(WorldCameraConstants.hoverMaxMeters),
+                accessibilityIdentifier: "world_hover_slider",
                 onEditingChanged: { editing in
                     if !editing {
                         commitHoverDraft()
                     }
-                }
+                },
+                formatValue: { AccessibleControlsDefaults.formatSignedMeters($0) }
             )
-            .accessibilityIdentifier("world_hover_slider")
             .onAppear { hoverDraft = Double(state.localHoverHeight) }
             HStack {
                 Button(action: {

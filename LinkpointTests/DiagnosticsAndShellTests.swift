@@ -684,6 +684,24 @@ final class DiagnosticsAndShellTests: XCTestCase {
         XCTAssertEqual(AccessibleControlsDefaults.formatSliderValue(4.5, unit: .meters), "4.5 m")
         XCTAssertEqual(AccessibleControlsDefaults.formatSliderValue(1.25, unit: .multiplier), "1.25x")
         XCTAssertEqual(AccessibleControlsDefaults.formatSliderValue(120_000, unit: .integer), "120000")
+        XCTAssertEqual(AccessibleControlsDefaults.formatSeconds(0.0), "0.0 s")
+        XCTAssertEqual(AccessibleControlsDefaults.formatSeconds(1.26), "1.3 s")
+        XCTAssertEqual(AccessibleControlsDefaults.formatSeconds(2.7), "2.7 s")
+        XCTAssertEqual(AccessibleControlsDefaults.formatDecimal(0.5, places: 3), "0.500")
+        XCTAssertEqual(AccessibleControlsDefaults.formatDecimal(1.2346, places: 3), "1.235")
+        XCTAssertEqual(AccessibleControlsDefaults.formatDegreesDecimal(60.0), "60.0°")
+        XCTAssertEqual(AccessibleControlsDefaults.formatDegreesDecimal(45.3), "45.3°")
+        XCTAssertEqual(AccessibleControlsDefaults.formatWholeMeters(128.4), "128 m")
+        XCTAssertEqual(AccessibleControlsDefaults.formatWholeMeters(128.6), "129 m")
+        XCTAssertEqual(AccessibleControlsDefaults.formatSignedMeters(0.0), "+0.00 m")
+        XCTAssertEqual(AccessibleControlsDefaults.formatSignedMeters(0.25), "+0.25 m")
+        XCTAssertEqual(AccessibleControlsDefaults.formatSignedMeters(-0.15), "-0.15 m")
+        XCTAssertEqual(AccessibleControlsDefaults.combineRowLabel(title: "Reduce motion", summary: nil), "Reduce motion")
+        XCTAssertEqual(AccessibleControlsDefaults.combineRowLabel(title: "Reduce motion", summary: ""), "Reduce motion")
+        XCTAssertEqual(
+            AccessibleControlsDefaults.combineRowLabel(title: "Reduce motion", summary: "Crossfades only"),
+            "Reduce motion, Crossfades only"
+        )
         XCTAssertEqual(AccessibleControlsDefaults.determinateProgressFraction(percent: 150), 1.0, accuracy: 1e-6)
         XCTAssertEqual(AccessibleControlsDefaults.determinateProgressFraction(percent: -10), 0.0, accuracy: 1e-6)
 

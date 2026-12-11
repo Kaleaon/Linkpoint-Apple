@@ -66,23 +66,21 @@ struct MotionInterpolationView: View {
             Form {
                 Section {
                     // VelocityInterpolate — Toggle, default ON (1).
-                    VStack(alignment: .leading, spacing: 4) {
-                        Toggle("Velocity interpolate", isOn: .constant(settings.velocityInterpolate))
-                            .disabled(true)
-                            .accessibilityLabel("Velocity interpolate, disabled")
-                        Text(MotionInterpolation.velocityInterpolateHelpLine)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
+                    AccessibleSwitchRow(
+                        title: "Velocity interpolate",
+                        isOn: .constant(settings.velocityInterpolate),
+                        summary: MotionInterpolation.velocityInterpolateHelpLine,
+                        enabled: false,
+                        accessibilityLabelOverride: "Velocity interpolate, disabled"
+                    )
                     // PingInterpolate — Toggle, default OFF (0).
-                    VStack(alignment: .leading, spacing: 4) {
-                        Toggle("Ping interpolate", isOn: .constant(settings.pingInterpolate))
-                            .disabled(true)
-                            .accessibilityLabel("Ping interpolate, disabled")
-                        Text("Advances a freshly received position along its velocity by ping delay. Off by default — the viewer never enables it silently.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
+                    AccessibleSwitchRow(
+                        title: "Ping interpolate",
+                        isOn: .constant(settings.pingInterpolate),
+                        summary: "Advances a freshly received position along its velocity by ping delay. Off by default — the viewer never enables it silently.",
+                        enabled: false,
+                        accessibilityLabelOverride: "Ping interpolate, disabled"
+                    )
                     // InterpolationTime — Stepper, seconds, 1 decimal,
                     // default 3.
                     VStack(alignment: .leading, spacing: 4) {

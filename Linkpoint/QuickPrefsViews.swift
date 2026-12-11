@@ -417,32 +417,28 @@ struct QuickPrefsView: View {
                     }
                 }
             }
-            Toggle("Always Run", isOn: Binding(
-                get: { bridge.quickPrefsAlwaysRun },
-                set: { bridge.setQuickPrefsAlwaysRun($0) }
-            ))
-            .accessibilityIdentifier("quick_prefs_always_run")
-            Toggle("Flight Mode", isOn: Binding(
-                get: { bridge.quickPrefsIsFlying },
-                set: { bridge.setQuickPrefsFlying($0) }
-            ))
-            .accessibilityIdentifier("quick_prefs_fly")
+            AccessibleSwitchRow(
+                title: "Always Run",
+                isOn: Binding(
+                    get: { bridge.quickPrefsAlwaysRun },
+                    set: { bridge.setQuickPrefsAlwaysRun($0) }
+                ),
+                accessibilityIdentifier: "quick_prefs_always_run"
+            )
+            AccessibleSwitchRow(
+                title: "Flight Mode",
+                isOn: Binding(
+                    get: { bridge.quickPrefsIsFlying },
+                    set: { bridge.setQuickPrefsFlying($0) }
+                ),
+                accessibilityIdentifier: "quick_prefs_fly"
+            )
             // Hover Height (spec §3.4): slider + Reset.
-            HStack {
-                Text(QuickPrefsMath.hoverLabel(Float(hoverDraft)))
-                Spacer()
-                Button("Reset 0.00m") {
-                    hoverDraft = 0
-                    bridge.setQuickPrefsHoverHeight(0, syncImmediately: true)
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .disabled(!QuickPrefsMath.isHoverResetEnabled(Float(hoverDraft)))
-                .accessibilityIdentifier("quick_prefs_hover_reset")
-            }
-            Slider(
+            AccessibleLabeledSlider(
+                label: "Hover Height",
                 value: $hoverDraft,
-                in: Double(QuickPrefsMath.hoverMin)...Double(QuickPrefsMath.hoverMax),
+                range: Double(QuickPrefsMath.hoverMin)...Double(QuickPrefsMath.hoverMax),
+                accessibilityIdentifier: "quick_prefs_hover_slider",
                 onEditingChanged: { editing in
                     if !editing {
                         // Commit on edit end (the LodSettingsView
@@ -453,10 +449,20 @@ struct QuickPrefsView: View {
                         hoverDraft = Double(snapped)
                         bridge.setQuickPrefsHoverHeight(snapped, syncImmediately: false)
                     }
-                }
+                },
+                formatValue: { AccessibleControlsDefaults.formatSignedMeters($0) }
             )
-            .accessibilityIdentifier("quick_prefs_hover_slider")
-            .accessibilityValue(QuickPrefsMath.hoverLabel(Float(hoverDraft)))
+            HStack {
+                Spacer()
+                Button("Reset 0.00m") {
+                    hoverDraft = 0
+                    bridge.setQuickPrefsHoverHeight(0, syncImmediately: true)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(!QuickPrefsMath.isHoverResetEnabled(Float(hoverDraft)))
+                .accessibilityIdentifier("quick_prefs_hover_reset")
+            }
         }
     }
 
@@ -540,15 +546,11 @@ struct QuickPrefsView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Graphics & Performance")
                 .font(.headline)
-            HStack {
-                Text("Draw Distance")
-                Spacer()
-                Text(QuickPrefsMath.drawDistanceLabel(Float(drawDistanceDraft)))
-                    .foregroundStyle(.secondary)
-            }
-            Slider(
+            AccessibleLabeledSlider(
+                label: "Draw Distance",
                 value: $drawDistanceDraft,
-                in: Double(QuickPrefsMath.drawDistanceMin)...Double(QuickPrefsMath.drawDistanceMax),
+                range: Double(QuickPrefsMath.drawDistanceMin)...Double(QuickPrefsMath.drawDistanceMax),
+                accessibilityIdentifier: "quick_prefs_draw_distance",
                 onEditingChanged: { editing in
                     if !editing {
                         // T5: the drawer range (64–256) is narrower
@@ -557,19 +559,14 @@ struct QuickPrefsView: View {
                         // sits at its 256 max until moved.
                         bridge.setDrawDistance(Int(drawDistanceDraft.rounded()))
                     }
-                }
+                },
+                formatValue: { QuickPrefsMath.drawDistanceLabel(Float($0)) }
             )
-            .accessibilityIdentifier("quick_prefs_draw_distance")
-            .accessibilityValue("\(Int(drawDistanceDraft.rounded())) metres")
-            HStack {
-                Text("Max Avatar Complexity")
-                Spacer()
-                Text(QuickPrefsMath.complexityLabel(Int(complexityDraft)))
-                    .foregroundStyle(.secondary)
-            }
-            Slider(
+            AccessibleLabeledSlider(
+                label: "Max Avatar Complexity",
                 value: $complexityDraft,
-                in: Double(QuickPrefsMath.complexityMin)...Double(QuickPrefsMath.complexityMax),
+                range: Double(QuickPrefsMath.complexityMin)...Double(QuickPrefsMath.complexityMax),
+                accessibilityIdentifier: "quick_prefs_max_complexity",
                 onEditingChanged: { editing in
                     if !editing {
                         // T17: writes multiples of 5,000 only.
@@ -577,20 +574,25 @@ struct QuickPrefsView: View {
                         complexityDraft = Double(quantised)
                         bridge.setQuickPrefsMaxAvatarComplexity(quantised)
                     }
-                }
+                },
+                formatValue: { QuickPrefsMath.complexityLabel(Int($0)) }
             )
-            .accessibilityIdentifier("quick_prefs_max_complexity")
-            .accessibilityValue(QuickPrefsMath.complexityLabel(Int(complexityDraft)))
-            Toggle("Glow / Bloom", isOn: Binding(
-                get: { bridge.glowOn },
-                set: { bridge.setGlowOn($0) }
-            ))
-            .accessibilityIdentifier("quick_prefs_glow")
-            Toggle("Battery Saver (30 FPS)", isOn: Binding(
-                get: { bridge.graphicsRenderPreferences.batterySaverEnabled },
-                set: { bridge.setQuickPrefsBatterySaver($0) }
-            ))
-            .accessibilityIdentifier("quick_prefs_battery_saver")
+            AccessibleSwitchRow(
+                title: "Glow / Bloom",
+                isOn: Binding(
+                    get: { bridge.glowOn },
+                    set: { bridge.setGlowOn($0) }
+                ),
+                accessibilityIdentifier: "quick_prefs_glow"
+            )
+            AccessibleSwitchRow(
+                title: "Battery Saver (30 FPS)",
+                isOn: Binding(
+                    get: { bridge.graphicsRenderPreferences.batterySaverEnabled },
+                    set: { bridge.setQuickPrefsBatterySaver($0) }
+                ),
+                accessibilityIdentifier: "quick_prefs_battery_saver"
+            )
             // T13: the effect (50%–72% scale + 30 FPS cap) is
             // host-side; this switch only flips the boolean.
         }

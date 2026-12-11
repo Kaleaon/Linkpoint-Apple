@@ -243,17 +243,32 @@ struct AssetUploadView: View {
     private var permissionsRow: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Next-owner permissions").font(.headline)
-            Toggle("Modify", isOn: $permModify).accessibilityIdentifier("upload_perm_modify")
-            Toggle("Copy", isOn: $permCopy).accessibilityIdentifier("upload_perm_copy")
-            Toggle("Transfer", isOn: $permTransfer).accessibilityIdentifier("upload_perm_transfer")
+            AccessibleSwitchRow(
+                title: "Modify",
+                isOn: $permModify,
+                accessibilityIdentifier: "upload_perm_modify"
+            )
+            AccessibleSwitchRow(
+                title: "Copy",
+                isOn: $permCopy,
+                accessibilityIdentifier: "upload_perm_copy"
+            )
+            AccessibleSwitchRow(
+                title: "Transfer",
+                isOn: $permTransfer,
+                accessibilityIdentifier: "upload_perm_transfer"
+            )
         }
     }
 
     private var folderRow: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Destination folder").font(.headline)
-            Toggle("Use current folder", isOn: $useCurrentFolder)
-                .accessibilityIdentifier("upload_folder_current")
+            AccessibleSwitchRow(
+                title: "Use current folder",
+                isOn: $useCurrentFolder,
+                accessibilityIdentifier: "upload_folder_current"
+            )
             if !useCurrentFolder {
                 Text("Default: \(kind.defaultFolderLabel) (type \(kind.defaultFolderType))")
                     .font(.callout)
@@ -459,8 +474,8 @@ struct ColladaToGltfPipelineCard: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
-            Toggle("Convert to Y-Up", isOn: $convertToYUp)
-            Toggle("Apply unit scale", isOn: $applyUnitScale)
+            AccessibleSwitchRow(title: "Convert to Y-Up", isOn: $convertToYUp)
+            AccessibleSwitchRow(title: "Apply unit scale", isOn: $applyUnitScale)
             HStack(spacing: 12) {
                 Button(stage == .gltfReady ? "Re-convert" : "Convert .dae → glTF 2.0", action: onConvert)
                     .buttonStyle(.bordered)

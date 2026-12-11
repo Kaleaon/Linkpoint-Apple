@@ -54,15 +54,17 @@ struct ClientAoSettingsView: View {
         NavigationStack {
             Form {
                 Section("Animation overrider") {
-                    Toggle("Enable client-side AO", isOn: Binding(
-                        get: { store.profile.enabled },
-                        set: { newValue in
-                            store.setEnabled(newValue)
-                            adapter.reevaluate(profile: store.profile)
-                        }
-                    ))
+                    AccessibleSwitchRow(
+                        title: "Enable client-side AO",
+                        isOn: Binding(
+                            get: { store.profile.enabled },
+                            set: { newValue in
+                                store.setEnabled(newValue)
+                                adapter.reevaluate(profile: store.profile)
+                            }
+                        )
+                    )
                     .help("Replace the built-in locomotion animations with this set's (D261, the trunk's client-side AO). Off by default; a fresh account plays the Linden animations until the user opts in.")
-                    .frame(minHeight: 48)
                     Text(liveSubtitle)
                         .font(.callout)
                         .foregroundStyle(.secondary)
@@ -116,14 +118,17 @@ struct ClientAoSettingsView: View {
                         .frame(minHeight: 48)
                         .disabled(!store.profile.enabled || activeSet.animationsFor(.stand).count <= 1)
                         .help("Advance to the next stand animation now (only while standing with more than one stand animation).")
-                        Toggle("Shuffle stands", isOn: Binding(
-                            get: { activeSet.randomizeStands },
-                            set: { newValue in
-                                store.updateActiveSetOptions(randomizeStands: newValue)
-                                adapter.reevaluate(profile: store.profile)
-                            }
-                        ))
-                        .frame(minHeight: 48)
+                        AccessibleInlineToggle(
+                            title: "Shuffle stands",
+                            isOn: Binding(
+                                get: { activeSet.randomizeStands },
+                                set: { newValue in
+                                    store.updateActiveSetOptions(randomizeStands: newValue)
+                                    adapter.reevaluate(profile: store.profile)
+                                }
+                            ),
+                            accessibilityLabel: "Shuffle stands"
+                        )
                         .help("Pick the next stand animation at random instead of in order.")
                     }
                     Stepper(value: Binding(
@@ -137,14 +142,16 @@ struct ClientAoSettingsView: View {
                     }
                     .frame(minHeight: 48)
                     .help("How long each stand animation plays before cycling to the next (5–180 seconds, the trunk drawer's slider range).")
-                    Toggle("Override furniture sits", isOn: Binding(
-                        get: { activeSet.overrideSits },
-                        set: { newValue in
-                            store.updateActiveSetOptions(overrideSits: newValue)
-                            adapter.reevaluate(profile: store.profile)
-                        }
-                    ))
-                    .frame(minHeight: 48)
+                    AccessibleSwitchRow(
+                        title: "Override furniture sits",
+                        isOn: Binding(
+                            get: { activeSet.overrideSits },
+                            set: { newValue in
+                                store.updateActiveSetOptions(overrideSits: newValue)
+                                adapter.reevaluate(profile: store.profile)
+                            }
+                        )
+                    )
                     .help("On, your SIT animation plays when seated. Off, the AO yields cleanly to chairs and poseballs when seated.")
                 }
 

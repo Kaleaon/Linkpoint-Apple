@@ -124,31 +124,22 @@ struct CacheSettingsView: View {
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Text("Max Total")
-                            Spacer()
-                            Text(AssetCacheManager.formatMbBudget(sliderMb))
-                                .font(.body.monospacedDigit())
-                        }
-                        Slider(
-                            value: Binding(
-                                get: { cacheSliderPosition(forMb: sliderMb) },
-                                set: { sliderMb = cacheSliderMb(forPosition: $0) }
-                            ),
-                            in: 0...1,
-                            onEditingChanged: { editing in
-                                if !editing { bridge.setCacheTotalLimitMb(sliderMb) }
-                            }
-                        )
-                        .accessibilityIdentifier("settings_cache_budget_slider")
-                        .accessibilityLabel("Maximum total cache size")
-                        .accessibilityValue(AssetCacheManager.formatMbBudget(sliderMb))
-                        .disabled(!bridge.cacheReady)
-                        Text("256 MB to 100 GB. The cache never grows past this cap — least-recently-used entries are evicted first.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
+                    AccessibleLabeledSlider(
+                        label: "Max Total",
+                        value: Binding(
+                            get: { cacheSliderPosition(forMb: sliderMb) },
+                            set: { sliderMb = cacheSliderMb(forPosition: $0) }
+                        ),
+                        range: 0...1,
+                        summary: "256 MB to 100 GB. The cache never grows past this cap — least-recently-used entries are evicted first.",
+                        enabled: bridge.cacheReady,
+                        accessibilityLabelOverride: "Maximum total cache size",
+                        accessibilityIdentifier: "settings_cache_budget_slider",
+                        onEditingChanged: { editing in
+                            if !editing { bridge.setCacheTotalLimitMb(sliderMb) }
+                        },
+                        formatValue: { _ in AssetCacheManager.formatMbBudget(sliderMb) }
+                    )
                     // Presets — the trunk's FlowRow of chips, as
                     // full-width rows of buttons (touch targets).
                     ForEach(cacheBudgetPresetsMb, id: \.mb) { preset in
@@ -170,11 +161,14 @@ struct CacheSettingsView: View {
                     // Global enable / disable (iOS addition — the
                     // trunk has per-bucket toggles only; the global
                     // switch applies a 0-byte total limit).
-                    Toggle("Enable disk cache", isOn: Binding(
-                        get: { isEnabled },
-                        set: { bridge.setCacheEnabled($0) }
-                    ))
-                    .disabled(!bridge.cacheReady)
+                    AccessibleSwitchRow(
+                        title: "Enable disk cache",
+                        isOn: Binding(
+                            get: { isEnabled },
+                            set: { bridge.setCacheEnabled($0) }
+                        ),
+                        enabled: bridge.cacheReady
+                    )
                     Button("Clear All Caches") {
                         confirmClearAll = true
                     }
@@ -196,12 +190,16 @@ struct CacheSettingsView: View {
                     ForEach(CacheBucket.allCases, id: \.self) { bucket in
                         VStack(alignment: .leading, spacing: 4) {
                             HStack {
-                                Toggle(bucket.label, isOn: Binding(
-                                    get: { bridge.isCacheBucketEnabled(bucket) },
-                                    set: { bridge.setCacheBucketEnabled(bucket, enabled: $0) }
-                                ))
-                                .accessibilityIdentifier("settings_cache_toggle_\(bucket.dirName)")
-                                .disabled(!bridge.cacheReady)
+                                AccessibleInlineToggle(
+                                    title: bucket.label,
+                                    isOn: Binding(
+                                        get: { bridge.isCacheBucketEnabled(bucket) },
+                                        set: { bridge.setCacheBucketEnabled(bucket, enabled: $0) }
+                                    ),
+                                    accessibilityLabel: bucket.label,
+                                    enabled: bridge.cacheReady,
+                                    accessibilityIdentifier: "settings_cache_toggle_\(bucket.dirName)"
+                                )
                                 Button("Clear") {
                                     bridge.clearCacheBucket(bucket)
                                 }

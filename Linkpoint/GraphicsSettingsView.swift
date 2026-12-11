@@ -175,20 +175,21 @@ struct GraphicsSettingsView: View {
                 }
 
                 Section {
-                    Toggle("Battery Saver", isOn: Binding(
-                        get: { prefs.batterySaverEnabled },
-                        set: { next in
-                            var updated = prefs
-                            updated.batterySaverEnabled = next
-                            commit(updated)
-                        }
-                    ))
-                    .accessibilityIdentifier("settings_battery_saver_toggle")
-                    Text(prefs.batterySaverEnabled
-                        ? "Active — 3D resolution reduced (50%–72% scale) and framerate capped at 30 FPS to extend battery life."
-                        : "Off — reduces 3D render resolution and caps framerate to 30 FPS for power efficiency.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                    AccessibleSwitchRow(
+                        title: "Battery Saver",
+                        isOn: Binding(
+                            get: { prefs.batterySaverEnabled },
+                            set: { next in
+                                var updated = prefs
+                                updated.batterySaverEnabled = next
+                                commit(updated)
+                            }
+                        ),
+                        summary: prefs.batterySaverEnabled
+                            ? "Active — 3D resolution reduced (50%–72% scale) and framerate capped at 30 FPS to extend battery life."
+                            : "Off — reduces 3D render resolution and caps framerate to 30 FPS for power efficiency.",
+                        accessibilityIdentifier: "settings_battery_saver_toggle"
+                    )
                     VStack(alignment: .leading, spacing: 4) {
                         Text("V-Sync & Frame Pacing")
                             .font(.headline)
@@ -220,35 +221,29 @@ struct GraphicsSettingsView: View {
                 }
 
                 Section {
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Text("Performance vs. Quality")
-                            Spacer()
-                            Text(exactPreset?.label ?? "Custom (\(GraphicsPreset.byLevel(sliderLevel).label))")
-                                .font(.body.monospacedDigit())
-                        }
-                        Slider(
-                            value: $qualityLevelDraft,
-                            in: 0...Double(GraphicsPreset.allCases.count - 1),
-                            step: 1,
-                            onEditingChanged: { editing in
-                                if !editing {
-                                    let picked = GraphicsPreset.byLevel(Int(qualityLevelDraft.rounded()))
-                                    commit(prefs.applyingPreset(picked))
-                                    // A hand-picked preset re-pins the
-                                    // adaptive-quality ceiling (mirror
-                                    // cycle 142).
-                                    bridge.noteUserPreset(picked)
-                                    qualityLevelDraft = Double(sliderLevel)
-                                }
+                    AccessibleLabeledSlider(
+                        label: "Performance vs. Quality",
+                        value: $qualityLevelDraft,
+                        range: 0...Double(GraphicsPreset.allCases.count - 1),
+                        step: 1,
+                        summary: exactPreset?.summary ?? "Custom settings — move slider or pick a tier to apply a standard Second Life quality profile.",
+                        accessibilityLabelOverride: "Graphics quality",
+                        accessibilityIdentifier: "settings_graphics_quality_slider",
+                        onEditingChanged: { editing in
+                            if !editing {
+                                let picked = GraphicsPreset.byLevel(Int(qualityLevelDraft.rounded()))
+                                commit(prefs.applyingPreset(picked))
+                                // A hand-picked preset re-pins the
+                                // adaptive-quality ceiling (mirror
+                                // cycle 142).
+                                bridge.noteUserPreset(picked)
+                                qualityLevelDraft = Double(sliderLevel)
                             }
-                        )
-                        .accessibilityLabel("Graphics quality")
-                        .accessibilityIdentifier("settings_graphics_quality_slider")
-                        Text(exactPreset?.summary ?? "Custom settings — move slider or pick a tier to apply a standard Second Life quality profile.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
+                        },
+                        formatValue: { level in
+                            exactPreset?.label ?? "Custom (\(GraphicsPreset.byLevel(Int(level.rounded())).label))"
+                        }
+                    )
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 6) {
                             ForEach(GraphicsPreset.allCases, id: \.self) { preset in
@@ -274,15 +269,18 @@ struct GraphicsSettingsView: View {
                 }
 
                 Section {
-                    Toggle("Adaptive quality", isOn: Binding(
-                        get: { prefs.adaptiveQualityEnabled },
-                        set: { next in
-                            var updated = prefs
-                            updated.adaptiveQualityEnabled = next
-                            commit(updated)
-                        }
-                    ))
-                    .accessibilityIdentifier("settings_adaptive_quality_toggle")
+                    AccessibleSwitchRow(
+                        title: "Adaptive quality",
+                        isOn: Binding(
+                            get: { prefs.adaptiveQualityEnabled },
+                            set: { next in
+                                var updated = prefs
+                                updated.adaptiveQualityEnabled = next
+                                commit(updated)
+                            }
+                        ),
+                        accessibilityIdentifier: "settings_adaptive_quality_toggle"
+                    )
                     Text(prefs.adaptiveQualityEnabled
                         ? "\(bridge.adaptiveQualityStatus). Steps the quality preset down on sustained low FPS (below 24) and back up on sustained headroom (above 55) — never above the preset you chose. The Metal world view does not exist yet, so no frame-rate samples arrive and the level stays at your preset until the renderer leg wires the feed."
                         : "Off — your quality preset is never changed automatically. Turn it on to let the viewer step the preset down on sustained low FPS (below 24) and back up on sustained headroom (above 55), never above the preset you chose.")
@@ -339,136 +337,115 @@ struct GraphicsSettingsView: View {
                 }
 
                 Section {
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Text("Draw Distance")
-                            Spacer()
-                            Text("\(Int(drawDistanceDraft)) m")
-                                .font(.body.monospacedDigit())
-                                .accessibilityLabel("Draw distance \(Int(drawDistanceDraft)) metres")
-                        }
-                        Slider(
-                            value: $drawDistanceDraft,
-                            in: Double(WorldRenderOptimization.minDrawDistanceMeters)...Double(WorldRenderOptimization.maxDrawDistanceMeters),
-                            step: 1,
-                            onEditingChanged: { editing in
-                                if !editing {
-                                    var updated = prefs
-                                    updated.drawDistanceMeters = WorldRenderOptimization.clampDrawDistance(Float(drawDistanceDraft))
-                                    commit(updated)
-                                }
+                    AccessibleLabeledSlider(
+                        label: "Draw Distance",
+                        value: $drawDistanceDraft,
+                        range: Double(WorldRenderOptimization.minDrawDistanceMeters)...Double(WorldRenderOptimization.maxDrawDistanceMeters),
+                        step: 1,
+                        summary: "Visibility horizon for prims, meshes, and residents (32m–512m, SL standard).",
+                        accessibilityLabelOverride: "Draw distance",
+                        accessibilityIdentifier: "settings_draw_distance_slider",
+                        onEditingChanged: { editing in
+                            if !editing {
+                                var updated = prefs
+                                updated.drawDistanceMeters = WorldRenderOptimization.clampDrawDistance(Float(drawDistanceDraft))
+                                commit(updated)
                             }
-                        )
-                        .accessibilityLabel("Draw distance")
-                        .accessibilityIdentifier("settings_draw_distance_slider")
-                        Text("Visibility horizon for prims, meshes, and residents (32m–512m, SL standard).")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Text("Max Rendered Objects")
-                            Spacer()
-                            Text("\(Int(maxObjectsDraft))")
-                                .font(.body.monospacedDigit())
-                        }
-                        Slider(
-                            value: $maxObjectsDraft,
-                            in: Double(WorldRenderOptimization.minDrawnObjects)...Double(WorldRenderOptimization.maxDrawnObjects),
-                            step: 10,
-                            onEditingChanged: { editing in
-                                if !editing {
-                                    var updated = prefs
-                                    updated.maxDrawnObjects = WorldRenderOptimization.clampMaxObjects(Int(maxObjectsDraft.rounded()))
-                                    commit(updated)
-                                }
+                        },
+                        formatValue: { AccessibleControlsDefaults.formatWholeMeters($0) }
+                    )
+                    AccessibleLabeledSlider(
+                        label: "Max Rendered Objects",
+                        value: $maxObjectsDraft,
+                        range: Double(WorldRenderOptimization.minDrawnObjects)...Double(WorldRenderOptimization.maxDrawnObjects),
+                        step: 10,
+                        unit: .integer,
+                        summary: "Caps simultaneous visible objects closest to the camera to prevent CPU/GPU stalls.",
+                        accessibilityLabelOverride: "Max rendered objects",
+                        accessibilityIdentifier: "settings_max_objects_slider",
+                        onEditingChanged: { editing in
+                            if !editing {
+                                var updated = prefs
+                                updated.maxDrawnObjects = WorldRenderOptimization.clampMaxObjects(Int(maxObjectsDraft.rounded()))
+                                commit(updated)
                             }
-                        )
-                        .accessibilityLabel("Max rendered objects")
-                        .accessibilityIdentifier("settings_max_objects_slider")
-                        Text("Caps simultaneous visible objects closest to the camera to prevent CPU/GPU stalls.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                    Toggle("Dynamic resolution scaling", isOn: Binding(
-                        get: { prefs.dynamicResolutionEnabled || prefs.batterySaverEnabled },
-                        set: { next in
-                            var updated = prefs
-                            updated.dynamicResolutionEnabled = next
-                            commit(updated)
                         }
-                    ))
-                    .disabled(prefs.batterySaverEnabled)
-                    .accessibilityIdentifier("settings_dynamic_res_toggle")
-                    Text(prefs.batterySaverEnabled
-                        ? "Managed by Battery Saver — 3D render scale capped at 50%–72% and 30 FPS."
-                        : prefs.dynamicResolutionEnabled
-                            ? "Automatically adjusts GPU render scale under heavy scenes to hold smooth FPS."
-                            : "Off — always renders at native viewport resolution.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                    Toggle("Predictive Texture Preloading", isOn: Binding(
-                        get: { prefs.predictiveTexturePreloading },
-                        set: { next in
-                            var updated = prefs
-                            updated.predictiveTexturePreloading = next
-                            commit(updated)
-                        }
-                    ))
-                    .accessibilityIdentifier("settings_predictive_preload_toggle")
-                    Text(prefs.predictiveTexturePreloading
-                        ? "Active — preloads low-res mipmaps (32–128px) in the expanded frustum before objects enter view."
-                        : "Off — textures load only after objects enter the active viewport.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                    )
+                    AccessibleSwitchRow(
+                        title: "Dynamic resolution scaling",
+                        isOn: Binding(
+                            get: { prefs.dynamicResolutionEnabled || prefs.batterySaverEnabled },
+                            set: { next in
+                                var updated = prefs
+                                updated.dynamicResolutionEnabled = next
+                                commit(updated)
+                            }
+                        ),
+                        summary: prefs.batterySaverEnabled
+                            ? "Managed by Battery Saver — 3D render scale capped at 50%–72% and 30 FPS."
+                            : prefs.dynamicResolutionEnabled
+                                ? "Automatically adjusts GPU render scale under heavy scenes to hold smooth FPS."
+                                : "Off — always renders at native viewport resolution.",
+                        enabled: !prefs.batterySaverEnabled,
+                        accessibilityIdentifier: "settings_dynamic_res_toggle"
+                    )
+                    AccessibleSwitchRow(
+                        title: "Predictive Texture Preloading",
+                        isOn: Binding(
+                            get: { prefs.predictiveTexturePreloading },
+                            set: { next in
+                                var updated = prefs
+                                updated.predictiveTexturePreloading = next
+                                commit(updated)
+                            }
+                        ),
+                        summary: prefs.predictiveTexturePreloading
+                            ? "Active — preloads low-res mipmaps (32–128px) in the expanded frustum before objects enter view."
+                            : "Off — textures load only after objects enter the active viewport.",
+                        accessibilityIdentifier: "settings_predictive_preload_toggle"
+                    )
                 } header: {
                     Text("General")
                 }
 
                 Section {
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Text("Object & Mesh Detail (LOD Factor)")
-                            Spacer()
-                            Text(String(format: "%.2fx", lodFactorDraft))
-                                .font(.body.monospacedDigit())
-                        }
-                        Slider(
-                            value: $lodFactorDraft,
-                            in: Double(WorldRenderOptimization.minLodFactor)...Double(WorldRenderOptimization.maxLodFactor),
-                            step: 0.05,
-                            onEditingChanged: { editing in
-                                if !editing {
-                                    var updated = prefs
-                                    updated.lodFactor = WorldRenderOptimization.clampLodFactor(Float(lodFactorDraft))
-                                    commit(updated)
-                                }
+                    AccessibleLabeledSlider(
+                        label: "Object & Mesh Detail (LOD Factor)",
+                        value: $lodFactorDraft,
+                        range: Double(WorldRenderOptimization.minLodFactor)...Double(WorldRenderOptimization.maxLodFactor),
+                        step: 0.05,
+                        unit: .multiplier,
+                        summary: "Matches RenderVolumeLODFactor (0.5x–4.0x). Higher keeps distant mesh detail; lower boosts FPS. This is the trunk render-settings LOD (default 1.25x), not the LOD sheet's viewer default (1.0x) — the renderer leg reconciles the two (O116.1).",
+                        accessibilityLabelOverride: "Object and mesh detail L O D factor",
+                        accessibilityIdentifier: "settings_lod_factor_slider",
+                        onEditingChanged: { editing in
+                            if !editing {
+                                var updated = prefs
+                                updated.lodFactor = WorldRenderOptimization.clampLodFactor(Float(lodFactorDraft))
+                                commit(updated)
                             }
-                        )
-                        .accessibilityLabel("Object and mesh detail L O D factor")
-                        .accessibilityIdentifier("settings_lod_factor_slider")
-                        Text("Matches RenderVolumeLODFactor (0.5x–4.0x). Higher keeps distant mesh detail; lower boosts FPS. This is the trunk render-settings LOD (default 1.25x), not the LOD sheet's viewer default (1.0x) — the renderer leg reconciles the two (O116.1).")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                    Toggle("Haptic feedback", isOn: .constant(prefs.hapticFeedbackEnabled))
-                        .disabled(true)
-                        .accessibilityLabel("Haptic feedback, disabled")
-                    Text("Haptic feedback is not available — iOS has no haptics infra yet (O115.1). The preference is stored (default on) for when it lands; nothing here vibrates.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                    Toggle("Progressive Avatar Load-In", isOn: Binding(
-                        get: { prefs.auroraProgressiveAvatarStreaming },
-                        set: { next in
-                            var updated = prefs
-                            updated.auroraProgressiveAvatarStreaming = next
-                            commit(updated)
                         }
-                    ))
-                    .accessibilityIdentifier("settings_progressive_avatar_toggle")
-                    Text("Streams your avatar, nearby residents, and worn attachments ahead of world scenery.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                    )
+                    AccessibleSwitchRow(
+                        title: "Haptic feedback",
+                        isOn: .constant(prefs.hapticFeedbackEnabled),
+                        summary: "Haptic feedback is not available — iOS has no haptics infra yet (O115.1). The preference is stored (default on) for when it lands; nothing here vibrates.",
+                        enabled: false,
+                        accessibilityLabelOverride: "Haptic feedback, disabled"
+                    )
+                    AccessibleSwitchRow(
+                        title: "Progressive Avatar Load-In",
+                        isOn: Binding(
+                            get: { prefs.auroraProgressiveAvatarStreaming },
+                            set: { next in
+                                var updated = prefs
+                                updated.auroraProgressiveAvatarStreaming = next
+                                commit(updated)
+                            }
+                        ),
+                        summary: "Streams your avatar, nearby residents, and worn attachments ahead of world scenery.",
+                        accessibilityIdentifier: "settings_progressive_avatar_toggle"
+                    )
                 } header: {
                     Text("Mesh & Avatars")
                 } footer: {
@@ -476,131 +453,105 @@ struct GraphicsSettingsView: View {
                 }
 
                 Section {
-                    Toggle("Sun & Moon God Rays", isOn: Binding(
-                        get: { prefs.auroraGodRaysEnabled },
-                        set: { next in
-                            var updated = prefs
-                            updated.auroraGodRaysEnabled = next
-                            commit(updated)
-                        }
-                    ))
-                    .accessibilityIdentifier("settings_god_rays_toggle")
-                    Text("Crepuscular radial light shafts around the sun and moon in Filament on Metal.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                    AccessibleSwitchRow(
+                        title: "Sun & Moon God Rays",
+                        isOn: Binding(
+                            get: { prefs.auroraGodRaysEnabled },
+                            set: { next in
+                                var updated = prefs
+                                updated.auroraGodRaysEnabled = next
+                                commit(updated)
+                            }
+                        ),
+                        summary: "Crepuscular radial light shafts around the sun and moon in Filament on Metal.",
+                        accessibilityIdentifier: "settings_god_rays_toggle"
+                    )
                     if prefs.auroraGodRaysEnabled {
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack {
-                                Text("God-Ray Intensity")
-                                Spacer()
-                                Text("\(Int(godRaysIntensityDraft * 100))%")
-                                    .font(.body.monospacedDigit())
-                            }
-                            Slider(
-                                value: $godRaysIntensityDraft,
-                                in: 0...1,
-                                step: 0.01,
-                                onEditingChanged: { editing in
-                                    if !editing {
-                                        var updated = prefs
-                                        updated.auroraGodRaysIntensity = Float(godRaysIntensityDraft)
-                                        commit(updated)
-                                    }
+                        AccessibleLabeledSlider(
+                            label: "God-Ray Intensity",
+                            value: $godRaysIntensityDraft,
+                            range: 0...1,
+                            step: 0.01,
+                            unit: .percent,
+                            accessibilityLabelOverride: "God-ray intensity",
+                            accessibilityIdentifier: "settings_god_rays_intensity",
+                            onEditingChanged: { editing in
+                                if !editing {
+                                    var updated = prefs
+                                    updated.auroraGodRaysIntensity = Float(godRaysIntensityDraft)
+                                    commit(updated)
                                 }
-                            )
-                            .accessibilityLabel("God-ray intensity")
-                            .accessibilityIdentifier("settings_god_rays_intensity")
-                        }
+                            }
+                        )
                     }
-                    Toggle("Night & Twilight Sky Aurora", isOn: Binding(
-                        get: { prefs.auroraSkyEnabled },
-                        set: { next in
-                            var updated = prefs
-                            updated.auroraSkyEnabled = next
-                            commit(updated)
-                        }
-                    ))
-                    .accessibilityIdentifier("settings_sky_aurora_toggle")
-                    Text("Animated northern lights curtains across night and twilight skies.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                    AccessibleSwitchRow(
+                        title: "Night & Twilight Sky Aurora",
+                        isOn: Binding(
+                            get: { prefs.auroraSkyEnabled },
+                            set: { next in
+                                var updated = prefs
+                                updated.auroraSkyEnabled = next
+                                commit(updated)
+                            }
+                        ),
+                        summary: "Animated northern lights curtains across night and twilight skies.",
+                        accessibilityIdentifier: "settings_sky_aurora_toggle"
+                    )
                     if prefs.auroraSkyEnabled {
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack {
-                                Text("Sky Aurora Intensity")
-                                Spacer()
-                                Text("\(Int(skyAuroraIntensityDraft * 100))%")
-                                    .font(.body.monospacedDigit())
-                            }
-                            Slider(
-                                value: $skyAuroraIntensityDraft,
-                                in: 0...1,
-                                step: 0.01,
-                                onEditingChanged: { editing in
-                                    if !editing {
-                                        var updated = prefs
-                                        updated.auroraSkyIntensity = Float(skyAuroraIntensityDraft)
-                                        commit(updated)
-                                    }
-                                }
-                            )
-                            .accessibilityLabel("Sky aurora intensity")
-                            .accessibilityIdentifier("settings_sky_aurora_intensity")
-                        }
-                    }
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Text("Atmospheric Fog Density")
-                            Spacer()
-                            Text(String(format: "%.2fx", fogDensityDraft))
-                                .font(.body.monospacedDigit())
-                        }
-                        Slider(
-                            value: $fogDensityDraft,
-                            in: 0...2,
+                        AccessibleLabeledSlider(
+                            label: "Sky Aurora Intensity",
+                            value: $skyAuroraIntensityDraft,
+                            range: 0...1,
                             step: 0.01,
+                            unit: .percent,
+                            accessibilityLabelOverride: "Sky aurora intensity",
+                            accessibilityIdentifier: "settings_sky_aurora_intensity",
                             onEditingChanged: { editing in
                                 if !editing {
                                     var updated = prefs
-                                    updated.auroraFogDensityMultiplier = Float(fogDensityDraft)
+                                    updated.auroraSkyIntensity = Float(skyAuroraIntensityDraft)
                                     commit(updated)
                                 }
                             }
                         )
-                        .accessibilityLabel("Atmospheric fog density")
-                        .accessibilityIdentifier("settings_fog_density_slider")
-                        Text("Scales height-aware atmospheric haze and directional sun inscatter.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
                     }
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Text("Bloom Glow Strength")
-                            Spacer()
-                            Text(String(format: "%.2fx", bloomStrengthDraft))
-                                .font(.body.monospacedDigit())
-                        }
-                        Slider(
-                            value: $bloomStrengthDraft,
-                            in: 0...1.5,
-                            step: 0.01,
-                            onEditingChanged: { editing in
-                                if !editing {
-                                    var updated = prefs
-                                    updated.auroraBloomStrength = Float(bloomStrengthDraft)
-                                    commit(updated)
-                                }
+                    AccessibleLabeledSlider(
+                        label: "Atmospheric Fog Density",
+                        value: $fogDensityDraft,
+                        range: 0...2,
+                        step: 0.01,
+                        unit: .multiplier,
+                        summary: "Scales height-aware atmospheric haze and directional sun inscatter.",
+                        accessibilityLabelOverride: "Atmospheric fog density",
+                        accessibilityIdentifier: "settings_fog_density_slider",
+                        onEditingChanged: { editing in
+                            if !editing {
+                                var updated = prefs
+                                updated.auroraFogDensityMultiplier = Float(fogDensityDraft)
+                                commit(updated)
                             }
-                        )
-                        .disabled(!bridge.glowOn)
-                        .accessibilityLabel("Bloom glow strength")
-                        .accessibilityIdentifier("settings_bloom_strength_slider")
-                        Text(bridge.glowOn
+                        }
+                    )
+                    AccessibleLabeledSlider(
+                        label: "Bloom Glow Strength",
+                        value: $bloomStrengthDraft,
+                        range: 0...1.5,
+                        step: 0.01,
+                        unit: .multiplier,
+                        summary: bridge.glowOn
                             ? "Adjusts bloom intensity in Filament on Metal."
-                            : "Enable Glow / Bloom above to apply bloom strength.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
+                            : "Enable Glow / Bloom above to apply bloom strength.",
+                        enabled: bridge.glowOn,
+                        accessibilityLabelOverride: "Bloom glow strength",
+                        accessibilityIdentifier: "settings_bloom_strength_slider",
+                        onEditingChanged: { editing in
+                            if !editing {
+                                var updated = prefs
+                                updated.auroraBloomStrength = Float(bloomStrengthDraft)
+                                commit(updated)
+                            }
+                        }
+                    )
                 } header: {
                     Text("Aurora Atmosphere & Shaders")
                 } footer: {

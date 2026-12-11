@@ -122,24 +122,21 @@ struct OmnifilterSettingsView: View {
     private var masterToggleSection: some View {
         Section {
             if let draft {
-                Toggle("Message rules (Omnifilter)", isOn: Binding(
-                    get: { draft.enabled },
-                    set: { newValue in
-                        var copy = draft
-                        copy.enabled = newValue
-                        self.draft = copy
-                        bridge.updateOmnifilterPreferences(copy)
-                    }
-                ))
-                if draft.enabled {
-                    Text("Rules run on incoming chat, IMs, dialogs and offers. First enabled rule in user order wins; one reply per message.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                } else {
-                    Text("Off: every message is delivered unfiltered and no rule fires.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
+                AccessibleSwitchRow(
+                    title: "Message rules (Omnifilter)",
+                    isOn: Binding(
+                        get: { draft.enabled },
+                        set: { newValue in
+                            var copy = draft
+                            copy.enabled = newValue
+                            self.draft = copy
+                            bridge.updateOmnifilterPreferences(copy)
+                        }
+                    ),
+                    summary: draft.enabled
+                        ? "Rules run on incoming chat, IMs, dialogs and offers. First enabled rule in user order wins; one reply per message."
+                        : "Off: every message is delivered unfiltered and no rule fires."
+                )
             }
         } header: {
             Text("Omnifilter")
@@ -217,16 +214,18 @@ struct OmnifilterSettingsView: View {
                 }
                 ForEach(rules) { rule in
                     HStack {
-                        Toggle("", isOn: Binding(
-                            get: { rule.enabled },
-                            set: { newValue in
-                                var copy = draft
-                                copy = copyByReplacingRule(in: copy, rule, enabled: newValue)
-                                self.draft = copy
-                                bridge.updateOmnifilterPreferences(copy)
-                            }
-                        ))
-                        .labelsHidden()
+                        AccessibleInlineToggle(
+                            isOn: Binding(
+                                get: { rule.enabled },
+                                set: { newValue in
+                                    var copy = draft
+                                    copy = copyByReplacingRule(in: copy, rule, enabled: newValue)
+                                    self.draft = copy
+                                    bridge.updateOmnifilterPreferences(copy)
+                                }
+                            ),
+                            accessibilityLabel: "Enable \(rule.displayName)"
+                        )
                         Button {
                             selectedRuleName = rule.name
                             ruleDraft = rule
@@ -343,10 +342,13 @@ struct OmnifilterSettingsView: View {
                 get: { ruleDraft?.name ?? "" },
                 set: { ruleDraft?.name = $0 }
             ))
-            Toggle("Enabled", isOn: Binding(
-                get: { ruleDraft?.enabled ?? false },
-                set: { ruleDraft?.enabled = $0 }
-            ))
+            AccessibleSwitchRow(
+                title: "Enabled",
+                isOn: Binding(
+                    get: { ruleDraft?.enabled ?? false },
+                    set: { ruleDraft?.enabled = $0 }
+                )
+            )
             // Sender — the "Aa" checkbox means CASE SENSITIVE when
             // checked (K-U65-3): the stored flag is case_insensitive,
             // so the checkbox is its negation. Sender regex is a FULL
@@ -361,13 +363,15 @@ struct OmnifilterSettingsView: View {
             )) {
                 ForEach(OmnifilterMatchKind.allCases, id: \.self) { Text($0.displayName).tag($0) }
             }
-            Toggle("Aa — case sensitive", isOn: Binding(
-                get: { !(ruleDraft?.senderCaseInsensitive ?? true) },
-                set: { ruleDraft?.senderCaseInsensitive = !$0 }
-            ))
-            Text("Regex matches the whole sender name.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+            AccessibleSwitchRow(
+                title: "Aa — case sensitive",
+                isOn: Binding(
+                    get: { !(ruleDraft?.senderCaseInsensitive ?? true) },
+                    set: { ruleDraft?.senderCaseInsensitive = !$0 }
+                ),
+                summary: "Regex matches the whole sender name.",
+                accessibilityLabelOverride: "Sender case sensitive"
+            )
             // Content — content regex is a partial/search match (K-U65-4).
             TextField("Content", text: Binding(
                 get: { ruleDraft?.content ?? "" },
@@ -379,13 +383,15 @@ struct OmnifilterSettingsView: View {
             )) {
                 ForEach(OmnifilterMatchKind.allCases, id: \.self) { Text($0.displayName).tag($0) }
             }
-            Toggle("Aa — case sensitive", isOn: Binding(
-                get: { !(ruleDraft?.contentCaseInsensitive ?? true) },
-                set: { ruleDraft?.contentCaseInsensitive = !$0 }
-            ))
-            Text("Regex matches anywhere in the message. Empty content matches anything.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+            AccessibleSwitchRow(
+                title: "Aa — case sensitive",
+                isOn: Binding(
+                    get: { !(ruleDraft?.contentCaseInsensitive ?? true) },
+                    set: { ruleDraft?.contentCaseInsensitive = !$0 }
+                ),
+                summary: "Regex matches anywhere in the message. Empty content matches anything.",
+                accessibilityLabelOverride: "Content case sensitive"
+            )
             TextField("Region (exact, empty = any)", text: Binding(
                 get: { ruleDraft?.region ?? "" },
                 set: { ruleDraft?.region = $0 }
@@ -408,18 +414,21 @@ struct OmnifilterSettingsView: View {
             // Error is NOT rendered: ScriptError has an enum value +
             // UI toggle in Firestorm but NO hook assigns it (D65.2).
             ForEach(OmnifilterSourceType.allCases, id: \.self) { type in
-                Toggle(type.displayName, isOn: Binding(
-                    get: { ruleDraft?.types.contains(type) ?? false },
-                    set: { newValue in
-                        guard var draft = ruleDraft else { return }
-                        if newValue {
-                            if !draft.types.contains(type) { draft.types.append(type) }
-                        } else {
-                            draft.types.removeAll { $0 == type }
+                AccessibleSwitchRow(
+                    title: type.displayName,
+                    isOn: Binding(
+                        get: { ruleDraft?.types.contains(type) ?? false },
+                        set: { newValue in
+                            guard var draft = ruleDraft else { return }
+                            if newValue {
+                                if !draft.types.contains(type) { draft.types.append(type) }
+                            } else {
+                                draft.types.removeAll { $0 == type }
+                            }
+                            ruleDraft = draft
                         }
-                        ruleDraft = draft
-                    }
-                ))
+                    )
+                )
             }
             Text("No type checked means any type. At least one should be checked for a rule that means anything — saving with none checked is allowed but matches everything of every type; the warning below says so.")
                 .font(.footnote)
@@ -454,16 +463,14 @@ struct OmnifilterSettingsView: View {
                     .foregroundStyle(.secondary)
             }
             if ruleAction != .chatReplace {
-                HStack {
-                    Text("Reply delay")
-                    Slider(value: $delaySeconds, in: 0...3, step: 0.1)
-                    Text(String(format: "%.1f s", delaySeconds))
-                        .font(.footnote)
-                        .monospacedDigit()
-                }
-                Text("A Chat Replace has no delay — the rewrite is synchronous with delivery.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                AccessibleLabeledSlider(
+                    label: "Reply delay",
+                    value: $delaySeconds,
+                    range: 0...3,
+                    step: 0.1,
+                    summary: "A Chat Replace has no delay — the rewrite is synchronous with delivery.",
+                    formatValue: { AccessibleControlsDefaults.formatSeconds($0) }
+                )
             }
             if let draft = ruleDraft, draft.matchesEverything {
                 Text("This rule matches everything.")
@@ -612,24 +619,21 @@ struct OmnifilterSettingsView: View {
         Form {
             Section {
                 if let cmdLineDraft {
-                    Toggle("Chat commands (CmdLine)", isOn: Binding(
-                        get: { cmdLineDraft.enabled },
-                        set: { newValue in
-                            var copy = cmdLineDraft
-                            copy.enabled = newValue
-                            self.cmdLineDraft = copy
-                            bridge.updateCmdLinePreferences(copy)
-                        }
-                    ))
-                    if cmdLineDraft.enabled {
-                        Text("The chat bar is a command line: the first word of a line is looked up in the word table below. A match consumes the line and reports as a local chat line; an unknown word is sent as chat.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        Text("Off: the composer skips the command step entirely — every line goes to chat. The /lua check still runs (U-59 is independent of this toggle).")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
+                    AccessibleSwitchRow(
+                        title: "Chat commands (CmdLine)",
+                        isOn: Binding(
+                            get: { cmdLineDraft.enabled },
+                            set: { newValue in
+                                var copy = cmdLineDraft
+                                copy.enabled = newValue
+                                self.cmdLineDraft = copy
+                                bridge.updateCmdLinePreferences(copy)
+                            }
+                        ),
+                        summary: cmdLineDraft.enabled
+                            ? "The chat bar is a command line: the first word of a line is looked up in the word table below. A match consumes the line and reports as a local chat line; an unknown word is sent as chat."
+                            : "Off: the composer skips the command step entirely — every line goes to chat. The /lua check still runs (U-59 is independent of this toggle)."
+                    )
                 }
             } header: {
                 Text("CmdLine")

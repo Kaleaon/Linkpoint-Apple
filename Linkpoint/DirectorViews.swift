@@ -195,18 +195,16 @@ struct DirectorView: View {
                         }
                     }
                 }
-                Slider(
+                AccessibleLabeledSlider(
+                    label: "Playhead",
                     value: Binding(
                         get: { bridge.directorPlayheadSeconds },
                         set: { bridge.directorScrub(to: $0) }
                     ),
-                    in: 0...(track.totalDuration() > 0 ? track.totalDuration() : 1),
-                    step: 0.1
+                    range: 0...(track.totalDuration() > 0 ? track.totalDuration() : 1),
+                    step: 0.1,
+                    formatValue: { "\(formatTime($0)) / \(formatTime(track.totalDuration()))" }
                 )
-                .accessibilityLabel("Playhead, \(formatTime(bridge.directorPlayheadSeconds)) of \(formatTime(track.totalDuration()))")
-                Text("\(formatTime(bridge.directorPlayheadSeconds)) / \(formatTime(track.totalDuration()))")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             } else {
                 Text("No keyframes yet — capture the first one from the live camera.")
                     .font(.caption)
@@ -319,15 +317,16 @@ struct DirectorView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } else {
-                    Slider(
+                    AccessibleLabeledSlider(
+                        label: "Keyframe time",
                         value: Binding(
                             get: { kf.timeSeconds },
                             set: { bridge.directorMoveKeyframe(id: kf.id, to: $0) }
                         ),
-                        in: (prevTime ?? 0) + 0.001...(nextTime ?? kf.timeSeconds + 60),
-                        step: 0.1
+                        range: (prevTime ?? 0) + 0.001...(nextTime ?? kf.timeSeconds + 60),
+                        step: 0.1,
+                        formatValue: { formatTime($0) }
                     )
-                    .accessibilityLabel("Keyframe time, \(formatTime(kf.timeSeconds))")
                 }
                 HStack {
                     Text("Segment duration")
@@ -343,27 +342,23 @@ struct DirectorView: View {
                     )
                     .accessibilityLabel("Segment duration, \(formatTime(kf.durationSeconds))")
                 }
-                Toggle("Hold here until resume", isOn: Binding(
-                    get: { kf.stop },
-                    set: { bridge.directorSetKeyframeStop(id: kf.id, stop: $0) }
-                ))
-                .accessibilityLabel("Hold here until resume")
-                HStack {
-                    Text("View angle")
-                    Spacer()
-                    Slider(
-                        value: Binding(
-                            get: { Double(kf.fovRadians) * 180.0 / Double.pi },
-                            set: { bridge.directorSetKeyframeFov(id: kf.id, degrees: $0) }
-                        ),
-                        in: 30...120,
-                        step: 1
+                AccessibleSwitchRow(
+                    title: "Hold here until resume",
+                    isOn: Binding(
+                        get: { kf.stop },
+                        set: { bridge.directorSetKeyframeStop(id: kf.id, stop: $0) }
                     )
-                    .frame(width: 160)
-                    .accessibilityLabel("View angle, \(Int(Double(kf.fovRadians) * 180.0 / Double.pi)) degrees")
-                    Text("\(Int(Double(kf.fovRadians) * 180.0 / Double.pi))°")
-                        .font(.caption)
-                }
+                )
+                AccessibleLabeledSlider(
+                    label: "View angle",
+                    value: Binding(
+                        get: { Double(kf.fovRadians) * 180.0 / Double.pi },
+                        set: { bridge.directorSetKeyframeFov(id: kf.id, degrees: $0) }
+                    ),
+                    range: 30...120,
+                    step: 1,
+                    unit: .degrees
+                )
                 if let lock = kf.lock {
                     HStack {
                         Text("Locked: \(lock.kind.rawValue) · \(lock.joint?.rawValue ?? "—")")
@@ -420,16 +415,21 @@ struct DirectorView: View {
                 }
                 .pickerStyle(.menu)
                 .accessibilityLabel("Picture format")
-                Toggle("Even speed", isOn: Binding(
-                    get: { track.evenSpeed },
-                    set: { bridge.directorSetEvenSpeed($0) }
-                ))
-                .accessibilityLabel("Even speed")
-                Toggle("Ease first/last segment", isOn: Binding(
-                    get: { track.smoothStartEnd },
-                    set: { bridge.directorSetSmoothStartEnd($0) }
-                ))
-                .accessibilityLabel("Ease first and last segment")
+                AccessibleSwitchRow(
+                    title: "Even speed",
+                    isOn: Binding(
+                        get: { track.evenSpeed },
+                        set: { bridge.directorSetEvenSpeed($0) }
+                    )
+                )
+                AccessibleSwitchRow(
+                    title: "Ease first/last segment",
+                    isOn: Binding(
+                        get: { track.smoothStartEnd },
+                        set: { bridge.directorSetSmoothStartEnd($0) }
+                    ),
+                    accessibilityLabelOverride: "Ease first and last segment"
+                )
                 HStack {
                     Text("Total duration")
                     Spacer()

@@ -524,11 +524,11 @@ struct LoginView: View {
                 // checkbox has NO iOS host — iOS stores no
                 // password (see applyJoinPrefill) — and neither
                 // does its "Clear saved" button (D90.9).
-                Toggle("Remember my name on this device", isOn: $remember)
-                    .disabled(working)
-                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                    .accessibilityLabel("Remember my name on this device")
-                    .accessibilityValue(remember ? "On" : "Off")
+                AccessibleSwitchRow(
+                    title: "Remember my name on this device",
+                    isOn: $remember,
+                    enabled: !working
+                )
 
                 // Terms of Service presentation + explicit
                 // acceptance (TPV compliance, mirror cycle 110,
@@ -555,16 +555,18 @@ struct LoginView: View {
                             .linkpointFont(13)
                             .foregroundStyle(.secondary)
                     }
-                    Toggle("I agree to the Terms of Service of the grid I'm logging into", isOn: Binding(
-                        get: { tosAccepted },
-                        set: { accepted in
-                            tosAccepted = accepted
-                            TosAcceptance.setAccepted(accepted, gridKey: grid.key)
-                        }
-                    ))
-                    .disabled(working)
-                    .frame(minHeight: 44)
-                    .accessibilityIdentifier("login_tos_checkbox")
+                    AccessibleSwitchRow(
+                        title: "I agree to the Terms of Service of the grid I'm logging into",
+                        isOn: Binding(
+                            get: { tosAccepted },
+                            set: { accepted in
+                                tosAccepted = accepted
+                                TosAcceptance.setAccepted(accepted, gridKey: grid.key)
+                            }
+                        ),
+                        enabled: !working,
+                        accessibilityIdentifier: "login_tos_checkbox"
+                    )
                 }
 
                 if let failureMessage {

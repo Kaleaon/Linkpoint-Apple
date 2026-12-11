@@ -37,17 +37,14 @@ struct RecordingConsentView: View {
         NavigationStack {
             Form {
                 Section("Privacy") {
-                    Toggle(
-                        "Don't include me in other people's recordings",
+                    AccessibleSwitchRow(
+                        title: "Don't include me in other people's recordings",
                         isOn: Binding(
                             get: { bridge.recordingConsentOptOut },
                             set: { bridge.setRecordingConsentOptOut($0) }
-                        )
+                        ),
+                        summary: RecordingConsent.scopeLine
                     )
-                    .accessibilityLabel("Don't include me in other people's recordings")
-                    Text(RecordingConsent.scopeLine)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
                 }
 
                 Section {

@@ -126,19 +126,16 @@ struct ChatLogHistoryView: View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 10) {
                 headerRow
-                Toggle(isOn: Binding(
-                    get: { bridge.chatLogsEnabled },
-                    set: { bridge.setChatLogsEnabled($0) }
-                )) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Record Local Chat, IMs & Group Chat")
-                        Text("Saved privately on this device per resident account")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .accessibilityIdentifier("chat_logs_enable_switch")
-                .accessibilityLabel("Record Local Chat, IMs and Group Chat")
+                AccessibleSwitchRow(
+                    title: "Record Local Chat, IMs & Group Chat",
+                    isOn: Binding(
+                        get: { bridge.chatLogsEnabled },
+                        set: { bridge.setChatLogsEnabled($0) }
+                    ),
+                    summary: "Saved privately on this device per resident account",
+                    accessibilityLabelOverride: "Record Local Chat, IMs and Group Chat",
+                    accessibilityIdentifier: "chat_logs_enable_switch"
+                )
                 searchField
                 if channels.count > 1 {
                     channelChips

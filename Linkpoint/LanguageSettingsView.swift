@@ -141,14 +141,12 @@ struct LanguageSettingsView: View {
                     Text("The saved choice wins. \"System language\" follows this device; anything else is the language the viewer uses until you change it.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
-                    Toggle(
-                        "shell.language.share_with_scripts",
-                        isOn: $stagedIsPublic
+                    AccessibleSwitchRow(
+                        title: String(localized: "shell.language.share_with_scripts"),
+                        isOn: $stagedIsPublic,
+                        summary: String(localized: "shell.language.share_explainer"),
+                        accessibilityLabelOverride: "Share my language with scripts"
                     )
-                    .accessibilityLabel("Share my language with scripts")
-                    Text("shell.language.share_explainer")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
                     // APPLY (D-LANG-3): the section's own button,
                     // never piggybacked on any SAVE CHANGES. The
                     // picker + toggle above are staged until here.

@@ -154,20 +154,24 @@ struct MinimapView: View {
             // heading from `ViewerSession.bodyYawRadians` :5132 and
             // record the convention then). The shell never rotates
             // the minimap by a guessed heading.
-            Toggle("Rotate", isOn: .constant(false))
-                .disabled(true)
-                .accessibilityLabel("Rotate minimap — unavailable: rotate arrives with the 3D view, no heading source yet")
-            Text("Rotate arrives with the 3D view — no heading source yet.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+            AccessibleSwitchRow(
+                title: "Rotate",
+                isOn: .constant(false),
+                summary: "Rotate arrives with the 3D view — no heading source yet.",
+                enabled: false,
+                accessibilityLabelOverride: "Rotate minimap — unavailable"
+            )
             // RINGS (mirror cycle 141, pc pass 2): the
             // Whisper/Chat/Shout rings, on by default like the pc's
             // `showRangeRings` (its `JToggleButton("RINGS")`). A
             // plain Toggle — the iOS shape for it; a phone has no
             // room for the pc's toggle-button row beside the zoom
             // picker. 44 pt minimum touch target (the U-74 floor).
-            Toggle("Range rings", isOn: $showRangeRings)
-                .accessibilityLabel("Range rings — whisper, chat and shout ranges around your position")
+            AccessibleSwitchRow(
+                title: "Range rings",
+                isOn: $showRangeRings,
+                accessibilityLabelOverride: "Range rings — whisper, chat and shout ranges around your position"
+            )
         }
     }
 

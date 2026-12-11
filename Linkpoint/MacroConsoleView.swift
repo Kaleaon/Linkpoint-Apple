@@ -150,16 +150,13 @@ struct MacroConsoleView: View {
                         .autocapitalization(.none)
                         .disableAutocorrection(true)
                     Stepper("Max steps per run: \(settings.maxStepsPerRun)", value: $settings.maxStepsPerRun, in: MacroPreferences.maxStepsRange)
-                    Toggle("Allow in-world objects to run \(settings.lslCommandPrefix) commands (LSL)", isOn: $settings.acceptLslCommands)
-                    if settings.acceptLslCommands {
-                        Text("ON: an object that says \(settings.lslCommandPrefix) … to you can drive this viewer. Keep the LSL prefix private — it is the password. Turn this off when you do not need it.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        Text("OFF is the safe default: another resident's object cannot drive your viewer. LSL lines are refused while this is off.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
+                    AccessibleSwitchRow(
+                        title: "Allow in-world objects to run \(settings.lslCommandPrefix) commands (LSL)",
+                        isOn: $settings.acceptLslCommands,
+                        summary: settings.acceptLslCommands
+                            ? "ON: an object that says \(settings.lslCommandPrefix) … to you can drive this viewer. Keep the LSL prefix private — it is the password. Turn this off when you do not need it."
+                            : "OFF is the safe default: another resident's object cannot drive your viewer. LSL lines are refused while this is off."
+                    )
                     TextField("LSL prefix", text: $settings.lslCommandPrefix)
                         .autocapitalization(.none)
                         .disableAutocorrection(true)

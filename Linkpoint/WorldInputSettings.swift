@@ -624,21 +624,13 @@ struct WorldInputSettingsView: View {
         title: String, subtitle: String?,
         isOn: Binding<Bool>, label: String, hint: String
     ) -> some View {
-        Toggle(isOn: isOn) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                if let subtitle {
-                    Text(subtitle)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-        }
-        .toggleStyle(.switch)
-        .frame(minHeight: 48)
-        .accessibilityLabel(label)
-        .accessibilityValue(isOn.wrappedValue ? "On" : "Off")
-        .accessibilityHint(hint)
+        AccessibleSwitchRow(
+            title: title,
+            isOn: isOn,
+            summary: subtitle,
+            accessibilityLabelOverride: label,
+            accessibilityHint: hint
+        )
     }
 
     /// A slider with a spoken name + value (spec S16): the
@@ -649,16 +641,14 @@ struct WorldInputSettingsView: View {
         name: String, value: Binding<Float>, range: ClosedRange<Float>,
         valueText: String, label: String, hint: String
     ) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("\(name): \(valueText)")
-                .font(.callout)
-                .accessibilityHidden(true)
-            Slider(value: value, in: range)
-                .frame(minHeight: 48)
-                .accessibilityLabel(label)
-                .accessibilityValue(valueText)
-                .accessibilityHint(hint)
-        }
+        AccessibleLabeledSlider(
+            label: name,
+            value: value,
+            range: range,
+            accessibilityLabelOverride: label,
+            accessibilityHint: hint,
+            formatValue: { _ in valueText }
+        )
     }
 
     private func binding<Value>(_ keyPath: WritableKeyPath<WorldInputConfig, Value>) -> Binding<Value> {
