@@ -30,9 +30,21 @@ trap 'rm -rf "$WORK"' EXIT INT TERM
 echo "== Appetize zip check: $ZIP"
 unzip -q "$ZIP" -d "$WORK/unzipped"
 
-APP_COUNT="$(find "$WORK/unzipped" -maxdepth 2 -name '*.app' -type d | wc -l | tr -d ' ')"
-[ "$APP_COUNT" = "1" ] || { echo "FAIL: expected exactly 1 .app bundle, found $APP_COUNT" >&2; find "$WORK/unzipped" -maxdepth 2 | head -50 >&2; exit 1; }
-APP="$(find "$WORK/unzipped" -maxdepth 2 -name '*.app' -type d | head -1)"
+APPS="$(find "$WORK/unzipped" -maxdepth 2 -name '*.app' -type d)"
+APP=""
+APP_COUNT=0
+while IFS= read -r cand; do
+  [ -n "$cand" ] || continue
+  APP_COUNT=$((APP_COUNT + 1))
+  APP="$cand"
+done <<EOF
+$APPS
+EOF
+if [ "$APP_COUNT" -ne 1 ]; then
+  echo "FAIL: expected exactly 1 .app bundle, found $APP_COUNT" >&2
+  find "$WORK/unzipped" -maxdepth 2 | head -n 50 >&2
+  exit 1
+fi
 echo "OK: one .app bundle: $(basename "$APP")"
 
 PLIST="$APP/Info.plist"
@@ -58,7 +70,7 @@ BUNDLE_ID="$(plist_get CFBundleIdentifier)"
 echo "OK: CFBundleIdentifier = $BUNDLE_ID"
 
 for key in CFBundleShortVersionString CFBundleVersion CFBundleExecutable CFBundlePackageType; do
-  v="$(plist_get $key)"
+  v="$(plist_get "$key")"
   [ -n "$v" ] || { echo "FAIL: Info.plist is missing $key" >&2; exit 1; }
   echo "OK: $key = $v"
 done
@@ -71,7 +83,7 @@ esac
 EXEC_NAME="$(plist_get CFBundleExecutable)"
 EXEC="$APP/$EXEC_NAME"
 [ -f "$EXEC" ] || { echo "FAIL: executable '$EXEC_NAME' not found in the .app bundle" >&2; ls "$APP" >&2; exit 1; }
-[ -x "$EXEC" ] || echo "WARN: executable is not marked +x inside the zip (zip should preserve it)"
+[ -x "$EXEC" ] || { echo "FAIL: executable '$EXEC_NAME' is not marked +x inside the zip (zip should preserve it)" >&2; exit 1; }
 echo "OK: executable present: $EXEC_NAME ($(wc -c < "$EXEC" | tr -d ' ') bytes)"
 
 # Simulator-platform check. A device build and a simulator build are both
@@ -90,7 +102,8 @@ if command -v otool >/dev/null 2>&1; then
     otool -l "$EXEC" | grep -A3 LC_BUILD_VERSION >&2 || true
     exit 1
   else
-    echo "WARN: no LC_BUILD_VERSION load command found; could not confirm simulator platform"
+    echo "FAIL: no LC_BUILD_VERSION load command found; could not confirm simulator platform" >&2
+    exit 1
   fi
   if command -v lipo >/dev/null 2>&1; then
     echo "Architectures: $(lipo -archs "$EXEC" 2>/dev/null || echo unknown)"

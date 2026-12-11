@@ -80,7 +80,7 @@ jobs:
         run: |
           set -o pipefail
           if ! swift test 2>&1 | tee /tmp/swift-test.log; then
-            grep -E "error:|failed -|FAIL:" /tmp/swift-test.log | head -40 | while IFS= read -r line; do
+            grep -E "error:|failed -|FAIL:" /tmp/swift-test.log | head -n 40 | while IFS= read -r line; do
               echo "::error::$line"
             done
             exit 1
@@ -97,9 +97,13 @@ jobs:
         # mismatch is visible in the log instead of guessed at.
         working-directory: Linkpoint-Apple
         run: |
-          H=$(find Linkpoint/Frameworks -name "linkpoint_base.h" | head -1)
+          H="$(find Linkpoint/Frameworks -name "linkpoint_base.h" 2>/dev/null | head -n 1 || true)"
+          if [ -z "$H" ] || [ ! -f "$H" ]; then
+            echo "::warning::linkpoint_base.h not found under Linkpoint/Frameworks — skipping header dump"
+            exit 0
+          fi
           echo "header: $H ($(wc -l < "$H") lines)"
-          grep -nE "JoinFlow|CmdLine|GrabSurfaceInfo|createHttp|HttpCFNetworkKt|LanguagePreference|RegionInfo|NearbyAvatar|Friend|refreshBalance|@interface.*Grid|@protocol.*Grid" "$H" | head -120 || true
+          grep -nE "JoinFlow|CmdLine|GrabSurfaceInfo|createHttp|HttpCFNetworkKt|LanguagePreference|RegionInfo|NearbyAvatar|Friend|refreshBalance|@interface.*Grid|@protocol.*Grid" "$H" | head -n 120 || true
 
       - name: Upload generated framework header (diagnostics artifact)
         uses: actions/upload-artifact@v4
@@ -114,7 +118,7 @@ jobs:
         run: |
           set -o pipefail
           if ! sh scripts/package-appetize.sh ../linkpoint-base 2>&1 | tee /tmp/appetize-build.log; then
-            grep -E "error:|FAIL:|fatal error:" /tmp/appetize-build.log | head -40 | while IFS= read -r line; do
+            grep -E "error:|FAIL:|fatal error:" /tmp/appetize-build.log | head -n 40 | while IFS= read -r line; do
               echo "::error::$line"
             done
             exit 1
@@ -157,7 +161,7 @@ jobs:
             CODE_SIGN_IDENTITY="" \
             ARCHS=arm64 \
             ONLY_ACTIVE_ARCH=YES 2>&1 | tee /tmp/xcodebuild-test.log; then
-            grep -E "error:|failed -|FAIL:" /tmp/xcodebuild-test.log | head -40 | while IFS= read -r line; do
+            grep -E "error:|failed -|FAIL:" /tmp/xcodebuild-test.log | head -n 40 | while IFS= read -r line; do
               echo "::error::$line"
             done
             exit 1
