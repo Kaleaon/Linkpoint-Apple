@@ -477,7 +477,7 @@ struct LayoutWireframePreview: View {
                             .offset(x: 6, y: h - 7)
                     }
                 }
-            case .m3Expressive:
+            case .m3Expressive, .winampClassic, .win95Classic, .frutigerAero, .pspXmb, .macAqua:
                 // Android `:932-937`: surface viewport + muted
                 // bar + accent pill at the BOTTOM (0.16w, 0.28w
                 // wide, 3.5 tall). (V-907.2: the cycle-337 arm

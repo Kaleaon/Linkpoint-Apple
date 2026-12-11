@@ -113,11 +113,17 @@ struct LiveDesignPreviewCard: View {
     var body: some View {
         let borderWidth = Self.cardBorderWidth(layout: layout)
         HStack(spacing: 12) {
+            #if canImport(UIKit)
             LayoutWireframePreview(
                 chrome: layout.navChrome,
                 selected: true
             )
             .frame(width: 72, height: 48)
+            #else
+            RoundedRectangle(cornerRadius: layout.cornerSmall)
+                .fill(theme.scheme.surfaceContainerHigh.color)
+                .frame(width: 72, height: 48)
+            #endif
             VStack(alignment: .leading, spacing: 4) {
                 Text(Self.previewTitle(layout: layout, palette: palette))
                     .font(.subheadline)
@@ -138,14 +144,14 @@ struct LiveDesignPreviewCard: View {
                         AppearancePreviewBadge(
                             text: crtEffectsEnabled ? "CRT ON" : "CRT OFF",
                             accent: crtEffectsEnabled
-                                ? theme.scheme.ok
+                                ? theme.extra.ok
                                 : theme.scheme.onSurfaceVariant,
                             layout: layout
                         )
                     } else {
                         AppearancePreviewBadge(
                             text: palette.light ? "Daylight" : "Dark",
-                            accent: theme.scheme.info,
+                            accent: theme.extra.info,
                             layout: layout
                         )
                     }
@@ -182,7 +188,7 @@ private struct AppearancePreviewBadge: View {
     private var shape: SettingsShape { SettingsThemeStyle.badgeShape(layout) }
 
     var body: some View {
-        let bg = ColorContrast.blend(theme.scheme.surfaceContainerHigh, accent, 0.24)
+        let bg = ColorContrast.blend(theme.scheme.surfaceContainerHigh, accent, fraction: 0.24)
         let fg = ColorContrast.ensureMinContrast(fg: accent, bg: bg)
         Text(layout.uppercaseHeaders ? text.uppercased() : text)
             .font(.caption)

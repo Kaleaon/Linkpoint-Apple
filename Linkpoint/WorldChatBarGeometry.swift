@@ -126,13 +126,13 @@ enum WorldChatBarGeometry {
             return .rectangle
         case .lcarsSplitFrame:
             return ChromeCornerRadii(topLeading: 20, topTrailing: 10, bottomLeading: 20, bottomTrailing: 10)
-        case .bottomTerminal, .bottomEditorial, .pipBoy:
+        case .bottomTerminal, .bottomEditorial, .pipBoy, .winampClassic, .win95Classic:
             return .uniform(2)
         case .stargateCommand:
             return .uniform(4)
         case .leftRail:
             return .uniform(6)
-        case .orbitalHud, .liquidGlass:
+        case .orbitalHud, .liquidGlass, .frutigerAero, .pspXmb, .macAqua:
             return .pill
         case .compactDock:
             return .uniform(pack.cornerMedium)

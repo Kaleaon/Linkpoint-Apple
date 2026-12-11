@@ -50,7 +50,7 @@ import SwiftUI
 /// Compose's `Color(0xFF…)` uses, so the catalogue hex values map
 /// 1:1). No alpha: every catalogue token is opaque, and the
 /// contrast math forces opacity the same way the core does.
-struct LinkpointRGB {
+struct LinkpointRGB: Equatable {
     var red: Double
     var green: Double
     var blue: Double
@@ -868,6 +868,25 @@ func buildLinkpointExtraColors(palette: PaletteDef, layout: LayoutPack = LayoutP
         isLight: effectiveLight)
 }
 
+/// The accent slots a matched on-colour can be resolved for —
+/// the Android `ThemedToolChrome.onColorFor` mapping, as an enum
+/// instead of a colour-equality match (Swift has no cheap
+/// `Color`-identity for these slots, and an enum cannot be
+/// misread). Primary and any custom accent fall back to
+/// `onPrimary`, exactly as Android does.
+enum LinkpointAccent {
+    case primary
+    case secondary
+    case tertiary
+    case error
+    case ok
+    case warn
+    case info
+    case badge
+    /// Any accent that is none of the slots above.
+    case custom
+}
+
 /// One resolved theme: palette + layout + their built scheme and
 /// extra tokens. The bridge publishes the current theme; views read
 /// it from the environment.
@@ -891,25 +910,6 @@ struct LinkpointTheme {
             extra: buildLinkpointExtraColors(palette: palette, layout: layout),
             glassEffectsEnabled: glassEffectsEnabled)
     }
-
-/// The accent slots a matched on-colour can be resolved for —
-/// the Android `ThemedToolChrome.onColorFor` mapping, as an enum
-/// instead of a colour-equality match (Swift has no cheap
-/// `Color`-identity for these slots, and an enum cannot be
-/// misread). Primary and any custom accent fall back to
-/// `onPrimary`, exactly as Android does.
-enum LinkpointAccent {
-    case primary
-    case secondary
-    case tertiary
-    case error
-    case ok
-    case warn
-    case info
-    case badge
-    /// Any accent that is none of the slots above.
-    case custom
-}
 
     /// A section header in the pack's casing (uppercase packs
     /// shout; the rest use the text as written).

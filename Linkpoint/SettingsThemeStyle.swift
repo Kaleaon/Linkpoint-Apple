@@ -87,12 +87,12 @@ enum SettingsThemeStyle {
     /// LIQUID_GLASS + M3_EXPRESSIVE 14.
     static func listSpacing(_ layout: LayoutPack) -> CGFloat {
         switch layout.navChrome {
-        case .compactDock, .bottomTerminal, .pipBoy:
+        case .compactDock, .bottomTerminal, .pipBoy, .winampClassic, .win95Classic:
             return 10
         case .lcarsSplitFrame, .stargateCommand:
             return 12
         case .bottomDock, .bottomEditorial, .topPivot,
-             .liquidGlass, .m3Expressive:
+             .liquidGlass, .m3Expressive, .frutigerAero, .pspXmb, .macAqua:
             return 14
         case .leftRail, .orbitalHud:
             return 12
@@ -106,7 +106,7 @@ enum SettingsThemeStyle {
         switch layout.navChrome {
         case .topPivot:
             return .rectangle
-        case .bottomTerminal, .pipBoy:
+        case .bottomTerminal, .pipBoy, .winampClassic, .win95Classic:
             return .rounded(2)
         case .bottomEditorial:
             return .rounded(2)
@@ -114,7 +114,8 @@ enum SettingsThemeStyle {
             return .rounded(4)
         case .compactDock:
             return .rounded(8)
-        case .lcarsSplitFrame, .orbitalHud, .liquidGlass, .m3Expressive:
+        case .lcarsSplitFrame, .orbitalHud, .liquidGlass, .m3Expressive,
+             .frutigerAero, .pspXmb, .macAqua:
             return .pill
         case .bottomDock:
             // `RoundedCornerShape(layout.cornerSmall)` — POLISHED is 10.
@@ -129,14 +130,14 @@ enum SettingsThemeStyle {
         switch layout.navChrome {
         case .topPivot:
             return .rectangle
-        case .bottomTerminal, .bottomEditorial, .pipBoy:
+        case .bottomTerminal, .bottomEditorial, .pipBoy, .winampClassic, .win95Classic:
             return .rounded(2)
         case .leftRail, .stargateCommand:
             return .rounded(4)
         case .compactDock:
             return .rounded(6)
         case .lcarsSplitFrame, .orbitalHud, .bottomDock,
-             .liquidGlass, .m3Expressive:
+             .liquidGlass, .m3Expressive, .frutigerAero, .pspXmb, .macAqua:
             return .pill
         }
     }
@@ -160,7 +161,8 @@ enum SettingsThemeStyle {
         case .leftRail, .bottomEditorial:
             return .verticalBar(width: 3, height: 16)
         case .bottomDock, .topPivot, .compactDock,
-             .orbitalHud, .liquidGlass, .m3Expressive:
+             .orbitalHud, .liquidGlass, .m3Expressive,
+             .winampClassic, .win95Classic, .frutigerAero, .pspXmb, .macAqua:
             return .shapedSquare(size: 10, shape: badgeShape(layout))
         }
     }

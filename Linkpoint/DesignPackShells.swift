@@ -185,7 +185,7 @@ struct CrtScanlineOverlayView: View {
         if isEnabled {
             Canvas { context, size in
                 let scheme = theme.scheme
-                let isLight = scheme.isLight
+                let isLight = theme.extra.isLight
                 let lineColor = (isLight ? scheme.primary.color : .black)
                     .opacity(isLight
                         ? CrtScanlineOverlayStyle.lightLineAlpha

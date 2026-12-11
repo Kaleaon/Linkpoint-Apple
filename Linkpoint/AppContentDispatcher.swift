@@ -320,13 +320,25 @@ struct AppContentDispatcherView: View {
     private var activeContent: some View {
         switch selectedTab {
         case .chat:
+            #if canImport(UIKit)
             ChatComposerView()
+            #else
+            Text("Chat requires iOS.")
+            #endif
         case .people:
+            #if canImport(UIKit)
             GroupChatView()
+            #else
+            Text("People requires iOS.")
+            #endif
         case .radar:
             RadarScreenView(layout: layout, inputs: radar)
         case .map:
+            #if canImport(UIKit)
             MinimapView()
+            #else
+            Text("Map requires iOS.")
+            #endif
         case .world:
             #if canImport(UIKit)
             WorldViewportView()
