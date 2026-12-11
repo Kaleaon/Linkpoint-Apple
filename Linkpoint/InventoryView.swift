@@ -35,6 +35,7 @@ import SwiftUI
 /// The inventory workspace: folder navigation, global search, and
 /// the organisation actions for one folder or item at a time.
 struct InventoryView: View {
+    var embeddedInNavigationStack: Bool = false
     @EnvironmentObject private var bridge: SessionBridge
     @State private var path: [UUID] = []
     @State private var filterQuery = ""
@@ -112,40 +113,14 @@ struct InventoryView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 0) {
-                headerRow
-                if bridge.unpackProgress != .idle {
-                    InventoryUnpackStatusBanner(state: bridge.unpackProgress) {
-                        bridge.dismissUnpackProgress()
-                    }
-                }
-                searchField
-                filterTabRow
-                if let error {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(error)
-                            .font(.caption)
-                            .foregroundStyle(.red)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        if canRetryInventoryLoad {
-                            Button("Retry") { inventoryLoadAttempt += 1 }
-                                .frame(maxWidth: .infinity, alignment: .trailing)
-                                .frame(minHeight: 44)
-                                .accessibilityIdentifier("inventory_retry_load")
-                        }
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 4)
-                }
-                if visible.folders.isEmpty && visible.items.isEmpty && !loading && error == nil {
-                    emptyState
-                } else {
-                    entryList
+        Group {
+            if embeddedInNavigationStack {
+                inventoryBody
+            } else {
+                NavigationStack {
+                    inventoryBody
                 }
             }
-            .navigationTitle(visible.isGlobalSearch ? "Search Results" : (currentFolder?.name ?? "Inventory"))
-            .navigationBarTitleDisplayMode(.inline)
         }
         .onAppear { bridge.refreshInventorySnapshot() }
         .task(id: "\(current?.uuidString ?? "none")-\(inventoryLoadAttempt)") { fetchCurrentIfNeeded() }
@@ -368,6 +343,42 @@ struct InventoryView: View {
                 onSaved: { _ in notecardEditorMode = nil },
                 onDismiss: { notecardEditorMode = nil })
         }
+    }
+
+    private var inventoryBody: some View {
+        VStack(spacing: 0) {
+            headerRow
+            if bridge.unpackProgress != .idle {
+                InventoryUnpackStatusBanner(state: bridge.unpackProgress) {
+                    bridge.dismissUnpackProgress()
+                }
+            }
+            searchField
+            filterTabRow
+            if let error {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(error)
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if canRetryInventoryLoad {
+                        Button("Retry") { inventoryLoadAttempt += 1 }
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                            .frame(minHeight: 44)
+                            .accessibilityIdentifier("inventory_retry_load")
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 4)
+            }
+            if visible.folders.isEmpty && visible.items.isEmpty && !loading && error == nil {
+                emptyState
+            } else {
+                entryList
+            }
+        }
+        .navigationTitle(visible.isGlobalSearch ? "Search Results" : (currentFolder?.name ?? "Inventory"))
+        .navigationBarTitleDisplayMode(.inline)
     }
 
     // MARK: - Header, search, list

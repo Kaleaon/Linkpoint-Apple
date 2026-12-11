@@ -68,6 +68,7 @@ func diagnosticsSummaryLines(
 struct DiagnosticsSummaryView: View {
     @EnvironmentObject private var bridge: SessionBridge
     let regionName: String
+    var embeddedInNavigationStack: Bool = false
 
     private var lines: [String] {
         diagnosticsSummaryLines(
@@ -87,18 +88,26 @@ struct DiagnosticsSummaryView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    ForEach(lines, id: \.self) { line in
-                        Text(line)
-                    }
+        if embeddedInNavigationStack {
+            content
+        } else {
+            NavigationStack {
+                content
+            }
+        }
+    }
+
+    private var content: some View {
+        List {
+            Section {
+                ForEach(lines, id: \.self) { line in
+                    Text(line)
                 }
             }
-            .navigationTitle("Diagnostics")
-            .onAppear {
-                bridge.refreshDiagnosticsState()
-            }
+        }
+        .navigationTitle("Diagnostics")
+        .onAppear {
+            bridge.refreshDiagnosticsState()
         }
     }
 }

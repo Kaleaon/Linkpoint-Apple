@@ -888,14 +888,14 @@ final class SessionBridge: ObservableObject {
     /// `refreshMeshLodDiagnostics()` after every store call the
     /// bridge makes.
     let meshLodStore = MeshLodStore()
-    /// `RenderVolumeLODFactor` (viewer default 1.0, mirrors
-    /// Android `WorldRenderer.lodFactor`); the LOD UI prefs wiring
-    /// landed in mirror cycle 14 (`LodPreferences`,
-    /// `setLodFactor` / `setDrawDistance` / `setShowLodDebug`).
-    @Published var lodFactor: Float = MeshLod.defaultLodFactor
+    /// `RenderVolumeLODFactor` (reconciled default 1.25x from
+    /// `GraphicsRenderPreferences` / `WorldRenderOptimization`);
+    /// kept synchronized with `graphicsRenderPreferences.lodFactor`.
+    @Published var lodFactor: Float = LodPreferences.defaultLodFactor
     /// Draw distance in metres — the trunk's distance cull
-    /// (default 192, the trunk's MAX_DISTANCE). NOT lodFactor
-    /// (K-LOD-2): it removes objects, lodFactor degrades them.
+    /// (reconciled default 128 m from `GraphicsRenderPreferences` /
+    /// `WorldRenderOptimization`). NOT lodFactor (K-LOD-2): it
+    /// removes objects, lodFactor degrades them.
     @Published var drawDistance: Int = LodPreferences.defaultDrawDistance
     /// Show the LOD debug overlay (default off). Shell-side state —
     /// the overlay is a shell rendering choice over renderer data,
@@ -1534,17 +1534,18 @@ final class SessionBridge: ObservableObject {
                     // directory is not an error — the list is empty.
                     self.directorAccount = (gridKey: grid.key, name: name)
                     self.directorRefreshTrackNames()
-                    // LOD UI (design §6, mirror cycle 14): load this
-                    // account's LOD preferences and apply them
-                    // BEFORE the world view can meet the renderer —
-                    // the stored lodFactor is the factor the
-                    // resolver uses from the first frame, not
-                    // applied after the default has already been
-                    // shown. A missing file is not an error — the
-                    // viewer defaults stand.
-                    let lodPrefs = LodPreferences.load(gridKey: grid.key, name: name)
+                    // LOD UI (design §6, mirror cycle 14): reconcile
+                    // drawDistance and lodFactor from
+                    // `graphicsRenderPreferences` (single source of
+                    // truth) while preserving the persisted
+                    // `showLodDebug` toggle.
+                    let storedLodPrefs = LodPreferences.load(gridKey: grid.key, name: name)
+                    let reconciledLodPrefs = LodPreferences.reconciled(
+                        with: self.graphicsRenderPreferences,
+                        showLodDebug: storedLodPrefs.showLodDebug
+                    )
                     self.lodAccount = (gridKey: grid.key, name: name)
-                    self.applyLodPreferences(lodPrefs)
+                    self.applyLodPreferences(reconciledLodPrefs)
                     // Streaming cache (mirror cycle 75): build
                     // this account's cache manager + streaming
                     // controller BEFORE any fetcher can meet the
@@ -1959,13 +1960,22 @@ final class SessionBridge: ObservableObject {
     /// (O116.5); until then the trunk defaults stand at the
     /// renderer and these prefs are settings-only.
     func updateGraphicsRenderPreferences(_ preferences: GraphicsRenderPreferences) {
-        graphicsRenderPreferences = preferences
+        let clamped = preferences.clamped()
+        graphicsRenderPreferences = clamped
         // The committed prefs carry the backend key: keep the
         // published selection in step (backend changes themselves
         // go through `setRenderBackend`, which also persists).
-        renderBackend = RenderBackend.byKey(preferences.renderBackendKey)
+        renderBackend = RenderBackend.byKey(clamped.renderBackendKey)
         if let account = graphicsRenderAccount {
-            preferences.save(gridKey: account.gridKey, name: account.name)
+            clamped.save(gridKey: account.gridKey, name: account.name)
+        }
+        // Keep bridged `lodFactor` and `drawDistance` synchronized
+        // with `GraphicsRenderPreferences` as the single source of
+        // truth.
+        let reconciledLod = LodPreferences.reconciled(with: clamped, showLodDebug: showLodDebug)
+        applyLodPreferences(reconciledLod)
+        if let account = lodAccount {
+            reconciledLod.save(gridKey: account.gridKey, name: account.name)
         }
         // A manual settings change re-arms adaptive quality from the
         // new preferences — the PC's `armAdaptiveQuality` on
@@ -2074,10 +2084,15 @@ final class SessionBridge: ObservableObject {
     /// (the PC re-pins `currentLevel` after applying for exactly
     /// this reason; here the session already holds it).
     private func applyAdaptivePreset(_ preset: GraphicsPreset, reason: String) {
-        let next = graphicsRenderPreferences.applyingPreset(preset)
+        let next = graphicsRenderPreferences.applyingPreset(preset).clamped()
         graphicsRenderPreferences = next
         if let account = graphicsRenderAccount {
             next.save(gridKey: account.gridKey, name: account.name)
+        }
+        let reconciledLod = LodPreferences.reconciled(with: next, showLodDebug: showLodDebug)
+        applyLodPreferences(reconciledLod)
+        if let account = lodAccount {
+            reconciledLod.save(gridKey: account.gridKey, name: account.name)
         }
         adaptiveQualityStatus = "Adaptive quality stepped to \(preset.label) (\(reason))"
     }
@@ -8197,10 +8212,26 @@ final class SessionBridge: ObservableObject {
     }
 
     /// Replace the LOD preferences for the logged-in account:
-    /// persist under the account's key and apply. The settings UI
-    /// calls this; until it lands, the viewer defaults stand.
+    /// synchronize `lodFactor` and `drawDistance` into
+    /// `graphicsRenderPreferences` (single source of truth), persist
+    /// both stores under the account's key, and apply. Backward-
+    /// compatible entry point for callers outside `GraphicsSettingsView`.
     func updateLodPreferences(_ preferences: LodPreferences) {
         let clamped = preferences.clamped()
+        let renderChanged =
+            abs(graphicsRenderPreferences.lodFactor - clamped.lodFactor) > 0.0001
+            || Int(graphicsRenderPreferences.drawDistanceMeters.rounded()) != clamped.drawDistance
+        if renderChanged {
+            var updatedGraphics = graphicsRenderPreferences
+            updatedGraphics.lodFactor = clamped.lodFactor
+            updatedGraphics.drawDistanceMeters = Float(clamped.drawDistance)
+            let clampedGraphics = updatedGraphics.clamped()
+            graphicsRenderPreferences = clampedGraphics
+            if let account = graphicsRenderAccount {
+                clampedGraphics.save(gridKey: account.gridKey, name: account.name)
+            }
+            armAdaptiveQuality()
+        }
         applyLodPreferences(clamped)
         if let account = lodAccount {
             clamped.save(gridKey: account.gridKey, name: account.name)

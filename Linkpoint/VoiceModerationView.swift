@@ -58,11 +58,21 @@ import SwiftUI
 /// moderation menu + self-mute banner + voice-processing settings.
 /// Presented from ConnectedView ("Voice moderation").
 struct VoiceModerationView: View {
+    var embeddedInNavigationStack: Bool = false
     @EnvironmentObject private var bridge: SessionBridge
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        NavigationStack {
+        if embeddedInNavigationStack {
+            content
+        } else {
+            NavigationStack {
+                content
+            }
+        }
+    }
+
+    private var content: some View {
             List {
                 // Self-mute banner (VoiceEvent.SelfModeratorMuted):
                 // a moderator muted / unmuted the LOCAL user. The
@@ -144,8 +154,10 @@ struct VoiceModerationView: View {
             }
             .navigationTitle("Voice moderation")
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                if !embeddedInNavigationStack {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { dismiss() }
+                    }
                 }
             }
             .onAppear {
@@ -156,7 +168,6 @@ struct VoiceModerationView: View {
                 bridge.refreshModerationContext()
                 bridge.refreshVoiceParticipants()
             }
-        }
     }
 }
 

@@ -138,10 +138,20 @@ extension View {
 /// screen, the same pattern as Camera and Text Mode.
 struct UpdateSettingsView: View {
     @ObservedObject var controller: AppUpdateController
+    var embeddedInNavigationStack: Bool = false
     @Environment(\.linkpointTheme) private var theme
 
     var body: some View {
-        NavigationStack {
+        if embeddedInNavigationStack {
+            content
+        } else {
+            NavigationStack {
+                content
+            }
+        }
+    }
+
+    private var content: some View {
             VStack(alignment: .leading, spacing: 16) {
                 Text("Version \(installedAppVersion()) (build \(installedBuildNumber()))")
                     .font(.footnote)
@@ -210,6 +220,5 @@ struct UpdateSettingsView: View {
             .padding()
             .background(theme.scheme.background.color)
             .navigationTitle(theme.header("Updates"))
-        }
     }
 }
