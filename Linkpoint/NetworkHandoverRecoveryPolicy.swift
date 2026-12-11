@@ -1,0 +1,420 @@
+// Linkpoint for iOS — mobile network handover recovery /
+// cancellable login+teleport (mirror cycle 424, STAGED).
+//
+// Swift translation of Android merge
+// cd1ee0163fa9bc6feb4cdfcaac0071a13b852eda (PR #72, "Recover
+// mobile network handovers, persist disconnect feedback, and
+// make login/teleport flows cancellable", +1678/-233, parents
+// 16c129fb + b41ab0ed), read exactly via PAT route
+// (GH_LIMIT=1000000, STATUS 200): 19 files — core ViewerSession
+// +287/-60, Http +116/-74, Caps/Circuit/Login/NetworkMonitor/
+// ErrorRecoveryManager/Messages/Models, shell ViewerHost +
+// AndroidConnectivityObserver + OkHttpViewerHttp + LoginScreen
+// + ErrorRecoveryComponents + Root/DesignPackShells, tests
+// MobileNetworkRecoveryTest +535 and
+// MobileNetworkHandoverAndDisconnectUiTest +152.
+// Landing BLOCKED on s896 flag — staged only, not landed to
+// Kaleaon/Linkpoint-Apple (remote 22510a82). No Xcode here —
+// Apple proof pending, UNVERIFIED-ON-APPLE.
+//
+// iOS parameters (translation, never Android/macOS copy):
+// Swift/SwiftUI, touch, single-window phone/tablet, safe areas
+// owned by shell, strict lifecycle/background limits. The
+// shell feeds NWPathMonitor snapshots (interface identity =
+// NWInterface name+type, the analogue of Android networkHandle)
+// into this pure policy; URLSessionTask cancellation is the
+// analogue of OkHttp Call.cancel()/socket close; scenePhase
+// background DEFERS a rebind until .active because iOS suspends
+// UDP sockets (Android has no such gate — flagged G-424-2).
+// Pure value types only: no SwiftUI/UIKit/Network imports.
+// Session/circuit/caps execution is base-candidate once U-67
+// clears; base untouched this cycle.
+
+import Foundation
+
+enum NetworkHandoverRecoveryPolicy {
+    // Android constants, exact.
+    static let eventQueueMaxTransientFailures = 15
+    static let eventQueueBaseBackoffMs: Int64 = 1_000
+    static let eventQueuePollTimeoutMs = 100_000
+    static let maxCapRefreshes = 4
+    static let loginStepTimeoutMs = 20_000
+    static let loginOverallTimeoutMs: Int64 = 45_000
+    static let loginMaxRedirectSteps = 4
+    static let teleportTimeoutMs: Int64 = 45_000
+    static let reconnectProbeMs: Int64 = 3_000
+    static let reconnectProbePollMs: Int64 = 50
+    static let circuitTimeoutMaxRetries = 3
+    static let circuitSocketTimeoutMs = 500
+    static let minTouchTargetPt: Double = 44 // iOS floor (Android 48dp)
+
+    enum ConnectionState: Equatable {
+        case disconnected, connecting, connected, reconnecting, loggingOut
+    }
+
+    // MARK: - Network generation (BasicNetworkMonitor)
+
+    struct NetworkGeneration: Equatable {
+        private(set) var isOnline: Bool
+        private(set) var generation: Int64 = 0
+        init(initialOnline: Bool = true) { isOnline = initialOnline }
+
+        /// setOnlineStatus: generation bumps ONLY on offline->online.
+        mutating func setOnline(_ online: Bool) {
+            let wasOnline = isOnline
+            isOnline = online
+            if !wasOnline && online { generation += 1 }
+        }
+
+        /// notifyNetworkHandover: forces online, always bumps.
+        mutating func notifyHandover() {
+            isOnline = true
+            generation += 1
+        }
+    }
+
+    // MARK: - Interface snapshot (AndroidConnectivityObserver)
+
+    /// One NWPathMonitor snapshot. `interfaceID` nil = unknown.
+    struct PathSnapshot: Equatable {
+        var interfaceID: String?
+        var online: Bool
+    }
+
+    enum SnapshotAction: Equatable {
+        case markOffline          // active (or unknown) interface lost
+        case ignoreStaleOffline   // abandoned interface; keep current
+        case handover             // different interface, still online
+        case online               // same/first interface online
+    }
+
+    struct InterfaceTracker: Equatable {
+        private(set) var activeInterfaceID: String?
+        private(set) var monitor: NetworkGeneration
+        init(initialOnline: Bool = true) {
+            monitor = NetworkGeneration(initialOnline: initialOnline)
+        }
+        var handoverCount: Int64 { monitor.generation }
+
+        /// onNetworkSnapshot, exact Android transition table.
+        @discardableResult
+        mutating func apply(_ snapshot: PathSnapshot) -> SnapshotAction {
+            if !snapshot.online {
+                let matchesActive = snapshot.interfaceID == nil
+                    || activeInterfaceID == nil
+                    || activeInterfaceID == snapshot.interfaceID
+                if matchesActive {
+                    activeInterfaceID = nil
+                    monitor.setOnline(false)
+                    return .markOffline
+                }
+                return .ignoreStaleOffline
+            }
+            let prev = activeInterfaceID
+            if let id = snapshot.interfaceID { activeInterfaceID = id }
+            let switched = prev != nil && snapshot.interfaceID != nil
+                && prev != snapshot.interfaceID
+            if switched {
+                monitor.notifyHandover()
+                return .handover
+            }
+            monitor.setOnline(true)
+            return .online
+        }
+
+        /// onUnavailable: clear handle, mark offline.
+        mutating func unavailable() {
+            activeInterfaceID = nil
+            monitor.setOnline(false)
+        }
+    }
+
+    /// Host reaction to a generation bump: rebind only when the
+    /// generation advanced, we are online, and a session is live.
+    /// iOS addition: defer while backgrounded (G-424-2).
+    enum GenerationReaction: Equatable { case ignore, rebindNow, deferUntilActive }
+    static func generationReaction(
+        newGeneration: Int64, lastGeneration: Int64, isOnline: Bool,
+        state: ConnectionState, appIsActive: Bool
+    ) -> GenerationReaction {
+        guard newGeneration > lastGeneration, isOnline,
+              state == .connected || state == .reconnecting
+        else { return .ignore }
+        return appIsActive ? .rebindNow : .deferUntilActive
+    }
+
+    // MARK: - Circuit rebind (Circuit.rebind)
+
+    /// Rebind replaces the socket in place: sequence, pending
+    /// reliable, toAck and seen sets are PRESERVED; unacked
+    /// reliable packets retransmit immediately; closed refuses.
+    static func canRebindCircuit(closed: Bool) -> Bool { !closed }
+
+    /// Session-level rebind gate: live state + root circuit +
+    /// root rebind success; children rebind best-effort.
+    static func canRebindTransport(
+        state: ConnectionState, hasRootCircuit: Bool, rootRebindOK: Bool
+    ) -> Bool {
+        (state == .connected || state == .reconnecting)
+            && hasRootCircuit && rootRebindOK
+    }
+
+    /// Post-rebind resend set per circuit, exact order.
+    enum RebindMessage: Equatable {
+        case useCircuitCode, agentUpdate, startPingCheck
+    }
+    static let rebindMessageOrder: [RebindMessage] =
+        [.useCircuitCode, .agentUpdate, .startPingCheck]
+
+    /// StartPingCheck wire fields: pingId u8 masked, oldestUnacked u32.
+    static func startPingCheckFields(
+        pingID: Int, oldestUnacked: Int = 0
+    ) -> (pingID: UInt8, oldestUnacked: UInt32) {
+        (UInt8(pingID & 0xFF), UInt32(oldestUnacked & 0xFFFF_FFFF))
+    }
+
+    /// Default agent position when region position is unknown.
+    static let rebindDefaultPosition: (x: Float, y: Float, z: Float) =
+        (128, 128, 30)
+
+    /// Caps restart after rebind preserves the environment;
+    /// a fresh region entry does not.
+    static func shouldRequestEnvironment(
+        preserveEnvironment: Bool, environmentIsFallback: Bool
+    ) -> Bool { !preserveEnvironment || environmentIsFallback }
+
+    // MARK: - EventQueue (Caps.EventQueue)
+
+    enum EventQueueExit: Equatable { case cancelled, gone404, maxFailures }
+
+    enum EventQueueStep: Equatable {
+        case waitForOnline        // paused offline; ack kept, no failure counted
+        case exit(EventQueueExit)
+        case heldPollContinue     // 499/502/503/504: failures reset, ack kept
+        case deliverAndContinue   // 2xx: failures reset
+        case transientFailure(backoffMs: Int64)
+    }
+
+    /// One poll outcome. `failures` is the count BEFORE this outcome.
+    static func eventQueueStep(
+        status: Int?, failures: Int, isOnline: Bool,
+        maxTransientFailures: Int = eventQueueMaxTransientFailures,
+        baseBackoffMs: Int64 = eventQueueBaseBackoffMs
+    ) -> EventQueueStep {
+        if !isOnline { return .waitForOnline }
+        guard let status else {
+            // Transport exception while online.
+            let next = failures + 1
+            if next >= maxTransientFailures { return .exit(.maxFailures) }
+            return .transientFailure(
+                backoffMs: min(baseBackoffMs * Int64(next), baseBackoffMs * 15))
+        }
+        switch status {
+        case 404: return .exit(.gone404)
+        case 499, 502, 503, 504: return .heldPollContinue
+        case 200..<300: return .deliverAndContinue
+        default:
+            let next = failures + 1
+            if next >= maxTransientFailures { return .exit(.maxFailures) }
+            return .transientFailure(
+                backoffMs: min(baseBackoffMs * Int64(next), baseBackoffMs * 15))
+        }
+    }
+
+    /// GONE_404 handling: refresh seed caps up to maxCapRefreshes
+    /// times (delay base*goneRefreshes), then surface the error.
+    /// goneRefreshes is post-increment (1-based).
+    static func capRefreshDecision(
+        goneRefreshes: Int, baseBackoffMs: Int64 = eventQueueBaseBackoffMs
+    ) -> (refresh: Bool, delayMs: Int64) {
+        if goneRefreshes >= maxCapRefreshes { return (false, 0) }
+        return (true, baseBackoffMs * Int64(goneRefreshes))
+    }
+
+    /// 404 error is suppressed while refreshes remain; other
+    /// event-queue errors surface as notices immediately.
+    static func shouldSurfaceEventQueueError(_ message: String) -> Bool {
+        !message.contains("HTTP 404")
+    }
+
+    // MARK: - Cancellable login (LoginClient + ViewerHost)
+
+    /// Overall timeout surfaces as an IO-style error, never as
+    /// cancellation; user cancellation stays cancellation.
+    enum LoginAbort: Equatable { case userCancelled, timedOut(seconds: Int64) }
+    static func loginTimeoutError(
+        overallTimeoutMs: Int64 = loginOverallTimeoutMs
+    ) -> LoginAbort { .timedOut(seconds: overallTimeoutMs / 1000) }
+
+    /// cancelLogin: always drop the login task + return UI to
+    /// idle; tear the session down only mid-connect/logout.
+    static func cancelLoginTearsDownSession(state: ConnectionState) -> Bool {
+        state == .connecting || state == .loggingOut
+    }
+
+    /// cancelConnection: no-op when already disconnected.
+    static func cancelConnectionActs(state: ConnectionState) -> Bool {
+        state != .disconnected
+    }
+
+    /// A finishing logout tears down only if it is still the
+    /// current logout and state is still loggingOut (a newer
+    /// session must not be killed by the old logout).
+    static func logoutCompletionTearsDown(
+        isCurrentLogout: Bool, state: ConnectionState
+    ) -> Bool { isCurrentLogout && state == .loggingOut }
+
+    /// HTTP cancellation contract: cancelling the awaiting task
+    /// cancels the in-flight request immediately (test bound:
+    /// abort observed < 1 s); a late response is dropped.
+    static let httpCancelAbortBoundMs: Int64 = 1_000
+    static func httpResultDelivered(taskActive: Bool) -> Bool { taskActive }
+
+    // MARK: - Cancellable / deadline teleport
+
+    enum TeleportPhase: Equatable {
+        case contacting, preparing, arriving, completed, failed
+    }
+
+    /// Deadline fires only for the same attempt, not cancelled,
+    /// still waiting, not already completed/failed.
+    static func teleportDeadlineFires(
+        cancelled: Bool, askedAtMs: Int64, attemptMatches: Bool,
+        phase: TeleportPhase?
+    ) -> Bool {
+        !cancelled && askedAtMs != 0 && attemptMatches
+            && phase != nil && phase != .completed && phase != .failed
+    }
+
+    /// Progress updates with requireActive are dropped when the
+    /// session is gone or the teleport was cancelled — late
+    /// packets never reopen a cancelled sheet.
+    static func teleportProgressAccepted(
+        hasSession: Bool, cancelled: Bool, requireActive: Bool
+    ) -> Bool { !requireActive || (hasSession && !cancelled) }
+
+    /// Preparing percent: floor 65 once preparing, never regress.
+    static func preparingPercent(currentPercent: Int?) -> Int {
+        let current = currentPercent ?? 40
+        return current < 65 ? 65 : current
+    }
+    static let teleportContactingPercent = 40
+    static let teleportArrivingPercent = 90
+
+    // MARK: - Silence watchdog / reconnecting
+
+    enum WatchdogAction: Equatable {
+        case disconnectNow        // no recovery manager wired
+        case waitForOnline        // offline: wait up to silence timeout
+        case probeRebind          // online: bounded rebind retries
+        case alreadyRecovered     // traffic resumed meanwhile
+        case standDown            // disconnected / logging out
+    }
+    static func watchdogAction(
+        hasRecovery: Bool, isOnline: Bool, state: ConnectionState
+    ) -> WatchdogAction {
+        if state == .connected { return .alreadyRecovered }
+        if state == .disconnected || state == .loggingOut { return .standDown }
+        if !hasRecovery { return .disconnectNow }
+        return isOnline ? .probeRebind : .waitForOnline
+    }
+
+    /// Any inbound circuit message while reconnecting restores
+    /// connected and clears the active recovery error.
+    static func inboundRestoresConnected(state: ConnectionState) -> Bool {
+        state == .reconnecting
+    }
+
+    /// Probe success: newer inbound traffic than before rebind,
+    /// or state already back to connected, within the probe window.
+    static func probeSucceeded(
+        lastReceivedAtMs: Int64, beforeMs: Int64, state: ConnectionState
+    ) -> Bool { lastReceivedAtMs > beforeMs || state == .connected }
+
+    // MARK: - Persistent disconnect notice (ViewerHost/LoginScreen)
+
+    struct DisconnectNotice: Equatable {
+        var reason: String
+        var regionName: String?
+        var timestampMs: Int64
+
+        /// Exact Android formatting: blank reason defaults,
+        /// trailing period stripped then re-added once, region
+        /// appended only if not already named (case-insensitive).
+        func formattedDetail() -> String {
+            var clean = reason.trimmingCharacters(in: .whitespacesAndNewlines)
+            if clean.isEmpty { clean = "The simulator stopped responding" }
+            while clean.hasSuffix(".") { clean.removeLast() }
+            let region = regionName?
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if let region, !region.isEmpty,
+               clean.range(of: region, options: .caseInsensitive) == nil {
+                return "\(clean) in \(region)."
+            }
+            return "\(clean)."
+        }
+
+        var reconnectLabel: String {
+            if let region = regionName,
+               !region.trimmingCharacters(in: .whitespaces).isEmpty {
+                return "Reconnect to \(region)"
+            }
+            return "Reconnect"
+        }
+    }
+
+    /// Notice is recorded only for unexpected drops, never for
+    /// a user-initiated logout; starting a login clears it.
+    static func shouldRecordDisconnectNotice(userInitiatedLogout: Bool) -> Bool {
+        !userInitiatedLogout
+    }
+
+    /// Reconnect button gate, exact.
+    static func canReconnect(
+        working: Bool, name: String, password: String, tosAccepted: Bool
+    ) -> Bool {
+        !working
+            && !name.trimmingCharacters(in: .whitespaces).isEmpty
+            && !password.isEmpty && tosAccepted
+    }
+
+    static let disconnectTitle = "Session disconnected"
+    static let disconnectDismissLabel = "Dismiss alert"
+    static let cancelLabel = "Cancel"
+
+    /// Manual retry: clear active error, drain queue, and rebind
+    /// when a session is live/reconnecting.
+    static func retryRebinds(state: ConnectionState) -> Bool {
+        state == .reconnecting || state == .connected
+    }
+
+    // MARK: - Recovery redaction (ErrorRecoveryManager)
+
+    static let sensitiveKeys: Set<String> = [
+        "password", "pass", "token", "mfatoken", "mfahash", "auth",
+        "authorization", "cookie", "secret", "credential", "credentials",
+        "email", "ssn", "seedcapability", "seed_capability", "capability",
+        "capurl", "cap_url", "sessionid", "session_id", "circuitcode",
+        "circuit_code",
+    ]
+
+    static func isSensitiveKey(_ key: String) -> Bool {
+        let lower = key.lowercased()
+        if sensitiveKeys.contains(lower) { return true }
+        return ["pass", "token", "secret", "session", "capability",
+                "cap_url", "capurl", "seedcap"].contains { lower.contains($0) }
+    }
+
+    static func sanitize(_ data: [String: String?]) -> [String: String] {
+        var out: [String: String] = [:]
+        for (key, value) in data {
+            out[key] = isSensitiveKey(key) ? "[REDACTED]" : (value ?? "null")
+        }
+        return out
+    }
+
+    /// Cancelling a retry task removes it from the queue and
+    /// rethrows; it is not counted as a failed attempt.
+    enum RetryCancellation: Equatable { case removeAndRethrow }
+    static let retryCancellation = RetryCancellation.removeAndRethrow
+}
