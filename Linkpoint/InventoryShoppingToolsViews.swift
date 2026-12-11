@@ -362,6 +362,9 @@ struct NotecardEditorView: View {
 struct InventoryUnpackStatusBanner: View {
     let state: UnpackProgressState
     let onDismiss: () -> Void
+    /// Cycle 463 (#117B): manual cleanup for an unconfirmed
+    /// box kept in-world (Android deleteUnpackedBox).
+    var onDeleteBox: ((Int64) -> Void)? = nil
 
     var body: some View {
         if state != .idle {
@@ -373,6 +376,9 @@ struct InventoryUnpackStatusBanner: View {
                 case .done:
                     Image(systemName: "checkmark.circle.fill")
                         .foregroundStyle(.green)
+                case .unconfirmed:
+                    Image(systemName: "exclamationmark.circle")
+                        .foregroundStyle(.orange)
                 case .error:
                     Image(systemName: "archivebox")
                         .foregroundStyle(.red)
@@ -387,6 +393,13 @@ struct InventoryUnpackStatusBanner: View {
                     Text(state.detail)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
+                    if case .unconfirmed(_, _, let boxLocalId) = state,
+                       let onDeleteBox {
+                        Button("Delete Box") { onDeleteBox(boxLocalId) }
+                            .buttonStyle(.bordered)
+                            .frame(minHeight: 44)
+                            .accessibilityIdentifier("inventory_unpack_banner_delete_box")
+                    }
                 }
                 Spacer()
                 if !isWorking {
@@ -422,6 +435,7 @@ struct InventoryUnpackStatusBanner: View {
         switch state {
         case .working: return Color(.secondarySystemBackground)
         case .done: return Color.green.opacity(0.15)
+        case .unconfirmed: return Color.orange.opacity(0.15)
         case .error: return Color.red.opacity(0.15)
         case .idle: return .clear
         }
@@ -431,6 +445,7 @@ struct InventoryUnpackStatusBanner: View {
         switch state {
         case .working: return .secondary
         case .done: return .green
+        case .unconfirmed: return .orange
         case .error: return .red
         case .idle: return .clear
         }
