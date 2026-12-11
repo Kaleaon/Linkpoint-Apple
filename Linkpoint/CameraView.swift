@@ -91,7 +91,7 @@ enum CameraFloaterSliderRanges {
 }
 
 struct CameraView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(CameraDirectorStore.self) private var cameraDirectorStore
     @Environment(\.dismiss) private var dismiss
 
     @State private var newPresetName = ""
@@ -130,7 +130,7 @@ struct CameraView: View {
     /// built-in's name replaces that built-in (the official Save
     /// floater permits it) — the row shows the custom's values.
     private var shownPresets: [CameraPresetValue] {
-        let settings = bridge.cameraPresetSettings
+        let settings = cameraDirectorStore.cameraPresetSettings
         var shown = CameraPresetValue.builtIns
         for custom in settings.customs {
             if let index = shown.firstIndex(where: { $0.name == custom.name }) {
@@ -149,11 +149,11 @@ struct CameraView: View {
            let preset = shownPresets.first(where: { $0.name == name }) {
             return preset
         }
-        return bridge.cameraPresetSettings.activePreset()
+        return cameraDirectorStore.cameraPresetSettings.activePreset()
     }
 
     private var isCustomName: Bool {
-        bridge.cameraPresetSettings.customs.contains { $0.name == newPresetName }
+        cameraDirectorStore.cameraPresetSettings.customs.contains { $0.name == newPresetName }
     }
 
     /// The draft preset: the selected preset's offsets with the
@@ -232,7 +232,7 @@ struct CameraView: View {
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
-                    if preset.name == bridge.cameraPresetSettings.activeName {
+                    if preset.name == cameraDirectorStore.cameraPresetSettings.activeName {
                         Text("Active")
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -265,7 +265,7 @@ struct CameraView: View {
 
     private func accessibilityLabel(for preset: CameraPresetValue) -> String {
         var label = preset.name
-        if preset.name == bridge.cameraPresetSettings.activeName {
+        if preset.name == cameraDirectorStore.cameraPresetSettings.activeName {
             label += ", active preset"
         }
         if preset.name == selectedPreset.name {
@@ -356,7 +356,7 @@ struct CameraView: View {
 
     private var poseSection: some View {
         Section {
-            if let state = bridge.cameraState {
+            if let state = cameraDirectorStore.cameraState {
                 Text("Position \(formatVec3(state.position))")
                     .font(.caption)
                     .monospaced()
@@ -396,9 +396,9 @@ struct CameraView: View {
 
     private var modeSection: some View {
         Section {
-            Text("Mode \(bridge.cameraState.map { modeText($0.mode) } ?? "—")")
+            Text("Mode \(cameraDirectorStore.cameraState.map { modeText($0.mode) } ?? "—")")
                 .font(.body)
-                .accessibilityLabel("Camera mode \(bridge.cameraState.map { modeText($0.mode) } ?? "unknown")")
+                .accessibilityLabel("Camera mode \(cameraDirectorStore.cameraState.map { modeText($0.mode) } ?? "unknown")")
             HStack {
                 ForEach(CameraModeValue.allCases, id: \.self) { mode in
                     Button(modeText(mode)) {}
@@ -463,7 +463,7 @@ struct CameraView: View {
     private var resetSection: some View {
         Section {
             Button("Reset to defaults", role: .destructive) {
-                bridge.resetCameraPresets()
+                cameraDirectorStore.resetCameraPresets()
                 refresh()
                 status = "Presets reset — Rear View active, custom presets removed."
             }
@@ -477,7 +477,7 @@ struct CameraView: View {
 
     private var leapSection: some View {
         Section {
-            if let reply = bridge.leapCameraReply {
+            if let reply = cameraDirectorStore.leapCameraReply {
                 Text("Position \(formatVec(reply.position))")
                     .font(.caption)
                     .monospaced()
@@ -540,7 +540,7 @@ struct CameraView: View {
     }
 
     private func apply(_ preset: CameraPresetValue) {
-        if bridge.applyCameraPreset(preset.name) {
+        if cameraDirectorStore.applyCameraPreset(preset.name) {
             refresh()
             status = "Applied \"\(preset.name)\"."
         } else {
@@ -595,7 +595,7 @@ struct CameraView: View {
     /// live camera through save + apply.
     private func saveDraft(applyAfter: Bool) {
         let isBuiltIn = CameraPresetValue.builtInByName(selectedPreset.name) != nil
-        let hasCustom = bridge.cameraPresetSettings.customs.contains { $0.name == selectedPreset.name }
+        let hasCustom = cameraDirectorStore.cameraPresetSettings.customs.contains { $0.name == selectedPreset.name }
         if isBuiltIn && !hasCustom {
             pendingSaveShouldApply = applyAfter
             showingReplaceConfirm = true
@@ -607,14 +607,14 @@ struct CameraView: View {
     private func saveDraftConfirmed(applyAfter: Bool) {
         let preset = draftPreset
         if applyAfter {
-            if bridge.saveAndApplyCameraPreset(preset) {
+            if cameraDirectorStore.saveAndApplyCameraPreset(preset) {
                 refresh()
                 hasUnsavedEdits = false
                 status = "Saved and applied \"\(preset.name)\"."
             } else {
                 status = "Could not save \"\(preset.name)\"."
             }
-        } else if bridge.saveCameraPreset(preset) {
+        } else if cameraDirectorStore.saveCameraPreset(preset) {
             refresh()
             hasUnsavedEdits = false
             status = "Saved \"\(preset.name)\"."
@@ -631,7 +631,7 @@ struct CameraView: View {
             cameraOffset: CameraVec3(x: Float(newCameraX), y: Float(newCameraY), z: Float(newCameraZ)),
             focusOffset: CameraVec3(x: Float(newFocusX), y: Float(newFocusY), z: Float(newFocusZ))
         )
-        if bridge.saveCameraPreset(preset) {
+        if cameraDirectorStore.saveCameraPreset(preset) {
             refresh()
             status = "Saved \"\(name)\"."
         } else {
@@ -642,7 +642,7 @@ struct CameraView: View {
     private func deleteCustom() {
         let name = newPresetName.trimmingCharacters(in: .whitespaces)
         guard !name.isEmpty else { return }
-        if bridge.deleteCameraPreset(name) {
+        if cameraDirectorStore.deleteCameraPreset(name) {
             newPresetName = ""
             refresh()
             status = "Deleted \"\(name)\"."
@@ -652,7 +652,7 @@ struct CameraView: View {
     }
 
     private func copyActiveIntoForm() {
-        let active = bridge.cameraPresetSettings.activePreset()
+        let active = cameraDirectorStore.cameraPresetSettings.activePreset()
         newPresetName = active.name
         newCameraX = Double(active.cameraOffset.x)
         newCameraY = Double(active.cameraOffset.y)
@@ -663,12 +663,12 @@ struct CameraView: View {
     }
 
     private func refresh() {
-        bridge.refreshCameraState()
+        cameraDirectorStore.refreshCameraState()
         // Keep the save form honest: when it is untouched, it
         // defaults to the active preset's values (the Rear View
         // numbers at first open).
         if newPresetName.isEmpty {
-            let active = bridge.cameraPresetSettings.activePreset()
+            let active = cameraDirectorStore.cameraPresetSettings.activePreset()
             newCameraX = Double(active.cameraOffset.x)
             newCameraY = Double(active.cameraOffset.y)
             newCameraZ = Double(active.cameraOffset.z)
@@ -679,8 +679,8 @@ struct CameraView: View {
         // First appear: the editor defaults to the active preset.
         // Never clobber an in-progress draft on later refreshes.
         if selectedPresetName == nil {
-            selectedPresetName = bridge.cameraPresetSettings.activeName
-            loadDraft(for: bridge.cameraPresetSettings.activePreset())
+            selectedPresetName = cameraDirectorStore.cameraPresetSettings.activeName
+            loadDraft(for: cameraDirectorStore.cameraPresetSettings.activePreset())
         }
     }
 }

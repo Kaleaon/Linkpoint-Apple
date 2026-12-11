@@ -140,7 +140,7 @@ enum LodDebugFormat {
 /// a feed point today (no renderer histogram yet — the strip stays
 /// "—" until the renderer feeds a snapshot).
 struct LodDebugOverlayView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @State private var pollTimer: Timer?
 
     var body: some View {
@@ -153,13 +153,13 @@ struct LodDebugOverlayView: View {
                 Text("Drawn by detail:")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-                Text(LodDebugFormat.histogramStrip(bridge.lodDebugSnapshot?.histogram))
+                Text(LodDebugFormat.histogramStrip(renderingSettingsStore.lodDebugSnapshot?.histogram))
                     .font(.subheadline.monospacedDigit())
                     .accessibilityLabel(histogramAccessibilityLabel)
             }
             // Per-selected-object card: "No selection" until
             // selection exists (G-LOD-4).
-            if let selected = bridge.lodDebugSnapshot?.selected {
+            if let selected = renderingSettingsStore.lodDebugSnapshot?.selected {
                 VStack(alignment: .leading, spacing: 6) {
                     LodDebugRow(label: "LOD", value: LodDebugFormat.detailLabel(detail: selected.detail))
                     LodDebugRow(label: "Distance", value: LodDebugFormat.distanceText(selected.distance))
@@ -182,7 +182,7 @@ struct LodDebugOverlayView: View {
             // — 1 Hz is assumed until the claim session measures it.
             pollTimer?.invalidate()
             pollTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { _ in
-                bridge.refreshLodDebugSnapshot()
+                renderingSettingsStore.refreshLodDebugSnapshot()
             }
         }
         .onDisappear {
@@ -193,7 +193,7 @@ struct LodDebugOverlayView: View {
 
     /// VoiceOver reads the strip as words, not as a bare number run.
     private var histogramAccessibilityLabel: String {
-        guard let histogram = bridge.lodDebugSnapshot?.histogram else {
+        guard let histogram = renderingSettingsStore.lodDebugSnapshot?.histogram else {
             return "No frame measured yet"
         }
         return "lowest \(histogram.lowest), low \(histogram.low), medium \(histogram.medium), high \(histogram.highLod)"

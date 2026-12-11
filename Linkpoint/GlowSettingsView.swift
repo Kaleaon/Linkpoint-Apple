@@ -59,20 +59,20 @@ import SwiftUI
 /// bloom options. On: "Glowing faces bloom — bright faces soften
 /// into the scene". Off: "Off — no bloom post-processing".
 struct GlowSettingsView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
                     Toggle(isOn: Binding(
-                        get: { bridge.glowOn },
-                        set: { bridge.setGlowOn($0) }
+                        get: { renderingSettingsStore.glowOn },
+                        set: { renderingSettingsStore.setGlowOn($0) }
                     )) {
                         VStack(alignment: .leading) {
                             Text("Glow / bloom")
                             Text(
-                                bridge.glowOn
+                                renderingSettingsStore.glowOn
                                     ? "Glowing faces bloom — bright faces soften into the scene"
                                     : "Off — no bloom post-processing"
                             )

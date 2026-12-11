@@ -31,7 +31,8 @@ import PhotosUI
 import UniformTypeIdentifiers
 
 struct AssetUploadView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(\.dismiss) private var dismiss
 
     @State private var kind: UploadAssetKind = .mesh
@@ -179,9 +180,9 @@ struct AssetUploadView: View {
 
     private var capabilityPill: some View {
         HStack(spacing: 6) {
-            Image(systemName: bridge.hasUploadCapability ? "checkmark.circle.fill" : "xmark.circle.fill")
-                .foregroundStyle(bridge.hasUploadCapability ? .green : .orange)
-            Text(bridge.hasUploadCapability
+            Image(systemName: commerceInventoryStore.hasUploadCapability ? "checkmark.circle.fill" : "xmark.circle.fill")
+                .foregroundStyle(commerceInventoryStore.hasUploadCapability ? .green : .orange)
+            Text(commerceInventoryStore.hasUploadCapability
                  ? "Grid upload capability available"
                  : "This region does not advertise NewFileAgentInventory — uploads are disabled")
                 .font(.callout)
@@ -267,7 +268,7 @@ struct AssetUploadView: View {
         HStack(spacing: 12) {
             Button("Upload (\(costLabel))") { Task { await runUpload() } }
                 .buttonStyle(.borderedProminent)
-                .disabled(!payloadReady || uploading || !bridge.hasUploadCapability)
+                .disabled(!payloadReady || uploading || !commerceInventoryStore.hasUploadCapability)
                 .accessibilityIdentifier("upload_submit_btn")
             if uploading { ProgressView() }
         }
@@ -353,7 +354,7 @@ struct AssetUploadView: View {
         // warned the await was a no-op). The hoist itself stays: inside
         // Task.detached the access is nonisolated and the compiler rejects
         // it (Appetize run 134).
-        let gltfCache = bridge.backgroundCacheEngine?.gltfAssets
+        let gltfCache = renderingSettingsStore.backgroundCacheEngine?.gltfAssets
         do {
             let prepared = try await Task.detached {
                 try AssetUploadLogic.convertColladaToGltfAndPrepareMesh(
@@ -385,7 +386,7 @@ struct AssetUploadView: View {
                 modify: permModify, copy: permCopy, transfer: permTransfer
             )
             let targetFolderId: UUID? = useCurrentFolder ? initialFolderId : nil
-            let assetId = try await bridge.uploadAsset(
+            let assetId = try await commerceInventoryStore.uploadAsset(
                 kind: kind,
                 name: String(nameText.prefix(63)),
                 description: String(descriptionText.prefix(127)),

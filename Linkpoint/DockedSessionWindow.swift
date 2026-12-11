@@ -874,7 +874,7 @@ public final class DockedSessionWindow: ObservableObject {
 /// end-point); moving a sheet is a later gesture, not this chunk.
 public struct DockedSessionView: View {
     @ObservedObject public var window: DockedSessionWindow
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @State private var showingLegacyList = false
 
     public init(window: DockedSessionWindow) {
@@ -946,7 +946,7 @@ public struct DockedSessionView: View {
             .accessibilityLabel(window.state.zen ? "Exit Zen" : "Enter Zen")
             Picker("Layout pack", selection: Binding(
                 get: { window.state.packKey },
-                set: { bridge.setLayout($0) }
+                set: { renderingSettingsStore.setLayout($0) }
             )) {
                 ForEach(LayoutPacks.all, id: \.key) { pack in
                     Text("\(pack.name) (\(pack.key))").tag(pack.key)

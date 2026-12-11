@@ -1,0 +1,854 @@
+// RenderingSettingsStore.swift — @MainActor @Observable domain store for
+// graphics/render backend, adaptive quality, lighting/shadows/glow/water,
+// texture eviction, mesh LOD, streaming cache, motion interpolation and
+// asset streaming (via typed capability gateways), appearance/theme,
+// language, accessibility, Quick-Prefs, and world input / movement.
+
+import Foundation
+import Observation
+import SwiftUI
+
+@MainActor
+@Observable
+final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
+    // MARK: - Graphics & Render Backend (mirror cycles 116, 142, 177)
+
+    private(set) var graphicsRenderPreferences: GraphicsRenderPreferences = .default
+    private(set) var renderBackend: RenderBackend = .default
+    private(set) var renderBackendStatus: RenderBackendStatus = RenderBackendStatus.initial(
+        requested: .default,
+        capability: RenderBackendProbe.detectMetalCapability()
+    )
+    @ObservationIgnored let adaptiveQualitySession = AdaptiveQualitySession()
+    private(set) var adaptiveQualityStatus: String = "Adaptive quality off"
+
+    // MARK: - Lighting, Shadows, Glow & Water (E-3, E-4, E-5, E-7)
+
+    private(set) var filamentLightCount: Int = 0
+    private(set) var shadowDetail: Int = SpotShadow.defaultShadowDetail
+    private(set) var glowOn: Bool = GlowPreferences.default.enabled
+    private(set) var glowBloomOptions: GlowBloomOptions?
+    private(set) var glowPostProcessingEnabled: Bool = false
+    private(set) var spotShadowWinners: Set<Int64> = []
+    private(set) var sunShadowOptions: SunShadowOptions?
+    private(set) var sunShadowsActive: Bool = false
+    private(set) var projectorMaterialBinding: ProjectorMaterialBinding = .unbound
+    private(set) var waterFogBinding: WaterFogBinding = WaterFogBinding(
+        underwater: false,
+        fogColor: SIMD3<Float>(0, 0, 0),
+        fogDensity: 0,
+        fogStart: 0,
+        fogEnd: 0
+    )
+    private(set) var waterGlintBinding: WaterGlintBinding?
+    private(set) var waterUnderwaterBinding: WaterUnderwaterBinding?
+    private(set) var waterUnderwater: Bool = false
+    private(set) var waterPrimPlans: [String: WaterPrimPlan] = [:]
+    private(set) var waterPrimDrawCount: Int = 0
+
+    // MARK: - GPU Textures, Mesh LOD & Streaming Cache (design §6, cycle 75)
+
+    @ObservationIgnored let textureStore = GpuTextureStore()
+    private(set) var textureCount: Int = 0
+    private(set) var textureBytesUsed: Int64 = 0
+
+    @ObservationIgnored let meshLodStore = MeshLodStore()
+    var lodFactor: Float = MeshLod.defaultLodFactor
+    var drawDistance: Int = LodPreferences.defaultDrawDistance
+    var showLodDebug: Bool = false
+#if canImport(UIKit)
+    private(set) var lodDebugSnapshot: LodDebugSnapshot?
+#endif
+    private(set) var meshLodCount: Int = 0
+    private(set) var meshLodFailedCount: Int = 0
+
+    private(set) var cacheOverview: CacheOverview?
+    private(set) var cachePreferences: CachePreferences = .default
+    @ObservationIgnored private var cacheManager: AssetCacheManager?
+    @ObservationIgnored private var streamingCacheController: StreamingCacheController?
+    private(set) var backgroundCacheEngine: BackgroundAssetCacheEngine?
+    @ObservationIgnored let predictivePreloader = PredictiveTexturePreloader()
+
+    var cacheReady: Bool { cacheManager != nil }
+
+    // MARK: - Motion Interpolation (U-68) via Typed Capability Gateway
+
+    @ObservationIgnored let motionGateway: any MotionInterpolationGateway
+    private(set) var motionSettings: MotionInterpolationSettings = .default
+
+    var motionInterpolationAvailable: Bool {
+        motionGateway.isAvailable
+    }
+
+    var motionCapabilityStatus: CapabilityAvailability {
+        motionGateway.capabilityStatus
+    }
+
+    func requestMotionTick() -> MotionTickResult {
+        motionGateway.requestMotionTick(hasSession: hasActiveSession)
+    }
+
+    var motionTickStateLabel: String {
+        switch requestMotionTick() {
+        case .noSession: return "No session"
+        case .pendingBase: return "Waiting for the core motion tick"
+        case .ticked: return "Ticking once per rendered frame"
+        }
+    }
+
+    // MARK: - Asset Streaming (U-69) via Typed Capability Gateway
+
+    @ObservationIgnored let streamingGateway: any AssetStreamingGateway
+    private(set) var streamingSnapshot: StreamingSnapshot? = nil
+
+    var streamingCapabilities: StreamingCapabilities {
+        streamingGateway.capabilities
+    }
+
+    var streamingCapabilityStatus: CapabilityAvailability {
+        streamingGateway.capabilityStatus
+    }
+
+    func requestStreamingTick() -> StreamingTickResult {
+        streamingGateway.requestStreamingTick(hasSession: hasActiveSession)
+    }
+
+    var streamingTickStateLabel: String {
+        switch requestStreamingTick() {
+        case .noSession: return "No session"
+        case .pendingBase: return "Waiting for the core streaming tick"
+        case .ticked: return "Ticking once per rendered frame"
+        }
+    }
+
+    func fetchTextureNow(id: String, noAssetFetch: Bool = false) -> OnDemandFetchResult {
+        streamingGateway.fetchTextureNow(id: id, noAssetFetch: noAssetFetch, hasSession: hasActiveSession)
+    }
+
+    // MARK: - Appearance (Layout Packs + Theme)
+
+    private(set) var appearanceLayoutKey: String = AppearanceValue.default.layoutKey
+    private(set) var appearancePaletteKey: String = AppearanceValue.default.paletteKey
+    private(set) var glassEffectsEnabled: Bool = AppearanceValue.default.glassEffectsEnabled
+
+    var appearanceTheme: LinkpointTheme {
+        LinkpointTheme.resolve(
+            paletteKey: appearancePaletteKey,
+            layoutKey: appearanceLayoutKey,
+            glassEffectsEnabled: glassEffectsEnabled
+        )
+    }
+
+    // MARK: - Quick-Prefs & World Input / Movement (cycles 78, 344, 346, 347)
+
+    @ObservationIgnored let worldInputController = WorldInputController()
+    var quickPrefsAlwaysRun: Bool = false
+    var quickPrefsHoverHeight: Float = 0
+    var quickPrefsIsFlying: Bool = false
+    var quickPrefsSkyPreset: QuickSkyPreset = .region
+    var quickPrefsCameraPreset: QuickCameraPreset = .rear
+    var quickPrefsMaxAvatarComplexity: Int = QuickPrefsMath.complexityDefault
+
+    var movementLocomotion = MovementLocomotionState()
+    var movementAutoPilotState = AutoPilotState.idle
+    var movementWireState = MovementWireState.pendingBaseGapB346_1
+    private(set) var lastDispatchedMovement: MovementControlState?
+    var movementControlStyle: MovementControlStyle = MovementPreferences.controlStyle()
+    private(set) var movementJoystickResetEpoch: Int = 0
+    var movementPressedButtonsState = MovementPressedButtons.none
+
+    @ObservationIgnored private var movementBodyYaw: Float = 0
+    @ObservationIgnored private var movementJoystickState: TouchJoystickState = .neutral
+    @ObservationIgnored private var movementDispatchLoop: MovementDispatchLoop?
+
+    // MARK: - App-Only Excluded-Type Settings (UIKit / App Target)
+
+#if canImport(UIKit)
+    private(set) var animeshPreferences: AnimeshPreferences = .default
+    private(set) var languagePreference: LanguagePreferenceValue = .default
+    private(set) var languagePush: LanguagePushResult = .noSession
+    private(set) var accessibilitySettings: AccessibilitySettingsValue = .default
+    private(set) var remapTable: AccessibilityRemapTable = .default
+
+    @ObservationIgnored private var pendingPreLoginLanguage: LanguagePreferenceValue?
+    @ObservationIgnored private var pendingPreLoginAccessibility: AccessibilitySettingsValue?
+    @ObservationIgnored var onResolvedCoreLanguage: (() -> String?)?
+    @ObservationIgnored var onApplyCoreAnimeshSettings: ((AnimeshPreferences) -> Void)?
+    @ObservationIgnored var onApplyCoreLanguagePreference: ((LanguagePreferenceValue) -> Void)?
+    @ObservationIgnored var onPushCoreAgentLanguage: ((LanguagePreferenceValue, @escaping (LanguagePushResult) -> Void) -> Void)?
+
+    private var resolvedLanguageDisplay: String {
+        if hasActiveSession, let core = onResolvedCoreLanguage?() {
+            return core
+        }
+        return LanguageResolverValue.resolve(
+            languagePreference.language,
+            systemLanguage: LanguageResolverValue.systemLanguageCode()
+        )
+    }
+
+    var resolvedLanguageLabel: String { resolvedLanguageDisplay }
+    var languageGridCode: String { LanguageResolverValue.gridCode(resolvedLanguageDisplay) }
+    var languageSectionAvailable: Bool { LanguagePreferenceValue.capabilityAvailableInM2 }
+    var appLocale: Locale { Locale(identifier: resolvedLanguageDisplay) }
+#endif
+
+    // Account bindings & session flags
+    @ObservationIgnored private var hasActiveSession: Bool = false
+    @ObservationIgnored private var sessionCapabilities: [String: String] = [:]
+    @ObservationIgnored private var graphicsRenderAccount: (gridKey: String, name: String)?
+    @ObservationIgnored private var animeshAccount: (gridKey: String, name: String)?
+    @ObservationIgnored private var lodAccount: (gridKey: String, name: String)?
+    @ObservationIgnored private var cacheAccount: (gridKey: String, name: String)?
+    @ObservationIgnored private var appearanceAccount: (gridKey: String, name: String)?
+    @ObservationIgnored private var languageAccount: (gridKey: String, name: String)?
+    @ObservationIgnored private var accessibilityAccount: (gridKey: String, name: String)?
+    @ObservationIgnored private var worldInputAccount: (gridKey: String, name: String)?
+    @ObservationIgnored private var pendingPreLoginAppearance: AppearanceValue?
+    @ObservationIgnored private var glowPreferences: GlowPreferences = .default
+
+    // Coordinator / cross-store callbacks
+    @ObservationIgnored var onRememberedAccount: (() -> (gridKey: String, name: String)?)?
+    @ObservationIgnored var onApplyQuickCameraPreset: ((QuickCameraPreset) -> Bool)?
+    @ObservationIgnored var onSetCoreHoverHeight: ((Float) -> Void)?
+
+    init(
+        motionGateway: any MotionInterpolationGateway = PendingBaseMotionInterpolationGateway(),
+        streamingGateway: any AssetStreamingGateway = PendingBaseAssetStreamingGateway()
+    ) {
+        self.motionGateway = motionGateway
+        self.streamingGateway = streamingGateway
+        let storedComplexity = UserDefaults.standard.integer(forKey: "max_avatar_complexity")
+        self.quickPrefsMaxAvatarComplexity = storedComplexity == 0
+            ? QuickPrefsMath.complexityDefault
+            : min(max(storedComplexity, QuickPrefsMath.complexityMin), QuickPrefsMath.complexityMax)
+        if UserDefaults.standard.object(forKey: SessionLifecycleStore.Prefs.shadowDetail) != nil {
+            self.shadowDetail = SpotShadow.clampShadowDetail(
+                UserDefaults.standard.integer(forKey: SessionLifecycleStore.Prefs.shadowDetail)
+            )
+        }
+    }
+
+    /// Loads remembered-account pre-login appearance, language, and accessibility
+    /// settings at launch.
+    func loadRememberedPreLoginSettings(account: (gridKey: String, name: String)?) {
+        guard let account else { return }
+        let appearance = AppearanceValue.parse(
+            AppearanceStore.load(gridKey: account.gridKey, name: account.name)
+        )
+        appearanceLayoutKey = appearance.layoutKey
+        appearancePaletteKey = appearance.paletteKey
+        glassEffectsEnabled = appearance.glassEffectsEnabled
+#if canImport(UIKit)
+        let langText = LanguagePreferenceStore.load(gridKey: account.gridKey, name: account.name)
+        languagePreference = LanguagePreferenceValue.parse(langText)
+        if AccessibilitySettingsStore.exists(gridKey: account.gridKey, name: account.name) {
+            accessibilitySettings = AccessibilitySettingsValue.parse(
+                AccessibilitySettingsStore.load(gridKey: account.gridKey, name: account.name)
+            )
+        } else {
+            accessibilitySettings = AccessibilitySettingsValue.freshInstall()
+        }
+        remapTable = AccessibilityRemapStore.load(gridKey: account.gridKey, name: account.name)
+#endif
+    }
+
+    // MARK: - Session Binding
+
+    func bindSession(gridKey: String, name: String) {
+        hasActiveSession = true
+        graphicsRenderAccount = (gridKey: gridKey, name: name)
+        graphicsRenderPreferences = GraphicsRenderPreferences.load(gridKey: gridKey, name: name)
+        renderBackend = RenderBackend.byKey(graphicsRenderPreferences.renderBackendKey)
+        renderBackendStatus = RenderBackendProbe.evaluatePreFlight(
+            requested: renderBackend,
+            capability: RenderBackendProbe.detectMetalCapability()
+        )
+        armAdaptiveQuality()
+
+        glowPreferences = GlowPreferences.load()
+        glowOn = glowPreferences.enabled
+
+        lodAccount = (gridKey: gridKey, name: name)
+        applyLodPreferences(LodPreferences.load(gridKey: gridKey, name: name))
+
+        loadCachePreferences(gridKey: gridKey, name: name)
+
+        worldInputAccount = (gridKey: gridKey, name: name)
+        loadWorldInputSettings()
+
+        appearanceAccount = (gridKey: gridKey, name: name)
+        loadAppearance()
+
+#if canImport(UIKit)
+        animeshAccount = (gridKey: gridKey, name: name)
+        animeshPreferences = AnimeshPreferences.load(gridKey: gridKey, name: name)
+        onApplyCoreAnimeshSettings?(animeshPreferences)
+
+        languageAccount = (gridKey: gridKey, name: name)
+        loadLanguagePreference()
+
+        accessibilityAccount = (gridKey: gridKey, name: name)
+        loadAccessibilitySettings()
+        remapTable = AccessibilityRemapStore.load(gridKey: gridKey, name: name)
+#endif
+    }
+
+    func applyCapabilities(_ capabilities: [String: String]) {
+        sessionCapabilities = capabilities
+    }
+
+    // MARK: - Graphics, Render Backend & Adaptive Quality
+
+    func updateGraphicsRenderPreferences(_ preferences: GraphicsRenderPreferences) {
+        graphicsRenderPreferences = preferences
+        if let account = graphicsRenderAccount {
+            preferences.save(gridKey: account.gridKey, name: account.name)
+        }
+        armAdaptiveQuality()
+    }
+
+    func setRenderBackend(_ backend: RenderBackend) {
+        var prefs = graphicsRenderPreferences
+        prefs.renderBackendKey = backend.key
+        graphicsRenderPreferences = prefs
+        if let account = graphicsRenderAccount {
+            prefs.save(gridKey: account.gridKey, name: account.name)
+        }
+        renderBackend = backend
+        renderBackendStatus = RenderBackendProbe.evaluatePreFlight(
+            requested: backend,
+            capability: RenderBackendProbe.detectMetalCapability()
+        )
+    }
+
+    func updateRenderBackendStatus(_ status: RenderBackendStatus) {
+        renderBackendStatus = status
+    }
+
+    func dismissRenderFallbackNotice() {
+        var status = renderBackendStatus
+        status.noticeDismissed = true
+        renderBackendStatus = status
+    }
+
+    func noteUserPreset(_ preset: GraphicsPreset) {
+        var prefs = graphicsRenderPreferences
+        prefs.adaptiveQualityCeilingLevel = preset.rawValue
+        graphicsRenderPreferences = prefs
+        if let account = graphicsRenderAccount {
+            prefs.save(gridKey: account.gridKey, name: account.name)
+        }
+        armAdaptiveQuality()
+    }
+
+    func feedAdaptiveFpsSample(_ fps: Int) {
+        if let nextPreset = adaptiveQualitySession.feedFps(fps) {
+            var prefs = graphicsRenderPreferences
+            prefs.applyPreset(nextPreset)
+            graphicsRenderPreferences = prefs
+            adaptiveQualityStatus = "Stepped to \(nextPreset.displayName)"
+        }
+    }
+
+    private func armAdaptiveQuality() {
+        if !graphicsRenderPreferences.adaptiveQualityEnabled {
+            adaptiveQualitySession.disarm()
+            adaptiveQualityStatus = "Adaptive quality off"
+            return
+        }
+        let ceiling = graphicsRenderPreferences.adaptiveQualityCeilingLevel
+            .flatMap { GraphicsPreset(rawValue: $0) }
+            ?? GraphicsPreset.matching(graphicsRenderPreferences)
+            ?? .mid
+        adaptiveQualitySession.arm(ceiling: ceiling)
+        adaptiveQualityStatus = "On — ceiling \(ceiling.displayName), waiting for frame-rate samples"
+    }
+
+    // MARK: - Glow & Spot Shadow
+
+    func setGlowOn(_ enabled: Bool) {
+        glowPreferences = GlowPreferences(enabled: enabled)
+        glowPreferences.save()
+        glowOn = enabled
+    }
+
+    func setShadowDetail(_ level: Int) {
+        let clamped = SpotShadow.clampShadowDetail(level)
+        shadowDetail = clamped
+        UserDefaults.standard.set(clamped, forKey: SessionLifecycleStore.Prefs.shadowDetail)
+    }
+
+    // MARK: - LOD Preferences & Debug Snapshot
+
+    func applyLodPreferences(_ preferences: LodPreferences) {
+        lodFactor = preferences.renderVolumeLodFactor
+        drawDistance = preferences.drawDistance
+        showLodDebug = preferences.showLodDebug
+    }
+
+    func updateLodPreferences(_ preferences: LodPreferences) {
+        applyLodPreferences(preferences)
+        if let account = lodAccount {
+            preferences.save(gridKey: account.gridKey, name: account.name)
+        }
+    }
+
+    func setLodFactor(_ factor: Float) {
+        updateLodPreferences(LodPreferences(
+            renderVolumeLodFactor: factor,
+            drawDistance: drawDistance,
+            showLodDebug: showLodDebug
+        ))
+    }
+
+    func resetLodFactor() {
+        setLodFactor(MeshLod.defaultLodFactor)
+    }
+
+    func setDrawDistance(_ metres: Int) {
+        updateLodPreferences(LodPreferences(
+            renderVolumeLodFactor: lodFactor,
+            drawDistance: metres,
+            showLodDebug: showLodDebug
+        ))
+    }
+
+    func setShowLodDebug(_ show: Bool) {
+        updateLodPreferences(LodPreferences(
+            renderVolumeLodFactor: lodFactor,
+            drawDistance: drawDistance,
+            showLodDebug: show
+        ))
+    }
+
+    func refreshLodDebugSnapshot() {}
+
+#if canImport(UIKit)
+    func noteLodDebugSnapshot(_ snapshot: LodDebugSnapshot) {
+        lodDebugSnapshot = snapshot
+    }
+
+    func clearLodDebugSnapshot() {
+        lodDebugSnapshot = nil
+    }
+#endif
+
+    // MARK: - Streaming Cache
+
+    func loadCachePreferences(gridKey: String, name: String) {
+        cacheAccount = (gridKey: gridKey, name: name)
+        cachePreferences = CachePreferences.load(gridKey: gridKey, name: name)
+        let manager = AssetCacheManager(gridKey: gridKey, name: name, preferences: cachePreferences)
+        cacheManager = manager
+        streamingCacheController = StreamingCacheController(manager: manager)
+        refreshCacheOverview()
+    }
+
+    func refreshCacheOverview() {
+        cacheOverview = cacheManager?.overview()
+    }
+
+    func updateCachePreferences(_ preferences: CachePreferences) {
+        cachePreferences = preferences
+        if let account = cacheAccount {
+            preferences.save(gridKey: account.gridKey, name: account.name)
+        }
+        cacheManager?.updatePreferences(preferences)
+        refreshCacheOverview()
+    }
+
+    func setCacheTotalLimitMb(_ limitMb: Int) {
+        var prefs = cachePreferences
+        prefs.totalLimitMb = limitMb
+        updateCachePreferences(prefs)
+    }
+
+    func setCacheEnabled(_ enabled: Bool) {
+        var prefs = cachePreferences
+        prefs.enabled = enabled
+        updateCachePreferences(prefs)
+    }
+
+    func isCacheBucketEnabled(_ bucket: CacheBucket) -> Bool {
+        cachePreferences.isBucketEnabled(bucket)
+    }
+
+    func setCacheBucketEnabled(_ bucket: CacheBucket, enabled: Bool) {
+        var prefs = cachePreferences
+        prefs.setBucket(bucket, enabled: enabled)
+        updateCachePreferences(prefs)
+    }
+
+    func clearCacheBucket(_ bucket: CacheBucket) {
+        cacheManager?.clearBucket(bucket)
+        refreshCacheOverview()
+    }
+
+    func clearAllCaches() {
+        cacheManager?.clearAll()
+        refreshCacheOverview()
+    }
+
+    // MARK: - Appearance (Layout Packs + Theme)
+
+    func loadAppearance() {
+        guard let account = appearanceAccount else { return }
+        if let pending = pendingPreLoginAppearance {
+            pendingPreLoginAppearance = nil
+            AppearanceStore.save(
+                AppearanceValue.serialize(pending),
+                gridKey: account.gridKey, name: account.name
+            )
+            appearanceLayoutKey = pending.layoutKey
+            appearancePaletteKey = pending.paletteKey
+            glassEffectsEnabled = pending.glassEffectsEnabled
+            return
+        }
+        let parsed = AppearanceValue.parse(
+            AppearanceStore.load(gridKey: account.gridKey, name: account.name)
+        )
+        appearanceLayoutKey = parsed.layoutKey
+        appearancePaletteKey = parsed.paletteKey
+        glassEffectsEnabled = parsed.glassEffectsEnabled
+    }
+
+    func setLayout(_ key: String) {
+        appearanceLayoutKey = LayoutPacks.byKey(key).key
+        saveAppearance()
+    }
+
+    func setPalette(_ key: String) {
+        appearancePaletteKey = Palettes.byKey(key).key
+        saveAppearance()
+    }
+
+    func setGlassEffectsEnabled(_ enabled: Bool) {
+        glassEffectsEnabled = enabled
+        saveAppearance()
+    }
+
+    private func saveAppearance() {
+        let value = AppearanceValue(
+            layoutKey: appearanceLayoutKey,
+            paletteKey: appearancePaletteKey,
+            glassEffectsEnabled: glassEffectsEnabled
+        )
+        if let account = appearanceAccount {
+            AppearanceStore.save(AppearanceValue.serialize(value), gridKey: account.gridKey, name: account.name)
+        } else if let remembered = onRememberedAccount?() {
+            AppearanceStore.save(AppearanceValue.serialize(value), gridKey: remembered.gridKey, name: remembered.name)
+        } else {
+            pendingPreLoginAppearance = value
+        }
+    }
+
+    // MARK: - Quick-Prefs & World Input / Movement
+
+    func loadWorldInputSettings() {
+        guard let account = worldInputAccount else { return }
+        let loaded = WorldInputStore.load(gridKey: account.gridKey, name: account.name)
+        worldInputController.setConfig(loaded)
+    }
+
+    @discardableResult
+    func applyWorldInputConfig(_ next: WorldInputConfig) -> Bool {
+        worldInputController.setConfig(next)
+        guard let account = worldInputAccount else { return true }
+        return WorldInputStore.save(next, gridKey: account.gridKey, name: account.name)
+    }
+
+    func setQuickPrefsAlwaysRun(_ enabled: Bool) {
+        quickPrefsAlwaysRun = enabled
+    }
+
+    func setQuickPrefsHoverHeight(_ height: Float, syncImmediately: Bool) {
+        quickPrefsHoverHeight = min(max(height, QuickPrefsMath.hoverMin), QuickPrefsMath.hoverMax)
+        if syncImmediately {
+            onSetCoreHoverHeight?(quickPrefsHoverHeight)
+        }
+    }
+
+    func setQuickPrefsFlying(_ flying: Bool) {
+        quickPrefsIsFlying = flying
+    }
+
+    func applyQuickSkyPreset(_ preset: QuickSkyPreset) {
+        quickPrefsSkyPreset = preset
+    }
+
+    @discardableResult
+    func applyQuickCameraPreset(_ preset: QuickCameraPreset) -> Bool {
+        quickPrefsCameraPreset = preset
+        return onApplyQuickCameraPreset?(preset) ?? false
+    }
+
+    func setQuickPrefsMaxAvatarComplexity(_ arc: Int) {
+        let clamped = min(max(arc, QuickPrefsMath.complexityMin), QuickPrefsMath.complexityMax)
+        quickPrefsMaxAvatarComplexity = clamped
+        UserDefaults.standard.set(clamped, forKey: "max_avatar_complexity")
+    }
+
+    func setQuickPrefsBatterySaver(_ enabled: Bool) {
+        var prefs = graphicsRenderPreferences
+        prefs.batterySaverEnabled = enabled
+        updateGraphicsRenderPreferences(prefs)
+    }
+
+    // MARK: - MovementDispatchFeed & MovementSessionSink
+
+    var movementAxes: WorldInputAxes { worldInputController.axes }
+
+    var movementJoystick: MovementJoystickSample {
+        MovementJoystickSample(
+            forwardDir: movementJoystickState.forwardDir,
+            strafeDir: movementJoystickState.strafeDir,
+            turnRate: movementJoystickState.turnRate,
+            runDetent: movementJoystickState.runDetent,
+            active: movementJoystickState.active
+        )
+    }
+
+    var movementPressedButtons: MovementPressedButtons { movementPressedButtonsState }
+    var movementIsFlying: Bool { quickPrefsIsFlying }
+    var movementIsMouselook: Bool { false }
+    var movementYaw: Float { movementBodyYaw }
+    var movementAutoPilotIsIdle: Bool { movementAutoPilotState == .idle }
+    var movementBatterySaverEnabled: Bool { graphicsRenderPreferences.batterySaverEnabled }
+
+    func movementOrbitByYaw(_ radians: Float) {
+        _ = radians
+    }
+
+    func setMovement(_ state: MovementControlState) {
+        let applied = MovementSessionApply.apply(
+            state,
+            alwaysRun: quickPrefsAlwaysRun,
+            currentAutoPilot: movementAutoPilotState,
+            isSeated: movementLocomotion.isSeated
+        )
+        movementAutoPilotState = applied.autoPilot
+        movementLocomotion = applied.locomotion
+        movementBodyYaw = applied.bodyYaw
+        lastDispatchedMovement = state
+    }
+
+    func startMovementDispatch() {
+        guard movementDispatchLoop == nil else { return }
+        let loop = MovementDispatchLoop(feed: self, sink: self)
+        movementDispatchLoop = loop
+        worldInputController.onMovementPulse = { [weak loop] action in
+            loop?.pulse(action)
+        }
+        loop.start()
+    }
+
+    func stopMovementDispatch() {
+        movementDispatchLoop?.stop()
+        movementDispatchLoop = nil
+        worldInputController.onMovementPulse = nil
+        worldInputController.clearHeld()
+        setMovement(.zero)
+    }
+
+    func setMovementControlStyle(_ style: MovementControlStyle) {
+        guard style != movementControlStyle else { return }
+        movementControlStyle = style
+        MovementPreferences.setControlStyle(style)
+        movementJoystickState = .neutral
+        worldInputController.setTouchJoystick(.neutral)
+        movementJoystickResetEpoch += 1
+    }
+
+    func setMovementJoystick(_ state: TouchJoystickState) {
+        movementJoystickState = state
+        worldInputController.setTouchJoystick(state)
+    }
+
+    func noteMovementPadPressed(_ pressed: MovementPressedButtons) {
+        movementPressedButtonsState = pressed
+    }
+
+    func movementTapStep(_ channel: MovementStepPulse.Channel, direction: Int) {
+        movementDispatchLoop?.tapStep(channel, direction: direction)
+    }
+
+    // MARK: - App-Only Language & Accessibility (UIKit)
+
+#if canImport(UIKit)
+    func updateAnimeshPreferences(_ preferences: AnimeshPreferences) {
+        animeshPreferences = preferences
+        if let account = animeshAccount {
+            preferences.save(gridKey: account.gridKey, name: account.name)
+        }
+        onApplyCoreAnimeshSettings?(preferences)
+    }
+
+    func loadLanguagePreference() {
+        guard let account = languageAccount else { return }
+        if let pending = pendingPreLoginLanguage {
+            pendingPreLoginLanguage = nil
+            LanguagePreferenceStore.save(
+                pending.serialize(),
+                gridKey: account.gridKey, name: account.name
+            )
+            languagePreference = pending
+        } else {
+            let text = LanguagePreferenceStore.load(gridKey: account.gridKey, name: account.name)
+            languagePreference = LanguagePreferenceValue.parse(text)
+        }
+        onApplyCoreLanguagePreference?(languagePreference)
+        pushAgentLanguage()
+    }
+
+    func applyLanguageSettings(code: String, isPublic: Bool) -> LanguageApplyOutcome {
+        let next = LanguagePreferenceValue(
+            language: code,
+            isPublic: isPublic,
+            purgeCachePending: languagePreference.language != code || languagePreference.purgeCachePending
+        )
+        if let account = languageAccount {
+            guard LanguagePreferenceStore.save(next.serialize(), gridKey: account.gridKey, name: account.name) else {
+                return .writeFailed
+            }
+            languagePreference = next
+            onApplyCoreLanguagePreference?(next)
+            pushAgentLanguage()
+            return .applied
+        } else if let remembered = onRememberedAccount?() {
+            guard LanguagePreferenceStore.save(next.serialize(), gridKey: remembered.gridKey, name: remembered.name) else {
+                return .writeFailed
+            }
+            languagePreference = next
+            return .applied
+        } else {
+            pendingPreLoginLanguage = next
+            languagePreference = next
+            return .applied
+        }
+    }
+
+    func pushAgentLanguage() {
+        guard hasActiveSession else {
+            languagePush = .noSession
+            return
+        }
+        guard sessionCapabilities["UpdateAgentLanguage"] != nil else {
+            languagePush = .noCap
+            return
+        }
+        languagePush = .sending
+        onPushCoreAgentLanguage?(languagePreference) { [weak self] result in
+            Task { @MainActor [weak self] in
+                self?.languagePush = result
+            }
+        }
+    }
+
+    func loadAccessibilitySettings() {
+        guard let account = accessibilityAccount else { return }
+        if let pending = pendingPreLoginAccessibility {
+            pendingPreLoginAccessibility = nil
+            _ = AccessibilitySettingsStore.save(
+                pending.serialize(),
+                gridKey: account.gridKey, name: account.name
+            )
+            accessibilitySettings = pending
+            return
+        }
+        if AccessibilitySettingsStore.exists(gridKey: account.gridKey, name: account.name) {
+            accessibilitySettings = AccessibilitySettingsValue.parse(
+                AccessibilitySettingsStore.load(gridKey: account.gridKey, name: account.name)
+            )
+        } else {
+            accessibilitySettings = AccessibilitySettingsValue.freshInstall()
+        }
+    }
+
+    func applyAccessibilitySettings(_ staged: AccessibilitySettingsValue) -> AccessibilityApplyOutcome {
+        if let account = accessibilityAccount {
+            guard AccessibilitySettingsStore.save(staged.serialize(), gridKey: account.gridKey, name: account.name) else {
+                return .writeFailed
+            }
+            accessibilitySettings = staged
+            return .applied
+        } else if let remembered = onRememberedAccount?() {
+            guard AccessibilitySettingsStore.save(staged.serialize(), gridKey: remembered.gridKey, name: remembered.name) else {
+                return .writeFailed
+            }
+            accessibilitySettings = staged
+            return .applied
+        } else {
+            pendingPreLoginAccessibility = staged
+            accessibilitySettings = staged
+            return .applied
+        }
+    }
+
+    func applyRemapTable(_ staged: AccessibilityRemapTable) -> Bool {
+        remapTable = staged
+        if let account = accessibilityAccount {
+            return AccessibilityRemapStore.save(staged, gridKey: account.gridKey, name: account.name)
+        } else if let remembered = onRememberedAccount?() {
+            return AccessibilityRemapStore.save(staged, gridKey: remembered.gridKey, name: remembered.name)
+        }
+        return true
+    }
+#endif
+
+    // MARK: - Logout Reset
+
+    func resetForLogout() {
+        hasActiveSession = false
+        sessionCapabilities = [:]
+        animeshAccount = nil
+        graphicsRenderAccount = nil
+        glowBloomOptions = nil
+        glowPostProcessingEnabled = false
+        filamentLightCount = 0
+        spotShadowWinners = []
+        sunShadowOptions = nil
+        sunShadowsActive = false
+        projectorMaterialBinding = .unbound
+        waterGlintBinding = nil
+        waterUnderwaterBinding = nil
+        waterUnderwater = false
+        waterPrimPlans = [:]
+        waterPrimDrawCount = 0
+        textureStore.clear()
+        textureCount = 0
+        textureBytesUsed = 0
+        meshLodStore.clear()
+        meshLodCount = 0
+        meshLodFailedCount = 0
+        lodAccount = nil
+#if canImport(UIKit)
+        lodDebugSnapshot = nil
+#endif
+        cacheAccount = nil
+        cacheManager = nil
+        streamingCacheController = nil
+        cacheOverview = nil
+        backgroundCacheEngine?.stop()
+        backgroundCacheEngine = nil
+        streamingSnapshot = nil
+        worldInputAccount = nil
+        worldInputController.clearHeld()
+        stopMovementDispatch()
+        appearanceAccount = nil
+        languageAccount = nil
+        accessibilityAccount = nil
+
+        if let remembered = onRememberedAccount?() {
+            loadRememberedPreLoginSettings(account: remembered)
+        } else {
+            appearanceLayoutKey = AppearanceValue.default.layoutKey
+            appearancePaletteKey = AppearanceValue.default.paletteKey
+            glassEffectsEnabled = AppearanceValue.default.glassEffectsEnabled
+#if canImport(UIKit)
+            languagePreference = .default
+            languagePush = .noSession
+#endif
+        }
+    }
+}

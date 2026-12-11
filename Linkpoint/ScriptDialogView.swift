@@ -44,12 +44,12 @@ import SwiftUI
 /// The oldest unanswered script dialog (llDialog), or text box
 /// (llTextBox) when the dialog asks for typed text.
 struct ScriptDialogView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SocialChatStore.self) private var socialChatStore
     @State private var text = ""
     @State private var notice: String?
 
     var body: some View {
-        if let dialog = bridge.scriptDialogs.first {
+        if let dialog = socialChatStore.scriptDialogs.first {
             NavigationStack {
                 VStack(alignment: .leading, spacing: 12) {
                     if !dialog.ownerName.isEmpty {
@@ -97,7 +97,7 @@ struct ScriptDialogView: View {
                     }
                     Spacer()
                     Button("Ignore", role: .cancel) {
-                        bridge.dismissScriptDialog(dialog)
+                        socialChatStore.dismissScriptDialog(dialog)
                         reset()
                     }
                     .buttonStyle(.bordered)
@@ -119,7 +119,7 @@ struct ScriptDialogView: View {
     }
 
     private func answerButton(dialog: ScriptDialog, index: Int) {
-        switch bridge.answerScriptDialog(dialog, buttonIndex: index) {
+        switch socialChatStore.answerScriptDialog(dialog, buttonIndex: index) {
         case .sent:
             reset()
         case .pendingCoreVerb:
@@ -130,7 +130,7 @@ struct ScriptDialogView: View {
     }
 
     private func submitText(dialog: ScriptDialog) {
-        switch bridge.answerScriptDialogText(dialog, text: text) {
+        switch socialChatStore.answerScriptDialogText(dialog, text: text) {
         case .sent:
             reset()
         case .pendingCoreVerb:

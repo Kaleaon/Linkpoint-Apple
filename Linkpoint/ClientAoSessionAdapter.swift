@@ -114,40 +114,23 @@ final class ClientAoSessionAdapter: ObservableObject {
     /// real locomotion.
     private(set) var lastLocomotion: ClientAoLocomotionState = ClientAoLocomotionState()
 
-#if canImport(UIKit)
-    private weak var bridge: SessionBridge?
-#endif
+    private weak var inventoryStore: CommerceInventoryStore?
     private let controller = ClientAoController()
 
     // MARK: - Session cycle
 
-    /// Attach the session bridge. The app calls this
-    /// once the login state becomes `.connected`. The
-    /// controller resets so the first post-login
-    /// evaluate starts clean — a stale "playing" asset
-    /// from the previous login must never suppress the
-    /// first start (the controller only sends diffs).
-#if canImport(UIKit)
-    func attach(bridge: SessionBridge) {
-        self.bridge = bridge
+    /// Attach the inventory/animation store once the login state becomes `.connected`.
+    func attach(store: CommerceInventoryStore) {
+        self.inventoryStore = store
         isConnected = true
         _ = controller.reset()
         runtime = ClientAoRuntimeState()
         lastError = nil
     }
-#endif
 
-    /// Detach on logout / teardown. The read-out clears
-    /// with the session and the controller resets; the
-    /// core's own animations are cleared by the
-    /// disconnect itself (`ownAnimations` is cleared on
-    /// disconnect), so no stop is sent here — the
-    /// circuit is gone, and sending into it would be
-    /// faked traffic.
+    /// Detach on logout / teardown.
     func detach() {
-#if canImport(UIKit)
-        bridge = nil
-#endif
+        inventoryStore = nil
         isConnected = false
         _ = controller.reset()
         runtime = ClientAoRuntimeState()
@@ -231,8 +214,8 @@ final class ClientAoSessionAdapter: ObservableObject {
             profile: profile, locomotion: locomotion, nowMs: nowMs, forceNextStand: forceNextStand)
         runtime = newRuntime
 #if canImport(UIKit)
-        guard isConnected, let bridge else { return updates }
-        apply(updates, via: bridge)
+        guard isConnected, let inventoryStore else { return updates }
+        apply(updates, via: inventoryStore)
 #endif
         return updates
     }
@@ -260,17 +243,17 @@ final class ClientAoSessionAdapter: ObservableObject {
     }
 
     /// Apply one evaluate() diff through the proven
-    /// per-animation send pair on the bridge. The diff
+    /// per-animation send pair on CommerceInventoryStore. The diff
     /// is at most two toggles, applied stop-then-start.
-    /// The bridge is itself a no-op while disconnected,
+    /// The store is itself a no-op while disconnected,
     /// so this is double-guarded with `isConnected`.
 #if canImport(UIKit)
-    private func apply(_ updates: [(UUID, Bool)], via bridge: SessionBridge) {
+    private func apply(_ updates: [(UUID, Bool)], via store: CommerceInventoryStore) {
         for (assetId, start) in updates {
             if start {
-                bridge.startAnimation(id: assetId.uuidString.lowercased())
+                store.startAnimation(id: assetId.uuidString.lowercased())
             } else {
-                bridge.stopAnimation(id: assetId.uuidString.lowercased())
+                store.stopAnimation(id: assetId.uuidString.lowercased())
             }
         }
     }

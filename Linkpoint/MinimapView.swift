@@ -60,7 +60,8 @@ import SwiftUI
 
 /// The live minimap strip + WAYPOINT row (U-79, M2).
 struct MinimapView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(TeleportStore.self) private var teleportStore
+    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(\.dismiss) private var dismiss
 
     /// The zoom span (§4.2) — display state only, not session
@@ -94,7 +95,7 @@ struct MinimapView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    if let snapshot = bridge.minimapSnapshot {
+                    if let snapshot = teleportStore.minimapSnapshot {
                         zoomRow
                         minimapCanvas(snapshot: snapshot)
                         waypointRow(snapshot: snapshot)
@@ -124,10 +125,10 @@ struct MinimapView: View {
                 }
             }
             .onAppear {
-                bridge.refreshMinimap()
+                teleportStore.refreshMinimap()
                 pollTimer?.invalidate()
                 pollTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { _ in
-                    bridge.refreshMinimap()
+                    teleportStore.refreshMinimap()
                 }
             }
             .onDisappear {
@@ -356,7 +357,7 @@ struct MinimapView: View {
             spanMetres: zoom.spanMetres, canvasSize: size
         )
         let selected = selectedMarkerId == marker.id
-        let preset = bridge.accessibilitySettings.colourblind
+        let preset = renderingSettingsStore.accessibilitySettings.colourblind
         let friendColor = AccessibilityCueColors.color(for: .radarFriend, preset: preset)
             ?? Color(red: 0, green: 0.62, blue: 0.45)
         let strangerColor = AccessibilityCueColors.color(for: .radarStranger, preset: preset)
@@ -600,7 +601,7 @@ struct MinimapView: View {
         let dy = (centre - point.y) / scale
         let x = min(max(selfPosition.x + dx, 0), 256)
         let y = min(max(selfPosition.y + dy, 0), 256)
-        bridge.setWaypointFromMapTap(x: x, y: y, z: selfPosition.z)
+        teleportStore.setWaypointFromMapTap(x: x, y: y, z: selfPosition.z)
     }
 
     /// The canvas's VoiceOver summary: region, span, nearest
@@ -638,7 +639,7 @@ struct MinimapView: View {
                     .accessibilityLabel("Waypoint: \(row)")
                 HStack(spacing: 12) {
                     Button("Clear waypoint") {
-                        bridge.clearWaypoint()
+                        teleportStore.clearWaypoint()
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.large)

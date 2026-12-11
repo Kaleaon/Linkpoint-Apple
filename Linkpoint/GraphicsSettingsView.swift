@@ -54,7 +54,7 @@ import SwiftUI
 /// persisted under the logged-in account, and (once the renderer
 /// leg lands) applied to the renderer — no relog, no rebuild.
 struct GraphicsSettingsView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @State private var prefs: GraphicsRenderPreferences = .default
     @State private var showSavePresetDialog = false
     @State private var newPresetName = ""
@@ -74,7 +74,7 @@ struct GraphicsSettingsView: View {
     @State private var bloomStrengthDraft: Double = Double(GraphicsRenderPreferences.default.auroraBloomStrength)
 
     private var snapshot: GraphicsQualitySnapshot {
-        prefs.snapshot(shadowDetail: bridge.shadowDetail, glowOn: bridge.glowOn)
+        prefs.snapshot(shadowDetail: renderingSettingsStore.shadowDetail, glowOn: renderingSettingsStore.glowOn)
     }
 
     private var exactPreset: GraphicsPreset? {
@@ -131,7 +131,7 @@ struct GraphicsSettingsView: View {
         fogDensityDraft = Double(prefs.auroraFogDensityMultiplier)
         bloomStrengthDraft = Double(prefs.auroraBloomStrength)
         qualityLevelDraft = Double(WorldRenderOptimization.nearestPresetLevel(snapshot))
-        bridge.updateGraphicsRenderPreferences(prefs)
+        renderingSettingsStore.updateGraphicsRenderPreferences(prefs)
     }
 
     var body: some View {
@@ -147,7 +147,7 @@ struct GraphicsSettingsView: View {
                             var updated = prefs
                             updated.renderBackendKey = next.key
                             prefs = updated.clamped()
-                            bridge.setRenderBackend(next)
+                            renderingSettingsStore.setRenderBackend(next)
                         }
                     )) {
                         ForEach(RenderBackend.allCases, id: \.self) { backend in
@@ -158,12 +158,12 @@ struct GraphicsSettingsView: View {
                     }
                     .pickerStyle(.inline)
                     .accessibilityLabel("3D render engine")
-                    Text(bridge.renderBackendStatus.statusLine)
+                    Text(renderingSettingsStore.renderBackendStatus.statusLine)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .accessibilityIdentifier("settings_render_engine_status")
-                    if bridge.renderBackendStatus.fallbackOccurred,
-                       let reason = bridge.renderBackendStatus.fallbackReason {
+                    if renderingSettingsStore.renderBackendStatus.fallbackOccurred,
+                       let reason = renderingSettingsStore.renderBackendStatus.fallbackReason {
                         Text(reason)
                             .font(.footnote)
                             .foregroundStyle(.secondary)
@@ -238,7 +238,7 @@ struct GraphicsSettingsView: View {
                                     // A hand-picked preset re-pins the
                                     // adaptive-quality ceiling (mirror
                                     // cycle 142).
-                                    bridge.noteUserPreset(picked)
+                                    renderingSettingsStore.noteUserPreset(picked)
                                     qualityLevelDraft = Double(sliderLevel)
                                 }
                             }
@@ -258,7 +258,7 @@ struct GraphicsSettingsView: View {
                                     // adaptive-quality ceiling (mirror
                                     // cycle 142 — the PC's
                                     // `applyGraphicsPresetFromUi`).
-                                    bridge.noteUserPreset(preset)
+                                    renderingSettingsStore.noteUserPreset(preset)
                                 }
                                 .buttonStyle(.bordered)
                                 .controlSize(.small)
@@ -284,7 +284,7 @@ struct GraphicsSettingsView: View {
                     ))
                     .accessibilityIdentifier("settings_adaptive_quality_toggle")
                     Text(prefs.adaptiveQualityEnabled
-                        ? "\(bridge.adaptiveQualityStatus). Steps the quality preset down on sustained low FPS (below 24) and back up on sustained headroom (above 55) — never above the preset you chose. The Metal world view does not exist yet, so no frame-rate samples arrive and the level stays at your preset until the renderer leg wires the feed."
+                        ? "\(renderingSettingsStore.adaptiveQualityStatus). Steps the quality preset down on sustained low FPS (below 24) and back up on sustained headroom (above 55) — never above the preset you chose. The Metal world view does not exist yet, so no frame-rate samples arrive and the level stays at your preset until the renderer leg wires the feed."
                         : "Off — your quality preset is never changed automatically. Turn it on to let the viewer step the preset down on sustained low FPS (below 24) and back up on sustained headroom (above 55), never above the preset you chose.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
@@ -592,10 +592,10 @@ struct GraphicsSettingsView: View {
                                 }
                             }
                         )
-                        .disabled(!bridge.glowOn)
+                        .disabled(!renderingSettingsStore.glowOn)
                         .accessibilityLabel("Bloom glow strength")
                         .accessibilityIdentifier("settings_bloom_strength_slider")
-                        Text(bridge.glowOn
+                        Text(renderingSettingsStore.glowOn
                             ? "Adjusts bloom intensity in Filament on Metal."
                             : "Enable Glow / Bloom above to apply bloom strength.")
                             .font(.footnote)
@@ -611,15 +611,15 @@ struct GraphicsSettingsView: View {
                     commit(prefs.resetToRecommended())
                     // A hand-picked preset re-pins the
                     // adaptive-quality ceiling (mirror cycle 142).
-                    bridge.noteUserPreset(.recommended)
+                    renderingSettingsStore.noteUserPreset(.recommended)
                 }
                 .accessibilityIdentifier("settings_graphics_reset_button")
             }
             .navigationTitle("Graphics & Quality")
             .onAppear {
-                prefs = bridge.graphicsRenderPreferences
+                prefs = renderingSettingsStore.graphicsRenderPreferences
                 qualityLevelDraft = Double(WorldRenderOptimization.nearestPresetLevel(
-                    prefs.snapshot(shadowDetail: bridge.shadowDetail, glowOn: bridge.glowOn)))
+                    prefs.snapshot(shadowDetail: renderingSettingsStore.shadowDetail, glowOn: renderingSettingsStore.glowOn)))
                 drawDistanceDraft = Double(prefs.drawDistanceMeters)
                 maxObjectsDraft = Double(prefs.maxDrawnObjects)
                 lodFactorDraft = Double(prefs.lodFactor)

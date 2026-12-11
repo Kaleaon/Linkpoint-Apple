@@ -113,7 +113,8 @@ enum ChatComposer {
 /// `ConnectedView` until the iOS shell grows a CHAT · 2010 screen —
 /// the same placeholder pattern as the other sheets.
 struct ChatComposerView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(SocialChatStore.self) private var socialChatStore
     @State private var text = ""
     @State private var lastOutcome: String?
 
@@ -148,8 +149,8 @@ struct ChatComposerView: View {
             return []
         }
         return MentionCompletion.candidates(
-            prefix: prefix, names: bridge.mentionCandidateNames,
-            excluding: bridge.signedInDisplayName)
+            prefix: prefix, names: socialChatStore.mentionCandidateNames,
+            excluding: lifecycleStore.signedInDisplayName)
     }
 
     var body: some View {
@@ -201,15 +202,14 @@ struct ChatComposerView: View {
                     .foregroundStyle(.secondary)
             }
             .sheet(isPresented: $showingPresenceSettings) {
-                PresenceSettingsView(config: bridge.presenceConfig)
-                    .environmentObject(bridge)
+                PresenceSettingsView(config: socialChatStore.presenceConfig)
             }
         }
     }
 
     private func submit() {
         let line = text
-        bridge.sendChatLine(line) { outcome in
+        socialChatStore.sendChatLine(line) { outcome in
             switch outcome {
             case .sent:
                 text = ""

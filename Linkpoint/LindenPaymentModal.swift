@@ -575,7 +575,8 @@ private extension Array {
 /// confirmation review showing recipient name, object owner name,
 /// and exact L$ amount before transmitting `MoneyTransferRequest`.
 struct LindenPaymentView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     let target: PaymentTarget
     let onDismiss: () -> Void
 
@@ -593,10 +594,10 @@ struct LindenPaymentView: View {
         LindenPaymentModalDefaults.evaluateDraft(
             selectedPreset: selectedPreset,
             customInput: customInput,
-            currentBalance: bridge.lindenBalance,
+            currentBalance: commerceInventoryStore.lindenBalance,
             isResident: target.isResident,
             targetId: target.targetId,
-            selfId: bridge.selfId,
+            selfId: lifecycleStore.selfId,
             payPrice: payPrice
         )
     }
@@ -618,7 +619,7 @@ struct LindenPaymentView: View {
         guard target.isResident == false else { return nil }
         // Nil when unknown — the view shows "—" and the submit
         // passes nil; never invent an owner name (O-PAY-2).
-        return bridge.paymentOwnerName(for: target)
+        return commerceInventoryStore.paymentOwnerName(for: target)
     }
 
     private var validationText: String? {
@@ -646,12 +647,12 @@ struct LindenPaymentView: View {
                                 Text("Your Balance")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
-                                Text(bridge.lindenBalance.map { "L$ \($0)" } ?? "L$ —")
+                                Text(commerceInventoryStore.lindenBalance.map { "L$ \($0)" } ?? "L$ —")
                                     .font(.headline)
                                     .accessibilityIdentifier("payment_current_balance")
                             }
                             Button("Refresh") {
-                                bridge.refreshLindenBalance()
+                                commerceInventoryStore.refreshLindenBalance()
                             }
                             .buttonStyle(.bordered)
                             .controlSize(.small)
@@ -838,7 +839,7 @@ struct LindenPaymentView: View {
                 confirmationRow(label: "Exact Amount", value: "L$ \(confirmedAmount)", emphasize: true)
                 confirmationRow(
                     label: "Balance After",
-                    value: bridge.lindenBalance.map { "L$ \($0 - confirmedAmount)" } ?? "L$ —"
+                    value: commerceInventoryStore.lindenBalance.map { "L$ \($0 - confirmedAmount)" } ?? "L$ —"
                 )
                 if target.isResident && !cleanNote.isEmpty {
                     confirmationRow(label: "Note", value: cleanNote)
@@ -889,7 +890,7 @@ struct LindenPaymentView: View {
     }
 
     private func load() {
-        bridge.refreshLindenBalance()
+        commerceInventoryStore.refreshLindenBalance()
         switch target {
         case .resident:
             loadingPayPrice = false
@@ -897,7 +898,7 @@ struct LindenPaymentView: View {
         case .inWorldObject:
             loadingPayPrice = true
             payPriceLoadFailed = false
-            switch bridge.requestObjectPayPrice(objectId: target.targetId, ownerId: target.ownerId) {
+            switch commerceInventoryStore.requestObjectPayPrice(objectId: target.targetId, ownerId: target.ownerId) {
             case .loaded(let reply):
                 payPrice = reply
                 loadingPayPrice = false
@@ -912,7 +913,7 @@ struct LindenPaymentView: View {
     }
 
     private func confirmSend(amount: Int, note: String) {
-        let result = bridge.submitConfirmedPayment(
+        let result = commerceInventoryStore.submitConfirmedPayment(
             target: target,
             amount: amount,
             isResident: target.isResident,
@@ -941,7 +942,7 @@ struct LindenPaymentView: View {
 /// Tapping a notice opens the payment sheet for that notice's
 /// target; notices with no target are rows, not buttons.
 struct BalanceAndPaymentsView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(\.dismiss) private var dismiss
     @State private var noticeTarget: PaymentTarget?
 
@@ -961,14 +962,14 @@ struct BalanceAndPaymentsView: View {
                             Text("Current Balance")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
-                            Text(bridge.lindenBalance.map { "L$ \($0)" } ?? "L$ —")
+                            Text(commerceInventoryStore.lindenBalance.map { "L$ \($0)" } ?? "L$ —")
                                 .font(.title3)
                                 .bold()
                                 .accessibilityIdentifier("balance_dialog_amount")
                         }
                         Spacer()
                         Button("Refresh") {
-                            bridge.refreshLindenBalance()
+                            commerceInventoryStore.refreshLindenBalance()
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.large)
@@ -978,10 +979,10 @@ struct BalanceAndPaymentsView: View {
                     .padding(12)
                     .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
 
-                    Text("Session Payment Notices (\(bridge.paymentNotices.count))")
+                    Text("Session Payment Notices (\(commerceInventoryStore.paymentNotices.count))")
                         .font(.headline)
 
-                    if bridge.paymentNotices.isEmpty {
+                    if commerceInventoryStore.paymentNotices.isEmpty {
                         Text("No payments yet this session.")
                             .font(.body)
                             .foregroundStyle(.secondary)
@@ -989,7 +990,7 @@ struct BalanceAndPaymentsView: View {
                             .accessibilityIdentifier("balance_dialog_empty_notices")
                     } else {
                         VStack(spacing: 8) {
-                            ForEach(bridge.paymentNotices) { notice in
+                            ForEach(commerceInventoryStore.paymentNotices) { notice in
                                 paymentNoticeRow(notice)
                             }
                         }
@@ -1017,7 +1018,7 @@ struct BalanceAndPaymentsView: View {
                 LindenPaymentView(target: target, onDismiss: { noticeTarget = nil })
             }
         }
-        .onAppear { bridge.refreshLindenBalance() }
+        .onAppear { commerceInventoryStore.refreshLindenBalance() }
     }
 
     private func paymentNoticeRow(_ notice: PaymentNotice) -> some View {

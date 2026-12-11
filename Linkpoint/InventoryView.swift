@@ -35,7 +35,7 @@ import SwiftUI
 /// The inventory workspace: folder navigation, global search, and
 /// the organisation actions for one folder or item at a time.
 struct InventoryView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @State private var path: [UUID] = []
     @State private var filterQuery = ""
     // Mirror cycle 140: the active filter tab — in-memory view
@@ -75,7 +75,7 @@ struct InventoryView: View {
     @State private var previewingTexture: InventoryItemInfo?
     @State private var notecardEditorMode: NotecardEditMode?
 
-    private var snapshot: InventorySnapshot { bridge.inventorySnapshot }
+    private var snapshot: InventorySnapshot { commerceInventoryStore.inventorySnapshot }
 
     private var current: UUID? { path.last ?? snapshot.rootId }
 
@@ -98,7 +98,7 @@ struct InventoryView: View {
             InventoryActionLogic.resolveVisibleEntries(
                 state: snapshot, currentFolderId: current, query: filterQuery),
             state: snapshot, tab: filterTab,
-            favouriteIds: bridge.inventoryFavouriteIds)
+            favouriteIds: commerceInventoryStore.inventoryFavouriteIds)
     }
 
     private var isLoaded: Bool {
@@ -115,9 +115,9 @@ struct InventoryView: View {
         NavigationStack {
             VStack(spacing: 0) {
                 headerRow
-                if bridge.unpackProgress != .idle {
-                    InventoryUnpackStatusBanner(state: bridge.unpackProgress) {
-                        bridge.dismissUnpackProgress()
+                if commerceInventoryStore.unpackProgress != .idle {
+                    InventoryUnpackStatusBanner(state: commerceInventoryStore.unpackProgress) {
+                        commerceInventoryStore.dismissUnpackProgress()
                     }
                 }
                 searchField
@@ -147,12 +147,12 @@ struct InventoryView: View {
             .navigationTitle(visible.isGlobalSearch ? "Search Results" : (currentFolder?.name ?? "Inventory"))
             .navigationBarTitleDisplayMode(.inline)
         }
-        .onAppear { bridge.refreshInventorySnapshot() }
+        .onAppear { commerceInventoryStore.refreshInventorySnapshot() }
         .task(id: "\(current?.uuidString ?? "none")-\(inventoryLoadAttempt)") { fetchCurrentIfNeeded() }
         .task(id: "\(readingNotecard?.id.uuidString ?? "none")-\(notecardReloadNonce)") {
             await loadNotecardIfNeeded()
         }
-        .onChange(of: bridge.inventorySnapshot) { _, snap in
+        .onChange(of: commerceInventoryStore.inventorySnapshot) { _, snap in
             // Keep the navigation path valid if a parent folder
             // was moved or deleted (trunk LaunchedEffect).
             let validPrefix = Array(path.prefix(while: { snap.folders[$0] != nil }))
@@ -193,9 +193,9 @@ struct InventoryView: View {
                     runMutation("move to Trash") { done in
                         switch target {
                         case .folder(let folder):
-                            bridge.trashInventoryFolder(folderId: folder.id, completion: done)
+                            commerceInventoryStore.trashInventoryFolder(folderId: folder.id, completion: done)
                         case .item(let item):
-                            bridge.trashInventoryItem(itemId: item.id, completion: done)
+                            commerceInventoryStore.trashInventoryItem(itemId: item.id, completion: done)
                         }
                     }
                 },
@@ -205,14 +205,14 @@ struct InventoryView: View {
                 },
                 onToggleFavourite: { item in
                     activeSheetTarget = nil
-                    bridge.toggleInventoryFavourite(itemId: item.id)
+                    commerceInventoryStore.toggleInventoryFavourite(itemId: item.id)
                 },
                 onEditNotecard: { item in
                     activeSheetTarget = nil
                     if let assetId = item.assetId {
                         Task {
                             let existing = await withCheckedContinuation { (continuation: CheckedContinuation<String, Never>) in
-                                bridge.fetchNotecardText(assetId: assetId) { body, _ in
+                                commerceInventoryStore.fetchNotecardText(assetId: assetId) { body, _ in
                                     continuation.resume(returning: body ?? "")
                                 }
                             }
@@ -224,7 +224,7 @@ struct InventoryView: View {
                 },
                 onUnpackBox: { item in
                     activeSheetTarget = nil
-                    bridge.unpackBoxItem(item: item)
+                    commerceInventoryStore.unpackBoxItem(item: item)
                 })
         }
         .sheet(item: $movingTarget) { target in
@@ -237,9 +237,9 @@ struct InventoryView: View {
                     runMutation("move") { done in
                         switch target {
                         case .folder(let folder):
-                            bridge.moveInventoryFolder(folderId: folder.id, newParentId: dest.id, completion: done)
+                            commerceInventoryStore.moveInventoryFolder(folderId: folder.id, newParentId: dest.id, completion: done)
                         case .item(let item):
-                            bridge.moveInventoryItem(itemId: item.id, newFolderId: dest.id, completion: done)
+                            commerceInventoryStore.moveInventoryItem(itemId: item.id, newFolderId: dest.id, completion: done)
                         }
                     }
                 },
@@ -254,7 +254,7 @@ struct InventoryView: View {
                 let name = newFolderName
                 createFolderParentId = nil
                 runMutation("create folder") { done in
-                    bridge.createInventoryFolder(parentId: parentId, name: name, completion: done)
+                    commerceInventoryStore.createInventoryFolder(parentId: parentId, name: name, completion: done)
                 }
             }
             .disabled(newFolderName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -278,9 +278,9 @@ struct InventoryView: View {
                 runMutation("rename") { done in
                     switch target {
                     case .folder(let folder):
-                        bridge.renameInventoryFolder(folderId: folder.id, newName: name, completion: done)
+                        commerceInventoryStore.renameInventoryFolder(folderId: folder.id, newName: name, completion: done)
                     case .item(let item):
-                        bridge.renameInventoryItem(itemId: item.id, newName: name, completion: done)
+                        commerceInventoryStore.renameInventoryItem(itemId: item.id, newName: name, completion: done)
                     }
                 }
             }
@@ -296,9 +296,9 @@ struct InventoryView: View {
                 runMutation("delete") { done in
                     switch target {
                     case .folder(let folder):
-                        bridge.removeInventoryFolder(folderId: folder.id, completion: done)
+                        commerceInventoryStore.removeInventoryFolder(folderId: folder.id, completion: done)
                     case .item(let item):
-                        bridge.removeInventoryItem(itemId: item.id, completion: done)
+                        commerceInventoryStore.removeInventoryItem(itemId: item.id, completion: done)
                     }
                 }
             }
@@ -314,7 +314,7 @@ struct InventoryView: View {
             Button("Teleport") {
                 guard let landmark = confirmLandmarkTeleport else { return }
                 confirmLandmarkTeleport = nil
-                bridge.teleportToLandmark(id: landmark.id.uuidString)
+                commerceInventoryStore.teleportToLandmark(id: landmark.id.uuidString)
             }
             .disabled(confirmLandmarkTeleport?.assetId == nil)
             Button("Cancel", role: .cancel) { confirmLandmarkTeleport = nil }
@@ -344,7 +344,7 @@ struct InventoryView: View {
                 },
                 onOpenSlurl: { dest in
                     readingNotecard = nil
-                    bridge.queueTeleportPrompt(dest)
+                    commerceInventoryStore.queueTeleportPrompt(dest)
                 },
                 onClose: { readingNotecard = nil })
         }
@@ -360,9 +360,9 @@ struct InventoryView: View {
                 onSave: { title, body in
                     switch mode {
                     case .create(let folderId):
-                        try await bridge.createNotecard(folderId: folderId, name: title, body: body)
+                        try await commerceInventoryStore.createNotecard(folderId: folderId, name: title, body: body)
                     case .edit(let item, _):
-                        try await bridge.saveNotecardText(item: item, body: body)
+                        try await commerceInventoryStore.saveNotecardText(item: item, body: body)
                     }
                 },
                 onSaved: { _ in notecardEditorMode = nil },
@@ -505,7 +505,7 @@ struct InventoryView: View {
                     item: item,
                     snapshot: snapshot,
                     showLocation: visible.isGlobalSearch,
-                    isFavourite: bridge.isInventoryFavourite(itemId: item.id),
+                    isFavourite: commerceInventoryStore.isInventoryFavourite(itemId: item.id),
                     onPrimaryTap: { handlePrimaryItemTap(item) },
                     onOpenActions: { activeSheetTarget = .item(item) })
             }
@@ -550,7 +550,7 @@ struct InventoryView: View {
                 if let err {
                     error = err.localizedDescription
                 } else {
-                    bridge.refreshInventorySnapshot()
+                    commerceInventoryStore.refreshInventorySnapshot()
                 }
             }
         }
@@ -572,7 +572,7 @@ struct InventoryView: View {
         canRetryInventoryLoad = false
         let folderId = current
         let attempt = inventoryLoadAttempt
-        bridge.fetchInventoryFolder(id: current) { err in
+        commerceInventoryStore.fetchInventoryFolder(id: current) { err in
             Task { @MainActor in
                 guard folderId == self.current, attempt == self.inventoryLoadAttempt else { return }
                 loading = false
@@ -580,7 +580,7 @@ struct InventoryView: View {
                     error = err.localizedDescription
                     canRetryInventoryLoad = true
                 } else {
-                    bridge.refreshInventorySnapshot()
+                    commerceInventoryStore.refreshInventorySnapshot()
                 }
             }
         }
@@ -589,9 +589,9 @@ struct InventoryView: View {
     private func refreshCurrentFolder() async {
         guard let current else { return }
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            bridge.fetchInventoryFolder(id: current) { _ in
+            commerceInventoryStore.fetchInventoryFolder(id: current) { _ in
                 Task { @MainActor in
-                    bridge.refreshInventorySnapshot()
+                    commerceInventoryStore.refreshInventorySnapshot()
                     continuation.resume()
                 }
             }
@@ -608,7 +608,7 @@ struct InventoryView: View {
         notecardError = nil
         notecardBody = nil
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            bridge.fetchNotecardText(assetId: assetId) { body, err in
+            commerceInventoryStore.fetchNotecardText(assetId: assetId) { body, err in
                 Task { @MainActor in
                     notecardLoading = false
                     if let err {
@@ -738,7 +738,7 @@ private struct InventoryItemRow: View {
 /// faked (Empty Trash — BF-83-1; Wear / Attach / Rez / Activate
 /// — BF-83-6).
 private struct InventoryActionSheetView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     let target: InventoryTarget
     let snapshot: InventorySnapshot
     let onPrimaryLandmarkTeleport: (InventoryItemInfo) -> Void
@@ -798,9 +798,9 @@ private struct InventoryActionSheetView: View {
                             onToggleFavourite(item)
                         } label: {
                             Label(
-                                bridge.isInventoryFavourite(itemId: item.id)
+                                commerceInventoryStore.isInventoryFavourite(itemId: item.id)
                                     ? "Remove from Favourites" : "Favourite",
-                                systemImage: bridge.isInventoryFavourite(itemId: item.id)
+                                systemImage: commerceInventoryStore.isInventoryFavourite(itemId: item.id)
                                     ? "star.slash" : "star")
                         }
                         switch item.assetType {
@@ -825,7 +825,7 @@ private struct InventoryActionSheetView: View {
                         case InventoryActionLogic.assetGesture:
                             Button {
                                 dismiss()
-                                _ = bridge.playGesture(itemId: item.id.uuidString)
+                                _ = commerceInventoryStore.playGesture(itemId: item.id.uuidString)
                             } label: {
                                 Label("Play Gesture", systemImage: "play")
                             }

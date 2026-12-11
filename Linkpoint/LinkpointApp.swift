@@ -25,11 +25,9 @@ import SwiftUI
 
 @main
 struct LinkpointApp: App {
-    @StateObject private var bridge = SessionBridge()
+    @State private var bridge = SessionBridge()
     /// D261 client-side AO (mirror cycle 339, fork (b)): the
     /// per-account profile store + the live session adapter.
-    /// App-level so the sheet, the world view, and the login
-    /// follow all share one instance.
     @StateObject private var clientAoStore = ClientAoStore()
     @StateObject private var clientAoAdapter = ClientAoSessionAdapter()
     @ObservedObject private var crtEffects = CrtEffectsPreference.shared
@@ -37,128 +35,71 @@ struct LinkpointApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
-                .environmentObject(bridge)
+            ContentView(updates: bridge.updates)
+                .environment(bridge.lifecycleStore)
+                .environment(bridge.teleportStore)
+                .environment(bridge.voiceStore)
+                .environment(bridge.socialChatStore)
+                .environment(bridge.cameraDirectorStore)
+                .environment(bridge.commerceInventoryStore)
+                .environment(bridge.renderingSettingsStore)
                 .environmentObject(clientAoStore)
                 .environmentObject(clientAoAdapter)
-                // SLurl deep links (mirror cycle 74): the app
-                // opens secondlife://, sl:// and hop:// URLs
-                // (CFBundleURLTypes in Info.plist). A non-SLurl
-                // returns false from the bridge and is ignored.
                 .onOpenURL { url in
-                    _ = bridge.handleExternalSlurl(url.absoluteString)
+                    _ = bridge.lifecycleStore.handleExternalSlurl(url.absoluteString)
                 }
-                // D261 login follow: point the AO store at the
-                // signed-in account and attach the adapter on
-                // connect; detach + clear back to viewer
-                // defaults on logout. The store never leaks one
-                // account's profile into another's sheet.
-                .onChange(of: bridge.state) { _, state in
+                .onChange(of: bridge.lifecycleStore.state) { _, state in
                     if case .connected = state {
-                        clientAoStore.setAccount(bridge.signedInDisplayName)
-                        clientAoAdapter.attach(bridge: bridge)
+                        clientAoStore.setAccount(bridge.lifecycleStore.signedInDisplayName)
+                        clientAoAdapter.attach(store: bridge.commerceInventoryStore)
                     } else {
                         clientAoAdapter.detach()
                         clientAoStore.setAccount(nil)
                     }
                 }
-                // U-63 live switch (D-LANG-4, mirror cycle 27):
-                // the app renders catalogue strings
-                // (`Text` with a Localizable key,
-                // `String(localized:)`) in the resolved
-                // language — no restart. The Language sheet is
-                // the first catalogue-rendered surface; the
-                // rest of the chrome is still hardcoded
-                // English literals (O-U63-5).
-                .environment(\.locale, bridge.appLocale)
-                // Layout packs + theme (mirror cycle 35): the
-                // resolved theme for the bridge's current keys —
-                // re-resolves live on every picker tap.
-                .environment(\.linkpointTheme, bridge.appearanceTheme)
-                // CRT host pref (mirror cycle 353, Root.kt:76,81):
-                // the shared pref feeds the environment value.
+                .environment(\.locale, bridge.renderingSettingsStore.appLocale)
+                .environment(\.linkpointTheme, bridge.renderingSettingsStore.appearanceTheme)
                 .environment(\.crtEffectsEnabled, crtEffects.isEnabled)
-                // Accessibility text scale (U-74, mirror cycle
-                // 43): the saved shell multiplier, published
-                // for scaled surfaces to read. System (1.0)
-                // leaves Dynamic Type alone; Large / Extra
-                // Large scale on top of it.
-                .environment(\.linkpointTextScale, bridge.accessibilitySettings.textScale.multiplier)
+                .environment(\.linkpointTextScale, bridge.renderingSettingsStore.accessibilitySettings.textScale.multiplier)
         }
         .onChange(of: scenePhase) { _, phase in
-            bridge.scenePhaseChanged(phase)
+            bridge.lifecycleStore.scenePhaseChanged(phase)
         }
     }
 }
 
-/// Root view: login screen until a session is connected, then the
-/// connected placeholder (the Filament world view lands in a later
-/// milestone; this cycle is the login milestone only).
-///
-/// Docked layout (T125.4, O122.2 carried — the `Main.kt:2892`
-/// step): when the `layout.docked.enabled` flag is on, the
-/// connected session shows the docked session window
-/// (`DockedSessionHost`) instead of the tabbed `ConnectedView`.
-/// The flag is read here, in `body` — SwiftUI re-evaluates this
-/// branch when the observed session state changes, i.e. at
-/// login/logout, so the read is a session-window-build-time read
-/// and the toggle takes effect at the next login, never
-/// mid-session (D-O2-1/D-O2-2). The tabbed window stays the
-/// fallback when the flag is off; nothing in it is removed.
 struct ContentView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    let updates: AppUpdateController
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
 
     var body: some View {
         Group {
-            switch bridge.state {
+            switch lifecycleStore.state {
             case .connected(let session):
                 if DockedLayoutFlag.isEnabled() {
                     DockedSessionHost(
-                        layoutPackKey: bridge.appearanceLayoutKey)
+                        layoutPackKey: renderingSettingsStore.appearanceLayoutKey)
                 } else {
-                    ConnectedView(session: session)
+                    ConnectedView(session: session, updates: updates)
                 }
             default:
                 LoginView()
             }
         }
-        // App Store update gate (mirror cycle 76): the throttled
-        // launch check + the update alert, attached at the root so
-        // it pops on the login screen as well as in session.
-        .appUpdateGate(bridge.updates)
+        .appUpdateGate(updates)
     }
 }
 
-/// The weak back-reference for the docked window's GROUPS raise
-/// (T125.4): the window's `onRaiseGroups` closure is stored on
-/// the window at init, so it cannot capture the window itself —
-/// it captures this box strongly and the box holds the window
-/// weakly (no retain cycle: window -> closure -> box - - > window).
 private final class DockedWindowRef {
     weak var window: DockedSessionWindow?
 }
 
-/// Host for the docked session window (T125.4, O122.2 carried):
-/// owns one `DockedSessionWindow` for one login, built once from
-/// the flag read at session-window build time. The host lives
-/// only under ContentView's `.connected` branch, so SwiftUI
-/// destroys it on logout and builds a fresh one — with a fresh
-/// flag read and a fresh persisted-layout load — on the next
-/// login (D-O2-1/D-O2-2).
-///
-/// TODO(first-Xcode-build): the `@StateObject` + weak-ref-box
-/// wiring is a first-build pin (T125.3) — no Xcode compile on
-/// this VM, Apple proof pending.
 struct DockedSessionHost: View {
     @StateObject private var window: DockedSessionWindow
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
 
     init(layoutPackKey: String) {
-        // The window is built once per host identity. The
-        // viewport here is provisional (iPhone 14 logical
-        // points): `DockedSessionView`'s `.task(id: proxy.size)`
-        // adopts the real post-safe-area viewport on first
-        // layout, panels preserved (D-O2-IOS-8).
         let ref = DockedWindowRef()
         let window = DockedSessionWindow(
             initialState: DockedSessionWindow.loadLayoutState(
@@ -176,18 +117,7 @@ struct DockedSessionHost: View {
 
     var body: some View {
         DockedSessionView(window: window)
-            .onChange(of: bridge.appearanceLayoutKey) { _, key in
-                // O5: the one handler (D-O5-5) — every pack change
-                // (Appearance sheet tile, header quick-switcher)
-                // flows through bridge.setLayout, which publishes
-                // appearanceLayoutKey; the live docked window
-                // follows by switching packs (the geometry half),
-                // while the theme re-resolves from the same key.
-                // switchPack no-ops when the key is already
-                // current, so this cannot loop. The tabbed window
-                // has no host, so the same tap is theme-only there
-                // (V-O5-10); the login window never builds a host
-                // (D-O5-11).
+            .onChange(of: renderingSettingsStore.appearanceLayoutKey) { _, key in
                 if key != window.state.packKey {
                     _ = window.switchPack(key)
                 }
@@ -243,7 +173,12 @@ struct DockedSessionHost: View {
 /// logout button. The world view replaces this in a later milestone.
 struct ConnectedView: View {
     let session: ConnectedSession
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(TeleportStore.self) private var teleportStore
+    @Environment(VoiceStore.self) private var voiceStore
+    @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @EnvironmentObject private var clientAoStore: ClientAoStore
     @EnvironmentObject private var clientAoAdapter: ClientAoSessionAdapter
     @Environment(\.linkpointTheme) private var theme
@@ -308,18 +243,17 @@ struct ConnectedView: View {
     /// does not change.
     @State private var showingQuickPrefs = false
 
-    /// Whether the bridge reports a connected session (for the
+    /// Whether the lifecycle store reports a connected session (for the
     /// teleport progress sheet's disconnected hint).
     private var isConnected: Bool {
-        if case .connected = bridge.state { return true }
-        return false
+        lifecycleStore.hasLiveSession
     }
 
     /// The L$ balance button's label (mirror cycle 77): the balance
     /// when the core has reported one, "L$ —" until the first
     /// MoneyBalanceReply — never a guessed number.
     private var lindenBalanceLabel: String {
-        if let balance = bridge.lindenBalance {
+        if let balance = commerceInventoryStore.lindenBalance {
             return "L$ Balance — L$ \(balance)"
         }
         return "L$ Balance — L$ —"
@@ -339,7 +273,7 @@ struct ConnectedView: View {
             .background(theme.scheme.background.color)
             .navigationTitle(theme.header("Linkpoint"))
             .onAppear(perform: refreshSessionStateOnAppear)
-            .onChange(of: bridge.groupTarget) { _, target in
+            .onChange(of: socialChatStore.groupTarget) { _, target in
                 if target != nil {
                     showingGroups = true
                 }
@@ -372,10 +306,10 @@ struct ConnectedView: View {
         Text("Session \(session.sessionId.prefix(8))…")
             .linkpointFont(12)
             .foregroundStyle(.secondary)
-        Text(bridge.voiceAvailability.statusText)
+        Text(voiceStore.voiceAvailability.statusText)
             .linkpointFont(13)
             .foregroundStyle(.secondary)
-        if let notice = bridge.selfModeratorMutedNotice {
+        if let notice = voiceStore.selfModeratorMutedNotice {
             Text(notice)
                 .linkpointFont(13)
                 .foregroundStyle(.secondary)
@@ -392,18 +326,18 @@ struct ConnectedView: View {
             Text("The 3D world view lands in a later milestone — this cycle is the login milestone.")
                 .linkpointFont(13)
                 .foregroundStyle(.secondary)
-            if bridge.renderBackendStatus.showFallbackBanner {
+            if renderingSettingsStore.renderBackendStatus.showFallbackBanner {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(bridge.renderBackendStatus.fallbackReason ?? "Running on Reduced Metal.")
+                    Text(renderingSettingsStore.renderBackendStatus.fallbackReason ?? "Running on Reduced Metal.")
                         .linkpointFont(13)
                         .foregroundStyle(.secondary)
                     HStack(spacing: 12) {
-                        Button("Dismiss") { bridge.dismissRenderFallbackNotice() }
+                        Button("Dismiss") { renderingSettingsStore.dismissRenderFallbackNotice() }
                             .buttonStyle(.bordered)
                             .controlSize(.small)
                             .accessibilityIdentifier("render_fallback_dismiss_button")
                         Button("Open Graphics Settings") {
-                            bridge.dismissRenderFallbackNotice()
+                            renderingSettingsStore.dismissRenderFallbackNotice()
                             showingGraphicsSettings = true
                         }
                         .buttonStyle(.bordered)
@@ -414,7 +348,7 @@ struct ConnectedView: View {
                 .accessibilityIdentifier("render_fallback_banner")
             }
         }
-        .id(bridge.renderBackend)
+        .id(renderingSettingsStore.renderBackend)
     }
 
     @ViewBuilder
@@ -512,7 +446,7 @@ struct ConnectedView: View {
             .buttonStyle(.bordered)
             .controlSize(.large)
         Button(lindenBalanceLabel) {
-            bridge.refreshLindenBalance()
+            commerceInventoryStore.refreshLindenBalance()
             showingBalance = true
         }
         .buttonStyle(.bordered)
@@ -537,7 +471,7 @@ struct ConnectedView: View {
         ChatComposerView()
         Spacer()
         Button("Log out", role: .destructive) {
-            bridge.logout()
+            lifecycleStore.logout()
         }
         .buttonStyle(.borderedProminent)
         .controlSize(.large)
@@ -545,12 +479,11 @@ struct ConnectedView: View {
     }
 
     private func refreshSessionStateOnAppear() {
-        bridge.refreshVoiceAvailability()
-        bridge.refreshModerationContext()
-        bridge.refreshVoiceParticipants()
-        bridge.refreshNearbyRecordingConsent()
-        bridge.refreshScriptDialogs()
-        bridge.refreshGroupChat()
+        // StateFlow-backed domains (voice availability, participants,
+        // script dialogs, group chat, teleport) stream reactively via
+        // FlowBridge. Refresh only the non-StateFlow metadata surfaces.
+        voiceStore.refreshModerationContext()
+        voiceStore.refreshNearbyRecordingConsent()
     }
 
     private func applyPrimarySheets<V: View>(to content: V) -> some View {
@@ -558,14 +491,8 @@ struct ConnectedView: View {
             .sheet(isPresented: $showingMacroConsole) { MacroConsoleView() }
             .sheet(isPresented: $showingTextMode) { TextModeView() }
             .sheet(isPresented: $showingGestures) { GesturesView() }
-            .sheet(isPresented: $showingQuickPrefs) {
-                QuickPrefsView()
-                    .environmentObject(bridge)
-            }
-            .sheet(isPresented: $showingMinimap) {
-                MinimapView()
-                    .environmentObject(bridge)
-            }
+            .sheet(isPresented: $showingQuickPrefs) { QuickPrefsView() }
+            .sheet(isPresented: $showingMinimap) { MinimapView() }
             .sheet(isPresented: $showingCamera) { CameraView() }
             .sheet(isPresented: $showingDirector) { DirectorView() }
             .sheet(isPresented: $showingLodSettings) { LodSettingsView() }
@@ -580,8 +507,8 @@ struct ConnectedView: View {
             .sheet(isPresented: $showingAccessibility) { AccessibilitySettingsView() }
             .sheet(isPresented: $showingControls) {
                 NavigationStack {
-                    WorldInputSettingsView(controller: bridge.worldInputController) { next in
-                        _ = bridge.applyWorldInputConfig(next)
+                    WorldInputSettingsView(controller: renderingSettingsStore.worldInputController) { next in
+                        _ = renderingSettingsStore.applyWorldInputConfig(next)
                     }
                 }
             }
@@ -589,19 +516,10 @@ struct ConnectedView: View {
                 ClientAoSettingsView(store: clientAoStore, adapter: clientAoAdapter)
             }
             .sheet(isPresented: $showingShadowDetail) { SpotShadowView() }
-            .sheet(isPresented: $showingGraphicsSettings) {
-                GraphicsSettingsView()
-                    .environmentObject(bridge)
-            }
-            .sheet(isPresented: $showingGlow) {
-                GlowSettingsView()
-                    .environmentObject(bridge)
-            }
+            .sheet(isPresented: $showingGraphicsSettings) { GraphicsSettingsView() }
+            .sheet(isPresented: $showingGlow) { GlowSettingsView() }
             .sheet(isPresented: $showingAssetStreaming) { AssetStreamingView() }
-            .sheet(isPresented: $showingCache) {
-                CacheSettingsView()
-                    .environmentObject(bridge)
-            }
+            .sheet(isPresented: $showingCache) { CacheSettingsView() }
             .sheet(isPresented: $showingOmnifilter) { OmnifilterSettingsView() }
             .sheet(isPresented: $showingBugReports) { BugReportsView() }
             .sheet(isPresented: $showingDiagnostics) {
@@ -612,77 +530,59 @@ struct ConnectedView: View {
                 NavigationStack { DockedLayoutSettingsView() }
             }
             .sheet(isPresented: $showingAppearance) { AppearanceView() }
-            .sheet(isPresented: $showingUpdates) { UpdateSettingsView(controller: bridge.updates) }
+            .sheet(isPresented: $showingUpdates) { UpdateSettingsView(controller: lifecycleStore.updates) }
             .sheet(isPresented: $showingBalance) { BalanceAndPaymentsView() }
-            .sheet(isPresented: $showingGroups) {
-                GroupChatView()
-                    .environmentObject(bridge)
-            }
-            .sheet(isPresented: $showingSavedAccounts) {
-                SavedAccountsSheet()
-                    .environmentObject(bridge)
-            }
-            .sheet(isPresented: $showingChatLogs) {
-                ChatLogHistoryView()
-                    .environmentObject(bridge)
-            }
-            .sheet(isPresented: $showingInventory) {
-                InventoryView()
-                    .environmentObject(bridge)
-            }
-            .sheet(isPresented: $showingAssetUpload) {
-                AssetUploadView()
-                    .environmentObject(bridge)
-            }
+            .sheet(isPresented: $showingGroups) { GroupChatView() }
+            .sheet(isPresented: $showingSavedAccounts) { SavedAccountsSheet() }
+            .sheet(isPresented: $showingChatLogs) { ChatLogHistoryView() }
+            .sheet(isPresented: $showingInventory) { InventoryView() }
+            .sheet(isPresented: $showingAssetUpload) { AssetUploadView() }
     }
 
     private func applySessionPrompts<V: View>(to content: V) -> some View {
         content
             .sheet(isPresented: Binding(
-                get: { bridge.teleportSession != nil },
-                set: { showing in if !showing { bridge.cancelTeleportSession() } }
+                get: { teleportStore.teleportSession != nil },
+                set: { showing in if !showing { teleportStore.cancelTeleportSession() } }
             )) {
-                if let teleportSession = bridge.teleportSession {
+                if let teleportSession = teleportStore.teleportSession {
                     TeleportProgressView(
                         session: teleportSession,
                         isConnected: isConnected,
-                        onRetry: { bridge.retryTeleport() },
-                        onCancel: { bridge.cancelTeleportSession() },
-                        onDismiss: { bridge.cancelTeleportSession() }
+                        onRetry: { teleportStore.retryTeleport(isConnected: isConnected) },
+                        onCancel: { teleportStore.cancelTeleportSession() },
+                        onDismiss: { teleportStore.cancelTeleportSession() }
                     )
-                    .onAppear {
-                        bridge.refreshTeleportSession()
-                    }
                 }
             }
             .sheet(isPresented: Binding(
-                get: { bridge.scriptDialogs.first != nil },
-                set: { showing in if !showing, let dialog = bridge.scriptDialogs.first { bridge.dismissScriptDialog(dialog) } }
+                get: { socialChatStore.scriptDialogs.first != nil },
+                set: { showing in if !showing, let dialog = socialChatStore.scriptDialogs.first { socialChatStore.dismissScriptDialog(dialog) } }
             )) {
-                if bridge.scriptDialogs.first != nil {
+                if socialChatStore.scriptDialogs.first != nil {
                     ScriptDialogView()
                 }
             }
             .sheet(item: Binding(
-                get: { bridge.paymentTarget },
-                set: { target in if target == nil { bridge.dismissPaymentModal() } }
+                get: { commerceInventoryStore.paymentTarget },
+                set: { target in if target == nil { commerceInventoryStore.dismissPaymentModal() } }
             )) { target in
-                LindenPaymentView(target: target, onDismiss: { bridge.dismissPaymentModal() })
+                LindenPaymentView(target: target, onDismiss: { commerceInventoryStore.dismissPaymentModal() })
             }
             .alert(
                 "Teleport to SLurl?",
                 isPresented: Binding(
-                    get: { bridge.pendingTeleportPrompt != nil },
-                    set: { showing in if !showing { bridge.dismissPendingTeleport() } }
+                    get: { teleportStore.pendingTeleportPrompt != nil },
+                    set: { showing in if !showing { teleportStore.dismissPendingTeleport() } }
                 ),
-                presenting: bridge.pendingTeleportPrompt
+                presenting: teleportStore.pendingTeleportPrompt
             ) { dest in
                 Button("Cancel", role: .cancel) {
-                    bridge.dismissPendingTeleport()
+                    teleportStore.dismissPendingTeleport()
                 }
                 .accessibilityIdentifier("external_teleport_cancel")
                 Button("Teleport") {
-                    bridge.confirmPendingTeleport()
+                    teleportStore.confirmPendingTeleport()
                 }
                 .accessibilityIdentifier("external_teleport_confirm")
             } message: { dest in

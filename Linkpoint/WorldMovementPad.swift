@@ -118,7 +118,7 @@ struct WorldPadButton: View {
 /// bridge's `movementTapStep` (350 ms, 0.28 rad turn orbit —
 /// the `MovementDispatchLoop.tapStep` defaults).
 struct WorldDPadColumn: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
 
     @State private var pressed = MovementPressedButtons.none
 
@@ -129,7 +129,7 @@ struct WorldDPadColumn: View {
                 systemImage: "chevron.up",
                 accessibilityId: "world_move_forward",
                 onPressedChanged: { setPressed(forward: $0) },
-                onTapStep: { bridge.movementTapStep(.forward, direction: 1) }
+                onTapStep: { renderingSettingsStore.movementTapStep(.forward, direction: 1) }
             )
             HStack(spacing: 4) {
                 WorldPadButton(
@@ -137,7 +137,7 @@ struct WorldDPadColumn: View {
                     systemImage: "chevron.left",
                     accessibilityId: "world_turn_left",
                     onPressedChanged: { setPressed(turnLeft: $0) },
-                    onTapStep: { bridge.movementTapStep(.turn, direction: 1) }
+                    onTapStep: { renderingSettingsStore.movementTapStep(.turn, direction: 1) }
                 )
                 Spacer().frame(width: 48, height: 48)
                 WorldPadButton(
@@ -145,7 +145,7 @@ struct WorldDPadColumn: View {
                     systemImage: "chevron.right",
                     accessibilityId: "world_turn_right",
                     onPressedChanged: { setPressed(turnRight: $0) },
-                    onTapStep: { bridge.movementTapStep(.turn, direction: -1) }
+                    onTapStep: { renderingSettingsStore.movementTapStep(.turn, direction: -1) }
                 )
             }
             WorldPadButton(
@@ -153,12 +153,12 @@ struct WorldDPadColumn: View {
                 systemImage: "chevron.down",
                 accessibilityId: "world_move_back",
                 onPressedChanged: { setPressed(backward: $0) },
-                onTapStep: { bridge.movementTapStep(.forward, direction: -1) }
+                onTapStep: { renderingSettingsStore.movementTapStep(.forward, direction: -1) }
             )
         }
         .accessibilityIdentifier("world_dpad")
         .onChange(of: pressed) { _, newPressed in
-            bridge.noteMovementPadPressed(newPressed)
+            renderingSettingsStore.noteMovementPadPressed(newPressed)
         }
     }
 
@@ -187,7 +187,7 @@ struct WorldDPadColumn: View {
 /// The host places this view BottomStart; the future world
 /// view owns that placement and the chat-bar clearance.
 struct WorldMovementPad: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
 
     /// Bottom clearance: 70 pt while the chat bar is visible,
     /// 16 pt when hidden (Android `hudBottomClearance`).
@@ -202,17 +202,17 @@ struct WorldMovementPad: View {
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
-            if bridge.movementControlStyle == .joystick {
+            if renderingSettingsStore.movementControlStyle == .joystick {
                 VirtualTouchJoystick(
                     horizontalMode: joystickHorizontalMode,
-                    onStateChanged: { bridge.setMovementJoystick($0) }
+                    onStateChanged: { renderingSettingsStore.setMovementJoystick($0) }
                 )
                 // Epoch bump recreates the joystick (fresh knob,
                 // centred) — the visible half of the §10.5 fix:
                 // a style change from QuickPrefs recentres the
                 // pad even though this view did not initiate it.
                 // The disappearing view emits `.neutral` itself.
-                .id(bridge.movementJoystickResetEpoch)
+                .id(renderingSettingsStore.movementJoystickResetEpoch)
             } else {
                 WorldDPadColumn()
             }
@@ -221,14 +221,14 @@ struct WorldMovementPad: View {
             // joystick (switch to DPad) — Android's
             // Gamepad / ControlCamera 18 pt icons, verbatim.
             Button(action: toggleStyle) {
-                Image(systemName: bridge.movementControlStyle == .joystick
+                Image(systemName: renderingSettingsStore.movementControlStyle == .joystick
                     ? "video.fill" : "gamecontroller.fill")
                     .font(.system(size: 18))
             }
             .buttonStyle(.bordered)
             .frame(minWidth: 48, minHeight: 48)
             .accessibilityLabel(
-                bridge.movementControlStyle == .joystick
+                renderingSettingsStore.movementControlStyle == .joystick
                     ? "Switch to D-Pad" : "Switch to Touch Joystick")
             .accessibilityIdentifier("world_movement_style_toggle")
         }
@@ -244,8 +244,8 @@ struct WorldMovementPad: View {
     /// asked. A same-style call is a no-op (D347-10).
     private func toggleStyle() {
         let next: MovementControlStyle =
-            bridge.movementControlStyle == .joystick ? .dpad : .joystick
-        bridge.setMovementControlStyle(next)
+            renderingSettingsStore.movementControlStyle == .joystick ? .dpad : .joystick
+        renderingSettingsStore.setMovementControlStyle(next)
     }
 }
 #endif

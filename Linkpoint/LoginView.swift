@@ -35,7 +35,7 @@ import SwiftUI
 import linkpoint_base
 
 struct LoginView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
     /// External-browser opener for FORGOT PASSWORD? (U-64 core:
     /// the official viewer opens it via LLWeb::loadURLExternal —
     /// never in a floater, never in the WKWebView sheet).
@@ -125,7 +125,7 @@ struct LoginView: View {
     }
 
     private var working: Bool {
-        if case .working = bridge.state { return true }
+        if case .working = lifecycleStore.state { return true }
         return false
     }
 
@@ -141,12 +141,12 @@ struct LoginView: View {
     }
 
     private var failureMessage: String? {
-        if case .failed(let message) = bridge.state { return message }
+        if case .failed(let message) = lifecycleStore.state { return message }
         return nil
     }
 
     private var mfaMessage: String? {
-        if case .needsMfa(let message) = bridge.state { return message }
+        if case .needsMfa(let message) = lifecycleStore.state { return message }
         return nil
     }
 
@@ -176,7 +176,7 @@ struct LoginView: View {
         customStartMode = true
         customStartInput = dest.toCoordinatePath()
         start = dest.toStartLocationUri()
-        bridge.consumePendingLoginDestination()
+        lifecycleStore.consumePendingLoginDestination()
     }
 
     var body: some View {
@@ -638,8 +638,8 @@ struct LoginView: View {
                 // previous crash is visible before login, and the
                 // post-crash popup (below) offers the same flow
                 // unprompted when a crash awaits review.
-                Button(bridge.diagnosticsCrashCount > 0
-                       ? "Send bug report (\(bridge.diagnosticsCrashCount) saved)"
+                Button(lifecycleStore.diagnosticsCrashCount > 0
+                       ? "Send bug report (\(lifecycleStore.diagnosticsCrashCount) saved)"
                        : "Send bug report") {
                     bugReportsSheetOpen = true
                 }
@@ -687,7 +687,7 @@ struct LoginView: View {
         // External SLurl while disconnected (mirror cycle 74):
         // a pending login destination from the bridge applies
         // here and is consumed — the grid + start switch to it.
-        .onChange(of: bridge.pendingLoginDestination) { _, dest in
+        .onChange(of: lifecycleStore.pendingLoginDestination) { _, dest in
             if let dest { applyPendingLoginDestination(dest) }
         }
         // TPV compliance (mirror cycle 110): switching grids
@@ -704,11 +704,11 @@ struct LoginView: View {
         // here), and the Remember toggle flows into the bridge
         // so the login-time record + MFA-hash save gate on the
         // user's choice (O-341-1).
-        .onChange(of: bridge.savedProfiles) { _, next in
+        .onChange(of: lifecycleStore.savedProfiles) { _, next in
             profiles = next
         }
         .onChange(of: remember) { _, next in
-            bridge.setRememberName(next)
+            lifecycleStore.setRememberName(next)
         }
         // Layout packs + theme (mirror cycle 35): the login screen
         // wears the current theme — background from the scheme,
@@ -739,10 +739,10 @@ struct LoginView: View {
             CrashDetectedDialog(report: report) { crashDialogReport = nil }
         }
         .onAppear {
-            bridge.refreshDiagnosticsState()
+            lifecycleStore.refreshDiagnosticsState()
             refreshCrashDialog()
         }
-        .onChange(of: bridge.diagnosticsPendingCrashPrompt) { _, _ in
+        .onChange(of: lifecycleStore.diagnosticsPendingCrashPrompt) { _, _ in
             refreshCrashDialog()
         }
     }
@@ -754,7 +754,7 @@ struct LoginView: View {
     /// cannot re-present it underneath the user.
     private func refreshCrashDialog() {
         guard crashDialogReport == nil else { return }
-        guard let prompt = bridge.diagnosticsPendingCrashPrompt else { return }
+        guard let prompt = lifecycleStore.diagnosticsPendingCrashPrompt else { return }
         let overlayOpen = joinSheetOpen || languageSheetOpen
             || appearanceSheetOpen || bugReportsSheetOpen
         guard LoginCrashPromptLogic.shouldShowPostCrashPopup(
@@ -843,7 +843,7 @@ struct LoginView: View {
 
     private func attemptLogin() {
         focusedField = nil
-        bridge.login(
+        lifecycleStore.login(
             grid: grid,
             name: name,
             password: password,

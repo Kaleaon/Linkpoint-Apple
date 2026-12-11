@@ -204,11 +204,11 @@ final class PresenceAutoReplyPolicy {
 /// Android's ChatScreen header is NOT here — cycle 340's
 /// "Chat logs" button is its iOS form.
 struct PresenceStatusChip: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SocialChatStore.self) private var socialChatStore
     let onTap: () -> Void
 
     private var tint: Color {
-        switch bridge.presenceConfig.status {
+        switch socialChatStore.presenceConfig.status {
         case .online: return .accentColor
         case .away: return .orange
         case .busy: return .red
@@ -218,9 +218,9 @@ struct PresenceStatusChip: View {
     var body: some View {
         Button(action: onTap) {
             HStack(spacing: 6) {
-                Image(systemName: bridge.presenceConfig.status.systemImage)
+                Image(systemName: socialChatStore.presenceConfig.status.systemImage)
                     .font(.caption)
-                Text(bridge.presenceConfig.status.label)
+                Text(socialChatStore.presenceConfig.status.label)
                     .font(.subheadline)
                     .fontWeight(.semibold)
                     .lineLimit(1)
@@ -235,7 +235,7 @@ struct PresenceStatusChip: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("presence_status_chip")
-        .accessibilityLabel("Presence status \(bridge.presenceConfig.status.label). Tap to change.")
+        .accessibilityLabel("Presence status \(socialChatStore.presenceConfig.status.label). Tap to change.")
     }
 }
 
@@ -247,7 +247,7 @@ struct PresenceStatusChip: View {
 /// seeded from the `config` passed at presentation; the live
 /// status always comes from the bridge.
 struct PresenceSettingsView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.dismiss) private var dismiss
 
     @State private var awayDraft: String
@@ -304,7 +304,7 @@ struct PresenceSettingsView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
-                        bridge.updatePresenceSettings(
+                        socialChatStore.updatePresenceSettings(
                             awayMessage: awayDraft,
                             busyMessage: busyDraft,
                             busyAutoDeclineTp: autoDeclineTp)
@@ -318,9 +318,9 @@ struct PresenceSettingsView: View {
     }
 
     private func statusButton(_ status: PresenceStatus) -> some View {
-        let active = bridge.presenceConfig.status == status
+        let active = socialChatStore.presenceConfig.status == status
         return Button {
-            bridge.setPresenceStatus(status)
+            socialChatStore.setPresenceStatus(status)
         } label: {
             HStack(spacing: 4) {
                 Image(systemName: status.systemImage)
@@ -348,7 +348,7 @@ struct PresenceSettingsView: View {
 /// duplicated here. The sheet-presentation state lives in the
 /// sheet; this section only fires `onOpenSettings`.
 struct AltSwitcherPresenceSection: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SocialChatStore.self) private var socialChatStore
     let onOpenSettings: () -> Void
 
     var body: some View {
@@ -369,9 +369,9 @@ struct AltSwitcherPresenceSection: View {
             }
             HStack(spacing: 6) {
                 ForEach(PresenceStatus.allCases, id: \.self) { status in
-                    let active = bridge.presenceConfig.status == status
+                    let active = socialChatStore.presenceConfig.status == status
                     Button {
-                        bridge.setPresenceStatus(status)
+                        socialChatStore.setPresenceStatus(status)
                     } label: {
                         HStack(spacing: 4) {
                             Image(systemName: status.systemImage)
