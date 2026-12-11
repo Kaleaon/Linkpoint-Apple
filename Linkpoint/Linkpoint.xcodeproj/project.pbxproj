@@ -116,11 +116,13 @@
 		A1B2C3D4E5F603D4 /* LocalizationCatalogPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603D5 /* LocalizationCatalogPolicy.swift */; };
 		A1B2C3D4E5F603D8 /* SceneMathPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603D9 /* SceneMathPolicy.swift */; };
 		A1B2C3D4E5F603DC /* InventoryStreamingPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603DD /* InventoryStreamingPolicy.swift */; };
-		A1B2C3D4E5F603E0 /* SocialViewsModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603E1 /* SocialViewsModels.swift */; };
-		A1B2C3D4E5F603E2 /* LocalChatView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603E3 /* LocalChatView.swift */; };
-		A1B2C3D4E5F603E4 /* MessagesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603E5 /* MessagesView.swift */; };
-		A1B2C3D4E5F603E6 /* FriendsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603E7 /* FriendsView.swift */; };
-		A1B2C3D4E5F603E8 /* ResidentProfileSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603E9 /* ResidentProfileSheet.swift */; };
+		A1B2C3D4E5F603E0 /* ShoppingSheetsPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603E1 /* ShoppingSheetsPolicy.swift */; };
+		A1B2C3D4E5F603E2 /* ShoppingSheetsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603E3 /* ShoppingSheetsViews.swift */; };
+		A1B2C3D4E5F603E6 /* SocialViewsModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603E7 /* SocialViewsModels.swift */; };
+		A1B2C3D4E5F603E8 /* LocalChatView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603E9 /* LocalChatView.swift */; };
+		A1B2C3D4E5F603EA /* MessagesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603EB /* MessagesView.swift */; };
+		A1B2C3D4E5F603EC /* FriendsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603ED /* FriendsView.swift */; };
+		A1B2C3D4E5F603EE /* ResidentProfileSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603EF /* ResidentProfileSheet.swift */; };
 		A1B2C3D4E5F60308 /* RadarScopeStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60309 /* RadarScopeStyle.swift */; };
 		A1B2C3D4E5F60304 /* AppearancePreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60305 /* AppearancePreview.swift */; };
 		A1B2C3D4E5F60300 /* SettingsThemeStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60301 /* SettingsThemeStyle.swift */; };
@@ -238,7 +240,8 @@
 		A1B2C3D4E5F603D6 /* LocalizationCatalogPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603D7 /* LocalizationCatalogPolicyTests.swift */; };
 		A1B2C3D4E5F603DA /* SceneMathPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603DB /* SceneMathPolicyTests.swift */; };
 		A1B2C3D4E5F603DE /* InventoryStreamingPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603DF /* InventoryStreamingPolicyTests.swift */; };
-		A1B2C3D4E5F603EA /* SocialViewsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603EB /* SocialViewsTests.swift */; };
+		A1B2C3D4E5F603E4 /* ShoppingSheetsPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603E5 /* ShoppingSheetsPolicyTests.swift */; };
+		A1B2C3D4E5F603F0 /* SocialViewsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603F1 /* SocialViewsTests.swift */; };
 		A1B2C3D4E5F60322 /* ThemeData370Tests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60323 /* ThemeData370Tests.swift */; };
 		A1B2C3D4E5F6030A /* RadarScopeStyleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6030B /* RadarScopeStyleTests.swift */; };
 		A1B2C3D4E5F60306 /* AppearancePreviewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60307 /* AppearancePreviewTests.swift */; };
@@ -454,11 +457,13 @@
 		A1B2C3D4E5F603D5 /* LocalizationCatalogPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalizationCatalogPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603D9 /* SceneMathPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneMathPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603DD /* InventoryStreamingPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryStreamingPolicy.swift; sourceTree = "<group>"; };
-		A1B2C3D4E5F603E1 /* SocialViewsModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SocialViewsModels.swift; sourceTree = "<group>"; };
-		A1B2C3D4E5F603E3 /* LocalChatView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalChatView.swift; sourceTree = "<group>"; };
-		A1B2C3D4E5F603E5 /* MessagesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessagesView.swift; sourceTree = "<group>"; };
-		A1B2C3D4E5F603E7 /* FriendsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FriendsView.swift; sourceTree = "<group>"; };
-		A1B2C3D4E5F603E9 /* ResidentProfileSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResidentProfileSheet.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F603E1 /* ShoppingSheetsPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShoppingSheetsPolicy.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F603E3 /* ShoppingSheetsViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShoppingSheetsViews.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F603E7 /* SocialViewsModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SocialViewsModels.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F603E9 /* LocalChatView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalChatView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F603EB /* MessagesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessagesView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F603ED /* FriendsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FriendsView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F603EF /* ResidentProfileSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResidentProfileSheet.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60309 /* RadarScopeStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RadarScopeStyle.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60305 /* AppearancePreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppearancePreview.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60301 /* SettingsThemeStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsThemeStyle.swift; sourceTree = "<group>"; };
@@ -576,7 +581,8 @@
 		A1B2C3D4E5F603D7 /* LocalizationCatalogPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalizationCatalogPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603DB /* SceneMathPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneMathPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603DF /* InventoryStreamingPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryStreamingPolicyTests.swift; sourceTree = "<group>"; };
-		A1B2C3D4E5F603EB /* SocialViewsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SocialViewsTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F603E5 /* ShoppingSheetsPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShoppingSheetsPolicyTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F603F1 /* SocialViewsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SocialViewsTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60323 /* ThemeData370Tests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThemeData370Tests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6030B /* RadarScopeStyleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RadarScopeStyleTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60307 /* AppearancePreviewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppearancePreviewTests.swift; sourceTree = "<group>"; };
@@ -806,11 +812,13 @@
 				A1B2C3D4E5F603D5 /* LocalizationCatalogPolicy.swift */,
 				A1B2C3D4E5F603D9 /* SceneMathPolicy.swift */,
 				A1B2C3D4E5F603DD /* InventoryStreamingPolicy.swift */,
-				A1B2C3D4E5F603E1 /* SocialViewsModels.swift */,
-				A1B2C3D4E5F603E3 /* LocalChatView.swift */,
-				A1B2C3D4E5F603E5 /* MessagesView.swift */,
-				A1B2C3D4E5F603E7 /* FriendsView.swift */,
-				A1B2C3D4E5F603E9 /* ResidentProfileSheet.swift */,
+				A1B2C3D4E5F603E1 /* ShoppingSheetsPolicy.swift */,
+				A1B2C3D4E5F603E3 /* ShoppingSheetsViews.swift */,
+				A1B2C3D4E5F603E7 /* SocialViewsModels.swift */,
+				A1B2C3D4E5F603E9 /* LocalChatView.swift */,
+				A1B2C3D4E5F603EB /* MessagesView.swift */,
+				A1B2C3D4E5F603ED /* FriendsView.swift */,
+				A1B2C3D4E5F603EF /* ResidentProfileSheet.swift */,
 				A1B2C3D4E5F60309 /* RadarScopeStyle.swift */,
 				A1B2C3D4E5F60305 /* AppearancePreview.swift */,
 				A1B2C3D4E5F60301 /* SettingsThemeStyle.swift */,
@@ -1024,7 +1032,8 @@
 				A1B2C3D4E5F603D7 /* LocalizationCatalogPolicyTests.swift */,
 				A1B2C3D4E5F603DB /* SceneMathPolicyTests.swift */,
 				A1B2C3D4E5F603DF /* InventoryStreamingPolicyTests.swift */,
-				A1B2C3D4E5F603EB /* SocialViewsTests.swift */,
+				A1B2C3D4E5F603E5 /* ShoppingSheetsPolicyTests.swift */,
+				A1B2C3D4E5F603F1 /* SocialViewsTests.swift */,
 				A1B2C3D4E5F60323 /* ThemeData370Tests.swift */,
 				A1B2C3D4E5F6030B /* RadarScopeStyleTests.swift */,
 				A1B2C3D4E5F60307 /* AppearancePreviewTests.swift */,
@@ -1257,11 +1266,13 @@
 				A1B2C3D4E5F603D4 /* LocalizationCatalogPolicy.swift in Sources */,
 				A1B2C3D4E5F603D8 /* SceneMathPolicy.swift in Sources */,
 				A1B2C3D4E5F603DC /* InventoryStreamingPolicy.swift in Sources */,
-				A1B2C3D4E5F603E0 /* SocialViewsModels.swift in Sources */,
-				A1B2C3D4E5F603E2 /* LocalChatView.swift in Sources */,
-				A1B2C3D4E5F603E4 /* MessagesView.swift in Sources */,
-				A1B2C3D4E5F603E6 /* FriendsView.swift in Sources */,
-				A1B2C3D4E5F603E8 /* ResidentProfileSheet.swift in Sources */,
+				A1B2C3D4E5F603E0 /* ShoppingSheetsPolicy.swift in Sources */,
+				A1B2C3D4E5F603E2 /* ShoppingSheetsViews.swift in Sources */,
+				A1B2C3D4E5F603E6 /* SocialViewsModels.swift in Sources */,
+				A1B2C3D4E5F603E8 /* LocalChatView.swift in Sources */,
+				A1B2C3D4E5F603EA /* MessagesView.swift in Sources */,
+				A1B2C3D4E5F603EC /* FriendsView.swift in Sources */,
+				A1B2C3D4E5F603EE /* ResidentProfileSheet.swift in Sources */,
 				A1B2C3D4E5F60308 /* RadarScopeStyle.swift in Sources */,
 				A1B2C3D4E5F60304 /* AppearancePreview.swift in Sources */,
 				A1B2C3D4E5F60300 /* SettingsThemeStyle.swift in Sources */,
@@ -1462,7 +1473,8 @@
 				A1B2C3D4E5F603D6 /* LocalizationCatalogPolicyTests.swift in Sources */,
 				A1B2C3D4E5F603DA /* SceneMathPolicyTests.swift in Sources */,
 				A1B2C3D4E5F603DE /* InventoryStreamingPolicyTests.swift in Sources */,
-				A1B2C3D4E5F603EA /* SocialViewsTests.swift in Sources */,
+				A1B2C3D4E5F603E4 /* ShoppingSheetsPolicyTests.swift in Sources */,
+				A1B2C3D4E5F603F0 /* SocialViewsTests.swift in Sources */,
 				A1B2C3D4E5F60322 /* ThemeData370Tests.swift in Sources */,
 				A1B2C3D4E5F6030A /* RadarScopeStyleTests.swift in Sources */,
 				A1B2C3D4E5F60306 /* AppearancePreviewTests.swift in Sources */,
