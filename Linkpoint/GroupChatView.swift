@@ -63,6 +63,7 @@ import UIKit
 /// `groupTarget`.
 struct GroupChatView: View {
     @EnvironmentObject private var bridge: SessionBridge
+    @Environment(\.dismiss) private var dismiss
     @State private var openGroupId: UUID?
     @State private var openGroupName = ""
 
@@ -86,6 +87,12 @@ struct GroupChatView: View {
             }
             .navigationTitle("Groups")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { dismiss() }
+                        .frame(minHeight: 44)
+                }
+            }
         }
         .onAppear {
             bridge.refreshGroupChat()

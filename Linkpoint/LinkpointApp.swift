@@ -107,25 +107,149 @@ struct LinkpointApp: App {
 /// fallback when the flag is off; nothing in it is removed.
 struct ContentView: View {
     @EnvironmentObject private var bridge: SessionBridge
+    @State private var showingTabbedGroups = false
+    @State private var dockedGroupTargetTrigger = 0
 
     var body: some View {
         Group {
             switch bridge.state {
             case .connected(let session):
                 if DockedLayoutFlag.isEnabled() {
-                    DockedSessionHost(
-                        layoutPackKey: bridge.appearanceLayoutKey)
+                    SessionShellContainer(onOpenGroupTarget: {
+                        dockedGroupTargetTrigger &+= 1
+                    }) {
+                        DockedSessionHost(
+                            layoutPackKey: bridge.appearanceLayoutKey,
+                            groupTargetTrigger: dockedGroupTargetTrigger)
+                    }
                 } else {
-                    ConnectedView(session: session)
+                    SessionShellContainer(onOpenGroupTarget: {
+                        showingTabbedGroups = true
+                    }) {
+                        ConnectedView(
+                            session: session,
+                            showingGroups: $showingTabbedGroups)
+                    }
                 }
             default:
                 LoginView()
             }
         }
+        .onChange(of: bridge.state) { _, state in
+            if case .connected = state { return }
+            showingTabbedGroups = false
+        }
         // App Store update gate (mirror cycle 76): the throttled
         // launch check + the update alert, attached at the root so
         // it pops on the login screen as well as in session.
         .appUpdateGate(bridge.updates)
+    }
+}
+
+/// Shared session lifecycle container wrapping both `ConnectedView`
+/// (tabbed) and `DockedSessionHost` (docked). Owns the theme
+/// background, initial session state refreshes, `groupTarget`
+/// routing, and all session-level prompt sheets and alerts so the
+/// two session shells cannot drift.
+struct SessionShellContainer<Content: View>: View {
+    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(\.linkpointTheme) private var theme
+    let onOpenGroupTarget: () -> Void
+    @ViewBuilder let content: () -> Content
+
+    /// Whether the bridge reports a connected session (for the
+    /// teleport progress sheet's disconnected hint).
+    private var isConnected: Bool {
+        if case .connected = bridge.state { return true }
+        return false
+    }
+
+    var body: some View {
+        applySessionPrompts(
+            to: content()
+                .background(theme.scheme.background.color)
+                .onAppear(perform: refreshSessionStateOnAppear)
+                .onChange(of: bridge.groupTarget, initial: true) { _, target in
+                    if target != nil {
+                        onOpenGroupTarget()
+                    }
+                }
+        )
+    }
+
+    private func refreshSessionStateOnAppear() {
+        bridge.refreshVoiceAvailability()
+        bridge.refreshModerationContext()
+        bridge.refreshVoiceParticipants()
+        bridge.refreshNearbyRecordingConsent()
+        bridge.refreshScriptDialogs()
+        bridge.refreshGroupChat()
+    }
+
+    private func applySessionPrompts<V: View>(to content: V) -> some View {
+        content
+            .sheet(isPresented: Binding(
+                get: { bridge.teleportSession != nil },
+                set: { showing in if !showing { bridge.cancelTeleportSession() } }
+            )) {
+                if let teleportSession = bridge.teleportSession {
+                    TeleportProgressView(
+                        session: teleportSession,
+                        isConnected: isConnected,
+                        onRetry: { bridge.retryTeleport() },
+                        onCancel: { bridge.cancelTeleportSession() },
+                        onDismiss: { bridge.cancelTeleportSession() }
+                    )
+                    .onAppear {
+                        bridge.refreshTeleportSession()
+                    }
+                }
+            }
+            .sheet(isPresented: Binding(
+                get: { bridge.scriptDialogs.first != nil },
+                set: { showing in if !showing, let dialog = bridge.scriptDialogs.first { bridge.dismissScriptDialog(dialog) } }
+            )) {
+                if bridge.scriptDialogs.first != nil {
+                    ScriptDialogView()
+                }
+            }
+            .sheet(item: Binding(
+                get: { bridge.paymentTarget },
+                set: { target in if target == nil { bridge.dismissPaymentModal() } }
+            )) { target in
+                LindenPaymentView(target: target, onDismiss: { bridge.dismissPaymentModal() })
+            }
+            .alert(
+                "Teleport to SLurl?",
+                isPresented: Binding(
+                    get: { bridge.pendingTeleportPrompt != nil },
+                    set: { showing in if !showing { bridge.dismissPendingTeleport() } }
+                ),
+                presenting: bridge.pendingTeleportPrompt
+            ) { dest in
+                Button("Cancel", role: .cancel) {
+                    bridge.dismissPendingTeleport()
+                }
+                .accessibilityIdentifier("external_teleport_cancel")
+                Button("Teleport") {
+                    bridge.confirmPendingTeleport()
+                }
+                .accessibilityIdentifier("external_teleport_confirm")
+            } message: { dest in
+                Text(externalTeleportMessage(for: dest))
+            }
+    }
+
+    /// The confirm dialog's message, mirroring Android Root.kt:
+    /// the destination label, the grid host when the link named
+    /// one, and the confirm line.
+    private func externalTeleportMessage(for dest: SlurlDestination) -> String {
+        var parts = [dest.toDisplayLabel()]
+        if let host = dest.gridHost, !host.isEmpty {
+            parts.append("Grid host: \(host)")
+        }
+        parts.append("An external link requested an in-world teleport to this region and coordinates. Confirm to teleport now.")
+        return parts.joined(separator: "\n")
     }
 }
 
@@ -152,8 +276,10 @@ private final class DockedWindowRef {
 struct DockedSessionHost: View {
     @StateObject private var window: DockedSessionWindow
     @EnvironmentObject private var bridge: SessionBridge
+    let groupTargetTrigger: Int
 
-    init(layoutPackKey: String) {
+    init(layoutPackKey: String, groupTargetTrigger: Int = 0) {
+        self.groupTargetTrigger = groupTargetTrigger
         // The window is built once per host identity. The
         // viewport here is provisional (iPhone 14 logical
         // points): `DockedSessionView`'s `.task(id: proxy.size)`
@@ -192,6 +318,9 @@ struct DockedSessionHost: View {
                     _ = window.switchPack(key)
                 }
             }
+            .onChange(of: groupTargetTrigger) { _, _ in
+                window.raiseGroups()
+            }
     }
 
     /// The builders map (the `Main.kt:2892` step, iOS form):
@@ -217,24 +346,49 @@ struct DockedSessionHost: View {
     /// Poser / PhotoTools are NOT wired: their files are staged
     /// untracked pieces, not in the tree — referencing them
     /// would break the Xcode build.
-    private static func panelBuilders() -> [String: () -> AnyView] {
+    private static func panelBuilders() -> [String: DockedPanelBuilder] {
         [
-            "world_3d": {
+            "world_3d": DockedPanelBuilder(ownsNavigationStack: false) {
                 AnyView(
                     Text("The 3D world view lands in a later milestone — this cycle is the login milestone.")
                         .accessibilityLabel("3D world view not available yet"))
             },
-            "chat": { AnyView(ChatComposerView()) },
-            "map": { AnyView(MinimapView()) },
-            "offers": { AnyView(PendingOffersBannerView()) },
-            "groups": { AnyView(GroupChatView()) },
-            "inventory": { AnyView(InventoryView()) },
-            "asset_upload": { AnyView(AssetUploadView()) },
-            "settings": { AnyView(DockedLayoutSettingsView()) },
-            "automation": { AnyView(MacroConsoleView()) },
-            "text_mode": { AnyView(TextModeView()) },
-            "camera": { AnyView(CameraView()) },
-            "voice": { AnyView(VoiceModerationView()) },
+            "chat": DockedPanelBuilder(ownsNavigationStack: false) {
+                AnyView(ChatComposerView())
+            },
+            "map": DockedPanelBuilder(ownsNavigationStack: true) {
+                AnyView(MinimapView())
+            },
+            "offers": DockedPanelBuilder(ownsNavigationStack: false) {
+                AnyView(PendingOffersBannerView())
+            },
+            "groups": DockedPanelBuilder(ownsNavigationStack: true) {
+                AnyView(GroupChatView())
+            },
+            "inventory": DockedPanelBuilder(ownsNavigationStack: true) {
+                AnyView(InventoryView())
+            },
+            "asset_upload": DockedPanelBuilder(
+                ownsNavigationStack: false,
+                hasCloseToolbarItem: true
+            ) {
+                AnyView(AssetUploadView())
+            },
+            "settings": DockedPanelBuilder(ownsNavigationStack: false) {
+                AnyView(DockedLayoutSettingsView())
+            },
+            "automation": DockedPanelBuilder(ownsNavigationStack: true) {
+                AnyView(MacroConsoleView())
+            },
+            "text_mode": DockedPanelBuilder(ownsNavigationStack: true) {
+                AnyView(TextModeView())
+            },
+            "camera": DockedPanelBuilder(ownsNavigationStack: true) {
+                AnyView(CameraView())
+            },
+            "voice": DockedPanelBuilder(ownsNavigationStack: true) {
+                AnyView(VoiceModerationView())
+            },
         ]
     }
 }
@@ -243,6 +397,7 @@ struct DockedSessionHost: View {
 /// logout button. The world view replaces this in a later milestone.
 struct ConnectedView: View {
     let session: ConnectedSession
+    @Binding var showingGroups: Bool
     @EnvironmentObject private var bridge: SessionBridge
     @EnvironmentObject private var clientAoStore: ClientAoStore
     @EnvironmentObject private var clientAoAdapter: ClientAoSessionAdapter
@@ -284,7 +439,6 @@ struct ConnectedView: View {
     @State private var showingAppearance = false
     @State private var showingUpdates = false
     @State private var showingBalance = false
-    @State private var showingGroups = false
     /// The Saved Accounts sheet (mirror cycle 341, Android
     /// a60b1d1c): the Alt Switcher — switch/remove saved
     /// accounts from inside the session.
@@ -307,13 +461,6 @@ struct ConnectedView: View {
     /// sheet becomes the in-world panel; the drawer itself
     /// does not change.
     @State private var showingQuickPrefs = false
-
-    /// Whether the bridge reports a connected session (for the
-    /// teleport progress sheet's disconnected hint).
-    private var isConnected: Bool {
-        if case .connected = bridge.state { return true }
-        return false
-    }
 
     /// The L$ balance button's label (mirror cycle 77): the balance
     /// when the core has reported one, "L$ —" until the first
@@ -338,17 +485,9 @@ struct ConnectedView: View {
             }
             .background(theme.scheme.background.color)
             .navigationTitle(theme.header("Linkpoint"))
-            .onAppear(perform: refreshSessionStateOnAppear)
-            .onChange(of: bridge.groupTarget) { _, target in
-                if target != nil {
-                    showingGroups = true
-                }
-            }
         }
-        return applySessionPrompts(
-            to: applySettingsSheets(
-                to: applyPrimarySheets(to: baseStack)
-            )
+        return applySettingsSheets(
+            to: applyPrimarySheets(to: baseStack)
         )
     }
 
@@ -544,15 +683,6 @@ struct ConnectedView: View {
         .frame(maxWidth: .infinity)
     }
 
-    private func refreshSessionStateOnAppear() {
-        bridge.refreshVoiceAvailability()
-        bridge.refreshModerationContext()
-        bridge.refreshVoiceParticipants()
-        bridge.refreshNearbyRecordingConsent()
-        bridge.refreshScriptDialogs()
-        bridge.refreshGroupChat()
-    }
-
     private func applyPrimarySheets<V: View>(to content: V) -> some View {
         content
             .sheet(isPresented: $showingMacroConsole) { MacroConsoleView() }
@@ -634,71 +764,5 @@ struct ConnectedView: View {
                 AssetUploadView()
                     .environmentObject(bridge)
             }
-    }
-
-    private func applySessionPrompts<V: View>(to content: V) -> some View {
-        content
-            .sheet(isPresented: Binding(
-                get: { bridge.teleportSession != nil },
-                set: { showing in if !showing { bridge.cancelTeleportSession() } }
-            )) {
-                if let teleportSession = bridge.teleportSession {
-                    TeleportProgressView(
-                        session: teleportSession,
-                        isConnected: isConnected,
-                        onRetry: { bridge.retryTeleport() },
-                        onCancel: { bridge.cancelTeleportSession() },
-                        onDismiss: { bridge.cancelTeleportSession() }
-                    )
-                    .onAppear {
-                        bridge.refreshTeleportSession()
-                    }
-                }
-            }
-            .sheet(isPresented: Binding(
-                get: { bridge.scriptDialogs.first != nil },
-                set: { showing in if !showing, let dialog = bridge.scriptDialogs.first { bridge.dismissScriptDialog(dialog) } }
-            )) {
-                if bridge.scriptDialogs.first != nil {
-                    ScriptDialogView()
-                }
-            }
-            .sheet(item: Binding(
-                get: { bridge.paymentTarget },
-                set: { target in if target == nil { bridge.dismissPaymentModal() } }
-            )) { target in
-                LindenPaymentView(target: target, onDismiss: { bridge.dismissPaymentModal() })
-            }
-            .alert(
-                "Teleport to SLurl?",
-                isPresented: Binding(
-                    get: { bridge.pendingTeleportPrompt != nil },
-                    set: { showing in if !showing { bridge.dismissPendingTeleport() } }
-                ),
-                presenting: bridge.pendingTeleportPrompt
-            ) { dest in
-                Button("Cancel", role: .cancel) {
-                    bridge.dismissPendingTeleport()
-                }
-                .accessibilityIdentifier("external_teleport_cancel")
-                Button("Teleport") {
-                    bridge.confirmPendingTeleport()
-                }
-                .accessibilityIdentifier("external_teleport_confirm")
-            } message: { dest in
-                Text(externalTeleportMessage(for: dest))
-            }
-    }
-
-    /// The confirm dialog's message, mirroring Android Root.kt:
-    /// the destination label, the grid host when the link named
-    /// one, and the confirm line.
-    private func externalTeleportMessage(for dest: SlurlDestination) -> String {
-        var parts = [dest.toDisplayLabel()]
-        if let host = dest.gridHost, !host.isEmpty {
-            parts.append("Grid host: \(host)")
-        }
-        parts.append("An external link requested an in-world teleport to this region and coordinates. Confirm to teleport now.")
-        return parts.joined(separator: "\n")
     }
 }
