@@ -397,10 +397,9 @@ struct LoginView: View {
                 // imply the viewer could create the account and
                 // refuses to. Changing the grid recomputes the gate
                 // at once. FORGOT PASSWORD? opens EXTERNALLY via
-                // openURL (the core URL is http as shipped —
-                // G-U64-1 CLOSED, the URL is now pinned verbatim);
-                // it never opens in a floater or the WKWebView
-                // sheet. Both buttons are disabled while a login
+                // openURL (`AccountCreationURLs.forgotPassword`,
+                // upgraded to HTTPS); it never opens in a floater
+                // or the WKWebView sheet. Both buttons are disabled while a login
                 // is in flight.
                 if createAccountAvailable || forgotPasswordAvailable {
                     HStack(spacing: 24) {

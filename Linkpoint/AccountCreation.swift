@@ -82,11 +82,11 @@ import linkpoint_base
 /// https://join.secondlife.com/, ToS https://lindenlab.com/tos,
 /// T&C https://lindenlab.com/legal/second-life-terms-and-conditions,
 /// Privacy https://lindenlab.com/privacy, forgot-password
-/// http://secondlife.com/account/request.php — http AS SHIPPED
-/// (G-U64-1 CLOSED: the URL is now pinned, verbatim; the official
-/// viewer opens it in the EXTERNAL browser, never in a floater,
-/// and the core does not upgrade it — a shell that prefers https
-/// owns that decision; this shell does not make it).
+/// http://secondlife.com/account/request.php — the core ships it
+/// verbatim, and this shell upgrades `http` to `https` via
+/// `URLComponents` (`LoginTransportSecurity.upgradingHTTPToHTTPS`)
+/// so the external browser opens `https://secondlife.com/account/request.php`
+/// directly.
 enum AccountCreationURLs {
     /// The join page itself — the ONE endpoint. No signup API exists.
     static let join = URL(string: linkpoint_base.JoinFlow.shared.JOIN_URL)!
@@ -94,8 +94,11 @@ enum AccountCreationURLs {
     static let termsAndConditions = URL(string: linkpoint_base.JoinFlow.shared.TERMS_AND_CONDITIONS_URL)!
     static let privacyPolicy = URL(string: linkpoint_base.JoinFlow.shared.PRIVACY_POLICY_URL)!
     /// Forgot password — opened EXTERNALLY via openURL (LoginView),
-    /// never in a floater, never in the WKWebView sheet.
-    static let forgotPassword = URL(string: linkpoint_base.JoinFlow.shared.FORGOT_PASSWORD_URL)!
+    /// never in a floater, never in the WKWebView sheet. Upgraded
+    /// from `http` to `https` via `URLComponents`.
+    static let forgotPassword = LoginTransportSecurity.upgradingHTTPToHTTPS(
+        linkpoint_base.JoinFlow.shared.FORGOT_PASSWORD_URL
+    )!
 
     /// The join floater's reference size (core JOIN_FLOATER_WIDTH /
     /// HEIGHT, floater_join.xml 1024x768) — a DESKTOP reference, not

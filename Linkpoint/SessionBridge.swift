@@ -1263,8 +1263,8 @@ final class SessionBridge: ObservableObject {
         var all = [
             linkpoint_base.Grid(key: "agni", label: "Second Life (Main Grid - Agni)", loginUrl: "https://login.agni.lindenlab.com/cgi-bin/login.cgi"),
             linkpoint_base.Grid(key: "aditi", label: "Second Life Beta (Aditi)", loginUrl: "https://login.aditi.lindenlab.com/cgi-bin/login.cgi"),
-            linkpoint_base.Grid(key: "osgrid", label: "OSgrid (OpenSim)", loginUrl: "http://login.osgrid.org/"),
-            linkpoint_base.Grid(key: "kitely", label: "Kitely (OpenSim)", loginUrl: "http://login.kitely.com/"),
+            linkpoint_base.Grid(key: "osgrid", label: "OSgrid (OpenSim)", loginUrl: "https://login.osgrid.org/"),
+            linkpoint_base.Grid(key: "kitely", label: "Kitely (OpenSim)", loginUrl: "https://login.kitely.com/"),
             linkpoint_base.Grid(key: LocalRegion.gridKey, label: LocalRegion.gridLabel, loginUrl: LocalRegion.localLoginURL),
         ]
 #if DEBUG
@@ -1316,7 +1316,14 @@ final class SessionBridge: ObservableObject {
     /// the request, run LoginClient.login, then start the session
     /// with the result. The MFA branch re-presents the login screen
     /// with the authenticator-code field (see LoginView).
-    func login(grid: linkpoint_base.Grid, name: String, password: String, start: String, mfaToken: String) {
+    func login(
+        grid: linkpoint_base.Grid,
+        name: String,
+        password: String,
+        start: String,
+        mfaToken: String,
+        allowInsecureHTTP: Bool = false
+    ) {
         guard case .idle = state, session == nil else { return }
         // TPV compliance (mirror cycle 110, Android
         // ViewerHost.login, 41e8d244): never assert agree_to_tos
@@ -1326,6 +1333,18 @@ final class SessionBridge: ObservableObject {
         // collects it, this gate is the backstop.
         guard TosAcceptance.isAccepted(gridKey: grid.key) else {
             state = .failed(message: "Please read and accept \(grid.label)'s Terms of Service on the login screen before logging in.")
+            return
+        }
+        // Transport security: require HTTPS for all non-loopback
+        // remote login endpoints unless explicitly confirmed by
+        // the user; allow HTTP only for loopback hosts and
+        // paired private-LAN LocalRegion endpoints.
+        if let failureMessage = LoginTransportSecurity.validateLoginURL(
+            grid.loginUrl,
+            gridKey: grid.key,
+            allowInsecureHTTP: allowInsecureHTTP
+        ).failureMessage {
+            state = .failed(message: failureMessage)
             return
         }
         state = .working
