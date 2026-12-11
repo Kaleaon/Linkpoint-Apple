@@ -7704,6 +7704,7562 @@
           }
         }
       }
+    },
+    "chat_action_back_cd": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back"
+          }
+        }
+      }
+    },
+    "chat_action_block": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Block"
+          }
+        }
+      }
+    },
+    "chat_action_unblock": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unblock"
+          }
+        }
+      }
+    },
+    "chat_group_empty": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No groups yet. Join a group or wait for the grid to send your group list."
+          }
+        }
+      }
+    },
+    "chat_group_notice_count": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld notice"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld notices"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "chat_group_notices_button": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Notices (%1$lld)"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Notices (%1$lld)"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "chat_group_session_active": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Group session active"
+          }
+        }
+      }
+    },
+    "chat_group_session_active_preview": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Session active — tap to send a message"
+          }
+        }
+      }
+    },
+    "chat_group_session_starting": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starting group session…"
+          }
+        }
+      }
+    },
+    "chat_group_tap_to_join_preview": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap to join group chat on demand"
+          }
+        }
+      }
+    },
+    "chat_message_hint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Message %1$@"
+          }
+        }
+      }
+    },
+    "chat_open_profile_cd": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open profile"
+          }
+        }
+      }
+    },
+    "commerce_asset_upload_preview_c_convert_dae_gltf_2_0": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Convert .dae → glTF 2.0"
+          }
+        }
+      }
+    },
+    "commerce_asset_upload_preview_c_converting_collada_xml_geometries_normal": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Converting Collada XML geometries, normals, UVs, and materials to binary glTF 2.0 (.glb)…"
+          }
+        }
+      }
+    },
+    "commerce_asset_upload_preview_c_mesh_ready_tris": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mesh ready (%1$@ tris)"
+          }
+        }
+      }
+    },
+    "commerce_asset_upload_preview_c_re_convert_to_gltf": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Re-convert to glTF"
+          }
+        }
+      }
+    },
+    "commerce_asset_upload_preview_c_save_glb": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save .glb"
+          }
+        }
+      }
+    },
+    "commerce_grid_search_activate_tag": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activate Tag"
+          }
+        }
+      }
+    },
+    "commerce_grid_search_cancel": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel"
+          }
+        }
+      }
+    },
+    "commerce_grid_search_confirm_join_l": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirm Join (L$%1$@)"
+          }
+        }
+      }
+    },
+    "commerce_grid_search_creator_profile": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Creator Profile"
+          }
+        }
+      }
+    },
+    "commerce_grid_search_find": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find"
+          }
+        }
+      }
+    },
+    "commerce_grid_search_group_chat": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Group Chat"
+          }
+        }
+      }
+    },
+    "commerce_grid_search_host_profile": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Host Profile"
+          }
+        }
+      }
+    },
+    "commerce_grid_search_invite_only": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invite Only"
+          }
+        }
+      }
+    },
+    "commerce_grid_search_joining_has_a_membership_fee": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Joining %1$@ has a membership fee of L$%2$@. Tap Confirm Join to proceed."
+          }
+        }
+      }
+    },
+    "commerce_grid_search_owner_profile": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Owner Profile"
+          }
+        }
+      }
+    },
+    "commerce_grid_search_search": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search %1$@"
+          }
+        }
+      }
+    },
+    "commerce_grid_search_teleport": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teleport"
+          }
+        }
+      }
+    },
+    "commerce_inventory_shopping_too_bytes_utf_8": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ bytes UTF-8"
+          }
+        }
+      }
+    },
+    "commerce_inventory_shopping_too_close": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close"
+          }
+        }
+      }
+    },
+    "commerce_inventory_shopping_too_notecard_body_utf_8": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notecard body (UTF-8)"
+          }
+        }
+      }
+    },
+    "commerce_inventory_shopping_too_notecard_title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notecard title"
+          }
+        }
+      }
+    },
+    "commerce_inventory_shopping_too_retry": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retry"
+          }
+        }
+      }
+    },
+    "commerce_inventory_shopping_too_saving": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saving…"
+          }
+        }
+      }
+    },
+    "commerce_linden_payment_modal_back": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back"
+          }
+        }
+      }
+    },
+    "commerce_linden_payment_modal_confirm_pay_l": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirm Pay L$ %1$@"
+          }
+        }
+      }
+    },
+    "commerce_linden_payment_modal_current_balance": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Current Balance"
+          }
+        }
+      }
+    },
+    "commerce_linden_payment_modal_custom_l_amount": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Custom L$ Amount"
+          }
+        }
+      }
+    },
+    "commerce_linden_payment_modal_enter_positive_l_integer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter positive L$ integer"
+          }
+        }
+      }
+    },
+    "commerce_linden_payment_modal_owner": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Owner"
+          }
+        }
+      }
+    },
+    "commerce_linden_payment_modal_payment_note_optional": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Payment note (optional)"
+          }
+        }
+      }
+    },
+    "commerce_linden_payment_modal_please_confirm_exact_payment_details": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Please confirm exact payment details"
+          }
+        }
+      }
+    },
+    "commerce_linden_payment_modal_refresh": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh"
+          }
+        }
+      }
+    },
+    "commerce_linden_payment_modal_this_object_has_hidden_all": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This object has hidden all L$ payment buttons and custom input."
+          }
+        }
+      }
+    },
+    "commerce_linden_payment_modal_your_balance": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your Balance"
+          }
+        }
+      }
+    },
+    "commerce_mesh_upload_description": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Description"
+          }
+        }
+      }
+    },
+    "commerce_mesh_upload_files_tga_j2k": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files (.tga/.j2k)"
+          }
+        }
+      }
+    },
+    "commerce_mesh_upload_inventory_item_name": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inventory Item Name"
+          }
+        }
+      }
+    },
+    "commerce_mesh_upload_next_owner_permissions": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next-Owner Permissions"
+          }
+        }
+      }
+    },
+    "commerce_mesh_upload_photo_picker": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photo Picker"
+          }
+        }
+      }
+    },
+    "more_area_search_label": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Area search"
+          }
+        }
+      }
+    },
+    "more_area_search_subtitle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find objects across the region"
+          }
+        }
+      }
+    },
+    "more_asset_upload_label": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Upload local assets"
+          }
+        }
+      }
+    },
+    "more_asset_upload_subtitle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import textures, sounds & animations"
+          }
+        }
+      }
+    },
+    "more_blocked_label": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blocked & muted"
+          }
+        }
+      }
+    },
+    "more_blocked_subtitle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manage muted residents & objects"
+          }
+        }
+      }
+    },
+    "more_calendar_label": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calendar event (.ics)"
+          }
+        }
+      }
+    },
+    "more_calendar_subtitle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create & export in-world invites"
+          }
+        }
+      }
+    },
+    "more_contacts_label": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contacts"
+          }
+        }
+      }
+    },
+    "more_contacts_subtitle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved resident notes & links"
+          }
+        }
+      }
+    },
+    "more_controls_label": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Controls & keybindings"
+          }
+        }
+      }
+    },
+    "more_controls_subtitle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Movement pad, camera & shortcuts"
+          }
+        }
+      }
+    },
+    "more_developer_settings_label": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Developer settings"
+          }
+        }
+      }
+    },
+    "more_diagnostics_label": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagnostics & bug reports"
+          }
+        }
+      }
+    },
+    "more_diagnostics_subtitle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connection health, logs & reports"
+          }
+        }
+      }
+    },
+    "more_empty_subtitle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": ""
+          }
+        }
+      }
+    },
+    "more_gestures_label": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gestures"
+          }
+        }
+      }
+    },
+    "more_gestures_subtitle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trigger animations, sounds & text"
+          }
+        }
+      }
+    },
+    "more_grid_search_label": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grid search"
+          }
+        }
+      }
+    },
+    "more_grid_search_short": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grid Search"
+          }
+        }
+      }
+    },
+    "more_grid_search_subtitle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Places, people & events"
+          }
+        }
+      }
+    },
+    "more_groups_label": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Groups"
+          }
+        }
+      }
+    },
+    "more_groups_subtitle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notices, roles & tags"
+          }
+        }
+      }
+    },
+    "more_inventory_label": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inventory"
+          }
+        }
+      }
+    },
+    "more_inventory_subtitle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folders, wearables & items"
+          }
+        }
+      }
+    },
+    "more_mcp_agent_label": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MCP Agent Server"
+          }
+        }
+      }
+    },
+    "more_mcp_agent_subtitle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local AI bridge, permissions & kill switch"
+          }
+        }
+      }
+    },
+    "more_outfits_label": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Outfits, wear & shape"
+          }
+        }
+      }
+    },
+    "more_outfits_short": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Outfits"
+          }
+        }
+      }
+    },
+    "more_outfits_subtitle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Looks, attachments & shape"
+          }
+        }
+      }
+    },
+    "more_parcel_label": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Land & parcel admin"
+          }
+        }
+      }
+    },
+    "more_parcel_subtitle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parcel info, media & access tools"
+          }
+        }
+      }
+    },
+    "more_section_avatar_creation": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Avatar & Creation"
+          }
+        }
+      }
+    },
+    "more_section_viewer_system": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Viewer & System"
+          }
+        }
+      }
+    },
+    "more_section_world_social": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "World & Social"
+          }
+        }
+      }
+    },
+    "more_settings_label": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settings & appearance"
+          }
+        }
+      }
+    },
+    "more_settings_subtitle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Themes, layout packs & graphics"
+          }
+        }
+      }
+    },
+    "more_sound_label": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sound, voice & media"
+          }
+        }
+      }
+    },
+    "more_sound_subtitle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio mix, parcel stream & WebRTC"
+          }
+        }
+      }
+    },
+    "radar_nearby_count_header": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld nearby (this region) · 20m say / 96m shout rings"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld nearby (this region) · 20m say / 96m shout rings"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "render_engine_filament_name": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filament (PBR)"
+          }
+        }
+      }
+    },
+    "render_engine_filament_subtitle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Physically based PBR materials, sky IBL, cascaded sun shadows, and bloom"
+          }
+        }
+      }
+    },
+    "render_engine_gles_name": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenGL ES (Lumiya)"
+          }
+        }
+      }
+    },
+    "render_engine_gles_subtitle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lightweight GLES 3.0 (with ES 2.0 fallback) shader & draw-list engine modeled on Lumiya"
+          }
+        }
+      }
+    },
+    "render_fallback_filament_init_failed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filament could not initialize on this GPU (%1$@). Linkpoint automatically switched to the OpenGL ES engine."
+          }
+        }
+      }
+    },
+    "render_fallback_gles_too_low": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This device reports OpenGL ES %1$lld.%2$lld, while Filament requires OpenGL ES 3.0+. Linkpoint automatically switched to the OpenGL ES engine."
+          }
+        }
+      }
+    },
+    "render_fallback_running_gles": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Running on OpenGL ES (%1$@)."
+          }
+        }
+      }
+    },
+    "settings_appearance_picker_active": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Active: %1$@"
+          }
+        }
+      }
+    },
+    "settings_appearance_picker_structural_geometry_framing_typography_a": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Structural geometry, framing, typography and navigation chrome — pairs independently with any of the %1$@ colour presets."
+          }
+        }
+      }
+    },
+    "settings_appearance_picker_tap_any_preset_group_below": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · Tap any preset group below to expand"
+          }
+        }
+      }
+    },
+    "settings_cache_settings_apply": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apply"
+          }
+        }
+      }
+    },
+    "settings_cache_settings_auto_purged_older_asset_s": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto-purged %1$@ older asset(s) (%2$@) this session."
+          }
+        }
+      }
+    },
+    "settings_cache_settings_automatic_disk_space_purging": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatic Disk-Space Purging"
+          }
+        }
+      }
+    },
+    "settings_cache_settings_automatically_evicts_older_cached_files": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatically evicts older cached files when free storage drops below threshold or cache reaches 90%%, keeping recent avatar glTF & textures longer."
+          }
+        }
+      }
+    },
+    "settings_cache_settings_cancel": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel"
+          }
+        }
+      }
+    },
+    "settings_cache_settings_clear": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear"
+          }
+        }
+      }
+    },
+    "settings_cache_settings_clear_all": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear All"
+          }
+        }
+      }
+    },
+    "settings_cache_settings_clear_all_caches": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear All Caches"
+          }
+        }
+      }
+    },
+    "settings_cache_settings_clear_all_caches_2": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear all caches?"
+          }
+        }
+      }
+    },
+    "settings_cache_settings_clear_all_saved_passwords": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear All Saved Passwords (%1$@)"
+          }
+        }
+      }
+    },
+    "settings_cache_settings_clear_saved_passwords": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear saved passwords?"
+          }
+        }
+      }
+    },
+    "settings_cache_settings_free_space": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Free space: %1$@"
+          }
+        }
+      }
+    },
+    "settings_cache_settings_max_total_limit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Max Total Limit: %1$@"
+          }
+        }
+      }
+    },
+    "settings_cache_settings_minimum_free_disk_space_headroom": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Minimum Free Disk Space Headroom: %1$@"
+          }
+        }
+      }
+    },
+    "settings_cache_settings_note_configured_cap_exceeds_current": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note: Configured cap exceeds current free space — LRU eviction trims caches automatically to keep space safe."
+          }
+        }
+      }
+    },
+    "settings_cache_settings_purge_older_assets_now": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Purge Older Assets Now"
+          }
+        }
+      }
+    },
+    "settings_cache_settings_remove_passwords": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove Passwords"
+          }
+        }
+      }
+    },
+    "settings_cache_settings_removes_all_saved_encrypted_passwords": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removes all saved encrypted passwords from this device. You will need to re-enter your password next time you sign in."
+          }
+        }
+      }
+    },
+    "settings_cache_settings_saved_login_passwords_aes_gcm": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved Login Passwords (AES-GCM Keystore)"
+          }
+        }
+      }
+    },
+    "settings_cache_settings_store_caches_in_app_private": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Store Caches in App-Private External Storage"
+          }
+        }
+      }
+    },
+    "settings_cache_settings_this_deletes_cached_local_sounds": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This deletes cached local sounds, streaming segments, textures, meshes, glTF PBR assets, animations, and downloads (%1$@)."
+          }
+        }
+      }
+    },
+    "settings_controller_mapping_dia_actions": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ACTIONS"
+          }
+        }
+      }
+    },
+    "settings_controller_mapping_dia_all": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All"
+          }
+        }
+      }
+    },
+    "settings_controller_mapping_dia_bind": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bind %1$@"
+          }
+        }
+      }
+    },
+    "settings_controller_mapping_dia_clear_pad": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear Pad"
+          }
+        }
+      }
+    },
+    "settings_controller_mapping_dia_d_pad": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "D-PAD"
+          }
+        }
+      }
+    },
+    "settings_controller_mapping_dia_left_stick_horizontal_axis": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Left Stick Horizontal Axis"
+          }
+        }
+      }
+    },
+    "settings_controller_mapping_dia_or_tap_a_physical_controller": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Or tap a physical controller button visually:"
+          }
+        }
+      }
+    },
+    "settings_controller_mapping_dia_sl_default": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SL Default"
+          }
+        }
+      }
+    },
+    "settings_controller_mapping_dia_sl_default_current": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SL Default: %1$@ · Current: %2$@"
+          }
+        }
+      }
+    },
+    "settings_controller_mapping_dia_unbind": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unbind"
+          }
+        }
+      }
+    },
+    "settings_controls_settings_bind_esc": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bind Esc"
+          }
+        }
+      }
+    },
+    "settings_controls_settings_bind_tab": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bind Tab"
+          }
+        }
+      }
+    },
+    "settings_controls_settings_binding_conflict": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Binding Conflict"
+          }
+        }
+      }
+    },
+    "settings_controls_settings_camera_look_sensitivity": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Camera Look Sensitivity: %1$@"
+          }
+        }
+      }
+    },
+    "settings_controls_settings_clear_binding": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear Binding"
+          }
+        }
+      }
+    },
+    "settings_controls_settings_game_controller_second_life_twin": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Game Controller (Second Life Twin-Stick)"
+          }
+        }
+      }
+    },
+    "settings_controls_settings_hardware_keyboard_sl_standard": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hardware Keyboard (SL Standard)"
+          }
+        }
+      }
+    },
+    "settings_controls_settings_invert_look_x_yaw": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invert Look X (Yaw)"
+          }
+        }
+      }
+    },
+    "settings_controls_settings_invert_look_y_pitch": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invert Look Y (Pitch)"
+          }
+        }
+      }
+    },
+    "settings_controls_settings_is_already_assigned_to_reassign": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ is already assigned to “%2$@”. Reassign it?"
+          }
+        }
+      }
+    },
+    "settings_controls_settings_keyboard_stick_turn_speed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keyboard / Stick Turn Speed: %1$@"
+          }
+        }
+      }
+    },
+    "settings_controls_settings_left_stick_moves_right_stick": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Left stick moves, Right stick rotates camera, A jump, B crouch, Y fly, LT/RT zoom"
+          }
+        }
+      }
+    },
+    "settings_controls_settings_listening_for_hardware_input": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listening for hardware input…"
+          }
+        }
+      }
+    },
+    "settings_controls_settings_overwrite": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Overwrite"
+          }
+        }
+      }
+    },
+    "settings_controls_settings_rebind": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rebind %1$@"
+          }
+        }
+      }
+    },
+    "settings_controls_settings_reset_sl_defaults": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset SL Defaults"
+          }
+        }
+      }
+    },
+    "settings_controls_settings_stick_deadzone": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stick Deadzone: %1$@%%"
+          }
+        }
+      }
+    },
+    "settings_controls_settings_tap_any_key_or_controller": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap any key or controller button chip to rebind"
+          }
+        }
+      }
+    },
+    "settings_controls_settings_wasd_arrows_move_shift_a": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WASD / Arrows move, Shift+A/D strafe, E/C jump/crouch, F fly, M mouselook"
+          }
+        }
+      }
+    },
+    "settings_developer_settings_changes_apply_immediately_across_the": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changes apply immediately across the 3D World view and persist between sessions. All exported logs automatically strip passwords, auth tokens, session IDs, capability URLs, and public IPs."
+          }
+        }
+      }
+    },
+    "settings_developer_settings_configured_render_profile": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configured Render Profile"
+          }
+        }
+      }
+    },
+    "settings_developer_settings_dynres_eco_preload_queued_ready": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DynRes=%1$@ · Eco=%2$@ · Preload=%3$@ queued / %4$@ ready / %5$@ full"
+          }
+        }
+      }
+    },
+    "settings_developer_settings_export_all_bug_reports_to": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export All Bug Reports to Downloads (%1$@)"
+          }
+        }
+      }
+    },
+    "settings_developer_settings_export_session_telemetry_log_to": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export Session & Telemetry Log to Downloads"
+          }
+        }
+      }
+    },
+    "settings_developer_settings_open_full_bug_reports_filamat": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Full Bug Reports & .filamat Diagnostics"
+          }
+        }
+      }
+    },
+    "settings_developer_settings_tip_while_in_the_3d": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tip: While in the 3D World view, you can close the Performance Monitor Overlay directly from its header or re-enable it anytime here."
+          }
+        }
+      }
+    },
+    "settings_developer_settings_v_sync_draw_m_objs": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "V-Sync: %1$@ · Draw: %2$@m / %3$@ objs · VRAM cap: %4$@MB"
+          }
+        }
+      }
+    },
+    "settings_estate_tools_broadcast": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Broadcast"
+          }
+        }
+      }
+    },
+    "settings_estate_tools_broadcast_region_notice_message": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Broadcast Region Notice Message"
+          }
+        }
+      }
+    },
+    "settings_estate_tools_buy_land": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buy Land"
+          }
+        }
+      }
+    },
+    "settings_estate_tools_cancel_restart": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel Restart"
+          }
+        }
+      }
+    },
+    "settings_estate_tools_confirm": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirm"
+          }
+        }
+      }
+    },
+    "settings_estate_tools_covenant_notecard_uuid": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Covenant Notecard UUID: %1$@"
+          }
+        }
+      }
+    },
+    "settings_estate_tools_covenant_updated": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Covenant Updated: %1$@"
+          }
+        }
+      }
+    },
+    "settings_estate_tools_deed_group": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deed Group: %1$@"
+          }
+        }
+      }
+    },
+    "settings_estate_tools_deed_parcel_to_group": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deed Parcel to Group"
+          }
+        }
+      }
+    },
+    "settings_estate_tools_estate": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estate: %1$@"
+          }
+        }
+      }
+    },
+    "settings_estate_tools_estate_owner": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estate Owner: %1$@"
+          }
+        }
+      }
+    },
+    "settings_estate_tools_fetching_estate_covenant": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fetching estate covenant…"
+          }
+        }
+      }
+    },
+    "settings_estate_tools_reclaim": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reclaim"
+          }
+        }
+      }
+    },
+    "settings_estate_tools_refresh_estate_covenant": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh Estate Covenant"
+          }
+        }
+      }
+    },
+    "settings_estate_tools_restart_2m": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restart (2m)"
+          }
+        }
+      }
+    },
+    "settings_estate_tools_top_scripts": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Top Scripts"
+          }
+        }
+      }
+    },
+    "settings_graphics_settings_live_target": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@. Live target: %2$@ (%3$@)."
+          }
+        }
+      }
+    },
+    "settings_graphics_settings_preset_name_e_g_clubbing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preset name (e.g. Clubbing, Photo)"
+          }
+        }
+      }
+    },
+    "settings_graphics_settings_reset_graphics_to_recommended": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset Graphics to Recommended (%1$@)"
+          }
+        }
+      }
+    },
+    "settings_graphics_settings_save": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save"
+          }
+        }
+      }
+    },
+    "settings_graphics_settings_save_custom_graphics_profiles_e": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save custom graphics profiles (e.g. Clubbing, Sailing, Photography) to switch in one tap."
+          }
+        }
+      }
+    },
+    "settings_graphics_settings_save_graphics_preset": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save Graphics Preset"
+          }
+        }
+      }
+    },
+    "settings_graphics_settings_store_your_current_draw_distance": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Store your current Draw Distance, LOD, Shadows, Glow, Sky, VRAM, and ARC as a reusable preset."
+          }
+        }
+      }
+    },
+    "settings_graphics_settings_switch_between_filament_pbr_and": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch between Filament PBR and Linkpoint\\'s Lumiya-inspired OpenGL ES 3.0 engine (with automatic ES 2.0 fallback)."
+          }
+        }
+      }
+    },
+    "settings_lovense_discover": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discover Toys"
+          }
+        }
+      }
+    },
+    "settings_lovense_test_pulse": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Test Pulse"
+          }
+        }
+      }
+    },
+    "settings_mcp_control_center_apply_public_url": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apply Public URL"
+          }
+        }
+      }
+    },
+    "settings_mcp_control_center_apply_relay_url": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apply Relay URL"
+          }
+        }
+      }
+    },
+    "settings_mcp_control_center_bearer_token_android_keystore": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bearer Token (Android Keystore)"
+          }
+        }
+      }
+    },
+    "settings_mcp_control_center_copy_client_config": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy Client Config"
+          }
+        }
+      }
+    },
+    "settings_mcp_control_center_copy_token": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy Token"
+          }
+        }
+      }
+    },
+    "settings_mcp_control_center_copy_url": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy URL"
+          }
+        }
+      }
+    },
+    "settings_mcp_control_center_emergency_kill_switch": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Emergency Kill Switch"
+          }
+        }
+      }
+    },
+    "settings_mcp_control_center_encrypted_relay_websocket_url_wss": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Encrypted Relay WebSocket URL (wss://)"
+          }
+        }
+      }
+    },
+    "settings_mcp_control_center_https_linkpoint_mcp_example_com": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "https://linkpoint-mcp.example.com/mcp"
+          }
+        }
+      }
+    },
+    "settings_mcp_control_center_internet_security_active_tls_https": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Internet security active: TLS (https:// or wss://), Keystore Bearer token, Host allowlist, and per-IP brute-force rate limiting (HTTP 429) are enforced."
+          }
+        }
+      }
+    },
+    "settings_mcp_control_center_local_loopback": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local loopback: %1$@"
+          }
+        }
+      }
+    },
+    "settings_mcp_control_center_mcp_server_internet_bridge": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MCP Server & Internet Bridge"
+          }
+        }
+      }
+    },
+    "settings_mcp_control_center_network_access_scope": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Network Access Scope"
+          }
+        }
+      }
+    },
+    "settings_mcp_control_center_no_agent_tool_calls_recorded": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No agent tool calls recorded yet. Once an external MCP client connects locally or via the internet, every read, prompt, and tool call appears here."
+          }
+        }
+      }
+    },
+    "settings_mcp_control_center_public_https_url_tunnel_reverse": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Public HTTPS URL (Tunnel / Reverse Proxy)"
+          }
+        }
+      }
+    },
+    "settings_mcp_control_center_quick_permission_profiles": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quick Permission Profiles"
+          }
+        }
+      }
+    },
+    "settings_mcp_control_center_re_arm_mcp_server": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Re-Arm MCP Server"
+          }
+        }
+      }
+    },
+    "settings_mcp_control_center_rotate_token": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rotate Token"
+          }
+        }
+      }
+    },
+    "settings_mcp_control_center_safety_floor_world_building_tools": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Safety floor: World Building tools always require explicit confirmation when enabled."
+          }
+        }
+      }
+    },
+    "settings_mcp_control_center_switch_quickly_between_locked_down": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch quickly between locked-down read-only governance and unattended Full App Control & E2E Testing (World Building always stays Ask)."
+          }
+        }
+      }
+    },
+    "settings_mcp_control_center_wss_relay_example_com_mcp": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "wss://relay.example.com/mcp-relay"
+          }
+        }
+      }
+    },
+    "settings_mcp_hud_agent_action_request": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent Action Request"
+          }
+        }
+      }
+    },
+    "settings_mcp_hud_allow_for_session": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow For Session"
+          }
+        }
+      }
+    },
+    "settings_mcp_hud_approve": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Approve"
+          }
+        }
+      }
+    },
+    "settings_mcp_hud_deny": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deny"
+          }
+        }
+      }
+    },
+    "settings_mcp_hud_kill_switch": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kill Switch"
+          }
+        }
+      }
+    },
+    "settings_mcp_hud_wants_to_run": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ wants to run %2$@ (%3$@)"
+          }
+        }
+      }
+    },
+    "settings_outfit_bom_dialogs_links_all_currently_worn_body": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Links all currently worn body parts, wearables, BoM layers, and attachments into a new folder in My Outfits."
+          }
+        }
+      }
+    },
+    "settings_outfit_bom_dialogs_outfit_name": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Outfit Name"
+          }
+        }
+      }
+    },
+    "settings_outfit_bom_dialogs_rebake": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rebake"
+          }
+        }
+      }
+    },
+    "settings_outfit_bom_dialogs_rename": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rename"
+          }
+        }
+      }
+    },
+    "settings_outfit_bom_dialogs_rename_outfit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rename Outfit"
+          }
+        }
+      }
+    },
+    "settings_outfit_bom_dialogs_save_current_outfit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save Current Outfit"
+          }
+        }
+      }
+    },
+    "settings_outfit_bom_dialogs_save_outfit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save Outfit"
+          }
+        }
+      }
+    },
+    "settings_outfit_bom_dialogs_wearables_bakes_on_mesh": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wearables & Bakes on Mesh"
+          }
+        }
+      }
+    },
+    "settings_outfit_bom_dialogs_wearables_bom_layers_classic_slot": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ wearables (%2$@ BoM layers) · %3$@ classic slot(s) BoM-active"
+          }
+        }
+      }
+    },
+    "settings_outfits_appearance_attachment": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Attachment"
+          }
+        }
+      }
+    },
+    "settings_outfits_appearance_body_shape": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Body Shape"
+          }
+        }
+      }
+    },
+    "settings_outfits_appearance_delete": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete \\\"%1$@\\\"?"
+          }
+        }
+      }
+    },
+    "settings_outfits_appearance_delete_2": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete"
+          }
+        }
+      }
+    },
+    "settings_outfits_appearance_outfits": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Outfits"
+          }
+        }
+      }
+    },
+    "settings_outfits_appearance_removes_this_outfit_folder_and": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removes this outfit folder and its links from My Outfits."
+          }
+        }
+      }
+    },
+    "settings_outfits_appearance_reset_neutral": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset Neutral"
+          }
+        }
+      }
+    },
+    "settings_outfits_appearance_sync_to_grid": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync to Grid"
+          }
+        }
+      }
+    },
+    "settings_outfits_appearance_syncing_outfit_folders": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Syncing outfit folders…"
+          }
+        }
+      }
+    },
+    "settings_parcel_admin_add_allowed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Allowed"
+          }
+        }
+      }
+    },
+    "settings_parcel_admin_allowed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allowed (%1$@)"
+          }
+        }
+      }
+    },
+    "settings_parcel_admin_applies_a_second_life_modifyland": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Applies a Second Life ModifyLand terrain brush centered on your avatar\\'s current parcel coordinates."
+          }
+        }
+      }
+    },
+    "settings_parcel_admin_apply_brush_here": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apply %1$@ Brush Here"
+          }
+        }
+      }
+    },
+    "settings_parcel_admin_apply_permissions": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apply Permissions"
+          }
+        }
+      }
+    },
+    "settings_parcel_admin_ban_resident": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ban Resident"
+          }
+        }
+      }
+    },
+    "settings_parcel_admin_banned": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Banned (%1$@)"
+          }
+        }
+      }
+    },
+    "settings_parcel_admin_brush_size": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Brush Size: %1$@"
+          }
+        }
+      }
+    },
+    "settings_parcel_admin_description": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Description"
+          }
+        }
+      }
+    },
+    "settings_parcel_admin_owner_uuid": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Owner: %1$@"
+          }
+        }
+      }
+    },
+    "settings_parcel_admin_parcel_media_url": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parcel Media URL"
+          }
+        }
+      }
+    },
+    "settings_parcel_admin_parcel_music_stream_url": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parcel Music Stream URL"
+          }
+        }
+      }
+    },
+    "settings_parcel_admin_parcel_name": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parcel Name"
+          }
+        }
+      }
+    },
+    "settings_parcel_admin_resident_uuid_to_add": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search resident name or paste UUID"
+          }
+        }
+      }
+    },
+    "settings_parcel_admin_return_group": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Return Group"
+          }
+        }
+      }
+    },
+    "settings_parcel_admin_return_others": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Return Others"
+          }
+        }
+      }
+    },
+    "settings_parcel_admin_save_parcel_changes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save Parcel Changes"
+          }
+        }
+      }
+    },
+    "settings_parcel_admin_waiting_for_parcel_data_from": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for parcel data from the region…"
+          }
+        }
+      }
+    },
+    "settings_settings_theme_style_linkpoint_is_an_open_source": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linkpoint is an open-source third-party viewer. It is not made by, affiliated with, or endorsed by Linden Lab. Second Life is a trademark of Linden Lab."
+          }
+        }
+      }
+    },
+    "settings_settings_theme_style_v": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · v%2$@"
+          }
+        }
+      }
+    },
+    "shell_bug_report_a_sanitized_crash_report_is": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A sanitized crash report is ready. Send it to the reporting endpoint, GitHub Issues, Downloads, or inspect details."
+          }
+        }
+      }
+    },
+    "shell_bug_report_bug_collector_https_endpoint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bug Collector HTTPS Endpoint"
+          }
+        }
+      }
+    },
+    "shell_bug_report_capabilities": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Capabilities (%1$@): %2$@"
+          }
+        }
+      }
+    },
+    "shell_bug_report_circuit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Circuit: %1$@"
+          }
+        }
+      }
+    },
+    "shell_bug_report_clear": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear"
+          }
+        }
+      }
+    },
+    "shell_bug_report_clear_all": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear All"
+          }
+        }
+      }
+    },
+    "shell_bug_report_clear_mobile_filamat_shader_cache": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear Mobile .filamat Shader Cache"
+          }
+        }
+      }
+    },
+    "shell_bug_report_copy_markdown": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy Markdown"
+          }
+        }
+      }
+    },
+    "shell_bug_report_copy_report": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy Report"
+          }
+        }
+      }
+    },
+    "shell_bug_report_custom_mat_shaders_compile_natively": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Custom .mat shaders compile natively on-device into mobile OpenGL ES .filamat binaries and persist in cache."
+          }
+        }
+      }
+    },
+    "shell_bug_report_details": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Details"
+          }
+        }
+      }
+    },
+    "shell_bug_report_downloads": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloads: %1$@"
+          }
+        }
+      }
+    },
+    "shell_bug_report_endpoint_must_be_a_valid": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Endpoint must be a valid https:// URL (or http://localhost for local testing)."
+          }
+        }
+      }
+    },
+    "shell_bug_report_enter_the_3d_world_tab": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter the 3D World tab to initialize Filament and populate live material metrics."
+          }
+        }
+      }
+    },
+    "shell_bug_report_full_3d_scene_report_scene": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Full 3D Scene Report (%1$@ scene objs · %2$@ drawn):"
+          }
+        }
+      }
+    },
+    "shell_bug_report_included_diagnostics": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Included diagnostics: %1$@"
+          }
+        }
+      }
+    },
+    "shell_bug_report_includes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Includes: %1$@"
+          }
+        }
+      }
+    },
+    "shell_bug_report_last_upload_error": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last upload error: %1$@"
+          }
+        }
+      }
+    },
+    "shell_bug_report_linkpoint_crashed_during_your_previous": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linkpoint crashed during your previous session. Passwords, auth tokens, session IDs, capability URLs, and public IPs were redacted automatically."
+          }
+        }
+      }
+    },
+    "shell_bug_report_lod_face_s_v_t": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · LOD %2$@ · %3$@ face(s) · %4$@v / %5$@t"
+          }
+        }
+      }
+    },
+    "shell_bug_report_long_stack_trace_will_be": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Long stack trace will be trimmed to fit GitHub URL limits; the full sanitized report will also be copied to your clipboard automatically."
+          }
+        }
+      }
+    },
+    "shell_bug_report_no_3d_assets_matched_the": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No 3D assets matched the active filter (%1$@)."
+          }
+        }
+      }
+    },
+    "shell_bug_report_no_bug_reports_captured_yet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No bug reports captured yet. Any crash, ANR, shader error, or network failure will appear here automatically."
+          }
+        }
+      }
+    },
+    "shell_bug_report_not_now": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not now"
+          }
+        }
+      }
+    },
+    "shell_bug_report_notes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notes: %1$@"
+          }
+        }
+      }
+    },
+    "shell_bug_report_region_handle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Region: %1$@ (handle %2$@)"
+          }
+        }
+      }
+    },
+    "shell_bug_report_reporting": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reporting: %1$@"
+          }
+        }
+      }
+    },
+    "shell_bug_report_save": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save"
+          }
+        }
+      }
+    },
+    "shell_bug_report_save_all": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save All"
+          }
+        }
+      }
+    },
+    "shell_bug_report_save_endpoint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save Endpoint"
+          }
+        }
+      }
+    },
+    "shell_bug_report_save_snapshot": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save Snapshot"
+          }
+        }
+      }
+    },
+    "shell_bug_report_save_to_downloads": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save to Downloads"
+          }
+        }
+      }
+    },
+    "shell_bug_report_scans_loaded_3d_meshes_sculpt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scans loaded 3D meshes, sculpt maps, procedural prims, and rig bind-shape matrices for reversed normals/winding, inverted UV coordinates, and negative scaling."
+          }
+        }
+      }
+    },
+    "shell_bug_report_send_bug_report": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send bug report"
+          }
+        }
+      }
+    },
+    "shell_bug_report_send_bug_report_2": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send Bug Report"
+          }
+        }
+      }
+    },
+    "shell_bug_report_share": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share"
+          }
+        }
+      }
+    },
+    "shell_bug_report_short_summary": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Short summary"
+          }
+        }
+      }
+    },
+    "shell_bug_report_steps_to_reproduce_what_happened": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Steps to reproduce & what happened"
+          }
+        }
+      }
+    },
+    "shell_bug_report_test_capture": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Test Capture"
+          }
+        }
+      }
+    },
+    "shell_bug_report_total_scanned_healthy_flagged": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Total Scanned: %1$@   ·   Healthy: %2$@   ·   Flagged: %3$@"
+          }
+        }
+      }
+    },
+    "shell_bug_report_viewer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Viewer: %1$@ %2$@ (%3$@)"
+          }
+        }
+      }
+    },
+    "shell_bug_report_what_were_you_doing_optional": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What were you doing? (optional)"
+          }
+        }
+      }
+    },
+    "shell_classic_app_file_view_world_help": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "File  View  World  Help"
+          }
+        }
+      }
+    },
+    "shell_classic_app_linkpoint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linkpoint — %1$@"
+          }
+        }
+      }
+    },
+    "shell_classic_app_linkpoint_winamp": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LINKPOINT // WINAMP"
+          }
+        }
+      }
+    },
+    "shell_classic_app_playlist": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PLAYLIST"
+          }
+        }
+      }
+    },
+    "shell_design_pack_chevron": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CHEVRON %1$@ · %2$@"
+          }
+        }
+      }
+    },
+    "shell_design_pack_chv_0_locked": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CHV-0%1$@ // LOCKED"
+          }
+        }
+      }
+    },
+    "shell_design_pack_link": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LINK"
+          }
+        }
+      }
+    },
+    "shell_design_pack_pip_os": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[ PIP-OS ]"
+          }
+        }
+      }
+    },
+    "shell_design_pack_sgc": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SGC"
+          }
+        }
+      }
+    },
+    "shell_error_recovery_connection_recovery": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connection Recovery"
+          }
+        }
+      }
+    },
+    "shell_error_recovery_issue": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Issue: %1$@ (%2$@)"
+          }
+        }
+      }
+    },
+    "shell_error_recovery_retry": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retry"
+          }
+        }
+      }
+    },
+    "shell_error_recovery_return_to_login": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Return to Login"
+          }
+        }
+      }
+    },
+    "shell_error_recovery_safe_home": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Safe Home"
+          }
+        }
+      }
+    },
+    "shell_error_recovery_share_bug_report": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share Bug Report"
+          }
+        }
+      }
+    },
+    "shell_error_recovery_tried_of_3_times": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tried %1$@ of 3 times"
+          }
+        }
+      }
+    },
+    "shell_error_recovery_view_chat": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View Chat"
+          }
+        }
+      }
+    },
+    "shell_grid_splash_no_destinations_guide_url_is": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Destinations Guide URL is configured for %1$@."
+          }
+        }
+      }
+    },
+    "shell_grid_splash_note": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note: %1$@"
+          }
+        }
+      }
+    },
+    "shell_grid_splash_open_in_browser": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open in Browser"
+          }
+        }
+      }
+    },
+    "shell_grid_splash_querying_live_grid_status": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Querying live grid status…"
+          }
+        }
+      }
+    },
+    "shell_grid_splash_refresh_live_grid_info": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh Live Grid Info"
+          }
+        }
+      }
+    },
+    "shell_grid_splash_reload": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reload"
+          }
+        }
+      }
+    },
+    "shell_grid_splash_start_destination_selected": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start destination selected"
+          }
+        }
+      }
+    },
+    "shell_grid_splash_status": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Status: %1$@"
+          }
+        }
+      }
+    },
+    "shell_grid_splash_tap_any_destination_or_slurl": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap any destination or SLurl link below to set your login region."
+          }
+        }
+      }
+    },
+    "shell_grid_splash_tap_visit_this_location_or": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap \\\"Visit this location\\\" or any secondlife:// / hop:// link to start there on login."
+          }
+        }
+      }
+    },
+    "shell_grid_splash_this_grid_does_not_publish": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This grid does not publish a web splash page. Check the Grid Info tab for live grid endpoints."
+          }
+        }
+      }
+    },
+    "shell_login_128kbps": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "128KBPS"
+          }
+        }
+      }
+    },
+    "shell_login_6_digit_code_from_authenticator": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "6-digit code from authenticator app"
+          }
+        }
+      }
+    },
+    "shell_login_add_custom_grid": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add custom grid"
+          }
+        }
+      }
+    },
+    "shell_login_add_custom_grid_2": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Custom Grid"
+          }
+        }
+      }
+    },
+    "shell_login_add_grid": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Grid"
+          }
+        }
+      }
+    },
+    "shell_login_aero_glass_grid_access": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aero Glass · Grid Access"
+          }
+        }
+      }
+    },
+    "shell_login_ahern_128_128_30_or": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ahern/128/128/30 or secondlife://…"
+          }
+        }
+      }
+    },
+    "shell_login_avatar_name": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Avatar name"
+          }
+        }
+      }
+    },
+    "shell_login_before_logging_in_read_the": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Before logging in, read the Terms of Service published by %1$@ on its website."
+          }
+        }
+      }
+    },
+    "shell_login_cancel": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel"
+          }
+        }
+      }
+    },
+    "shell_login_checking_grid_info": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking grid info…"
+          }
+        }
+      }
+    },
+    "shell_login_clear_saved": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear saved"
+          }
+        }
+      }
+    },
+    "shell_login_custom_region_or_slurl": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Custom region or SLurl…"
+          }
+        }
+      }
+    },
+    "shell_login_destination": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Destination: %1$@"
+          }
+        }
+      }
+    },
+    "shell_login_enter_a_valid_region_name": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a valid region name, Region/x/y/z, or SLurl"
+          }
+        }
+      }
+    },
+    "shell_login_enter_an_opensim_login_uri": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter an OpenSim login URI. Linkpoint checks /get_grid_info automatically and falls back to the login URI if unavailable."
+          }
+        }
+      }
+    },
+    "shell_login_expressive_viewer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "EXPRESSIVE VIEWER"
+          }
+        }
+      }
+    },
+    "shell_login_grid": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grid"
+          }
+        }
+      }
+    },
+    "shell_login_grid_authentication_terminal": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "// GRID AUTHENTICATION TERMINAL"
+          }
+        }
+      }
+    },
+    "shell_login_grid_label_optional": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grid label (optional)"
+          }
+        }
+      }
+    },
+    "shell_login_home": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Home"
+          }
+        }
+      }
+    },
+    "shell_login_http_grid_example_org_8002": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "http://grid.example.org:8002/"
+          }
+        }
+      }
+    },
+    "shell_login_last_location": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last location"
+          }
+        }
+      }
+    },
+    "shell_login_linkpoint_95_grid_sign_in": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linkpoint 95 — Grid Sign-In"
+          }
+        }
+      }
+    },
+    "shell_login_linkpoint_aqua_sign_in": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linkpoint Aqua — Sign In"
+          }
+        }
+      }
+    },
+    "shell_login_linkpoint_is_an_open_source": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linkpoint is an open-source third-party viewer. It is not made by, affiliated with, or endorsed by Linden Lab. Second Life is a trademark of Linden Lab."
+          }
+        }
+      }
+    },
+    "shell_login_linkpoint_os_sign_in": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[ LINKPOINT OS // SIGN IN ]"
+          }
+        }
+      }
+    },
+    "shell_login_liquid_glass_grid_access": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liquid Glass · Grid Access"
+          }
+        }
+      }
+    },
+    "shell_login_login_uri": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Login URI"
+          }
+        }
+      }
+    },
+    "shell_login_orbital_cockpit_link": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ORBITAL COCKPIT LINK"
+          }
+        }
+      }
+    },
+    "shell_login_password": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Password"
+          }
+        }
+      }
+    },
+    "shell_login_read_the_terms_of_service": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read the %1$@ Terms of Service"
+          }
+        }
+      }
+    },
+    "shell_login_region_region_x_y_z": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Region, Region/x/y/z, or SLurl"
+          }
+        }
+      }
+    },
+    "shell_login_saved_accounts": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved Accounts"
+          }
+        }
+      }
+    },
+    "shell_login_settings": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settings"
+          }
+        }
+      }
+    },
+    "shell_login_sgc_dialing_console_grid_link": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SGC DIALING CONSOLE // GRID LINK"
+          }
+        }
+      }
+    },
+    "shell_login_start_at": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start at"
+          }
+        }
+      }
+    },
+    "shell_login_winamp_linkpoint_deck": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WINAMP // LINKPOINT DECK"
+          }
+        }
+      }
+    },
+    "shell_login_xmb_cross_media_grid_access": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "XMB™ Cross Media · Grid Access"
+          }
+        }
+      }
+    },
+    "shell_more_a_compact_single_region_opensim": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A compact, single-region OpenSim-compatible sandbox with terrain, objects, local chat and a starter inventory. Resident names and inventory identities are saved on this device. After starting it, choose On-device Local Region on the login screen. Public-internet hosting, scripts and physics are not available in this first runtime."
+          }
+        }
+      }
+    },
+    "shell_more_access": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Access"
+          }
+        }
+      }
+    },
+    "shell_more_add_block": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add block"
+          }
+        }
+      }
+    },
+    "shell_more_add_link": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add link"
+          }
+        }
+      }
+    },
+    "shell_more_add_this_login_url_as": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add this login URL as a custom grid on the visiting Linkpoint, then use the invite code as its password. Anyone with the shared code can choose a resident name. Use trusted Wi-Fi only; traffic is not encrypted."
+          }
+        }
+      }
+    },
+    "shell_more_add_to_block_list": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add to block list"
+          }
+        }
+      }
+    },
+    "shell_more_block": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Block"
+          }
+        }
+      }
+    },
+    "shell_more_controller_l_stick_move_r": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Controller: L-Stick Move · R-Stick Camera · Jump %1$@ · Fly %2$@"
+          }
+        }
+      }
+    },
+    "shell_more_copy": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy"
+          }
+        }
+      }
+    },
+    "shell_more_create_and_share_ics": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create and share .ics"
+          }
+        }
+      }
+    },
+    "shell_more_developer_settings_3d_hud_log": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Developer Settings (3D HUD: %1$@ · Log Export: %2$@ · Perf: %3$@)"
+          }
+        }
+      }
+    },
+    "shell_more_filter_blocked_residents_objects": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filter blocked residents & objects"
+          }
+        }
+      }
+    },
+    "shell_more_invite_code": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invite code: %1$@"
+          }
+        }
+      }
+    },
+    "shell_more_length_in_minutes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Length in minutes"
+          }
+        }
+      }
+    },
+    "shell_more_links": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Links"
+          }
+        }
+      }
+    },
+    "shell_more_my_profile_bio_picks_classifieds": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "My profile · Bio, picks, classifieds & notes"
+          }
+        }
+      }
+    },
+    "shell_more_note": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note"
+          }
+        }
+      }
+    },
+    "shell_more_remove": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove"
+          }
+        }
+      }
+    },
+    "shell_more_start_local_e_g_2026": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start (local, e.g. 2026-11-05 19:30)"
+          }
+        }
+      }
+    },
+    "shell_more_the_share_address_appears_after": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The share address appears after the server starts. Visitors enter it as a custom grid login URL."
+          }
+        }
+      }
+    },
+    "shell_more_title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Title"
+          }
+        }
+      }
+    },
+    "shell_more_turn_an_event_you_read": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn an event you read in a group notice into a calendar file for any calendar app."
+          }
+        }
+      }
+    },
+    "shell_more_unblock": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unblock"
+          }
+        }
+      }
+    },
+    "shell_more_username_id_or_address": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Username, id or address"
+          }
+        }
+      }
+    },
+    "shell_more_visual_game_controller_key_mapping": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Visual Game Controller & Key Mapping (SL Defaults)"
+          }
+        }
+      }
+    },
+    "shell_more_where_region_slurl": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Where (region / SLurl)"
+          }
+        }
+      }
+    },
+    "shell_notification_center_accept": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accept"
+          }
+        }
+      }
+    },
+    "shell_notification_center_blocked_unsafe_link": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blocked unsafe link: %1$@"
+          }
+        }
+      }
+    },
+    "shell_notification_center_clear_read": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear Read"
+          }
+        }
+      }
+    },
+    "shell_notification_center_decline": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decline"
+          }
+        }
+      }
+    },
+    "shell_notification_center_deny": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deny"
+          }
+        }
+      }
+    },
+    "shell_notification_center_destination_host": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Destination host: %1$@"
+          }
+        }
+      }
+    },
+    "shell_notification_center_dismiss": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dismiss"
+          }
+        }
+      }
+    },
+    "shell_notification_center_do_not_disturb": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Do Not Disturb"
+          }
+        }
+      }
+    },
+    "shell_notification_center_from": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From: %1$@"
+          }
+        }
+      }
+    },
+    "shell_notification_center_grant": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grant"
+          }
+        }
+      }
+    },
+    "shell_notification_center_no_notifications_in": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No notifications in %1$@"
+          }
+        }
+      }
+    },
+    "shell_notification_center_notifications": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notifications"
+          }
+        }
+      }
+    },
+    "shell_notification_center_open_external_web_link": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open External Web Link?"
+          }
+        }
+      }
+    },
+    "shell_notification_center_open_link": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Link"
+          }
+        }
+      }
+    },
+    "shell_notification_center_owner": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · Owner: %2$@"
+          }
+        }
+      }
+    },
+    "shell_notification_center_requested": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Requested: %1$@"
+          }
+        }
+      }
+    },
+    "shell_notification_center_response": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Response"
+          }
+        }
+      }
+    },
+    "shell_notification_center_submit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Submit"
+          }
+        }
+      }
+    },
+    "shell_notification_center_this_link_will_open_in": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This link will open in your device browser outside Linkpoint. Verify the host before continuing."
+          }
+        }
+      }
+    },
+    "shell_root_1_of": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 of %1$@"
+          }
+        }
+      }
+    },
+    "shell_root_47_ok": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "47-OK"
+          }
+        }
+      }
+    },
+    "shell_root_an_external_link_requested_an": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An external link requested an in-world teleport to this region and coordinates. Confirm to teleport now."
+          }
+        }
+      }
+    },
+    "shell_root_auto_reply": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto-Reply"
+          }
+        }
+      }
+    },
+    "shell_root_by": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "by %1$@"
+          }
+        }
+      }
+    },
+    "shell_root_contents": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CONTENTS"
+          }
+        }
+      }
+    },
+    "shell_root_grid_host": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grid host: %1$@"
+          }
+        }
+      }
+    },
+    "shell_root_ignore": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ignore"
+          }
+        }
+      }
+    },
+    "shell_root_lcars_47": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LCARS-47"
+          }
+        }
+      }
+    },
+    "shell_root_linkpoint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LINKPOINT · %1$@"
+          }
+        }
+      }
+    },
+    "shell_root_log_out": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Log Out"
+          }
+        }
+      }
+    },
+    "shell_root_my_profile": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "My Profile"
+          }
+        }
+      }
+    },
+    "shell_root_nav": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "// NAV"
+          }
+        }
+      }
+    },
+    "shell_root_switch_alt_account": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch Alt Account"
+          }
+        }
+      }
+    },
+    "shell_root_teleport": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teleport"
+          }
+        }
+      }
+    },
+    "shell_root_tp_back": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TP Back"
+          }
+        }
+      }
+    },
+    "shell_root_tp_forward": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TP Forward"
+          }
+        }
+      }
+    },
+    "shell_root_uid": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "UID: %1$@"
+          }
+        }
+      }
+    },
+    "shell_teleport_history_dropd_no_locations_match": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No locations match \\\"%1$@\\\""
+          }
+        }
+      }
+    },
+    "shell_teleport_history_dropd_no_recent_teleport_locations_yet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No recent teleport locations yet"
+          }
+        }
+      }
+    },
+    "shell_teleport_history_dropd_recent_teleports": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recent Teleports"
+          }
+        }
+      }
+    },
+    "shell_teleport_history_dropd_regions_you_teleport_from_or": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Regions you teleport from or arrive in appear here."
+          }
+        }
+      }
+    },
+    "shell_teleport_history_dropd_search_region_or_coords": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search region or coords…"
+          }
+        }
+      }
+    },
+    "shell_teleport_history_dropd_show_all": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show all (%1$@)"
+          }
+        }
+      }
+    },
+    "social_chat_groups": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Groups"
+          }
+        }
+      }
+    },
+    "social_chat_is_typing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ is typing…"
+          }
+        }
+      }
+    },
+    "social_chat_leave": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leave"
+          }
+        }
+      }
+    },
+    "social_chat_live": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live"
+          }
+        }
+      }
+    },
+    "social_chat_local": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local"
+          }
+        }
+      }
+    },
+    "social_chat_messages": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Messages"
+          }
+        }
+      }
+    },
+    "social_chat_no_notices_received_in_during": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No notices received in %1$@ during this session."
+          }
+        }
+      }
+    },
+    "social_info_1_of": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 of %1$@"
+          }
+        }
+      }
+    },
+    "social_info_activate_gesture": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activate Gesture"
+          }
+        }
+      }
+    },
+    "social_info_add_event_ics": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Event (.ics)"
+          }
+        }
+      }
+    },
+    "social_info_add_to_client_side_ao": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add to Client-Side AO…"
+          }
+        }
+      }
+    },
+    "social_info_all": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All"
+          }
+        }
+      }
+    },
+    "social_info_assign_to_stand_walk_run": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Assign to Stand, Walk, Run, Fly, Sit, or other AO slot"
+          }
+        }
+      }
+    },
+    "social_info_attach_wear_clothing_body_parts": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Attach & wear clothing, body parts, and objects in this folder"
+          }
+        }
+      }
+    },
+    "social_info_block": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Block"
+          }
+        }
+      }
+    },
+    "social_info_cancel": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel"
+          }
+        }
+      }
+    },
+    "social_info_chat": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chat"
+          }
+        }
+      }
+    },
+    "social_info_close": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close"
+          }
+        }
+      }
+    },
+    "social_info_confirm_to_start_teleporting_to": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirm to start teleporting to this landmark."
+          }
+        }
+      }
+    },
+    "social_info_create": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create"
+          }
+        }
+      }
+    },
+    "social_info_decline": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decline"
+          }
+        }
+      }
+    },
+    "social_info_declined": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Declined"
+          }
+        }
+      }
+    },
+    "social_info_delete_permanently": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete Permanently?"
+          }
+        }
+      }
+    },
+    "social_info_delete_permanently_2": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete Permanently"
+          }
+        }
+      }
+    },
+    "social_info_delete_permanently_3": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete Permanently…"
+          }
+        }
+      }
+    },
+    "social_info_dismiss": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dismiss"
+          }
+        }
+      }
+    },
+    "social_info_edit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit"
+          }
+        }
+      }
+    },
+    "social_info_edit_notecard": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit Notecard"
+          }
+        }
+      }
+    },
+    "social_info_empty_trash": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empty Trash?"
+          }
+        }
+      }
+    },
+    "social_info_empty_trash_2": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empty Trash"
+          }
+        }
+      }
+    },
+    "social_info_empty_trash_3": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empty Trash…"
+          }
+        }
+      }
+    },
+    "social_info_export_ics": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export .ics"
+          }
+        }
+      }
+    },
+    "social_info_filter_destination_folders": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filter destination folders"
+          }
+        }
+      }
+    },
+    "social_info_filter_destination_folders_2": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filter destination folders…"
+          }
+        }
+      }
+    },
+    "social_info_folder_name": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folder name"
+          }
+        }
+      }
+    },
+    "social_info_from": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From %1$@"
+          }
+        }
+      }
+    },
+    "social_info_from_2": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From: %1$@"
+          }
+        }
+      }
+    },
+    "social_info_group_notices": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Group Notices (%1$@)"
+          }
+        }
+      }
+    },
+    "social_info_inside": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inside: %1$@"
+          }
+        }
+      }
+    },
+    "social_info_invited_by": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invited by %1$@"
+          }
+        }
+      }
+    },
+    "social_info_leave": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leave %1$@?"
+          }
+        }
+      }
+    },
+    "social_info_move": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move \\\"%1$@\\\""
+          }
+        }
+      }
+    },
+    "social_info_move_to_folder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move to Folder…"
+          }
+        }
+      }
+    },
+    "social_info_move_to_trash": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move to Trash"
+          }
+        }
+      }
+    },
+    "social_info_new_folder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Folder"
+          }
+        }
+      }
+    },
+    "social_info_new_name": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New name"
+          }
+        }
+      }
+    },
+    "social_info_new_notecard_here": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Notecard Here"
+          }
+        }
+      }
+    },
+    "social_info_no_archived_notices_returned_by": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No archived notices returned by simulator."
+          }
+        }
+      }
+    },
+    "social_info_no_group_notices_received_during": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No group notices received during this session."
+          }
+        }
+      }
+    },
+    "social_info_no_matching_destination_folders": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No matching destination folders."
+          }
+        }
+      }
+    },
+    "social_info_outfit_items_in_folder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Outfit items in folder"
+          }
+        }
+      }
+    },
+    "social_info_permanently_delete_all_folders_and": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permanently delete all folders and items inside your Trash folder?"
+          }
+        }
+      }
+    },
+    "social_info_permanently_delete_this_cannot_be": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permanently delete \\\"%1$@\\\"? This cannot be undone."
+          }
+        }
+      }
+    },
+    "social_info_play_gesture": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Play Gesture"
+          }
+        }
+      }
+    },
+    "social_info_preview_texture": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preview Texture"
+          }
+        }
+      }
+    },
+    "social_info_protected_system_folders_cannot_be": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protected system folders cannot be renamed, moved, or deleted."
+          }
+        }
+      }
+    },
+    "social_info_read": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read"
+          }
+        }
+      }
+    },
+    "social_info_read_notecard": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read Notecard"
+          }
+        }
+      }
+    },
+    "social_info_remove_from": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove from %1$@"
+          }
+        }
+      }
+    },
+    "social_info_rename": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rename"
+          }
+        }
+      }
+    },
+    "social_info_required_body_part_cannot_be": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Required body part cannot be removed without a replacement"
+          }
+        }
+      }
+    },
+    "social_info_retry": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retry"
+          }
+        }
+      }
+    },
+    "social_info_rezzes_box_copies_contents_into": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rezzes box, copies contents into a folder, then cleans up"
+          }
+        }
+      }
+    },
+    "social_info_save": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save"
+          }
+        }
+      }
+    },
+    "social_info_save_attachment": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save Attachment"
+          }
+        }
+      }
+    },
+    "social_info_saved_to_inventory": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved to Inventory"
+          }
+        }
+      }
+    },
+    "social_info_search_loaded_folders_items": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search loaded folders & items…"
+          }
+        }
+      }
+    },
+    "social_info_take_off": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Take Off"
+          }
+        }
+      }
+    },
+    "social_info_teleport": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teleport"
+          }
+        }
+      }
+    },
+    "social_info_teleport_to_landmark": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teleport to Landmark?"
+          }
+        }
+      }
+    },
+    "social_info_teleport_to_landmark_2": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teleport to Landmark…"
+          }
+        }
+      }
+    },
+    "social_info_this_landmark_has_no_destination": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This landmark has no destination asset ID."
+          }
+        }
+      }
+    },
+    "social_info_unpack_box_rez_copy_contents": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unpack Box (Rez & Copy Contents)"
+          }
+        }
+      }
+    },
+    "social_info_wear": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wear"
+          }
+        }
+      }
+    },
+    "social_info_wear_add_outfit_items": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wear / Add Outfit Items"
+          }
+        }
+      }
+    },
+    "social_info_wear_attach": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wear / Attach"
+          }
+        }
+      }
+    },
+    "social_info_you_will_forfeit_your_group": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You will forfeit your group role and title unless re-invited."
+          }
+        }
+      }
+    },
+    "social_people_look_at": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Look At"
+          }
+        }
+      }
+    },
+    "social_people_map_backdrop": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Map Backdrop"
+          }
+        }
+      }
+    },
+    "social_people_map_location": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Map Location"
+          }
+        }
+      }
+    },
+    "social_people_modify_objects": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modify Objects"
+          }
+        }
+      }
+    },
+    "social_people_my_profile": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "My Profile"
+          }
+        }
+      }
+    },
+    "social_people_offer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offer"
+          }
+        }
+      }
+    },
+    "social_people_pay_l": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pay L$"
+          }
+        }
+      }
+    },
+    "social_people_permissions": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permissions:"
+          }
+        }
+      }
+    },
+    "social_people_profile": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Profile"
+          }
+        }
+      }
+    },
+    "social_people_remove": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove"
+          }
+        }
+      }
+    },
+    "social_people_remove_friend": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove Friend"
+          }
+        }
+      }
+    },
+    "social_people_remove_from_your_friends_list": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove %1$@ from your Friends list?"
+          }
+        }
+      }
+    },
+    "social_people_request": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Request"
+          }
+        }
+      }
+    },
+    "social_people_see_online": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See Online"
+          }
+        }
+      }
+    },
+    "social_people_stop": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop"
+          }
+        }
+      }
+    },
+    "social_people_walk_to": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walk To"
+          }
+        }
+      }
+    },
+    "social_presence_and_logs_auto_reply": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto-Reply"
+          }
+        }
+      }
+    },
+    "social_presence_and_logs_away_and_busy_trigger_simulator": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Away and Busy trigger simulator presence animations and auto-reply at most once every 10 minutes per resident."
+          }
+        }
+      }
+    },
+    "social_presence_and_logs_away_auto_reply": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Away auto-reply"
+          }
+        }
+      }
+    },
+    "social_presence_and_logs_busy_auto_reply": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Busy auto-reply"
+          }
+        }
+      }
+    },
+    "social_presence_and_logs_chat_im_logs": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chat & IM Logs"
+          }
+        }
+      }
+    },
+    "social_presence_and_logs_clear": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear"
+          }
+        }
+      }
+    },
+    "social_presence_and_logs_clear_chat_logs": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear Chat Logs?"
+          }
+        }
+      }
+    },
+    "social_presence_and_logs_delete_all_stored_local_chat": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete all stored local chat, IM, and group transcripts for %1$@? This cannot be undone."
+          }
+        }
+      }
+    },
+    "social_presence_and_logs_filter_by_resident_channel_or": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filter by resident, channel, or keyword…"
+          }
+        }
+      }
+    },
+    "social_presence_and_logs_presence_auto_response": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Presence & Auto-Response"
+          }
+        }
+      }
+    },
+    "social_presence_and_logs_presence_switch_alt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Presence & Switch Alt"
+          }
+        }
+      }
+    },
+    "social_presence_and_logs_search_transcripts": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search transcripts"
+          }
+        }
+      }
+    },
+    "social_presence_and_logs_sign_in_with_remember_checked": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in with Remember checked to add accounts here for quick switching."
+          }
+        }
+      }
+    },
+    "social_presence_and_logs_stored_lines": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · %2$@ stored lines"
+          }
+        }
+      }
+    },
+    "social_presence_and_logs_switch": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch"
+          }
+        }
+      }
+    },
+    "social_profile_extras_about_bio_second_life_511": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "About Bio (Second Life · %1$@/511)"
+          }
+        }
+      }
+    },
+    "social_profile_extras_add_friend": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Friend"
+          }
+        }
+      }
+    },
+    "social_profile_extras_born": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Born: %1$@"
+          }
+        }
+      }
+    },
+    "social_profile_extras_copy_uuid": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy UUID"
+          }
+        }
+      }
+    },
+    "social_profile_extras_description": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Description"
+          }
+        }
+      }
+    },
+    "social_profile_extras_edit_own_profile": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit Own Profile"
+          }
+        }
+      }
+    },
+    "social_profile_extras_first_life_bio_254": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "First Life Bio (%1$@/254)"
+          }
+        }
+      }
+    },
+    "social_profile_extras_first_life_photo_uuid_optional": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "First Life Photo UUID (optional)"
+          }
+        }
+      }
+    },
+    "social_profile_extras_listing_title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listing Title"
+          }
+        }
+      }
+    },
+    "social_profile_extras_no_classifieds_listed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No classifieds listed."
+          }
+        }
+      }
+    },
+    "social_profile_extras_no_picks_listed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No picks listed."
+          }
+        }
+      }
+    },
+    "social_profile_extras_offer_tp": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offer TP"
+          }
+        }
+      }
+    },
+    "social_profile_extras_partner": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partner: %1$@"
+          }
+        }
+      }
+    },
+    "social_profile_extras_pick_title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick Title"
+          }
+        }
+      }
+    },
+    "social_profile_extras_private_grid_notes_1023": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Private Grid Notes (%1$@/1023)"
+          }
+        }
+      }
+    },
+    "social_profile_extras_save_notes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save Notes"
+          }
+        }
+      }
+    },
+    "social_profile_extras_save_profile": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save Profile"
+          }
+        }
+      }
+    },
+    "social_profile_extras_second_life_portrait_uuid_optional": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Second Life Portrait UUID (optional)"
+          }
+        }
+      }
+    },
+    "social_profile_extras_teleport_to_listing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teleport to Listing"
+          }
+        }
+      }
+    },
+    "social_profile_extras_teleport_to_pick": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teleport to Pick"
+          }
+        }
+      }
+    },
+    "social_profile_extras_web": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Web: %1$@"
+          }
+        }
+      }
+    },
+    "social_profile_extras_web_url": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Web URL"
+          }
+        }
+      }
+    },
+    "social_profile_extras_weekly_listing_fee_l": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weekly Listing Fee (L$)"
+          }
+        }
+      }
+    },
+    "social_social_and_rlva_active_rlva_3_4_guards": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Active RLVa 3.4+ guards: %1$@"
+          }
+        }
+      }
+    },
+    "social_social_and_rlva_deny": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deny"
+          }
+        }
+      }
+    },
+    "social_social_and_rlva_grant": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grant"
+          }
+        }
+      }
+    },
+    "social_social_and_rlva_requests": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Requests: %1$@"
+          }
+        }
+      }
+    },
+    "social_social_and_rlva_restrainedlove_api_rlva_is_disabled": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RestrainedLove API (RLVa) is disabled by default. Enable it in Settings → Advanced & Safety if you use RLVa-enabled attachments."
+          }
+        }
+      }
+    },
+    "social_social_and_rlva_rlva_is_active_no_objects": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RLVa is active. No objects are currently imposing restrictions on your viewer."
+          }
+        }
+      }
+    },
+    "social_voice_noise_suppression": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noise Suppression"
+          }
+        }
+      }
+    },
+    "tab_chat": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chat"
+          }
+        }
+      }
+    },
+    "tab_map": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Map"
+          }
+        }
+      }
+    },
+    "tab_more": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More"
+          }
+        }
+      }
+    },
+    "tab_people": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "People"
+          }
+        }
+      }
+    },
+    "tab_radar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Radar"
+          }
+        }
+      }
+    },
+    "tab_world": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "World"
+          }
+        }
+      }
+    },
+    "upload_btn_convert_first": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Convert .dae to glTF Before Upload"
+          }
+        }
+      }
+    },
+    "upload_btn_converted_mesh": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Upload Converted Mesh to Grid (%1$@)"
+          }
+        }
+      }
+    },
+    "upload_btn_converting": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Converting Collada → glTF 2.0…"
+          }
+        }
+      }
+    },
+    "upload_btn_generic": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Upload %1$@ to Grid (%2$@)"
+          }
+        }
+      }
+    },
+    "upload_choose_file": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose %1$@ File…"
+          }
+        }
+      }
+    },
+    "upload_cost_free": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Free"
+          }
+        }
+      }
+    },
+    "upload_cost_linden": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "L$%1$lld"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "L$%1$lld"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "upload_folder_current": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Current Folder"
+          }
+        }
+      }
+    },
+    "upload_folder_default": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Default (%1$@)"
+          }
+        }
+      }
+    },
+    "upload_grid_no_cap": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grid asset upload unavailable in this region"
+          }
+        }
+      }
+    },
+    "upload_grid_offline": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not connected to a grid — you can still convert .dae → glTF 2.0 and save .glb locally."
+          }
+        }
+      }
+    },
+    "upload_grid_ready": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grid Ready · Upload active · Target: %1$@"
+          }
+        }
+      }
+    },
+    "upload_panel_subtitle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meshes (.dae → glTF 2.0), Images, Animations, Sounds, Materials & Scripts"
+          }
+        }
+      }
+    },
+    "upload_panel_title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local Asset Upload Studio"
+          }
+        }
+      }
+    },
+    "upload_perm_copy": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy"
+          }
+        }
+      }
+    },
+    "upload_perm_modify": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modify"
+          }
+        }
+      }
+    },
+    "upload_perm_transfer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transfer"
+          }
+        }
+      }
+    },
+    "upload_progress_label": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uploading %1$@ to grid…"
+          }
+        }
+      }
+    },
+    "upload_section_details": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3. Inventory Details & Permissions"
+          }
+        }
+      }
+    },
+    "upload_selected_file": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selected: %1$@"
+          }
+        }
+      }
+    },
+    "world_area_search_avatars": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Avatars"
+          }
+        }
+      }
+    },
+    "world_area_search_hover_text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hover Text"
+          }
+        }
+      }
+    },
+    "world_area_search_lights": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lights"
+          }
+        }
+      }
+    },
+    "world_area_search_no_matching_objects_or_residents": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No matching objects or residents nearby."
+          }
+        }
+      }
+    },
+    "world_area_search_objects": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Objects"
+          }
+        }
+      }
+    },
+    "world_area_search_scripted": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scripted"
+          }
+        }
+      }
+    },
+    "world_area_search_search_name_hover_text_owner": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search name, hover text, owner, UUID…"
+          }
+        }
+      }
+    },
+    "world_area_search_search_nearby_objects_avatars": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search nearby objects & avatars"
+          }
+        }
+      }
+    },
+    "world_build_studio_all_faces": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All Faces"
+          }
+        }
+      }
+    },
+    "world_build_studio_apply_position_size": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apply Position & Size"
+          }
+        }
+      }
+    },
+    "world_build_studio_apply_shape_parameters": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apply Shape Parameters"
+          }
+        }
+      }
+    },
+    "world_build_studio_apply_texture_color": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apply Texture & Color"
+          }
+        }
+      }
+    },
+    "world_build_studio_blank": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blank"
+          }
+        }
+      }
+    },
+    "world_build_studio_close": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close"
+          }
+        }
+      }
+    },
+    "world_build_studio_description": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Description"
+          }
+        }
+      }
+    },
+    "world_build_studio_edit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit"
+          }
+        }
+      }
+    },
+    "world_build_studio_f": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "F%1$@"
+          }
+        }
+      }
+    },
+    "world_build_studio_loading_object_contents_from_simulator": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading object contents from simulator…"
+          }
+        }
+      }
+    },
+    "world_build_studio_name": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name"
+          }
+        }
+      }
+    },
+    "world_build_studio_object_contains_no_items": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Object contains no items."
+          }
+        }
+      }
+    },
+    "world_build_studio_price_l": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Price (L$)"
+          }
+        }
+      }
+    },
+    "world_build_studio_read": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read"
+          }
+        }
+      }
+    },
+    "world_build_studio_repeat_u": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repeat U"
+          }
+        }
+      }
+    },
+    "world_build_studio_repeat_v": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repeat V"
+          }
+        }
+      }
+    },
+    "world_build_studio_set_sale": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set Sale"
+          }
+        }
+      }
+    },
+    "world_build_studio_size_x": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Size X"
+          }
+        }
+      }
+    },
+    "world_build_studio_size_y": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Size Y"
+          }
+        }
+      }
+    },
+    "world_build_studio_size_z": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Size Z"
+          }
+        }
+      }
+    },
+    "world_build_studio_texture_uuid": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Texture UUID"
+          }
+        }
+      }
+    },
+    "world_build_studio_update_name_description": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Update Name & Description"
+          }
+        }
+      }
+    },
+    "world_eep_editor_4_phase_day_cycle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "4-Phase Day Cycle"
+          }
+        }
+      }
+    },
+    "world_eep_editor_eep_environment_studio": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "EEP Environment Studio"
+          }
+        }
+      }
+    },
+    "world_eep_editor_fixed_sky_water": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fixed Sky + Water"
+          }
+        }
+      }
+    },
+    "world_eep_editor_revert": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revert"
+          }
+        }
+      }
+    },
+    "world_eep_editor_save_to_inventory_settings_folder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save to Inventory Settings Folder"
+          }
+        }
+      }
+    },
+    "world_eep_editor_settings_asset_name": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settings Asset Name"
+          }
+        }
+      }
+    },
+    "world_gesture_activate_cd": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activate %1$@"
+          }
+        }
+      }
+    },
+    "world_gesture_deactivate_cd": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deactivate %1$@"
+          }
+        }
+      }
+    },
+    "world_gesture_fallback_name": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gesture %1$@"
+          }
+        }
+      }
+    },
+    "world_gesture_loading_asset": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "loading asset…"
+          }
+        }
+      }
+    },
+    "world_gesture_play_cd": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Play %1$@"
+          }
+        }
+      }
+    },
+    "world_gesture_status_active": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Active"
+          }
+        }
+      }
+    },
+    "world_gesture_status_inactive": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inactive gesture"
+          }
+        }
+      }
+    },
+    "world_gesture_step_count": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld step"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld steps"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "world_gesture_trigger_prefix": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trigger: %1$@"
+          }
+        }
+      }
+    },
+    "world_gestures_active_section": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Active Gestures (%1$lld)"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Active Gestures (%1$lld)"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "world_gestures_active_subtitle": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld active · tap play to use a gesture in-world"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld active · tap play to use a gesture in-world"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "world_gestures_empty_active": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No active gestures yet. Activate one from your inventory below."
+          }
+        }
+      }
+    },
+    "world_gestures_empty_inventory": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open your Gestures folder in Inventory if your gestures have not loaded yet."
+          }
+        }
+      }
+    },
+    "world_gestures_inventory_section": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Inventory Gestures (%1$lld)"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Inventory Gestures (%1$lld)"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "world_gestures_no_active_gestures_yet_activate": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No active gestures yet. Activate a gesture from your inventory below."
+          }
+        }
+      }
+    },
+    "world_gestures_open_your_gestures_folder_in": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open your Gestures folder in Inventory if your gestures have not loaded yet."
+          }
+        }
+      }
+    },
+    "world_gestures_title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gestures"
+          }
+        }
+      }
+    },
+    "world_lsl_script_editor_reset": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset"
+          }
+        }
+      }
+    },
+    "world_map_back": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back"
+          }
+        }
+      }
+    },
+    "world_map_bookmark": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bookmark"
+          }
+        }
+      }
+    },
+    "world_map_fwd": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fwd"
+          }
+        }
+      }
+    },
+    "world_map_go": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go"
+          }
+        }
+      }
+    },
+    "world_map_offline_water": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offline / Water"
+          }
+        }
+      }
+    },
+    "world_map_region_128_128_30_or": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Region/128/128/30 or secondlife://…"
+          }
+        }
+      }
+    },
+    "world_map_set_home": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set Home"
+          }
+        }
+      }
+    },
+    "world_map_teleport_home": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teleport Home"
+          }
+        }
+      }
+    },
+    "world_map_teleport_to": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teleport to %1$@"
+          }
+        }
+      }
+    },
+    "world_map_teleport_to_region_or_slurl": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teleport to region or SLurl"
+          }
+        }
+      }
+    },
+    "world_phototools_force_sky_aurora_preview": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Force Sky Aurora Preview"
+          }
+        }
+      }
+    },
+    "world_phototools_gles_notice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenGL ES active: Filament PBR bokeh, bloom, and advanced color grading are reduced or unavailable."
+          }
+        }
+      }
+    },
+    "world_phototools_tone": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tone: %1$@"
+          }
+        }
+      }
+    },
+    "world_poser_save": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save"
+          }
+        }
+      }
+    },
+    "world_poser_save_pose_name": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save Pose Name"
+          }
+        }
+      }
+    },
+    "world_quick_prefs_hover_height": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hover Height · %1$@"
+          }
+        }
+      }
+    },
+    "world_quick_prefs_reset_0_00m": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset 0.00m"
+          }
+        }
+      }
+    },
+    "world_sound_active_nearby_sound_sources": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Active Nearby Sound Sources"
+          }
+        }
+      }
+    },
+    "world_sound_clear_sounds": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear Sounds"
+          }
+        }
+      }
+    },
+    "world_sound_clear_streams": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear Streams"
+          }
+        }
+      }
+    },
+    "world_sound_close_player": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close Player"
+          }
+        }
+      }
+    },
+    "world_sound_custom_stream_url_override_optional": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Custom stream URL override (optional)"
+          }
+        }
+      }
+    },
+    "world_sound_enter_an_http_or_https": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter an http:// or https:// stream URL."
+          }
+        }
+      }
+    },
+    "world_sound_https_stream_example_com_listen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "https://stream.example.com/listen.pls"
+          }
+        }
+      }
+    },
+    "world_sound_local_sounds": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local Sounds: %1$@ / %2$@"
+          }
+        }
+      }
+    },
+    "world_sound_open_externally": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Externally"
+          }
+        }
+      }
+    },
+    "world_sound_play_stream": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Play Stream"
+          }
+        }
+      }
+    },
+    "world_sound_stream_status": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stream status: %1$@"
+          }
+        }
+      }
+    },
+    "world_sound_streaming_media": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Streaming Media: %1$@ / %2$@"
+          }
+        }
+      }
+    },
+    "world_sound_this_parcel_has_no_media": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This parcel has no media stream."
+          }
+        }
+      }
+    },
+    "world_sound_use_parcel_stream": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use Parcel Stream"
+          }
+        }
+      }
+    },
+    "world_sound_watch_in_app": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Watch In-App"
+          }
+        }
+      }
+    },
+    "world_world_action_beacon": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beacon"
+          }
+        }
+      }
+    },
+    "world_world_action_creator_profile": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Creator Profile"
+          }
+        }
+      }
+    },
+    "world_world_action_object_name": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Object Name"
+          }
+        }
+      }
+    },
+    "world_world_action_owner_profile": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Owner Profile"
+          }
+        }
+      }
+    },
+    "world_world_action_save_info": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save Info"
+          }
+        }
+      }
+    },
+    "world_world_action_stand": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stand"
+          }
+        }
+      }
+    },
+    "world_world_action_uuid": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "UUID: %1$@"
+          }
+        }
+      }
+    },
+    "world_world_adjust_hud": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adjust HUD"
+          }
+        }
+      }
+    },
+    "world_world_adjusting": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adjusting %1$@"
+          }
+        }
+      }
+    },
+    "world_world_ao_add_animation": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add %1$@ Animation"
+          }
+        }
+      }
+    },
+    "world_world_ao_add_to": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add to %1$@"
+          }
+        }
+      }
+    },
+    "world_world_ao_add_to_client_side_ao": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add to Client-Side AO"
+          }
+        }
+      }
+    },
+    "world_world_ao_cancel": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel"
+          }
+        }
+      }
+    },
+    "world_world_ao_choose_which_locomotion_slot_this": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose which locomotion slot this animation overrides:"
+          }
+        }
+      }
+    },
+    "world_world_ao_create": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create"
+          }
+        }
+      }
+    },
+    "world_world_ao_done": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done"
+          }
+        }
+      }
+    },
+    "world_world_ao_e_g_formal_club_casual": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "e.g. Formal, Club, Casual"
+          }
+        }
+      }
+    },
+    "world_world_ao_filter_animations": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filter animations"
+          }
+        }
+      }
+    },
+    "world_world_ao_load_animations_folder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Load Animations Folder"
+          }
+        }
+      }
+    },
+    "world_world_ao_loading_animations_folder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading Animations folder…"
+          }
+        }
+      }
+    },
+    "world_world_ao_new_ao_set": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New AO Set"
+          }
+        }
+      }
+    },
+    "world_world_ao_no_animation_assigned_yet_tap": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No %1$@ animation assigned yet. Tap \\\"Add Animation\\\" or pick any Animation in Inventory."
+          }
+        }
+      }
+    },
+    "world_world_ao_no_loaded_animations_found_browse": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No loaded animations found. Browse your Animations folder in Inventory or load it now."
+          }
+        }
+      }
+    },
+    "world_world_ao_playing_now": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Playing now"
+          }
+        }
+      }
+    },
+    "world_world_ao_set_name": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set name"
+          }
+        }
+      }
+    },
+    "world_world_avatars_particles": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ avatars%2$@%3$@%4$@ · %5$@%6$@"
+          }
+        }
+      }
+    },
+    "world_world_cam": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cam"
+          }
+        }
+      }
+    },
+    "world_world_capturing_360_panorama": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Capturing 360° Panorama"
+          }
+        }
+      }
+    },
+    "world_world_chat_bar_full_chat": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Full Chat"
+          }
+        }
+      }
+    },
+    "world_world_chat_bar_local_chat": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local Chat"
+          }
+        }
+      }
+    },
+    "world_world_chat_bar_no_nearby_chat_yet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No nearby chat yet."
+          }
+        }
+      }
+    },
+    "world_world_diagnostics_attachment_owner": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Attachment: %1$@ · Owner: %2$@ (#%3$@)"
+          }
+        }
+      }
+    },
+    "world_world_diagnostics_copy": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy"
+          }
+        }
+      }
+    },
+    "world_world_diagnostics_distance_fill_camera_inside": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Distance: %1$@ · Fill: %2$@ · Camera Inside: %3$@"
+          }
+        }
+      }
+    },
+    "world_world_diagnostics_focus": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Focus"
+          }
+        }
+      }
+    },
+    "world_world_diagnostics_full_3d_scene": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Full 3D Scene"
+          }
+        }
+      }
+    },
+    "world_world_diagnostics_geometry_lod_skinning_asset": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geometry: %1$@ · LOD: %2$@ · Skinning: %3$@ · Asset: %4$@"
+          }
+        }
+      }
+    },
+    "world_world_diagnostics_github": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub"
+          }
+        }
+      }
+    },
+    "world_world_diagnostics_hover_text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hover Text: %1$@"
+          }
+        }
+      }
+    },
+    "world_world_diagnostics_inspect": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inspect"
+          }
+        }
+      }
+    },
+    "world_world_diagnostics_issue_summary_notes_optional": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Issue summary & notes (optional)"
+          }
+        }
+      }
+    },
+    "world_world_diagnostics_live_snapshot": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live Snapshot"
+          }
+        }
+      }
+    },
+    "world_world_diagnostics_localid_fullid": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "localId=%1$@ · fullId=%2$@ · %3$@ · %4$@"
+          }
+        }
+      }
+    },
+    "world_world_diagnostics_mesh_warning": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mesh Warning: %1$@"
+          }
+        }
+      }
+    },
+    "world_world_diagnostics_pipeline": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pipeline · %1$@"
+          }
+        }
+      }
+    },
+    "world_world_diagnostics_pos_scale_radius": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pos: (%1$@) · Scale: (%2$@) · Radius: %3$@"
+          }
+        }
+      }
+    },
+    "world_world_diagnostics_rgba_fb_glow_bom": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RGBA (%1$@) · FB=%2$@ · Glow=%3$@ · BoM=%4$@"
+          }
+        }
+      }
+    },
+    "world_world_diagnostics_save_md_jpg": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save (.md + .jpg)"
+          }
+        }
+      }
+    },
+    "world_world_diagnostics_search_objects_shaders_labels": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search objects, shaders, labels"
+          }
+        }
+      }
+    },
+    "world_world_diagnostics_send_3d_scene_snapshot_bug": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send 3D Scene & Snapshot Bug Report"
+          }
+        }
+      }
+    },
+    "world_world_diagnostics_sort": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sort: %1$@"
+          }
+        }
+      }
+    },
+    "world_world_diagnostics_tap_an_object_on_screen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap an object on screen in Tap-to-Inspect mode, or choose Inspect on any object in the Objects tab."
+          }
+        }
+      }
+    },
+    "world_world_diagnostics_tex_pbr_alpha": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tex: %1$@ (%2$@) · PBR Alpha=%3$@"
+          }
+        }
+      }
+    },
+    "world_world_down": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Down"
+          }
+        }
+      }
+    },
+    "world_world_fly": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fly"
+          }
+        }
+      }
+    },
+    "world_world_holding_steady_display_while_6": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Holding steady display while 6 cubemap views are rendered…"
+          }
+        }
+      }
+    },
+    "world_world_loading_meshes_textures": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "loading: %1$@ meshes, %2$@ textures"
+          }
+        }
+      }
+    },
+    "world_world_menu": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Menu"
+          }
+        }
+      }
+    },
+    "world_world_minimap_tap_walk_hold_tp": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap: Walk · Hold: TP"
+          }
+        }
+      }
+    },
+    "world_world_none": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "None"
+          }
+        }
+      }
+    },
+    "world_world_objs_fps_mb": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[%1$@] %2$@/%3$@ objs%4$@ · %5$@ fps%6$@ · %7$@MB"
+          }
+        }
+      }
+    },
+    "world_world_performance_avatars_att_gpu_skin_jelly": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Avatars: %1$@ · Att: %2$@ · GPU-Skin: %3$@ · Jelly: %4$@"
+          }
+        }
+      }
+    },
+    "world_world_performance_perf_fps": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PERF [%1$@] · %2$@/%3$@ FPS · %4$@"
+          }
+        }
+      }
+    },
+    "world_world_performance_queue_m_t_fail_ptcl": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Queue: %1$@m/%2$@t (%3$@ fail) · Ptcl: %4$@ · Preload: %5$@/%6$@ · 3D HUD=%7$@"
+          }
+        }
+      }
+    },
+    "world_world_performance_scene_drawn_culled_lights_water": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scene: %1$@/%2$@ drawn (%3$@ culled) · %4$@ lights · %5$@ water"
+          }
+        }
+      }
+    },
+    "world_world_performance_vram_mb_sync_csm_ibl": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VRAM: %1$@/%2$@MB · Sync: %3$@ · CSM=%4$@ · IBL=%5$@"
+          }
+        }
+      }
+    },
+    "world_world_tap_any_3d_object_or": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap any 3D object or attachment to inspect"
+          }
+        }
+      }
+    },
+    "world_world_up": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Up"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
