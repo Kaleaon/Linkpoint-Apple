@@ -146,6 +146,8 @@ struct InventorySnapshot: Equatable {
     let items: [UUID: [InventoryItemInfo]]
     /// Folders whose contents have been fetched.
     let loaded: Set<UUID>
+    private let childrenByParent: [UUID: [InventoryFolderInfo]]
+    private let cachedTrashFolderId: UUID?
 
     init(rootId: UUID? = nil,
          folders: [UUID: InventoryFolderInfo] = [:],
@@ -155,6 +157,25 @@ struct InventorySnapshot: Equatable {
         self.folders = folders
         self.items = items
         self.loaded = loaded
+        var byParent: [UUID: [InventoryFolderInfo]] = [:]
+        var trashId: UUID?
+        for folder in folders.values {
+            if let parentId = folder.parentId {
+                byParent[parentId, default: []].append(folder)
+            }
+            if trashId == nil && folder.typeDefault == 14 {
+                trashId = folder.id
+            }
+        }
+        self.childrenByParent = byParent
+        self.cachedTrashFolderId = trashId
+    }
+
+    static func == (lhs: InventorySnapshot, rhs: InventorySnapshot) -> Bool {
+        lhs.rootId == rhs.rootId
+            && lhs.folders == rhs.folders
+            && lhs.items == rhs.items
+            && lhs.loaded == rhs.loaded
     }
 
     #if canImport(linkpoint_base)
@@ -163,7 +184,7 @@ struct InventorySnapshot: Equatable {
     /// skipped, never invented — a base Uuid always renders
     /// canonical, so a skip means a bridge bug, not bad data.
     init(_ base: InventoryState) {
-        rootId = base.rootId.map { UUID(uuidString: "\($0)") } ?? nil
+        let rootId = base.rootId.map { UUID(uuidString: "\($0)") } ?? nil
         var folders: [UUID: InventoryFolderInfo] = [:]
         for (key, folder) in base.folders {
             guard let id = UUID(uuidString: "\(key)") else { continue }
@@ -174,7 +195,6 @@ struct InventorySnapshot: Equatable {
                 typeDefault: Int(folder.typeDefault),
                 version: Int(folder.version))
         }
-        self.folders = folders
         var items: [UUID: [InventoryItemInfo]] = [:]
         for (key, list) in base.items {
             guard let folderId = UUID(uuidString: "\(key)") else { continue }
@@ -189,22 +209,21 @@ struct InventorySnapshot: Equatable {
                     assetId: item.assetId.map { UUID(uuidString: "\($0)") } ?? nil)
             }
         }
-        self.items = items
-        loaded = Set(base.loaded.compactMap { UUID(uuidString: "\($0)") })
+        let loaded = Set(base.loaded.compactMap { UUID(uuidString: "\($0)") })
+        self.init(rootId: rootId, folders: folders, items: items, loaded: loaded)
     }
     #endif
 
     // MARK: InventoryState helpers (trunk Models.kt, verbatim)
 
     func children(of folder: UUID) -> [InventoryFolderInfo] {
-        folders.values.filter { $0.parentId == folder }
-            .sorted(by: inventoryNameOrder)
+        (childrenByParent[folder] ?? []).sorted(by: inventoryNameOrder)
     }
 
     /// Returns the Trash system folder (`FT_TRASH = 14`), if
     /// present in the folder skeleton.
     func trashFolderId() -> UUID? {
-        folders.values.first { $0.typeDefault == 14 }?.id
+        cachedTrashFolderId
     }
 
     /// True when [folderId] is the root folder or carries a
@@ -246,11 +265,15 @@ struct InventorySnapshot: Equatable {
     func subtreeFolderIds(_ folderId: UUID) -> Set<UUID> {
         var result = Set<UUID>()
         var queue: [UUID] = [folderId]
-        while !queue.isEmpty {
-            let current = queue.removeFirst()
+        var head = 0
+        while head < queue.count {
+            let current = queue[head]
+            head += 1
             if !result.insert(current).inserted { continue }
-            for folder in folders.values where folder.parentId == current && !result.contains(folder.id) {
-                queue.append(folder.id)
+            if let directChildren = childrenByParent[current] {
+                for child in directChildren where !result.contains(child.id) {
+                    queue.append(child.id)
+                }
             }
         }
         return result
@@ -321,20 +344,25 @@ struct InventorySnapshot: Equatable {
     /// explicitly for trashing), and when moving [movingFolderId],
     /// excludes that folder and its descendants to prevent cycles.
     func eligibleMoveTargets(movingFolderId: UUID? = nil) -> [InventoryFolderInfo] {
-        let trash = trashFolderId()
-        return folders.values
-            .filter { candidate in
-                let notTrash = trash == nil || !isInSubtree(candidate.id, trash!)
-                let notSelfOrDescendant = movingFolderId == nil ||
-                    !isInSubtree(candidate.id, movingFolderId!)
-                return notTrash && notSelfOrDescendant
+        let excludedTrash = trashFolderId().map { subtreeFolderIds($0) } ?? []
+        let excludedMoving = movingFolderId.map { subtreeFolderIds($0) } ?? []
+        var keyed: [(folder: InventoryFolderInfo, isRootRank: Int, sortKey: String)] = []
+        keyed.reserveCapacity(folders.count)
+        for candidate in folders.values {
+            if excludedTrash.contains(candidate.id) || excludedMoving.contains(candidate.id) {
+                continue
             }
-            .sorted {
-                let aRoot = $0.id == rootId ? 0 : 1
-                let bRoot = $1.id == rootId ? 0 : 1
-                if aRoot != bRoot { return aRoot < bRoot }
-                return folderBreadcrumb($0.id).lowercased() < folderBreadcrumb($1.id).lowercased()
-            }
+            keyed.append((
+                folder: candidate,
+                isRootRank: candidate.id == rootId ? 0 : 1,
+                sortKey: folderBreadcrumb(candidate.id).lowercased()
+            ))
+        }
+        keyed.sort { lhs, rhs in
+            if lhs.isRootRank != rhs.isRootRank { return lhs.isRootRank < rhs.isRootRank }
+            return lhs.sortKey < rhs.sortKey
+        }
+        return keyed.map(\.folder)
     }
 
     // MARK: Inventory consistency rules (Android PR #22 mirror, cycle 179)

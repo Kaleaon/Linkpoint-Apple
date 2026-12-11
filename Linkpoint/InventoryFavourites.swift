@@ -126,18 +126,25 @@ func filterVisibleEntries(
         inventoryItemMatchesTab(item, tab: tab)
             && (tab != .favourites || favouriteIds.contains(item.id))
     }
-    func subtreeHasKeptItem(_ folderId: UUID) -> Bool {
-        for descendant in state.subtreeFolderIds(folderId) {
-            for item in state.items[descendant] ?? [] where keep(item) {
-                return true
-            }
+    let keptItems = entries.items.filter { keep($0) }
+    if entries.folders.isEmpty {
+        return InventoryVisibleEntries(
+            isGlobalSearch: entries.isGlobalSearch,
+            folders: [],
+            items: keptItems)
+    }
+    var foldersWithKeptItems = Set<UUID>()
+    for (folderId, folderItems) in state.items {
+        guard folderItems.contains(where: keep) else { continue }
+        var current: UUID? = folderId
+        while let cur = current, foldersWithKeptItems.insert(cur).inserted {
+            current = state.folders[cur]?.parentId
         }
-        return false
     }
     return InventoryVisibleEntries(
         isGlobalSearch: entries.isGlobalSearch,
-        folders: entries.folders.filter { subtreeHasKeptItem($0.id) },
-        items: entries.items.filter { keep($0) })
+        folders: entries.folders.filter { foldersWithKeptItems.contains($0.id) },
+        items: keptItems)
 }
 
 // MARK: - Favourites (pc PcInventoryFavourites, verbatim format)

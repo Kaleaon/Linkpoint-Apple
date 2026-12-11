@@ -112,9 +112,10 @@ struct InventoryView: View {
     }
 
     var body: some View {
+        let visible = self.visible
         NavigationStack {
             VStack(spacing: 0) {
-                headerRow
+                headerRow(visible: visible)
                 if bridge.unpackProgress != .idle {
                     InventoryUnpackStatusBanner(state: bridge.unpackProgress) {
                         bridge.dismissUnpackProgress()
@@ -141,7 +142,7 @@ struct InventoryView: View {
                 if visible.folders.isEmpty && visible.items.isEmpty && !loading && error == nil {
                     emptyState
                 } else {
-                    entryList
+                    entryList(visible: visible)
                 }
             }
             .navigationTitle(visible.isGlobalSearch ? "Search Results" : (currentFolder?.name ?? "Inventory"))
@@ -372,7 +373,7 @@ struct InventoryView: View {
 
     // MARK: - Header, search, list
 
-    private var headerRow: some View {
+    private func headerRow(visible: InventoryVisibleEntries) -> some View {
         HStack {
             if !path.isEmpty && !visible.isGlobalSearch {
                 Button {
@@ -483,15 +484,16 @@ struct InventoryView: View {
         }
     }
 
-    private var entryList: some View {
-        List {
+    private func entryList(visible: InventoryVisibleEntries) -> some View {
+        let isGlobalSearch = visible.isGlobalSearch
+        return List {
             ForEach(visible.folders) { folder in
                 InventoryFolderRow(
                     folder: folder,
                     snapshot: snapshot,
-                    showLocation: visible.isGlobalSearch,
+                    showLocation: isGlobalSearch,
                     onOpen: {
-                        if visible.isGlobalSearch {
+                        if isGlobalSearch {
                             path = snapshot.navigationPathTo(folder.id)
                             filterQuery = ""
                         } else {
@@ -504,7 +506,7 @@ struct InventoryView: View {
                 InventoryItemRow(
                     item: item,
                     snapshot: snapshot,
-                    showLocation: visible.isGlobalSearch,
+                    showLocation: isGlobalSearch,
                     isFavourite: bridge.isInventoryFavourite(itemId: item.id),
                     onPrimaryTap: { handlePrimaryItemTap(item) },
                     onOpenActions: { activeSheetTarget = .item(item) })
@@ -933,16 +935,28 @@ private struct InventoryMovePickerView: View {
         }
     }
 
-    private var destinations: [InventoryFolderInfo] {
+    private struct DestinationEntry: Identifiable {
+        let folder: InventoryFolderInfo
+        let breadcrumb: String
+        var id: UUID { folder.id }
+    }
+
+    private var destinations: [DestinationEntry] {
         let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        return snapshot.eligibleMoveTargets(movingFolderId: movingFolderId).filter { dest in
-            q.isEmpty ||
-            dest.name.localizedCaseInsensitiveContains(q) ||
-            snapshot.folderBreadcrumb(dest.id).localizedCaseInsensitiveContains(q)
+        return snapshot.eligibleMoveTargets(movingFolderId: movingFolderId).compactMap { dest in
+            let breadcrumb = snapshot.folderBreadcrumb(dest.id)
+            guard q.isEmpty ||
+                dest.name.localizedCaseInsensitiveContains(q) ||
+                breadcrumb.localizedCaseInsensitiveContains(q)
+            else {
+                return nil
+            }
+            return DestinationEntry(folder: dest, breadcrumb: breadcrumb)
         }
     }
 
     var body: some View {
+        let destinations = self.destinations
         NavigationStack {
             VStack(spacing: 0) {
                 HStack {
@@ -964,7 +978,9 @@ private struct InventoryMovePickerView: View {
                         .padding()
                     Spacer()
                 } else {
-                    List(destinations) { dest in
+                    List(destinations) { entry in
+                        let dest = entry.folder
+                        let breadcrumb = entry.breadcrumb
                         let isCurrentParent = dest.id == currentParentId
                         HStack(spacing: 12) {
                             Image(systemName: "folder.fill")
@@ -973,8 +989,8 @@ private struct InventoryMovePickerView: View {
                                 Text(dest.name.isEmpty ? "My Inventory" : dest.name)
                                     .lineLimit(1)
                                 Text(isCurrentParent
-                                     ? "\(snapshot.folderBreadcrumb(dest.id)) · Current folder"
-                                     : snapshot.folderBreadcrumb(dest.id))
+                                     ? "\(breadcrumb) · Current folder"
+                                     : breadcrumb)
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                                     .lineLimit(1)
@@ -986,7 +1002,7 @@ private struct InventoryMovePickerView: View {
                             guard !isCurrentParent else { return }
                             onPick(dest)
                         }
-                        .accessibilityLabel("Move to \(snapshot.folderBreadcrumb(dest.id))")
+                        .accessibilityLabel("Move to \(breadcrumb)")
                     }
                     .listStyle(.plain)
                 }
