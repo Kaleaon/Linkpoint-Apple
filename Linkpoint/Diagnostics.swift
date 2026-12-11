@@ -84,34 +84,82 @@ struct BugReport: Codable, Identifiable, Equatable {
 }
 
 /// Strips secrets from any text before it enters a bug report.
-/// The two NSRegularExpression patterns are mirrors of the core
-/// ReportRedactor patterns (ReportRedactor.kt) — same alternation,
-/// same separator forms, same replacement shape — including the
-/// quoted-value form `api_key "…"` (the Dec 1 core fix).
+/// Pre-compiled ICU `NSRegularExpression` rules cover key/value
+/// assignments (including multi-word quoted values), auth and
+/// cookie headers, Second Life capability URLs, bare Bearer
+/// tokens, URL-embedded credentials, and non-loopback IPv4
+/// addresses. All rules are synchronous, linear-time, and
+/// idempotent so capture and GitHub report building can both
+/// redact safely.
 enum ReportRedactor {
     static let redacted = "REDACTED"
 
-    /// password=hunter2 / token: abc / session-id = xyz / api_key "…"
+    /// Secret key names shared across quoted and unquoted assignment rules.
+    static let secretKeyNamesPattern =
+        #"password|passwd|pwd|token|secret|api[-_ ]?key|session[-_ ]?id|secure[-_ ]?session[-_ ]?id|mfa[-_ ]?hash|mfa[-_ ]?token|circuit[-_ ]?code|cookie|bearer"#
+
+    /// Double-quoted secret values (including spaces) up to the closing `"`.
+    static let doubleQuotedAssignmentPattern =
+        "(?i)(\(secretKeyNamesPattern))" + #"([ \t]*["']?[ \t]*[:=][ \t]*"|[ \t]+")([^"\r\n]++)(?=")"#
+    /// Single-quoted secret values (including spaces) up to the closing `'`.
+    static let singleQuotedAssignmentPattern =
+        "(?i)(\(secretKeyNamesPattern))" + #"([ \t]*["']?[ \t]*[:=][ \t]*'|[ \t]+')([^'\r\n]++)(?=')"#
+    /// Unquoted fallback: password=hunter2 / token: abc / mfa_hash=xyz / circuit_code: 123
     static let assignmentPattern =
-        #"(?i)(password|passwd|pwd|token|secret|api[-_ ]?key|session[-_ ]?id|secure[-_ ]?session[-_ ]?id)(\s*["']?\s*[:=]\s*["']?|\s+["'])([^\s"'&,\]]+)"#
+        "(?i)(\(secretKeyNamesPattern))" + #"([ \t]*["']?[ \t]*[:=][ \t]*["']?|[ \t]+["'])([^\s"'&,\]]+)"#
     /// Authorization: Bearer abc.def / Authorization: Basic …
     static let authHeaderPattern =
-        #"(?i)(authorization\s*:\s*)(\S+(\s+\S+)?)"#
+        #"(?i)(authorization[ \t]*:[ \t]*)(\S+([ \t]+\S+)?)"#
+    /// Cookie: sid=abc; … / Set-Cookie: session_id=…
+    static let cookieHeaderPattern =
+        #"(?i)\b((?:set-)?cookie[ \t]*:[ \t]*)([^\r\n]+)"#
+    /// Second Life capability URLs: /cap/<uuid-or-hex>
+    static let capUrlPattern =
+        #"(?i)(/cap/)[0-9a-fA-F][0-9a-fA-F-]*"#
+    /// Bare Bearer <token> strings outside Authorization headers.
+    static let bearerTokenPattern =
+        #"(?i)\b(bearer[ \t]+)([^\s"'&,\]]+)"#
+    /// URL-embedded credentials: scheme://user:pass@host
+    static let urlCredentialsPattern =
+        #"\b([a-zA-Z][a-zA-Z0-9+.-]*+://)[^\s/@:]++:[^\s/@]++@"#
+    /// Non-loopback IPv4 addresses (preserves 127.0.0.1 and 0.0.0.0).
+    static let ipv4Pattern =
+        #"(?<![0-9.])(?!(?:127\.0\.0\.1|0\.0\.0\.0)(?![0-9.]))(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}(?![0-9.])"#
 
     /// Compiled once. `try!` is deliberate: these are fixed
-    /// literal patterns (ICU syntax, verified by the cycle-34
-    /// vectors); a compile failure must crash loudly at first
-    /// use, never silently pass secrets through unredacted.
+    /// literal patterns (ICU syntax); a compile failure must
+    /// crash loudly at first use, never silently pass secrets
+    /// through unredacted.
+    static let doubleQuotedAssignment = try! NSRegularExpression(pattern: doubleQuotedAssignmentPattern)
+    static let singleQuotedAssignment = try! NSRegularExpression(pattern: singleQuotedAssignmentPattern)
     static let assignment = try! NSRegularExpression(pattern: assignmentPattern)
     static let authHeader = try! NSRegularExpression(pattern: authHeaderPattern)
+    static let cookieHeader = try! NSRegularExpression(pattern: cookieHeaderPattern)
+    static let capUrl = try! NSRegularExpression(pattern: capUrlPattern)
+    static let bearerToken = try! NSRegularExpression(pattern: bearerTokenPattern)
+    static let urlCredentials = try! NSRegularExpression(pattern: urlCredentialsPattern)
+    static let ipv4 = try! NSRegularExpression(pattern: ipv4Pattern)
+
+    private static let rules: [(regex: NSRegularExpression, template: String)] = [
+        (urlCredentials, "$1" + redacted + "@"),
+        (capUrl, "$1" + redacted),
+        (authHeader, "$1" + redacted),
+        (cookieHeader, "$1" + redacted),
+        (doubleQuotedAssignment, "$1$2" + redacted),
+        (singleQuotedAssignment, "$1$2" + redacted),
+        (assignment, "$1$2" + redacted),
+        (bearerToken, "$1" + redacted),
+        (ipv4, redacted),
+    ]
 
     static func redact(_ text: String) -> String {
-        let range = NSRange(text.startIndex..., in: text)
-        var out = assignment.stringByReplacingMatches(
-            in: text, options: [], range: range, withTemplate: "$1$2" + redacted)
-        let range2 = NSRange(out.startIndex..., in: out)
-        out = authHeader.stringByReplacingMatches(
-            in: out, options: [], range: range2, withTemplate: "$1" + redacted)
+        guard !text.isEmpty else { return text }
+        var out = text
+        for rule in rules {
+            let range = NSRange(out.startIndex..., in: out)
+            out = rule.regex.stringByReplacingMatches(
+                in: out, options: [], range: range, withTemplate: rule.template)
+        }
         return out
     }
 
@@ -127,12 +175,14 @@ enum ReportRedactor {
         return out
     }
 
-    /// The core's secret-key rule (ReportRedactor.kt): a context
-    /// KEY containing one of these words redacts the whole value.
+    /// Context KEY rule: a key containing any of these secret
+    /// tokens redacts the entire value.
     static func isSecretKey(_ key: String) -> Bool {
         let k = key.lowercased()
         return k.contains("password") || k.contains("token") || k.contains("secret") ||
-            k.contains("session") || k.contains("api_key") || k.contains("apikey")
+            k.contains("session") || k.contains("api_key") || k.contains("apikey") ||
+            k.contains("mfa") || k.contains("cookie") || k.contains("circuit") ||
+            k.contains("bearer") || k.contains("cap")
     }
 }
 

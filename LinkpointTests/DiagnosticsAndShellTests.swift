@@ -43,6 +43,89 @@ final class DiagnosticsAndShellTests: XCTestCase {
         XCTAssertEqual(redactedContext["note"], "password=REDACTED")
     }
 
+    func testReportRedactorScrubsCapabilityUrlsMfaCookiesCircuitBearerUrlCredsIpsAndQuotedSecrets() {
+        let dirty = """
+        cap=https://sim.example.invalid:12043/cap/00000000-0000-0000-0000-000000000001?notecard_id=1
+        bare /cap/abcdef01-2345-6789-abcd-ef0123456789
+        mfa_hash=inert_marker_123 mfa-token: inert_mfa_tok_456
+        circuit_code=987654321 circuit code: 11223344
+        Cookie: sid=inert_cookie_val; theme=dark
+        Set-Cookie: session_id=inert_set_cookie; Path=/; HttpOnly
+        token header: Bearer inert_bare_bearer_789
+        connect https://inert_user:inert_pass@sim.example.invalid:12043/login
+        peer=203.0.113.42 relay=198.51.100.7
+        {"password": "inert_first inert_second_leaked", "avatar": "Test Resident"}
+        {'secret': 'inert_single_one inert_single_two'}
+        config api_key "inert_spaced_one inert_spaced_two"
+        fallback password="inert_unclosed_secret
+        """
+        let clean = ReportRedactor.redact(dirty)
+
+        XCTAssertFalse(clean.contains("00000000-0000-0000-0000-000000000001"))
+        XCTAssertFalse(clean.contains("abcdef01-2345-6789-abcd-ef0123456789"))
+        XCTAssertTrue(clean.contains("https://sim.example.invalid:12043/cap/REDACTED?notecard_id=1"))
+        XCTAssertTrue(clean.contains("bare /cap/REDACTED"))
+
+        XCTAssertFalse(clean.contains("inert_marker_123"))
+        XCTAssertFalse(clean.contains("inert_mfa_tok_456"))
+        XCTAssertFalse(clean.contains("987654321"))
+        XCTAssertFalse(clean.contains("11223344"))
+        XCTAssertFalse(clean.contains("inert_cookie_val"))
+        XCTAssertFalse(clean.contains("inert_set_cookie"))
+        XCTAssertFalse(clean.contains("inert_bare_bearer_789"))
+        XCTAssertFalse(clean.contains("inert_user"))
+        XCTAssertFalse(clean.contains("inert_pass"))
+        XCTAssertTrue(clean.contains("https://REDACTED@sim.example.invalid:12043/login"))
+        XCTAssertFalse(clean.contains("203.0.113.42"))
+        XCTAssertFalse(clean.contains("198.51.100.7"))
+
+        XCTAssertFalse(clean.contains("inert_first"))
+        XCTAssertFalse(clean.contains("inert_second_leaked"))
+        XCTAssertTrue(clean.contains(#"{"password": "REDACTED", "avatar": "Test Resident"}"#))
+        XCTAssertFalse(clean.contains("inert_single_one"))
+        XCTAssertFalse(clean.contains("inert_single_two"))
+        XCTAssertTrue(clean.contains("{'secret': 'REDACTED'}"))
+        XCTAssertFalse(clean.contains("inert_spaced_one"))
+        XCTAssertFalse(clean.contains("inert_spaced_two"))
+        XCTAssertTrue(clean.contains(#"config api_key "REDACTED""#))
+        XCTAssertFalse(clean.contains("inert_unclosed_secret"))
+
+        // Idempotent double-redaction.
+        XCTAssertEqual(ReportRedactor.redact(clean), clean)
+    }
+
+    func testReportRedactorPreservesNonSecretsAndRedactsExpandedMapKeys() {
+        let safe = """
+        grid=agni avatar=Test Resident
+        local=127.0.0.1:8080 bind=0.0.0.0
+        status=https://sim.example.invalid:12043/status
+        version=1.0.0 dotted=1.2.3.4.5
+        """
+        let clean = ReportRedactor.redact(safe)
+        XCTAssertEqual(clean, safe)
+
+        let redactedMap = ReportRedactor.redactMap([
+            "grid": "agni",
+            "avatar": "Test Resident",
+            "region": "Sandbox Cordova",
+            "mfaHash": "inert_mfa_hash",
+            "sessionCookie": "inert_cookie",
+            "circuitCode": "123456",
+            "bearerAuth": "inert_bearer",
+            "viewerAssetCap": "https://sim.example.invalid:12043/cap/00000000-0000-0000-0000-000000000001",
+            "userNotes": "connected to 203.0.113.42 with Bearer inert_tok"
+        ])
+        XCTAssertEqual(redactedMap["grid"], "agni")
+        XCTAssertEqual(redactedMap["avatar"], "Test Resident")
+        XCTAssertEqual(redactedMap["region"], "Sandbox Cordova")
+        XCTAssertEqual(redactedMap["mfaHash"], "REDACTED")
+        XCTAssertEqual(redactedMap["sessionCookie"], "REDACTED")
+        XCTAssertEqual(redactedMap["circuitCode"], "REDACTED")
+        XCTAssertEqual(redactedMap["bearerAuth"], "REDACTED")
+        XCTAssertEqual(redactedMap["viewerAssetCap"], "REDACTED")
+        XCTAssertEqual(redactedMap["userNotes"], "connected to REDACTED with Bearer REDACTED")
+    }
+
     // MARK: - MacroScriptStore.sanitize (mirror cycle 151, Android b5d51ec9)
 
     func testSanitizeCollapsesUnderscoreRuns() {
