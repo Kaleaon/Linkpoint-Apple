@@ -629,4 +629,56 @@ final class RenderingAndSceneTests: XCTestCase {
         XCTAssertNil(manager.skybox)
         XCTAssertEqual(manager.rebuilds, 0)
     }
+
+    // MARK: - MeshUploadEncoder (LLMesh binary encoding + Foundation zlib deflate)
+
+    func testMeshUploadEncoderEncodesMinimalModelToValidLlMesh() throws {
+        let submesh = SubmeshInput(
+            name: "Triangle",
+            positions: [
+                0, 0, 0,
+                1, 0, 0,
+                0, 1, 0,
+            ],
+            normals: [
+                0, 0, 1,
+                0, 0, 1,
+                0, 0, 1,
+            ],
+            uvs: [
+                0, 0,
+                1, 0,
+                0, 1,
+            ],
+            indices: [0, 1, 2]
+        )
+        let model = ParsedModel(name: "MinimalTriangle", submeshes: [submesh])
+
+        let encoded = try MeshUploadEncoder.encodeToLlMesh(model)
+        XCTAssertEqual(encoded.first, UInt8(ascii: "{"))
+
+        let placeholderHeader = LlsdBinary.encode(.map([
+            ("version", .int(1)),
+            ("creator", .string("Linkpoint Mesh Uploader")),
+            ("high_lod", .map([("offset", .int(0)), ("size", .int(0))])),
+        ]))
+        XCTAssertGreaterThan(encoded.count, placeholderHeader.count)
+
+        let highBlock = encoded.subdata(in: placeholderHeader.count..<encoded.count)
+        let expectedHeader = LlsdBinary.encode(.map([
+            ("version", .int(1)),
+            ("creator", .string("Linkpoint Mesh Uploader")),
+            ("high_lod", .map([("offset", .int(0)), ("size", .int(highBlock.count))])),
+        ]))
+        XCTAssertEqual(encoded.prefix(expectedHeader.count), expectedHeader)
+
+        let inflated = try (highBlock as NSData).decompressed(using: .zlib) as Data
+        XCTAssertEqual(inflated.first, UInt8(ascii: "["))
+        XCTAssertEqual(inflated.last, UInt8(ascii: "]"))
+        for key in ["PositionDomain", "Position", "Normal", "TexCoord0Domain", "TexCoord0", "TriangleList"] {
+            XCTAssertNotNil(inflated.range(of: Data(key.utf8)), "Expected LLMesh submesh key \(key)")
+        }
+
+        XCTAssertThrowsError(try MeshUploadEncoder.encodeToLlMesh(ParsedModel(name: "Empty", submeshes: [])))
+    }
 }
