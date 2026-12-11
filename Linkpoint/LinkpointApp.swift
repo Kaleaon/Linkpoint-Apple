@@ -225,6 +225,7 @@ struct DockedSessionHost: View {
                         .accessibilityLabel("3D world view not available yet"))
             },
             "chat": { AnyView(ChatComposerView()) },
+            "radar": { AnyView(RadarScreenView()) },
             "map": { AnyView(MinimapView()) },
             "offers": { AnyView(PendingOffersBannerView()) },
             "groups": { AnyView(GroupChatView()) },
@@ -254,6 +255,7 @@ struct ConnectedView: View {
     /// "Text mode" opening the gesture list as its own sheet,
     /// instead of buried in TextModeView's Gestures section.
     @State private var showingGestures = false
+    @State private var showingRadar = false
     @State private var showingMinimap = false
     @State private var showingCamera = false
     @State private var showingLodSettings = false
@@ -429,6 +431,10 @@ struct ConnectedView: View {
             .buttonStyle(.bordered)
             .controlSize(.large)
             .accessibilityIdentifier("session_gestures_button")
+        Button("Radar") { showingRadar = true }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
+            .accessibilityIdentifier("session_radar_button")
         Button("Minimap") { showingMinimap = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
@@ -561,6 +567,19 @@ struct ConnectedView: View {
             .sheet(isPresented: $showingQuickPrefs) {
                 QuickPrefsView()
                     .environmentObject(bridge)
+            }
+            .sheet(isPresented: $showingRadar) {
+                NavigationStack {
+                    RadarScreenView()
+                        .navigationTitle("Radar")
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button("Done") { showingRadar = false }
+                            }
+                        }
+                }
+                .environmentObject(bridge)
             }
             .sheet(isPresented: $showingMinimap) {
                 MinimapView()
