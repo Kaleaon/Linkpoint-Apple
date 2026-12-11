@@ -1,0 +1,313 @@
+// MoreHubStyleTests.swift — Mirror cycle 352 (STAGED, not landed)
+//
+// XCTest cases pinning the R4 More-hub style tables
+// (`MoreHubStyle.swift`) against the Android trunk
+// (`MoreScreens.kt`, blob `4af3a131…`, commit `a60b1d1c`).
+// Every table value below is read from the Kotlin blob, not
+// from the staged file — the tests fail if the staged file
+// drifts from the trunk.
+import XCTest
+@testable import Linkpoint
+
+final class MoreHubStyleTests: XCTestCase {
+
+    private var pipBoy: LayoutPack { LayoutPacks.byKey("pipboy") }
+    private var stargate: LayoutPack { LayoutPacks.byKey("stargate") }
+    private var liquid: LayoutPack { LayoutPacks.byKey("liquid_glass") }
+    private var m3: LayoutPack { LayoutPacks.byKey("m3_expressive") }
+    private var polished: LayoutPack { LayoutPacks.byKey("polished") }
+
+    // MARK: Inventory
+
+    func testEnumHasSeventeenEntriesInTrunkOrder() {
+        XCTAssertEqual(MoreScreen.allCases.count, 17)
+        XCTAssertEqual(MoreScreen.allCases.prefix(4).map { $0.rawValue },
+                       ["inventory", "outfits", "groups", "gridSearch"])
+        XCTAssertEqual(MoreScreen.allCases.last, .developerSettings)
+    }
+
+    func testQuickTilesAreTheFourLeadingEntries() {
+        XCTAssertEqual(MoreScreen.quickTiles,
+                       [.inventory, .outfits, .groups, .gridSearch])
+    }
+
+    func testSectionCountsAreThreeSevenTwo() {
+        XCTAssertEqual(MoreSection.avatarCreation.items.count, 3)
+        XCTAssertEqual(MoreSection.worldSocial.items.count, 7)
+        XCTAssertEqual(MoreSection.viewerSystem.items.count, 2)
+    }
+
+    func testSectionMembershipMatchesTrunk() {
+        XCTAssertEqual(MoreSection.avatarCreation.items,
+                       [.gestures, .assetUpload, .controls])
+        XCTAssertEqual(MoreSection.worldSocial.items,
+                       [.areaSearch, .objects, .parcel, .sound,
+                        .contacts, .blocked, .calendar])
+        XCTAssertEqual(MoreSection.viewerSystem.items,
+                       [.settings, .diagnostics])
+    }
+
+    func testDeveloperSettingsIsHiddenFromTheHub() {
+        XCTAssertNil(MoreScreen.developerSettings.section)
+        XCTAssertFalse(MoreScreen.developerSettings.isQuickTile)
+        XCTAssertFalse(MoreScreen.listedScreens.contains(.developerSettings))
+        XCTAssertEqual(MoreScreen.listedScreens.count, 16)
+    }
+
+    func testLabelsAndSubtitles() {
+        XCTAssertEqual(MoreScreen.inventory.label, "Inventory")
+        XCTAssertEqual(MoreScreen.inventory.subtitle,
+                       "Folders, wearables & items")
+        XCTAssertEqual(MoreScreen.outfits.label, "Outfits, wear & shape")
+        XCTAssertEqual(MoreScreen.calendar.label, "Calendar event (.ics)")
+        XCTAssertEqual(MoreScreen.calendar.subtitle,
+                       "Create & export in-world invites")
+        XCTAssertEqual(MoreScreen.controls.subtitle,
+                       "Movement pad, camera & shortcuts")
+        XCTAssertEqual(MoreScreen.settings.subtitle,
+                       "Themes, layout packs & graphics")
+        XCTAssertEqual(MoreScreen.diagnostics.subtitle,
+                       "Connection health, logs & reports")
+        XCTAssertEqual(MoreScreen.developerSettings.subtitle, "")
+    }
+
+    func testShortTitlesDefaultToLabelExceptQuickTiles() {
+        XCTAssertEqual(MoreScreen.gridSearch.shortTitle, "Grid Search")
+        XCTAssertEqual(MoreScreen.outfits.shortTitle, "Outfits")
+        XCTAssertEqual(MoreScreen.gestures.shortTitle,
+                       MoreScreen.gestures.label)
+        XCTAssertEqual(MoreScreen.settings.shortTitle,
+                       MoreScreen.settings.label)
+    }
+
+    func testSectionTitles() {
+        XCTAssertEqual(MoreSection.avatarCreation.title, "Avatar & Creation")
+        XCTAssertEqual(MoreSection.worldSocial.title, "World & Social")
+        XCTAssertEqual(MoreSection.viewerSystem.title, "Viewer & System")
+    }
+
+    func testSfSymbolsAreNonEmptyAndDistinct() {
+        let symbols = MoreScreen.allCases.map { $0.sfSymbol }
+        XCTAssertTrue(symbols.allSatisfy { !$0.isEmpty })
+        XCTAssertEqual(Set(symbols).count, 17)
+    }
+
+    func testSfSymbolSpotValues() {
+        XCTAssertEqual(MoreScreen.inventory.sfSymbol, "archivebox")
+        XCTAssertEqual(MoreScreen.gridSearch.sfSymbol, "magnifyingglass")
+        XCTAssertEqual(MoreScreen.controls.sfSymbol, "gamecontroller.fill")
+        XCTAssertEqual(MoreScreen.settings.sfSymbol, "gear")
+        XCTAssertEqual(MoreScreen.calendar.sfSymbol, "calendar")
+        XCTAssertEqual(MoreScreen.diagnostics.sfSymbol, "ladybug.fill")
+    }
+
+    func testTestTagsUseKotlinSnakeNames() {
+        XCTAssertEqual(MoreScreen.gridSearch.testTag, "more_item_grid_search")
+        XCTAssertEqual(MoreScreen.assetUpload.testTag, "more_item_asset_upload")
+        XCTAssertEqual(MoreScreen.developerSettings.testTag,
+                       "more_item_developer_settings")
+        XCTAssertEqual(MoreHubStyle.snakeCase("gridSearch"), "grid_search")
+    }
+
+    // MARK: Corner radii
+
+    func testProfileCornerRadii() {
+        XCTAssertEqual(MoreHubStyle.profileCornerRadius(pipBoy), 3)
+        XCTAssertEqual(MoreHubStyle.profileCornerRadius(stargate), 4)
+        XCTAssertEqual(MoreHubStyle.profileCornerRadius(liquid), 26)
+        XCTAssertEqual(MoreHubStyle.profileCornerRadius(m3), 24)
+        // Else arm: the pack's cornerLarge (polished: 22).
+        XCTAssertEqual(MoreHubStyle.profileCornerRadius(polished), 22)
+        XCTAssertEqual(MoreHubStyle.profileCornerRadius(polished),
+                       polished.cornerLarge)
+    }
+
+    func testTileCornerRadii() {
+        XCTAssertEqual(MoreHubStyle.tileCornerRadius(pipBoy), 2)
+        XCTAssertEqual(MoreHubStyle.tileCornerRadius(stargate), 4)
+        XCTAssertEqual(MoreHubStyle.tileCornerRadius(liquid), 20)
+        XCTAssertEqual(MoreHubStyle.tileCornerRadius(m3), 18)
+        // Else arm: the pack's cornerMedium (polished: 16).
+        XCTAssertEqual(MoreHubStyle.tileCornerRadius(polished), 16)
+        XCTAssertEqual(MoreHubStyle.tileCornerRadius(polished),
+                       polished.cornerMedium)
+    }
+
+    func testSectionCornerRadii() {
+        XCTAssertEqual(MoreHubStyle.sectionCornerRadius(pipBoy), 3)
+        XCTAssertEqual(MoreHubStyle.sectionCornerRadius(stargate), 4)
+        XCTAssertEqual(MoreHubStyle.sectionCornerRadius(liquid), 22)
+        XCTAssertEqual(MoreHubStyle.sectionCornerRadius(m3), 20)
+        // Else arm: the pack's cornerMedium (polished: 16).
+        XCTAssertEqual(MoreHubStyle.sectionCornerRadius(polished), 16)
+    }
+
+    // MARK: Surfaces + border
+
+    func testProfileSurfaceTable() {
+        XCTAssertEqual(MoreHubStyle.profileSurface(.pipBoy), .background)
+        XCTAssertEqual(MoreHubStyle.profileSurface(.stargateCommand),
+                       .surfaceContainer)
+        XCTAssertEqual(
+            MoreHubStyle.profileSurface(.liquidGlass),
+            MoreHubSurface(role: .surfaceContainerHigh, alpha: 0.78))
+        XCTAssertEqual(MoreHubStyle.profileSurface(.m3Expressive),
+                       .surfaceContainerHigh)
+        XCTAssertEqual(MoreHubStyle.profileSurface(.bottomDock),
+                       .surfaceContainerHigh)
+    }
+
+    func testTileSurfaceTable() {
+        XCTAssertEqual(MoreHubStyle.tileSurface(.pipBoy), .background)
+        XCTAssertEqual(MoreHubStyle.tileSurface(.stargateCommand),
+                       .surfaceContainerLow)
+        XCTAssertEqual(
+            MoreHubStyle.tileSurface(.liquidGlass),
+            MoreHubSurface(role: .surfaceContainer, alpha: 0.74))
+        XCTAssertEqual(MoreHubStyle.tileSurface(.m3Expressive),
+                       .surfaceContainer)
+        XCTAssertEqual(MoreHubStyle.tileSurface(.bottomDock),
+                       .surfaceContainer)
+    }
+
+    func testSectionSurfaceTable() {
+        XCTAssertEqual(MoreHubStyle.sectionSurface(.pipBoy), .background)
+        XCTAssertEqual(MoreHubStyle.sectionSurface(.stargateCommand),
+                       .surfaceContainerLow)
+        XCTAssertEqual(
+            MoreHubStyle.sectionSurface(.liquidGlass),
+            MoreHubSurface(role: .surfaceContainerLow, alpha: 0.72))
+        XCTAssertEqual(MoreHubStyle.sectionSurface(.m3Expressive),
+                       .surfaceContainerLow)
+        XCTAssertEqual(MoreHubStyle.sectionSurface(.bottomDock),
+                       .surfaceContainerLow)
+    }
+
+    func testCardBorderTable() {
+        XCTAssertEqual(MoreHubStyle.cardBorder(pipBoy),
+                       MoreHubBorder(width: 1.25, role: .primary, alpha: 0.70))
+        XCTAssertEqual(MoreHubStyle.cardBorder(stargate),
+                       MoreHubBorder(width: 1.25, role: .primary, alpha: 0.48))
+        XCTAssertEqual(MoreHubStyle.cardBorder(liquid),
+                       MoreHubBorder(width: 1, role: .onSurface, alpha: 0.20))
+        XCTAssertEqual(MoreHubStyle.cardBorder(m3),
+                       MoreHubBorder(width: 1, role: .outlineVariant, alpha: 0.7))
+        // Else arm: the pack's borderWidth in outlineVariant
+        // (polished: 1).
+        XCTAssertEqual(MoreHubStyle.cardBorder(polished),
+                       MoreHubBorder(width: 1, role: .outlineVariant, alpha: 1))
+        // Else arm with borderWidth 0 → no border.
+        var noBorder = polished
+        noBorder.borderWidth = 0
+        XCTAssertNil(MoreHubStyle.cardBorder(noBorder))
+    }
+
+    // MARK: Tile + avatar details
+
+    func testTileIconBoxSurfaceAndTint() {
+        XCTAssertEqual(
+            MoreHubStyle.tileIconBoxSurface(.pipBoy),
+            MoreHubSurface(role: .primary, alpha: 0.16))
+        XCTAssertEqual(
+            MoreHubStyle.tileIconBoxSurface(.stargateCommand),
+            MoreHubSurface(role: .primaryContainer, alpha: 0.72))
+        XCTAssertTrue(MoreHubStyle.tileIconTintIsPrimary(.pipBoy))
+        XCTAssertFalse(MoreHubStyle.tileIconTintIsPrimary(.m3Expressive))
+    }
+
+    func testTileIconBoxCornerRadius() {
+        XCTAssertEqual(MoreHubStyle.tileIconBoxCornerRadius(liquid), 12)
+        XCTAssertEqual(MoreHubStyle.tileIconBoxCornerRadius(m3), 12)
+        // Else arm: the pack's cornerSmall (pipboy: 2).
+        XCTAssertEqual(MoreHubStyle.tileIconBoxCornerRadius(pipBoy), 2)
+    }
+
+    func testAvatarBoxCornerAndChevronTint() {
+        XCTAssertEqual(MoreHubStyle.avatarBoxCornerRadius(.pipBoy), 4)
+        XCTAssertEqual(MoreHubStyle.avatarBoxCornerRadius(.stargateCommand), 4)
+        XCTAssertNil(MoreHubStyle.avatarBoxCornerRadius(.liquidGlass))
+        XCTAssertNil(MoreHubStyle.avatarBoxCornerRadius(.m3Expressive))
+        XCTAssertTrue(MoreHubStyle.profileChevronTintIsPrimary(.pipBoy))
+        XCTAssertTrue(MoreHubStyle.profileChevronTintIsPrimary(.stargateCommand))
+        XCTAssertFalse(MoreHubStyle.profileChevronTintIsPrimary(.liquidGlass))
+    }
+
+    // MARK: Text rules + presence
+
+    func testResidentTitleBracketsOnlyPipBoy() {
+        XCTAssertEqual(
+            MoreHubStyle.residentTitle(accountLabel: "joseph resident",
+                                       navChrome: .pipBoy),
+            "[ JOSEPH RESIDENT ]")
+        XCTAssertEqual(
+            MoreHubStyle.residentTitle(accountLabel: "joseph resident",
+                                       navChrome: .stargateCommand),
+            "joseph resident")
+        XCTAssertEqual(
+            MoreHubStyle.residentTitle(accountLabel: "joseph resident",
+                                       navChrome: .liquidGlass),
+            "joseph resident")
+    }
+
+    func testPresenceLabels() {
+        XCTAssertEqual(MorePresenceStatus.online.label, "Online")
+        XCTAssertEqual(MorePresenceStatus.away.label, "Away")
+        XCTAssertEqual(MorePresenceStatus.busy.label, "Busy (Do Not Disturb)")
+        XCTAssertEqual(
+            MoreHubStyle.presenceLabel(.busy, uppercaseHeaders: true),
+            "BUSY (DO NOT DISTURB)")
+        XCTAssertEqual(
+            MoreHubStyle.presenceLabel(.online, uppercaseHeaders: false),
+            "Online")
+    }
+
+    func testHubSpacingFollowsListSpacingCoercedToTen() {
+        // Staged-349 listSpacing: PIP_BOY 10, STARGATE 12,
+        // LIQUID + M3 14 — all >= 10, so the coerce is a no-op.
+        XCTAssertEqual(MoreHubStyle.hubSpacing(pipBoy), 10)
+        XCTAssertEqual(MoreHubStyle.hubSpacing(stargate), 12)
+        XCTAssertEqual(MoreHubStyle.hubSpacing(liquid), 14)
+        XCTAssertEqual(MoreHubStyle.hubSpacing(m3), 14)
+        XCTAssertEqual(MoreHubStyle.hubSpacing(polished), 14)
+    }
+
+    // MARK: Geometry constants
+
+    func testGeometryConstants() {
+        XCTAssertEqual(MoreHubStyle.hubContentPadding, 12)
+        XCTAssertEqual(MoreHubStyle.quickTileRowSpacing, 8)
+        XCTAssertEqual(MoreHubStyle.sectionColumnSpacing, 6)
+        XCTAssertEqual(MoreHubStyle.tileMinHeight, 68)
+        XCTAssertEqual(MoreHubStyle.rowMinHeight, 56)
+        XCTAssertEqual(MoreHubStyle.avatarBoxSize, 44)
+        XCTAssertEqual(MoreHubStyle.avatarIconSize, 28)
+        XCTAssertEqual(MoreHubStyle.presenceDotSize, 8)
+        XCTAssertEqual(MoreHubStyle.tileIconBoxSize, 36)
+        XCTAssertEqual(MoreHubStyle.tileIconSize, 20)
+        XCTAssertEqual(MoreHubStyle.rowIconSize, 22)
+        XCTAssertEqual(MoreHubStyle.chevronSize, 20)
+        XCTAssertEqual(MoreHubStyle.dividerLeadingInset, 48)
+        XCTAssertEqual(MoreHubStyle.dividerAlpha, 0.55)
+        XCTAssertEqual(MoreHubStyle.rowChevronAlpha, 0.7)
+    }
+
+    // MARK: Section title (ThemedSectionTitle)
+
+    func testSectionMarkTable() {
+        XCTAssertEqual(MoreHubStyle.sectionMark(.lcarsSplitFrame), .pill)
+        XCTAssertEqual(MoreHubStyle.sectionMark(.orbitalHud), .dot)
+        XCTAssertEqual(MoreHubStyle.sectionMark(.leftRail), .bar)
+        XCTAssertEqual(MoreHubStyle.sectionMark(.bottomTerminal), .chevronText)
+        XCTAssertEqual(MoreHubStyle.sectionMark(.pipBoy), .none)
+        XCTAssertEqual(MoreHubStyle.sectionMark(.m3Expressive), .none)
+    }
+
+    func testSectionTitleColourAndDivider() {
+        XCTAssertTrue(MoreHubStyle.sectionTitleIsSecondary(.lcarsSplitFrame))
+        XCTAssertFalse(MoreHubStyle.sectionTitleIsSecondary(.pipBoy))
+        XCTAssertFalse(MoreHubStyle.sectionTitleIsSecondary(.bottomTerminal))
+        XCTAssertTrue(MoreHubStyle.sectionTitleHasDivider(.bottomEditorial))
+        XCTAssertFalse(MoreHubStyle.sectionTitleHasDivider(.lcarsSplitFrame))
+        XCTAssertFalse(MoreHubStyle.sectionTitleHasDivider(.pipBoy))
+    }
+}

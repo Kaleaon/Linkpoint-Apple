@@ -1,0 +1,1016 @@
+// MoreHubStyle.swift — Mirror cycle 352 (STAGED, not landed)
+//
+// The Android More hub rebuild (`MoreScreens.kt`, blob
+// `4af3a131…` at Android `d7557524`, commit `a60b1d1c`,
+// v2.0.0.106) as SwiftUI: the `MoreSection` / `MoreScreen`
+// inventory, the profile card, the 2-column quick-tile grid,
+// and the sectioned list, with the 4-pack style tables
+// (PIP_BOY / STARGATE_COMMAND / LIQUID_GLASS / M3_EXPRESSIVE).
+// This leg (R4) is the fourth bounded piece of the §1c
+// remainder (R1 SettingsThemeStyle staged cycle 349; R2
+// AppearancePicker staged cycle 350; R3 PeopleScreens staged
+// cycle 351; R5 DesignPackShells + Root dispatch + CRT riders
+// follows). Local diff +431/−34, 7 hunks: imports, imports,
+// theme imports, `MoreSection` + `MoreScreen` rework, hub
+// rebuild, CRT collect, CRT pass-through.
+//
+// iOS PARAMETERS (translation, never a copy of Android code):
+// - dp == pt for layout (1:1). The hub is a SwiftUI
+//   `ScrollView` + `LazyVStack` in `MoreHubView`, not a Compose
+//   `LazyColumn` — same order (profile card → quick tiles →
+//   sections) and same spacing (content padding 12, inter-item
+//   spacing = hub spacing, coerced to >= 10).
+// - `MaterialTheme.shapes.large` is the pack `cornerLarge` and
+//   `shapes.medium` / `shapes.small` are `cornerMedium` /
+//   `cornerSmall` (the same mapping `LayoutPackTile` and the R3
+//   leg already use). The 4-pack radii in the R4 tables are
+//   absolute pt values (profile 3/4/26/24, tile 2/4/20/18,
+//   section 3/4/22/20) — they do NOT come from the pack's own
+//   corner values (Pip-Boy's `cornerLarge` is 4, but its
+//   profile radius is 3).
+// - `SettingsThemeStyle.formatTitle` is NOT ported: live iOS
+//   already carries the exact rule as
+//   `LinkpointTheme.header(_:)` (uppercase iff
+//   `layout.uppercaseHeaders`), so tile titles go through
+//   `theme.header(_:)` — V-916.1 is answered for R4 by the live
+//   helper, not by a new function (D352-4).
+// - `SettingsThemeStyle.listSpacing` IS used for the hub
+//   spacing — it is staged in cycle 349, so this leg lands
+//   after 349 in the queue order (338 → … → 349 → 350 → 351 →
+//   352); the vectors assert the dependency.
+// - `ThemedSectionTitle` (Android, `ThemedToolChrome.kt:831`)
+//   is ported as `MoreSectionTitleView`: same mark table
+//   (LCARS 18x8 pill in secondary; ORBITAL 10x10 dot in
+//   primary; LEFT_RAIL 3x14 bar in primary; BOTTOM_TERMINAL
+//   ">" in primary; BOTTOM_EDITORIAL 4 pt spacer + outline
+//   divider below), same casing rule, same labelLarge text
+//   (14 pt semibold, `headerLetterSpacing`). There is no live
+//   iOS section-title helper — this one is new (D352-5).
+// - Material icons are translated to SF Symbols (mapping
+//   table in the LANDING-NOTE); the mapping is an iOS
+//   translation choice, and SF Symbol availability is a
+//   first-Xcode-build check item.
+// - Presence: the profile card reads
+//   `host.session.presenceConfig` on Android
+//   (`MoreScreens.kt:234`, `PresenceStatus` labels "Online" /
+//   "Away" / "Busy (Do Not Disturb)" from
+//   `core/tools/PresenceAndAo.kt:10`). Live presence is
+//   BLOCKED ON BASE (no `presenceConfig` / `setPresence`),
+//   so `MoreHubView` takes `presenceStatus` as an explicit
+//   parameter — the host supplies the real status once base
+//   lands it. No placeholder default is invented (D352-2).
+// - CRT (D352-1, R5 rider): the hub tables carry NO
+//   CRT-dependent values; R4's only CRT change is the
+//   pass-through of `host.crtEffectsEnabled` into
+//   `AppearanceSettingsPanel` (`MoreScreens.kt:808,816-817`),
+//   which has no iOS host pref and no iOS panel to receive
+//   it — so it is NOT staged here. The statics take no CRT
+//   flag and the view takes none; the toggle wiring waits
+//   for R5 with the host pref, same stance as D350-1/D351-1.
+// - MOUNT (D352-3): iOS has NO More hub view — zero "More"
+//   mentions in live `AppearanceViews.swift` / `Theme.swift` /
+//   `RadarParity.swift`, and no file named *More* in the
+//   remote Apple tree (350 entries). This file is staged
+//   UNMOUNTED: `MoreHubView` is the hub a future More host
+//   composes; no patch is staged — there is no live file to
+//   patch into. The coordinator decides the host.
+// - No movement, no dispatch, no `setMovement`: the R4 diff
+//   contains no forward/back verb ("Movement pad" is only a
+//   subtitle string on the CONTROLS entry). Forward/back
+//   behaviour is unchanged — there is none on iOS to change.
+//   V-910.1 is held: no chat-bar geometry is defined or
+//   touched here.
+// - No chat-bar geometry lives here. The V-910.1 correction
+//   from cycle 348 (LCARS chat-bar inputShape 20/10/20/10,
+//   feed 16/8/8/8) is untouched by this piece and is NOT
+//   redefined: the staged `WorldChatBarGeometry.swift`
+//   (cycle 348) already carries the source values. Do not
+//   regress it.
+//
+// SOURCE PINS (fresh this leg, gh.py reads only):
+// - `MoreScreens.kt` blob
+//   `4af3a13174960ac511ec1173c9be0203259113f9` (63,386 B,
+//   1,293 lines; git-blob SHA recomputed locally, MATCH).
+//   Parent blob
+//   `74613d7bafe38a77a1e54ac8d8372d81c9adc744` (43,455 B,
+//   896 lines, MATCH). Local diff +431/−34 (the compare is
+//   authoritative); 7 hunks.
+// - `SettingsThemeStyle.kt` blob
+//   `28b87d21bab361ff6e01efa1bed129aa6962ecb1` (17,688 B):
+//   `formatTitle` = uppercase iff `uppercaseHeaders` (:83);
+//   `listSpacing` PIP_BOY 10 / STARGATE 12 / LIQUID + M3 14
+//   (:86).
+// - `ThemedToolChrome.kt` blob
+//   `f86fefbb7ee86699b50aa080eaae02a036cfdd96` (43,596 B,
+//   890 lines): `ThemedSectionTitle` at :831-890.
+// - `PresenceAndAo.kt` blob
+//   `983ef37b09264cc763f6e77f8c6354d93495f57d` (17,013 B,
+//   454 lines): `PresenceStatus` labels at :10-13,
+//   `PresenceConfig` at :29.
+// - Live iOS `AppearanceViews.swift` blob
+//   `245b706928145ad884dc3e0be6580a2610b9e854` (28,271 B,
+//   649 lines, MATCH); `Theme.swift` blob
+//   `ffb50572650e02f7f1beb4e3817d5731a42eb707` (41,921 B,
+//   994 lines, MATCH); `RadarParity.swift` blob
+//   `fef6527d29de07db6f3e172245926f93c0ac2aef` (40,755 B,
+//   933 lines, MATCH); `LoginProfile.swift` blob
+//   `2ff632280d6dbd1e84a6a2f4bb0fa896d0c85121` (7,221 B,
+//   164 lines, MATCH); pbxproj blob
+//   `bda7b232503de84480e1075b319f9e050eeda290` (89,405 B,
+//   MATCH). Apple head `22510a82`, tree `610b9842`
+//   (350 entries, not truncated).
+import SwiftUI
+
+// MARK: - Inventory
+
+/// The three More-hub sections — Android `MoreSection`
+/// (`MoreScreens.kt`, R4 hunk 3): AVATAR_CREATION
+/// "Avatar & Creation", WORLD_SOCIAL "World & Social",
+/// VIEWER_SYSTEM "Viewer & System".
+enum MoreSection: String, CaseIterable {
+    case avatarCreation
+    case worldSocial
+    case viewerSystem
+
+    var title: String {
+        switch self {
+        case .avatarCreation: return "Avatar & Creation"
+        case .worldSocial: return "World & Social"
+        case .viewerSystem: return "Viewer & System"
+        }
+    }
+
+    /// Android `MoreScreen.entries.filter { it.section == section }`,
+    /// in trunk order.
+    var items: [MoreScreen] {
+        MoreScreen.allCases.filter { $0.section == self }
+    }
+}
+
+/// One More-hub destination — Android `MoreScreen`
+/// (`MoreScreens.kt`, R4 hunk 3), reworked from a bare label
+/// enum into label + shortTitle + subtitle + icon + section +
+/// isQuickTile. Order is trunk head order; the four quick
+/// tiles lead, `developerSettings` trails with no section
+/// (hidden from the hub, as `showInMoreList = false` was).
+enum MoreScreen: String, CaseIterable {
+    case inventory
+    case outfits
+    case groups
+    case gridSearch
+    case gestures
+    case assetUpload
+    case controls
+    case areaSearch
+    case objects
+    case parcel
+    case sound
+    case contacts
+    case blocked
+    case calendar
+    case settings
+    case diagnostics
+    case developerSettings
+
+    /// Android `label`.
+    var label: String {
+        switch self {
+        case .inventory: return "Inventory"
+        case .outfits: return "Outfits, wear & shape"
+        case .groups: return "Groups"
+        case .gridSearch: return "Grid search"
+        case .gestures: return "Gestures"
+        case .assetUpload: return "Upload local assets"
+        case .controls: return "Controls & keybindings"
+        case .areaSearch: return "Area search"
+        case .objects: return "Nearby objects"
+        case .parcel: return "Land & parcel admin"
+        case .sound: return "Sound, voice & media"
+        case .contacts: return "Contacts"
+        case .blocked: return "Blocked & muted"
+        case .calendar: return "Calendar event (.ics)"
+        case .settings: return "Settings & appearance"
+        case .diagnostics: return "Diagnostics & bug reports"
+        case .developerSettings: return "Developer settings"
+        }
+    }
+
+    /// Android `shortTitle` — defaults to `label`; only the
+    /// four quick tiles override it.
+    var shortTitle: String {
+        switch self {
+        case .inventory: return "Inventory"
+        case .outfits: return "Outfits"
+        case .groups: return "Groups"
+        case .gridSearch: return "Grid Search"
+        default: return label
+        }
+    }
+
+    /// Android `subtitle` — empty unless set.
+    var subtitle: String {
+        switch self {
+        case .inventory: return "Folders, wearables & items"
+        case .outfits: return "Looks, attachments & shape"
+        case .groups: return "Notices, roles & tags"
+        case .gridSearch: return "Places, people & events"
+        case .gestures: return "Trigger animations, sounds & text"
+        case .assetUpload: return "Import textures, sounds & animations"
+        case .controls: return "Movement pad, camera & shortcuts"
+        case .areaSearch: return "Find objects across the region"
+        case .objects: return "Inspect, touch, sit or edit prims"
+        case .parcel: return "Parcel info, media & access tools"
+        case .sound: return "Audio mix, parcel stream & WebRTC"
+        case .contacts: return "Saved resident notes & links"
+        case .blocked: return "Manage muted residents & objects"
+        case .calendar: return "Create & export in-world invites"
+        case .settings: return "Themes, layout packs & graphics"
+        case .diagnostics: return "Connection health, logs & reports"
+        case .developerSettings: return ""
+        }
+    }
+
+    /// The Material icon translated to an SF Symbol (iOS
+    /// translation choice — see the LANDING-NOTE mapping
+    /// table; availability is a first-Xcode-build check).
+    var sfSymbol: String {
+        switch self {
+        case .inventory: return "archivebox" // Inventory2
+        case .outfits: return "hanger" // Checkroom
+        case .groups: return "person.3" // Groups
+        case .gridSearch: return "magnifyingglass" // Search
+        case .gestures: return "mic.fill" // RecordVoiceOver
+        case .assetUpload: return "square.and.arrow.up" // CloudUpload
+        case .controls: return "gamecontroller.fill" // Gamepad
+        case .areaSearch: return "antenna.radiowaves.left.and.right" // Radar
+        case .objects: return "cube.fill" // ViewInAr
+        case .parcel: return "mountain.2.fill" // Landscape
+        case .sound: return "speaker.wave.2.fill" // VolumeUp
+        case .contacts: return "person.text.rectangle" // Contacts
+        case .blocked: return "nosign" // Block
+        case .calendar: return "calendar" // Event
+        case .settings: return "gear" // Settings
+        case .diagnostics: return "ladybug.fill" // BugReport
+        case .developerSettings: return "wrench.and.screwdriver" // Build
+        }
+    }
+
+    /// Android `section` — nil only for `developerSettings`
+    /// (hidden from the hub).
+    var section: MoreSection? {
+        switch self {
+        case .gestures, .assetUpload, .controls:
+            return .avatarCreation
+        case .areaSearch, .objects, .parcel, .sound,
+             .contacts, .blocked, .calendar:
+            return .worldSocial
+        case .settings, .diagnostics:
+            return .viewerSystem
+        case .inventory, .outfits, .groups, .gridSearch,
+             .developerSettings:
+            return nil
+        }
+    }
+
+    /// Android `isQuickTile` — the four leading entries.
+    var isQuickTile: Bool {
+        switch self {
+        case .inventory, .outfits, .groups, .gridSearch:
+            return true
+        default:
+            return false
+        }
+    }
+
+    /// The four quick tiles, in trunk order.
+    static var quickTiles: [MoreScreen] {
+        allCases.filter { $0.isQuickTile }
+    }
+
+    /// Every entry the hub lists: the sectioned entries
+    /// (16); `developerSettings` is excluded.
+    static var listedScreens: [MoreScreen] {
+        allCases.filter { $0.section != nil }
+    }
+
+    /// Android testTag `more_item_<name.lowercase()>` —
+    /// the Kotlin enum name in snake_case.
+    var testTag: String {
+        "more_item_" + MoreHubStyle.snakeCase(rawValue)
+    }
+}
+
+/// The presence status the profile card shows — Android
+/// `PresenceStatus` (`core/tools/PresenceAndAo.kt:10`).
+/// The host supplies the real status (D352-2); there is no
+/// `.unknown` case because the trunk has none.
+enum MorePresenceStatus: String, CaseIterable {
+    case online
+    case away
+    case busy
+
+    /// Android `PresenceStatus.label`.
+    var label: String {
+        switch self {
+        case .online: return "Online"
+        case .away: return "Away"
+        case .busy: return "Busy (Do Not Disturb)"
+        }
+    }
+
+    /// Android `dotColor` (`MoreScreens.kt:298-301`):
+    /// ONLINE → primary, AWAY → tertiary, BUSY → error.
+    func dotColor(_ scheme: LinkpointScheme) -> Color {
+        switch self {
+        case .online: return scheme.primary.color
+        case .away: return scheme.tertiary.color
+        case .busy: return scheme.error.color
+        }
+    }
+}
+
+// MARK: - Style tables
+
+/// One hub surface: a scheme role plus an alpha — the
+/// Swift form of Android's `cs.<role>.copy(alpha = …)`.
+struct MoreHubSurface: Equatable {
+    enum Role: Equatable {
+        case background
+        case primary
+        case primaryContainer
+        case surfaceContainer
+        case surfaceContainerLow
+        case surfaceContainerHigh
+    }
+
+    var role: Role
+    var alpha: CGFloat
+
+    static let background = MoreHubSurface(role: .background, alpha: 1)
+    static let surfaceContainer = MoreHubSurface(role: .surfaceContainer, alpha: 1)
+    static let surfaceContainerLow = MoreHubSurface(role: .surfaceContainerLow, alpha: 1)
+    static let surfaceContainerHigh = MoreHubSurface(role: .surfaceContainerHigh, alpha: 1)
+
+    func color(_ scheme: LinkpointScheme) -> Color {
+        let base: Color
+        switch role {
+        case .background: base = scheme.background.color
+        case .primary: base = scheme.primary.color
+        case .primaryContainer: base = scheme.primaryContainer.color
+        case .surfaceContainer: base = scheme.surfaceContainer.color
+        case .surfaceContainerLow: base = scheme.surfaceContainerLow.color
+        case .surfaceContainerHigh: base = scheme.surfaceContainerHigh.color
+        }
+        return base.opacity(alpha)
+    }
+}
+
+/// One hub card border — the Swift form of Android's
+/// `BorderStroke(width, color)`.
+struct MoreHubBorder: Equatable {
+    enum Role: Equatable {
+        case primary
+        case onSurface
+        case outlineVariant
+    }
+
+    var width: CGFloat
+    var role: Role
+    var alpha: CGFloat
+
+    func color(_ scheme: LinkpointScheme) -> Color {
+        let base: Color
+        switch role {
+        case .primary: base = scheme.primary.color
+        case .onSurface: base = scheme.onSurface.color
+        case .outlineVariant: base = scheme.outlineVariant.color
+        }
+        return base.opacity(alpha)
+    }
+}
+
+/// The section-title mark — Android `ThemedSectionTitle`
+/// (`ThemedToolChrome.kt:831-890`).
+enum MoreSectionMark: Equatable {
+    /// No mark (most chromes).
+    case none
+    /// LCARS: 18x8 pill in secondary.
+    case pill
+    /// ORBITAL_HUD: 10x10 dot in primary.
+    case dot
+    /// LEFT_RAIL: 3x14 bar in primary.
+    case bar
+    /// BOTTOM_TERMINAL: ">" text in primary.
+    case chevronText
+}
+
+/// The R4 More-hub style tables as pure, testable statics.
+enum MoreHubStyle {
+
+    // MARK: Geometry (pt == dp, 1:1)
+
+    /// `LazyColumn` content padding, horizontal + vertical.
+    static let hubContentPadding: CGFloat = 12
+    /// Quick-tile row spacing (8) and section column spacing (6).
+    static let quickTileRowSpacing: CGFloat = 8
+    static let sectionColumnSpacing: CGFloat = 6
+    /// Quick-tile minimum height (68) and section-row minimum
+    /// height (56).
+    static let tileMinHeight: CGFloat = 68
+    static let rowMinHeight: CGFloat = 56
+    /// Profile avatar box (44) + icon (28) + presence dot (8).
+    static let avatarBoxSize: CGFloat = 44
+    static let avatarIconSize: CGFloat = 28
+    static let presenceDotSize: CGFloat = 8
+    /// Quick-tile icon box (36) + icon (20).
+    static let tileIconBoxSize: CGFloat = 36
+    static let tileIconSize: CGFloat = 20
+    /// Section-row icon (22) and chevron (20).
+    static let rowIconSize: CGFloat = 22
+    static let chevronSize: CGFloat = 20
+    /// Section divider leading inset (48).
+    static let dividerLeadingInset: CGFloat = 48
+    /// Profile row padding (14 horizontal, 12 vertical).
+    static let profileRowHPadding: CGFloat = 14
+    static let profileRowVPadding: CGFloat = 12
+    /// Quick-tile padding (12 horizontal, 10 vertical) and
+    /// section-row padding (14 horizontal, 10 vertical).
+    static let tilePaddingH: CGFloat = 12
+    static let tilePaddingV: CGFloat = 10
+    static let rowPaddingH: CGFloat = 14
+    static let rowPaddingV: CGFloat = 10
+    /// Title/status row spacing (6) and row content spacing (12).
+    static let titleStatusSpacing: CGFloat = 6
+    static let rowContentSpacing: CGFloat = 12
+    /// Quick-tile icon-box corner for LIQUID_GLASS /
+    /// M3_EXPRESSIVE (12); other chromes use `cornerSmall`.
+    static let tileIconBoxCornerRadius: CGFloat = 12
+    /// Profile avatar-box corner for PIP_BOY / STARGATE_COMMAND
+    /// (4); other chromes use a circle.
+    static let avatarBoxCornerRadius: CGFloat = 4
+    /// Section divider alpha (0.55) and row-chevron alpha (0.7).
+    static let dividerAlpha: CGFloat = 0.55
+    static let rowChevronAlpha: CGFloat = 0.7
+
+    // MARK: Hub spacing
+
+    /// `hubSpacing = SettingsThemeStyle.listSpacing(layout)`,
+    /// coerced to >= 10 (`MoreScreens.kt:241`). Delegates to
+    /// the cycle-349 staged `SettingsThemeStyle` — this leg
+    /// lands after 349 in the queue order.
+    static func hubSpacing(_ layout: LayoutPack) -> CGFloat {
+        max(SettingsThemeStyle.listSpacing(layout), 10)
+    }
+
+    // MARK: Corner radii (absolute pt; else arms use the pack)
+
+    /// `profileShape` (`MoreScreens.kt`, R4 hub hunk):
+    /// PIP_BOY 3, STARGATE_COMMAND 4, LIQUID_GLASS 26,
+    /// M3_EXPRESSIVE 24, else `cornerLarge`.
+    static func profileCornerRadius(_ layout: LayoutPack) -> CGFloat {
+        switch layout.navChrome {
+        case .pipBoy: return 3
+        case .stargateCommand: return 4
+        case .liquidGlass: return 26
+        case .m3Expressive: return 24
+        default: return layout.cornerLarge
+        }
+    }
+
+    /// `tileShape`: PIP_BOY 2, STARGATE_COMMAND 4,
+    /// LIQUID_GLASS 20, M3_EXPRESSIVE 18, else `cornerMedium`.
+    static func tileCornerRadius(_ layout: LayoutPack) -> CGFloat {
+        switch layout.navChrome {
+        case .pipBoy: return 2
+        case .stargateCommand: return 4
+        case .liquidGlass: return 20
+        case .m3Expressive: return 18
+        default: return layout.cornerMedium
+        }
+    }
+
+    /// `sectionShape`: PIP_BOY 3, STARGATE_COMMAND 4,
+    /// LIQUID_GLASS 22, M3_EXPRESSIVE 20, else `cornerMedium`.
+    static func sectionCornerRadius(_ layout: LayoutPack) -> CGFloat {
+        switch layout.navChrome {
+        case .pipBoy: return 3
+        case .stargateCommand: return 4
+        case .liquidGlass: return 22
+        case .m3Expressive: return 20
+        default: return layout.cornerMedium
+        }
+    }
+
+    // MARK: Surfaces
+
+    /// `profileSurfaceColor`: PIP_BOY background,
+    /// STARGATE_COMMAND surfaceContainer, LIQUID_GLASS
+    /// surfaceContainerHigh α0.78, M3_EXPRESSIVE +
+    /// else surfaceContainerHigh.
+    static func profileSurface(_ navChrome: NavChrome) -> MoreHubSurface {
+        switch navChrome {
+        case .pipBoy: return .background
+        case .stargateCommand: return .surfaceContainer
+        case .liquidGlass:
+            return MoreHubSurface(role: .surfaceContainerHigh, alpha: 0.78)
+        default: return .surfaceContainerHigh
+        }
+    }
+
+    /// `tileSurfaceColor`: PIP_BOY background,
+    /// STARGATE_COMMAND surfaceContainerLow, LIQUID_GLASS
+    /// surfaceContainer α0.74, M3_EXPRESSIVE + else
+    /// surfaceContainer.
+    static func tileSurface(_ navChrome: NavChrome) -> MoreHubSurface {
+        switch navChrome {
+        case .pipBoy: return .background
+        case .stargateCommand: return .surfaceContainerLow
+        case .liquidGlass:
+            return MoreHubSurface(role: .surfaceContainer, alpha: 0.74)
+        default: return .surfaceContainer
+        }
+    }
+
+    /// `sectionSurfaceColor`: PIP_BOY background,
+    /// STARGATE_COMMAND surfaceContainerLow, LIQUID_GLASS
+    /// surfaceContainerLow α0.72, M3_EXPRESSIVE + else
+    /// surfaceContainerLow.
+    static func sectionSurface(_ navChrome: NavChrome) -> MoreHubSurface {
+        switch navChrome {
+        case .pipBoy: return .background
+        case .stargateCommand: return .surfaceContainerLow
+        case .liquidGlass:
+            return MoreHubSurface(role: .surfaceContainerLow, alpha: 0.72)
+        default: return .surfaceContainerLow
+        }
+    }
+
+    /// `cardBorder`: PIP_BOY 1.25 pt primary α0.70,
+    /// STARGATE_COMMAND 1.25 pt primary α0.48, LIQUID_GLASS
+    /// 1 pt onSurface α0.20, M3_EXPRESSIVE 1 pt outlineVariant
+    /// α0.7, else `borderWidth` in outlineVariant — or nil
+    /// when the pack's border width is 0.
+    static func cardBorder(_ layout: LayoutPack) -> MoreHubBorder? {
+        switch layout.navChrome {
+        case .pipBoy:
+            return MoreHubBorder(width: 1.25, role: .primary, alpha: 0.70)
+        case .stargateCommand:
+            return MoreHubBorder(width: 1.25, role: .primary, alpha: 0.48)
+        case .liquidGlass:
+            return MoreHubBorder(width: 1, role: .onSurface, alpha: 0.20)
+        case .m3Expressive:
+            return MoreHubBorder(width: 1, role: .outlineVariant, alpha: 0.7)
+        default:
+            guard layout.borderWidth > 0 else { return nil }
+            return MoreHubBorder(width: layout.borderWidth, role: .outlineVariant, alpha: 1)
+        }
+    }
+
+    // MARK: Tile + avatar details
+
+    /// Quick-tile icon-box background: PIP_BOY primary α0.16,
+    /// else primaryContainer α0.72.
+    static func tileIconBoxSurface(_ navChrome: NavChrome) -> MoreHubSurface {
+        if navChrome == .pipBoy {
+            return MoreHubSurface(role: .primary, alpha: 0.16)
+        }
+        return MoreHubSurface(role: .primaryContainer, alpha: 0.72)
+    }
+
+    /// Quick-tile icon-box corner: LIQUID_GLASS /
+    /// M3_EXPRESSIVE 12, else the pack's `cornerSmall`.
+    static func tileIconBoxCornerRadius(_ layout: LayoutPack) -> CGFloat {
+        switch layout.navChrome {
+        case .liquidGlass, .m3Expressive:
+            return tileIconBoxCornerRadius
+        default:
+            return layout.cornerSmall
+        }
+    }
+
+    /// Quick-tile icon tint is primary on PIP_BOY, else
+    /// onPrimaryContainer.
+    static func tileIconTintIsPrimary(_ navChrome: NavChrome) -> Bool {
+        navChrome == .pipBoy
+    }
+
+    /// Profile avatar-box corner: 4 on PIP_BOY /
+    /// STARGATE_COMMAND, else nil (a circle).
+    static func avatarBoxCornerRadius(_ navChrome: NavChrome) -> CGFloat? {
+        switch navChrome {
+        case .pipBoy, .stargateCommand:
+            return avatarBoxCornerRadius
+        default:
+            return nil
+        }
+    }
+
+    /// Profile chevron tint is primary on PIP_BOY /
+    /// STARGATE_COMMAND, else onSurfaceVariant.
+    static func profileChevronTintIsPrimary(_ navChrome: NavChrome) -> Bool {
+        switch navChrome {
+        case .pipBoy, .stargateCommand:
+            return true
+        default:
+            return false
+        }
+    }
+
+    // MARK: Text rules
+
+    /// The resident title: PIP_BOY wraps the uppercased
+    /// account label in brackets (`"[ LABEL ]"`), other
+    /// chromes use the label as written.
+    static func residentTitle(accountLabel: String, navChrome: NavChrome) -> String {
+        if navChrome == .pipBoy {
+            return "[ \(accountLabel.uppercased()) ]"
+        }
+        return accountLabel
+    }
+
+    /// The presence status label, cased per the pack
+    /// (`layout.uppercaseHeaders`) — the same rule as
+    /// `LinkpointTheme.header(_:)`; the view passes
+    /// `theme.layout.uppercaseHeaders`.
+    static func presenceLabel(_ status: MorePresenceStatus, uppercaseHeaders: Bool) -> String {
+        uppercaseHeaders ? status.label.uppercased() : status.label
+    }
+
+    // MARK: Section title (ThemedSectionTitle)
+
+    /// The mark `ThemedSectionTitle` draws before the text.
+    static func sectionMark(_ navChrome: NavChrome) -> MoreSectionMark {
+        switch navChrome {
+        case .lcarsSplitFrame: return .pill
+        case .orbitalHud: return .dot
+        case .leftRail: return .bar
+        case .bottomTerminal: return .chevronText
+        default: return .none
+        }
+    }
+
+    /// The section-title text colour: secondary on LCARS,
+    /// primary everywhere else.
+    static func sectionTitleIsSecondary(_ navChrome: NavChrome) -> Bool {
+        navChrome == .lcarsSplitFrame
+    }
+
+    /// BOTTOM_EDITORIAL draws a 4 pt spacer + an
+    /// outlineVariant divider under the title.
+    static func sectionTitleHasDivider(_ navChrome: NavChrome) -> Bool {
+        navChrome == .bottomEditorial
+    }
+
+    // MARK: Helpers
+
+    /// lowerCamel → snake_case (`gridSearch` →
+    /// `grid_search`), for Android testTag parity.
+    static func snakeCase(_ camel: String) -> String {
+        var out = ""
+        for ch in camel {
+            if ch.isUppercase {
+                out += "_"
+                out += ch.lowercased()
+            } else {
+                out.append(ch)
+            }
+        }
+        return out
+    }
+}
+
+// MARK: - Section title view
+
+/// Android `ThemedSectionTitle`
+/// (`ThemedToolChrome.kt:831-890`) as SwiftUI: the pack mark
+/// + the title in the pack's casing, with the
+/// BOTTOM_EDITORIAL divider below.
+struct MoreSectionTitleView: View {
+    @Environment(\.linkpointTheme) private var theme
+
+    let title: String
+
+    var body: some View {
+        let chrome = theme.layout.navChrome
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                sectionMark(chrome)
+                Text(theme.header(title))
+                    .font(.system(size: 14, weight: .semibold))
+                    .tracking(theme.layout.headerLetterSpacing)
+                    .foregroundStyle(
+                        MoreHubStyle.sectionTitleIsSecondary(chrome)
+                            ? theme.scheme.secondary.color
+                            : theme.scheme.primary.color)
+                    .lineLimit(1)
+            }
+            if MoreHubStyle.sectionTitleHasDivider(chrome) {
+                Spacer()
+                    .frame(height: 4)
+                Divider()
+                    .background(theme.scheme.outlineVariant.color)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func sectionMark(_ chrome: NavChrome) -> some View {
+        switch MoreHubStyle.sectionMark(chrome) {
+        case .pill:
+            RoundedRectangle(cornerRadius: 999)
+                .fill(theme.scheme.secondary.color)
+                .frame(width: 18, height: 8)
+        case .dot:
+            Circle()
+                .fill(theme.scheme.primary.color)
+                .frame(width: 10, height: 10)
+        case .bar:
+            Rectangle()
+                .fill(theme.scheme.primary.color)
+                .frame(width: 3, height: 14)
+        case .chevronText:
+            Text(">")
+                .font(.system(size: 14, weight: .semibold))
+                .tracking(theme.layout.headerLetterSpacing)
+                .foregroundStyle(theme.scheme.primary.color)
+        case .none:
+            EmptyView()
+        }
+    }
+}
+
+// MARK: - Hub view (staged unmounted — D352-3)
+
+/// The R4 More hub as SwiftUI — the profile card, the
+/// 2-column quick-tile grid, and the sectioned list, in trunk
+/// order. Staged UNMOUNTED: iOS has no More hub host view,
+/// so no screen wires this in yet (D352-3). The host supplies
+/// the account label and the presence status (D352-2) and
+/// receives the tapped destination; navigation itself stays
+/// with the host.
+struct MoreHubView: View {
+    @Environment(\.linkpointTheme) private var theme
+
+    let accountLabel: String
+    let presenceStatus: MorePresenceStatus
+    let onOpenProfile: () -> Void
+    let onOpenScreen: (MoreScreen) -> Void
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(
+                alignment: .leading,
+                spacing: MoreHubStyle.hubSpacing(theme.layout)
+            ) {
+                profileCard
+                quickTiles
+                ForEach(MoreSection.allCases, id: \.self) { section in
+                    sectionBlock(section)
+                }
+            }
+            .padding(MoreHubStyle.hubContentPadding)
+        }
+        .background(theme.scheme.background.color)
+    }
+
+    // MARK: Profile card
+
+    private var profileCard: some View {
+        let layout = theme.layout
+        let chrome = layout.navChrome
+        let radius = MoreHubStyle.profileCornerRadius(layout)
+        return Button(action: onOpenProfile) {
+            HStack(spacing: MoreHubStyle.rowContentSpacing) {
+                avatarBox(chrome)
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(spacing: MoreHubStyle.titleStatusSpacing) {
+                        Text(MoreHubStyle.residentTitle(
+                            accountLabel: accountLabel, navChrome: chrome))
+                            .font(.headline)
+                            .fontWeight(.semibold)
+                            .foregroundStyle(
+                                chrome == .pipBoy
+                                    ? theme.scheme.primary.color
+                                    : theme.scheme.onSurface.color)
+                            .lineLimit(1)
+                        Circle()
+                            .fill(presenceStatus.dotColor(theme.scheme))
+                            .frame(
+                                width: MoreHubStyle.presenceDotSize,
+                                height: MoreHubStyle.presenceDotSize)
+                        Text(MoreHubStyle.presenceLabel(
+                            presenceStatus,
+                            uppercaseHeaders: layout.uppercaseHeaders))
+                            .font(.caption)
+                            .foregroundStyle(theme.scheme.onSurfaceVariant.color)
+                    }
+                    Text("My profile · Bio, picks, classifieds & notes")
+                        .font(.subheadline)
+                        .foregroundStyle(theme.scheme.onSurfaceVariant.color)
+                        .lineLimit(1)
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.system(size: MoreHubStyle.chevronSize))
+                    .foregroundStyle(
+                        MoreHubStyle.profileChevronTintIsPrimary(chrome)
+                            ? theme.scheme.primary.color
+                            : theme.scheme.onSurfaceVariant.color)
+            }
+            .padding(.horizontal, MoreHubStyle.profileRowHPadding)
+            .padding(.vertical, MoreHubStyle.profileRowVPadding)
+        }
+        .buttonStyle(.plain)
+        .background(
+            RoundedRectangle(cornerRadius: radius)
+                .fill(MoreHubStyle.profileSurface(chrome).color(theme.scheme)))
+        .overlay(borderOverlay(layout: layout, radius: radius))
+        .clipShape(RoundedRectangle(cornerRadius: radius))
+        .accessibilityIdentifier("more_item_my_profile")
+    }
+
+    private func avatarBox(_ chrome: NavChrome) -> some View {
+        let box = ZStack {
+            (MoreHubStyle.avatarBoxCornerRadius(chrome) != nil
+                ? AnyShape(RoundedRectangle(
+                    cornerRadius: MoreHubStyle.avatarBoxCornerRadius(chrome)!))
+                : AnyShape(Circle()))
+                .fill(theme.scheme.primaryContainer.color)
+            Image(systemName: "person.crop.circle.fill")
+                .font(.system(size: MoreHubStyle.avatarIconSize))
+                .foregroundStyle(theme.scheme.onPrimaryContainer.color)
+        }
+        .frame(
+            width: MoreHubStyle.avatarBoxSize,
+            height: MoreHubStyle.avatarBoxSize)
+        return box
+    }
+
+    // MARK: Quick tiles
+
+    private var quickTiles: some View {
+        let rows = MoreScreen.quickTiles.chunked(into: 2)
+        return VStack(spacing: MoreHubStyle.quickTileRowSpacing) {
+            ForEach(rows.indices, id: \.self) { rowIndex in
+                HStack(spacing: MoreHubStyle.quickTileRowSpacing) {
+                    ForEach(rows[rowIndex], id: \.self) { tile in
+                        quickTile(tile)
+                    }
+                }
+            }
+        }
+        .accessibilityIdentifier("more_quick_tiles")
+    }
+
+    private func quickTile(_ tile: MoreScreen) -> some View {
+        let layout = theme.layout
+        let chrome = layout.navChrome
+        let radius = MoreHubStyle.tileCornerRadius(layout)
+        return Button(action: { onOpenScreen(tile) }) {
+            HStack(spacing: 10) {
+                ZStack {
+                    RoundedRectangle(
+                        cornerRadius: MoreHubStyle.tileIconBoxCornerRadius(layout))
+                        .fill(MoreHubStyle.tileIconBoxSurface(chrome)
+                            .color(theme.scheme))
+                    Image(systemName: tile.sfSymbol)
+                        .font(.system(size: MoreHubStyle.tileIconSize))
+                        .foregroundStyle(
+                            MoreHubStyle.tileIconTintIsPrimary(chrome)
+                                ? theme.scheme.primary.color
+                                : theme.scheme.onPrimaryContainer.color)
+                }
+                .frame(
+                    width: MoreHubStyle.tileIconBoxSize,
+                    height: MoreHubStyle.tileIconBoxSize)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(theme.header(tile.shortTitle))
+                        .font(.subheadline)
+                        .fontWeight(.semibold)
+                        .lineLimit(1)
+                    Text(tile.subtitle)
+                        .font(.caption)
+                        .foregroundStyle(theme.scheme.onSurfaceVariant.color)
+                        .lineLimit(1)
+                }
+                Spacer()
+            }
+            .padding(.horizontal, MoreHubStyle.tilePaddingH)
+            .padding(.vertical, MoreHubStyle.tilePaddingV)
+            .frame(minHeight: MoreHubStyle.tileMinHeight)
+        }
+        .buttonStyle(.plain)
+        .frame(maxWidth: .infinity)
+        .background(
+            RoundedRectangle(cornerRadius: radius)
+                .fill(MoreHubStyle.tileSurface(chrome).color(theme.scheme)))
+        .overlay(borderOverlay(layout: layout, radius: radius))
+        .clipShape(RoundedRectangle(cornerRadius: radius))
+        .accessibilityIdentifier(tile.testTag)
+    }
+
+    // MARK: Sections
+
+    private func sectionBlock(_ section: MoreSection) -> some View {
+        let layout = theme.layout
+        let chrome = layout.navChrome
+        let radius = MoreHubStyle.sectionCornerRadius(layout)
+        let items = section.items
+        return VStack(
+            alignment: .leading,
+            spacing: MoreHubStyle.sectionColumnSpacing
+        ) {
+            MoreSectionTitleView(title: section.title)
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(items.indices, id: \.self) { index in
+                    sectionRow(items[index])
+                    if index < items.count - 1 {
+                        Divider()
+                            .background(theme.scheme.outlineVariant.color
+                                .opacity(MoreHubStyle.dividerAlpha))
+                            .padding(.leading, MoreHubStyle.dividerLeadingInset)
+                    }
+                }
+            }
+            .background(
+                RoundedRectangle(cornerRadius: radius)
+                    .fill(MoreHubStyle.sectionSurface(chrome).color(theme.scheme)))
+            .overlay(borderOverlay(layout: layout, radius: radius))
+            .clipShape(RoundedRectangle(cornerRadius: radius))
+        }
+        .accessibilityIdentifier(
+            "section_" + MoreHubStyle.snakeCase(section.rawValue))
+    }
+
+    private func sectionRow(_ screen: MoreScreen) -> some View {
+        Button(action: { onOpenScreen(screen) }) {
+            HStack(spacing: MoreHubStyle.rowContentSpacing) {
+                Image(systemName: screen.sfSymbol)
+                    .font(.system(size: MoreHubStyle.rowIconSize))
+                    .foregroundStyle(theme.scheme.primary.color)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(screen.label)
+                        .font(.body)
+                        .lineLimit(1)
+                    if !screen.subtitle.isEmpty {
+                        Text(screen.subtitle)
+                            .font(.subheadline)
+                            .foregroundStyle(theme.scheme.onSurfaceVariant.color)
+                            .lineLimit(1)
+                    }
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.system(size: MoreHubStyle.chevronSize))
+                    .foregroundStyle(theme.scheme.onSurfaceVariant.color
+                        .opacity(MoreHubStyle.rowChevronAlpha))
+            }
+            .padding(.horizontal, MoreHubStyle.rowPaddingH)
+            .padding(.vertical, MoreHubStyle.rowPaddingV)
+            .frame(minHeight: MoreHubStyle.rowMinHeight)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(screen.testTag)
+    }
+
+    // MARK: Shared border
+
+    @ViewBuilder
+    private func borderOverlay(layout: LayoutPack, radius: CGFloat) -> some View {
+        if let border = MoreHubStyle.cardBorder(layout) {
+            RoundedRectangle(cornerRadius: radius)
+                .stroke(border.color(theme.scheme), lineWidth: border.width)
+        }
+    }
+}
+
+// MARK: - Private helpers
+
+private extension Array {
+    /// Consecutive chunks of `size` (`quickTiles.chunked(2)`).
+    func chunked(into size: Int) -> [[Element]] {
+        guard size > 0 else { return [] }
+        var out: [[Element]] = []
+        var index = startIndex
+        while index < endIndex {
+            let next = self.index(index, offsetBy: size, limitedBy: endIndex) ?? endIndex
+            out.append(Array(self[index..<next]))
+            index = next
+        }
+        return out
+    }
+}
+
+/// Type-erased shape for the avatar box (rounded rect on
+/// PIP_BOY / STARGATE_COMMAND, circle elsewhere).
+private struct AnyShape: Shape {
+    private let pathBuilder: (CGRect) -> Path
+
+    init<S: Shape>(_ shape: S) {
+        pathBuilder = { shape.path(in: $0) }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        pathBuilder(rect)
+    }
+}
