@@ -85,6 +85,21 @@ struct AppearanceView: View {
                         palette: activePalette,
                         crtEffectsEnabled: CrtEffectsPreference.shared.isEnabled
                     )
+                    // The featured combos strip (cycle 356): Android mounts
+                    // `FeaturedDesignCombosStrip` after the live preview
+                    // card (`AppearancePicker.kt:180-186`, `:234-240`). A
+                    // tap applies layout then palette through the existing
+                    // bridge path — no new apply path, no joystick reset.
+                    FeaturedDesignCombosStrip(
+                        currentLayoutKey: bridge.appearanceLayoutKey,
+                        currentPaletteKey: bridge.appearancePaletteKey,
+                        onSelectCombo: { combo in
+                            bridge.setLayout(combo.layoutKey)
+                            bridge.setPalette(combo.paletteKey)
+                        }
+                    )
+                    Divider()
+                        .background(theme.scheme.outlineVariant.color)
                     Text(theme.header("Layout pack"))
                         .font(.headline)
                         .fontWeight(.semibold)
