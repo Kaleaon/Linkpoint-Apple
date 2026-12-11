@@ -192,6 +192,19 @@ struct DockedSessionHost: View {
                     _ = window.switchPack(key)
                 }
             }
+            .onChange(of: bridge.imTarget) { _, target in
+                if target != nil {
+                    window.chatMode = .im
+                    window.raisePanel("chat")
+                }
+            }
+            .sheet(item: Binding(
+                get: { bridge.profileTarget },
+                set: { target in if target == nil { bridge.dismissProfile() } }
+            )) { target in
+                ResidentProfileSheet(target: target)
+                    .environmentObject(bridge)
+            }
     }
 
     /// The builders map (the `Main.kt:2892` step, iOS form):
@@ -224,7 +237,9 @@ struct DockedSessionHost: View {
                     Text("The 3D world view lands in a later milestone — this cycle is the login milestone.")
                         .accessibilityLabel("3D world view not available yet"))
             },
-            "chat": { AnyView(ChatComposerView()) },
+            "chat": { AnyView(LocalChatView()) },
+            "chat.im": { AnyView(MessagesView()) },
+            "friends": { AnyView(FriendsView()) },
             "map": { AnyView(MinimapView()) },
             "offers": { AnyView(PendingOffersBannerView()) },
             "groups": { AnyView(GroupChatView()) },
@@ -284,6 +299,8 @@ struct ConnectedView: View {
     @State private var showingAppearance = false
     @State private var showingUpdates = false
     @State private var showingBalance = false
+    @State private var showingMessages = false
+    @State private var showingFriends = false
     @State private var showingGroups = false
     /// The Saved Accounts sheet (mirror cycle 341, Android
     /// a60b1d1c): the Alt Switcher — switch/remove saved
@@ -342,6 +359,11 @@ struct ConnectedView: View {
             .onChange(of: bridge.groupTarget) { _, target in
                 if target != nil {
                     showingGroups = true
+                }
+            }
+            .onChange(of: bridge.imTarget) { _, target in
+                if target != nil {
+                    showingMessages = true
                 }
             }
         }
@@ -518,6 +540,14 @@ struct ConnectedView: View {
         .buttonStyle(.bordered)
         .controlSize(.large)
         .accessibilityIdentifier("topbar_balance_pill")
+        Button("Messages") { showingMessages = true }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
+            .accessibilityIdentifier("session_messages_button")
+        Button("Friends") { showingFriends = true }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
+            .accessibilityIdentifier("session_friends_button")
         Button("Groups") { showingGroups = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
@@ -614,6 +644,14 @@ struct ConnectedView: View {
             .sheet(isPresented: $showingAppearance) { AppearanceView() }
             .sheet(isPresented: $showingUpdates) { UpdateSettingsView(controller: bridge.updates) }
             .sheet(isPresented: $showingBalance) { BalanceAndPaymentsView() }
+            .sheet(isPresented: $showingMessages) {
+                MessagesView()
+                    .environmentObject(bridge)
+            }
+            .sheet(isPresented: $showingFriends) {
+                FriendsView()
+                    .environmentObject(bridge)
+            }
             .sheet(isPresented: $showingGroups) {
                 GroupChatView()
                     .environmentObject(bridge)
@@ -668,6 +706,13 @@ struct ConnectedView: View {
                 set: { target in if target == nil { bridge.dismissPaymentModal() } }
             )) { target in
                 LindenPaymentView(target: target, onDismiss: { bridge.dismissPaymentModal() })
+            }
+            .sheet(item: Binding(
+                get: { bridge.profileTarget },
+                set: { target in if target == nil { bridge.dismissProfile() } }
+            )) { target in
+                ResidentProfileSheet(target: target)
+                    .environmentObject(bridge)
             }
             .alert(
                 "Teleport to SLurl?",

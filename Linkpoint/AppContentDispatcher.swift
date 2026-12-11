@@ -265,15 +265,12 @@ enum AppContentDispatcher {
     }
 }
 
+#if canImport(UIKit)
 /// The dispatcher view: measures its width, frames the active
 /// arm in the design-pack shell (or bare, for legacy chromes),
-/// and switches arms on tab selection. STAGED — the ContentView
-/// wiring is a landing-step patch (D357-5): the mount site
-/// needs the session facts (presence, account label, yaw) from
-/// the bridge, which are the standing base gaps, so no
-/// ContentView patch is staged here and no bridge API is
-/// invented.
+/// and switches arms on tab selection.
 struct AppContentDispatcherView: View {
+    @EnvironmentObject private var bridge: SessionBridge
     var layout: LayoutPack
     var radar: RadarMountInputs = RadarMountInputs()
     var more: MoreMountInputs
@@ -281,6 +278,7 @@ struct AppContentDispatcherView: View {
     var initialTab: DesignPackTab = .chat
 
     @State private var selectedTab: DesignPackTab
+    @State private var showingMessagesSheet = false
 
     init(
         layout: LayoutPack,
@@ -300,8 +298,9 @@ struct AppContentDispatcherView: View {
     var body: some View {
         GeometryReader { proxy in
             let wide = AppContentDispatcher.isWide(width: proxy.size.width)
+            let resolvedShell = resolvedShellInputs()
             let context = AppContentDispatcher.makeShellContext(
-                shell: shell,
+                shell: resolvedShell,
                 selectedTab: selectedTab,
                 isWide: wide,
                 presenceStatus: more.presenceStatus,
@@ -311,6 +310,32 @@ struct AppContentDispatcherView: View {
                 activeContent
             }
         }
+        .onChange(of: bridge.imTarget) { _, target in
+            if target != nil {
+                showingMessagesSheet = true
+            }
+        }
+        .sheet(isPresented: $showingMessagesSheet) {
+            MessagesView()
+                .environmentObject(bridge)
+        }
+        .sheet(item: Binding(
+            get: { bridge.profileTarget },
+            set: { target in if target == nil { bridge.dismissProfile() } }
+        )) { target in
+            ResidentProfileSheet(target: target)
+                .environmentObject(bridge)
+        }
+    }
+
+    private func resolvedShellInputs() -> AppContentShellInputs {
+        var copy = shell
+        let originalMyProfile = shell.onOpenMyProfile
+        copy.onOpenMyProfile = {
+            bridge.openMyProfile()
+            originalMyProfile()
+        }
+        return copy
     }
 
     /// The tab→screen switch (D-MOUNT-1): the single content
@@ -320,9 +345,9 @@ struct AppContentDispatcherView: View {
     private var activeContent: some View {
         switch selectedTab {
         case .chat:
-            ChatComposerView()
+            LocalChatView()
         case .people:
-            GroupChatView()
+            FriendsView()
         case .radar:
             RadarScreenView(layout: layout, inputs: radar)
         case .map:
@@ -334,9 +359,13 @@ struct AppContentDispatcherView: View {
             MoreHubView(
                 accountLabel: more.accountLabel,
                 presenceStatus: more.presenceStatus,
-                onOpenProfile: more.onOpenProfile,
+                onOpenProfile: {
+                    bridge.openMyProfile()
+                    more.onOpenProfile()
+                },
                 onOpenScreen: more.onOpenScreen
             )
         }
     }
 }
+#endif
