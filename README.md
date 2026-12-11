@@ -323,18 +323,34 @@ Building the full `Linkpoint.app` requires a sibling checkout of `Kaleaon/linkpo
 sh scripts/build-linkpoint-base-xcframework.sh ../linkpoint-base
 
 # 2. Build and package Linkpoint.app into build-appetize/Linkpoint.appetize.zip
+#    (clean build into build-appetize/DerivedData by default)
 sh scripts/package-appetize.sh ../linkpoint-base
 sh scripts/verify-appetize-zip.sh build-appetize/Linkpoint.appetize.zip app.linkpoint.viewer
 
 # 3. Run app-hosted iOS Simulator unit & integration tests (LinkpointTests)
+#    To reuse Linkpoint.app without recompiling it, pass the same simulator
+#    destination and DerivedData path to both package-appetize.sh and xcodebuild test:
+DERIVED_DATA_PATH=build-appetize/DerivedData \
+CLEAN_DERIVED_DATA=0 \
+XCODE_DESTINATION="platform=iOS Simulator,name=iPhone 16" \
+  sh scripts/package-appetize.sh ../linkpoint-base
+
 xcodebuild test \
   -project Linkpoint/Linkpoint.xcodeproj \
   -scheme Linkpoint \
   -configuration Debug \
   -sdk iphonesimulator \
   -destination "platform=iOS Simulator,name=iPhone 16" \
-  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+  -derivedDataPath build-appetize/DerivedData \
+  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+  ARCHS=arm64 ONLY_ACTIVE_ARCH=YES
 ```
+
+`scripts/package-appetize.sh` accepts three optional environment variables (keeping clean local defaults when unset):
+
+- `DERIVED_DATA_PATH`: Xcode DerivedData path (default: `build-appetize/DerivedData`).
+- `CLEAN_DERIVED_DATA`: set to `0` to keep an existing `DerivedData` directory for incremental builds (default: `1`, clean build).
+- `XCODE_DESTINATION`: `xcodebuild -destination` value (default: `generic/platform=iOS Simulator`).
 
 ## Stack — settled Nov 28, 2026
 

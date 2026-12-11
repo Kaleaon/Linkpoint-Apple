@@ -71,9 +71,35 @@ jobs:
             ${{ runner.os }}-konan-gradle-
 
       - name: Show Xcode and Swift versions
+        id: toolchain
         run: |
-          xcodebuild -version
-          swift --version
+          XCODE_OUT=$(xcodebuild -version)
+          SWIFT_OUT=$(swift --version)
+          printf '%s\n' "$XCODE_OUT"
+          printf '%s\n' "$SWIFT_OUT"
+
+          XCODE_VER=$(printf '%s\n' "$XCODE_OUT" | awk '/Xcode/{v=$2} /Build version/{b=$3} END{if (v != "" && b != "") printf "%s-%s", v, b; else if (v != "") print v}')
+          if [ -z "$XCODE_VER" ]; then
+            XCODE_VER=$(printf '%s\n' "$XCODE_OUT" | tr '\n' '-' | tr -cs 'A-Za-z0-9._-' '-' | sed 's/^-//; s/-$//')
+          fi
+
+          SWIFT_VER=$(printf '%s\n' "$SWIFT_OUT" | head -1 | sed -nE 's/.*Swift version ([0-9A-Za-z._-]+).*/\1/p')
+          if [ -z "$SWIFT_VER" ]; then
+            SWIFT_VER=$(printf '%s\n' "$SWIFT_OUT" | head -1 | tr -cs 'A-Za-z0-9._-' '-' | sed 's/^-//; s/-$//')
+          fi
+
+          LINKPOINT_BASE_SHA=$(git -C linkpoint-base rev-parse HEAD)
+          echo "xcode_version=$XCODE_VER" >> "$GITHUB_OUTPUT"
+          echo "swift_version=$SWIFT_VER" >> "$GITHUB_OUTPUT"
+          echo "linkpoint_base_sha=$LINKPOINT_BASE_SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Cache SwiftPM build (.build)
+        uses: actions/cache@v4
+        with:
+          path: Linkpoint-Apple/.build
+          key: ${{ runner.os }}-swiftpm-${{ steps.toolchain.outputs.swift_version }}-${{ hashFiles('Linkpoint-Apple/Package.swift', 'Linkpoint-Apple/Linkpoint/**/*.swift', 'Linkpoint-Apple/LinkpointTests/**/*.swift') }}
+          restore-keys: |
+            ${{ runner.os }}-swiftpm-${{ steps.toolchain.outputs.swift_version }}-
 
       - name: Run SwiftPM unit tests (LinkpointCore)
         working-directory: Linkpoint-Apple
@@ -109,25 +135,9 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
-      - name: Build and zip for Appetize
-        working-directory: Linkpoint-Apple
+      - name: Select and boot iOS Simulator
+        id: simulator
         run: |
-          set -o pipefail
-          if ! sh scripts/package-appetize.sh ../linkpoint-base 2>&1 | tee /tmp/appetize-build.log; then
-            grep -E "error:|FAIL:|fatal error:" /tmp/appetize-build.log | head -40 | while IFS= read -r line; do
-              echo "::error::$line"
-            done
-            exit 1
-          fi
-
-      - name: Verify the zip
-        working-directory: Linkpoint-Apple
-        run: sh scripts/verify-appetize-zip.sh build-appetize/Linkpoint.appetize.zip app.linkpoint.viewer
-
-      - name: Run Xcode simulator unit tests (LinkpointTests)
-        working-directory: Linkpoint-Apple
-        run: |
-          set -o pipefail
           SIM_UDID=$(xcrun simctl list devices available -j | python3 -c '
           import json, sys
           data = json.load(sys.stdin)
@@ -145,13 +155,47 @@ jobs:
           ')
           echo "Using iOS Simulator UDID: $SIM_UDID"
           xcrun simctl boot "$SIM_UDID" || true
+          echo "udid=$SIM_UDID" >> "$GITHUB_OUTPUT"
+          echo "destination=platform=iOS Simulator,id=$SIM_UDID" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Xcode DerivedData
+        uses: actions/cache@v4
+        with:
+          path: Linkpoint-Apple/build-appetize/DerivedData
+          key: ${{ runner.os }}-xcode-${{ steps.toolchain.outputs.xcode_version }}-${{ steps.toolchain.outputs.linkpoint_base_sha }}-${{ hashFiles('Linkpoint-Apple/Linkpoint/Linkpoint.xcodeproj/project.pbxproj', 'Linkpoint-Apple/Linkpoint/Linkpoint.xcodeproj/xcshareddata/xcschemes/Linkpoint.xcscheme', 'Linkpoint-Apple/Linkpoint/**/*.swift', 'Linkpoint-Apple/LinkpointTests/**/*.swift') }}
+          restore-keys: |
+            ${{ runner.os }}-xcode-${{ steps.toolchain.outputs.xcode_version }}-${{ steps.toolchain.outputs.linkpoint_base_sha }}-
+
+      - name: Build and zip for Appetize
+        working-directory: Linkpoint-Apple
+        env:
+          DERIVED_DATA_PATH: build-appetize/DerivedData
+          CLEAN_DERIVED_DATA: "0"
+          XCODE_DESTINATION: ${{ steps.simulator.outputs.destination }}
+        run: |
+          set -o pipefail
+          if ! sh scripts/package-appetize.sh ../linkpoint-base 2>&1 | tee /tmp/appetize-build.log; then
+            grep -E "error:|FAIL:|fatal error:" /tmp/appetize-build.log | head -40 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit 1
+          fi
+
+      - name: Verify the zip
+        working-directory: Linkpoint-Apple
+        run: sh scripts/verify-appetize-zip.sh build-appetize/Linkpoint.appetize.zip app.linkpoint.viewer
+
+      - name: Run Xcode simulator unit tests (LinkpointTests)
+        working-directory: Linkpoint-Apple
+        run: |
+          set -o pipefail
           if ! xcodebuild test \
             -project Linkpoint/Linkpoint.xcodeproj \
             -scheme Linkpoint \
             -configuration Debug \
             -sdk iphonesimulator \
-            -destination "platform=iOS Simulator,id=$SIM_UDID" \
-            -derivedDataPath build-test/DerivedData \
+            -destination "${{ steps.simulator.outputs.destination }}" \
+            -derivedDataPath build-appetize/DerivedData \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
@@ -162,6 +206,13 @@ jobs:
             done
             exit 1
           fi
+
+      - name: Prune ephemeral Xcode DerivedData before cache save
+        working-directory: Linkpoint-Apple
+        run: |
+          rm -rf build-appetize/DerivedData/Logs \
+                 build-appetize/DerivedData/Index.noindex \
+                 build-appetize/DerivedData/Build/Products/Debug-iphonesimulator/Linkpoint.app/PlugIns/*.xctest
 
       - name: Upload Appetize zip as artifact
         uses: actions/upload-artifact@v4

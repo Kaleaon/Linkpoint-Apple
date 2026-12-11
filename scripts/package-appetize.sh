@@ -20,13 +20,22 @@
 # Output: build-appetize/Linkpoint.appetize.zip
 #
 # Usage: scripts/package-appetize.sh [path-to-linkpoint-base]
+# Optional environment variables:
+#   DERIVED_DATA_PATH   Xcode DerivedData directory
+#                       (default: build-appetize/DerivedData)
+#   CLEAN_DERIVED_DATA  Set to 0 to reuse DERIVED_DATA_PATH for incremental
+#                       builds (default: 1, clean build)
+#   XCODE_DESTINATION   xcodebuild -destination value
+#                       (default: generic/platform=iOS Simulator)
 # Requires: macOS, Xcode. On any other OS it stops and says so — there is
 # no way to produce a simulator .app without Xcode.
 set -eu
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT_DIR="$REPO_ROOT/build-appetize"
-DERIVED="$OUT_DIR/DerivedData"
+DERIVED="${DERIVED_DATA_PATH:-$OUT_DIR/DerivedData}"
+CLEAN_DERIVED="${CLEAN_DERIVED_DATA:-1}"
+DESTINATION="${XCODE_DESTINATION:-generic/platform=iOS Simulator}"
 ZIP_OUT="$OUT_DIR/Linkpoint.appetize.zip"
 
 if [ "$(uname -s)" != "Darwin" ]; then
@@ -44,13 +53,15 @@ if [ ! -d "$REPO_ROOT/Linkpoint/Frameworks/linkpoint_base.xcframework" ]; then
 fi
 
 echo "== Building Linkpoint for iOS Simulator (Debug, unsigned)"
-rm -rf "$DERIVED"
+if [ "$CLEAN_DERIVED" != "0" ]; then
+  rm -rf "$DERIVED"
+fi
 xcodebuild \
   -project "$REPO_ROOT/Linkpoint/Linkpoint.xcodeproj" \
   -scheme Linkpoint \
   -configuration Debug \
   -sdk iphonesimulator \
-  -destination 'generic/platform=iOS Simulator' \
+  -destination "$DESTINATION" \
   -derivedDataPath "$DERIVED" \
   CODE_SIGNING_ALLOWED=NO \
   CODE_SIGNING_REQUIRED=NO \
@@ -61,6 +72,10 @@ xcodebuild \
 
 APP="$DERIVED/Build/Products/Debug-iphonesimulator/Linkpoint.app"
 [ -d "$APP" ] || { echo "FAIL: build finished but $APP does not exist" >&2; find "$DERIVED/Build/Products" -maxdepth 2 >&2 || true; exit 1; }
+
+# Guard against stale test bundles when reusing DerivedData across runs.
+rm -rf "$APP/PlugIns"/*.xctest
+rmdir "$APP/PlugIns" 2>/dev/null || true
 
 echo "== Zipping $APP"
 rm -f "$ZIP_OUT"
