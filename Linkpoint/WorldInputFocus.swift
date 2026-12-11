@@ -360,7 +360,13 @@ final class WorldInputFocusController: ObservableObject {
     /// and let the input controller go live. Called from
     /// `WorldSurfaceView.onViewportTouchDown`.
     func noteSurfaceTap() {
-        viewportFocused = true
+        // W3 (mirror cycle 346): a surface touch-down re-focuses
+        // the viewport AND clears text-input focus — the trunk's
+        // `requestViewportFocus(clearComposeFocus = true)` on
+        // `onViewportTouchDown`. The first-responder half (the
+        // future world view calling `becomeFirstResponder`) is
+        // the view's job at its call site, not this flag's.
+        requestViewportFocus(clearTextInput: true)
     }
 
     /// Focus loss to a HUD control: a chip, drawer, button,
@@ -378,6 +384,43 @@ final class WorldInputFocusController: ObservableObject {
     /// `WorldSurfaceView.onWindowFocusStateChanged`.
     func noteWindowFocusChanged(_ focused: Bool) {
         viewportFocused = focused
+    }
+
+    /// Re-focus the viewport (mirror cycle 346 W3, Android
+    /// `WorldScreen.requestViewportFocus(clearComposeFocus)`).
+    /// iOS translation (scope Q4): the D78.7 focus state machine
+    /// is REUSED, not replaced — this sets the same flags the
+    /// machine already owns. `clearTextInput: true` clears the
+    /// text-input flag (the trunk's `focusManager.clearFocus()`
+    /// + `composeHudFocused = false`); the actual first-
+    /// responder resign / `becomeFirstResponder` call belongs
+    /// to the future world view at the call site. Setting
+    /// `viewportFocused = true` affirmatively gains focus —
+    /// it defaults FALSE on iOS (D-WF-IOS-1) and nothing here
+    /// changes that default.
+    ///
+    /// Call sites (trunk, in order): surface touch-down
+    /// (`noteSurfaceTap`), overlay close (`noteOverlayClosed`),
+    /// message sent (W9 — the future WorldChatBar's
+    /// `onMessageSent`, next cycle), surface attach/update
+    /// (the future world view).
+    func requestViewportFocus(clearTextInput: Bool = false) {
+        if clearTextInput {
+            textInputFocused = false
+        }
+        viewportFocused = true
+    }
+
+    /// Overlay closed (trunk `LaunchedEffect(isActive,
+    /// anyOverlayOpen, surfaceViewRef)`): with the world active,
+    /// no overlay open, and no text field focused, focus returns
+    /// to the viewport. Called by the future world view when its
+    /// last overlay closes — NOT on every overlay state change
+    /// (the trunk's effect fires on the close edge only).
+    func noteOverlayClosed() {
+        if worldActive && !textInputFocused {
+            requestViewportFocus(clearTextInput: true)
+        }
     }
 
     /// Escape while the world view is focused: cancels a

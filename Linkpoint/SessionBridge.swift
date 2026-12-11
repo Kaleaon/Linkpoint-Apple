@@ -2873,6 +2873,39 @@ final class SessionBridge: ObservableObject {
     /// to 5,000-ARC steps on write (T17).
     @Published var quickPrefsMaxAvatarComplexity: Int = QuickPrefsMath.complexityDefault
 
+    /// Movement dispatch state (mirror cycle 346 W1, Android
+    /// a60b1d1c `WorldScreen.kt` dispatch loop +
+    /// `ViewerSession.kt:5914` `setMovement`). SHELL-CARRIED:
+    /// base `f251ca87` has no `setMovement` turn/mouselook/
+    /// fromAutoPilot, no `AutoPilotState`, and no locomotion
+    /// snapshot (B346-1–B346-3), so this leg holds the dispatch
+    /// state locally and does NOT claim a grid AgentUpdate.
+    /// The wire send is `movementWireState`, pending the base
+    /// verb — the loop dispatches into `setMovement` below and
+    /// the state is visible to the world view + diagnostics.
+    /// Published locomotion snapshot (trunk `_locomotion`).
+    @Published var movementLocomotion = MovementLocomotionState()
+    /// Shell AutoPilot state (trunk `autoPilot: StateFlow`,
+    /// B346-2). Defaults Idle; manual input cancels it.
+    @Published var movementAutoPilotState = AutoPilotState.idle
+    /// Whether the last dispatch reached the grid (B346-1).
+    @Published var movementWireState = MovementWireState.pendingBaseGapB346_1
+    /// Last state handed to `setMovement` (nil until the loop
+    /// runs once). Diagnostics + the world view read this, not
+    /// the grid.
+    @Published private(set) var lastDispatchedMovement: MovementControlState?
+    /// Body yaw in radians (0 faces east, trunk
+    /// `ViewerSession.bodyYaw`). Updated by `setMovement`;
+    /// the future world view / renderer feeds live yaw here —
+    /// until then the loop holds the last dispatched yaw
+    /// (never invented).
+    private(set) var movementBodyYaw: Float = 0
+    /// The W1 dispatch loop (16/33 ms ticks). Created by
+    /// `startMovementDispatch`, cancelled by
+    /// `stopMovementDispatch`. Nil until the world view asks
+    /// for it — the loop never starts itself.
+    private var movementDispatchLoop: MovementDispatchLoop?
+
     /// The account the chat-log file belongs to (mirror cycle 340,
     /// Android a60b1d1c): set at login, cleared at logout. The file
     /// is per-account, never per-session — the transcript survives
@@ -9146,5 +9179,94 @@ final class SessionBridgePreloadSource: PredictivePreloadSceneSource {
 
     func avatarAppearance(for fullId: UUID) -> AvatarAppearanceSnapshot? {
         bridge?.avatarAppearance(for: fullId)
+    }
+}
+
+// MARK: - Movement dispatch (mirror cycle 346 W1, Android a60b1d1c)
+//
+// The W1 dispatch loop in iOS parameters. The bridge is the loop's
+// feed AND sink: axes come from `worldInputController`, fly from
+// the cycle-344 Quick-Prefs switch, yaw from `movementBodyYaw`,
+// AutoPilot from `movementAutoPilotState`. The joystick feed is
+// neutral until the staged-338 joystick lands and wires its state
+// in; mouselook is false until the renderer leg owns a camera-mode
+// feed; the orbit hook is a no-op until the renderer leg wires a
+// rig verb. None of those feeds is faked — each is documented
+// where it defaults.
+
+extension SessionBridge: MovementDispatchFeed, MovementSessionSink {
+
+    var movementAxes: WorldInputAxes { worldInputController.axes }
+
+    var movementJoystick: MovementJoystickSample { .neutral }
+
+    /// Held on-screen pad buttons (W6 DPad). `.none` until the pad
+    /// lands and wires its pressed state in — the loop resolves
+    /// correctly without them (stick / steps only).
+    var movementPressedButtons: MovementPressedButtons { .none }
+
+    var movementIsFlying: Bool { quickPrefsIsFlying }
+
+    var movementIsMouselook: Bool { false }
+
+    var movementYaw: Float { movementBodyYaw }
+
+    var movementAutoPilotIsIdle: Bool { movementAutoPilotState == .idle }
+
+    var movementBatterySaverEnabled: Bool {
+        graphicsRenderPreferences.batterySaverEnabled
+    }
+
+    func movementOrbitByYaw(_ radians: Float) {
+        // Renderer leg: no camera-rig orbit verb on the bridge yet
+        // (the turn-pulse orbit half). Recorded nowhere — the loop
+        // still dispatches the turn step, which is the movement
+        // half. Do NOT invent a rig call here.
+        _ = radians
+    }
+
+    /// Shell-carried `setMovement` (trunk `ViewerSession.kt:5914`).
+    /// Applies the trunk rule locally — AutoPilot cancel, run rule,
+    /// locomotion snapshot, body-yaw update (see
+    /// `MovementSessionApply`) — and records the dispatch. It does
+    /// NOT send an AgentUpdate: base has no `setMovement` with
+    /// turn/mouselook/fromAutoPilot (B346-1), so `movementWireState`
+    /// stays `.pendingBaseGapB346_1` until the base verb lands.
+    /// When it lands, this is the one place that gains the send.
+    func setMovement(_ state: MovementControlState) {
+        let applied = MovementSessionApply.apply(
+            state,
+            alwaysRun: quickPrefsAlwaysRun,
+            currentAutoPilot: movementAutoPilotState,
+            isSeated: movementLocomotion.isSeated)
+        movementAutoPilotState = applied.autoPilot
+        movementLocomotion = applied.locomotion
+        movementBodyYaw = applied.bodyYaw
+        lastDispatchedMovement = state
+    }
+
+    /// Start the W1 dispatch loop. Called by the future world view
+    /// when it becomes active. Idempotent — a running loop is left
+    /// alone. Subscribes the loop to `worldInputController`
+    /// movement pulses (W2) for as long as it runs.
+    func startMovementDispatch() {
+        guard movementDispatchLoop == nil else { return }
+        let loop = MovementDispatchLoop(feed: self, sink: self)
+        movementDispatchLoop = loop
+        worldInputController.onMovementPulse = { [weak loop] action in
+            loop?.pulse(action)
+        }
+        loop.start()
+    }
+
+    /// Stop the W1 dispatch loop (the trunk's inactive branch):
+    /// cancel the loop, drop the pulse subscription, clear held
+    /// input, and dispatch a zero movement state.
+    func stopMovementDispatch() {
+        movementDispatchLoop?.stop()
+        movementDispatchLoop = nil
+        worldInputController.onMovementPulse = nil
+        worldInputController.clearHeld()
+        setMovement(.zero)
     }
 }

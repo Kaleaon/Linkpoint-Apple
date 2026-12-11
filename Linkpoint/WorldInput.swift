@@ -935,6 +935,16 @@ final class WorldInputController: ObservableObject {
     /// Discrete (non-hold) actions emit here once on key-down.
     var onAction: ((WorldAction) -> Void)?
 
+    /// One-shot key-down pulses for holdable movement/camera actions
+    /// (mirror cycle 346 W2, Android `WorldInput.movementPulses`:
+    /// `MutableSharedFlow`, buffer 32). A first key-down of a hold
+    /// action emits here even when key-up arrives between frame
+    /// ticks, so rapid nav-key taps still register a clean step.
+    /// The dispatch loop subscribes through `SessionBridge`
+    /// (`startMovementDispatch`); nil until then — pulses are
+    /// dropped, never queued.
+    var onMovementPulse: ((WorldAction) -> Void)?
+
     /// True while the 3D world screen is active and eligible for hardware input.
     @Published var worldActive: Bool = false {
         didSet { if oldValue && !worldActive { clearHeld() } }
@@ -1160,6 +1170,15 @@ final class WorldInputController: ObservableObject {
 
         guard isGamepad ? config.gamepadEnabled : config.keyboardEnabled else { return false }
         guard let matchedAction = resolveKeyboardAction(key: key, shift: shift, ctrl: ctrl, alt: alt) else {
+            // If modifiers changed while a holdable key was down
+            // (e.g. Shift released before Arrow/A/D), still release
+            // any held action bound to this physical key so movement
+            // never gets stuck (W2 companion fix — trunk
+            // `WorldInput.kt` now returns true here). Keyboard
+            // only: the trunk guards this path with `!isGamepad`.
+            if action == .up && !isGamepad && releaseAllHoldingKey(key: key) {
+                return true
+            }
             return false
         }
 
@@ -1167,15 +1186,30 @@ final class WorldInputController: ObservableObject {
         switch action {
         case .down:
             if matchedAction.isHold {
-                heldActions.insert(matchedAction)
+                // A first key-down of a hold action emits a movement
+                // pulse (W2): rapid taps where down + up arrive
+                // between frame ticks still step. Repeats do not
+                // re-emit (trunk: `newlyPressed && repeatCount == 0`).
+                let newlyPressed = heldActions.insert(matchedAction).inserted
+                if newlyPressed && repeatCount == 0 {
+                    onMovementPulse?(matchedAction)
+                }
                 recomputeAxes()
             } else if repeatCount == 0 {
                 onAction?(matchedAction)
             }
         case .up:
             if matchedAction.isHold {
-                heldActions.remove(matchedAction)
-                recomputeAxes()
+                let removed = heldActions.remove(matchedAction) != nil
+                // A key-up with changed modifiers still releases a
+                // held action bound to this physical key (W2); when
+                // it released something it already recomputed the
+                // axes, so do not recompute twice. Keyboard only:
+                // the trunk guards this with `if (!isGamepad)`.
+                let releasedOthers = isGamepad ? false : releaseAllHoldingKey(key: key)
+                if removed && !releasedOthers {
+                    recomputeAxes()
+                }
             } else {
                 // Release any other hold action sharing this physical key
                 // when modifiers changed.
@@ -1204,7 +1238,14 @@ final class WorldInputController: ObservableObject {
         switch action {
         case .down:
             if matchedAction.isHold {
-                heldActions.insert(matchedAction)
+                // Same W2 pulse rule as the keyboard path (the trunk
+                // emits from the shared key handler): first press
+                // only, no repeats. Gamepad key-up never calls
+                // `releaseAllHoldingKey` (trunk: `if (!isGamepad)`).
+                let newlyPressed = heldActions.insert(matchedAction).inserted
+                if newlyPressed && repeatCount == 0 {
+                    onMovementPulse?(matchedAction)
+                }
                 recomputeAxes()
             } else if repeatCount == 0 {
                 onAction?(matchedAction)
@@ -1244,13 +1285,19 @@ final class WorldInputController: ObservableObject {
         recomputeAxes()
     }
 
-    private func releaseAllHoldingKey(key: WorldKey) {
+    /// Release every held action bound to this physical key.
+    /// Returns true when anything was released (W2: the caller
+    /// uses it to decide whether the key-up was consumed, and
+    /// to avoid a second `recomputeAxes`).
+    @discardableResult
+    private func releaseAllHoldingKey(key: WorldKey) -> Bool {
         var changed = false
         for act in heldActions where (config.keyBindings[act] ?? []).contains(where: { $0.key == key }) {
             heldActions.remove(act)
             changed = true
         }
         if changed { recomputeAxes() }
+        return changed
     }
 
     private func resolveKeyboardAction(key: WorldKey, shift: Bool, ctrl: Bool, alt: Bool) -> WorldAction? {
