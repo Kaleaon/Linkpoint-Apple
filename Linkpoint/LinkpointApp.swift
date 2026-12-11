@@ -219,11 +219,7 @@ struct DockedSessionHost: View {
     /// would break the Xcode build.
     private static func panelBuilders() -> [String: () -> AnyView] {
         [
-            "world_3d": {
-                AnyView(
-                    Text("The 3D world view lands in a later milestone — this cycle is the login milestone.")
-                        .accessibilityLabel("3D world view not available yet"))
-            },
+            "world_3d": { AnyView(KeyedWorldViewportHost()) },
             "chat": { AnyView(ChatComposerView()) },
             "map": { AnyView(MinimapView()) },
             "offers": { AnyView(PendingOffersBannerView()) },
@@ -239,8 +235,19 @@ struct DockedSessionHost: View {
     }
 }
 
-/// Placeholder for the connected state: agent name, region and a
-/// logout button. The world view replaces this in a later milestone.
+/// Wrapper that keys `WorldViewportHostView` by `bridge.renderBackend`
+/// inside static panel-builder closures (`DockedSessionHost`).
+private struct KeyedWorldViewportHost: View {
+    @EnvironmentObject private var bridge: SessionBridge
+
+    var body: some View {
+        WorldViewportHostView()
+            .id(bridge.renderBackend)
+    }
+}
+
+/// Connected session view hosting the live 3D MetalKit world viewport
+/// alongside session controls, settings sheets, and logout.
 struct ConnectedView: View {
     let session: ConnectedSession
     @EnvironmentObject private var bridge: SessionBridge
@@ -383,37 +390,15 @@ struct ConnectedView: View {
         Text("Voice calls are not wired yet — this line reports the region's voice availability only.")
             .linkpointFont(13)
             .foregroundStyle(.secondary)
-        // Mirror cycle 177: the world placeholder is keyed by the
-        // selected render backend (the trunk's
-        // `key(renderEngineBackend)` in Root.kt) — when the Metal
-        // world view lands, the same key tears the old engine down
-        // and mounts the new one on a backend change.
-        Group {
-            Text("The 3D world view lands in a later milestone — this cycle is the login milestone.")
-                .linkpointFont(13)
-                .foregroundStyle(.secondary)
-            if bridge.renderBackendStatus.showFallbackBanner {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(bridge.renderBackendStatus.fallbackReason ?? "Running on Reduced Metal.")
-                        .linkpointFont(13)
-                        .foregroundStyle(.secondary)
-                    HStack(spacing: 12) {
-                        Button("Dismiss") { bridge.dismissRenderFallbackNotice() }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                            .accessibilityIdentifier("render_fallback_dismiss_button")
-                        Button("Open Graphics Settings") {
-                            bridge.dismissRenderFallbackNotice()
-                            showingGraphicsSettings = true
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .accessibilityIdentifier("render_fallback_settings_button")
-                    }
-                }
-                .accessibilityIdentifier("render_fallback_banner")
-            }
-        }
+        // Live 3D MetalKit world viewport keyed by `bridge.renderBackend`
+        // (trunk `key(renderEngineBackend)` in Root.kt) so switching
+        // backends in Graphics Settings tears down and recreates the engine.
+        WorldViewportHostView(
+            onOpenGraphicsSettings: { showingGraphicsSettings = true },
+            onOpenVoiceControls: { showingVoiceModeration = true }
+        )
+        .frame(minHeight: 420)
+        .clipShape(RoundedRectangle(cornerRadius: 14))
         .id(bridge.renderBackend)
     }
 

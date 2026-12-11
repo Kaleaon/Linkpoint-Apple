@@ -2909,6 +2909,9 @@ final class SessionBridge: ObservableObject {
     /// `stopMovementDispatch`. Nil until the world view asks
     /// for it — the loop never starts itself.
     private var movementDispatchLoop: MovementDispatchLoop?
+    /// Camera-orbit callback wired by the active `WorldViewportHostView`
+    /// so D-pad and hardware-key turn pulses orbit the camera rig.
+    var onMovementOrbitYaw: ((Float) -> Void)?
 
     /// Movement-pad state (mirror cycle 347 W6, Android
     /// a60b1d1c `WorldScreen.kt` movement pad). The pad style
@@ -9265,11 +9268,13 @@ extension SessionBridge: MovementDispatchFeed, MovementSessionSink {
     }
 
     func movementOrbitByYaw(_ radians: Float) {
-        // Renderer leg: no camera-rig orbit verb on the bridge yet
-        // (the turn-pulse orbit half). Recorded nowhere — the loop
-        // still dispatches the turn step, which is the movement
-        // half. Do NOT invent a rig call here.
-        _ = radians
+        onMovementOrbitYaw?(radians)
+    }
+
+    /// Update `movementBodyYaw` when the camera rig turns the avatar heading
+    /// in lockstep (`CameraRigMode.follow` or `.mouselook`).
+    func noteCameraCoupledAvatarYaw(_ yaw: Float) {
+        movementBodyYaw = CameraRigCouplingPolicy.wrapAngle(yaw)
     }
 
     /// Shell-carried `setMovement` (trunk `ViewerSession.kt:5914`).

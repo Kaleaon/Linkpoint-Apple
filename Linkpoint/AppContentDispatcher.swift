@@ -265,15 +265,13 @@ enum AppContentDispatcher {
     }
 }
 
+#if canImport(UIKit)
 /// The dispatcher view: measures its width, frames the active
 /// arm in the design-pack shell (or bare, for legacy chromes),
-/// and switches arms on tab selection. STAGED — the ContentView
-/// wiring is a landing-step patch (D357-5): the mount site
-/// needs the session facts (presence, account label, yaw) from
-/// the bridge, which are the standing base gaps, so no
-/// ContentView patch is staged here and no bridge API is
-/// invented.
+/// and switches arms on tab selection.
 struct AppContentDispatcherView: View {
+    @EnvironmentObject private var bridge: SessionBridge
+
     var layout: LayoutPack
     var radar: RadarMountInputs = RadarMountInputs()
     var more: MoreMountInputs
@@ -328,8 +326,8 @@ struct AppContentDispatcherView: View {
         case .map:
             MinimapView()
         case .world:
-            Text("The 3D world view lands in a later milestone — this cycle is the login milestone.")
-                .accessibilityLabel("3D world view not available yet")
+            WorldViewportHostView()
+                .id(bridge.renderBackend)
         case .more:
             MoreHubView(
                 accountLabel: more.accountLabel,
@@ -340,3 +338,4 @@ struct AppContentDispatcherView: View {
         }
     }
 }
+#endif

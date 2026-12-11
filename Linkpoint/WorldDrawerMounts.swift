@@ -85,10 +85,10 @@ enum WorldDrawerGeometry {
 struct WorldDrawerMount: View {
     @Binding var cockpit: WorldCockpitState
 
-    /// The staged-339 AO host (required — the AO drawer takes
-    /// `@ObservedObject var host: AoHost`). The world view owns
-    /// it; this mount never constructs or fakes one.
-    var aoHost: AoHost
+    /// The app-level D261 client-side AO store + session adapter
+    /// (wired from `LinkpointApp`'s `@StateObject` instances).
+    var aoStore: ClientAoStore
+    var aoAdapter: ClientAoSessionAdapter
 
     /// An object pick is open (Android `pick != null`): drawers
     /// stay hidden while picking.
@@ -114,7 +114,7 @@ struct WorldDrawerMount: View {
                     QuickPrefsView()
                         .frame(maxWidth: WorldDrawerGeometry.drawerMaxWidth)
                 case .ao:
-                    WorldAoDrawer(host: aoHost)
+                    ClientAoSettingsView(store: aoStore, adapter: aoAdapter)
                         .frame(maxWidth: WorldDrawerGeometry.drawerMaxWidth)
                 case .toolsMenu:
                     WorldToolsMenu(
