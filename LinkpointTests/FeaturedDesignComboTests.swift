@@ -19,22 +19,26 @@ final class FeaturedDesignComboTests: XCTestCase {
 
     // MARK: - The table itself
 
-    func testCountIsSix() {
-        XCTAssertEqual(FeaturedDesignCombos.all.count, 6)
+    func testCountIsTwelve() {
+        XCTAssertEqual(FeaturedDesignCombos.all.count, 12)
     }
 
     func testCatalogueOrder() {
         XCTAssertEqual(
             FeaturedDesignCombos.all.map(\.id),
-            ["pipboy_3000", "mojave_amber", "stargate_atlantis",
-             "liquid_glass_light", "m3_expressive_dark", "lcars_tng"])
+            ["liquid_glass_light", "pipboy_3000", "mojave_amber",
+             "metro_zune_hd", "winamp_classic_combo", "win95_desktop",
+             "frutiger_aero_glass", "psp_xmb_wave", "mac_aqua_gel",
+             "stargate_atlantis", "m3_expressive_dark", "lcars_tng"])
     }
 
     func testLabelsVerbatim() {
         XCTAssertEqual(
             FeaturedDesignCombos.all.map(\.label),
-            ["Pip-Boy 3000", "Mojave Amber", "Stargate Atlantis",
-             "Liquid Glass", "M3 Expressive", "LCARS TNG"])
+            ["Liquid Glass", "Pip-Boy 3000", "Mojave Amber",
+             "Zune Metro", "Winamp 2.x", "Windows 95",
+             "Frutiger Aero", "PSP XMB", "Mac OS Aqua",
+             "Stargate Atlantis", "M3 Expressive", "LCARS TNG"])
     }
 
     // MARK: - Resolution against the live iOS tables
@@ -59,16 +63,16 @@ final class FeaturedDesignComboTests: XCTestCase {
         }
     }
 
-    func testLayoutKeysInTwelvePacks() {
-        XCTAssertEqual(LayoutPacks.all.count, 12)
+    func testLayoutKeysInSeventeenPacks() {
+        XCTAssertEqual(LayoutPacks.all.count, 17)
         let keys = Set(LayoutPacks.all.map(\.key))
         for combo in FeaturedDesignCombos.all {
             XCTAssertTrue(keys.contains(combo.layoutKey), "combo \(combo.id)")
         }
     }
 
-    func testPaletteKeysInFiftyOnePalettes() {
-        XCTAssertEqual(Palettes.all.count, 51)
+    func testPaletteKeysInFiftySixPalettes() {
+        XCTAssertEqual(Palettes.all.count, 56)
         let keys = Set(Palettes.all.map(\.key))
         for combo in FeaturedDesignCombos.all {
             XCTAssertTrue(keys.contains(combo.paletteKey), "combo \(combo.id)")

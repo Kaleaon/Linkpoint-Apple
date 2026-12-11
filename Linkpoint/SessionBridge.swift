@@ -657,12 +657,14 @@ final class SessionBridge: ObservableObject {
     /// from login.
     @Published private(set) var appearanceLayoutKey: String = AppearanceValue.default.layoutKey
     @Published private(set) var appearancePaletteKey: String = AppearanceValue.default.paletteKey
+    /// Whether Liquid Glass AGSL refractive shaders, frosted blur, and animated silk-wave effects are enabled for this account — the Android `ViewerHost.glassEffectsEnabled` (ViewerHost.kt:346-348). Default true, matching Android; a remembered account's stored value governs from launch, a logged-in account's from login.
+    @Published private(set) var glassEffectsEnabled: Bool = AppearanceValue.default.glassEffectsEnabled
 
     /// The resolved theme for the current keys — the environment
     /// value ContentView injects. Recomputed on every read, so a
     /// key change re-themes the app with no reload.
     var appearanceTheme: LinkpointTheme {
-        LinkpointTheme.resolve(paletteKey: appearancePaletteKey, layoutKey: appearanceLayoutKey)
+        LinkpointTheme.resolve(paletteKey: appearancePaletteKey, layoutKey: appearanceLayoutKey, glassEffectsEnabled: glassEffectsEnabled)
     }
     /// The region's voice gate state (voice gate, base 5569886f):
     /// what the session UI shows — voice available (WebRTC),
@@ -1171,6 +1173,7 @@ final class SessionBridge: ObservableObject {
                 gridKey: remembered.gridKey, name: remembered.name))
             self.appearanceLayoutKey = appearance.layoutKey
             self.appearancePaletteKey = appearance.paletteKey
+            self.glassEffectsEnabled = appearance.glassEffectsEnabled
         }
         // U-74 accessibility (mirror cycle 43): the same
         // pre-login rule — a REMEMBERED account's stored
@@ -1910,6 +1913,7 @@ final class SessionBridge: ObservableObject {
                 let rememberedAppearance = self.rememberedAppearance()
                 self.appearanceLayoutKey = rememberedAppearance.layoutKey
                 self.appearancePaletteKey = rememberedAppearance.paletteKey
+                self.glassEffectsEnabled = rememberedAppearance.glassEffectsEnabled
                 // U-65: the stored Omnifilter + CmdLine files survive
                 // logout (per-account, NOT cleared on
                 // connect/disconnect) — only the live account
@@ -8846,12 +8850,14 @@ final class SessionBridge: ObservableObject {
                 gridKey: account.gridKey, name: account.name)
             appearanceLayoutKey = pending.layoutKey
             appearancePaletteKey = pending.paletteKey
+            glassEffectsEnabled = pending.glassEffectsEnabled
             return
         }
         let parsed = AppearanceValue.parse(AppearanceStore.load(
             gridKey: account.gridKey, name: account.name))
         appearanceLayoutKey = parsed.layoutKey
         appearancePaletteKey = parsed.paletteKey
+        glassEffectsEnabled = parsed.glassEffectsEnabled
     }
 
     /// Apply a layout pack now (the theme re-resolves live) and
@@ -8870,9 +8876,15 @@ final class SessionBridge: ObservableObject {
         saveAppearance()
     }
 
+    /// Apply the glass-effects choice now (the theme re-resolves live) and persist it, same rule as `setLayout` — the Android `ViewerHost.setGlassEffectsEnabled` (ViewerHost.kt:946-949).
+    func setGlassEffectsEnabled(_ enabled: Bool) {
+        glassEffectsEnabled = enabled
+        saveAppearance()
+    }
+
     private func saveAppearance() {
         let value = AppearanceValue(
-            layoutKey: appearanceLayoutKey, paletteKey: appearancePaletteKey)
+            layoutKey: appearanceLayoutKey, paletteKey: appearancePaletteKey, glassEffectsEnabled: glassEffectsEnabled)
         if let account = appearanceAccount {
             AppearanceStore.save(
                 AppearanceValue.serialize(value),

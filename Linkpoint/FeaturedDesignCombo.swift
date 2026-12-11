@@ -77,7 +77,7 @@
 // combo). The component keys DO have trunk fallbacks, mirrored
 // verbatim on iOS: unknown layout key → `LayoutPacks.default`
 // (POLISHED — `LayoutPacks.kt:276,288`); unknown palette key →
-// the first palette (`ink` — `Palettes.kt:61`). All six combos
+// the first palette (`ink` — `Palettes.kt:61`). All twelve combos
 // resolve, so neither fallback fires for the table itself.
 //
 // SOURCE PINS (fresh this leg, gh_fetch.py --blob reads):
@@ -102,12 +102,15 @@ struct FeaturedDesignCombo: Equatable, Identifiable {
     var paletteKey: String
 }
 
-/// The six featured combos — the Android `FEATURED_COMBOS` table
-/// (`LayoutPacks.kt:279-286`), same order, same ids, same labels,
+/// The twelve featured combos — the Android `FEATURED_COMBOS` table
+/// (`LayoutPacks.kt:384-398` @ 853f4c00), same order, same ids, same labels,
 /// same keys, verbatim.
 enum FeaturedDesignCombos {
 
     static let all: [FeaturedDesignCombo] = [
+        FeaturedDesignCombo(
+            id: "liquid_glass_light", label: "Liquid Glass",
+            layoutKey: "liquid_glass", paletteKey: "liquid_glass"),
         FeaturedDesignCombo(
             id: "pipboy_3000", label: "Pip-Boy 3000",
             layoutKey: "pipboy", paletteKey: "pipboy_green"),
@@ -115,11 +118,26 @@ enum FeaturedDesignCombos {
             id: "mojave_amber", label: "Mojave Amber",
             layoutKey: "pipboy", paletteKey: "pipboy_amber"),
         FeaturedDesignCombo(
+            id: "metro_zune_hd", label: "Zune Metro",
+            layoutKey: "metro", paletteKey: "metro_zune"),
+        FeaturedDesignCombo(
+            id: "winamp_classic_combo", label: "Winamp 2.x",
+            layoutKey: "winamp", paletteKey: "winamp_classic"),
+        FeaturedDesignCombo(
+            id: "win95_desktop", label: "Windows 95",
+            layoutKey: "win95", paletteKey: "win95_classic"),
+        FeaturedDesignCombo(
+            id: "frutiger_aero_glass", label: "Frutiger Aero",
+            layoutKey: "frutiger_aero", paletteKey: "aero_aurora"),
+        FeaturedDesignCombo(
+            id: "psp_xmb_wave", label: "PSP XMB",
+            layoutKey: "psp_xmb", paletteKey: "xmb_wave"),
+        FeaturedDesignCombo(
+            id: "mac_aqua_gel", label: "Mac OS Aqua",
+            layoutKey: "mac_aqua", paletteKey: "aqua_pinstripe"),
+        FeaturedDesignCombo(
             id: "stargate_atlantis", label: "Stargate Atlantis",
             layoutKey: "stargate", paletteKey: "stargate_atlantis"),
-        FeaturedDesignCombo(
-            id: "liquid_glass_light", label: "Liquid Glass",
-            layoutKey: "liquid_glass", paletteKey: "liquid_glass"),
         FeaturedDesignCombo(
             id: "m3_expressive_dark", label: "M3 Expressive",
             layoutKey: "m3_expressive", paletteKey: "material_design_dark"),
@@ -219,7 +237,7 @@ private struct FeaturedDesignComboChip: View {
 
     /// The combo's palette — resolved through `Palettes.byKey`,
     /// so an unknown key falls back to the first palette (`ink`),
-    /// the trunk rule (`Palettes.kt:61`). All six combos resolve.
+    /// the trunk rule (`Palettes.kt:61`). All twelve combos resolve.
     private var comboPalette: PaletteDef { Palettes.byKey(combo.paletteKey) }
 
     private var shape: SettingsShape { SettingsThemeStyle.buttonShape(activeLayout) }

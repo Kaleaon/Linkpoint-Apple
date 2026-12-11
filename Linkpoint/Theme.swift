@@ -231,16 +231,38 @@ enum NavChrome {
     case pipBoy
     /// Stargate Command chevron console with 7-chevron telemetry strip and angular tactical framing.
     case stargateCommand
-    /// Translucent floating Liquid Glass capsule dock with specular hairline rims and airy pill radii.
+    /// Translucent floating Liquid Glass capsule dock with AGSL refractive shaders and frosted panels.
     case liquidGlass
+    /// Classic Winamp beveled gunmetal player with sunken LED readout, live spectrum EQ, and transport dock.
+    case winampClassic
+    /// Authentic Windows 95/98 chiseled 3D beveled desktop chrome with titlebars and bottom Start taskbar.
+    case win95Classic
+    /// Late-2000s Frutiger Aero glossy wet-glass panels, 48% specular horizon reflection, and glowing orb taskbar.
+    case frutigerAero
+    /// PlayStation PSP XMB minimalist cross-media bar floating over animated undulating silk wave ribbons.
+    case pspXmb
+    /// Classic Mac OS X Aqua brushed pinstripe chrome, left traffic-light gel controls, and floating glass dock.
+    case macAqua
     /// Bold Material Design 3 Expressive geometry with high-contrast pill indicators and expressive typography.
     case m3Expressive
 }
 
+extension NavChrome {
+    /// True when this layout pack utilizes frosted backdrop blur, refractive AGSL shaders, or animated glass atmosphere — the Android `NavChrome.supportsGlassEffects()` (LayoutPacks.kt:55-63).
+    var supportsGlassEffects: Bool {
+        switch self {
+        case .liquidGlass, .frutigerAero, .macAqua, .orbitalHud, .bottomDock, .pspXmb:
+            return true
+        default:
+            return false
+        }
+    }
+}
+
 /// Immutable structural geometry & typography contract for a layout
 /// pack — the Android LayoutPack data class, same fields, same
-/// values. Any of the 12 layout packs pairs orthogonally with any of
-/// the 51 Ktheme palettes (design §7: geometry ⊥ colour).
+/// values. Any of the 17 layout packs pairs orthogonally with any of
+/// the 56 Ktheme palettes (design §7: geometry ⊥ colour).
 struct LayoutPack {
     var key: String
     var name: String
@@ -411,7 +433,7 @@ enum LayoutPacks {
     static let liquidGlass = LayoutPack(
         key: "liquid_glass",
         name: "Liquid Glass",
-        subtitle: "Frosted floating capsule dock, specular rims & airy depth",
+        subtitle: "Frosted refractive AGSL glass capsules, specular rims & HUD lenses",
         navChrome: .liquidGlass,
         cornerSmall: 16, cornerMedium: 22, cornerLarge: 28,
         borderWidth: 1,
@@ -436,7 +458,82 @@ enum LayoutPacks {
         headerLetterSpacing: 0.1,
         headlineWeight: .bold)
 
-    static let all: [LayoutPack] = [polished, terminal, lcars, metro, ruleRail, press, orbital, compact, pipBoy, stargate, liquidGlass, m3Expressive]
+    /// Mirror cycle 370 (Android 853f4c00, release v2.0.0.107):
+    /// the 5 classic app skin packs — values verbatim from
+    /// LayoutPacks.kt @ 853f4c00, translated to iOS parameters
+    /// (Font.Design for FontFamily, headlineWeight per
+    /// `typographyFor`).
+    static let winamp = LayoutPack(
+        key: "winamp",
+        name: "Winamp Classic",
+        subtitle: "3D beveled gunmetal chassis, LED spectrum EQ & transport dock",
+        navChrome: .winampClassic,
+        cornerSmall: 0, cornerMedium: 1, cornerLarge: 2,
+        borderWidth: 1.5,
+        useVoidBackground: false,
+        uppercaseHeaders: true,
+        displayDesign: .monospaced, bodyDesign: .monospaced,
+        spacingUnit: 8,
+        headerLetterSpacing: 1.1,
+        headlineWeight: .bold)
+
+    static let win95 = LayoutPack(
+        key: "win95",
+        name: "Windows 95",
+        subtitle: "Chiseled 3D beveled frames, classic titlebars & Start taskbar",
+        navChrome: .win95Classic,
+        cornerSmall: 0, cornerMedium: 0, cornerLarge: 0,
+        borderWidth: 1.5,
+        useVoidBackground: false,
+        uppercaseHeaders: false,
+        displayDesign: .default, bodyDesign: .default,
+        spacingUnit: 8,
+        headerLetterSpacing: 0.0,
+        headlineWeight: .bold)
+
+    static let frutigerAero = LayoutPack(
+        key: "frutiger_aero",
+        name: "Frutiger Aero",
+        subtitle: "Glossy wet-glass sheen, aurora glow & Vista/7 luminous dock",
+        navChrome: .frutigerAero,
+        cornerSmall: 10, cornerMedium: 14, cornerLarge: 18,
+        borderWidth: 1,
+        useVoidBackground: false,
+        uppercaseHeaders: false,
+        displayDesign: .default, bodyDesign: .default,
+        spacingUnit: 10,
+        headerLetterSpacing: 0.2,
+        headlineWeight: .semibold)
+
+    static let pspXmb = LayoutPack(
+        key: "psp_xmb",
+        name: "PSP XMB",
+        subtitle: "Cross-Media icon bar floating over animated silk wave ribbons",
+        navChrome: .pspXmb,
+        cornerSmall: 8, cornerMedium: 12, cornerLarge: 16,
+        borderWidth: 0.75,
+        useVoidBackground: false,
+        uppercaseHeaders: false,
+        displayDesign: .default, bodyDesign: .default,
+        spacingUnit: 10,
+        headerLetterSpacing: 0.45,
+        headlineWeight: .light)
+
+    static let macAqua = LayoutPack(
+        key: "mac_aqua",
+        name: "Mac OS Aqua",
+        subtitle: "Brushed pinstripe chrome, traffic-light gels & floating glass dock",
+        navChrome: .macAqua,
+        cornerSmall: 8, cornerMedium: 12, cornerLarge: 16,
+        borderWidth: 1,
+        useVoidBackground: false,
+        uppercaseHeaders: false,
+        displayDesign: .default, bodyDesign: .default,
+        spacingUnit: 10,
+        headerLetterSpacing: 0.15,
+        headlineWeight: .semibold)
+
+    static let all: [LayoutPack] = [polished, terminal, lcars, metro, ruleRail, press, orbital, compact, pipBoy, stargate, liquidGlass, m3Expressive, winamp, win95, frutigerAero, pspXmb, macAqua]
     static let `default`: LayoutPack = polished
 
     static func byKey(_ key: String?) -> LayoutPack {
@@ -519,16 +616,16 @@ struct PaletteDef {
     /// correction, following the design repo's explicit FAMILIES
     /// table): light palettes are Daylight; the two named key
     /// sets are Terminal & Neon / Console & Amber; everything
-    /// else is Metal & Jewel. Groups at 51 keys: 16 / 12 / 12 / 11.
+    /// else is Metal & Jewel. Groups at 56 keys: 17 / 13 / 13 / 13.
     /// The three pre-D220 corrections: forest + royalb are
     /// Console & Amber and slateg is Metal & Jewel (the old sets
     /// had them the other way round).
     var family: PaletteFamily {
         if light { return .daylight }
-        if ["ink", "metro", "noir", "aurora", "slatec", "cyberv", "phosphor", "metro_cyan", "metro_zune", "material_design_dark", "liquid_glass_dark", "pipboy_green", "pipboy_blue", "pipboy_white", "synthwave", "cyber_ice"].contains(key) {
+        if ["ink", "metro", "noir", "aurora", "slatec", "cyberv", "phosphor", "metro_cyan", "metro_zune", "material_design_dark", "liquid_glass_dark", "pipboy_green", "pipboy_blue", "pipboy_white", "synthwave", "cyber_ice", "winamp_classic"].contains(key) {
             return .terminalNeon
         }
-        if ["lcars", "amber", "crimson", "obsidian_copper", "lcars_tng", "stargate_atlantis", "stargate_sg1", "forest", "royalb", "pipboy_amber", "lcars_picard", "stargate_destiny"].contains(key) {
+        if ["lcars", "amber", "crimson", "obsidian_copper", "lcars_tng", "stargate_atlantis", "stargate_sg1", "forest", "royalb", "pipboy_amber", "lcars_picard", "stargate_destiny", "aero_aurora"].contains(key) {
             return .consoleAmber
         }
         return .metalJewel
@@ -779,17 +876,20 @@ struct LinkpointTheme {
     var layout: LayoutPack
     var scheme: LinkpointScheme
     var extra: LinkpointExtraColors
+    /// Whether Liquid Glass AGSL refractive shaders, frosted blur, and animated silk-wave effects are enabled — the Android `LocalGlassEffectsEnabled` (Theme.kt:58-60). Default true, matching Android; the bridge publishes the per-account stored value.
+    var glassEffectsEnabled: Bool
 
     static let `default` = resolve(paletteKey: nil, layoutKey: nil)
 
-    static func resolve(paletteKey: String?, layoutKey: String?) -> LinkpointTheme {
+    static func resolve(paletteKey: String?, layoutKey: String?, glassEffectsEnabled: Bool = true) -> LinkpointTheme {
         let palette = Palettes.byKey(paletteKey)
         let layout = LayoutPacks.byKey(layoutKey)
         return LinkpointTheme(
             palette: palette,
             layout: layout,
             scheme: buildLinkpointScheme(palette: palette, layout: layout),
-            extra: buildLinkpointExtraColors(palette: palette, layout: layout))
+            extra: buildLinkpointExtraColors(palette: palette, layout: layout),
+            glassEffectsEnabled: glassEffectsEnabled)
     }
 
 /// The accent slots a matched on-colour can be resolved for —
@@ -874,27 +974,31 @@ extension EnvironmentValues {
 struct AppearanceValue {
     var layoutKey: String
     var paletteKey: String
+    /// Whether glass effects are enabled for this account — the Android `Prefs.glassEffectsEnabled` (Prefs.kt:29-32). Default true; missing `glass=` line in an old file reads as true.
+    var glassEffectsEnabled: Bool
 
     static let `default` = AppearanceValue(
-        layoutKey: LayoutPacks.default.key, paletteKey: Palettes.default.key)
+        layoutKey: LayoutPacks.default.key, paletteKey: Palettes.default.key, glassEffectsEnabled: true)
 
     /// The file header line.
     static let fileHeader = "# linkpoint-appearance v1"
 
     /// Serialize as v1 file text.
     static func serialize(_ value: AppearanceValue) -> String {
-        "\(fileHeader)\nlayout=\(value.layoutKey)\npalette=\(value.paletteKey)\n"
+        "\(fileHeader)\nlayout=\(value.layoutKey)\npalette=\(value.paletteKey)\nglass=\(value.glassEffectsEnabled)\n"
     }
 
     /// Parse v1 file text. Returns the defaults when the text is
     /// nil, undecodable, or missing a key. Tolerant: unknown lines
     /// are ignored, so a future v1 extension never breaks an old
     /// reader; an unknown key falls back to the default pack /
-    /// palette, never to a broken theme.
+    /// palette, never to a broken theme. A missing `glass=` line
+    /// reads as true (glass-on), matching Android's default.
     static func parse(_ text: String?) -> AppearanceValue {
         guard let text else { return `default` }
         var layoutKey: String?
         var paletteKey: String?
+        var glassEffectsEnabled = true
         for rawLine in text.components(separatedBy: .newlines) {
             let line = rawLine.trimmingCharacters(in: .whitespaces)
             if line.hasPrefix("layout=") {
@@ -903,11 +1007,15 @@ struct AppearanceValue {
             } else if line.hasPrefix("palette=") {
                 paletteKey = String(line.dropFirst("palette=".count))
                     .trimmingCharacters(in: .whitespaces)
+            } else if line.hasPrefix("glass=") {
+                glassEffectsEnabled = String(line.dropFirst("glass=".count))
+                    .trimmingCharacters(in: .whitespaces) != "false"
             }
         }
         return AppearanceValue(
             layoutKey: LayoutPacks.byKey(layoutKey).key,
-            paletteKey: Palettes.byKey(paletteKey).key)
+            paletteKey: Palettes.byKey(paletteKey).key,
+            glassEffectsEnabled: glassEffectsEnabled)
     }
 }
 

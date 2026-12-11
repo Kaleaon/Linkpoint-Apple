@@ -144,6 +144,7 @@
 		A1B2C3D4E5F60320 /* AppContentDispatcherTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60321 /* AppContentDispatcherTests.swift */; };
 		A1B2C3D4E5F60326 /* LoginPackChromeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60327 /* LoginPackChromeTests.swift */; };
 		A1B2C3D4E5F6032A /* FilamentRenderPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6032B /* FilamentRenderPolicyTests.swift */; };
+		A1B2C3D4E5F60322 /* ThemeData370Tests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60323 /* ThemeData370Tests.swift */; };
 		A1B2C3D4E5F6030A /* RadarScopeStyleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6030B /* RadarScopeStyleTests.swift */; };
 		A1B2C3D4E5F60306 /* AppearancePreviewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60307 /* AppearancePreviewTests.swift */; };
 		A1B2C3D4E5F60302 /* SettingsThemeStyleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60303 /* SettingsThemeStyleTests.swift */; };
@@ -385,6 +386,7 @@
 		A1B2C3D4E5F60321 /* AppContentDispatcherTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppContentDispatcherTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60327 /* LoginPackChromeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginPackChromeTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6032B /* FilamentRenderPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilamentRenderPolicyTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60323 /* ThemeData370Tests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThemeData370Tests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6030B /* RadarScopeStyleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RadarScopeStyleTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60307 /* AppearancePreviewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppearancePreviewTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60303 /* SettingsThemeStyleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsThemeStyleTests.swift; sourceTree = "<group>"; };
@@ -735,6 +737,7 @@
 				A1B2C3D4E5F60321 /* AppContentDispatcherTests.swift */,
 				A1B2C3D4E5F60327 /* LoginPackChromeTests.swift */,
 				A1B2C3D4E5F6032B /* FilamentRenderPolicyTests.swift */,
+				A1B2C3D4E5F60323 /* ThemeData370Tests.swift */,
 				A1B2C3D4E5F6030B /* RadarScopeStyleTests.swift */,
 				A1B2C3D4E5F60307 /* AppearancePreviewTests.swift */,
 				A1B2C3D4E5F60303 /* SettingsThemeStyleTests.swift */,
@@ -1076,6 +1079,7 @@
 				A1B2C3D4E5F60320 /* AppContentDispatcherTests.swift in Sources */,
 				A1B2C3D4E5F60326 /* LoginPackChromeTests.swift in Sources */,
 				A1B2C3D4E5F6032A /* FilamentRenderPolicyTests.swift in Sources */,
+				A1B2C3D4E5F60322 /* ThemeData370Tests.swift in Sources */,
 				A1B2C3D4E5F6030A /* RadarScopeStyleTests.swift in Sources */,
 				A1B2C3D4E5F60306 /* AppearancePreviewTests.swift in Sources */,
 				A1B2C3D4E5F60302 /* SettingsThemeStyleTests.swift in Sources */,
