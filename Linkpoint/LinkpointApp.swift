@@ -281,6 +281,10 @@ struct ConnectedView: View {
     @State private var showingUpdates = false
     @State private var showingBalance = false
     @State private var showingGroups = false
+    /// The Chat Logs sheet (mirror cycle 340, Android a60b1d1c):
+    /// the "Logs" chip's iOS translation — a button beside
+    /// "Groups" opening the searchable transcript history.
+    @State private var showingChatLogs = false
     @State private var showingInventory = false
     @State private var showingAssetUpload = false
     @State private var showingDockedLayout = false
@@ -494,6 +498,9 @@ struct ConnectedView: View {
         Button("Groups") { showingGroups = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
+        Button("Chat logs") { showingChatLogs = true }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
         Button("Inventory") { showingInventory = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
@@ -579,6 +586,10 @@ struct ConnectedView: View {
             .sheet(isPresented: $showingBalance) { BalanceAndPaymentsView() }
             .sheet(isPresented: $showingGroups) {
                 GroupChatView()
+                    .environmentObject(bridge)
+            }
+            .sheet(isPresented: $showingChatLogs) {
+                ChatLogHistoryView()
                     .environmentObject(bridge)
             }
             .sheet(isPresented: $showingInventory) {

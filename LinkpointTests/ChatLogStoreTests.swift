@@ -1,0 +1,286 @@
+import Foundation
+import XCTest
+#if canImport(LinkpointCore)
+@testable import LinkpointCore
+#else
+@testable import Linkpoint
+#endif
+
+/// Mirror cycle 340 — Android a60b1d1c (v2.0.0.106): ChatLogStore
+/// (chat-log filter + plain-text export).
+///
+/// Every vector below is cross-checked against an independent
+/// Python re-implementation of the Kotlin codec (`ChatLogStore.kt`
+/// blob 5e2ffc12…, `/tmp/c340-ios-chatlog-vectors.py` — run per
+/// session, not committed): the Swift tests pin the same literals
+/// the Python model produces from the Kotlin source, so a
+/// divergence between the two stores shows up here, not on a
+/// device. The file-store tests run over a temp root (the
+/// DiskByteCache precedent), never Application Support.
+final class ChatLogStoreTests: XCTestCase {
+
+    // MARK: - sanitizeKey (Android sanitizeKey, verbatim)
+
+    func testSanitizeKey() {
+        XCTAssertEqual(ChatLogStore.sanitizeKey("First Last@agni"), "first_last_agni")
+        XCTAssertEqual(ChatLogStore.sanitizeKey("Agni_Test User"), "agni_test_user")
+        XCTAssertEqual(ChatLogStore.sanitizeKey("A/B"), "a_b")
+        XCTAssertEqual(ChatLogStore.sanitizeKey("a..b"), "a..b")
+        XCTAssertEqual(ChatLogStore.sanitizeKey("Ab-3_x.y"), "ab-3_x.y")
+        XCTAssertEqual(ChatLogStore.sanitizeKey("!!!"), "___")
+        XCTAssertEqual(ChatLogStore.sanitizeKey(""), "default")
+        XCTAssertEqual(ChatLogStore.sanitizeKey("   "), "default")
+        XCTAssertEqual(ChatLogStore.sanitizeKey("  spaced  "), "spaced")
+        XCTAssertEqual(ChatLogStore.sanitizeKey("Jöhn Dœ"), "j_hn_d_")
+    }
+
+    // MARK: - Codec round-trip (Android encodeRecord / decodeRecord)
+
+    func testEncodeDecodeRoundTrip() {
+        let record = ChatLogRecord(
+            timestampMs: 1_700_000_000_000,
+            channelKey: "im_abc-123",
+            channelLabel: "IM · Alice Liddell",
+            senderName: "Alice\\Bob",
+            message: "tab\there\nnewline\\backslash\rcarriage",
+            outgoing: false)
+        let line = ChatLogStore.encodeRecord(record)
+        // CR is stripped on encode; everything else round-trips.
+        let decoded = ChatLogStore.decodeRecord(line)
+        XCTAssertEqual(decoded?.timestampMs, 1_700_000_000_000)
+        XCTAssertEqual(decoded?.channelKey, "im_abc-123")
+        XCTAssertEqual(decoded?.channelLabel, "IM · Alice Liddell")
+        XCTAssertEqual(decoded?.senderName, "Alice\\Bob")
+        XCTAssertEqual(decoded?.message, "tab\there\nnewline\\backslashcarriage")
+        XCTAssertEqual(decoded?.outgoing, false)
+    }
+
+    func testEncodeOutgoingFlagAndEmptyMessage() {
+        let record = ChatLogRecord(
+            timestampMs: 42, channelKey: "local", channelLabel: "Local Chat",
+            senderName: "You", message: "", outgoing: true)
+        XCTAssertEqual(
+            ChatLogStore.encodeRecord(record),
+            "42\tlocal\tLocal Chat\tYou\t1\t")
+        XCTAssertEqual(ChatLogStore.decodeRecord("42\tlocal\tLocal Chat\tYou\t1\t")?.message, "")
+        // Any non-"1" fifth field decodes as incoming (Kotlin `== "1"`).
+        XCTAssertEqual(ChatLogStore.decodeRecord("42\tlocal\tLocal Chat\tYou\t0\tHi")?.outgoing, false)
+        XCTAssertEqual(ChatLogStore.decodeRecord("42\tlocal\tLocal Chat\tYou\tyes\tHi")?.outgoing, false)
+    }
+
+    func testDecodeRejectsMalformedLines() {
+        XCTAssertNil(ChatLogStore.decodeRecord(""))
+        XCTAssertNil(ChatLogStore.decodeRecord("   "))
+        XCTAssertNil(ChatLogStore.decodeRecord("\t"))
+        XCTAssertNil(ChatLogStore.decodeRecord("1\tlocal\tLocal Chat\tAlice\t0"))
+        XCTAssertNil(ChatLogStore.decodeRecord("not-a-number\tlocal\tLocal Chat\tAlice\t0\tHi"))
+        XCTAssertNil(ChatLogStore.decodeRecord("\tlocal\tLocal Chat\tAlice\t0\tHi"))
+        XCTAssertNil(ChatLogStore.decodeRecord("12.5\tlocal\tLocal Chat\tAlice\t0\tHi"))
+    }
+
+    func testDecodeAcceptsLeadingPlusTimestampAndIgnoresExtraFields() {
+        // Kotlin toLongOrNull accepts a leading "+"; Swift's
+        // Int64(_:) does not — the store normalizes it.
+        let plus = ChatLogStore.decodeRecord("+42\tlocal\tLocal Chat\tAlice\t0\tHi")
+        XCTAssertEqual(plus?.timestampMs, 42)
+        // Kotlin takes parts[5] and ignores the rest.
+        let extra = ChatLogStore.decodeRecord("42\tlocal\tLocal Chat\tAlice\t0\tHi\textra\tfields")
+        XCTAssertEqual(extra?.message, "Hi")
+        XCTAssertEqual(extra?.timestampMs, 42)
+    }
+
+    func testUnescapeUnknownEscapeDropsBackslash() {
+        // Android unesc: an unknown "\x" keeps "x" and drops the
+        // backslash; a trailing lone backslash stays literal.
+        let line = "42\tlocal\tLocal Chat\tAlice\t0\ta\\qb\\"
+        XCTAssertEqual(ChatLogStore.decodeRecord(line)?.message, "aqb\\")
+    }
+
+    func testDecodeEscapedTabInMessageField() {
+        // An escaped tab inside the message decodes to a real tab.
+        let line = "42\tlocal\tLocal Chat\tAlice\t0\ta\\tb"
+        XCTAssertEqual(ChatLogStore.decodeRecord(line)?.message, "a\tb")
+    }
+
+    // MARK: - channels() (Android channels, LinkedHashMap rule)
+
+    func testChannelsOrderingAndLabelReplacement() {
+        let records = [
+            ChatLogRecord(timestampMs: 1, channelKey: "local", channelLabel: "Local Chat", senderName: "A", message: "m1", outgoing: false),
+            ChatLogRecord(timestampMs: 2, channelKey: "im_x", channelLabel: "IM · Bob", senderName: "B", message: "m2", outgoing: false),
+            ChatLogRecord(timestampMs: 3, channelKey: "group_g", channelLabel: "", senderName: "C", message: "m3", outgoing: false),
+            ChatLogRecord(timestampMs: 4, channelKey: "local", channelLabel: "Local Chat", senderName: "A", message: "m4", outgoing: false),
+            // A renamed group replaces the label but keeps its position.
+            ChatLogRecord(timestampMs: 5, channelKey: "group_g", channelLabel: "Group · Renamed", senderName: "C", message: "m5", outgoing: false),
+        ]
+        let channels = ChatLogStore.channels(records: records)
+        XCTAssertEqual(channels.map(\.key), ["all", "local", "im_x", "group_g"])
+        XCTAssertEqual(channels.map(\.label), ["All", "Local Chat", "IM · Bob", "Group · Renamed"])
+    }
+
+    func testChannelsEmptyLogIsAllOnly() {
+        let channels = ChatLogStore.channels(records: [])
+        XCTAssertEqual(channels[0].key, "all")
+        XCTAssertEqual(channels[0].label, "All")
+    }
+
+    // MARK: - filter() (Android filter)
+
+    private var filterRecords: [ChatLogRecord] {
+        [
+            ChatLogRecord(timestampMs: 1, channelKey: "local", channelLabel: "Local Chat", senderName: "Alice", message: "Hello world", outgoing: false),
+            ChatLogRecord(timestampMs: 2, channelKey: "im_bob", channelLabel: "IM · Bob", senderName: "Bob", message: "Secret plans", outgoing: false),
+            ChatLogRecord(timestampMs: 3, channelKey: "local", channelLabel: "Local Chat", senderName: "Alice", message: "shouting", outgoing: true),
+            ChatLogRecord(timestampMs: 4, channelKey: "group_g", channelLabel: "Group · Builders", senderName: "Carol", message: "Meeting at noon", outgoing: false),
+        ]
+    }
+
+    func testFilterMatchesMessageSenderAndChannelLabelCaseInsensitively() {
+        XCTAssertEqual(ChatLogStore.filter(records: filterRecords, query: "HELLO").count, 1)
+        XCTAssertEqual(ChatLogStore.filter(records: filterRecords, query: "alice").count, 2)
+        XCTAssertEqual(ChatLogStore.filter(records: filterRecords, query: "builders").count, 1)
+        XCTAssertEqual(ChatLogStore.filter(records: filterRecords, query: "  SECRET  ").count, 1)
+        XCTAssertEqual(ChatLogStore.filter(records: filterRecords, query: "zzz").count, 0)
+    }
+
+    func testFilterChannelGateAndEmptyQuery() {
+        XCTAssertEqual(ChatLogStore.filter(records: filterRecords, query: "", channelKey: "local").count, 2)
+        XCTAssertEqual(ChatLogStore.filter(records: filterRecords, query: "", channelKey: "all").count, 4)
+        XCTAssertEqual(ChatLogStore.filter(records: filterRecords, query: "alice", channelKey: "im_bob").count, 0)
+        XCTAssertEqual(ChatLogStore.filter(records: filterRecords, query: "bob", channelKey: "im_bob").count, 1)
+    }
+
+    // MARK: - formatPlainTextExport (Android formatPlainTextExport)
+
+    func testFormatPlainTextExport() {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        let stamp = formatter.string(from: Date(timeIntervalSince1970: 1_700_000_000))
+        let records = [
+            ChatLogRecord(timestampMs: 1_700_000_000_000, channelKey: "local", channelLabel: "Local Chat", senderName: "Alice", message: "Hello", outgoing: false),
+            ChatLogRecord(timestampMs: 1_700_000_000_000, channelKey: "local", channelLabel: "Local Chat", senderName: "", message: "Anon line", outgoing: false),
+            ChatLogRecord(timestampMs: 1_700_000_000_000, channelKey: "im_bob", channelLabel: "IM · Bob", senderName: "Me", message: "Reply", outgoing: true),
+        ]
+        let expected = """
+            # Linkpoint Chat Log — Alice Liddell (All Channels)
+            # Entries: 3
+
+            [\(stamp)] [Local Chat] Alice: Hello
+            [\(stamp)] [Local Chat] Unknown: Anon line
+            [\(stamp)] [IM · Bob] You: Reply
+            """
+        XCTAssertEqual(
+            ChatLogStore.formatPlainTextExport(records: records, accountLabel: "Alice Liddell"),
+            expected)
+        let channelExport = ChatLogStore.formatPlainTextExport(
+            records: [records[0]], accountLabel: "Alice Liddell", channelLabel: "Local Chat")
+        XCTAssertTrue(channelExport.hasPrefix(
+            "# Linkpoint Chat Log — Alice Liddell (Local Chat)\n# Entries: 1\n\n"))
+    }
+
+    func testFormatPlainTextExportEmpty() {
+        XCTAssertEqual(
+            ChatLogStore.formatPlainTextExport(records: [], accountLabel: "Nobody"),
+            "# Linkpoint Chat Log — Nobody (All Channels)\n# Entries: 0\n\n")
+    }
+
+    // MARK: - File store (temp root; never Application Support)
+
+    private func tempStore() throws -> (ChatLogStore, URL) {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("linkpoint-chatlog-test-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        return (ChatLogStore(rootDir: root), root)
+    }
+
+    func testStoreAppendLoadClearRoundTrip() throws {
+        let (store, root) = try tempStore()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let key = "Agni_Test User"
+
+        XCTAssertEqual(store.loadAll(accountKey: key), [])
+        store.append(accountKey: key, record: ChatLogRecord(
+            timestampMs: 100, channelKey: "local", channelLabel: "Local Chat",
+            senderName: "Alice", message: "  padded  ", outgoing: false))
+        store.append(accountKey: key, record: ChatLogRecord(
+            timestampMs: 200, channelKey: "im_bob", channelLabel: "IM · Bob",
+            senderName: "Bob", message: "Reply", outgoing: true))
+        store.append(accountKey: key, record: ChatLogRecord(
+            timestampMs: 300, channelKey: "local", channelLabel: "Local Chat",
+            senderName: "Alice", message: "   ", outgoing: false))
+
+        // Blank messages never reach the file; the padded one is stored trimmed.
+        let loaded = store.loadAll(accountKey: key)
+        XCTAssertEqual(loaded.count, 2)
+        XCTAssertEqual(loaded[0].message, "padded")
+        XCTAssertEqual(loaded[0].timestampMs, 100)
+        XCTAssertEqual(loaded[1].outgoing, true)
+        XCTAssertEqual(loaded[1].channelKey, "im_bob")
+
+        // The file lives at <root>/<sanitized>/transcript.log.
+        let url = store.transcriptURL(accountKey: key)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
+        XCTAssertEqual(url.lastPathComponent, "transcript.log")
+        XCTAssertEqual(url.deletingLastPathComponent().lastPathComponent, "agni_test_user")
+
+        store.clear(accountKey: key)
+        XCTAssertEqual(store.loadAll(accountKey: key), [])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+        // Clearing a missing file is a no-op, not a crash.
+        store.clear(accountKey: key)
+    }
+
+    func testStoreIsPerAccount() throws {
+        let (store, root) = try tempStore()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let record = ChatLogRecord(
+            timestampMs: 1, channelKey: "local", channelLabel: "Local Chat",
+            senderName: "A", message: "hi", outgoing: false)
+        store.append(accountKey: "Agni_Alice", record: record)
+        XCTAssertEqual(store.loadAll(accountKey: "Agni_Bob"), [])
+        XCTAssertEqual(store.loadAll(accountKey: "Agni_Alice").count, 1)
+    }
+
+    func testStoreRetentionTrimsOversizedFileTo8000Lines() throws {
+        let (store, root) = try tempStore()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let key = "Agni_Alice"
+        let url = store.transcriptURL(accountKey: key)
+        try FileManager.default.createDirectory(
+            at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        // 8,100 lines × ~540 B ≈ 4.3 MB — past the 4 MiB trigger.
+        var text = ""
+        text.reserveCapacity(4_500_000)
+        for i in 0..<8_100 {
+            let filler = String(repeating: "x", count: 500)
+            text += "1700000000\(String(format: "%03d", i % 1000))\tlocal\tLocal Chat\tAlice\t0\tline \(i) \(filler)\n"
+        }
+        try text.write(to: url, atomically: true, encoding: .utf8)
+        XCTAssertGreaterThan(
+            (try FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.intValue ?? 0,
+            4 * 1024 * 1024)
+
+        store.append(accountKey: key, record: ChatLogRecord(
+            timestampMs: 1_700_000_001_000, channelKey: "local", channelLabel: "Local Chat",
+            senderName: "Alice", message: "newest", outgoing: false))
+
+        let loaded = store.loadAll(accountKey: key)
+        XCTAssertEqual(loaded.count, 8_000)
+        XCTAssertEqual(loaded.first?.message.hasPrefix("line 101 "), true)
+        XCTAssertEqual(loaded.last?.message, "newest")
+    }
+
+    // MARK: - ChatLogPreferences (Android Prefs.chatLogsEnabled)
+
+    func testChatLogPreferencesDefaultTrue() {
+        let suiteName = "linkpoint-chatlog-test-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        XCTAssertTrue(ChatLogPreferences.isEnabled(defaults: defaults))
+        ChatLogPreferences.setEnabled(false, defaults: defaults)
+        XCTAssertFalse(ChatLogPreferences.isEnabled(defaults: defaults))
+        ChatLogPreferences.setEnabled(true, defaults: defaults)
+        XCTAssertTrue(ChatLogPreferences.isEnabled(defaults: defaults))
+    }
+}

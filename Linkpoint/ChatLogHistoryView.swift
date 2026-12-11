@@ -1,0 +1,311 @@
+// Linkpoint for iOS — searchable chat & IM log history sheet
+// (mirror cycle 340, Android a60b1d1c, v2.0.0.106).
+//
+// SwiftUI translation of Android `ChatLogHistorySheet`
+// (PresenceAndLogsUi.kt:243-573): channel filter chips, search,
+// newest-first transcript list, plain-text export, clear with
+// confirm — in iOS parameters, never a copy of the Compose sheet:
+//
+// - Export: Android's SAF `CreateDocument` becomes SwiftUI
+//   `fileExporter` (same "Save logs as text file" action, same
+//   `linkpoint_chat_<safe>.txt` filename rule); Android's Share
+//   intent (`ACTION_SEND` + `EXTRA_TEXT`) becomes `ShareLink` over
+//   the export text itself (the OmnifilterViews.swift:546
+//   precedent — no temp file, no share-sheet detour).
+// - The sheet is a `NavigationStack` presented from the connected
+//   view's "Chat logs" button (Android's "Logs" chip on
+//   ChatScreen) — a sheet, never a floating desktop window.
+// - 48pt touch targets, Dynamic Type honest, safe-area aware.
+// - The record toggle is Android's `ThemedSwitchRow` in iOS form
+//   (a `Toggle` with the same title, summary, and test tag).
+//
+// The sheet reads through the bridge only (`loadChatLogs` /
+// `clearChatLogs` / `chatLogsEnabled` / `setChatLogsEnabled`) —
+// it never touches the store or the file directly, so the
+// per-account boundary stays in one place.
+
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// The plain-text export document for `fileExporter`: one `.txt`
+/// file holding the filtered transcript (Android's SAF
+/// `CreateDocument("text/plain")` in iOS form).
+struct ChatLogTextDocument: FileDocument {
+    static var readableContentTypes: [UTType] { [.plainText] }
+
+    let text: String
+
+    init(text: String) {
+        self.text = text
+    }
+
+    init(configuration: ReadConfiguration) throws {
+        text = String(
+            decoding: configuration.file.regularFileContents ?? Data(),
+            as: UTF8.self)
+    }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: Data(text.utf8))
+    }
+}
+
+/// Searchable, per-account app-private chat & IM log history.
+struct ChatLogHistoryView: View {
+    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var allRecords: [ChatLogRecord] = []
+    @State private var loading = true
+    @State private var searchQuery = ""
+    @State private var selectedChannel = ChatLogStore.channelAll
+    @State private var statusMessage: String?
+    @State private var confirmClear = false
+    @State private var showingSaveExporter = false
+
+    /// Distinct channels in the loaded log ("All" first).
+    private var channels: [(key: String, label: String)] {
+        ChatLogStore.channels(records: allRecords)
+    }
+
+    /// The filtered log, chronological (Android's export order).
+    private var filteredChronological: [ChatLogRecord] {
+        ChatLogStore.filter(
+            records: allRecords, query: searchQuery, channelKey: selectedChannel)
+    }
+
+    /// The filtered log, newest first (Android's display order).
+    private var filteredNewestFirst: [ChatLogRecord] {
+        Array(filteredChronological.reversed())
+    }
+
+    /// The selected channel's display label for the export header
+    /// ("All Channels" when the All chip is selected — Android's
+    /// `formatPlainTextExport` default).
+    private var selectedChannelLabel: String {
+        if selectedChannel == ChatLogStore.channelAll { return "All Channels" }
+        return channels.first(where: { $0.key == selectedChannel })?.label
+            ?? selectedChannel
+    }
+
+    /// The export text for the current filter (Android's
+    /// `formatPlainTextExport` over the filtered records).
+    private var exportText: String {
+        ChatLogStore.formatPlainTextExport(
+            records: filteredChronological,
+            accountLabel: bridge.chatLogAccountLabel,
+            channelLabel: selectedChannelLabel)
+    }
+
+    /// The save filename (Android's rule verbatim: the account
+    /// label with `[^A-Za-z0-9._-]` → `_`, blank → `"linkpoint"`).
+    private var exportFileName: String {
+        let safe = bridge.chatLogAccountLabel
+            .unicodeScalars
+            .map { scalar -> Character in
+                let v = scalar.value
+                if (v >= 65 && v <= 90) || (v >= 97 && v <= 122)
+                    || (v >= 48 && v <= 57) || v == 46 || v == 95 || v == 45 {
+                    return Character(scalar)
+                }
+                return "_"
+            }
+            .reduce(into: "") { $0.append($1) }
+        return "linkpoint_chat_\(safe.isEmpty ? "linkpoint" : safe).txt"
+    }
+
+    /// Short date + time, Android's `SHORT` / `SHORT` row stamp.
+    private static let rowDateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateStyle = .short
+        formatter.timeStyle = .short
+        return formatter
+    }()
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 10) {
+                headerRow
+                Toggle(isOn: Binding(
+                    get: { bridge.chatLogsEnabled },
+                    set: { bridge.setChatLogsEnabled($0) }
+                )) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Record Local Chat, IMs & Group Chat")
+                        Text("Saved privately on this device per resident account")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .accessibilityIdentifier("chat_logs_enable_switch")
+                .accessibilityLabel("Record Local Chat, IMs and Group Chat")
+                searchField
+                if channels.count > 1 {
+                    channelChips
+                }
+                if let statusMessage {
+                    Text(statusMessage)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel("Chat log status: \(statusMessage)")
+                }
+                Divider()
+                transcriptList
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 20)
+            .navigationTitle("Chat & IM Logs")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { dismiss() }
+                }
+            }
+            .alert("Clear Chat Logs?", isPresented: $confirmClear) {
+                Button("Clear", role: .destructive) {
+                    bridge.clearChatLogs()
+                    allRecords = []
+                    statusMessage = "Cleared saved logs."
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Delete all stored local chat, IM, and group transcripts for \(bridge.chatLogAccountLabel)? This cannot be undone.")
+            }
+            .fileExporter(
+                isPresented: $showingSaveExporter,
+                document: ChatLogTextDocument(text: exportText),
+                contentType: .plainText,
+                defaultFilename: exportFileName
+            ) { result in
+                switch result {
+                case .success:
+                    statusMessage = "Saved \(filteredChronological.count) log lines."
+                case .failure(let error):
+                    statusMessage = "Export failed: \(error.localizedDescription)"
+                }
+            }
+        }
+        .accessibilityIdentifier("chat_log_history_sheet")
+        .task {
+            loading = true
+            allRecords = bridge.loadChatLogs()
+            loading = false
+        }
+    }
+
+    /// Title + account/count subtitle + Save / Share / Clear.
+    private var headerRow: some View {
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Chat & IM Logs")
+                    .font(.headline)
+                Text("\(bridge.chatLogAccountLabel) · \(allRecords.count) stored lines")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Spacer()
+            Button("Save") { showingSaveExporter = true }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(filteredChronological.isEmpty)
+                .accessibilityIdentifier("chat_logs_save_button")
+                .accessibilityLabel("Save logs as text file")
+            ShareLink(
+                "Share",
+                item: exportText,
+                subject: Text("Linkpoint Chat Log — \(bridge.chatLogAccountLabel)")
+            )
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .disabled(filteredChronological.isEmpty)
+            .accessibilityIdentifier("chat_logs_share_button")
+            .accessibilityLabel("Share chat logs")
+            Button("Clear", role: .destructive) { confirmClear = true }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(allRecords.isEmpty)
+                .accessibilityIdentifier("chat_logs_clear_button")
+                .accessibilityLabel("Clear chat logs")
+        }
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            TextField(
+                "Filter by resident, channel, or keyword…",
+                text: $searchQuery
+            )
+            .textFieldStyle(.plain)
+            .accessibilityIdentifier("chat_logs_search_input")
+            .accessibilityLabel("Search transcripts")
+            if !searchQuery.isEmpty {
+                Button("Clear search") { searchQuery = "" }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Clear log search")
+            }
+        }
+        .padding(8)
+        .background(Color(.secondarySystemBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+    }
+
+    private var channelChips: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(channels, id: \.key) { channel in
+                    let label = channel.key == ChatLogStore.channelAll
+                        ? "All (\(allRecords.count))" : channel.label
+                    Button(label) { selectedChannel = channel.key }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .tint(selectedChannel == channel.key ? .accentColor : .secondary)
+                        .accessibilityIdentifier("chat_logs_filter_\(channel.key)")
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var transcriptList: some View {
+        if loading {
+            HStack {
+                Spacer()
+                ProgressView("Loading chat logs…")
+                Spacer()
+            }
+            .frame(maxHeight: .infinity)
+        } else if filteredNewestFirst.isEmpty {
+            Text(allRecords.isEmpty
+                 ? "No saved chat transcripts yet for this account."
+                 : "No log entries match your current filter.")
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+        } else {
+            List(filteredNewestFirst) { entry in
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack {
+                        Text(entry.senderName)
+                            .font(.subheadline)
+                            .fontWeight(.semibold)
+                            .foregroundStyle(entry.outgoing ? .accentColor : .primary)
+                            .lineLimit(1)
+                        Spacer()
+                        Text("\(entry.channelLabel) · \(Self.rowDateFormatter.string(from: Date(timeIntervalSince1970: TimeInterval(entry.timestampMs) / 1000)))")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    Text(entry.message)
+                        .font(.body)
+                }
+                .padding(.vertical, 4)
+                .accessibilityLabel("\(entry.senderName), \(entry.channelLabel): \(entry.message)")
+            }
+            .listStyle(.plain)
+        }
+    }
+}

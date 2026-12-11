@@ -1623,6 +1623,20 @@ final class SessionBridge: ObservableObject {
                     self.inventoryFavouritesAccount = (gridKey: grid.key, name: name)
                     self.inventoryFavouriteIds = InventoryFavouritesStore.load(
                         gridKey: grid.key, name: name)
+                    // Mirror cycle 340 (chat logs, Android a60b1d1c):
+                    // the transcript file belongs to this account
+                    // from the first refresh — a stored transcript
+                    // must be appendable from the first line, not
+                    // after the first refresh has already dropped
+                    // it. The watermark resets: a fresh login
+                    // re-records from the core's retained flow
+                    // (takeLast(1000)). A re-login CAN re-append
+                    // lines already in the file when the core still
+                    // retains them — the store has no dedup, and
+                    // Android has the same shape (watermarked per
+                    // process, not per file). O-340-2.
+                    self.chatLogAccount = (gridKey: grid.key, name: name)
+                    self.lastRecordedChatId = Int64.min
                     self.state = .connected(ConnectedSession(
                         agentId: result.agentId,
                         sessionId: result.sessionId,
@@ -2760,6 +2774,21 @@ final class SessionBridge: ObservableObject {
     @Published private(set) var inventoryFavouriteIds: Set<UUID> = []
     /// The account the in-memory favourites belong to.
     private var inventoryFavouritesAccount: (gridKey: String, name: String)?
+
+    /// The account the chat-log file belongs to (mirror cycle 340,
+    /// Android a60b1d1c): set at login, cleared at logout. The file
+    /// is per-account, never per-session — the transcript survives
+    /// logout and reloads under the same account next login.
+    private var chatLogAccount: (gridKey: String, name: String)?
+    /// Highest base chat-row id already recorded in the log file.
+    /// Advances even while logging is disabled, so re-enabling
+    /// never backfills lines the user chose not to record
+    /// (Android ViewerHost.kt:492-496).
+    private var lastRecordedChatId: Int64 = Int64.min
+    /// The app's chat-log store (nil when the device reports no
+    /// Application Support directory — logging is then
+    /// unavailable, never an error).
+    private let chatLogStore = ChatLogStore.appStore()
     /// 1-to-1 IM lines: ChatKind.IM rows whose session id is NOT
     /// a group id, in arrival order. The Messages view does not
     /// exist yet — the detached sheet reads these.
@@ -2928,6 +2957,14 @@ final class SessionBridge: ObservableObject {
         }
         // Detached partners with no live conversation drop out
         // (the pc's prune-on-rebuild arm, ChatModern.kt).
+        // Mirror cycle 340 (chat logs, Android a60b1d1c): record
+        // the new rows of this refresh into the per-account
+        // transcript. The refresh is polled, not pushed (the
+        // refreshFilterLog idiom) — entries arriving between
+        // refreshes are recorded at the next one; the id watermark
+        // means none are lost, only delayed.
+        recordNewChatEntries(chatRows, groupIds: groupIds, membershipNames: membershipNames)
+
         detachedImPartners = TornOffConversations.prune(
             detachedImPartners,
             livePartners: Set(imChatEntries.map(\.partnerId)))
@@ -3023,6 +3060,12 @@ final class SessionBridge: ObservableObject {
         detachedImPartners = []
         groupSnoozes = [:]
         groupSnoozeAccount = nil
+        // Mirror cycle 340: the chat-log file is per-account, not
+        // per-session — only the in-memory account + watermark
+        // clear here; the file keeps the transcript for the next
+        // login, which reloads it.
+        chatLogAccount = nil
+        lastRecordedChatId = Int64.min
         // Mirror cycle 140: the favourites are per-account,
         // not per-session — only the in-memory set clears here;
         // the UserDefaults entry keeps the state for the next
@@ -3097,6 +3140,120 @@ final class SessionBridge: ObservableObject {
         return GroupSnoozeStore.save(
             GroupSnooze.serialize(groupSnoozes),
             gridKey: account.gridKey, name: account.name)
+    }
+
+    // MARK: - Chat log verbs (mirror cycle 340, Android a60b1d1c)
+
+    /// The account key the transcript file belongs to:
+    /// "<grid>_<name>" (Android `activeAccountKey()`); the store
+    /// sanitizes it once.
+    var chatLogAccountKey: String? {
+        chatLogAccount.map { "\($0.gridKey)_\($0.name)" }
+    }
+
+    /// The account label for the export header: the signed-in
+    /// resident's name (Android `activeAccountLabel()` falls back
+    /// through rememberedName to "Resident"; iOS has no
+    /// remembered-name accessor on the bridge, so the fallback is
+    /// "Resident" directly).
+    var chatLogAccountLabel: String {
+        signedInDisplayName ?? "Resident"
+    }
+
+    /// Whether transcript recording is on (UserDefaults
+    /// `chat_logs_enabled`, default true).
+    var chatLogsEnabled: Bool {
+        ChatLogPreferences.isEnabled()
+    }
+
+    /// Set the record toggle. The watermark keeps advancing while
+    /// off, so re-enabling never backfills.
+    func setChatLogsEnabled(_ enabled: Bool) {
+        ChatLogPreferences.setEnabled(enabled)
+    }
+
+    /// Load this account's stored transcript, oldest first.
+    /// Logged out (no account) or no store → empty, never an error.
+    func loadChatLogs() -> [ChatLogRecord] {
+        guard let key = chatLogAccountKey, let store = chatLogStore else { return [] }
+        return store.loadAll(accountKey: key)
+    }
+
+    /// Delete this account's stored transcript. Logged out → no-op.
+    func clearChatLogs() {
+        guard let key = chatLogAccountKey, let store = chatLogStore else { return }
+        store.clear(accountKey: key)
+    }
+
+    /// Record the new rows of one `refreshGroupChat` pass into the
+    /// per-account transcript (Android ViewerHost.kt:488-558, one
+    /// flow on iOS — group lines arrive through `session.chat`
+    /// too, so a single id watermark covers all three feeds).
+    ///
+    /// TODO(first-Xcode-build): pin the `ChatKind` case spellings
+    /// against the built framework's generated header
+    /// (`LinkpointBase.framework/Headers/LinkpointBase-Swift.h`).
+    /// The Kotlin UPPER_SNAKE names lower-camel-case on export
+    /// (the CmdLine adapter's header precedent: `CmdLine.Command`
+    /// cases spell `.teleportPosition`; the macOS cycle-126 leg
+    /// carries the same TODO) — `.local` / `.objectIm` /
+    /// `.system` are the expected forms, `.im` is already used
+    /// in this file. An unrecognized kind is skipped, never
+    /// recorded — the recorder must not crash on a future kind.
+    private func recordNewChatEntries(
+        _ entries: [linkpoint_base.ChatEntry],
+        groupIds: Set<UUID>,
+        membershipNames: [String: String]
+    ) {
+        guard let accountKey = chatLogAccountKey, let store = chatLogStore else {
+            if let last = entries.last {
+                lastRecordedChatId = max(lastRecordedChatId, last.id)
+            }
+            return
+        }
+        let enabled = ChatLogPreferences.isEnabled()
+        var fresh: [ChatLogRecord] = []
+        for entry in entries {
+            if entry.id <= lastRecordedChatId { continue }
+            lastRecordedChatId = entry.id
+            guard enabled else { continue }
+            if entry.kind == linkpoint_base.ChatKind.system { continue }
+            let channel: (key: String, label: String)
+            if entry.kind == linkpoint_base.ChatKind.im {
+                if let sessionId = entry.sessionId,
+                   let groupId = UUID(uuidString: "\(sessionId)"),
+                   groupIds.contains(groupId) {
+                    channel = (
+                        key: "group_\(groupId.uuidString)",
+                        label: "Group · \(membershipNames[groupId.uuidString] ?? "Group")")
+                } else {
+                    let sid = entry.sessionId.map { "\($0)" }
+                        ?? entry.fromId.map { "\($0)" } ?? "im"
+                    // Outgoing IMs have no partner name on iOS: no
+                    // `knownNames` feed exists in base yet (O-PAY-2
+                    // remainder) — Android's own fallback is "IM".
+                    let partner = entry.outgoing
+                        ? "IM"
+                        : (entry.fromName.isEmpty ? "IM" : entry.fromName)
+                    channel = (key: "im_\(sid)", label: "IM · \(partner)")
+                }
+            } else if entry.kind == linkpoint_base.ChatKind.local
+                        || entry.kind == linkpoint_base.ChatKind.objectIm {
+                channel = (key: ChatLogStore.channelLocal, label: "Local Chat")
+            } else {
+                continue
+            }
+            fresh.append(ChatLogRecord(
+                timestampMs: entry.timestampMs,
+                channelKey: channel.key,
+                channelLabel: channel.label,
+                senderName: entry.fromName.isEmpty ? "Resident" : entry.fromName,
+                message: entry.text,
+                outgoing: entry.outgoing))
+        }
+        if !fresh.isEmpty {
+            store.appendBatch(accountKey: accountKey, records: fresh)
+        }
     }
 
     /// Detach `partnerId`'s 1-to-1 conversation into the

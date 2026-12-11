@@ -1,0 +1,408 @@
+// Linkpoint for iOS — per-account chat & IM transcript store
+// (mirror cycle 340, Android a60b1d1c "feat(viewer): add new UI
+// layout packs and movement preferences", v2.0.0.106).
+//
+// Swift translation of Android `ChatLogStore.kt` (blob
+// 5e2ffc127fba47783de2d6144c3b14450d3e5b0a, 6,392 B, 169 lines):
+// one persisted line per local-chat / 1-to-1 IM / group-chat entry,
+// tab-delimited with the same escapes, in the app-private
+// Application Support directory — zero permissions, per account.
+//
+// File layout (Android `filesDir/chat_logs/<sanitized>/transcript.log`
+// in iOS form — the same `linkpoint/<area>/<account>/` shape as
+// MacroScriptStore's `linkpoint/macros/<grid>_<name>/`):
+//   Application Support/linkpoint/chat_logs/<sanitized accountKey>/transcript.log
+// where accountKey is "<grid>_<name>" (Android `activeAccountKey()`)
+// and the store sanitizes it once (D340.1).
+//
+// The store takes its root directory, exactly like the Android
+// constructor (`ChatLogStore(File(app.filesDir, "chat_logs"))`) —
+// the bridge holds the one app instance (`appStore()`), and tests
+// construct their own over a temp directory (the DiskByteCache
+// precedent in CacheUpdatesAndPaymentsTests).
+//
+// iOS parameters honoured:
+// - Sandbox: Application Support is app-private — no file provider,
+//   no shared container, no iCloud sync. A transcript never leaves
+//   the sandbox except through the user's own explicit export
+//   (ChatLogHistoryView: ShareLink text share / fileExporter save).
+// - No background execution: appends happen on the bridge's polled
+//   refresh (SessionBridge.refreshGroupChat), never on a timer;
+//   entries arriving between refreshes are recorded at the next one
+//   (the id watermark means none are lost, only delayed).
+// - The store is synchronous file I/O under one lock (Android's
+//   `lock` + Dispatchers.IO, in iOS form): the bridge calls it from
+//   the @MainActor refresh, the sheet loads it in .task. Files are
+//   capped at 4 MiB / 8,000 lines, so a load is a bounded read.
+//
+// Decisions (D340.x — see the cycle-340 LANDING-NOTE):
+// - D340.1 Codec, sanitizeKey, retention, channels/filter/export
+//   are verbatim translations of the Kotlin — the two stores read
+//   each other's files byte-for-byte (same escapes, same layout).
+// - D340.2 `channels()` keeps Android's LinkedHashMap rule: the
+//   first appearance fixes the order, a repeat key REPLACES the
+//   label (a renamed group shows its latest name).
+// - D340.3 The record toggle lives in UserDefaults under Android's
+//   key `chat_logs_enabled`, default true (Android Prefs.kt:571).
+// - D340.4 `appendBatch` opens the file once per refresh batch;
+//   single `append` delegates to it. Semantics per record are
+//   identical (skip blank, trim, one trim check at the end).
+
+import Foundation
+
+/// One persisted local-chat, direct-IM, or group-chat transcript line.
+/// Field-for-field the Android `ChatLogRecord`.
+struct ChatLogRecord: Equatable {
+    /// Base chat-row sequence number is NOT stored (the file is
+    /// append-ordered); the epoch-ms arrival time is the record's
+    /// time. `timestampMs` is `ChatEntry.timestampMs`.
+    let timestampMs: Int64
+    /// `"local"`, `"im_<sessionId>"`, or `"group_<groupId>"`
+    /// (Android ViewerHost.kt:508-541).
+    let channelKey: String
+    /// `"Local Chat"`, `"IM · <partner>"`, `"Group · <name>"`.
+    let channelLabel: String
+    let senderName: String
+    let message: String
+    let outgoing: Bool
+
+    /// List identity, Android's sheet-key shape
+    /// (`timestamp_channel_sender_messageHash`): render-local only
+    /// — Swift's `hashValue` is seeded per process, so this is
+    /// never persisted or compared across launches.
+    var id: String {
+        "\(timestampMs)_\(channelKey)_\(senderName)_\(message.hashValue)"
+    }
+}
+
+/// The per-account transcript file store. Pure file I/O — no base
+/// calls, no session needed, so the history sheet can load a past
+/// account's log after logout (the file keeps it; the bridge only
+/// appends while a session is live).
+struct ChatLogStore {
+
+    /// The "all channels" key, verbatim from Android.
+    static let channelAll = "all"
+    /// The local-chat channel key, verbatim from Android.
+    static let channelLocal = "local"
+
+    /// 4 MiB, verbatim from Android (`MAX_LOG_BYTES`).
+    private static let maxLogBytes: Int64 = 4 * 1024 * 1024
+    /// 8,000 retained lines, verbatim from Android
+    /// (`MAX_RETAINED_LINES`).
+    private static let maxRetainedLines = 8_000
+
+    /// The store root: `.../linkpoint/chat_logs` (Android's
+    /// `File(filesDir, "chat_logs")`). One sanitized account
+    /// directory per account lives under it.
+    let rootDir: URL
+
+    /// One lock per store instance for every file op (Android's
+    /// `synchronized(lock)`): the bridge appends from the @MainActor
+    /// refresh while the sheet may load from .task.
+    private let ioLock = NSLock()
+
+    init(rootDir: URL) {
+        self.rootDir = rootDir
+    }
+
+    /// The app's store: Application Support/linkpoint/chat_logs.
+    /// Nil when the device reports no Application Support directory
+    /// (then the bridge treats logging as unavailable, never as an
+    /// error — loads read empty, appends no-op).
+    static func appStore() -> ChatLogStore? {
+        guard let support = FileManager.default.urls(
+            for: .applicationSupportDirectory, in: .userDomainMask
+        ).first else {
+            return nil
+        }
+        return ChatLogStore(rootDir: support
+            .appendingPathComponent("linkpoint", isDirectory: true)
+            .appendingPathComponent("chat_logs", isDirectory: true))
+    }
+
+    /// The account's transcript directory:
+    /// `<rootDir>/<sanitized accountKey>/`.
+    func transcriptDirectory(accountKey: String) -> URL {
+        rootDir.appendingPathComponent(
+            Self.sanitizeKey(accountKey), isDirectory: true)
+    }
+
+    /// The account's transcript file URL.
+    func transcriptURL(accountKey: String) -> URL {
+        transcriptDirectory(accountKey: accountKey)
+            .appendingPathComponent("transcript.log", isDirectory: false)
+    }
+
+    /// Append one record. Blank-after-trim messages are skipped
+    /// (Android `append`); the message is stored trimmed.
+    func append(accountKey: String, record: ChatLogRecord) {
+        appendBatch(accountKey: accountKey, records: [record])
+    }
+
+    /// Append a batch (one refresh worth) in a single file open.
+    /// Per-record semantics are `append`'s; the oversize trim runs
+    /// once at the end, not once per line.
+    func appendBatch(accountKey: String, records: [ChatLogRecord]) {
+        let lines = records.compactMap { record -> String? in
+            let clean = record.message.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !clean.isEmpty else { return nil }
+            return Self.encodeRecord(ChatLogRecord(
+                timestampMs: record.timestampMs,
+                channelKey: record.channelKey,
+                channelLabel: record.channelLabel,
+                senderName: record.senderName,
+                message: clean,
+                outgoing: record.outgoing))
+        }
+        guard !lines.isEmpty else { return }
+        let url = transcriptURL(accountKey: accountKey)
+        let directory = transcriptDirectory(accountKey: accountKey)
+        ioLock.lock()
+        defer { ioLock.unlock() }
+        do {
+            try FileManager.default.createDirectory(
+                at: directory, withIntermediateDirectories: true)
+            let text = lines.joined(separator: "\n") + "\n"
+            if FileManager.default.fileExists(atPath: url.path),
+               let handle = try? FileHandle(forWritingTo: url) {
+                defer { try? handle.close() }
+                try handle.seekToEnd()
+                handle.write(Data(text.utf8))
+            } else {
+                try text.write(to: url, atomically: true, encoding: .utf8)
+            }
+            trimIfOversizedLocked(fileURL: url)
+        } catch {
+            // A failed append is silent by design (Android's
+            // appendText throws the same way into the IO scope):
+            // the transcript is a convenience copy — the live
+            // chat flow in the core is untouched, and the next
+            // refresh retries with a fresh watermark advance.
+            return
+        }
+    }
+
+    /// Load every stored record for the account, in file order
+    /// (oldest first). A missing file is an empty log, never an
+    /// error; an unreadable file reads as empty (Android's
+    /// `getOrDefault(emptyList())`).
+    func loadAll(accountKey: String) -> [ChatLogRecord] {
+        let url = transcriptURL(accountKey: accountKey)
+        guard FileManager.default.fileExists(atPath: url.path) else { return [] }
+        ioLock.lock()
+        defer { ioLock.unlock() }
+        guard let text = try? String(contentsOf: url, encoding: .utf8) else { return [] }
+        return Self.linesOf(text).compactMap { Self.decodeRecord($0) }
+    }
+
+    /// Delete the account's transcript file. A missing file is a
+    /// no-op (Android `clear`).
+    func clear(accountKey: String) {
+        let url = transcriptURL(accountKey: accountKey)
+        ioLock.lock()
+        defer { ioLock.unlock() }
+        if FileManager.default.fileExists(atPath: url.path) {
+            try? FileManager.default.removeItem(at: url)
+        }
+    }
+
+    /// Split file text into lines the way the Kotlin `readLines` /
+    /// `useLines` calls do: a trailing newline terminates the last
+    /// line, it is not an empty line of its own.
+    private static func linesOf(_ text: String) -> [String] {
+        var lines = text.components(separatedBy: "\n")
+        if lines.last == "" { lines.removeLast() }
+        return lines
+    }
+
+    /// When the file passes 4 MiB, keep only the last 8,000 lines
+    /// (Android `trimIfOversized`). Caller holds `ioLock`.
+    private func trimIfOversizedLocked(fileURL: URL) {
+        guard let attrs = try? FileManager.default.attributesOfItem(atPath: fileURL.path),
+              let size = attrs[.size] as? NSNumber,
+              size.int64Value > Self.maxLogBytes,
+              let text = try? String(contentsOf: fileURL, encoding: .utf8) else { return }
+        let kept = Array(Self.linesOf(text).suffix(Self.maxRetainedLines))
+        try? kept.joined(separator: "\n").appending("\n")
+            .write(to: fileURL, atomically: true, encoding: .utf8)
+    }
+
+    // MARK: - Key + codec (verbatim from ChatLogStore.kt)
+
+    /// Lowercase, `[^a-z0-9._-]` → `_`, blank → `"default"`
+    /// (Android `sanitizeKey`). Non-ASCII folds to `_` — the
+    /// regex admits ASCII only, so a grid or name with accents
+    /// lands in the same sanitized bucket on both platforms.
+    static func sanitizeKey(_ raw: String) -> String {
+        let lowered = raw.trimmingCharacters(in: .whitespaces).lowercased()
+        var out = ""
+        out.reserveCapacity(lowered.count)
+        for scalar in lowered.unicodeScalars {
+            let v = scalar.value
+            if (v >= 97 && v <= 122) || (v >= 48 && v <= 57)
+                || v == 46 || v == 95 || v == 45 {
+                out.unicodeScalars.append(scalar)
+            } else {
+                out.append("_")
+            }
+        }
+        return out.isEmpty ? "default" : out
+    }
+
+    /// Escape one field: `\` → `\\`, tab → `\t`, newline → `\n`,
+    /// carriage return stripped (Android `esc`).
+    private static func escape(_ s: String) -> String {
+        var out = ""
+        out.reserveCapacity(s.count)
+        for ch in s {
+            switch ch {
+            case "\\": out += "\\\\"
+            case "\t": out += "\\t"
+            case "\n": out += "\\n"
+            case "\r": break
+            default: out.append(ch)
+            }
+        }
+        return out
+    }
+
+    /// Unescape one field (Android `unesc`): `\t` / `\n` / `\\`
+    /// decode; any other `\x` drops the backslash and keeps `x`
+    /// (pinned by test — the two codecs must agree on foreign
+    /// files, not just on their own output); a trailing lone
+    /// backslash stays literal.
+    private static func unescape(_ s: String) -> String {
+        var out = ""
+        out.reserveCapacity(s.count)
+        var index = s.startIndex
+        while index < s.endIndex {
+            let ch = s[index]
+            if ch == "\\" {
+                let next = s.index(after: index)
+                if next < s.endIndex {
+                    switch s[next] {
+                    case "\\": out.append("\\")
+                    case "t": out.append("\t")
+                    case "n": out.append("\n")
+                    default: out.append(s[next])
+                    }
+                    index = s.index(after: next)
+                } else {
+                    out.append(ch)
+                    index = next
+                }
+            } else {
+                out.append(ch)
+                index = s.index(after: index)
+            }
+        }
+        return out
+    }
+
+    /// Encode one record as a tab-delimited line of 6 fields
+    /// (Android `encodeRecord`).
+    static func encodeRecord(_ record: ChatLogRecord) -> String {
+        "\(record.timestampMs)\t\(escape(record.channelKey))\t\(escape(record.channelLabel))\t\(escape(record.senderName))\t\(record.outgoing ? "1" : "0")\t\(escape(record.message))"
+    }
+
+    /// Decode one line, or nil when it is blank, has fewer than 6
+    /// fields, or the timestamp is not a number (Android
+    /// `decodeRecord`). Fields past the 6th are ignored, exactly
+    /// as Kotlin's `parts[5]` ignores them. A leading `+` on the
+    /// timestamp is accepted (Kotlin `toLongOrNull` accepts it;
+    /// Swift's `Int64(_:)` does not).
+    static func decodeRecord(_ line: String) -> ChatLogRecord? {
+        if line.trimmingCharacters(in: .whitespaces).isEmpty { return nil }
+        let parts = line.split(separator: "\t", omittingEmptySubsequences: false)
+        guard parts.count >= 6 else { return nil }
+        let tsText = parts[0].hasPrefix("+") ? String(parts[0].dropFirst()) : String(parts[0])
+        guard let ts = Int64(tsText) else { return nil }
+        return ChatLogRecord(
+            timestampMs: ts,
+            channelKey: unescape(String(parts[1])),
+            channelLabel: unescape(String(parts[2])),
+            senderName: unescape(String(parts[3])),
+            message: unescape(String(parts[5])),
+            outgoing: parts[4] == "1")
+    }
+
+    /// Ordered list of distinct channels (`key` to display label)
+    /// present in `records` (Android `channels`): "All" first, then
+    /// first-appearance order; a blank label falls back to the key;
+    /// a repeat key REPLACES the label (a renamed group shows its
+    /// latest name) but keeps its first-appearance position.
+    static func channels(records: [ChatLogRecord]) -> [(key: String, label: String)] {
+        var result: [(key: String, label: String)] = [(key: channelAll, label: "All")]
+        for record in records where !record.channelKey.isEmpty {
+            let label = record.channelLabel.isEmpty ? record.channelKey : record.channelLabel
+            if let index = result.firstIndex(where: { $0.key == record.channelKey }) {
+                result[index].label = label
+            } else {
+                result.append((key: record.channelKey, label: label))
+            }
+        }
+        return result
+    }
+
+    /// Pure case-insensitive search and channel filter over loaded
+    /// records (Android `filter`): the query matches message,
+    /// sender, or channel label; the channel gate is exact, or
+    /// `"all"` for every channel.
+    static func filter(
+        records: [ChatLogRecord],
+        query: String,
+        channelKey: String = channelAll
+    ) -> [ChatLogRecord] {
+        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
+        return records.filter { record in
+            let channelOk = channelKey == channelAll || record.channelKey == channelKey
+            let queryOk = q.isEmpty
+                || record.message.lowercased().contains(q)
+                || record.senderName.lowercased().contains(q)
+                || record.channelLabel.lowercased().contains(q)
+            return channelOk && queryOk
+        }
+    }
+
+    /// Format filtered records as a clean UTF-8 plain-text
+    /// transcript for export/sharing (Android
+    /// `formatPlainTextExport`): the header is byte-identical
+    /// (including the em dash), timestamps are `yyyy-MM-dd
+    /// HH:mm:ss` in the device time zone (Android's
+    /// `SimpleDateFormat` default), outgoing lines sign as `You`.
+    static func formatPlainTextExport(
+        records: [ChatLogRecord],
+        accountLabel: String,
+        channelLabel: String = "All Channels"
+    ) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        var text = "# Linkpoint Chat Log — \(accountLabel) (\(channelLabel))\n"
+        text += "# Entries: \(records.count)\n\n"
+        for record in records {
+            let ts = formatter.string(from: Date(timeIntervalSince1970: TimeInterval(record.timestampMs) / 1000))
+            let dir = record.outgoing ? "You" : (record.senderName.isEmpty ? "Unknown" : record.senderName)
+            text += "[\(ts)] [\(record.channelLabel)] \(dir): \(record.message)\n"
+        }
+        return text
+    }
+}
+
+/// The record toggle (Android `Prefs.chatLogsEnabled`, Prefs.kt:571):
+/// viewer-wide `UserDefaults`, key `chat_logs_enabled`, default
+/// true. The bridge reads it on every refresh; the history sheet
+/// is the only writer today.
+enum ChatLogPreferences {
+    static let enabledKey = "chat_logs_enabled"
+
+    static func isEnabled(defaults: UserDefaults = .standard) -> Bool {
+        if defaults.object(forKey: enabledKey) == nil { return true }
+        return defaults.bool(forKey: enabledKey)
+    }
+
+    static func setEnabled(_ enabled: Bool, defaults: UserDefaults = .standard) {
+        defaults.set(enabled, forKey: enabledKey)
+    }
+}
