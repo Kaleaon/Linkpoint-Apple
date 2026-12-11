@@ -101,11 +101,11 @@ struct AppearanceView: View {
                     Divider()
                         .background(theme.scheme.outlineVariant.color)
                     Text(theme.header("Layout pack"))
-                        .font(.headline)
+                        .linkpointFont(.headline)
                         .fontWeight(.semibold)
                         .foregroundStyle(theme.scheme.primary.color)
                     Text("Structural geometry and navigation chrome — pairs independently with any colour pack.")
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                     LazyVGrid(
                         columns: [GridItem(.flexible()), GridItem(.flexible())],
@@ -132,7 +132,7 @@ struct AppearanceView: View {
                     // it is expanded.
                     HStack(alignment: .center) {
                         Text(theme.header("Colour Presets (\(Palettes.all.count))"))
-                            .font(.headline)
+                            .linkpointFont(.headline)
                             .fontWeight(.semibold)
                             .foregroundStyle(theme.scheme.primary.color)
                         Spacer()
@@ -143,7 +143,7 @@ struct AppearanceView: View {
                                 expandedGroups.formUnion(groupsToRender)
                             }
                         }
-                        .font(.subheadline)
+                        .linkpointFont(.subheadline)
                         .foregroundStyle(theme.scheme.primary.color)
                         .frame(minHeight: 44)
                         .accessibilityIdentifier("colour_presets_expand_all_toggle")
@@ -189,7 +189,7 @@ struct AppearanceView: View {
                     // the picker changes geometry, type and colour
                     // on the screens that exist today.
                     Text("The layout pack changes geometry, type and colour on the login and connected screens now; the full navigation shells arrive with the 3D world view.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                 }
                 .padding()
@@ -219,7 +219,7 @@ private struct LayoutPackTile: View {
                     Spacer()
                     if selected {
                         Image(systemName: "checkmark")
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .fontWeight(.bold)
                             .foregroundStyle(theme.scheme.onPrimary.color)
                             .padding(4)
@@ -227,12 +227,12 @@ private struct LayoutPackTile: View {
                     }
                 }
                 Text(pack.name)
-                    .font(.subheadline)
+                    .linkpointFont(.subheadline)
                     .fontWeight(.semibold)
                     .foregroundStyle(theme.scheme.onSurface.color)
                     .lineLimit(1)
                 Text(pack.subtitle)
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                     .lineLimit(2)
             }
@@ -532,12 +532,12 @@ private struct ActivePresetSummaryCard: View {
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text("Active: \(palette.name)")
-                    .font(.subheadline)
+                    .linkpointFont(.subheadline)
                     .fontWeight(.medium)
                     .foregroundStyle(theme.scheme.onSurface.color)
                     .lineLimit(1)
                 Text("\(group.label) · Tap any preset group below to expand")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                     .lineLimit(1)
             }
@@ -674,7 +674,7 @@ private struct PresetGroupHeaderStrip: View {
                 .frame(width: width, height: height)
         case .text(let mark):
             Text(mark)
-                .font(.subheadline)
+                .linkpointFont(.subheadline)
                 .fontWeight(.semibold)
                 .foregroundStyle(groupAccent)
         case .roundedBar(let width, let height, let radius):
@@ -698,13 +698,13 @@ private struct PresetGroupHeaderStrip: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(theme.header(group.label))
-                        .font(.subheadline)
+                        .linkpointFont(.subheadline)
                         .fontWeight(.semibold)
                         .foregroundStyle(groupAccent)
                         .lineLimit(1)
                     if let name = activePresetName {
                         Text(name)
-                            .font(.caption2)
+                            .linkpointFont(.caption2)
                             .fontWeight(.semibold)
                             .foregroundStyle(theme.scheme.primary.color)
                             .padding(.horizontal, 6)
@@ -713,7 +713,7 @@ private struct PresetGroupHeaderStrip: View {
                     }
                 }
                 Text(group.tagline)
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                     .lineLimit(2)
                 if !isExpanded && !previewColors.isEmpty {
@@ -732,7 +732,7 @@ private struct PresetGroupHeaderStrip: View {
             }
             Spacer()
             Text("\(count) presets")
-                .font(.caption2)
+                .linkpointFont(.caption2)
                 .fontWeight(.semibold)
                 .foregroundStyle(groupAccent)
                 .padding(.horizontal, 8)
@@ -770,16 +770,16 @@ private struct PaletteRow: View {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
                         Text(palette.name)
-                            .font(.body)
+                            .linkpointFont(.body)
                             .fontWeight(selected ? .bold : .medium)
                             .foregroundStyle(theme.scheme.onSurface.color)
                             .lineLimit(1)
                         Image(systemName: palette.light ? "sun.max.fill" : "moon.fill")
-                            .font(.caption2)
+                            .linkpointFont(.caption2)
                             .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                     }
                     Text(palette.note)
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                         .lineLimit(1)
                 }

@@ -39,11 +39,11 @@ struct BugReportsView: View {
                     // queued on this device — nothing has been sent
                     // yet. This line stays until the deploy lands.
                     Text("Reports are sent to Tinker only when the collector is reachable. The Vercel endpoint is not deployed yet, so sends fail and reports stay queued on this device — nothing has been sent yet.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                     if let githubNotice {
                         Text(githubNotice)
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -58,7 +58,7 @@ struct BugReportsView: View {
                         set: { bridge.setDiagnosticsAutoSend($0) }
                     ))
                     Text("Default ON (Joe's order). Off means reports queue on this device until you send them from here.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                     TextField("Endpoint override (empty = default)", text: Binding(
                         get: { bridge.diagnosticsEndpointOverride },
@@ -75,13 +75,13 @@ struct BugReportsView: View {
                         ForEach(bridge.diagnosticsPendingReports) { report in
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(report.title)
-                                    .font(.body)
+                                    .linkpointFont(.body)
                                 Text("\(report.kind.rawValue) · \(Self.dateString(epochMs: report.epochMs))")
-                                    .font(.caption)
+                                    .linkpointFont(.caption)
                                     .foregroundStyle(.secondary)
                                 if bridge.diagnosticsSentReportIds.contains(report.id) {
                                     Text("Sent to GitHub")
-                                        .font(.caption)
+                                        .linkpointFont(.caption)
                                         .foregroundStyle(.secondary)
                                 }
                                 // Per-report GitHub send (mirror
@@ -119,7 +119,7 @@ struct BugReportsView: View {
                         .frame(minHeight: 120)
                     if let message = manualSentMessage {
                         Text(message)
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                     // GitHub send first (mirror cycle 84, PR #20):

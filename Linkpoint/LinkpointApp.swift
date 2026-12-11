@@ -82,7 +82,12 @@ struct LinkpointApp: App {
                 // 43): the saved shell multiplier, published
                 // for scaled surfaces to read. System (1.0)
                 // leaves Dynamic Type alone; Large / Extra
-                // Large scale on top of it.
+                // Large scale on top of it. `.linkpointFont(.body)`
+                // sits inside the environment provider so it
+                // reads the live multiplier and cascades scaled
+                // body text to unstyled Text, Toggle, Picker,
+                // Button, and LabeledContent controls.
+                .linkpointFont(.body)
                 .environment(\.linkpointTextScale, bridge.accessibilitySettings.textScale.multiplier)
         }
         .onChange(of: scenePhase) { _, phase in

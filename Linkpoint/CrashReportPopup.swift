@@ -482,11 +482,11 @@ struct CrashDetectedDialog: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Linkpoint crashed during your previous session. Passwords, auth tokens, session IDs, capability URLs, and public IPs were redacted automatically.")
-                        .font(.subheadline)
+                        .linkpointFont(.subheadline)
                     Text(report.title)
-                        .font(.headline)
+                        .linkpointFont(.headline)
                     Text("\(report.kind.rawValue) · \(Self.dateString(epochMs: report.epochMs))")
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                     TextField("What were you doing when it crashed? (optional)", text: $notes, axis: .vertical)
                         .lineLimit(1...4)
@@ -501,20 +501,20 @@ struct CrashDetectedDialog: View {
                     .accessibilityIdentifier("crash_dialog_toggle_trace")
                     if showTrace {
                         Text(report.detail.isEmpty ? "No stack trace captured." : report.detail)
-                            .font(.system(.caption, design: .monospaced))
+                            .linkpointFont(.caption, design: .monospaced)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(8)
                             .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
                     }
                     if githubPreview.isTruncated {
                         Text("Long stack trace will be trimmed to fit GitHub URL limits; the full sanitized report will also be copied to your clipboard automatically.")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                             .accessibilityIdentifier("crash_dialog_truncation_notice")
                     }
                     if let sendNotice {
                         Text(sendNotice)
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                     Button {
@@ -569,7 +569,7 @@ struct CrashDetectedDialog: View {
                     }
                     if launchFailed {
                         Text("Couldn't open GitHub — the full report is on your clipboard. Use Share to send it another way.")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                 }

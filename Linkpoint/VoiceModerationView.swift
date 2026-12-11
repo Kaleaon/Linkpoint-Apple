@@ -74,7 +74,7 @@ struct VoiceModerationView: View {
                     Section {
                         HStack(alignment: .top) {
                             Text(notice)
-                                .font(.callout)
+                                .linkpointFont(.callout)
                             Spacer()
                             Button("Dismiss") {
                                 bridge.dismissSelfModeratorMuteNotice()
@@ -88,10 +88,10 @@ struct VoiceModerationView: View {
                 Section("Nearby voice") {
                     if bridge.voiceParticipants.isEmpty {
                         Text("No one is in voice range.")
-                            .font(.body)
+                            .linkpointFont(.body)
                             .foregroundStyle(.secondary)
                         Text("Voice calls are not wired yet — this list fills when a voice session joins the spatial channel.")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     } else {
                         ForEach(bridge.voiceParticipants) { row in
@@ -129,7 +129,7 @@ struct VoiceModerationView: View {
                         in: VoiceProcessingSettingsValue.nsNone...VoiceProcessingSettingsValue.nsVeryHigh
                     )
                     Text("Viewer defaults: on, on, Very High. The audio processing itself is the voice engine's (Apple VoiceProcessingIO) — these settings are stored per account and applied when voice joins and when they change.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
 
@@ -138,7 +138,7 @@ struct VoiceModerationView: View {
                 if let status = bridge.voiceModerationStatus {
                     Section {
                         Text(status)
-                            .font(.callout)
+                            .linkpointFont(.callout)
                     }
                 }
             }
@@ -179,19 +179,19 @@ private struct VoiceParticipantRowView: View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
                 Text(row.displayName)
-                    .font(.body)
+                    .linkpointFont(.body)
                 HStack(spacing: 8) {
                     if let speaking = row.speakingText {
                         Text(speaking)
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     }
                     Text("Level \(row.levelPercent)%")
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                     if let muted = row.mutedTag {
                         Text(muted)
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     }
                 }

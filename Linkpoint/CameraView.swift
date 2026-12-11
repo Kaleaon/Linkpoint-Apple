@@ -183,7 +183,7 @@ struct CameraView: View {
                 if let status {
                     Section {
                         Text(status)
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -226,21 +226,21 @@ struct CameraView: View {
                 HStack {
                     VStack(alignment: .leading) {
                         Text(preset.name)
-                            .font(.body)
+                            .linkpointFont(.body)
                         Text(presetSummary(preset))
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
                     if preset.name == bridge.cameraPresetSettings.activeName {
                         Text("Active")
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                             .accessibilityLabel("\(preset.name), active preset")
                     }
                     if preset.name == selectedPreset.name {
                         Text("Editing")
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                             .accessibilityLabel("\(preset.name), selected for editing")
                     }
@@ -279,21 +279,21 @@ struct CameraView: View {
     private var editorSection: some View {
         Section {
             Text("Editing \(selectedPreset.name)")
-                .font(.headline)
+                .linkpointFont(.headline)
                 .accessibilityLabel("Editing preset \(selectedPreset.name)")
             if hasUnsavedEdits {
                 Text("Unsaved edits — Save persists them, Discard restores the saved values.")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             }
             if let note = draftClampedNote {
                 Text(note)
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             }
             VStack(alignment: .leading) {
                 Text("Zoom \(draftZoomFraction, specifier: "%.3f")")
-                    .font(.body)
+                    .linkpointFont(.body)
                 Slider(
                     value: $draftZoomFraction,
                     in: CameraFloaterSliderRanges.zoomFraction,
@@ -308,7 +308,7 @@ struct CameraView: View {
             }
             VStack(alignment: .leading) {
                 Text("Field of view \(draftFovDegrees, specifier: "%.1f")°")
-                    .font(.body)
+                    .linkpointFont(.body)
                 Slider(
                     value: $draftFovDegrees,
                     in: CameraFloaterSliderRanges.fovDegrees,
@@ -358,31 +358,31 @@ struct CameraView: View {
         Section {
             if let state = bridge.cameraState {
                 Text("Position \(formatVec3(state.position))")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .monospaced()
                 Text("Focus \(formatVec3(state.focus))")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .monospaced()
                 Text("FoV \(state.fovRadians, specifier: "%.4f") rad (\(state.fovRadians * 180 / .pi, specifier: "%.1f")°)")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .monospaced()
                 Text("Mode \(modeText(state.mode))")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .monospaced()
             } else {
                 // No fabricated origin pose: "—" until the first
                 // real camera state arrives (Windows spec T8).
                 Text("Position —")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
                 Text("Focus —")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
                 Text("FoV —")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
                 Text("Mode —")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             }
         } header: {
@@ -397,7 +397,7 @@ struct CameraView: View {
     private var modeSection: some View {
         Section {
             Text("Mode \(bridge.cameraState.map { modeText($0.mode) } ?? "—")")
-                .font(.body)
+                .linkpointFont(.body)
                 .accessibilityLabel("Camera mode \(bridge.cameraState.map { modeText($0.mode) } ?? "unknown")")
             HStack {
                 ForEach(CameraModeValue.allCases, id: \.self) { mode in
@@ -479,23 +479,23 @@ struct CameraView: View {
         Section {
             if let reply = bridge.leapCameraReply {
                 Text("Position \(formatVec(reply.position))")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .monospaced()
                 Text("Rotation \(formatQuat(reply.rotation))")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .monospaced()
                 Text("FoV \(reply.fov, specifier: "%.4f") rad (\(reply.fov * 180 / .pi, specifier: "%.1f")°)")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .monospaced()
                 Text("Focus \(formatVec(reply.focusPosition))")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .monospaced()
                 Text("LEAP getCamera — READ-ONLY · NO TRANSPORT")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             } else {
                 Text("No camera state yet — apply a preset first.")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             }
         } header: {

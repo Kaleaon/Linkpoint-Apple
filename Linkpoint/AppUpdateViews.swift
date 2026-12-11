@@ -144,13 +144,13 @@ struct UpdateSettingsView: View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 16) {
                 Text("Version \(installedAppVersion()) (build \(installedBuildNumber()))")
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
                 // Not-Linden-Lab disclosure (TPV compliance,
                 // mirror cycle 110, Android MoreScreens.kt,
                 // 41e8d244 — same wording as the repo README).
                 Text(TpvDisclosure.text)
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
                 // The App Store is the only update channel on iOS:
                 // there is no in-app download, so there is no
@@ -158,10 +158,10 @@ struct UpdateSettingsView: View {
                 switch controller.state {
                 case .available(let release, let current):
                     Text("Linkpoint \(release.version) is ready on the App Store — you're on \(current).")
-                        .font(.body)
+                        .linkpointFont(.body)
                     if let name = release.name, name != release.version {
                         Text(name)
-                            .font(.body)
+                            .linkpointFont(.body)
                             .foregroundStyle(.secondary)
                     }
                     Button("Open App Store") {
@@ -178,7 +178,7 @@ struct UpdateSettingsView: View {
                     .accessibilityIdentifier("update_skip_button")
                 case .failed(let message, _):
                     Text(message)
-                        .font(.body)
+                        .linkpointFont(.body)
                         .foregroundStyle(.red)
                     Button("Retry") {
                         controller.retry()
@@ -196,11 +196,11 @@ struct UpdateSettingsView: View {
                     .accessibilityIdentifier("settings_check_updates")
                     if controller.state == .checking {
                         Text("Checking for updates…")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     } else if case .upToDate(let version) = controller.state {
                         Text("You're on the latest version — \(version)")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                             .accessibilityIdentifier("settings_up_to_date")
                     }

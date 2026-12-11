@@ -199,7 +199,7 @@ struct FeaturedDesignCombosStrip: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(theme.header("Featured Design Combos"))
-                .font(.subheadline)
+                .linkpointFont(.subheadline)
                 .fontWeight(.semibold)
                 .foregroundStyle(theme.scheme.primary.color)
             ScrollView(.horizontal, showsIndicators: false) {
@@ -256,7 +256,7 @@ private struct FeaturedDesignComboChip: View {
                     }
                 }
                 Text(FeaturedDesignCombos.comboTitle(combo, activeLayout: activeLayout))
-                    .font(.subheadline)
+                    .linkpointFont(.subheadline)
                     .fontWeight(selected ? .bold : .medium)
                     .foregroundStyle(theme.scheme.onSurface.color)
                     .lineLimit(1)

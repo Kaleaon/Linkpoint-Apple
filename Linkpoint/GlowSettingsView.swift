@@ -76,7 +76,7 @@ struct GlowSettingsView: View {
                                     ? "Glowing faces bloom — bright faces soften into the scene"
                                     : "Off — no bloom post-processing"
                             )
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                         }
                     }

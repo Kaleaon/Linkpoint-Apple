@@ -58,10 +58,10 @@ struct SavedAccountsSheet: View {
                 if bridge.savedProfiles.isEmpty {
                     VStack(alignment: .leading, spacing: 12) {
                         Text("Sign in with Remember checked to add accounts here for quick switching.")
-                            .font(.body)
+                            .linkpointFont(.body)
                             .foregroundStyle(.secondary)
                         Text("Switching opens the login form pre-filled for that account — iOS stores no password, so sign-in always asks for it.")
-                            .font(.callout)
+                            .linkpointFont(.callout)
                             .foregroundStyle(.secondary)
                     }
                     .padding()
@@ -125,10 +125,10 @@ private struct SavedAccountRow: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("\(profile.name) · \(gridLabel)")
-                    .font(.body)
+                    .linkpointFont(.body)
                 if isActive {
                     Text("Active")
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                 }
             }

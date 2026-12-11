@@ -959,7 +959,7 @@ public struct DockedSessionView: View {
                 LayoutPacks.byKey(window.state.packKey).subtitle)
             if window.state.zen {
                 Text("Layout applies when Zen is off")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .accessibilityLabel(
                         "Layout \(LayoutPacks.byKey(window.state.packKey).name) applies when Zen is off")
             }

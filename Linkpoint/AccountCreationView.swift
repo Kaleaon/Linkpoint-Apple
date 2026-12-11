@@ -235,7 +235,7 @@ struct AccountCreationSheetView: View {
 
                 if let errorLine {
                     Text(errorLine)
-                        .font(.subheadline)
+                        .linkpointFont(.subheadline)
                         .foregroundStyle(.orange)
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 16)

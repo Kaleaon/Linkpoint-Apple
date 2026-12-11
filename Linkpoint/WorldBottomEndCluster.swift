@@ -302,7 +302,7 @@ struct WorldBottomEndCluster: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text(String(format: "Hover Height · %+.2f m", state.localHoverHeight))
-                    .font(.headline)
+                    .linkpointFont(.headline)
                 Spacer()
                 Button(action: { state.closeHoverPopover() }) {
                     Image(systemName: "xmark")
