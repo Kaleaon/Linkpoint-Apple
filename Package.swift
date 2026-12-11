@@ -91,6 +91,7 @@ let package = Package(
                 "GroupChatView.swift",
                 "InventoryShoppingToolsViews.swift",
                 "ShoppingSheetsViews.swift",
+                "SearchActionsViews.swift",
                 "InventoryView.swift",
                 "LanguagePreference.swift",
                 "LanguageSettingsView.swift",
