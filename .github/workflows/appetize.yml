@@ -11,8 +11,8 @@ name: Appetize package
 #
 # On pushes to main / workflow_dispatch, if the optional repository secret
 # APPETIZE_API_TOKEN is set (and, to update an existing app instead of creating
-# a new one, APPETIZE_PUBLIC_KEY), the final step also uploads the zip to
-# Appetize via its REST API.
+# a new one, APPETIZE_PUBLIC_KEY), a dedicated upload job also uploads the zip
+# to Appetize via its REST API.
 
 on:
   workflow_dispatch:
@@ -33,6 +33,8 @@ on:
       - "scripts/**"
       - ".github/workflows/appetize.yml"
 
+permissions: {}
+
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
@@ -41,26 +43,29 @@ jobs:
     name: Build simulator .app, run tests, and zip for Appetize
     runs-on: macos-15
     timeout-minutes: 60
+    permissions:
+      contents: read
     steps:
       - name: Check out Linkpoint-Apple
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           path: Linkpoint-Apple
 
       - name: Check out linkpoint-base (sibling, for the XCFramework)
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           repository: Kaleaon/linkpoint-base
+          ref: ecf69357d190d94d24cbc16c231bab4e18df9759
           path: linkpoint-base
 
       - name: Set up JDK 17 (Kotlin/Native in linkpoint-base)
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Cache Gradle & Kotlin/Native toolchain
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
             ~/.gradle/caches
@@ -102,7 +107,7 @@ jobs:
           grep -nE "JoinFlow|CmdLine|GrabSurfaceInfo|createHttp|HttpCFNetworkKt|LanguagePreference|RegionInfo|NearbyAvatar|Friend|refreshBalance|@interface.*Grid|@protocol.*Grid" "$H" | head -120 || true
 
       - name: Upload generated framework header (diagnostics artifact)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: linkpoint-base-header
           path: Linkpoint-Apple/Linkpoint/Frameworks/linkpoint_base.xcframework/ios-arm64-simulator/linkpoint_base.framework/Headers/linkpoint_base.h
@@ -164,20 +169,32 @@ jobs:
           fi
 
       - name: Upload Appetize zip as artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: linkpoint-appetize
           path: Linkpoint-Apple/build-appetize/Linkpoint.appetize.zip
           if-no-files-found: error
           retention-days: 30
 
+  upload:
+    name: Upload to Appetize
+    needs: package
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions: {}
+    steps:
+      - name: Download Appetize zip artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: linkpoint-appetize
+          path: build-appetize
+
       - name: Upload to Appetize (only on main / workflow_dispatch when APPETIZE_API_TOKEN is set)
         # NOTE: no `if: ${{ secrets... }}` here — the secrets context is not
         # allowed in an if conditional and GitHub rejects the whole workflow
         # at startup (run #1, 2026-12-01: completed/failure with 0 jobs).
         # The guard lives in the shell instead.
-        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
-        working-directory: Linkpoint-Apple
         env:
           APPETIZE_API_TOKEN: ${{ secrets.APPETIZE_API_TOKEN }}
           APPETIZE_PUBLIC_KEY: ${{ secrets.APPETIZE_PUBLIC_KEY }}
@@ -187,10 +204,12 @@ jobs:
             exit 0
           fi
           if [ -n "$APPETIZE_PUBLIC_KEY" ]; then
-            URL="https://${APPETIZE_API_TOKEN}@api.appetize.io/v1/apps/${APPETIZE_PUBLIC_KEY}"
+            URL="https://api.appetize.io/v1/apps/${APPETIZE_PUBLIC_KEY}"
           else
-            URL="https://${APPETIZE_API_TOKEN}@api.appetize.io/v1/apps"
+            URL="https://api.appetize.io/v1/apps"
           fi
-          curl --fail-with-body --location --request POST "$URL" \
+          printf 'user = "%s:"\n' "$APPETIZE_API_TOKEN" | curl --fail-with-body \
+            --config - \
+            --request POST "$URL" \
             --form "file=@build-appetize/Linkpoint.appetize.zip" \
             --form "platform=ios"
