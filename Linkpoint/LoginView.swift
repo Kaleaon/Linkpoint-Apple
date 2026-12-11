@@ -182,6 +182,16 @@ struct LoginView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                // Pack header (mirror cycle 358, Android
+                // LoginScreen.kt:327): the four new packs carry
+                // their own header above the logo lockup; the
+                // eight legacy chromes render nothing here, so
+                // their header is unchanged. `crtEnabled` is
+                // passed explicitly (D357-1 precedent).
+                LoginPackHeaderView(
+                    navChrome: theme.layout.navChrome,
+                    crtEnabled: CrtEffectsPreference.shared.isEnabled
+                )
                 VStack(alignment: .leading, spacing: 4) {
                     // PR #7 logo lockup (mirror cycle 81): the
                     // title/subtitle colours resolve through the
@@ -223,6 +233,7 @@ struct LoginView: View {
                 }
                 .padding(.top, 24)
 
+                LoginPackFormContainerView(navChrome: theme.layout.navChrome) {
                 // Grid picker — Menu is the iOS-native picker for a
                 // short list; no custom dropdown is invented.
                 VStack(alignment: .leading, spacing: 4) {
@@ -649,6 +660,7 @@ struct LoginView: View {
                     .linkpointFont(13)
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("login_linden_disclosure")
+                }
             }
             // O3 §7 fullscreen-capable (mirror cycle 137): the
             // login IS fullscreen on iOS by form factor — a
@@ -662,6 +674,16 @@ struct LoginView: View {
             .padding(.bottom, 24)
         }
         .scrollDismissesKeyboard(.interactively)
+        // CRT overlay (mirror cycle 358, Android
+        // LoginScreen.kt:1082): Pip-Boy only, per the cycle-353
+        // CRT reconciliation (one rule, default TRUE at every
+        // layer, Pip-Boy only).
+        .overlay {
+            LoginCrtOverlayMountView(
+                navChrome: theme.layout.navChrome,
+                crtEnabled: CrtEffectsPreference.shared.isEnabled
+            )
+        }
         // External SLurl while disconnected (mirror cycle 74):
         // a pending login destination from the bridge applies
         // here and is consumed — the grid + start switch to it.
