@@ -106,6 +106,7 @@
 		A1B2C3D4E5F603AC /* McpControlTeleportUiPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603AD /* McpControlTeleportUiPolicy.swift */; };
 		A1B2C3D4E5F603B0 /* RendererSceneResidualPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603B1 /* RendererSceneResidualPolicy.swift */; };
 		A1B2C3D4E5F603B4 /* SubChunkETestPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603B5 /* SubChunkETestPolicy.swift */; };
+		A1B2C3D4E5F603B8 /* BuildManifestIntegrityPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603B9 /* BuildManifestIntegrityPolicy.swift */; };
 		A1B2C3D4E5F60308 /* RadarScopeStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60309 /* RadarScopeStyle.swift */; };
 		A1B2C3D4E5F60304 /* AppearancePreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60305 /* AppearancePreview.swift */; };
 		A1B2C3D4E5F60300 /* SettingsThemeStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60301 /* SettingsThemeStyle.swift */; };
@@ -213,6 +214,7 @@
 		A1B2C3D4E5F603AE /* McpControlTeleportUiPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603AF /* McpControlTeleportUiPolicyTests.swift */; };
 		A1B2C3D4E5F603B2 /* RendererSceneResidualPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603B3 /* RendererSceneResidualPolicyTests.swift */; };
 		A1B2C3D4E5F603B6 /* SubChunkETestPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603B7 /* SubChunkETestPolicyTests.swift */; };
+		A1B2C3D4E5F603BA /* BuildManifestIntegrityPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603BB /* BuildManifestIntegrityPolicyTests.swift */; };
 		A1B2C3D4E5F60322 /* ThemeData370Tests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60323 /* ThemeData370Tests.swift */; };
 		A1B2C3D4E5F6030A /* RadarScopeStyleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6030B /* RadarScopeStyleTests.swift */; };
 		A1B2C3D4E5F60306 /* AppearancePreviewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60307 /* AppearancePreviewTests.swift */; };
@@ -418,6 +420,7 @@
 		A1B2C3D4E5F603AD /* McpControlTeleportUiPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = McpControlTeleportUiPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603B1 /* RendererSceneResidualPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RendererSceneResidualPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603B5 /* SubChunkETestPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubChunkETestPolicy.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F603B9 /* BuildManifestIntegrityPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuildManifestIntegrityPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60309 /* RadarScopeStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RadarScopeStyle.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60305 /* AppearancePreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppearancePreview.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60301 /* SettingsThemeStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsThemeStyle.swift; sourceTree = "<group>"; };
@@ -525,6 +528,7 @@
 		A1B2C3D4E5F603AF /* McpControlTeleportUiPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = McpControlTeleportUiPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603B3 /* RendererSceneResidualPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RendererSceneResidualPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603B7 /* SubChunkETestPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubChunkETestPolicyTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F603BB /* BuildManifestIntegrityPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuildManifestIntegrityPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60323 /* ThemeData370Tests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThemeData370Tests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6030B /* RadarScopeStyleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RadarScopeStyleTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60307 /* AppearancePreviewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppearancePreviewTests.swift; sourceTree = "<group>"; };
@@ -744,6 +748,7 @@
 				A1B2C3D4E5F603AD /* McpControlTeleportUiPolicy.swift */,
 				A1B2C3D4E5F603B1 /* RendererSceneResidualPolicy.swift */,
 				A1B2C3D4E5F603B5 /* SubChunkETestPolicy.swift */,
+				A1B2C3D4E5F603B9 /* BuildManifestIntegrityPolicy.swift */,
 				A1B2C3D4E5F60309 /* RadarScopeStyle.swift */,
 				A1B2C3D4E5F60305 /* AppearancePreview.swift */,
 				A1B2C3D4E5F60301 /* SettingsThemeStyle.swift */,
@@ -947,6 +952,7 @@
 				A1B2C3D4E5F603AF /* McpControlTeleportUiPolicyTests.swift */,
 				A1B2C3D4E5F603B3 /* RendererSceneResidualPolicyTests.swift */,
 				A1B2C3D4E5F603B7 /* SubChunkETestPolicyTests.swift */,
+				A1B2C3D4E5F603BB /* BuildManifestIntegrityPolicyTests.swift */,
 				A1B2C3D4E5F60323 /* ThemeData370Tests.swift */,
 				A1B2C3D4E5F6030B /* RadarScopeStyleTests.swift */,
 				A1B2C3D4E5F60307 /* AppearancePreviewTests.swift */,
@@ -1169,6 +1175,7 @@
 				A1B2C3D4E5F603AC /* McpControlTeleportUiPolicy.swift in Sources */,
 				A1B2C3D4E5F603B0 /* RendererSceneResidualPolicy.swift in Sources */,
 				A1B2C3D4E5F603B4 /* SubChunkETestPolicy.swift in Sources */,
+				A1B2C3D4E5F603B8 /* BuildManifestIntegrityPolicy.swift in Sources */,
 				A1B2C3D4E5F60308 /* RadarScopeStyle.swift in Sources */,
 				A1B2C3D4E5F60304 /* AppearancePreview.swift in Sources */,
 				A1B2C3D4E5F60300 /* SettingsThemeStyle.swift in Sources */,
@@ -1359,6 +1366,7 @@
 				A1B2C3D4E5F603AE /* McpControlTeleportUiPolicyTests.swift in Sources */,
 				A1B2C3D4E5F603B2 /* RendererSceneResidualPolicyTests.swift in Sources */,
 				A1B2C3D4E5F603B6 /* SubChunkETestPolicyTests.swift in Sources */,
+				A1B2C3D4E5F603BA /* BuildManifestIntegrityPolicyTests.swift in Sources */,
 				A1B2C3D4E5F60322 /* ThemeData370Tests.swift in Sources */,
 				A1B2C3D4E5F6030A /* RadarScopeStyleTests.swift in Sources */,
 				A1B2C3D4E5F60306 /* AppearancePreviewTests.swift in Sources */,
