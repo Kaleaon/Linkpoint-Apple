@@ -117,6 +117,11 @@ struct ChatComposerView: View {
     @State private var text = ""
     @State private var lastOutcome: String?
 
+    /// The Presence settings sheet (mirror cycle 343, Android
+    /// a60b1d1c `ChatScreen` → `PresenceSettingsDialog`): opened
+    /// from the presence chip above the composer.
+    @State private var showingPresenceSettings = false
+
     // Mirror cycle 139 (chat modernisation): when the text ends
     // in an "@<partial>" token, a chip row offers the matching
     // names; tapping one completes the mention. The pool is the
@@ -133,6 +138,13 @@ struct ChatComposerView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
+            // Mirror cycle 343: Android's ChatScreen header row
+            // (PresenceStatusChip + "Logs" chip). The Logs half
+            // is NOT re-added here — cycle 340's "Chat logs"
+            // button in ConnectedView is its iOS form. The
+            // presence chip is the new half: one tap opens the
+            // Presence & Auto-Response settings.
+            PresenceStatusChip { showingPresenceSettings = true }
             HStack(spacing: 8) {
                 TextField("Say something…", text: $text, onCommit: submit)
                     .textFieldStyle(.roundedBorder)
@@ -170,6 +182,10 @@ struct ChatComposerView: View {
                 Text("Chat commands: gtp, gth, flr, tph, mapto, dd, key2name, offertp, calc, cpcampos, pstcampos, rolld, bw, cao, clrchat, tp2cam, tp2, /touch, /siton, /standup. Lines starting with /lua run as macros, never as chat.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+            }
+            .sheet(isPresented: $showingPresenceSettings) {
+                PresenceSettingsView(config: bridge.presenceConfig)
+                    .environmentObject(bridge)
             }
         }
     }

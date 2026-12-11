@@ -1123,6 +1123,19 @@ final class SessionBridge: ObservableObject {
         // Mirror cycle 341: the saved-accounts list loads once
         // at bridge init, like the remembered name above it.
         self.savedProfiles = LoginProfileStore.load()
+
+        // Mirror cycle 343: restore the persisted Away/Busy
+        // auto-reply messages; the status itself always starts
+        // ONLINE for a fresh launch (Android ViewerHost init
+        // restores PresenceConfig with status ONLINE + the
+        // persisted messages — the last session's Away/Busy
+        // never survives a restart).
+        let storedPresence = PresenceStore.load()
+        self.presenceConfig = PresenceConfig(
+            status: .online,
+            awayMessage: storedPresence.awayMessage,
+            busyMessage: storedPresence.busyMessage,
+            busyAutoDeclineTp: storedPresence.busyAutoDeclineTp)
         // U-63 pre-login rule (D-LANG-5, mirror cycle 27): before
         // any account is chosen the shell renders in the system
         // language — but a REMEMBERED account is a chosen one,
@@ -2801,6 +2814,24 @@ final class SessionBridge: ObservableObject {
     /// the live session state clears there, never this list.
     @Published private(set) var savedProfiles: [LoginProfile] = []
 
+    /// Presence (mirror cycle 343, Android a60b1d1c
+    /// `ViewerHost.setPresenceStatus` /
+    /// `updatePresenceSettings` + `ViewerSession.presenceConfig`):
+    /// the resident's Online / Away / Busy state, the Away &
+    /// Busy auto-reply messages, and the Busy auto-decline-
+    /// teleports flag. Published so the status chip, the
+    /// settings sheet, and the Alt Switcher presence section
+    /// all follow one value. Shell-local for now: no base
+    /// surface mirrors this to the simulator yet (see
+    /// LANDING-NOTE §7) — the config is held + persisted
+    /// here, never faked as live on the grid.
+    @Published private(set) var presenceConfig: PresenceConfig = PresenceConfig()
+    /// The IM auto-reply rate limiter (Android
+    /// `PresenceAutoReplyPolicy`, 10 minutes per sender).
+    /// Consulted by `presenceAutoReplyText` only — the
+    /// receipt-path hook is a pending item (§7).
+    private let presenceAutoReplyPolicy = PresenceAutoReplyPolicy()
+
     /// The account the chat-log file belongs to (mirror cycle 340,
     /// Android a60b1d1c): set at login, cleared at logout. The file
     /// is per-account, never per-session — the transcript survives
@@ -3224,6 +3255,64 @@ final class SessionBridge: ObservableObject {
         if session != nil {
             logout()
         }
+    }
+
+    // MARK: - Presence (mirror cycle 343, Android a60b1d1c)
+
+    /// Set the presence status (Android
+    /// `ViewerHost.setPresenceStatus` → `session.setPresence`).
+    /// Applies + persists immediately, like Android's chip tap.
+    /// The simulator-side mirror (AgentControl.AWAY + the
+    /// built-in Away/Busy animations) is NOT done here — no
+    /// base verb exists for it yet (LANDING-NOTE §7).
+    func setPresenceStatus(_ status: PresenceStatus) {
+        presenceConfig = PresenceConfig(
+            status: status,
+            awayMessage: presenceConfig.awayMessage,
+            busyMessage: presenceConfig.busyMessage,
+            busyAutoDeclineTp: presenceConfig.busyAutoDeclineTp)
+        PresenceStore.save(presenceConfig)
+    }
+
+    /// Save the auto-reply messages + the Busy auto-decline
+    /// flag (Android `ViewerHost.updatePresenceSettings`).
+    /// The status itself is applied immediately by
+    /// `setPresenceStatus`; this persists the drafts from the
+    /// settings sheet's Save button.
+    func updatePresenceSettings(
+        awayMessage: String,
+        busyMessage: String,
+        busyAutoDeclineTp: Bool
+    ) {
+        presenceConfig = PresenceConfig(
+            status: presenceConfig.status,
+            awayMessage: awayMessage,
+            busyMessage: busyMessage,
+            busyAutoDeclineTp: busyAutoDeclineTp)
+        PresenceStore.save(presenceConfig)
+    }
+
+    /// The auto-reply text for an incoming IM from this sender,
+    /// if one should be sent (Android
+    /// `PresenceAutoReplyPolicy.evaluateReply`, 10-minute
+    /// per-sender cooldown, self/group/non-standard
+    /// suppressed). NOT wired to the IM receipt path in this
+    /// leg — the receipt hook + the busy auto-decline
+    /// teleport hook need session/base verbs that do not exist
+    /// yet (LANDING-NOTE §7). The policy + this seam are the
+    /// honest half; no auto-reply is sent until the hook lands.
+    func presenceAutoReplyText(
+        senderId: UUID,
+        fromGroup: Bool,
+        isStandardAgentIm: Bool
+    ) -> String? {
+        presenceAutoReplyPolicy.evaluateReply(
+            config: presenceConfig,
+            senderId: senderId,
+            selfId: selfId,
+            fromGroup: fromGroup,
+            isStandardAgentIm: isStandardAgentIm,
+            nowMs: Int64(Date().timeIntervalSince1970 * 1000))
     }
 
     // MARK: - Chat log verbs (mirror cycle 340, Android a60b1d1c)
