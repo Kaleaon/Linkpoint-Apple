@@ -56,7 +56,7 @@ import simd
 
 // MARK: - Purge types (new in cycle 120)
 
-struct PurgeResult {
+struct PurgeResult: Sendable {
     var filesRemoved: Int = 0
     var bytesFreed: Int64 = 0
 
@@ -65,7 +65,7 @@ struct PurgeResult {
     }
 }
 
-enum PurgeReason: String {
+enum PurgeReason: String, Sendable {
     case none = "NONE"
     case lowDiskSpace = "LOW_DISK_SPACE"
     case cacheHighWater = "CACHE_HIGH_WATER"
@@ -73,7 +73,7 @@ enum PurgeReason: String {
     case manualMaintenance = "MANUAL_MAINTENANCE"
 }
 
-struct DiskSpacePolicy {
+struct DiskSpacePolicy: Sendable {
     static let minFreeDiskMB: Int64 = 128
     static let defaultMinFreeDiskMB: Int64 = 512
     static let maxFreeDiskMB: Int64 = 4096
@@ -86,7 +86,7 @@ struct DiskSpacePolicy {
     var autoPurgeEnabled: Bool = true
 }
 
-struct AutoPurgeSummary {
+struct AutoPurgeSummary: Sendable {
     var filesRemoved: Int = 0
     var bytesFreed: Int64 = 0
     var reason: PurgeReason = .none
