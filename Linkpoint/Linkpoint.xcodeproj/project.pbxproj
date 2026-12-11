@@ -41,7 +41,7 @@
 		A1B2C3D4E5F60099 /* MotionInterpolation.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6009A /* MotionInterpolation.swift */; };
 		A1B2C3D4E5F6009B /* MotionInterpolationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6009C /* MotionInterpolationView.swift */; };
 		A1B2C3D4E5F6009D /* LanguagePreference.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6009E /* LanguagePreference.swift */; };
-		A1B2C3D4E5F603D8 /* LocalizedStrings.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603D9 /* LocalizedStrings.swift */; };
+		A1B2C3D4E5F603DC /* LocalizedStrings.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603DD /* LocalizedStrings.swift */; };
 		A1B2C3D4E5F6009F /* LanguagePreferenceStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600A0 /* LanguagePreferenceStore.swift */; };
 		A1B2C3D4E5F600A1 /* LanguageSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600A2 /* LanguageSettingsView.swift */; };
 		A1B2C3D4E5F600A5 /* SpotShadow.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600A6 /* SpotShadow.swift */; };
@@ -115,6 +115,7 @@
 		A1B2C3D4E5F603CC /* HttpResponseCapPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603CD /* HttpResponseCapPolicy.swift */; };
 		A1B2C3D4E5F603D0 /* RlvaSharedFolderPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603D1 /* RlvaSharedFolderPolicy.swift */; };
 		A1B2C3D4E5F603D4 /* LocalizationCatalogPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603D5 /* LocalizationCatalogPolicy.swift */; };
+		A1B2C3D4E5F603D8 /* SceneMathPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603D9 /* SceneMathPolicy.swift */; };
 		A1B2C3D4E5F60308 /* RadarScopeStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60309 /* RadarScopeStyle.swift */; };
 		A1B2C3D4E5F60304 /* AppearancePreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60305 /* AppearancePreview.swift */; };
 		A1B2C3D4E5F60300 /* SettingsThemeStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60301 /* SettingsThemeStyle.swift */; };
@@ -230,7 +231,8 @@
 		A1B2C3D4E5F603CE /* HttpResponseCapPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603CF /* HttpResponseCapPolicyTests.swift */; };
 		A1B2C3D4E5F603D2 /* RlvaSharedFolderPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603D3 /* RlvaSharedFolderPolicyTests.swift */; };
 		A1B2C3D4E5F603D6 /* LocalizationCatalogPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603D7 /* LocalizationCatalogPolicyTests.swift */; };
-		A1B2C3D4E5F603DA /* LocalizedStringsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603DB /* LocalizedStringsTests.swift */; };
+		A1B2C3D4E5F603DA /* SceneMathPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603DB /* SceneMathPolicyTests.swift */; };
+		A1B2C3D4E5F603DE /* LocalizedStringsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603DF /* LocalizedStringsTests.swift */; };
 		A1B2C3D4E5F60322 /* ThemeData370Tests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60323 /* ThemeData370Tests.swift */; };
 		A1B2C3D4E5F6030A /* RadarScopeStyleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6030B /* RadarScopeStyleTests.swift */; };
 		A1B2C3D4E5F60306 /* AppearancePreviewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60307 /* AppearancePreviewTests.swift */; };
@@ -371,7 +373,7 @@
 		A1B2C3D4E5F6009A /* MotionInterpolation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MotionInterpolation.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6009C /* MotionInterpolationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MotionInterpolationView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6009E /* LanguagePreference.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LanguagePreference.swift; sourceTree = "<group>"; };
-		A1B2C3D4E5F603D9 /* LocalizedStrings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalizedStrings.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F603DD /* LocalizedStrings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalizedStrings.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600A0 /* LanguagePreferenceStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LanguagePreferenceStore.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600A2 /* LanguageSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LanguageSettingsView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600A6 /* SpotShadow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotShadow.swift; sourceTree = "<group>"; };
@@ -445,6 +447,7 @@
 		A1B2C3D4E5F603CD /* HttpResponseCapPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HttpResponseCapPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603D1 /* RlvaSharedFolderPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RlvaSharedFolderPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603D5 /* LocalizationCatalogPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalizationCatalogPolicy.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F603D9 /* SceneMathPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneMathPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60309 /* RadarScopeStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RadarScopeStyle.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60305 /* AppearancePreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppearancePreview.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60301 /* SettingsThemeStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsThemeStyle.swift; sourceTree = "<group>"; };
@@ -560,7 +563,8 @@
 		A1B2C3D4E5F603CF /* HttpResponseCapPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HttpResponseCapPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603D3 /* RlvaSharedFolderPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RlvaSharedFolderPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603D7 /* LocalizationCatalogPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalizationCatalogPolicyTests.swift; sourceTree = "<group>"; };
-		A1B2C3D4E5F603DB /* LocalizedStringsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalizedStringsTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F603DB /* SceneMathPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneMathPolicyTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F603DF /* LocalizedStringsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalizedStringsTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60323 /* ThemeData370Tests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThemeData370Tests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6030B /* RadarScopeStyleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RadarScopeStyleTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60307 /* AppearancePreviewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppearancePreviewTests.swift; sourceTree = "<group>"; };
@@ -715,7 +719,7 @@
 				A1B2C3D4E5F6009A /* MotionInterpolation.swift */,
 				A1B2C3D4E5F6009C /* MotionInterpolationView.swift */,
 				A1B2C3D4E5F6009E /* LanguagePreference.swift */,
-				A1B2C3D4E5F603D9 /* LocalizedStrings.swift */,
+				A1B2C3D4E5F603DD /* LocalizedStrings.swift */,
 				A1B2C3D4E5F600A0 /* LanguagePreferenceStore.swift */,
 				A1B2C3D4E5F600A2 /* LanguageSettingsView.swift */,
 				A1B2C3D4E5F600A6 /* SpotShadow.swift */,
@@ -789,6 +793,7 @@
 				A1B2C3D4E5F603CD /* HttpResponseCapPolicy.swift */,
 				A1B2C3D4E5F603D1 /* RlvaSharedFolderPolicy.swift */,
 				A1B2C3D4E5F603D5 /* LocalizationCatalogPolicy.swift */,
+				A1B2C3D4E5F603D9 /* SceneMathPolicy.swift */,
 				A1B2C3D4E5F60309 /* RadarScopeStyle.swift */,
 				A1B2C3D4E5F60305 /* AppearancePreview.swift */,
 				A1B2C3D4E5F60301 /* SettingsThemeStyle.swift */,
@@ -1000,7 +1005,8 @@
 				A1B2C3D4E5F603CF /* HttpResponseCapPolicyTests.swift */,
 				A1B2C3D4E5F603D3 /* RlvaSharedFolderPolicyTests.swift */,
 				A1B2C3D4E5F603D7 /* LocalizationCatalogPolicyTests.swift */,
-				A1B2C3D4E5F603DB /* LocalizedStringsTests.swift */,
+				A1B2C3D4E5F603DB /* SceneMathPolicyTests.swift */,
+				A1B2C3D4E5F603DF /* LocalizedStringsTests.swift */,
 				A1B2C3D4E5F60323 /* ThemeData370Tests.swift */,
 				A1B2C3D4E5F6030B /* RadarScopeStyleTests.swift */,
 				A1B2C3D4E5F60307 /* AppearancePreviewTests.swift */,
@@ -1158,7 +1164,7 @@
 				A1B2C3D4E5F60099 /* MotionInterpolation.swift in Sources */,
 				A1B2C3D4E5F6009B /* MotionInterpolationView.swift in Sources */,
 				A1B2C3D4E5F6009D /* LanguagePreference.swift in Sources */,
-				A1B2C3D4E5F603D8 /* LocalizedStrings.swift in Sources */,
+				A1B2C3D4E5F603DC /* LocalizedStrings.swift in Sources */,
 				A1B2C3D4E5F6009F /* LanguagePreferenceStore.swift in Sources */,
 				A1B2C3D4E5F600A1 /* LanguageSettingsView.swift in Sources */,
 				A1B2C3D4E5F600A5 /* SpotShadow.swift in Sources */,
@@ -1232,6 +1238,7 @@
 				A1B2C3D4E5F603CC /* HttpResponseCapPolicy.swift in Sources */,
 				A1B2C3D4E5F603D0 /* RlvaSharedFolderPolicy.swift in Sources */,
 				A1B2C3D4E5F603D4 /* LocalizationCatalogPolicy.swift in Sources */,
+				A1B2C3D4E5F603D8 /* SceneMathPolicy.swift in Sources */,
 				A1B2C3D4E5F60308 /* RadarScopeStyle.swift in Sources */,
 				A1B2C3D4E5F60304 /* AppearancePreview.swift in Sources */,
 				A1B2C3D4E5F60300 /* SettingsThemeStyle.swift in Sources */,
@@ -1430,7 +1437,8 @@
 				A1B2C3D4E5F603CE /* HttpResponseCapPolicyTests.swift in Sources */,
 				A1B2C3D4E5F603D2 /* RlvaSharedFolderPolicyTests.swift in Sources */,
 				A1B2C3D4E5F603D6 /* LocalizationCatalogPolicyTests.swift in Sources */,
-				A1B2C3D4E5F603DA /* LocalizedStringsTests.swift in Sources */,
+				A1B2C3D4E5F603DA /* SceneMathPolicyTests.swift in Sources */,
+				A1B2C3D4E5F603DE /* LocalizedStringsTests.swift in Sources */,
 				A1B2C3D4E5F60322 /* ThemeData370Tests.swift in Sources */,
 				A1B2C3D4E5F6030A /* RadarScopeStyleTests.swift in Sources */,
 				A1B2C3D4E5F60306 /* AppearancePreviewTests.swift in Sources */,
