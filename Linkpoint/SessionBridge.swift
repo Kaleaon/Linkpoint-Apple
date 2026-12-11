@@ -8277,11 +8277,15 @@ final class SessionBridge: ObservableObject {
         // closures capture the local, so they see the
         // controller once it is assigned below.
         var controller: StreamingCacheController?
+        let initialBucketEnabled = Dictionary(
+            uniqueKeysWithValues: CacheBucket.allCases.map { ($0, prefs.isBucketEnabled($0)) }
+        )
         let manager = AssetCacheManager(
             rootDir: root,
             totalLimitBytes: prefs.isEnabled
                 ? Int64(prefs.totalLimitMb) * AssetCacheManager.bytesPerMib
                 : 0,
+            bucketEnabled: initialBucketEnabled,
             externalBytesProvider: { bucket in
                 guard bucket == .streaming else { return 0 }
                 return controller?.streamingBytesUsed() ?? 0
@@ -8294,9 +8298,6 @@ final class SessionBridge: ObservableObject {
                 guard bucket == .streaming else { return }
                 controller?.clearStreamingCache()
             })
-        for bucket in CacheBucket.allCases {
-            manager.setBucketEnabled(bucket, enabled: prefs.isBucketEnabled(bucket))
-        }
         controller = StreamingCacheController(
             rootDir: root,
             streamingLimitBytes: manager.bucketLimitBytes(.streaming),
