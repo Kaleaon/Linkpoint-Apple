@@ -103,7 +103,9 @@
 		A1B2C3D4E5F602AD /* SharedRenderResourcePool.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602AC /* SharedRenderResourcePool.swift */; };
 		A1B2C3D4E5F602AF /* SharedTextureStreamer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602AE /* SharedTextureStreamer.swift */; };
 		A1B2C3D4E5F602B1 /* BackgroundFramePrepWorker.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602B0 /* BackgroundFramePrepWorker.swift */; };
+		A1B2C3D4E5F602B4 /* VirtualTouchJoystick.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602B5 /* VirtualTouchJoystick.swift */; };
 		A1B2C3D4E5F602B3 /* AdaptiveOptimizationPipelineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602B2 /* AdaptiveOptimizationPipelineTests.swift */; };
+		A1B2C3D4E5F602B6 /* VirtualTouchJoystickTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602B7 /* VirtualTouchJoystickTests.swift */; };
 		A1B2C3D4E5F600E4 /* WaypointStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600E7 /* WaypointStore.swift */; };
 		A1B2C3D4E5F600E5 /* MinimapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600E8 /* MinimapView.swift */; };
 		A1B2C3D4E5F600E9 /* Glow.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600EB /* Glow.swift */; };
@@ -291,7 +293,9 @@
 		A1B2C3D4E5F602AC /* SharedRenderResourcePool.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedRenderResourcePool.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602AE /* SharedTextureStreamer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedTextureStreamer.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602B0 /* BackgroundFramePrepWorker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundFramePrepWorker.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F602B5 /* VirtualTouchJoystick.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VirtualTouchJoystick.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602B2 /* AdaptiveOptimizationPipelineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdaptiveOptimizationPipelineTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F602B7 /* VirtualTouchJoystickTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VirtualTouchJoystickTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600E7 /* WaypointStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaypointStore.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600E8 /* MinimapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinimapView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600EB /* Glow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glow.swift; sourceTree = "<group>"; };
@@ -555,6 +559,7 @@
 				A1B2C3D4E5F602AC /* SharedRenderResourcePool.swift */,
 				A1B2C3D4E5F602AE /* SharedTextureStreamer.swift */,
 				A1B2C3D4E5F602B0 /* BackgroundFramePrepWorker.swift */,
+				A1B2C3D4E5F602B5 /* VirtualTouchJoystick.swift */,
 				A1B2C3D4E5F600A4 /* Localizable.xcstrings */,
 				A1B2C3D4E5F60014 /* Info.plist */,
 				A1B2C3D4E5F600D1 /* linkpoint_base.xcframework */,
@@ -589,6 +594,7 @@
 				A1B2C3D4E5F6029E /* SignerGateTests.swift */,
 				A1B2C3D4E5F602A2 /* RadarParityTests.swift */,
 				A1B2C3D4E5F602B2 /* AdaptiveOptimizationPipelineTests.swift */,
+				A1B2C3D4E5F602B7 /* VirtualTouchJoystickTests.swift */,
 			);
 			name = LinkpointTests;
 			path = ../LinkpointTests;
@@ -855,6 +861,7 @@
 				A1B2C3D4E5F602AD /* SharedRenderResourcePool.swift in Sources */,
 				A1B2C3D4E5F602AF /* SharedTextureStreamer.swift in Sources */,
 				A1B2C3D4E5F602B1 /* BackgroundFramePrepWorker.swift in Sources */,
+				A1B2C3D4E5F602B4 /* VirtualTouchJoystick.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -877,6 +884,7 @@
 				A1B2C3D4E5F6029F /* SignerGateTests.swift in Sources */,
 				A1B2C3D4E5F602A3 /* RadarParityTests.swift in Sources */,
 				A1B2C3D4E5F602B3 /* AdaptiveOptimizationPipelineTests.swift in Sources */,
+				A1B2C3D4E5F602B6 /* VirtualTouchJoystickTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

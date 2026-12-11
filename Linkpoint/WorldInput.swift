@@ -67,6 +67,13 @@
 //   bare Tab so Tab stays free for focus traversal); Esc stays the
 //   in-world camera reset and stays rebindable (S15).
 //
+// - D338 (mirror cycle 338): the touch joystick folds into
+//   `WorldInputAxes` via `setTouchJoystick(_:)` — see
+//   `VirtualTouchJoystick.swift` (D338.1–D338.5) for the full
+//   mapping. `axes.runDetent` is new (default false); the ±0.2
+//   threshold to a discrete turn dir belongs to the future session
+//   dispatch, not to this fold.
+//
 // UNVERIFIED-ON-APPLE: no Xcode compile here; the UIKeyCommand /
 // GameController adapter, the first-device key run, and the
 // `dispatchKeyDirect` vectors (V13–V17) on device are first-build
@@ -892,6 +899,9 @@ struct WorldInputAxes: Equatable {
     var lookYaw: Float = 0
     var lookPitch: Float = 0
     var zoomDelta: Float = 0
+    /// True while the touch joystick is past its run detent
+    /// (mirror cycle 338 — Android's `setMovement(fast:)`).
+    var runDetent: Bool = false
     var hardwareActive: Bool = false
 
     var hasMotion: Bool {
@@ -995,6 +1005,12 @@ final class WorldInputController: ObservableObject {
     private var rightTrigger: Float = 0
     private var lastHardwareMs: TimeInterval = 0
 
+    /// The live touch-joystick state (mirror cycle 338): fed by
+    /// `setTouchJoystick(_:)` from the `VirtualTouchJoystick` view
+    /// and folded into `axes` by `recomputeAxes()`. `.neutral`
+    /// while the pad is untouched.
+    private(set) var touchJoystickState = TouchJoystickState.neutral
+
     init(initialConfig: WorldInputConfig = .default) {
         self.config = initialConfig
     }
@@ -1071,6 +1087,25 @@ final class WorldInputController: ObservableObject {
         guard worldActive, !overlayOpen, config.gamepadEnabled else { return false }
         leftTrigger = WorldInputConfig.shapeAxis(left, deadzone: config.stickDeadzone)
         rightTrigger = WorldInputConfig.shapeAxis(right, deadzone: config.stickDeadzone)
+        lastHardwareMs = Date().timeIntervalSince1970
+        recomputeAxes()
+        return true
+    }
+
+    /// Touch-joystick input from the `VirtualTouchJoystick` view
+    /// (mirror cycle 338 — Android `VirtualTouchJoystick.kt` +
+    /// `WorldScreen.kt` ~747–830). Gated like the trunk's stick
+    /// setters, minus the gamepad-only and viewport-focus gates:
+    /// world must be active, no text input focused, no overlay
+    /// open. The viewport-focus gate is keyboard-only (D78.4) —
+    /// the pad is a direct viewport gesture, like a gamepad.
+    /// The state folds into `axes` via `recomputeAxes()`; a
+    /// `.neutral` state (release / dispose) zeroes the joystick
+    /// contribution. Returns false when the input was gated out.
+    @discardableResult
+    func setTouchJoystick(_ state: TouchJoystickState) -> Bool {
+        guard worldActive, !textInputFocused, !overlayOpen else { return false }
+        touchJoystickState = state
         lastHardwareMs = Date().timeIntervalSince1970
         recomputeAxes()
         return true
@@ -1202,6 +1237,7 @@ final class WorldInputController: ObservableObject {
 
     func clearHeld() {
         heldActions.removeAll()
+        touchJoystickState = .neutral
         leftStickX = 0; leftStickY = 0
         rightStickX = 0; rightStickY = 0
         leftTrigger = 0; rightTrigger = 0
@@ -1260,6 +1296,20 @@ final class WorldInputController: ObservableObject {
         if heldActions.contains(.zoomIn) { zoom += 1 }
         if heldActions.contains(.zoomOut) { zoom -= 1 }
 
+        // Touch joystick (mirror cycle 338 — Android's tick fold,
+        // `WorldScreen.kt` ~747–830): hardware (held keys / gamepad
+        // sticks) wins when nonzero; otherwise the pad's discrete
+        // dirs / analog turn rate fill the axes. The ±0.2 threshold
+        // to a discrete turn dir happens at the session dispatch,
+        // which iOS does not have yet — the analog `turnRate` is
+        // preserved here (D338.3).
+        let joy = touchJoystickState
+        if joy.active {
+            if fwd == 0 { fwd += Float(joy.forwardDir) }
+            if strafe == 0 { strafe += Float(joy.strafeDir) }
+            if turn == 0 { turn += joy.turnRate }
+        }
+
         let recentHw = (Date().timeIntervalSince1970 - lastHardwareMs) < 10
         axes = WorldInputAxes(
             moveForward: min(max(fwd, -1), 1),
@@ -1269,6 +1319,7 @@ final class WorldInputController: ObservableObject {
             lookYaw: min(max(lookYaw, -3), 3),
             lookPitch: min(max(lookPitch, -3), 3),
             zoomDelta: min(max(zoom, -1), 1),
+            runDetent: joy.active && joy.runDetent,
             hardwareActive: recentHw || !connectedGamepads.isEmpty
         )
     }

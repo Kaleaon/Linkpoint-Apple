@@ -77,8 +77,11 @@
 // - D-WC-IOS-4 Strafe is keyboard/gamepad-only on iOS
 //   (spec trap T3 — the trunk's D-pad offers turn, not
 //   strafe, and the old touch strafe is gone). The pane
-//   does not present any on-screen control as a strafe
-//   replacement; the footer names the gap honestly.
+//   strafe, and the old touch strafe is gone). SUPERSEDED
+//   IN PART by mirror cycle 338: the touch joystick's
+//   STRAFE mode IS the on-screen strafe control (see the
+//   "Touch joystick" section below); TURN mode stays the
+//   default, and the trunk D-pad still offers turn only.
 // - D-WC-IOS-5 The traversal chord (Shift+Tab) can never
 //   be bound (trap T13): `withKeyBinding` refuses it, the
 //   capture sheet's prompt says Tab navigates, and the
@@ -241,6 +244,14 @@ struct WorldInputSettingsView: View {
     @State private var conflict: WorldInputConflict?
     @FocusState private var captureButtonFocus: WorldCaptureButton?
 
+    /// Touch-joystick preference state (mirror cycle 338):
+    /// read once from `MovementPreferences` (viewer-wide
+    /// `UserDefaults`, Android keys verbatim); writes go back
+    /// through the store on change. The pane is the only
+    /// writer today.
+    @State private var controlStyle: MovementControlStyle = MovementPreferences.controlStyle()
+    @State private var horizontalMode: JoystickHorizontalMode = MovementPreferences.horizontalMode()
+
     private enum WorldCaptureButton: Hashable {
         case bindEsc, bindTab, clearBinding, cancel
     }
@@ -334,6 +345,32 @@ struct WorldInputSettingsView: View {
                     hint: "Reverses the left/right look direction.")
             }
 
+            Section("Touch joystick") {
+                Picker("Control style", selection: $controlStyle) {
+                    ForEach(MovementControlStyle.allCases, id: \.self) { style in
+                        Text(style.label).tag(style)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .frame(minHeight: 48)
+                .accessibilityLabel("Movement control style")
+                .accessibilityHint("D-Pad is the on-screen directional pad; Touch Joystick is the draggable thumbstick.")
+                Picker("Joystick direction", selection: $horizontalMode) {
+                    ForEach(JoystickHorizontalMode.allCases, id: \.self) { mode in
+                        Text(mode.label).tag(mode)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .frame(minHeight: 48)
+                .disabled(controlStyle != .joystick)
+                .accessibilityLabel("Joystick horizontal direction")
+                .accessibilityHint("Turn steers left and right; Strafe sidesteps left and right. Only used when the control style is Touch Joystick.")
+            } footer: {
+                Text("The touch joystick is the on-screen strafe control: Strafe mode sidesteps, Turn mode steers. It drives the same movement axes as the keyboard and controller; the world view applies them when it lands.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
             Section("Key bindings") {
                 ForEach(Self.categories, id: \.self) { category in
                     Section(category.rawValue) {
@@ -352,12 +389,18 @@ struct WorldInputSettingsView: View {
                 .frame(minHeight: 48)
                 .accessibilityHint("Restores the viewer defaults: keyboard and controller on, deadzone 15%, sensitivity 1.00×, turn speed 2.1 rad/s, no inversion, standard Second Life keys.")
             } footer: {
-                Text("Key bindings are captured on this pane, not in the Accessibility remap editor — that table is a separate, older mapping. Strafe is keyboard and controller only: no on-screen strafe control exists yet (the trunk's D-pad offers turn, not strafe). Bare Tab can be bound deliberately; Shift+Tab always moves focus and can never be bound. The settings persist now; the world view applies them when it lands.")
+                Text("Key bindings are captured on this pane, not in the Accessibility remap editor — that table is a separate, older mapping. The touch joystick (Control style → Touch Joystick) is the on-screen strafe control: Strafe mode sidesteps, Turn mode steers. Bare Tab can be bound deliberately; Shift+Tab always moves focus and can never be bound. The settings persist now; the world view applies them when it lands.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
         }
         .navigationTitle("Controls")
+        .onChange(of: controlStyle) { _, next in
+            MovementPreferences.setControlStyle(next)
+        }
+        .onChange(of: horizontalMode) { _, next in
+            MovementPreferences.setHorizontalMode(next)
+        }
         .sheet(isPresented: $showingCapture) {
             captureSheet
         }
