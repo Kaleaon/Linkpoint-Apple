@@ -201,19 +201,18 @@ struct DockedSessionHost: View {
     /// the session bridge from the environment, which flows down
     /// from `LinkpointApp`'s `.environmentObject(bridge)`.
     ///
-    /// Wired (12): world_3d (honest not-landed placeholder — the
+    /// Wired (13): world_3d (honest not-landed placeholder — the
     /// 3D view has not landed on iOS yet, M5.1 carried), chat
-    /// (the in-session local-chat composer), map, offers, groups,
-    /// inventory, asset_upload, settings (the T125.1 toggle pane
-    /// itself), automation, text_mode, camera, voice.
+    /// (`LocalChatPanelView`: scrollable local transcript +
+    /// speech-range/channel composer), chat.im (`MessagesPanelView`:
+    /// 1-on-1 IM threads + `DetachedConversationSheet` host), map,
+    /// offers, groups, inventory, asset_upload, settings (the T125.1
+    /// toggle pane itself), automation, text_mode, camera, voice.
     ///
-    /// Deliberately unwired: chat.im — iOS has no Messages view
-    /// yet, so the adapter shows its honest not-available label,
-    /// the trunk's Basic-mode shape (chat.im has no builder
-    /// there either). Every other unwired tab id has no iOS view
-    /// yet and rides the MORE · LEGACY list until its O4
-    /// migration; the adapter's guarded-builder placeholder
-    /// (D-O2-IOS-7) covers any panel raised before then.
+    /// Every other unwired tab id has no iOS view yet and rides the
+    /// MORE · LEGACY list until its O4 migration; the adapter's
+    /// guarded-builder placeholder (D-O2-IOS-7) covers any panel
+    /// raised before then.
     /// Poser / PhotoTools are NOT wired: their files are staged
     /// untracked pieces, not in the tree — referencing them
     /// would break the Xcode build.
@@ -224,7 +223,8 @@ struct DockedSessionHost: View {
                     Text("The 3D world view lands in a later milestone — this cycle is the login milestone.")
                         .accessibilityLabel("3D world view not available yet"))
             },
-            "chat": { AnyView(ChatComposerView()) },
+            "chat": { AnyView(LocalChatPanelView()) },
+            "chat.im": { AnyView(MessagesPanelView()) },
             "map": { AnyView(MinimapView()) },
             "offers": { AnyView(PendingOffersBannerView()) },
             "groups": { AnyView(GroupChatView()) },
@@ -285,6 +285,7 @@ struct ConnectedView: View {
     @State private var showingUpdates = false
     @State private var showingBalance = false
     @State private var showingGroups = false
+    @State private var showingMessages = false
     /// The Saved Accounts sheet (mirror cycle 341, Android
     /// a60b1d1c): the Alt Switcher — switch/remove saved
     /// accounts from inside the session.
@@ -521,6 +522,11 @@ struct ConnectedView: View {
         Button("Groups") { showingGroups = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
+        Button("Messages") { showingMessages = true }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
+            .frame(minHeight: 44)
+            .accessibilityIdentifier("session_messages_button")
         Button("Saved accounts") { showingSavedAccounts = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
@@ -534,7 +540,7 @@ struct ConnectedView: View {
             .buttonStyle(.bordered)
             .controlSize(.large)
         PendingOffersBannerView()
-        ChatComposerView()
+        LocalChatPanelView(transcriptHeight: 220)
         Spacer()
         Button("Log out", role: .destructive) {
             bridge.logout()
@@ -617,6 +623,20 @@ struct ConnectedView: View {
             .sheet(isPresented: $showingGroups) {
                 GroupChatView()
                     .environmentObject(bridge)
+            }
+            .sheet(isPresented: $showingMessages) {
+                NavigationStack {
+                    MessagesPanelView()
+                        .environmentObject(bridge)
+                        .navigationTitle("Messages")
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button("Done") { showingMessages = false }
+                                    .frame(minHeight: 44)
+                            }
+                        }
+                }
             }
             .sheet(isPresented: $showingSavedAccounts) {
                 SavedAccountsSheet()
