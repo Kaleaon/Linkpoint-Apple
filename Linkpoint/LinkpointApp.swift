@@ -225,7 +225,8 @@ struct DockedSessionHost: View {
                         .accessibilityLabel("3D world view not available yet"))
             },
             "chat": { AnyView(ChatComposerView()) },
-            "map": { AnyView(MinimapView()) },
+            "map": { AnyView(WorldMapView()) },
+            "search": { AnyView(GridSearchView()) },
             "offers": { AnyView(PendingOffersBannerView()) },
             "groups": { AnyView(GroupChatView()) },
             "inventory": { AnyView(InventoryView()) },
@@ -255,6 +256,7 @@ struct ConnectedView: View {
     /// instead of buried in TextModeView's Gestures section.
     @State private var showingGestures = false
     @State private var showingMinimap = false
+    @State private var showingGridSearch = false
     @State private var showingCamera = false
     @State private var showingLodSettings = false
     @State private var showingVoiceModeration = false
@@ -429,7 +431,10 @@ struct ConnectedView: View {
             .buttonStyle(.bordered)
             .controlSize(.large)
             .accessibilityIdentifier("session_gestures_button")
-        Button("Minimap") { showingMinimap = true }
+        Button("World Map") { showingMinimap = true }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
+        Button("Grid Search") { showingGridSearch = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
         Button("Camera") { showingCamera = true }
@@ -563,7 +568,11 @@ struct ConnectedView: View {
                     .environmentObject(bridge)
             }
             .sheet(isPresented: $showingMinimap) {
-                MinimapView()
+                WorldMapView()
+                    .environmentObject(bridge)
+            }
+            .sheet(isPresented: $showingGridSearch) {
+                GridSearchView()
                     .environmentObject(bridge)
             }
             .sheet(isPresented: $showingCamera) { CameraView() }

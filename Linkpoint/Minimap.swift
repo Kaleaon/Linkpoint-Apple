@@ -311,17 +311,74 @@ enum MinimapGeometry {
     /// Altitude-mark threshold, PROPOSED 10 m (O353.3, G-U79-2).
     static let altitudeThresholdMetres: Double = 10
 
-    /// North-up mapping: `px = centre + dx*scale`, `py = centre −
-    /// dy*scale` (north is +y, screen y flips). Rotate mode (M3)
-    /// rotates the offset by −heading so facing is up (survey T2)
-    /// — NOT wired here (no heading source in M2).
+    /// North-up or heading-up mapping: `px = centre + rx*scale`,
+    /// `py = centre − ry*scale` (north is +y, screen y flips).
+    /// When `rotateHeadingYawRadians` is supplied, rotates world
+    /// offsets so the facing direction points up.
     static func point(
         offsetDx: Double, offsetDy: Double,
-        spanMetres: Double, canvasSize: Double
+        spanMetres: Double, canvasSize: Double,
+        rotateHeadingYawRadians: Float? = nil
     ) -> (x: Double, y: Double) {
+        let rotated: (dx: Double, dy: Double)
+        if let yaw = rotateHeadingYawRadians {
+            rotated = rotatedOffset(dx: offsetDx, dy: offsetDy, headingYawRadians: yaw)
+        } else {
+            rotated = (offsetDx, offsetDy)
+        }
         let scale = canvasSize / spanMetres
         let centre = canvasSize / 2
-        return (centre + offsetDx * scale, centre - offsetDy * scale)
+        return (centre + rotated.dx * scale, centre - rotated.dy * scale)
+    }
+
+    /// Rotates a world horizontal offset `(dx East, dy North)` into
+    /// heading-up canvas space so the camera/avatar heading points up.
+    static func rotatedOffset(
+        dx: Double, dy: Double,
+        headingYawRadians: Float
+    ) -> (dx: Double, dy: Double) {
+        let bearingRadians = -Double(headingYawRadians)
+        let cosA = cos(bearingRadians)
+        let sinA = sin(bearingRadians)
+        return (
+            dx: dx * cosA - dy * sinA,
+            dy: dx * sinA + dy * cosA
+        )
+    }
+
+    /// Inverse of `rotatedOffset`: converts a heading-up canvas offset
+    /// back into world `(dx East, dy North)` for tap-to-set-waypoint.
+    static func unrotatedOffset(
+        screenDx: Double, screenDy: Double,
+        headingYawRadians: Float
+    ) -> (dx: Double, dy: Double) {
+        let bearingRadians = -Double(headingYawRadians)
+        let cosA = cos(bearingRadians)
+        let sinA = sin(bearingRadians)
+        return (
+            dx: screenDx * cosA + screenDy * sinA,
+            dy: -screenDx * sinA + screenDy * cosA
+        )
+    }
+
+    /// Derives verified camera yaw in radians (matching `cameraBearingDegrees`)
+    /// from camera position and focus point in region coordinates (`+X` East, `+Y` North).
+    /// Returns nil if the horizontal look vector is degenerate or non-finite.
+    static func cameraYawRadians(
+        fromCameraPosition position: (x: Float, y: Float),
+        focus: (x: Float, y: Float)
+    ) -> Float? {
+        let dx = Double(focus.x - position.x)
+        let dy = Double(focus.y - position.y)
+        guard dx.isFinite && dy.isFinite else { return nil }
+        guard hypot(dx, dy) > 1e-4 else { return nil }
+        return Float(-atan2(dx, dy))
+    }
+
+    /// Converts SL avatar body yaw (`0` facing East `+X`, counter-clockwise positive)
+    /// into minimap camera yaw (`0` facing North `+Y`, matching `cameraBearingDegrees`).
+    static func cameraYawRadians(fromBodyYaw bodyYawRadians: Float) -> Float {
+        bodyYawRadians - (.pi / 2)
     }
 
     /// Bearing is `atan2(dx, dy)` from north, clockwise, in
@@ -361,9 +418,16 @@ enum MinimapGeometry {
     /// the clamped point and whether it clamped.
     static func clampedPoint(
         offsetDx: Double, offsetDy: Double,
-        spanMetres: Double, canvasSize: Double
+        spanMetres: Double, canvasSize: Double,
+        rotateHeadingYawRadians: Float? = nil
     ) -> (x: Double, y: Double, clamped: Bool) {
-        let point = point(offsetDx: offsetDx, offsetDy: offsetDy, spanMetres: spanMetres, canvasSize: canvasSize)
+        let point = point(
+            offsetDx: offsetDx,
+            offsetDy: offsetDy,
+            spanMetres: spanMetres,
+            canvasSize: canvasSize,
+            rotateHeadingYawRadians: rotateHeadingYawRadians
+        )
         let centre = canvasSize / 2
         let radius = canvasSize / 2
         let rx = point.x - centre
@@ -550,14 +614,16 @@ struct MinimapSnapshot {
     var cameraYawRadians: Float? = nil
 
     /// The status line (§2): real text only. `live minimap ·
-    /// span 128 m · north-up` when live; `vector grid — no map
-    /// tiles on this grid` on OpenSim; never a mock count.
-    func statusLine(zoom: MinimapZoom) -> String {
+    /// span 128 m · north-up` (or `heading-up` when rotating with
+    /// a verified heading yaw); `vector grid — no map tiles on this
+    /// grid` on OpenSim; never a mock count.
+    func statusLine(zoom: MinimapZoom, rotateWithHeading: Bool = false) -> String {
         let span = Int(zoom.spanMetres)
+        let orientation = (rotateWithHeading && cameraYawRadians != nil) ? "heading-up" : "north-up"
         if isVectorGrid {
-            return "live minimap · span \(span) m · north-up · vector grid — no map tiles on this grid"
+            return "live minimap · span \(span) m · \(orientation) · vector grid — no map tiles on this grid"
         }
-        return "live minimap · span \(span) m · north-up · tile image not fetched yet"
+        return "live minimap · span \(span) m · \(orientation) · tile image not fetched yet"
     }
 
     /// The WAYPOINT row (§2/§6.5): the own-waypoint row, shared

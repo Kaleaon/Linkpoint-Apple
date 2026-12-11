@@ -1,0 +1,338 @@
+// WorldMapGridSearchTeleportTests.swift — Unit tests for WorldMapTileStore,
+// TeleportHistoryStore, GridSearchModels, heading-up MinimapGeometry, and
+// AppContentDispatcher teleport history bindings.
+
+import XCTest
+#if canImport(LinkpointCore)
+@testable import LinkpointCore
+#else
+@testable import Linkpoint
+#endif
+
+final class WorldMapGridSearchTeleportTests: XCTestCase {
+
+    // MARK: - TeleportHistoryStore
+
+    func testTeleportHistoryBackForwardAndBranchTruncation() {
+        let store = TeleportHistoryStore(maxEntries: 5)
+        XCTAssertFalse(store.canGoBack)
+        XCTAssertFalse(store.canGoForward)
+        XCTAssertNil(store.current)
+
+        store.record(TeleportHistoryEntry(regionName: "Ahern", regionHandle: 1001, x: 128, y: 128, z: 30))
+        XCTAssertEqual(store.current?.regionName, "Ahern")
+        XCTAssertFalse(store.canGoBack)
+        XCTAssertFalse(store.canGoForward)
+
+        // Consecutive same-region update does not duplicate history
+        store.record(TeleportHistoryEntry(regionName: "Ahern", regionHandle: 1001, x: 200, y: 150, z: 42))
+        XCTAssertEqual(store.entries.count, 1)
+        XCTAssertEqual(store.current?.x, 200)
+
+        store.record(TeleportHistoryEntry(regionName: "Morris", regionHandle: 1002, x: 64, y: 90, z: 25))
+        store.record(TeleportHistoryEntry(regionName: "Sandbox", regionHandle: 1003, x: 10, y: 20, z: 30))
+        XCTAssertEqual(store.entries.count, 3)
+        XCTAssertTrue(store.canGoBack)
+        XCTAssertFalse(store.canGoForward)
+
+        let back1 = store.goBack()
+        XCTAssertEqual(back1?.regionName, "Morris")
+        XCTAssertTrue(store.canGoBack)
+        XCTAssertTrue(store.canGoForward)
+
+        let forward1 = store.goForward()
+        XCTAssertEqual(forward1?.regionName, "Sandbox")
+        XCTAssertFalse(store.canGoForward)
+
+        // Go back and branch to a new region -> truncates forward stack
+        _ = store.goBack()
+        store.record(TeleportHistoryEntry(regionName: "Help Island", regionHandle: 1004, x: 128, y: 128, z: 25))
+        XCTAssertEqual(store.entries.map(\.regionName), ["Ahern", "Morris", "Help Island"])
+        XCTAssertFalse(store.canGoForward)
+        XCTAssertTrue(store.canGoBack)
+
+        store.clear()
+        XCTAssertTrue(store.entries.isEmpty)
+        XCTAssertNil(store.current)
+        XCTAssertFalse(store.canGoBack)
+        XCTAssertFalse(store.canGoForward)
+    }
+
+    func testTeleportHistoryEnforcesMaxEntriesAndClampsCoordinates() {
+        let store = TeleportHistoryStore(maxEntries: 3)
+        for i in 1...5 {
+            store.record(TeleportHistoryEntry(
+                regionName: "Region\(i)",
+                regionHandle: UInt64(i),
+                x: -10,
+                y: 999,
+                z: 9999
+            ))
+        }
+        XCTAssertEqual(store.entries.count, 3)
+        XCTAssertEqual(store.entries.map(\.regionName), ["Region3", "Region4", "Region5"])
+        XCTAssertEqual(store.current?.x, 0)
+        XCTAssertEqual(store.current?.y, 255)
+        XCTAssertEqual(store.current?.z, 4096)
+    }
+
+    func testAppContentDispatcherBindTeleportHistory() {
+        let base = AppContentShellInputs(regionName: "Ahern", canGoBack: false, canGoForward: false)
+        var backCalled = false
+        var forwardCalled = false
+        let bound = AppContentDispatcher.bindTeleportHistory(
+            base,
+            canGoBack: true,
+            canGoForward: true,
+            onTeleportBack: { backCalled = true },
+            onTeleportForward: { forwardCalled = true }
+        )
+        XCTAssertTrue(bound.canGoBack)
+        XCTAssertTrue(bound.canGoForward)
+        bound.onTeleportBack()
+        bound.onTeleportForward()
+        XCTAssertTrue(backCalled)
+        XCTAssertTrue(forwardCalled)
+    }
+
+    // MARK: - WorldMapTileStore & Terrain Renderer
+
+    func testWorldMapTileStoreGridAwareURLAndNoSLFallbackOnOpenSim() {
+        let store = WorldMapTileStore()
+        XCTAssertEqual(store.maxEntries, 64)
+
+        // OpenSim grid without map-server-url must NEVER fall back to Second Life hosts
+        store.setGridContext(gridKey: "osgrid", rawMapServerURL: nil)
+        XCTAssertNil(store.mapServerURL)
+        XCTAssertNil(store.tileURL(x: 10000, y: 10000, zoomLevel: 1))
+
+        // OpenSim grid with its own map-server-url builds URL on that host only
+        store.setGridContext(gridKey: "osgrid", rawMapServerURL: "https://map.osgrid.org/tiles/")
+        let osURL = store.tileURL(x: 10000, y: 10000, zoomLevel: 1)
+        XCTAssertEqual(osURL?.absoluteString, "https://map.osgrid.org/tiles/map-1-10000-10000-objects.jpg")
+        XCTAssertFalse(osURL?.absoluteString.contains("secondlife.com") ?? true)
+
+        // Reject userinfo or non-http(s) URLs
+        store.setGridContext(gridKey: "osgrid", rawMapServerURL: "https://user:pass@evil.example/tiles")
+        XCTAssertNil(store.mapServerURL)
+        XCTAssertNil(store.tileURL(x: 1000, y: 1000, zoomLevel: 1))
+    }
+
+    func testWorldMapTileStoreLRUCapAndClearOnGridSwitchOrLogout() {
+        let store = WorldMapTileStore() // default 64
+        store.setGridContext(gridKey: "agni", rawMapServerURL: "https://map.secondlife.com/")
+
+        for i in 0..<80 {
+            store.storeTileData(Data([UInt8(i % 255), 1, 2, 3]), x: 1000 + i, y: 1000, zoomLevel: 1)
+        }
+        XCTAssertEqual(store.cachedCount, 64)
+        // Oldest entries (0..<16) evicted
+        XCTAssertNil(store.cachedTileData(x: 1000, y: 1000, zoomLevel: 1))
+        XCTAssertNotNil(store.cachedTileData(x: 1079, y: 1000, zoomLevel: 1))
+
+        // Switching grids clears cache
+        store.setGridContext(gridKey: "osgrid", rawMapServerURL: nil)
+        XCTAssertEqual(store.cachedCount, 0)
+
+        // Store and clear on logout
+        store.storeTileData(Data([9, 9, 9]), x: 10000, y: 10000, zoomLevel: 1)
+        XCTAssertEqual(store.cachedCount, 1)
+        store.clear()
+        XCTAssertEqual(store.cachedCount, 0)
+        XCTAssertNil(store.mapServerURL)
+        XCTAssertEqual(store.currentGridKey, "")
+    }
+
+    func testWorldMapTerrainRendererAndWaterFallback() {
+        // Empty heightfield renders solid waterColor
+        let waterRGBA = WorldMapTerrainRenderer.renderTerrainRGBA(
+            heights: [],
+            gridWidth: 0,
+            gridHeight: 0,
+            waterHeight: 20,
+            tileSize: 16
+        )
+        XCTAssertEqual(waterRGBA.count, 16 * 16 * 4)
+        let waterPixel = WorldMapTerrainRenderer.unpackARGB(MapSearchTeleportPolicy.waterColor)
+        XCTAssertEqual(waterRGBA[0], waterPixel.r)
+        XCTAssertEqual(waterRGBA[1], waterPixel.g)
+        XCTAssertEqual(waterRGBA[2], waterPixel.b)
+        XCTAssertEqual(waterRGBA[3], waterPixel.a)
+
+        // 2x2 heightfield: row 0 (south) = deep water (10m), row 1 (north) = high mountain (80m)
+        // Output row 0 must be north (mountain), output last row must be south (deep water).
+        let heights: [Float] = [10, 10, 80, 80]
+        let terrainRGBA = WorldMapTerrainRenderer.renderTerrainRGBA(
+            heights: heights,
+            gridWidth: 2,
+            gridHeight: 2,
+            waterHeight: 20,
+            tileSize: 16
+        )
+        let mountainPixel = WorldMapTerrainRenderer.unpackARGB(
+            MapSearchTeleportPolicy.terrainBandColor(height: 80, waterHeight: 20)
+        )
+        let deepWaterPixel = WorldMapTerrainRenderer.unpackARGB(
+            MapSearchTeleportPolicy.terrainBandColor(height: 10, waterHeight: 20)
+        )
+        // Top-left pixel (row 0 = north) -> mountain
+        XCTAssertEqual(terrainRGBA[0], mountainPixel.r)
+        XCTAssertEqual(terrainRGBA[1], mountainPixel.g)
+        XCTAssertEqual(terrainRGBA[2], mountainPixel.b)
+        // Bottom-left pixel (row 15 = south) -> deep water
+        let southOffset = 15 * 16 * 4
+        XCTAssertEqual(terrainRGBA[southOffset], deepWaterPixel.r)
+        XCTAssertEqual(terrainRGBA[southOffset + 1], deepWaterPixel.g)
+        XCTAssertEqual(terrainRGBA[southOffset + 2], deepWaterPixel.b)
+
+        // Fallback tile color: offline/nil -> waterColor, online -> terrainBandColor
+        XCTAssertEqual(
+            WorldMapTerrainRenderer.fallbackTileARGB(block: nil, isCurrentRegion: false),
+            MapSearchTeleportPolicy.waterColor
+        )
+        let onlineBlock = MapSearchTeleportPolicy.MapBlock(x: 1000, y: 1000, name: "Ahern", access: 13, waterHeight: 20, agents: 5)
+        XCTAssertEqual(
+            WorldMapTerrainRenderer.fallbackTileARGB(block: onlineBlock, isCurrentRegion: false),
+            MapSearchTeleportPolicy.terrainBandColor(height: 25, waterHeight: 20)
+        )
+    }
+
+    func testWorldMapAccessibilityAnnouncements() {
+        let selection = MapTapResult.onlineRegion(
+            gridX: 1000,
+            gridY: 1000,
+            localX: 128,
+            localY: 64,
+            regionName: "Ahern",
+            access: 13,
+            agents: 4
+        )
+        let summary = WorldMapAccessibility.canvasSummary(
+            currentRegionName: "Ahern",
+            visibleOnlineRegionCount: 3,
+            selectedRegion: selection
+        )
+        XCTAssertTrue(summary.contains("Ahern"))
+        XCTAssertTrue(summary.contains("3 online regions visible"))
+        XCTAssertTrue(summary.contains("General"))
+        XCTAssertTrue(summary.contains("128 east"))
+
+        let waterSummary = WorldMapAccessibility.selectionSummary(.offlineWater(gridX: 1001, gridY: 1001))
+        XCTAssertTrue(waterSummary.contains("teleport unavailable"))
+    }
+
+    // MARK: - GridSearchModels & Inspector Policy
+
+    func testGridSearchPlaceAndEventInspectorTeleportAndCoords() {
+        // Place with valid global coords -> directHandle (never parcel title as region)
+        let place = GridSearchPlaceResult(
+            id: "parcel-1",
+            name: "Cozy Cafe",
+            description: "Coffee by the sea",
+            simName: "Ahern",
+            globalX: 256000 + 128,
+            globalY: 256000 + 64,
+            globalZ: 30,
+            flags: 0x01,
+            dwell: 42.5,
+            area: 1024
+        )
+        XCTAssertEqual(place.directoryCoords.gridX, 1000)
+        XCTAssertEqual(place.directoryCoords.gridY, 1000)
+        XCTAssertEqual(place.directoryCoords.localX, 128)
+        XCTAssertEqual(place.directoryCoords.localY, 64)
+        XCTAssertEqual(place.directoryCoords.maturityLabel, "Moderate")
+        if case .directHandle(let handle, let x, let y, let z, let label) = place.inspectorTeleport {
+            XCTAssertEqual(handle, MapSearchTeleportPolicy.regionHandle(gridX: 1000, gridY: 1000))
+            XCTAssertEqual(x, 128)
+            XCTAssertEqual(y, 64)
+            XCTAssertEqual(z, 30)
+            XCTAssertEqual(label, "Cozy Cafe")
+        } else {
+            XCTFail("Expected directHandle teleport for place with global coordinates")
+        }
+
+        // Event with zero globals -> falls back to simName (not event title)
+        let event = GridSearchEventResult(
+            id: 77,
+            name: "Live Jazz Night",
+            category: "Live Music",
+            dateText: "8:00 PM SLT",
+            simName: "Morris",
+            globalX: 0,
+            globalY: 0,
+            globalZ: 25,
+            flags: 0x02
+        )
+        XCTAssertEqual(event.directoryCoords.maturityLabel, "Adult")
+        XCTAssertEqual(event.inspectorTeleport, .regionName(simName: "Morris", x: 1, y: 1, z: 25))
+
+        // Accessibility labels are descriptive
+        let placeA11y = GridSearchAccessibility.placeLabel(place)
+        XCTAssertTrue(placeA11y.contains("Cozy Cafe"))
+        XCTAssertTrue(placeA11y.contains("Ahern"))
+        XCTAssertTrue(placeA11y.contains("Moderate"))
+    }
+
+    func testGridSearchGroupJoinFeePolicy() {
+        XCTAssertTrue(GridSearchGroupJoinPolicy.canJoin(openEnrollment: true, isMember: false))
+        XCTAssertFalse(GridSearchGroupJoinPolicy.canJoin(openEnrollment: false, isMember: false))
+        XCTAssertFalse(GridSearchGroupJoinPolicy.canJoin(openEnrollment: true, isMember: true))
+
+        XCTAssertTrue(GridSearchGroupJoinPolicy.requiresFeeConfirmation(openEnrollment: true, membershipFee: 50, isMember: false))
+        XCTAssertFalse(GridSearchGroupJoinPolicy.requiresFeeConfirmation(openEnrollment: true, membershipFee: 0, isMember: false))
+        XCTAssertFalse(GridSearchGroupJoinPolicy.requiresFeeConfirmation(openEnrollment: false, membershipFee: 50, isMember: false))
+        XCTAssertFalse(GridSearchGroupJoinPolicy.requiresFeeConfirmation(openEnrollment: true, membershipFee: 50, isMember: true))
+
+        let prompt = GridSearchGroupJoinPolicy.joinFeePrompt(groupName: "Builders Guild", membershipFee: 100)
+        XCTAssertTrue(prompt.contains("Builders Guild"))
+        XCTAssertTrue(prompt.contains("L$ 100"))
+    }
+
+    // MARK: - Minimap Heading Yaw & Rotate Toggle
+
+    func testMinimapHeadingYawAndRotationRoundTrip() {
+        // Looking north (dy > 0, dx == 0) -> yaw 0
+        let northYaw = MinimapGeometry.cameraYawRadians(
+            fromCameraPosition: (x: 128, y: 120),
+            focus: (x: 128, y: 140)
+        )
+        XCTAssertNotNil(northYaw)
+        XCTAssertEqual(northYaw ?? 99, 0, accuracy: 0.001)
+
+        // Looking east (dx > 0, dy == 0) -> yaw +pi/2
+        let eastYaw = MinimapGeometry.cameraYawRadians(
+            fromCameraPosition: (x: 120, y: 128),
+            focus: (x: 140, y: 128)
+        )
+        XCTAssertNotNil(eastYaw)
+        XCTAssertEqual(eastYaw ?? 99, Float.pi / 2, accuracy: 0.001)
+
+        // Facing east, a point 10m east of self should project directly UP (north = +10m on screen)
+        let rotated = MinimapGeometry.rotatedOffset(dx: 10, dy: 0, headingYawRadians: Float.pi / 2)
+        XCTAssertEqual(rotated.dx, 0, accuracy: 0.001)
+        XCTAssertEqual(rotated.dy, 10, accuracy: 0.001)
+
+        // Inverse rotation recovers original world offset
+        let unrotated = MinimapGeometry.unrotatedOffset(dx: rotated.dx, dy: rotated.dy, headingYawRadians: Float.pi / 2)
+        XCTAssertEqual(unrotated.dx, 10, accuracy: 0.001)
+        XCTAssertEqual(unrotated.dy, 0, accuracy: 0.001)
+
+        // Body yaw conversion (0 rad = +X east -> +pi/2 clockwise from north)
+        let bodyEastYaw = MinimapGeometry.cameraYawRadians(fromBodyYaw: 0)
+        XCTAssertEqual(bodyEastYaw, Float.pi / 2, accuracy: 0.001)
+
+        // Status line reflects Heading-up vs North-up
+        let snap = MinimapSnapshot(
+            regionName: "Ahern",
+            regionHandle: 1000,
+            selfPosition: (128, 128, 30),
+            markers: [],
+            waypoint: nil,
+            isVectorGrid: false,
+            cameraYawRadians: 0.5
+        )
+        XCTAssertTrue(snap.statusLine(zoom: .medium, rotateWithHeading: true).contains("Heading-up"))
+        XCTAssertTrue(snap.statusLine(zoom: .medium, rotateWithHeading: false).contains("North-up"))
+    }
+}

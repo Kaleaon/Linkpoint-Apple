@@ -88,6 +88,7 @@ let package = Package(
                 "GesturesSheet.swift",
                 "GlowSettingsView.swift",
                 "GraphicsSettingsView.swift",
+                "GridSearchView.swift",
                 "GroupChatView.swift",
                 "InventoryShoppingToolsViews.swift",
                 "InventoryView.swift",
@@ -119,6 +120,7 @@ let package = Package(
                 "WorldAccessibility.swift",
                 "WorldInputFocus.swift",
                 "WorldInputSettings.swift",
+                "WorldMapView.swift",
                 "weather_precip.mat",
             ]
         ),

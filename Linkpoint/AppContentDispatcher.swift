@@ -263,17 +263,31 @@ enum AppContentDispatcher {
             onOpenPresenceSettings: shell.onOpenPresenceSettings
         )
     }
+    /// Pure, testable helper binding `TeleportHistoryStore` navigation state
+    /// (`canGoBack`, `canGoForward`, `onTeleportBack`, `onTeleportForward`)
+    /// onto `AppContentShellInputs`.
+    static func bindTeleportHistory(
+        to shell: AppContentShellInputs,
+        history: TeleportHistoryStore,
+        onTeleportBack: @escaping () -> Void,
+        onTeleportForward: @escaping () -> Void
+    ) -> AppContentShellInputs {
+        var updated = shell
+        updated.canGoBack = history.canGoBack
+        updated.canGoForward = history.canGoForward
+        updated.onTeleportBack = onTeleportBack
+        updated.onTeleportForward = onTeleportForward
+        return updated
+    }
 }
 
+#if canImport(UIKit)
 /// The dispatcher view: measures its width, frames the active
 /// arm in the design-pack shell (or bare, for legacy chromes),
-/// and switches arms on tab selection. STAGED — the ContentView
-/// wiring is a landing-step patch (D357-5): the mount site
-/// needs the session facts (presence, account label, yaw) from
-/// the bridge, which are the standing base gaps, so no
-/// ContentView patch is staged here and no bridge API is
-/// invented.
+/// and switches arms on tab selection.
 struct AppContentDispatcherView: View {
+    @EnvironmentObject private var bridge: SessionBridge
+
     var layout: LayoutPack
     var radar: RadarMountInputs = RadarMountInputs()
     var more: MoreMountInputs
@@ -281,6 +295,7 @@ struct AppContentDispatcherView: View {
     var initialTab: DesignPackTab = .chat
 
     @State private var selectedTab: DesignPackTab
+    @State private var showingGridSearch = false
 
     init(
         layout: LayoutPack,
@@ -300,8 +315,40 @@ struct AppContentDispatcherView: View {
     var body: some View {
         GeometryReader { proxy in
             let wide = AppContentDispatcher.isWide(width: proxy.size.width)
+            let liveShell = AppContentShellInputs(
+                title: shell.title,
+                subtitle: shell.subtitle,
+                balance: shell.balance,
+                canGoBack: bridge.canTeleportBack || shell.canGoBack,
+                canGoForward: bridge.canTeleportForward || shell.canGoForward,
+                savedAccountCount: shell.savedAccountCount,
+                accountLabel: shell.accountLabel,
+                gridLabel: shell.gridLabel,
+                isKeyboardVisible: shell.isKeyboardVisible,
+                onOpenBalance: shell.onOpenBalance,
+                onOpenMyProfile: shell.onOpenMyProfile,
+                onOpenAppearance: shell.onOpenAppearance,
+                onLogout: shell.onLogout,
+                onSelectPresence: shell.onSelectPresence,
+                onTeleportBack: {
+                    if bridge.canTeleportBack {
+                        bridge.teleportBack()
+                    } else {
+                        shell.onTeleportBack()
+                    }
+                },
+                onTeleportForward: {
+                    if bridge.canTeleportForward {
+                        bridge.teleportForward()
+                    } else {
+                        shell.onTeleportForward()
+                    }
+                },
+                onOpenAltSwitcher: shell.onOpenAltSwitcher,
+                onOpenPresenceSettings: shell.onOpenPresenceSettings
+            )
             let context = AppContentDispatcher.makeShellContext(
-                shell: shell,
+                shell: liveShell,
                 selectedTab: selectedTab,
                 isWide: wide,
                 presenceStatus: more.presenceStatus,
@@ -309,6 +356,10 @@ struct AppContentDispatcherView: View {
             )
             DesignPackShellHost(layout: layout, context: context) {
                 activeContent
+            }
+            .sheet(isPresented: $showingGridSearch) {
+                GridSearchView()
+                    .environmentObject(bridge)
             }
         }
     }
@@ -326,7 +377,7 @@ struct AppContentDispatcherView: View {
         case .radar:
             RadarScreenView(layout: layout, inputs: radar)
         case .map:
-            MinimapView()
+            WorldMapView()
         case .world:
             Text("The 3D world view lands in a later milestone — this cycle is the login milestone.")
                 .accessibilityLabel("3D world view not available yet")
@@ -335,8 +386,14 @@ struct AppContentDispatcherView: View {
                 accountLabel: more.accountLabel,
                 presenceStatus: more.presenceStatus,
                 onOpenProfile: more.onOpenProfile,
-                onOpenScreen: more.onOpenScreen
+                onOpenScreen: { screen in
+                    if screen == .gridSearch {
+                        showingGridSearch = true
+                    }
+                    more.onOpenScreen(screen)
+                }
             )
         }
     }
 }
+#endif
