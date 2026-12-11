@@ -1,0 +1,447 @@
+// Linkpoint for iOS — Live Filament 1.81 on Metal SwiftUI 3D viewport.
+//
+// Hosts `WorldSurfaceView` (backed by `CAMetalLayer`) inside a
+// `UIViewRepresentable`, manages engine initialization and graceful fallback
+// via `RenderBackendProbe.createEngineSelection` / `buildInitFailureFallback`,
+// wires `SwapChainLifecyclePolicy` to `scenePhase` and layer layout changes,
+// applies live graphics/shadow/glow preferences without relogging, feeds
+// measured diagnostics and FPS into `SessionBridge`, and mounts the World HUD
+// overlays (`WorldEssentialsCockpit`, `WorldZenToggle`, `WorldDrawerMount`,
+// `WorldMovementPad`, and the fallback banner) with safe-area awareness.
+
+import QuartzCore
+import SwiftUI
+import UIKit
+
+// MARK: - UIViewRepresentable host for WorldSurfaceView + FilamentMetalRenderEngine
+
+/// Bridges UIKit's `CAMetalLayer`-backed `WorldSurfaceView` to SwiftUI and
+/// owns the active `FilamentMetalRenderEngine` for the selected `RenderBackend`.
+struct WorldMetalSurfaceRepresentable: UIViewRepresentable {
+    let requestedBackend: RenderBackend
+    let qualityConfig: WorldRenderQualityConfig
+    let isForegroundActive: Bool
+    @Binding var cameraPose: WorldCameraPose
+    let bridge: SessionBridge
+    let onEngineUnavailable: (String) -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(
+            requestedBackend: requestedBackend,
+            qualityConfig: qualityConfig,
+            cameraPose: $cameraPose,
+            bridge: bridge,
+            onEngineUnavailable: onEngineUnavailable
+        )
+    }
+
+    func makeUIView(context: Context) -> WorldSurfaceView {
+        let surface = WorldSurfaceView(frame: .zero)
+        let coordinator = context.coordinator
+        coordinator.attach(to: surface)
+        coordinator.updateForegroundState(isForegroundActive)
+        return surface
+    }
+
+    func updateUIView(_ uiView: WorldSurfaceView, context: Context) {
+        let coordinator = context.coordinator
+        coordinator.applyQuality(qualityConfig)
+        coordinator.updateCamera(cameraPose)
+        coordinator.updateForegroundState(isForegroundActive)
+    }
+
+    static func dismantleUIView(_ uiView: WorldSurfaceView, coordinator: Coordinator) {
+        coordinator.teardown()
+    }
+
+    @MainActor
+    final class Coordinator {
+        private let requestedBackend: RenderBackend
+        private var qualityConfig: WorldRenderQualityConfig
+        private let cameraPoseBinding: Binding<WorldCameraPose>
+        private weak var bridge: SessionBridge?
+        private let onEngineUnavailable: (String) -> Void
+
+        private var engine: FilamentMetalRenderEngine?
+        private var currentPose: WorldCameraPose
+        private var hasAttachedLayer: Bool = false
+        private var isForegroundActive: Bool = true
+        private var didFailToStart: Bool = false
+
+        init(
+            requestedBackend: RenderBackend,
+            qualityConfig: WorldRenderQualityConfig,
+            cameraPose: Binding<WorldCameraPose>,
+            bridge: SessionBridge,
+            onEngineUnavailable: @escaping (String) -> Void
+        ) {
+            self.requestedBackend = requestedBackend
+            self.qualityConfig = qualityConfig
+            self.cameraPoseBinding = cameraPose
+            self.currentPose = cameraPose.wrappedValue
+            self.bridge = bridge
+            self.onEngineUnavailable = onEngineUnavailable
+        }
+
+        func attach(to surface: WorldSurfaceView) {
+            // Wire touch orbit, pinch zoom, and tap callbacks while preserving
+            // WorldSurfaceView's single-pointer routing and VoiceOver virtual nodes.
+            surface.onWorldDragDelta = { [weak self] dx, dy in
+                guard let self else { return }
+                self.currentPose.applyOrbitDelta(dxPoints: Float(dx), dyPoints: Float(dy))
+                self.cameraPoseBinding.wrappedValue = self.currentPose
+                self.engine?.updateCamera(self.currentPose)
+            }
+            surface.onPinchScale = { [weak self] factor in
+                guard let self else { return }
+                self.currentPose.applyPinchScale(Float(factor))
+                self.cameraPoseBinding.wrappedValue = self.currentPose
+                self.engine?.updateCamera(self.currentPose)
+            }
+            surface.onSurfaceLayoutChanged = { [weak self] layer, drawableSize, scale in
+                guard let self else { return }
+                let size = WorldViewportSize(
+                    widthPx: Int(drawableSize.width),
+                    heightPx: Int(drawableSize.height),
+                    scale: Float(scale)
+                )
+                guard size.isValid else { return }
+                self.startEngineIfNeeded()
+                guard let engine = self.engine else { return }
+                if !self.hasAttachedLayer {
+                    self.hasAttachedLayer = true
+                    engine.attachMetalLayer(layer, viewportSize: size)
+                } else {
+                    engine.resize(viewportSize: size)
+                }
+            }
+            surface.onSurfaceDetached = { [weak self] in
+                guard let self else { return }
+                self.hasAttachedLayer = false
+                self.engine?.detachMetalLayer()
+            }
+
+            startEngineIfNeeded()
+        }
+
+        func applyQuality(_ config: WorldRenderQualityConfig) {
+            qualityConfig = config
+            engine?.applyQuality(config)
+        }
+
+        func updateCamera(_ pose: WorldCameraPose) {
+            guard pose != currentPose else { return }
+            currentPose = pose
+            engine?.updateCamera(pose)
+        }
+
+        func updateForegroundState(_ active: Bool) {
+            guard active != isForegroundActive else { return }
+            isForegroundActive = active
+            if active {
+                engine?.resume()
+            } else {
+                engine?.pause()
+            }
+        }
+
+        func teardown() {
+            engine?.teardown()
+            engine = nil
+            hasAttachedLayer = false
+        }
+
+        private func startEngineIfNeeded() {
+            guard engine == nil, !didFailToStart else { return }
+
+            let capability = RenderBackendProbe.detectMetalCapability()
+            let selection = RenderBackendProbe.createEngineSelection(
+                requested: requestedBackend,
+                capability: capability
+            )
+            bridge?.updateRenderBackendStatus(selection.status)
+
+            // Try the pre-flight selected backend first.
+            if let started = tryStartEngine(backend: selection.backend) {
+                engine = started
+                return
+            }
+
+            // If full `.metal` failed at runtime, fall back automatically to `.metalReduced`.
+            if selection.backend == .metal {
+                let fallbackError = NSError(
+                    domain: "app.linkpoint.render",
+                    code: 2001,
+                    userInfo: [NSLocalizedDescriptionKey: "Metal engine failed to initialize."]
+                )
+                let fallbackStatus = RenderBackendProbe.buildInitFailureFallback(
+                    requested: .metal,
+                    capability: capability,
+                    error: fallbackError
+                )
+                bridge?.updateRenderBackendStatus(fallbackStatus)
+
+                if let reduced = tryStartEngine(backend: .metalReduced) {
+                    engine = reduced
+                    return
+                }
+            }
+
+            // Both full Metal and Reduced Metal failed — surface the safe placeholder without crashing.
+            didFailToStart = true
+            let fatalError = NSError(
+                domain: "app.linkpoint.render",
+                code: 2002,
+                userInfo: [NSLocalizedDescriptionKey: "Unable to initialize Filament on Metal."]
+            )
+            let status = RenderBackendProbe.buildInitFailureFallback(
+                requested: .metalReduced,
+                capability: capability,
+                error: fatalError
+            )
+            bridge?.updateRenderBackendStatus(status)
+            onEngineUnavailable(status.fallbackReason ?? "3D Metal viewport unavailable on this device.")
+        }
+
+        private func tryStartEngine(backend: RenderBackend) -> FilamentMetalRenderEngine? {
+            let candidate = FilamentMetalRenderEngine(backend: backend)
+            candidate.onBeforeFrameRender = { [weak self, weak candidate] pose, dtSeconds in
+                guard let self, let bridge = self.bridge, let engine = candidate else { return }
+                let actions = bridge.syncFilamentLights(
+                    cameraPosition: pose.eyePosition,
+                    cameraAt: pose.forwardUnit,
+                    farClip: Double(self.qualityConfig.drawDistanceMeters),
+                    frameInterval: dtSeconds,
+                    deferred: true,
+                    localLightCount: self.qualityConfig.maxLocalLights
+                )
+                engine.syncLights(
+                    actions: actions,
+                    sunShadow: bridge.sunShadowOptions,
+                    sunShadowsEnabled: bridge.sunShadowsActive && self.qualityConfig.sunShadowsEnabled
+                )
+            }
+            candidate.onDiagnosticsUpdate = { [weak self] diag in
+                guard let bridge = self?.bridge else { return }
+                let snapshot = diag.toSceneDiagnosticsSnapshot()
+                bridge.updateSceneDiagnostics(snapshot)
+                if diag.fps > 0 {
+                    bridge.feedAdaptiveFpsSample(diag.fps)
+                }
+            }
+
+            do {
+                try candidate.start()
+                let effectiveQuality = WorldRenderQualityConfig.resolve(
+                    backend: backend,
+                    drawDistanceMeters: qualityConfig.drawDistanceMeters,
+                    shadowDetail: qualityConfig.shadowDetail,
+                    glowOn: qualityConfig.glowEnabled
+                )
+                candidate.applyQuality(effectiveQuality)
+                candidate.updateCamera(currentPose)
+                if !isForegroundActive {
+                    candidate.pause()
+                }
+                return candidate
+            } catch {
+                candidate.teardown()
+                return nil
+            }
+        }
+    }
+}
+
+// MARK: - WorldViewportView (live 3D surface + HUD overlays)
+
+/// Live 3D Metal world viewport with safe-area-aware HUD overlays:
+/// `WorldEssentialsCockpit`, `WorldZenToggle`, `WorldDrawerMount`,
+/// `WorldMovementPad`, and the auto-fallback banner.
+struct WorldViewportView: View {
+    @EnvironmentObject private var bridge: SessionBridge
+    @EnvironmentObject private var clientAoAdapter: ClientAoSessionAdapter
+    @Environment(\.scenePhase) private var scenePhase
+
+    var onOpenGraphicsSettings: () -> Void = {}
+    var onOpenVoiceControls: () -> Void = {}
+    var onSelectToolItem: (WorldToolsMenuItem) -> Void = { _ in }
+
+    @State private var cameraPose: WorldCameraPose = .default
+    @State private var cockpit = WorldCockpitState()
+    @State private var fallbackPlaceholderReason: String?
+
+    private var activeQualityConfig: WorldRenderQualityConfig {
+        WorldRenderQualityConfig.resolve(
+            backend: bridge.renderBackend,
+            drawDistanceMeters: bridge.graphicsRenderPreferences.drawDistanceMeters,
+            shadowDetail: bridge.shadowDetail,
+            glowOn: bridge.glowOn
+        )
+    }
+
+    private var isForegroundActive: Bool {
+        scenePhase == .active && bridge.isSceneForegroundActive
+    }
+
+    var body: some View {
+        ZStack {
+            if let reason = fallbackPlaceholderReason {
+                safeFallbackView(reason: reason)
+            } else {
+                WorldMetalSurfaceRepresentable(
+                    requestedBackend: bridge.renderBackend,
+                    qualityConfig: activeQualityConfig,
+                    isForegroundActive: isForegroundActive,
+                    cameraPose: $cameraPose,
+                    bridge: bridge,
+                    onEngineUnavailable: { reason in
+                        fallbackPlaceholderReason = reason
+                    }
+                )
+                // Keyed by `bridge.renderBackend` so switching between `.metal`
+                // and `.metalReduced` tears down the old engine and mounts the
+                // new tier cleanly without leaking swapchains.
+                .id(bridge.renderBackend)
+                .ignoresSafeArea(.container, edges: [])
+                .accessibilityIdentifier("world_metal_viewport")
+            }
+
+            // Safe-area-aware HUD overlays.
+            hudOverlays
+        }
+        .onChange(of: bridge.renderBackend) { _, _ in
+            // Allow retry when the user switches backend tier in Graphics Settings.
+            fallbackPlaceholderReason = nil
+        }
+        .onChange(of: clientAoAdapter.runtime) { _, runtime in
+            cockpit.aoEnabled = runtime.enabled
+            cockpit.aoSlotShortLabel = runtime.detectedSlot.shortLabel
+        }
+        .onAppear {
+            cockpit.aoEnabled = clientAoAdapter.runtime.enabled
+            cockpit.aoSlotShortLabel = clientAoAdapter.runtime.detectedSlot.shortLabel
+        }
+    }
+
+    @ViewBuilder
+    private var hudOverlays: some View {
+        ZStack {
+            // Top bar: Essentials cockpit (leading) + Zen toggle (trailing).
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .top, spacing: 8) {
+                    if !cockpit.zenMode {
+                        WorldEssentialsCockpit(
+                            state: $cockpit,
+                            onOpenVoiceControls: onOpenVoiceControls,
+                            onStandUp: {
+                                bridge.standUp()
+                                clientAoAdapter.noteStandUp()
+                            }
+                        )
+                    } else {
+                        Spacer()
+                    }
+                    WorldZenToggle(zenMode: $cockpit.zenMode)
+                }
+                .padding(.horizontal, 8)
+                .padding(.top, 8)
+
+                if !cockpit.zenMode, bridge.renderBackendStatus.showFallbackBanner {
+                    fallbackBanner
+                        .padding(.horizontal, 10)
+                }
+
+                if !cockpit.zenMode, let diag = bridge.sceneDiagnostics {
+                    Text(diag.statsStrip)
+                        .font(.caption2.monospaced())
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(.ultraThinMaterial, in: Capsule())
+                        .padding(.leading, 10)
+                        .accessibilityIdentifier("world_stats_strip")
+                }
+
+                Spacer()
+            }
+
+            // TopStart drawers (Quick-Prefs, AO, World Tools), hidden in Zen mode.
+            if !cockpit.zenMode {
+                VStack {
+                    HStack {
+                        WorldDrawerMount(
+                            cockpit: $cockpit,
+                            isPickOpen: false,
+                            bottomClearance: WorldDrawerGeometry.bottomClearanceWithoutChatBar,
+                            onSelectToolItem: onSelectToolItem,
+                            onCycleCameraMode: {
+                                cameraPose = .default
+                            },
+                            onToggleQuickTouch: {
+                                cockpit.quickTouchEnabled.toggle()
+                            }
+                        )
+                        Spacer()
+                    }
+                    Spacer()
+                }
+            }
+
+            // BottomStart movement pad (Touch Joystick / D-Pad), hidden in Zen mode.
+            if !cockpit.zenMode {
+                VStack {
+                    Spacer()
+                    HStack {
+                        WorldMovementPad(
+                            bottomClearance: WorldDrawerGeometry.bottomClearanceWithoutChatBar,
+                            hardwareInputActive: false
+                        )
+                        Spacer()
+                    }
+                }
+            }
+        }
+    }
+
+    private var fallbackBanner: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(bridge.renderBackendStatus.fallbackReason ?? "Running on Reduced Metal.")
+                .font(.footnote)
+            HStack(spacing: 12) {
+                Button("Dismiss") { bridge.dismissRenderFallbackNotice() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .accessibilityIdentifier("render_fallback_dismiss_button")
+                Button("Open Graphics Settings") {
+                    bridge.dismissRenderFallbackNotice()
+                    onOpenGraphicsSettings()
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .accessibilityIdentifier("render_fallback_settings_button")
+            }
+        }
+        .padding(10)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10))
+        .accessibilityIdentifier("render_fallback_banner")
+    }
+
+    private func safeFallbackView(reason: String) -> some View {
+        VStack(spacing: 12) {
+            Image(systemName: "cube.transparent")
+                .font(.largeTitle)
+                .foregroundStyle(.secondary)
+            Text("3D Viewport Unavailable")
+                .font(.headline)
+            Text(reason)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal)
+            Button("Open Graphics Settings", action: onOpenGraphicsSettings)
+                .buttonStyle(.bordered)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(.secondarySystemBackground))
+        .accessibilityIdentifier("world_safe_fallback")
+    }
+}

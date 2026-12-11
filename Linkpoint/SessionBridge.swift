@@ -530,6 +530,13 @@ final class SessionBridge: ObservableObject {
     /// through `updateRenderBackendStatus`.
     @Published private(set) var renderBackendStatus: RenderBackendStatus = RenderBackendStatus.initial(
         requested: .default, capability: RenderBackendProbe.detectMetalCapability())
+    /// Live scene diagnostics snapshot fed by `FilamentMetalRenderEngine`
+    /// via `SceneDiagnostics.buildSnapshot` (~2 Hz while rendering).
+    @Published private(set) var sceneDiagnostics: SceneDiagnosticsSnapshot?
+    /// True while the app scene is `.active` in the foreground.
+    /// `WorldViewportView` observes this alongside `scenePhase` to stop
+    /// `CADisplayLink` and retire the `CAMetalLayer` swapchain on background.
+    @Published private(set) var isSceneForegroundActive: Bool = true
     /// The DeltaFPS adaptive-quality session (mirror cycle 142, pc
     /// `be19cf5b` slice 5): the PC `SessionWindow`'s nullable
     /// `adaptiveQuality` controller, armed from the stored
@@ -2002,6 +2009,12 @@ final class SessionBridge: ObservableObject {
     func updateRenderBackendStatus(_ status: RenderBackendStatus) {
         renderBackendStatus = status
         renderBackend = status.activeBackend
+    }
+
+    /// Publish the latest measured scene diagnostics snapshot from the live
+    /// Metal render engine (`SceneDiagnostics.buildSnapshot`).
+    func updateSceneDiagnostics(_ snapshot: SceneDiagnosticsSnapshot?) {
+        sceneDiagnostics = snapshot
     }
 
     /// Dismiss the auto-fallback notice (the trunk's
@@ -9008,10 +9021,7 @@ final class SessionBridge: ObservableObject {
     /// the next foregrounding surfaces the login screen again.
     /// Background UDP keepalive is an open follow-up, not assumed.
     func scenePhaseChanged(_ phase: ScenePhase) {
-        // No-op in this milestone beyond the documented contract
-        // above; the hook exists so the lifecycle decision has one
-        // home when the world view lands.
-        _ = phase
+        isSceneForegroundActive = (phase == .active)
     }
 
     // MARK: - Device id (Keychain)

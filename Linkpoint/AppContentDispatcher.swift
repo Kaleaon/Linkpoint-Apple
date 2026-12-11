@@ -328,8 +328,12 @@ struct AppContentDispatcherView: View {
         case .map:
             MinimapView()
         case .world:
-            Text("The 3D world view lands in a later milestone — this cycle is the login milestone.")
-                .accessibilityLabel("3D world view not available yet")
+            #if canImport(UIKit)
+            WorldViewportView()
+            #else
+            Text("3D Metal viewport requires iOS.")
+                .accessibilityLabel("3D Metal viewport")
+            #endif
         case .more:
             MoreHubView(
                 accountLabel: more.accountLabel,

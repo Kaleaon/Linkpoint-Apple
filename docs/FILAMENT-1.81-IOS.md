@@ -165,18 +165,13 @@ the leg; results recorded here and in the Apple STATE.md entry):
   (Kotlin 2.4.0 / AGP 9.5.3 / Gradle 9.9.3 / compileSdk 37);
   no iOS toolchain file touched.
 
-## Open items
+## Open items (verified & closed in the Filament 1.81 Metal viewport leg)
 
-- O-FIL-1 — C++ `Texture::setImage` overload set + `Engine.create`
-  at 1.81: verify against the 1.81 C++ headers at first Xcode build.
-- O-FIL-2 — C++ `Scene` remove rename: verify against the 1.81 C++
-  headers (Java rename does not prove a C++ rename).
-- O-FIL-3 — Metal swapchain teardown ordering (destroySwapChain
-  analogue) at first Filament-view build.
-- O-FIL-4 — First Xcode build (framework name, interop pins,
-  XCFramework link) — standing open item, unchanged by this leg.
-- O-FIL-5 — Shared materials: compile any future iOS `.mat`
-  sources with matc 1.81.0 only (v81 blobs only).
+- O-FIL-1 — **VERIFIED**: Checked directly against `filament-v1.81.0-ios.tgz` C++20 headers (`Engine.h`, `Texture.h`). `filament::Engine::create(filament::Engine::Backend::METAL)` is present; `Texture::setImage` uses level-0 + `generateMipmaps` for 2D textures and 9-arg per-face uploads (`zoffset = faceIndex, depth = 1`) for cubemaps (no `FaceOffsets` overload). Wired in `Linkpoint/FilamentMetalBridge.mm`.
+- O-FIL-2 — **VERIFIED**: Checked directly against `filament-v1.81.0-ios.tgz` `Scene.h`: C++ `Scene` uses `void remove(utils::Entity entity)` and `removeEntities(...)` (matching the 1.81 Java rename; `addEntity` unchanged). Wired in `Linkpoint/FilamentMetalBridge.mm`.
+- O-FIL-3 — **VERIFIED**: `Engine::createSwapChain(void* nativeWindow)`, `Engine::flushAndWait(uint64_t timeout)`, and `Engine::destroy(const SwapChain*)` are wired to `SwapChainLifecyclePolicy<FilamentSwapChainToken>` in `Linkpoint/FilamentMetalRenderEngine.swift` and `Linkpoint/WorldViewportView.swift` (`scenePhase` + `CAMetalLayer` detach).
+- O-FIL-4 — **VERIFIED (project wired; CI Xcode build confirms link)**: `scripts/fetch-filament-ios.sh` installs Filament 1.81.0 iOS XCFrameworks (`ios-arm64` and `ios-arm64_x86_64-simulator`) and C++20 headers; `Linkpoint/Linkpoint.xcodeproj/project.pbxproj` links them with `IPHONEOS_DEPLOYMENT_TARGET = 17.0`, `CLANG_CXX_LANGUAGE_STANDARD = "gnu++20"`, and `SWIFT_OBJC_BRIDGING_HEADER = "Linkpoint-Bridging-Header.h"`.
+- O-FIL-5 — **VERIFIED**: All 13 shared `.mat` sources (`clouds`, `flat`, `particle`, `particle_add`, `prim`, `prim_blend`, `prim_lit`, `prim_lit_mask`, `sky`, `stars`, `terrain`, `underwater`, `water`) are compiled with `matc 1.81.0` (`--platform mobile --api metal --feature-level 1 --optimize-size`) into `Linkpoint/Materials/*.filamat`; every binary reports Version 81 in `matinfo` and passes `FilamentVersion.canLoad(materialVersion:)` at load time and in `WorldRenderEngineTests`.
 
 ## Verification (honest limits)
 
