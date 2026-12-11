@@ -60,3 +60,8 @@ UNVERIFIED-ON-APPLE, Apple proof pending.
   above are the contract it must match.
 - G-462-2: #117B shopping sheets / unpack UI next cycle.
 - G-462-3: Xcode/Appetize vector run owed.
+
+Landed: remote 9efe1f2b7e6c539b455f9d7031b9bfbdb1696d29
+(parent 134f8f76, tree ad485d96 verified equal to local,
+5 files +1126/-2), PATCH ref 200, fresh commit readback
+verified.
