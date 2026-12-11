@@ -123,8 +123,18 @@ struct InventoryFolderInfo: Identifiable, Equatable, Hashable {
 
 /// One item as the shell sees it — the base `InventoryItem` fields
 /// the workspace renders or acts on (id / parentId / name /
-/// assetType / description / assetId). Permissions, sale info and
-/// flags stay in the base record; the shell never edits them.
+/// assetType / description / assetId).
+///
+/// Mirror cycle 462 (Android PR #117A core c99b1162): the item
+/// also carries the authentic metadata Android added — creator /
+/// owner / lastOwner / group ids, groupOwned, the five permission
+/// masks, saleType / salePrice, creationDate and crc32 — with
+/// Android's exact defaults (null ids, base/owner/nextOwner masks
+/// 0x7FFFFFFF, group/everyone 0, sale 0/0, creation 0, crc 0 =
+/// compute). `invType` / `flags` ride along (Android already had
+/// them; the shell snapshot dropped them). All defaulted, so every
+/// existing construction site is unchanged. CRC / streaming /
+/// buy logic lives in InventoryStreamingPolicy.swift.
 struct InventoryItemInfo: Identifiable, Equatable, Hashable {
     let id: UUID
     let parentId: UUID
@@ -132,6 +142,44 @@ struct InventoryItemInfo: Identifiable, Equatable, Hashable {
     let assetType: Int
     let description: String
     let assetId: UUID?
+    var invType: Int = 0
+    var flags: Int = 0
+    var creatorId: UUID = InventoryStreaming.nullUuid
+    var ownerId: UUID = InventoryStreaming.nullUuid
+    var lastOwnerId: UUID = InventoryStreaming.nullUuid
+    var groupId: UUID = InventoryStreaming.nullUuid
+    var groupOwned: Bool = false
+    var baseMask: UInt32 = 0x7FFFFFFF
+    var ownerMask: UInt32 = 0x7FFFFFFF
+    var groupMask: UInt32 = 0
+    var everyoneMask: UInt32 = 0
+    var nextOwnerMask: UInt32 = 0x7FFFFFFF
+    var saleType: Int = 0
+    var salePrice: Int = 0
+    var creationDate: Int32 = 0
+    var crc32: UInt32 = 0
+
+    /// Authentic CRC32 for UDP messages (`RezObject` /
+    /// `UpdateCreateInventoryItem`), computed per
+    /// `LLInventoryItem::getCRC32()` when `crc32` is 0
+    /// (Android `effectiveCrc32` verbatim).
+    var effectiveCrc32: UInt32 {
+        crc32 != 0 ? crc32 : computeCrc32()
+    }
+
+    func computeCrc32() -> UInt32 {
+        InventoryStreaming.computeCrc32(
+            itemId: id, parentId: parentId,
+            creatorId: creatorId, ownerId: ownerId,
+            lastOwnerId: lastOwnerId, groupId: groupId,
+            baseMask: baseMask, ownerMask: ownerMask,
+            everyoneMask: everyoneMask, groupMask: groupMask,
+            nextOwnerMask: nextOwnerMask,
+            assetId: assetId ?? InventoryStreaming.nullUuid,
+            assetType: assetType, invType: invType,
+            flags: flags, salePrice: salePrice,
+            saleType: saleType, creationDate: creationDate)
+    }
 }
 
 /// A value-type copy of the base `InventoryState` (rootId /
