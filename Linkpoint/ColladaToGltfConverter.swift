@@ -72,7 +72,6 @@ struct ColladaConversionResult {
 /// Collada (.dae) -> glTF 2.0 (.glb). Throws `AssetUploadError` on empty
 /// payload, malformed XML, or no triangulated geometry.
 enum ColladaToGltfConverter {
-
     private static let glbMagic: UInt32 = 0x46546C67 // "glTF"
     private static let glbVersion: UInt32 = 2
     private static let chunkJson: UInt32 = 0x4E4F534A // "JSON"
@@ -252,13 +251,13 @@ enum ColladaToGltfConverter {
                 var triCorners: [Int] = []
                 triCorners.reserveCapacity(cornerCount)
                 if vcountList.isEmpty {
-                    for c in 0..<(cornerCount - (cornerCount % 3)) { triCorners.append(c) }
+                    for c in 0 ..< (cornerCount - (cornerCount % 3)) { triCorners.append(c) }
                 } else {
                     var cursor = 0
                     for vc in vcountList {
                         if cursor + vc > cornerCount { break }
                         if vc >= 3 {
-                            for k in 1..<(vc - 1) {
+                            for k in 1 ..< (vc - 1) {
                                 triCorners.append(cursor)
                                 triCorners.append(cursor + k)
                                 triCorners.append(cursor + k + 1)
@@ -426,7 +425,7 @@ enum ColladaToGltfConverter {
             let vCount = sm.positions.count / 3
             var minX = Float.infinity, minY = Float.infinity, minZ = Float.infinity
             var maxX = -Float.infinity, maxY = -Float.infinity, maxZ = -Float.infinity
-            for i in 0..<vCount {
+            for i in 0 ..< vCount {
                 let x = sm.positions[i * 3], y = sm.positions[i * 3 + 1], z = sm.positions[i * 3 + 2]
                 minX = min(minX, x); minY = min(minY, y); minZ = min(minZ, z)
                 maxX = max(maxX, x); maxY = max(maxY, y); maxZ = max(maxZ, z)
@@ -494,7 +493,12 @@ enum ColladaToGltfConverter {
             return a
         }
 
-        let compactJson = try! JSONSerialization.data(withJSONObject: root, options: [.sortedKeys])
+        let compactJson: Data
+        do {
+            compactJson = try JSONSerialization.data(withJSONObject: root, options: [.sortedKeys])
+        } catch {
+            preconditionFailure("Failed to serialize glTF JSON: \(error)")
+        }
         let jsonPadding = (4 - (compactJson.count % 4)) % 4
         let paddedJsonLen = compactJson.count + jsonPadding
         let totalLen = 12 + 8 + paddedJsonLen + 8 + binBytes.count
@@ -525,7 +529,7 @@ enum ColladaToGltfConverter {
             guard let profile = eff.firstChild(named: "profile_COMMON"),
                   let tech = profile.firstChild(named: "technique") else { continue }
             guard let shader = tech.firstChild(named: "phong") ?? tech.firstChild(named: "blinn")
-                    ?? tech.firstChild(named: "lambert") ?? tech.firstChild(named: "constant") else { continue }
+                ?? tech.firstChild(named: "lambert") ?? tech.firstChild(named: "constant") else { continue }
             let diffuseColor = shader.firstChild(named: "diffuse")?.firstChild(named: "color").map { parseFloatList($0.text) }
             let emissionColor = shader.firstChild(named: "emission")?.firstChild(named: "color").map { parseFloatList($0.text) }
             let shininess = shader.firstChild(named: "shininess")?.firstChild(named: "float")

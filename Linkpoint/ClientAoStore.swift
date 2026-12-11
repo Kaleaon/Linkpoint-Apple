@@ -2,6 +2,7 @@ import Foundation
 import SwiftUI
 
 // MARK: - Client-side AO store (D261) — iOS shell side
+
 //
 // Persistence for the D261 client-side AO profile, per
 // account, in the app's Application Support container:
@@ -248,7 +249,8 @@ final class ClientAoStore: ObservableObject {
         guard let url = ClientAoFile.fileURL(for: account) else { return }
         do {
             try FileManager.default.createDirectory(
-                at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                at: url.deletingLastPathComponent(), withIntermediateDirectories: true
+            )
             try ClientAoCodec.encode(profile).write(to: url, atomically: true, encoding: .utf8)
             lastError = nil
         } catch {

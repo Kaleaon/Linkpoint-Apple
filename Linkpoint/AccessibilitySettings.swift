@@ -223,7 +223,7 @@ struct AccessibilitySettingsValue: Equatable {
         reduce_motion=\(reduceMotion)
         captions_mode=\(captionsMode.rawValue)
         """
-        + "\n"
+            + "\n"
     }
 
     /// Fail-safe parse (TextModeSettings pattern): blank
@@ -244,7 +244,7 @@ struct AccessibilitySettingsValue: Equatable {
             let line = rawLine.trimmingCharacters(in: .whitespaces)
             if line.isEmpty || line.hasPrefix("#") { continue }
             guard let eq = line.firstIndex(of: "=") else { continue }
-            let key = line[line.startIndex..<eq].trimmingCharacters(in: .whitespaces)
+            let key = line[line.startIndex ..< eq].trimmingCharacters(in: .whitespaces)
             let raw = line[line.index(after: eq)...].trimmingCharacters(in: .whitespaces)
             switch key {
             case "colourblind":
@@ -430,7 +430,6 @@ extension Color {
 /// Follows the CameraPresetStore / LanguagePreferenceStore
 /// shape exactly: one file per account, sanitized names.
 enum AccessibilitySettingsStore {
-
     /// The file name inside the account directory. The
     /// format version lives inside the file (`#
     /// linkpoint-accessibility-settings v1`), not in the

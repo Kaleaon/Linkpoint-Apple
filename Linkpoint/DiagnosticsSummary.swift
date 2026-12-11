@@ -80,10 +80,10 @@ struct DiagnosticsSummaryView: View {
             logLineCount: DiagnosticsLog.buffer.size,
             logCapacity: DiagnosticsLogBuffer.capacity
         )
-        // Mirror cycle 177 (trunk `24c0ee3d`): the active render
-        // backend + detected GPU, from the live probe status —
-        // the trunk's stats strip shows `[engineLabel]` first.
-        + ["3D render engine: \(bridge.renderBackendStatus.statusLine)"]
+            // Mirror cycle 177 (trunk `24c0ee3d`): the active render
+            // backend + detected GPU, from the live probe status —
+            // the trunk's stats strip shows `[engineLabel]` first.
+            + ["3D render engine: \(bridge.renderBackendStatus.statusLine)"]
     }
 
     var body: some View {

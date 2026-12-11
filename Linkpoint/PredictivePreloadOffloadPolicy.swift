@@ -252,7 +252,7 @@ struct PredictiveTopKCutoff {
         } else if score < cutoffScore {
             var replaced = false
             var maxVal: Float = -.infinity
-            for i in 0..<maxRequests {
+            for i in 0 ..< maxRequests {
                 if !replaced && topScores[i] == cutoffScore {
                     topScores[i] = score
                     replaced = true

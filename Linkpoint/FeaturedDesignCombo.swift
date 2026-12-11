@@ -106,44 +106,55 @@ struct FeaturedDesignCombo: Equatable, Identifiable {
 /// (`LayoutPacks.kt:384-398` @ 853f4c00), same order, same ids, same labels,
 /// same keys, verbatim.
 enum FeaturedDesignCombos {
-
     static let all: [FeaturedDesignCombo] = [
         FeaturedDesignCombo(
             id: "liquid_glass_light", label: "Liquid Glass",
-            layoutKey: "liquid_glass", paletteKey: "liquid_glass"),
+            layoutKey: "liquid_glass", paletteKey: "liquid_glass"
+        ),
         FeaturedDesignCombo(
             id: "pipboy_3000", label: "Pip-Boy 3000",
-            layoutKey: "pipboy", paletteKey: "pipboy_green"),
+            layoutKey: "pipboy", paletteKey: "pipboy_green"
+        ),
         FeaturedDesignCombo(
             id: "mojave_amber", label: "Mojave Amber",
-            layoutKey: "pipboy", paletteKey: "pipboy_amber"),
+            layoutKey: "pipboy", paletteKey: "pipboy_amber"
+        ),
         FeaturedDesignCombo(
             id: "metro_zune_hd", label: "Zune Metro",
-            layoutKey: "metro", paletteKey: "metro_zune"),
+            layoutKey: "metro", paletteKey: "metro_zune"
+        ),
         FeaturedDesignCombo(
             id: "winamp_classic_combo", label: "Winamp 2.x",
-            layoutKey: "winamp", paletteKey: "winamp_classic"),
+            layoutKey: "winamp", paletteKey: "winamp_classic"
+        ),
         FeaturedDesignCombo(
             id: "win95_desktop", label: "Windows 95",
-            layoutKey: "win95", paletteKey: "win95_classic"),
+            layoutKey: "win95", paletteKey: "win95_classic"
+        ),
         FeaturedDesignCombo(
             id: "frutiger_aero_glass", label: "Frutiger Aero",
-            layoutKey: "frutiger_aero", paletteKey: "aero_aurora"),
+            layoutKey: "frutiger_aero", paletteKey: "aero_aurora"
+        ),
         FeaturedDesignCombo(
             id: "psp_xmb_wave", label: "PSP XMB",
-            layoutKey: "psp_xmb", paletteKey: "xmb_wave"),
+            layoutKey: "psp_xmb", paletteKey: "xmb_wave"
+        ),
         FeaturedDesignCombo(
             id: "mac_aqua_gel", label: "Mac OS Aqua",
-            layoutKey: "mac_aqua", paletteKey: "aqua_pinstripe"),
+            layoutKey: "mac_aqua", paletteKey: "aqua_pinstripe"
+        ),
         FeaturedDesignCombo(
             id: "stargate_atlantis", label: "Stargate Atlantis",
-            layoutKey: "stargate", paletteKey: "stargate_atlantis"),
+            layoutKey: "stargate", paletteKey: "stargate_atlantis"
+        ),
         FeaturedDesignCombo(
             id: "m3_expressive_dark", label: "M3 Expressive",
-            layoutKey: "m3_expressive", paletteKey: "material_design_dark"),
+            layoutKey: "m3_expressive", paletteKey: "material_design_dark"
+        ),
         FeaturedDesignCombo(
             id: "lcars_tng", label: "LCARS TNG",
-            layoutKey: "lcars", paletteKey: "lcars_tng"),
+            layoutKey: "lcars", paletteKey: "lcars_tng"
+        ),
     ]
 
     /// Lookup by combo id. The trunk has no such lookup (the strip
@@ -252,7 +263,8 @@ private struct FeaturedDesignComboChip: View {
                             .frame(width: 10, height: 10)
                             .overlay(
                                 RoundedRectangle(cornerRadius: 3)
-                                    .stroke(theme.scheme.outlineVariant.color, lineWidth: 0.5))
+                                    .stroke(theme.scheme.outlineVariant.color, lineWidth: 0.5)
+                            )
                     }
                 }
                 Text(FeaturedDesignCombos.comboTitle(combo, activeLayout: activeLayout))
@@ -267,7 +279,8 @@ private struct FeaturedDesignComboChip: View {
             .background(
                 selected
                     ? theme.scheme.primaryContainer.color.opacity(0.30)
-                    : theme.scheme.surfaceContainerLow.color)
+                    : theme.scheme.surfaceContainerLow.color
+            )
             .clipToSettingsShape(shape)
             .overlay(chipBorder)
         }

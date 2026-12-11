@@ -79,7 +79,6 @@ import Foundation
 /// renamed, never paraphrased (spec §2) — with the shipped
 /// defaults from official viewer 26.5 / Firestorm 7.2.5.
 struct MotionInterpolationSettings: Equatable {
-
     /// Extrapolate object motion from the last packet based on
     /// received velocity. Default ON (1).
     var velocityInterpolate: Bool = true
@@ -122,10 +121,10 @@ struct MotionInterpolationSettings: Equatable {
     /// phase-out, region-crossing.
     func jsonString() -> String {
         "{\"velocity_interpolate\": \(velocityInterpolate ? "true" : "false"), " +
-        "\"ping_interpolate\": \(pingInterpolate ? "true" : "false"), " +
-        "\"interpolation_time\": \(MotionInterpolation.jsonNumber(interpolationTime)), " +
-        "\"phase_out\": \(MotionInterpolation.jsonNumber(phaseOut)), " +
-        "\"region_crossing_time\": \(MotionInterpolation.jsonNumber(regionCrossingTime))}"
+            "\"ping_interpolate\": \(pingInterpolate ? "true" : "false"), " +
+            "\"interpolation_time\": \(MotionInterpolation.jsonNumber(interpolationTime)), " +
+            "\"phase_out\": \(MotionInterpolation.jsonNumber(phaseOut)), " +
+            "\"region_crossing_time\": \(MotionInterpolation.jsonNumber(regionCrossingTime))}"
     }
 }
 
@@ -195,7 +194,6 @@ enum MotionBlockReason: Equatable {
 }
 
 enum MotionInterpolation {
-
     /// `PHYSICS_TIMESTEP = 1/45 s` (spec §3): the velocity in an
     /// update is the *average* velocity of the last physics
     /// timestep, not the final velocity, so the half-step
@@ -369,7 +367,6 @@ enum MotionTickResult: Equatable {
 /// once per login (the U-67 push pattern: once, always, even
 /// when default).
 enum MotionInterpolationStore {
-
     /// The file name inside the account directory. The format
     /// version lives inside the file (`#
     /// linkpoint-motion-interpolation v1`), not in the name — a
@@ -449,21 +446,15 @@ enum MotionInterpolationStore {
             let value = parts[1].trimmingCharacters(in: .whitespaces)
             switch key {
             case velocityKey:
-                if value == "true" { settings.velocityInterpolate = true }
-                else if value == "false" { settings.velocityInterpolate = false }
-                else { return nil }
+                if value == "true" { settings.velocityInterpolate = true } else if value == "false" { settings.velocityInterpolate = false } else { return nil }
             case pingKey:
-                if value == "true" { settings.pingInterpolate = true }
-                else if value == "false" { settings.pingInterpolate = false }
-                else { return nil }
+                if value == "true" { settings.pingInterpolate = true } else if value == "false" { settings.pingInterpolate = false } else { return nil }
             case interpolationTimeKey, phaseOutKey, regionCrossingTimeKey:
                 guard let number = Double(value),
                       MotionInterpolationSettings.isValidNumber(number) else {
                     return nil
                 }
-                if key == interpolationTimeKey { settings.interpolationTime = number }
-                else if key == phaseOutKey { settings.phaseOut = number }
-                else { settings.regionCrossingTime = number }
+                if key == interpolationTimeKey { settings.interpolationTime = number } else if key == phaseOutKey { settings.phaseOut = number } else { settings.regionCrossingTime = number }
             default:
                 continue
             }
@@ -474,11 +465,11 @@ enum MotionInterpolationStore {
     /// Serialize settings as v1 file text.
     static func serialize(_ settings: MotionInterpolationSettings) -> String {
         "\(fileHeader)\n" +
-        "\(velocityKey)=\(settings.velocityInterpolate ? "true" : "false")\n" +
-        "\(pingKey)=\(settings.pingInterpolate ? "true" : "false")\n" +
-        "\(interpolationTimeKey)=\(MotionInterpolation.jsonNumber(settings.interpolationTime))\n" +
-        "\(phaseOutKey)=\(MotionInterpolation.jsonNumber(settings.phaseOut))\n" +
-        "\(regionCrossingTimeKey)=\(MotionInterpolation.jsonNumber(settings.regionCrossingTime))\n"
+            "\(velocityKey)=\(settings.velocityInterpolate ? "true" : "false")\n" +
+            "\(pingKey)=\(settings.pingInterpolate ? "true" : "false")\n" +
+            "\(interpolationTimeKey)=\(MotionInterpolation.jsonNumber(settings.interpolationTime))\n" +
+            "\(phaseOutKey)=\(MotionInterpolation.jsonNumber(settings.phaseOut))\n" +
+            "\(regionCrossingTimeKey)=\(MotionInterpolation.jsonNumber(settings.regionCrossingTime))\n"
     }
 
     /// Save settings as the account's settings file, creating the

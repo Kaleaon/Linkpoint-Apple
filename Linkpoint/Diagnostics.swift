@@ -46,7 +46,7 @@
 
 import Foundation
 #if canImport(FoundationNetworking)
-import FoundationNetworking
+    import FoundationNetworking
 #endif
 
 /// The report kind, verbatim from the core BugReportKind
@@ -98,20 +98,29 @@ enum ReportRedactor {
     static let authHeaderPattern =
         #"(?i)(authorization\s*:\s*)(\S+(\s+\S+)?)"#
 
-    /// Compiled once. `try!` is deliberate: these are fixed
-    /// literal patterns (ICU syntax, verified by the cycle-34
-    /// vectors); a compile failure must crash loudly at first
-    /// use, never silently pass secrets through unredacted.
-    static let assignment = try! NSRegularExpression(pattern: assignmentPattern)
-    static let authHeader = try! NSRegularExpression(pattern: authHeaderPattern)
+    /// Compiled once. These are fixed literal patterns (ICU syntax,
+    /// verified by the cycle-34 vectors); a compile failure must crash
+    /// loudly at first use, never silently pass secrets through unredacted.
+    private static func compileRegex(_ pattern: String) -> NSRegularExpression {
+        do {
+            return try NSRegularExpression(pattern: pattern)
+        } catch {
+            preconditionFailure("Invalid regex pattern: \(error)")
+        }
+    }
+
+    static let assignment = compileRegex(assignmentPattern)
+    static let authHeader = compileRegex(authHeaderPattern)
 
     static func redact(_ text: String) -> String {
         let range = NSRange(text.startIndex..., in: text)
         var out = assignment.stringByReplacingMatches(
-            in: text, options: [], range: range, withTemplate: "$1$2" + redacted)
+            in: text, options: [], range: range, withTemplate: "$1$2" + redacted
+        )
         let range2 = NSRange(out.startIndex..., in: out)
         out = authHeader.stringByReplacingMatches(
-            in: out, options: [], range: range2, withTemplate: "$1" + redacted)
+            in: out, options: [], range: range2, withTemplate: "$1" + redacted
+        )
         return out
     }
 
@@ -280,7 +289,8 @@ enum DiagnosticsStore {
         }
         do {
             try FileManager.default.createDirectory(
-                at: directory, withIntermediateDirectories: true)
+                at: directory, withIntermediateDirectories: true
+            )
             if !forceSync {
                 try json.write(to: url, atomically: true, encoding: .utf8)
                 return true
@@ -323,7 +333,8 @@ enum DiagnosticsStore {
         }
         do {
             try FileManager.default.createDirectory(
-                at: directory, withIntermediateDirectories: true)
+                at: directory, withIntermediateDirectories: true
+            )
             guard let id else {
                 try? FileManager.default.removeItem(at: url)
                 return true
@@ -472,7 +483,7 @@ final class DiagnosticsReporter {
             lock.lock()
             defer { lock.unlock() }
             counter += 1
-            return "\(nowMs)-ios-\(counter)-\(String(Int.random(in: 0..<0x1000000), radix: 16))"
+            return "\(nowMs)-ios-\(counter)-\(String(Int.random(in: 0 ..< 0x1000000), radix: 16))"
         }()
         let trace: String = {
             if let error { return "\(error)" }
@@ -543,7 +554,8 @@ final class DiagnosticsReporter {
     func restorePending() -> Int {
         if let directory = DiagnosticsStore.bugReportsDirectory() {
             try? FileManager.default.createDirectory(
-                at: directory, withIntermediateDirectories: true)
+                at: directory, withIntermediateDirectories: true
+            )
         }
         return pendingCount
     }
@@ -599,7 +611,7 @@ final class DiagnosticsReporter {
             do {
                 let (_, response) = try await urlSession.data(for: request)
                 guard let http = response as? HTTPURLResponse,
-                      (200..<300).contains(http.statusCode) else {
+                      (200 ..< 300).contains(http.statusCode) else {
                     break
                 }
                 DiagnosticsStore.delete(id: id)
@@ -648,7 +660,7 @@ final class DiagnosticsReporter {
 /// hook the app has.
 func installDiagnosticsCrashHandlers() {
     #if canImport(ObjectiveC)
-    NSSetUncaughtExceptionHandler(linkpointUncaughtExceptionHandler)
+        NSSetUncaughtExceptionHandler(linkpointUncaughtExceptionHandler)
     #endif
     signal(SIGABRT, linkpointCrashSignalHandler)
     signal(SIGSEGV, linkpointCrashSignalHandler)
@@ -659,17 +671,18 @@ func installDiagnosticsCrashHandlers() {
 }
 
 #if canImport(ObjectiveC)
-/// The NSException leg — the fully-supported one. The runtime
-/// terminates the app after this handler returns; there is no
-/// previous handler to chain to.
-func linkpointUncaughtExceptionHandler(_ exception: NSException) {
-    let detail = ([exception.reason ?? ""] + exception.callStackSymbols)
-        .joined(separator: "\n")
-    _ = DiagnosticsReporter.shared.capture(
-        kind: .crash,
-        title: "Uncaught exception: \(exception.name.rawValue)",
-        detail: detail)
-}
+    /// The NSException leg — the fully-supported one. The runtime
+    /// terminates the app after this handler returns; there is no
+    /// previous handler to chain to.
+    func linkpointUncaughtExceptionHandler(_ exception: NSException) {
+        let detail = ([exception.reason ?? ""] + exception.callStackSymbols)
+            .joined(separator: "\n")
+        _ = DiagnosticsReporter.shared.capture(
+            kind: .crash,
+            title: "Uncaught exception: \(exception.name.rawValue)",
+            detail: detail
+        )
+    }
 #endif
 
 /// The signal leg — best-effort on a dying process. HONEST CAVEAT:
@@ -694,7 +707,8 @@ func linkpointCrashSignalHandler(_ sig: Int32) {
     _ = DiagnosticsReporter.shared.capture(
         kind: .crash,
         title: "Crash: \(name)",
-        detail: "Process received \(name).")
+        detail: "Process received \(name)."
+    )
     signal(sig, SIG_DFL)
     raise(sig)
 }

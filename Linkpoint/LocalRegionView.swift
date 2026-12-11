@@ -74,8 +74,8 @@ struct LocalRegionView: View {
                         runtime.settings.shareable = newValue
                     }
                     Text(shareable
-                         ? "Other Linkpoint viewers on the same local network can visit."
-                         : "Only this app on this device can connect.")
+                        ? "Other Linkpoint viewers on the same local network can visit."
+                        : "Only this app on this device can connect.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }

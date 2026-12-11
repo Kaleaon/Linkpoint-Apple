@@ -3,8 +3,8 @@
 // until landing (Joe's go-ahead on s896); Apple proof pending,
 // no Xcode.
 
-import XCTest
 @testable import Linkpoint
+import XCTest
 
 final class FilamentRendererSafetyPolicyTests: XCTestCase {
     typealias P = FilamentRendererSafetyPolicy
@@ -22,7 +22,8 @@ final class FilamentRendererSafetyPolicyTests: XCTestCase {
         let slots: [[UInt64]] = [[0xBEEF_0000, 1, 2, 3, 4, 5, 6,
                                   0xBEEF_0007], [0, 9]]
         let active = P.collectActiveHandles(
-            primitiveSlotsPerRenderable: slots, extraHandles: [0, 7])
+            primitiveSlotsPerRenderable: slots, extraHandles: [0, 7]
+        )
         XCTAssertTrue(active.contains(0xBEEF_0007))
         XCTAssertFalse(active.contains(0))
         XCTAssertEqual(active.count, 10)
@@ -34,7 +35,8 @@ final class FilamentRendererSafetyPolicyTests: XCTestCase {
     func testReclaimUnused() {
         let plan = P.reclaimUnused(
             retired: [0xBEEF_0007, 0xBEEF_0000, 0xDEAD_0001],
-            active: [0xBEEF_0000, 0xBEEF_0007])
+            active: [0xBEEF_0000, 0xBEEF_0007]
+        )
         XCTAssertEqual(plan.reclaimedCount, 1)
         XCTAssertEqual(plan.toDestroy, [0xDEAD_0001])
         XCTAssertEqual(plan.keptRetired, [0xBEEF_0007, 0xBEEF_0000])

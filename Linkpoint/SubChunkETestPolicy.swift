@@ -83,6 +83,7 @@ public enum OutfitWearablesE449 {
     public static func canTakeOff(code: Int) -> Bool {
         code != shapeCode && code != skinCode
     }
+
     public static func wearingAfterTakeOff(
         current: [Int: UUID], code: Int
     ) -> [Int: UUID] {
@@ -154,7 +155,7 @@ public enum OutfitWearablesE449 {
         while grew {
             grew = false
             for (child, parent) in parentOf
-            where out.contains(parent) && !out.contains(child) {
+                where out.contains(parent) && !out.contains(child) {
                 out.insert(child)
                 grew = true
             }
@@ -174,6 +175,7 @@ public enum OutfitWearablesE449 {
         if ignore == avatar { return nil }
         return hasTransform ? attachment : nil
     }
+
     public static let riggedPickIgnoresRawScale = true
 }
 
@@ -208,7 +210,8 @@ public enum McpPrefsE449 {
     /// read back trimmed (test: padded https/wss URLs).
     public static func storedUrl(_ raw: String) -> String {
         String(raw.trimmingCharacters(
-            in: .whitespacesAndNewlines).prefix(urlCap))
+            in: .whitespacesAndNewlines
+        ).prefix(urlCap))
     }
 
     /// McpCatalog surface pinned by the test (446 credited;
@@ -279,7 +282,8 @@ public enum MatScanE449 {
         while let start = rest.range(of: "/*") {
             stripped += rest[..<start.lowerBound]
             if let end = rest.range(
-                of: "*/", range: start.upperBound..<rest.endIndex) {
+                of: "*/", range: start.upperBound ..< rest.endIndex
+            ) {
                 rest = rest[end.upperBound...]
             } else {
                 rest = ""
@@ -301,6 +305,7 @@ public enum MatScanE449 {
         }
         return nil
     }
+
     // weather_precip.mat pins from the same test file delta:
     public static let weatherPrecipFlipUV = false
     public static let weatherPrecipVertexReadsUv0Uv1 = true

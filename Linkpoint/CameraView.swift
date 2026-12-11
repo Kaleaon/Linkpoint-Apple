@@ -83,11 +83,11 @@ import SwiftUI
 enum CameraFloaterSliderRanges {
     /// zoomFraction editor bracket (the preset-file value, NOT the
     /// 0.9 settings default — see the Windows spec K4).
-    static let zoomFraction: ClosedRange<Double> = 0.0...2.0
+    static let zoomFraction: ClosedRange<Double> = 0.0 ... 2.0
     /// FoV editor bracket, in degrees (the slider writes radians;
     /// the label renders degrees, 1 decimal — no degree-round-trip
     /// loss).
-    static let fovDegrees: ClosedRange<Double> = 10.0...120.0
+    static let fovDegrees: ClosedRange<Double> = 10.0 ... 120.0
 }
 
 struct CameraView: View {
@@ -426,12 +426,12 @@ struct CameraView: View {
         Section {
             TextField("Preset name", text: $newPresetName)
                 .accessibilityLabel("New preset name")
-            Stepper("Camera X \(newCameraX, specifier: "%.2f")", value: $newCameraX, in: -10...10, step: 0.1)
-            Stepper("Camera Y \(newCameraY, specifier: "%.2f")", value: $newCameraY, in: -10...10, step: 0.1)
-            Stepper("Camera Z \(newCameraZ, specifier: "%.2f")", value: $newCameraZ, in: -10...10, step: 0.1)
-            Stepper("Focus X \(newFocusX, specifier: "%.2f")", value: $newFocusX, in: -10...10, step: 0.1)
-            Stepper("Focus Y \(newFocusY, specifier: "%.2f")", value: $newFocusY, in: -10...10, step: 0.1)
-            Stepper("Focus Z \(newFocusZ, specifier: "%.2f")", value: $newFocusZ, in: -10...10, step: 0.1)
+            Stepper("Camera X \(newCameraX, specifier: "%.2f")", value: $newCameraX, in: -10 ... 10, step: 0.1)
+            Stepper("Camera Y \(newCameraY, specifier: "%.2f")", value: $newCameraY, in: -10 ... 10, step: 0.1)
+            Stepper("Camera Z \(newCameraZ, specifier: "%.2f")", value: $newCameraZ, in: -10 ... 10, step: 0.1)
+            Stepper("Focus X \(newFocusX, specifier: "%.2f")", value: $newFocusX, in: -10 ... 10, step: 0.1)
+            Stepper("Focus Y \(newFocusY, specifier: "%.2f")", value: $newFocusY, in: -10 ... 10, step: 0.1)
+            Stepper("Focus Z \(newFocusZ, specifier: "%.2f")", value: $newFocusZ, in: -10 ... 10, step: 0.1)
             Button("Save preset") {
                 saveCustom()
             }

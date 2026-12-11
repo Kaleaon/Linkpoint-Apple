@@ -6,11 +6,10 @@
 // policy level: no sockets, no live sim. UNVERIFIED-ON-APPLE (no
 // Xcode here; Apple proof pending).
 
-import XCTest
 @testable import Linkpoint
+import XCTest
 
 final class ConsumedSeedHandoverPolicyTests: XCTestCase {
-
     private typealias P = ConsumedSeedHandoverPolicy
 
     // MARK: Permanent 4xx classification
@@ -33,11 +32,15 @@ final class ConsumedSeedHandoverPolicyTests: XCTestCase {
         XCTAssertEqual(
             P.classifySeedFetch(status: 403),
             .httpStatus(P.HttpStatusError(
-                status: 403, message: "Seed capability answered HTTP 403")))
+                status: 403, message: "Seed capability answered HTTP 403"
+            ))
+        )
         XCTAssertEqual(
             P.classifyEnvironmentFetch(status: 500),
             .httpStatus(P.HttpStatusError(
-                status: 500, message: "ExtEnvironment answered HTTP 500")))
+                status: 500, message: "ExtEnvironment answered HTTP 500"
+            ))
+        )
         XCTAssertTrue(P.HttpStatusError(status: 404, message: "x")
             .isPermanentClientError)
         XCTAssertFalse(P.HttpStatusError(status: 429, message: "x")
@@ -72,20 +75,23 @@ final class ConsumedSeedHandoverPolicyTests: XCTestCase {
         let t = P.nonRetryableTreatment(
             category: "caps", code: "CAPS_FETCH",
             description: "Refresh region capabilities",
-            errorMessage: "Seed capability answered HTTP 404")
+            errorMessage: "Seed capability answered HTTP 404"
+        )
         XCTAssertEqual(t.maxAttempts, 1)
         XCTAssertEqual(t.telemetryCode, "CAPS_FETCH_GONE")
         XCTAssertEqual(
             t.telemetryMessage,
             "Refresh region capabilities cannot succeed by retrying: "
-                + "Seed capability answered HTTP 404")
+                + "Seed capability answered HTTP 404"
+        )
         XCTAssertFalse(t.raisesActiveError)
     }
 
     func testExhaustionReportingAndSilentTasks() {
         let loud = P.exhaustionTreatment(
             code: "CAPS_FETCH", description: "Refresh region capabilities",
-            maxRetries: 3)
+            maxRetries: 3
+        )
         XCTAssertTrue(loud.raisesActiveError)
         XCTAssertEqual(loud.activeErrorMessage,
                        "Operation failed after 3 retries")
@@ -94,7 +100,8 @@ final class ConsumedSeedHandoverPolicyTests: XCTestCase {
             code: "CIRCUIT_TIMEOUT",
             description: "Reconnecting to region simulator",
             maxRetries: P.circuitTimeoutMaxRetries,
-            reportErrorOnFailure: false)
+            reportErrorOnFailure: false
+        )
         XCTAssertFalse(silent.raisesActiveError)
         XCTAssertNil(silent.activeErrorMessage)
         XCTAssertEqual(silent.telemetryCode, "CIRCUIT_TIMEOUT_EXHAUSTED")
@@ -122,55 +129,66 @@ final class ConsumedSeedHandoverPolicyTests: XCTestCase {
         XCTAssertEqual(
             P.rebindCapsDecision(existingCaps: caps, capsJobActive: true,
                                  seedIsBlank: false, seedConsumed: true),
-            .keepExistingCaps)
+            .keepExistingCaps
+        )
         // Caps resolved, supervisor dead, EQ URL present: reuse.
         XCTAssertEqual(
             P.rebindCapsDecision(existingCaps: caps, capsJobActive: false,
                                  seedIsBlank: false, seedConsumed: true),
-            .restartSupervisorReusingCaps)
+            .restartSupervisorReusingCaps
+        )
         // Caps resolved without EQ URL: still keep, never POST.
         XCTAssertEqual(
             P.rebindCapsDecision(existingCaps: ["ChatSessionRequest": "u"],
                                  capsJobActive: false,
                                  seedIsBlank: false, seedConsumed: true),
-            .keepExistingCaps)
+            .keepExistingCaps
+        )
         // No caps, unconsumed seed, idle: the one allowed POST.
         XCTAssertEqual(
             P.rebindCapsDecision(existingCaps: [:], capsJobActive: false,
                                  seedIsBlank: false, seedConsumed: false),
-            .fetchSeedOnce)
+            .fetchSeedOnce
+        )
         // No caps but consumed / blank / in flight: nothing.
         XCTAssertEqual(
             P.rebindCapsDecision(existingCaps: [:], capsJobActive: false,
                                  seedIsBlank: false, seedConsumed: true),
-            .doNothing)
+            .doNothing
+        )
         XCTAssertEqual(
             P.rebindCapsDecision(existingCaps: [:], capsJobActive: false,
                                  seedIsBlank: true, seedConsumed: false),
-            .doNothing)
+            .doNothing
+        )
         XCTAssertEqual(
             P.rebindCapsDecision(existingCaps: [:], capsJobActive: true,
                                  seedIsBlank: false, seedConsumed: false),
-            .doNothing)
+            .doNothing
+        )
     }
 
     func testStartCapsEntry() {
         XCTAssertEqual(
             P.startCapsEntry(seedIsBlank: true, reuseExistingCaps: false,
                              existingCapsIsEmpty: true),
-            .returnImmediately)
+            .returnImmediately
+        )
         XCTAssertEqual(
             P.startCapsEntry(seedIsBlank: true, reuseExistingCaps: true,
                              existingCapsIsEmpty: false),
-            .reuseExistingCaps)
+            .reuseExistingCaps
+        )
         XCTAssertEqual(
             P.startCapsEntry(seedIsBlank: false, reuseExistingCaps: true,
                              existingCapsIsEmpty: true),
-            .fetchSeed)
+            .fetchSeed
+        )
         XCTAssertEqual(
             P.startCapsEntry(seedIsBlank: false, reuseExistingCaps: false,
                              existingCapsIsEmpty: false),
-            .fetchSeed)
+            .fetchSeed
+        )
     }
 
     // MARK: Event queue / supervisor
@@ -180,17 +198,20 @@ final class ConsumedSeedHandoverPolicyTests: XCTestCase {
             P.eventQueueRecoveryDecision(goneRefreshesAfterIncrement: 1,
                                          maxCapRefreshes: 3,
                                          seedIsBlank: false),
-            .enqueueSilentRecovery)
+            .enqueueSilentRecovery
+        )
         XCTAssertEqual(
             P.eventQueueRecoveryDecision(goneRefreshesAfterIncrement: 3,
                                          maxCapRefreshes: 3,
                                          seedIsBlank: false),
-            .giveUpWithError)
+            .giveUpWithError
+        )
         XCTAssertEqual(
             P.eventQueueRecoveryDecision(goneRefreshesAfterIncrement: 1,
                                          maxCapRefreshes: 3,
                                          seedIsBlank: true),
-            .giveUpWithError)
+            .giveUpWithError
+        )
     }
 
     func testEventQueueRecoveryInner() {
@@ -198,26 +219,34 @@ final class ConsumedSeedHandoverPolicyTests: XCTestCase {
             P.eventQueueRecoveryInner(
                 seedIsCurrent: true, sessionDisconnectedOrLoggingOut: false,
                 seedConsumed: true, capsContainEventQueueGet: true,
-                seedFetchOutcome: nil),
-            .restartReusingCapsNoPost)
+                seedFetchOutcome: nil
+            ),
+            .restartReusingCapsNoPost
+        )
         XCTAssertEqual(
             P.eventQueueRecoveryInner(
                 seedIsCurrent: true, sessionDisconnectedOrLoggingOut: false,
                 seedConsumed: false, capsContainEventQueueGet: true,
-                seedFetchOutcome: .ok),
-            .fetchSeedThenReuse)
+                seedFetchOutcome: .ok
+            ),
+            .fetchSeedThenReuse
+        )
         XCTAssertEqual(
             P.eventQueueRecoveryInner(
                 seedIsCurrent: true, sessionDisconnectedOrLoggingOut: false,
                 seedConsumed: false, capsContainEventQueueGet: false,
-                seedFetchOutcome: .gone(status: 404)),
-            .handBackToSupervisorProbe)
+                seedFetchOutcome: .gone(status: 404)
+            ),
+            .handBackToSupervisorProbe
+        )
         XCTAssertEqual(
             P.eventQueueRecoveryInner(
                 seedIsCurrent: false, sessionDisconnectedOrLoggingOut: false,
                 seedConsumed: true, capsContainEventQueueGet: true,
-                seedFetchOutcome: nil),
-            .guardedOut)
+                seedFetchOutcome: nil
+            ),
+            .guardedOut
+        )
     }
 
     func testSeedGoneSupervisorDecision() {
@@ -225,48 +254,64 @@ final class ConsumedSeedHandoverPolicyTests: XCTestCase {
         XCTAssertEqual(
             P.seedGoneSupervisorDecision(
                 seedIsCurrent: true, sessionDisconnectedOrLoggingOut: false,
-                goneRefreshes: 1, seedConsumed: true),
-            .disconnectForRelogin)
+                goneRefreshes: 1, seedConsumed: true
+            ),
+            .disconnectForRelogin
+        )
         // Seed gone without a prior EQ failure: cycle-430 probes.
         XCTAssertEqual(
             P.seedGoneSupervisorDecision(
                 seedIsCurrent: true, sessionDisconnectedOrLoggingOut: false,
-                goneRefreshes: 0, seedConsumed: true),
-            .probePath)
+                goneRefreshes: 0, seedConsumed: true
+            ),
+            .probePath
+        )
         XCTAssertEqual(
             P.seedGoneSupervisorDecision(
                 seedIsCurrent: false, sessionDisconnectedOrLoggingOut: false,
-                goneRefreshes: 1, seedConsumed: true),
-            .exitQuietly)
+                goneRefreshes: 1, seedConsumed: true
+            ),
+            .exitQuietly
+        )
         XCTAssertEqual(
             P.seedGoneSupervisorDecision(
                 seedIsCurrent: true, sessionDisconnectedOrLoggingOut: true,
-                goneRefreshes: 1, seedConsumed: true),
-            .exitQuietly)
+                goneRefreshes: 1, seedConsumed: true
+            ),
+            .exitQuietly
+        )
     }
 
     func testGenericCapsFailureDecision() {
         XCTAssertEqual(
             P.genericCapsFailureDecision(
                 chain: [.httpStatus(403)], hasRecoveryManager: true,
-                seedConsumed: false, sessionDisconnectedOrLoggingOut: false),
-            .failFast)
+                seedConsumed: false, sessionDisconnectedOrLoggingOut: false
+            ),
+            .failFast
+        )
         XCTAssertEqual(
             P.genericCapsFailureDecision(
                 chain: [.httpStatus(503)], hasRecoveryManager: true,
-                seedConsumed: false, sessionDisconnectedOrLoggingOut: false),
-            .enqueueCapsFetchRetry)
+                seedConsumed: false, sessionDisconnectedOrLoggingOut: false
+            ),
+            .enqueueCapsFetchRetry
+        )
         // A consumed seed is never re-POSTed by the retry layer.
         XCTAssertEqual(
             P.genericCapsFailureDecision(
                 chain: [.httpStatus(503)], hasRecoveryManager: true,
-                seedConsumed: true, sessionDisconnectedOrLoggingOut: false),
-            .noRetry)
+                seedConsumed: true, sessionDisconnectedOrLoggingOut: false
+            ),
+            .noRetry
+        )
         XCTAssertEqual(
             P.genericCapsFailureDecision(
                 chain: [.other], hasRecoveryManager: false,
-                seedConsumed: false, sessionDisconnectedOrLoggingOut: false),
-            .noRetry)
+                seedConsumed: false, sessionDisconnectedOrLoggingOut: false
+            ),
+            .noRetry
+        )
     }
 
     // MARK: ExtEnvironment
@@ -285,13 +330,16 @@ final class ConsumedSeedHandoverPolicyTests: XCTestCase {
         XCTAssertEqual(
             P.environmentGoneTelemetryMessage(.permanentForgetBase(status: 403)),
             "ExtEnvironment unavailable (HTTP 403); "
-                + "keeping the current environment")
+                + "keeping the current environment"
+        )
         XCTAssertTrue(P.forgetsEnvironmentBase(
             currentBase: "https://caps.test/env",
-            failedBase: "https://caps.test/env"))
+            failedBase: "https://caps.test/env"
+        ))
         XCTAssertFalse(P.forgetsEnvironmentBase(
             currentBase: "https://caps.test/env2",
-            failedBase: "https://caps.test/env"))
+            failedBase: "https://caps.test/env"
+        ))
     }
 
     // MARK: Voice
@@ -302,31 +350,36 @@ final class ConsumedSeedHandoverPolicyTests: XCTestCase {
                                   hasPrefetchedFeatures: false,
                                   featuresCapUrlIsBlank: true,
                                   seedAlreadyFetched: true),
-            .returnEarly)
+            .returnEarly
+        )
         XCTAssertEqual(
             P.voiceFeaturesSource(seedIsBlank: false,
                                   hasPrefetchedFeatures: true,
                                   featuresCapUrlIsBlank: false,
                                   seedAlreadyFetched: true),
-            .prefetched)
+            .prefetched
+        )
         XCTAssertEqual(
             P.voiceFeaturesSource(seedIsBlank: false,
                                   hasPrefetchedFeatures: false,
                                   featuresCapUrlIsBlank: false,
                                   seedAlreadyFetched: true),
-            .featuresCapUrl)
+            .featuresCapUrl
+        )
         XCTAssertEqual(
             P.voiceFeaturesSource(seedIsBlank: false,
                                   hasPrefetchedFeatures: false,
                                   featuresCapUrlIsBlank: true,
                                   seedAlreadyFetched: true),
-            .noneSeedAlreadyFetched)
+            .noneSeedAlreadyFetched
+        )
         XCTAssertEqual(
             P.voiceFeaturesSource(seedIsBlank: false,
                                   hasPrefetchedFeatures: false,
                                   featuresCapUrlIsBlank: true,
                                   seedAlreadyFetched: false),
-            .seedPost)
+            .seedPost
+        )
         XCTAssertTrue(P.voiceFetchFailureYieldsNil(isCancellation: false))
         XCTAssertFalse(P.voiceFetchFailureYieldsNil(isCancellation: true))
     }
@@ -339,25 +392,29 @@ final class ConsumedSeedHandoverPolicyTests: XCTestCase {
                                  rebindSucceeded: true,
                                  receivedAfterWatermark: true,
                                  phaseAfterProbe: .connected),
-            .recoveredOrSuperseded)
+            .recoveredOrSuperseded
+        )
         XCTAssertEqual(
             P.handoverFirstProbe(phaseAtStart: .connected, hasCircuit: true,
                                  rebindSucceeded: true,
                                  receivedAfterWatermark: false,
                                  phaseAfterProbe: .connected),
-            .enterReconnectingSecondProbe)
+            .enterReconnectingSecondProbe
+        )
         XCTAssertEqual(
             P.handoverFirstProbe(phaseAtStart: .reconnecting,
                                  hasCircuit: true, rebindSucceeded: true,
                                  receivedAfterWatermark: false,
                                  phaseAfterProbe: .reconnecting),
-            .returnWithoutEscalation)
+            .returnWithoutEscalation
+        )
         XCTAssertEqual(
             P.handoverFirstProbe(phaseAtStart: .connected, hasCircuit: true,
                                  rebindSucceeded: false,
                                  receivedAfterWatermark: false,
                                  phaseAfterProbe: .connected),
-            .returnWithoutEscalation)
+            .returnWithoutEscalation
+        )
         XCTAssertTrue(P.handoverMayStart(alreadyInProgress: false))
         XCTAssertFalse(P.handoverMayStart(alreadyInProgress: true))
     }
@@ -366,19 +423,23 @@ final class ConsumedSeedHandoverPolicyTests: XCTestCase {
         XCTAssertEqual(
             P.handoverSecondProbe(receivedAfterSecondWatermark: true,
                                   phaseAfterProbe: .reconnecting),
-            .recoveredClearActiveError)
+            .recoveredClearActiveError
+        )
         XCTAssertEqual(
             P.handoverSecondProbe(receivedAfterSecondWatermark: false,
                                   phaseAfterProbe: .connected),
-            .recoveredClearActiveError)
+            .recoveredClearActiveError
+        )
         XCTAssertEqual(
             P.handoverSecondProbe(receivedAfterSecondWatermark: false,
                                   phaseAfterProbe: .reconnecting),
-            .escalateDisconnect)
+            .escalateDisconnect
+        )
         XCTAssertEqual(
             P.handoverSecondProbe(receivedAfterSecondWatermark: false,
                                   phaseAfterProbe: .disconnected),
-            .alreadyEnding)
+            .alreadyEnding
+        )
         XCTAssertEqual(P.simulatorStoppedText,
                        "The simulator stopped responding")
         XCTAssertEqual(P.handoverEscalatedCode,
@@ -389,13 +450,16 @@ final class ConsumedSeedHandoverPolicyTests: XCTestCase {
         XCTAssertEqual(P.probePollIntervalMs, 50)
         XCTAssertTrue(P.probeShouldKeepWaiting(
             nowMs: 100, deadlineMs: 220, phase: .connected,
-            probePhase: .connected, lastReceivedAt: 90, watermark: 90))
+            probePhase: .connected, lastReceivedAt: 90, watermark: 90
+        ))
         XCTAssertFalse(P.probeShouldKeepWaiting(
             nowMs: 220, deadlineMs: 220, phase: .connected,
-            probePhase: .connected, lastReceivedAt: 90, watermark: 90))
+            probePhase: .connected, lastReceivedAt: 90, watermark: 90
+        ))
         XCTAssertFalse(P.probeShouldKeepWaiting(
             nowMs: 100, deadlineMs: 220, phase: .connected,
-            probePhase: .connected, lastReceivedAt: 91, watermark: 90))
+            probePhase: .connected, lastReceivedAt: 91, watermark: 90
+        ))
         XCTAssertTrue(P.rebindMayProceed(phase: .connected, hasCircuit: true,
                                          rebindSucceeded: true))
         XCTAssertTrue(P.rebindMayProceed(phase: .reconnecting,
@@ -409,16 +473,20 @@ final class ConsumedSeedHandoverPolicyTests: XCTestCase {
     func testCircuitRequestErrorSuppression() {
         XCTAssertTrue(P.emitsCircuitRequestError(
             isUseCircuitCodeLost: true, teleportRetryPending: false,
-            phase: .connected, lastRebindStartedAt: 0))
+            phase: .connected, lastRebindStartedAt: 0
+        ))
         XCTAssertFalse(P.emitsCircuitRequestError(
             isUseCircuitCodeLost: true, teleportRetryPending: false,
-            phase: .reconnecting, lastRebindStartedAt: 0))
+            phase: .reconnecting, lastRebindStartedAt: 0
+        ))
         XCTAssertFalse(P.emitsCircuitRequestError(
             isUseCircuitCodeLost: true, teleportRetryPending: false,
-            phase: .connected, lastRebindStartedAt: 12345))
+            phase: .connected, lastRebindStartedAt: 12345
+        ))
         XCTAssertFalse(P.emitsCircuitRequestError(
             isUseCircuitCodeLost: true, teleportRetryPending: true,
-            phase: .connected, lastRebindStartedAt: 0))
+            phase: .connected, lastRebindStartedAt: 0
+        ))
     }
 
     // MARK: Shell
@@ -427,36 +495,47 @@ final class ConsumedSeedHandoverPolicyTests: XCTestCase {
         XCTAssertEqual(
             P.shellHandoverTrigger(generationAdvanced: true, isOnline: true,
                                    phase: .connected),
-            .probeActiveTransport)
+            .probeActiveTransport
+        )
         XCTAssertEqual(
             P.shellHandoverTrigger(generationAdvanced: true, isOnline: true,
                                    phase: .reconnecting),
-            .ignore)
+            .ignore
+        )
         XCTAssertEqual(
             P.shellHandoverTrigger(generationAdvanced: true, isOnline: false,
                                    phase: .connected),
-            .ignore)
+            .ignore
+        )
         XCTAssertEqual(
             P.shellHandoverTrigger(generationAdvanced: false, isOnline: true,
                                    phase: .connected),
-            .ignore)
+            .ignore
+        )
     }
 
     func testShellNoiseSuppression() {
         XCTAssertTrue(P.suppressesErrorNotice(
-            phase: .reconnecting, text: P.circuitRequestErrorText))
+            phase: .reconnecting, text: P.circuitRequestErrorText
+        ))
         XCTAssertFalse(P.suppressesErrorNotice(
-            phase: .connected, text: P.circuitRequestErrorText))
+            phase: .connected, text: P.circuitRequestErrorText
+        ))
         XCTAssertFalse(P.suppressesErrorNotice(
-            phase: .reconnecting, text: "Some other error"))
+            phase: .reconnecting, text: "Some other error"
+        ))
         XCTAssertTrue(P.suppressesActiveErrorCapture(
-            isOnline: false, code: "CAPS_FETCH"))
+            isOnline: false, code: "CAPS_FETCH"
+        ))
         XCTAssertTrue(P.suppressesActiveErrorCapture(
-            isOnline: true, code: "CIRCUIT_TIMEOUT"))
+            isOnline: true, code: "CIRCUIT_TIMEOUT"
+        ))
         XCTAssertTrue(P.suppressesActiveErrorCapture(
-            isOnline: true, code: "TRANSPORT_REBIND"))
+            isOnline: true, code: "TRANSPORT_REBIND"
+        ))
         XCTAssertFalse(P.suppressesActiveErrorCapture(
-            isOnline: true, code: "CAPS_FETCH"))
+            isOnline: true, code: "CAPS_FETCH"
+        ))
     }
 
     func testAutoReconnectWaitsForConnectivity() {
@@ -465,21 +544,25 @@ final class ConsumedSeedHandoverPolicyTests: XCTestCase {
             P.autoReconnectGate(userWantsConnected: true,
                                 autoReconnect: true, phase: .disconnected,
                                 isOnline: false),
-            .waitForConnectivity)
+            .waitForConnectivity
+        )
         XCTAssertEqual(
             P.autoReconnectGate(userWantsConnected: true,
                                 autoReconnect: true, phase: .disconnected,
                                 isOnline: true),
-            .attemptNow)
+            .attemptNow
+        )
         XCTAssertEqual(
             P.autoReconnectGate(userWantsConnected: true,
                                 autoReconnect: true, phase: .connected,
                                 isOnline: false),
-            .stop)
+            .stop
+        )
         XCTAssertEqual(
             P.autoReconnectGate(userWantsConnected: false,
                                 autoReconnect: true, phase: .disconnected,
                                 isOnline: true),
-            .stop)
+            .stop
+        )
     }
 }

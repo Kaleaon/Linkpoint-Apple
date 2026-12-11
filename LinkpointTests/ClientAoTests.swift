@@ -1,9 +1,9 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 /// Mirror cycle 339 — D261 client-side AO (Android
@@ -31,7 +31,6 @@ import XCTest
 /// the test host's own Application Support container
 /// and removes its directory afterwards.
 final class ClientAoTests: XCTestCase {
-
     // MARK: - Fixtures (fixed UUIDs, deterministic)
 
     private func uuid(_ s: String) -> UUID { UUID(uuidString: s)! }
@@ -40,31 +39,40 @@ final class ClientAoTests: XCTestCase {
         ClientAoAnimEntry(
             itemId: uuid("11111111-1111-1111-1111-111111111111"),
             assetId: uuid("11111111-1111-1111-1111-111111111112"),
-            name: "Stand 1")
+            name: "Stand 1"
+        )
     }
+
     private var stand2: ClientAoAnimEntry {
         ClientAoAnimEntry(
             itemId: uuid("22222222-2222-2222-2222-222222222222"),
             assetId: uuid("22222222-2222-2222-2222-222222222223"),
-            name: "Stand 2")
+            name: "Stand 2"
+        )
     }
+
     private var walk: ClientAoAnimEntry {
         ClientAoAnimEntry(
             itemId: uuid("33333333-3333-3333-3333-333333333333"),
             assetId: uuid("33333333-3333-3333-3333-333333333334"),
-            name: "Catwalk")
+            name: "Catwalk"
+        )
     }
+
     private var sit: ClientAoAnimEntry {
         ClientAoAnimEntry(
             itemId: uuid("44444444-4444-4444-4444-444444444444"),
             assetId: uuid("44444444-4444-4444-4444-444444444445"),
-            name: "Lounge Sit")
+            name: "Lounge Sit"
+        )
     }
+
     private var fly: ClientAoAnimEntry {
         ClientAoAnimEntry(
             itemId: uuid("55555555-5555-5555-5555-555555555555"),
             assetId: uuid("55555555-5555-5555-5555-555555555556"),
-            name: "Fly")
+            name: "Fly"
+        )
     }
 
     /// The trunk test's set: STAND ×2 (10 s cycle),
@@ -73,8 +81,10 @@ final class ClientAoTests: XCTestCase {
         ClientAoSet(
             id: "set1", name: "Daily",
             slots: [.stand: [stand1, stand2], .walk: [walk], .sit: [sit]],
-            standCycleSeconds: 10, randomizeStands: false, overrideSits: overrideSits)
+            standCycleSeconds: 10, randomizeStands: false, overrideSits: overrideSits
+        )
     }
+
     private func baseProfile(overrideSits: Bool = false, enabled: Bool = true) -> ClientAoProfile {
         ClientAoProfile(enabled: enabled, activeSetId: "set1", sets: [baseSet(overrideSits: overrideSits)])
     }
@@ -110,7 +120,8 @@ final class ClientAoTests: XCTestCase {
         let (u4, r4) = controller.evaluate(
             profile: profile,
             locomotion: ClientAoLocomotionState(forward: 1, isRunning: true),
-            nowMs: 13_000)
+            nowMs: 13_000
+        )
         XCTAssertEqual(u4.map { $0.0 }, [stand2.assetId, walk.assetId])
         XCTAssertEqual(u4.map { $0.1 }, [false, true])
         XCTAssertEqual(r4.playingAssetId, walk.assetId)
@@ -119,7 +130,8 @@ final class ClientAoTests: XCTestCase {
         let (u5, r5) = controller.evaluate(
             profile: profile,
             locomotion: ClientAoLocomotionState(isSeated: true),
-            nowMs: 14_000)
+            nowMs: 14_000
+        )
         XCTAssertEqual(u5.map { $0.0 }, [walk.assetId])
         XCTAssertEqual(u5.map { $0.1 }, [false])
         XCTAssertNil(r5.playingAssetId)
@@ -128,7 +140,8 @@ final class ClientAoTests: XCTestCase {
         let (u6, r6) = controller.evaluate(
             profile: overrideProfile,
             locomotion: ClientAoLocomotionState(isSeated: true),
-            nowMs: 15_000)
+            nowMs: 15_000
+        )
         XCTAssertEqual(u6.map { $0.0 }, [sit.assetId])
         XCTAssertEqual(u6.map { $0.1 }, [true])
         XCTAssertEqual(r6.playingAssetId, sit.assetId)
@@ -136,7 +149,8 @@ final class ClientAoTests: XCTestCase {
         let (u7, r7) = controller.evaluate(
             profile: baseProfile(overrideSits: true, enabled: false),
             locomotion: ClientAoLocomotionState(isSeated: true),
-            nowMs: 16_000)
+            nowMs: 16_000
+        )
         XCTAssertEqual(u7.map { $0.0 }, [sit.assetId])
         XCTAssertEqual(u7.map { $0.1 }, [false])
         XCTAssertFalse(r7.enabled)
@@ -148,7 +162,8 @@ final class ClientAoTests: XCTestCase {
         let profile = baseProfile()
         _ = controller.evaluate(profile: profile, locomotion: ClientAoLocomotionState(), nowMs: 1_000)
         let (u, _) = controller.evaluate(
-            profile: profile, locomotion: ClientAoLocomotionState(), nowMs: 2_000, forceNextStand: true)
+            profile: profile, locomotion: ClientAoLocomotionState(), nowMs: 2_000, forceNextStand: true
+        )
         XCTAssertEqual(u.map { $0.0 }, [stand1.assetId, stand2.assetId])
         XCTAssertEqual(u.map { $0.1 }, [false, true])
     }
@@ -174,12 +189,14 @@ final class ClientAoTests: XCTestCase {
         _ = controller.evaluate(profile: profile, locomotion: ClientAoLocomotionState(), nowMs: 1_000)
         // TURN_LEFT falls back to STAND and keeps stand1.
         let (u1, _) = controller.evaluate(
-            profile: profile, locomotion: ClientAoLocomotionState(turn: 1), nowMs: 2_000)
+            profile: profile, locomotion: ClientAoLocomotionState(turn: 1), nowMs: 2_000
+        )
         XCTAssertTrue(u1.isEmpty)
         // Walking with no WALK entry: nothing to play,
         // so the standing override stops.
         let (u2, r2) = controller.evaluate(
-            profile: profile, locomotion: ClientAoLocomotionState(forward: 1), nowMs: 3_000)
+            profile: profile, locomotion: ClientAoLocomotionState(forward: 1), nowMs: 3_000
+        )
         XCTAssertEqual(u2.map { $0.0 }, [stand1.assetId])
         XCTAssertEqual(u2.map { $0.1 }, [false])
         XCTAssertNil(r2.playingAssetId)
@@ -193,12 +210,14 @@ final class ClientAoTests: XCTestCase {
         let profile = ClientAoProfile(enabled: true, activeSetId: "s3", sets: [set])
         // HOVER with no HOVER entry falls back to FLY.
         let (u1, _) = controller.evaluate(
-            profile: profile, locomotion: ClientAoLocomotionState(isFlying: true), nowMs: 1_000)
+            profile: profile, locomotion: ClientAoLocomotionState(isFlying: true), nowMs: 1_000
+        )
         XCTAssertEqual(u1.map { $0.0 }, [fly.assetId])
         // FLY_DOWN falls back to FLY too; already playing,
         // so no diff.
         let (u2, _) = controller.evaluate(
-            profile: profile, locomotion: ClientAoLocomotionState(isFlying: true, up: -1), nowMs: 2_000)
+            profile: profile, locomotion: ClientAoLocomotionState(isFlying: true, up: -1), nowMs: 2_000
+        )
         XCTAssertTrue(u2.isEmpty)
     }
 
@@ -208,13 +227,16 @@ final class ClientAoTests: XCTestCase {
         let hover = ClientAoAnimEntry(
             itemId: uuid("66666666-6666-6666-6666-666666666666"),
             assetId: uuid("66666666-6666-6666-6666-666666666667"),
-            name: "Hover")
+            name: "Hover"
+        )
         let set = ClientAoSet(id: "s2", name: "Fly", slots: [.fly: [fly], .hover: [hover], .stand: [stand1]])
         let profile = ClientAoProfile(enabled: true, activeSetId: "s2", sets: [set])
         _ = controller.evaluate(
-            profile: profile, locomotion: ClientAoLocomotionState(isFlying: true, up: 1), nowMs: 1_000)
+            profile: profile, locomotion: ClientAoLocomotionState(isFlying: true, up: 1), nowMs: 1_000
+        )
         let (u, r) = controller.evaluate(
-            profile: profile, locomotion: ClientAoLocomotionState(isFlying: true), nowMs: 2_000)
+            profile: profile, locomotion: ClientAoLocomotionState(isFlying: true), nowMs: 2_000
+        )
         XCTAssertEqual(u.map { $0.0 }, [fly.assetId, hover.assetId])
         XCTAssertEqual(r.playingAssetId, hover.assetId)
     }
@@ -223,15 +245,18 @@ final class ClientAoTests: XCTestCase {
         let jump = ClientAoAnimEntry(
             itemId: uuid("77777777-7777-7777-7777-777777777777"),
             assetId: uuid("77777777-7777-7777-7777-777777777778"),
-            name: "Jump")
+            name: "Jump"
+        )
         let crouch = ClientAoAnimEntry(
             itemId: uuid("88888888-8888-8888-8888-888888888888"),
             assetId: uuid("88888888-8888-8888-8888-888888888889"),
-            name: "Crouch")
+            name: "Crouch"
+        )
         let groundSit = ClientAoAnimEntry(
             itemId: uuid("99999999-9999-9999-9999-999999999999"),
             assetId: uuid("99999999-9999-9999-9999-99999999999a"),
-            name: "Ground Sit")
+            name: "Ground Sit"
+        )
         let set = ClientAoSet(id: "s5", name: "Precedence",
                               slots: [.sit: [sit], .fly: [fly], .jump: [jump],
                                       .crouch: [crouch], .groundSit: [groundSit]],
@@ -241,31 +266,36 @@ final class ClientAoTests: XCTestCase {
         // Sit beats fly.
         let (_, r1) = controller.evaluate(
             profile: profile,
-            locomotion: ClientAoLocomotionState(isFlying: true, isSeated: true), nowMs: 1_000)
+            locomotion: ClientAoLocomotionState(isFlying: true, isSeated: true), nowMs: 1_000
+        )
         XCTAssertEqual(r1.detectedSlot, .sit)
         XCTAssertEqual(r1.playingAssetId, sit.assetId)
         // Ground sit beats fly.
         let (_, r2) = controller.evaluate(
             profile: profile,
-            locomotion: ClientAoLocomotionState(isFlying: true, isGroundSitting: true), nowMs: 2_000)
+            locomotion: ClientAoLocomotionState(isFlying: true, isGroundSitting: true), nowMs: 2_000
+        )
         XCTAssertEqual(r2.detectedSlot, .groundSit)
         XCTAssertEqual(r2.playingAssetId, groundSit.assetId)
         // Jump beats walk.
         let (_, r3) = controller.evaluate(
             profile: profile,
-            locomotion: ClientAoLocomotionState(forward: 1, up: 1), nowMs: 3_000)
+            locomotion: ClientAoLocomotionState(forward: 1, up: 1), nowMs: 3_000
+        )
         XCTAssertEqual(r3.detectedSlot, .jump)
         XCTAssertEqual(r3.playingAssetId, jump.assetId)
         // Crouch beats walk.
         let (_, r4) = controller.evaluate(
             profile: profile,
-            locomotion: ClientAoLocomotionState(forward: 1, up: -1), nowMs: 4_000)
+            locomotion: ClientAoLocomotionState(forward: 1, up: -1), nowMs: 4_000
+        )
         XCTAssertEqual(r4.detectedSlot, .crouch)
         XCTAssertEqual(r4.playingAssetId, crouch.assetId)
         // Turn right with no TURN entry falls back to
         // STAND — and STAND is empty here, so it stops.
         let (u5, r5) = controller.evaluate(
-            profile: profile, locomotion: ClientAoLocomotionState(turn: -1), nowMs: 5_000)
+            profile: profile, locomotion: ClientAoLocomotionState(turn: -1), nowMs: 5_000
+        )
         XCTAssertEqual(r5.detectedSlot, .turnRight)
         XCTAssertEqual(u5.map { $0.0 }, [crouch.assetId])
         XCTAssertEqual(u5.map { $0.1 }, [false])
@@ -289,7 +319,8 @@ final class ClientAoTests: XCTestCase {
         let anim = ClientAoAnimEntry(
             itemId: uuid("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"),
             assetId: uuid("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"),
-            name: "Fancy | Stand \\ 1")
+            name: "Fancy | Stand \\ 1"
+        )
         let setA = ClientAoSet(id: "a", name: "Casual | Everyday",
                                slots: [.stand: [anim]],
                                standCycleSeconds: 45, randomizeStands: true, overrideSits: true)
@@ -429,7 +460,8 @@ final class ClientAoTests: XCTestCase {
         XCTAssertFalse(adapter.isConnected)
         let profile = baseProfile()
         let updates = adapter.evaluate(
-            profile: profile, locomotion: ClientAoLocomotionState(), nowMs: 1_000)
+            profile: profile, locomotion: ClientAoLocomotionState(), nowMs: 1_000
+        )
         XCTAssertEqual(updates.map { $0.0 }, [stand1.assetId])
         XCTAssertEqual(updates.map { $0.1 }, [true])
         XCTAssertEqual(adapter.runtime.playingAssetId, stand1.assetId)

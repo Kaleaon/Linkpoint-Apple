@@ -58,7 +58,6 @@ import simd
 /// Incremental region octree over bounding spheres (Android
 /// `SpatialOctree`, verbatim constants and semantics).
 final class SpatialOctree {
-
     static let defaultMinCoord: Float = -128
     static let defaultMaxCoord: Float = 384
     static let defaultMinZ: Float = -64
@@ -90,7 +89,7 @@ final class SpatialOctree {
         let parent: Node?
         let midX: Float; let midY: Float; let midZ: Float
         var entries: [Entry] = []
-        var children: [Node?]? = nil
+        var children: [Node?]?
         var totalCount = 0
 
         init(minX: Float, minY: Float, minZ: Float,
@@ -107,8 +106,8 @@ final class SpatialOctree {
 
         func containsSphere(center: SIMD3<Float>, radius: Float) -> Bool {
             center.x - radius >= minX && center.x + radius <= maxX &&
-            center.y - radius >= minY && center.y + radius <= maxY &&
-            center.z - radius >= minZ && center.z + radius <= maxZ
+                center.y - radius >= minY && center.y + radius <= maxY &&
+                center.z - radius >= minZ && center.z + radius <= maxZ
         }
 
         func minDistSqToPoint(_ p: SIMD3<Float>) -> Float {
@@ -148,7 +147,8 @@ final class SpatialOctree {
             let child = Node(
                 minX: cMinX, minY: cMinY, minZ: cMinZ,
                 maxX: cMaxX, maxY: cMaxY, maxZ: cMaxZ,
-                depth: depth + 1, parent: self)
+                depth: depth + 1, parent: self
+            )
             children![idx] = child
             return child
         }
@@ -165,7 +165,8 @@ final class SpatialOctree {
          maxZ: Float = defaultMaxZ) {
         self.root = Node(
             minX: minCoord, minY: minCoord, minZ: minZ,
-            maxX: maxCoord, maxY: maxCoord, maxZ: maxZ, depth: 0)
+            maxX: maxCoord, maxY: maxCoord, maxZ: maxZ, depth: 0
+        )
     }
 
     var size: Int {
@@ -180,9 +181,9 @@ final class SpatialOctree {
         lock.lock(); defer { lock.unlock() }
         if let existing = byId[id] {
             if abs(existing.center.x - center.x) < SpatialOctree.epsilon &&
-               abs(existing.center.y - center.y) < SpatialOctree.epsilon &&
-               abs(existing.center.z - center.z) < SpatialOctree.epsilon &&
-               abs(existing.radius - safeRadius) < SpatialOctree.epsilon {
+                abs(existing.center.y - center.y) < SpatialOctree.epsilon &&
+                abs(existing.center.z - center.z) < SpatialOctree.epsilon &&
+                abs(existing.radius - safeRadius) < SpatialOctree.epsilon {
                 return
             }
             let owner = existing.ownerNode
@@ -196,7 +197,8 @@ final class SpatialOctree {
                 if owner.depth < SpatialOctree.maxDepth
                     && owner.children != nil {
                     deeperIdx = owner.childIndexFor(
-                        center: center, radius: safeRadius)
+                        center: center, radius: safeRadius
+                    )
                 } else {
                     deeperIdx = -1
                 }
@@ -246,13 +248,15 @@ final class SpatialOctree {
             testAndEmit(
                 e, camera: camera, maxDistSq: maxDistSq, culler: culler,
                 nearGuardDistSq: nearGuardDistSq, outIds: &outIds,
-                onCulled: onCulled)
+                onCulled: onCulled
+            )
         }
         if root.totalCount > 0 {
             queryNodeLocked(
                 root, camera: camera, maxDistSq: maxDistSq, culler: culler,
                 nearGuardDistSq: nearGuardDistSq, outIds: &outIds,
-                intersectsAabb: intersectsAabb, onCulled: onCulled)
+                intersectsAabb: intersectsAabb, onCulled: onCulled
+            )
         }
     }
 
@@ -270,8 +274,9 @@ final class SpatialOctree {
         if node.minDistSqToPoint(camera) > maxDistSq { return }
         if let intersectsAabb = intersectsAabb, culler != nil,
            !intersectsAabb(
-            SIMD3<Float>(node.minX, node.minY, node.minZ),
-            SIMD3<Float>(node.maxX, node.maxY, node.maxZ)) {
+               SIMD3<Float>(node.minX, node.minY, node.minZ),
+               SIMD3<Float>(node.maxX, node.maxY, node.maxZ)
+           ) {
             onCulled(node.totalCount)
             return
         }
@@ -279,15 +284,17 @@ final class SpatialOctree {
             testAndEmit(
                 e, camera: camera, maxDistSq: maxDistSq, culler: culler,
                 nearGuardDistSq: nearGuardDistSq, outIds: &outIds,
-                onCulled: onCulled)
+                onCulled: onCulled
+            )
         }
         guard let kids = node.children else { return }
-        for k in 0..<8 {
+        for k in 0 ..< 8 {
             guard let child = kids[k], child.totalCount > 0 else { continue }
             queryNodeLocked(
                 child, camera: camera, maxDistSq: maxDistSq, culler: culler,
                 nearGuardDistSq: nearGuardDistSq, outIds: &outIds,
-                intersectsAabb: intersectsAabb, onCulled: onCulled)
+                intersectsAabb: intersectsAabb, onCulled: onCulled
+            )
         }
     }
 
@@ -330,7 +337,8 @@ final class SpatialOctree {
             let spanX = cur.maxX - cur.minX
             if spanX * 0.5 < SpatialOctree.minNodeSpan { break }
             let idx = cur.childIndexFor(
-                center: entry.center, radius: entry.radius)
+                center: entry.center, radius: entry.radius
+            )
             if idx < 0 { break }
             let canDescend = cur.children != nil
                 || cur.entries.count >= SpatialOctree.maxNodeEntries
@@ -353,7 +361,8 @@ final class SpatialOctree {
         while i >= 0 {
             let e = node.entries[i]
             let idx = node.childIndexFor(
-                center: e.center, radius: e.radius)
+                center: e.center, radius: e.radius
+            )
             if idx >= 0 {
                 node.entries.remove(at: i)
                 let child = node.getOrCreateChild(idx)

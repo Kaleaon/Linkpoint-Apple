@@ -66,27 +66,27 @@ struct WaterPrimRgb: Equatable {
 struct WaterPrimSettings: Equatable {
     var isDisplacer: Bool = false
     var displacerCut: WaterPrimDisplacerCut = .both
-    var wakeStrength: Float? = nil
-    var underwaterFogModifier: Float? = nil
-    var waveletNormalScale: [Float]? = nil
-    var largeWaveDirection: [Float]? = nil
-    var smallWaveDirection: [Float]? = nil
-    var fresnel: [Float]? = nil
-    var refractionAbove: Float? = nil
-    var refractionBelow: Float? = nil
-    var blurMultiplier: Float? = nil
-    var normalMapId: UUID? = nil
-    var refractionMode: WaterPrimRefractionMode? = nil
-    var refractionDepth: Float? = nil
-    var dispersion: Float? = nil
-    var windSpeed: Float? = nil
-    var windRotation: Float? = nil
-    var turbulence: Float? = nil
-    var timeScale: Float? = nil
-    var caustics: Float? = nil
-    var volumetricLighting: Bool? = nil
-    var dynamicWaves: Bool? = nil
-    var underwaterEffect: Bool? = nil
+    var wakeStrength: Float?
+    var underwaterFogModifier: Float?
+    var waveletNormalScale: [Float]?
+    var largeWaveDirection: [Float]?
+    var smallWaveDirection: [Float]?
+    var fresnel: [Float]?
+    var refractionAbove: Float?
+    var refractionBelow: Float?
+    var blurMultiplier: Float?
+    var normalMapId: UUID?
+    var refractionMode: WaterPrimRefractionMode?
+    var refractionDepth: Float?
+    var dispersion: Float?
+    var windSpeed: Float?
+    var windRotation: Float?
+    var turbulence: Float?
+    var timeScale: Float?
+    var caustics: Float?
+    var volumetricLighting: Bool?
+    var dynamicWaves: Bool?
+    var underwaterEffect: Bool?
 }
 
 enum WaterPrim {

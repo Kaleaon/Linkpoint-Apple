@@ -26,8 +26,8 @@
 // `upload_error_text`, `upload_submit_btn`, `asset_upload_screen`,
 // `upload_copy_uuid_<uuid>`.
 
-import SwiftUI
 import PhotosUI
+import SwiftUI
 import UniformTypeIdentifiers
 
 struct AssetUploadView: View {
@@ -182,8 +182,8 @@ struct AssetUploadView: View {
             Image(systemName: bridge.hasUploadCapability ? "checkmark.circle.fill" : "xmark.circle.fill")
                 .foregroundStyle(bridge.hasUploadCapability ? .green : .orange)
             Text(bridge.hasUploadCapability
-                 ? "Grid upload capability available"
-                 : "This region does not advertise NewFileAgentInventory — uploads are disabled")
+                ? "Grid upload capability available"
+                : "This region does not advertise NewFileAgentInventory — uploads are disabled")
                 .font(.callout)
         }
         .accessibilityIdentifier("upload_grid_capability_pill")

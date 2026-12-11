@@ -2,59 +2,71 @@
 // XCTest pins for sub-chunk A. No live sockets (Android postMcpRaw
 // cases translated to pure policy calls). Apple proof pending.
 
-import XCTest
 @testable import Linkpoint
+import XCTest
 
 final class McpRelayCorePolicyTests: XCTestCase {
-
     func testRelayUrlValidation() {
         XCTAssertEqual(
             McpRelayProtocol.validateRelayUrl("ws://relay.example.com/mcp"),
-            .invalid(reason: "Plain ws:// is allowed only on loopback; use encrypted wss:// for internet relays."))
+            .invalid(reason: "Plain ws:// is allowed only on loopback; use encrypted wss:// for internet relays.")
+        )
         XCTAssertEqual(
             McpRelayProtocol.validateRelayUrl("wss://user:pass@relay.example.com/ws"),
-            .invalid(reason: "Relay URL must not embed credentials."))
+            .invalid(reason: "Relay URL must not embed credentials.")
+        )
         XCTAssertEqual(
             McpRelayProtocol.validateRelayUrl("  wss://relay.example.com/ws "),
             .valid(normalizedUrl: "wss://relay.example.com/ws",
-                   host: "relay.example.com", port: 443, isTls: true))
+                   host: "relay.example.com", port: 443, isTls: true)
+        )
         XCTAssertEqual(
             McpRelayProtocol.validateRelayUrl("ws://127.0.0.1:8765/ws"),
             .valid(normalizedUrl: "ws://127.0.0.1:8765/ws",
-                   host: "127.0.0.1", port: 8765, isTls: false))
+                   host: "127.0.0.1", port: 8765, isTls: false)
+        )
         XCTAssertEqual(
             McpRelayProtocol.validateRelayUrl(""),
-            .invalid(reason: "Enter a wss:// WebSocket relay URL."))
+            .invalid(reason: "Enter a wss:// WebSocket relay URL.")
+        )
         XCTAssertEqual(
             McpRelayProtocol.validateRelayUrl("https://relay.example.com"),
-            .invalid(reason: "Relay URL must start with wss:// (or ws:// on localhost for testing)."))
+            .invalid(reason: "Relay URL must start with wss:// (or ws:// on localhost for testing).")
+        )
     }
 
     func testPublicEndpointValidationAndMetadataBlock() {
         XCTAssertEqual(
             McpRelayProtocol.validatePublicEndpointUrl("https://169.254.169.254/latest"),
-            .invalid(reason: "Blocked link-local or cloud metadata host."))
+            .invalid(reason: "Blocked link-local or cloud metadata host.")
+        )
         XCTAssertEqual(
             McpRelayProtocol.validatePublicEndpointUrl("https://metadata.google.internal/"),
-            .invalid(reason: "Blocked link-local or cloud metadata host."))
+            .invalid(reason: "Blocked link-local or cloud metadata host.")
+        )
         XCTAssertEqual(
             McpRelayProtocol.validatePublicEndpointUrl("https://[fd00:ec2::254]/"),
-            .invalid(reason: "Blocked link-local or cloud metadata host."))
+            .invalid(reason: "Blocked link-local or cloud metadata host.")
+        )
         XCTAssertEqual(
             McpRelayProtocol.validatePublicEndpointUrl("https://my-phone.example.org"),
             .valid(normalizedUrl: "https://my-phone.example.org/mcp",
-                   host: "my-phone.example.org", port: 443, isTls: true))
+                   host: "my-phone.example.org", port: 443, isTls: true)
+        )
         XCTAssertEqual(
             McpRelayProtocol.validatePublicEndpointUrl("https://my-phone.example.org/"),
             .valid(normalizedUrl: "https://my-phone.example.org/mcp",
-                   host: "my-phone.example.org", port: 443, isTls: true))
+                   host: "my-phone.example.org", port: 443, isTls: true)
+        )
         XCTAssertEqual(
             McpRelayProtocol.validatePublicEndpointUrl("http://192.168.1.20:8765/mcp"),
             .valid(normalizedUrl: "http://192.168.1.20:8765/mcp",
-                   host: "192.168.1.20", port: 8765, isTls: false))
+                   host: "192.168.1.20", port: 8765, isTls: false)
+        )
         XCTAssertEqual(
             McpRelayProtocol.validatePublicEndpointUrl("http://example.org/mcp"),
-            .invalid(reason: "Use https:// for public internet access to protect Bearer tokens in transit."))
+            .invalid(reason: "Use https:// for public internet access to protect Bearer tokens in transit.")
+        )
     }
 
     func testPrivateLanAndLinkLocal() {
@@ -76,16 +88,20 @@ final class McpRelayCorePolicyTests: XCTestCase {
             processJsonRpc: { body, _ in
                 executed.append(body)
                 return "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{}}"
-            })
+            }
+        )
         XCTAssertEqual(
             McpRelayProtocol.handleIncomingRelayFrame("{\"type\":\"ping\"}", server: seam),
-            .replyText("{\"type\":\"pong\"}"))
+            .replyText("{\"type\":\"pong\"}")
+        )
         XCTAssertEqual(
             McpRelayProtocol.handleIncomingRelayFrame("{\"type\":\"pong\"}", server: seam),
-            .noReply)
+            .noReply
+        )
         XCTAssertEqual(
             McpRelayProtocol.handleIncomingRelayFrame("{\"type\":\"relay_ack\"}", server: seam),
-            .noReply)
+            .noReply
+        )
 
         let bad = "{\"bearerToken\":\"wrong\",\"correlationId\":\"c1\",\"payload\":{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\"}}"
         guard case .rejected(let reason, let errorText) =
@@ -108,7 +124,8 @@ final class McpRelayCorePolicyTests: XCTestCase {
     func testRelayFrameMalformedAndUnenveloped() {
         let seam = McpRelayProtocol.ServerSeam(
             verifyRawToken: { $0 == "secret-token" },
-            processJsonRpc: { _, _ in nil })
+            processJsonRpc: { _, _ in nil }
+        )
         guard case .rejected(_, let errorText) =
             McpRelayProtocol.handleIncomingRelayFrame("not json", server: seam)
         else { return XCTFail("expected rejection") }
@@ -123,13 +140,16 @@ final class McpRelayCorePolicyTests: XCTestCase {
         XCTAssertEqual(
             McpRelayProtocol.handleIncomingRelayFrame(
                 "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}",
-                server: seam, allowUnenvelopedOnAuthenticatedSocket: true),
-            .noReply)
+                server: seam, allowUnenvelopedOnAuthenticatedSocket: true
+            ),
+            .noReply
+        )
         // Authenticated socket but wrong token present -> rejected.
         guard case .rejected(let badReason, _) = McpRelayProtocol
             .handleIncomingRelayFrame(
                 "{\"jsonrpc\":\"2.0\",\"id\":1,\"bearerToken\":\"wrong\"}",
-                server: seam, allowUnenvelopedOnAuthenticatedSocket: true)
+                server: seam, allowUnenvelopedOnAuthenticatedSocket: true
+            )
         else { return XCTFail("expected rejection") }
         XCTAssertEqual(badReason, "Invalid bearerToken on frame")
     }
@@ -137,7 +157,7 @@ final class McpRelayCorePolicyTests: XCTestCase {
     func testAuthRateLimitFivePerSixtySeconds() {
         var limiter = McpAuthRateLimiter()
         let now: Int64 = 1_000_000
-        for _ in 0..<4 { limiter.recordAuthFailure("203.0.113.9", nowMs: now) }
+        for _ in 0 ..< 4 { limiter.recordAuthFailure("203.0.113.9", nowMs: now) }
         XCTAssertFalse(limiter.isRateLimited("203.0.113.9", nowMs: now))
         limiter.recordAuthFailure("203.0.113.9", nowMs: now)
         XCTAssertTrue(limiter.isRateLimited("203.0.113.9", nowMs: now))
@@ -155,37 +175,49 @@ final class McpRelayCorePolicyTests: XCTestCase {
         XCTAssertTrue(McpLocalServerPolicy.isAllowedHostHeader(
             "mcp.linkpoint.example", advertisedHost: "127.0.0.1",
             bindAddress: "127.0.0.1", scope: .remotePublic,
-            allowedPublicHosts: ["mcp.linkpoint.example"]))
+            allowedPublicHosts: ["mcp.linkpoint.example"]
+        ))
         XCTAssertFalse(McpLocalServerPolicy.isAllowedHostHeader(
             "attacker.example", advertisedHost: "127.0.0.1",
             bindAddress: "127.0.0.1", scope: .remotePublic,
-            allowedPublicHosts: ["mcp.linkpoint.example"]))
+            allowedPublicHosts: ["mcp.linkpoint.example"]
+        ))
         XCTAssertTrue(McpLocalServerPolicy.isAllowedHostHeader(
             "192.168.1.20:8765", advertisedHost: "192.168.1.20",
-            bindAddress: "0.0.0.0", scope: .lan))
+            bindAddress: "0.0.0.0", scope: .lan
+        ))
         XCTAssertFalse(McpLocalServerPolicy.isAllowedHostHeader(
             "192.168.1.20", advertisedHost: "127.0.0.1",
-            bindAddress: "127.0.0.1", scope: .loopback))
+            bindAddress: "127.0.0.1", scope: .loopback
+        ))
         XCTAssertFalse(McpLocalServerPolicy.isAllowedHostHeader(
-            nil, advertisedHost: "127.0.0.1", bindAddress: "127.0.0.1"))
+            nil, advertisedHost: "127.0.0.1", bindAddress: "127.0.0.1"
+        ))
         XCTAssertTrue(McpLocalServerPolicy.isAllowedOriginHeader(
             "https://mcp.linkpoint.example", advertisedHost: "127.0.0.1",
-            allowedPublicHosts: ["mcp.linkpoint.example"]))
+            allowedPublicHosts: ["mcp.linkpoint.example"]
+        ))
         XCTAssertFalse(McpLocalServerPolicy.isAllowedOriginHeader(
-            "null", advertisedHost: "127.0.0.1"))
+            "null", advertisedHost: "127.0.0.1"
+        ))
         XCTAssertFalse(McpLocalServerPolicy.isAllowedOriginHeader(
-            "https://attacker.example", advertisedHost: "127.0.0.1"))
+            "https://attacker.example", advertisedHost: "127.0.0.1"
+        ))
         XCTAssertEqual(
             McpLocalServerPolicy.mcpUrl(
                 scope: .remotePublic,
                 publicEndpointUrl: "https://mcp.linkpoint.example/mcp",
-                advertisedHost: "127.0.0.1", port: 8765),
-            "https://mcp.linkpoint.example/mcp")
+                advertisedHost: "127.0.0.1", port: 8765
+            ),
+            "https://mcp.linkpoint.example/mcp"
+        )
         XCTAssertEqual(
             McpLocalServerPolicy.mcpUrl(
                 scope: .loopback, publicEndpointUrl: nil,
-                advertisedHost: "127.0.0.1", port: 8765),
-            "http://127.0.0.1:8765/mcp")
+                advertisedHost: "127.0.0.1", port: 8765
+            ),
+            "http://127.0.0.1:8765/mcp"
+        )
     }
 
     func testVerifyRawTokenAndBearer() {
@@ -196,11 +228,14 @@ final class McpRelayCorePolicyTests: XCTestCase {
         XCTAssertFalse(McpLocalServerPolicy.verifyRawToken(nil, expected: "abc123"))
         XCTAssertFalse(McpLocalServerPolicy.verifyRawToken("  ", expected: "abc123"))
         XCTAssertTrue(McpLocalServerPolicy.verifyBearerToken(
-            "Bearer abc123", expected: "abc123"))
+            "Bearer abc123", expected: "abc123"
+        ))
         XCTAssertFalse(McpLocalServerPolicy.verifyBearerToken(
-            "bearer abc123", expected: "abc123"))
+            "bearer abc123", expected: "abc123"
+        ))
         XCTAssertFalse(McpLocalServerPolicy.verifyBearerToken(
-            nil, expected: "abc123"))
+            nil, expected: "abc123"
+        ))
     }
 
     func testPermissionProfilesAndAuditRedaction() {
@@ -253,7 +288,8 @@ final class McpRelayCorePolicyTests: XCTestCase {
 
         let image = McpExecutionResult(
             text: "{\"captured\":true}",
-            imageBase64: "AQIDBA==", imageMimeType: "image/jpeg")
+            imageBase64: "AQIDBA==", imageMimeType: "image/jpeg"
+        )
         XCTAssertEqual(image.contentBlocks.count, 2)
         XCTAssertEqual(image.contentBlocks[1]["type"], "image")
         XCTAssertEqual(image.contentBlocks[1]["data"], "AQIDBA==")
@@ -262,10 +298,12 @@ final class McpRelayCorePolicyTests: XCTestCase {
         XCTAssertEqual(defaultMime.contentBlocks[1]["mimeType"], "image/jpeg")
         XCTAssertEqual(McpExecutionResult(text: "x").contentBlocks.count, 1)
         XCTAssertEqual(
-            McpExecutionResult(text: "x", imageBase64: "  ").contentBlocks.count, 1)
+            McpExecutionResult(text: "x", imageBase64: "  ").contentBlocks.count, 1
+        )
 
         let schema = McpObjectSchema.objectSchema(
-            [("action", McpObjectSchema.prop("string"))], required: ["action"])
+            [("action", McpObjectSchema.prop("string"))], required: ["action"]
+        )
         XCTAssertEqual(schema.type, "object")
         XCTAssertEqual(schema.properties["action"], "string")
         XCTAssertEqual(schema.required, ["action"])

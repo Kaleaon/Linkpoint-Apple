@@ -1,6 +1,7 @@
 import SwiftUI
 
 // MARK: - Client-side AO settings (D261) — iOS shell side
+
 //
 // The "Animation Overrider" sheet: the master toggle,
 // the set picker + create / delete, the stand-cycle
@@ -132,7 +133,7 @@ struct ClientAoSettingsView: View {
                             store.updateActiveSetOptions(standCycleSeconds: newValue)
                             adapter.reevaluate(profile: store.profile)
                         }
-                    ), in: 5...180, step: 5) {
+                    ), in: 5 ... 180, step: 5) {
                         Text("Stand cycle: \(activeSet.standCycleSeconds)s")
                     }
                     .frame(minHeight: 48)

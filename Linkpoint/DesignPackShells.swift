@@ -177,7 +177,7 @@ struct CrtScanlineOverlayView: View {
     @Environment(\.crtEffectsEnabled) private var environmentEnabled
 
     /// Explicit override; nil reads the environment (default true).
-    var enabled: Bool? = nil
+    var enabled: Bool?
 
     private var isEnabled: Bool { enabled ?? environmentEnabled }
 
@@ -204,14 +204,16 @@ struct CrtScanlineOverlayView: View {
                     context.stroke(
                         path,
                         with: .color(lineColor),
-                        lineWidth: CrtScanlineOverlayStyle.lineWidth)
+                        lineWidth: CrtScanlineOverlayStyle.lineWidth
+                    )
                 }
                 let radius = max(size.width, size.height)
                     * CrtScanlineOverlayStyle.radiusFactor
                 if radius > 1 {
                     let center = CGPoint(
                         x: size.width * CrtScanlineOverlayStyle.gradientCenterX,
-                        y: size.height * CrtScanlineOverlayStyle.gradientCenterY)
+                        y: size.height * CrtScanlineOverlayStyle.gradientCenterY
+                    )
                     let gradient = Gradient(stops: [
                         .init(color: glowColor, location: 0),
                         .init(color: .clear, location: CrtScanlineOverlayStyle.clearStop),
@@ -221,7 +223,9 @@ struct CrtScanlineOverlayView: View {
                         Path(CGRect(origin: .zero, size: size)),
                         with: .radialGradient(
                             gradient, center: center,
-                            startRadius: 0, endRadius: radius))
+                            startRadius: 0, endRadius: radius
+                        )
+                    )
                 }
             }
             .accessibilityIdentifier(CrtScanlineOverlayStyle.overlayIdentifier)
@@ -412,7 +416,8 @@ enum StargateShellStyle {
         let count = CGFloat(chevronCount)
         return max(
             (totalWidth - chevronGap * (count - 1)) / count,
-            chevronMinSegmentWidth)
+            chevronMinSegmentWidth
+        )
     }
 
     /// Subtitle line: "CHEVRON n · SUBTITLE"
@@ -604,11 +609,14 @@ struct DesignPackPresenceChip: View {
             : {
                 switch chrome {
                 case .pipBoy: return scheme.background.color.opacity(
-                    DesignPackPresenceChipStyle.inactiveBackgroundAlpha(for: chrome))
+                        DesignPackPresenceChipStyle.inactiveBackgroundAlpha(for: chrome)
+                    )
                 case .stargateCommand: return scheme.surfaceContainerLow.color.opacity(
-                    DesignPackPresenceChipStyle.inactiveBackgroundAlpha(for: chrome))
+                        DesignPackPresenceChipStyle.inactiveBackgroundAlpha(for: chrome)
+                    )
                 default: return scheme.surfaceContainerHigh.color.opacity(
-                    DesignPackPresenceChipStyle.inactiveBackgroundAlpha(for: chrome))
+                        DesignPackPresenceChipStyle.inactiveBackgroundAlpha(for: chrome)
+                    )
                 }
             }()
         let foreground: Color = isActive
@@ -639,13 +647,17 @@ struct DesignPackPresenceChip: View {
             .foregroundStyle(foreground)
             .background(background)
             .clipShape(RoundedRectangle(
-                cornerRadius: DesignPackPresenceChipStyle.cornerRadius(for: chrome)))
+                cornerRadius: DesignPackPresenceChipStyle.cornerRadius(for: chrome)
+            ))
             .overlay(
                 RoundedRectangle(
-                    cornerRadius: DesignPackPresenceChipStyle.cornerRadius(for: chrome))
+                    cornerRadius: DesignPackPresenceChipStyle.cornerRadius(for: chrome)
+                )
                 .stroke(
                     borderColor,
-                    lineWidth: DesignPackPresenceChipStyle.borderWidth(for: chrome)))
+                    lineWidth: DesignPackPresenceChipStyle.borderWidth(for: chrome)
+                )
+            )
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("account_hub_presence_\(status.rawValue)")
@@ -731,7 +743,9 @@ struct DesignPackHeaderActions: View {
             // Anchor 3: unified Account Hub — avatar icon + presence
             // dot; the sheet holds profile, presence, teleport
             // history, alts, and Log Out.
-            Button(action: { showAccountHub = true }) {
+            Button {
+                showAccountHub = true
+            } label: {
                 ZStack(alignment: .bottomTrailing) {
                     Image(systemName: "person.crop.circle.fill")
                         .font(.system(size: 22))
@@ -741,7 +755,8 @@ struct DesignPackHeaderActions: View {
                         .frame(width: Self.presenceDotSize, height: Self.presenceDotSize)
                         .overlay(Circle().stroke(
                             scheme.surface.color,
-                            lineWidth: Self.presenceDotBorderWidth))
+                            lineWidth: Self.presenceDotBorderWidth
+                        ))
                 }
                 .frame(minWidth: 44, minHeight: 44)
             }
@@ -764,7 +779,8 @@ struct DesignPackHeaderActions: View {
                 onTeleportBack: { showAccountHub = false; onTeleportBack() },
                 onTeleportForward: { showAccountHub = false; onTeleportForward() },
                 onOpenAltSwitcher: { showAccountHub = false; onOpenAltSwitcher() },
-                onOpenPresenceSettings: { showAccountHub = false; onOpenPresenceSettings() })
+                onOpenPresenceSettings: { showAccountHub = false; onOpenPresenceSettings() }
+            )
         }
     }
 }
@@ -825,7 +841,8 @@ struct AccountHubSheet: View {
                             .frame(width: Self.sheetDotSize, height: Self.sheetDotSize)
                             .overlay(Circle().stroke(
                                 scheme.surfaceContainerLow.color,
-                                lineWidth: Self.sheetDotBorderWidth))
+                                lineWidth: Self.sheetDotBorderWidth
+                            ))
                     }
                     VStack(alignment: .leading, spacing: 2) {
                         Text(accountLabel)
@@ -871,7 +888,8 @@ struct AccountHubSheet: View {
                         DesignPackPresenceChip(
                             status: status,
                             isActive: presenceStatus == status,
-                            onSelect: { onSelectPresence(status) })
+                            onSelect: { onSelectPresence(status) }
+                        )
                     }
                 }
 
@@ -933,7 +951,9 @@ struct AccountHubSheet: View {
                     RoundedRectangle(cornerRadius: layout.cornerMedium)
                         .stroke(
                             scheme.outlineVariant.color.opacity(0.5),
-                            lineWidth: layout.borderWidth))
+                            lineWidth: layout.borderWidth
+                        )
+                )
                 .accessibilityIdentifier("topbar_alt_switcher_button")
 
                 Divider()
@@ -955,7 +975,9 @@ struct AccountHubSheet: View {
                     RoundedRectangle(cornerRadius: layout.cornerSmall)
                         .stroke(
                             scheme.error.color.opacity(Self.logoutBorderAlpha),
-                            lineWidth: 1))
+                            lineWidth: 1
+                        )
+                )
                 .accessibilityIdentifier("topbar_logout_button")
             }
             .padding(.horizontal, Self.sheetHorizontalPadding)
@@ -1022,7 +1044,8 @@ extension DesignPackHeaderActions {
             onTeleportBack: context.onTeleportBack,
             onTeleportForward: context.onTeleportForward,
             onOpenAltSwitcher: context.onOpenAltSwitcher,
-            onOpenPresenceSettings: context.onOpenPresenceSettings)
+            onOpenPresenceSettings: context.onOpenPresenceSettings
+        )
     }
 }
 
@@ -1081,7 +1104,9 @@ struct PipBoyConsoleShellView<Content: View>: View {
                             .frame(height: PipBoyShellStyle.dividerThickness)
                         ForEach(DesignPackTab.allCases, id: \.self) { tab in
                             let active = context.selectedTab == tab
-                            Button(action: { context.onSelectTab(tab) }) {
+                            Button {
+                                context.onSelectTab(tab)
+                            } label: {
                                 HStack(spacing: PipBoyShellStyle.tabIconTextSpacing) {
                                     Image(systemName: tab.systemImage)
                                         .font(.system(size: PipBoyShellStyle.tabIconSize))
@@ -1103,7 +1128,9 @@ struct PipBoyConsoleShellView<Content: View>: View {
                                 RoundedRectangle(cornerRadius: PipBoyShellStyle.tabCornerRadius)
                                     .stroke(
                                         active ? scheme.primary.color : scheme.outlineVariant.color.opacity(PipBoyShellStyle.inactiveBorderAlpha),
-                                        lineWidth: active ? PipBoyShellStyle.activeBorderWidth : PipBoyShellStyle.inactiveBorderWidth))
+                                        lineWidth: active ? PipBoyShellStyle.activeBorderWidth : PipBoyShellStyle.inactiveBorderWidth
+                                    )
+                            )
                             .accessibilityIdentifier(tab.identifier)
                         }
                         Spacer()
@@ -1150,7 +1177,9 @@ struct PipBoyConsoleShellView<Content: View>: View {
                                 HStack(spacing: 2, alignment: .bottom) {
                                     ForEach(DesignPackTab.allCases, id: \.self) { tab in
                                         let active = context.selectedTab == tab
-                                        Button(action: { context.onSelectTab(tab) }) {
+                                        Button {
+                                            context.onSelectTab(tab)
+                                        } label: {
                                             Text(theme.header(tab.label))
                                                 .font(.system(size: 12, weight: active ? .bold : .medium, design: layout.bodyDesign))
                                                 .tracking(PipBoyShellStyle.topTabLetterSpacing)
@@ -1162,7 +1191,7 @@ struct PipBoyConsoleShellView<Content: View>: View {
                                                 .background(active ? scheme.background.color : .clear)
                                                 .overlay(active
                                                     ? PipBoyNotchBorder()
-                                                        .stroke(scheme.primary.color, lineWidth: PipBoyShellStyle.dividerThickness)
+                                                    .stroke(scheme.primary.color, lineWidth: PipBoyShellStyle.dividerThickness)
                                                     : nil)
                                         }
                                         .buttonStyle(.plain)
@@ -1174,7 +1203,8 @@ struct PipBoyConsoleShellView<Content: View>: View {
                                 Divider()
                                     .background(scheme.primary.color.opacity(PipBoyShellStyle.topTabBaselineAlpha))
                                     .frame(height: PipBoyShellStyle.dividerThickness),
-                                alignment: .bottom)
+                                alignment: .bottom
+                            )
                             .accessibilityIdentifier(PipBoyShellStyle.topTabsIdentifier)
                         } else {
                             Divider()
@@ -1196,7 +1226,8 @@ struct PipBoyConsoleShellView<Content: View>: View {
                             HStack(spacing: PipBoyShellStyle.telemetrySpacing) {
                                 PipBoyTelemetryCellView(
                                     label: "TAB",
-                                    value: context.selectedTab.label.uppercased())
+                                    value: context.selectedTab.label.uppercased()
+                                )
                                 PipBoyTelemetryCellView(label: "BAL", value: context.balance)
                                 PipBoyTelemetryCellView(label: "STAT", value: telemetryStat)
                             }
@@ -1245,7 +1276,9 @@ private struct PipBoyTelemetryCellView: View {
             RoundedRectangle(cornerRadius: PipBoyShellStyle.cellCornerRadius)
                 .stroke(
                     scheme.primary.color.opacity(PipBoyShellStyle.cellBorderAlpha),
-                    lineWidth: PipBoyShellStyle.cellBorderWidth))
+                    lineWidth: PipBoyShellStyle.cellBorderWidth
+                )
+        )
     }
 }
 
@@ -1282,7 +1315,9 @@ struct StargateCommandShellView<Content: View>: View {
                         .frame(height: 1)
                     ForEach(DesignPackTab.allCases, id: \.self) { tab in
                         let active = context.selectedTab == tab
-                        Button(action: { context.onSelectTab(tab) }) {
+                        Button {
+                            context.onSelectTab(tab)
+                        } label: {
                             VStack(spacing: 2) {
                                 Image(systemName: tab.systemImage)
                                     .font(.system(size: StargateShellStyle.tabIconSize))
@@ -1304,7 +1339,9 @@ struct StargateCommandShellView<Content: View>: View {
                             RoundedRectangle(cornerRadius: StargateShellStyle.tabCornerRadius)
                                 .stroke(
                                     active ? scheme.primary.color : scheme.outlineVariant.color.opacity(StargateShellStyle.inactiveBorderAlpha),
-                                    lineWidth: active ? StargateShellStyle.activeBorderWidth : StargateShellStyle.inactiveBorderWidth))
+                                    lineWidth: active ? StargateShellStyle.activeBorderWidth : StargateShellStyle.inactiveBorderWidth
+                                )
+                        )
                         .accessibilityIdentifier(tab.identifier)
                     }
                     Spacer()
@@ -1336,10 +1373,11 @@ struct StargateCommandShellView<Content: View>: View {
                             if !context.subtitle.isEmpty {
                                 Text(StargateShellStyle.chevronSubtitle(
                                     activeIndex: activeChevronIndex,
-                                    subtitle: context.subtitle))
-                                    .font(.system(size: 11, weight: .regular, design: layout.bodyDesign))
-                                    .foregroundStyle(scheme.onSurfaceVariant.color)
-                                    .lineLimit(1)
+                                    subtitle: context.subtitle
+                                ))
+                                .font(.system(size: 11, weight: .regular, design: layout.bodyDesign))
+                                .foregroundStyle(scheme.onSurfaceVariant.color)
+                                .lineLimit(1)
                             }
                         }
                         Spacer()
@@ -1367,13 +1405,16 @@ struct StargateCommandShellView<Content: View>: View {
                         HStack(spacing: StargateShellStyle.dockTabSpacing) {
                             ForEach(DesignPackTab.allCases, id: \.self) { tab in
                                 let active = context.selectedTab == tab
-                                Button(action: { context.onSelectTab(tab) }) {
+                                Button {
+                                    context.onSelectTab(tab)
+                                } label: {
                                     VStack(spacing: 2) {
                                         Rectangle()
                                             .fill(active ? scheme.primary.color : scheme.outlineVariant.color.opacity(StargateShellStyle.dockInactiveBorderAlpha))
                                             .frame(
                                                 width: active ? StargateShellStyle.dockIndicatorActiveWidth : StargateShellStyle.dockIndicatorInactiveWidth,
-                                                height: StargateShellStyle.dockIndicatorHeight)
+                                                height: StargateShellStyle.dockIndicatorHeight
+                                            )
                                         Image(systemName: tab.systemImage)
                                             .font(.system(size: StargateShellStyle.dockIconSize))
                                         Text(theme.header(tab.label))
@@ -1394,7 +1435,9 @@ struct StargateCommandShellView<Content: View>: View {
                                     RoundedRectangle(cornerRadius: StargateShellStyle.dockTabCornerRadius)
                                         .stroke(
                                             active ? scheme.primary.color : scheme.outlineVariant.color.opacity(StargateShellStyle.dockInactiveBorderAlpha),
-                                            lineWidth: active ? StargateShellStyle.dockActiveBorderWidth : StargateShellStyle.dockInactiveBorderWidth))
+                                            lineWidth: active ? StargateShellStyle.dockActiveBorderWidth : StargateShellStyle.dockInactiveBorderWidth
+                                        )
+                                )
                                 .accessibilityIdentifier(tab.identifier)
                             }
                         }
@@ -1427,8 +1470,9 @@ private struct StargateChevronStripView: View {
             let segmentWidth = StargateShellStyle.segmentWidth(totalWidth: size.width)
             let tip = min(
                 StargateShellStyle.chevronTip,
-                segmentWidth * StargateShellStyle.chevronTipMaxFraction)
-            for i in 0..<count {
+                segmentWidth * StargateShellStyle.chevronTipMaxFraction
+            )
+            for i in 0 ..< count {
                 let left = CGFloat(i) * (segmentWidth + gap)
                 let state = StargateShellStyle.chevronState(index: i, activeIndex: activeChevron)
                 let color: Color = {
@@ -1486,7 +1530,8 @@ struct LiquidGlassShellView<Content: View>: View {
                 scheme.onSurface.color.opacity(LiquidGlassShellStyle.rimTopAlpha),
                 scheme.primary.color.opacity(LiquidGlassShellStyle.rimBottomAlpha),
             ],
-            startPoint: .top, endPoint: .bottom)
+            startPoint: .top, endPoint: .bottom
+        )
     }
 
     var body: some View {
@@ -1498,7 +1543,9 @@ struct LiquidGlassShellView<Content: View>: View {
                     VStack(spacing: LiquidGlassShellStyle.railTabSpacing) {
                         ForEach(DesignPackTab.allCases, id: \.self) { tab in
                             let active = context.selectedTab == tab
-                            Button(action: { context.onSelectTab(tab) }) {
+                            Button {
+                                context.onSelectTab(tab)
+                            } label: {
                                 VStack(spacing: 2) {
                                     Image(systemName: tab.systemImage)
                                         .font(.system(size: LiquidGlassShellStyle.pillIconSize))
@@ -1528,7 +1575,8 @@ struct LiquidGlassShellView<Content: View>: View {
                 .clipShape(RoundedRectangle(cornerRadius: LiquidGlassShellStyle.railCornerRadius))
                 .overlay(
                     RoundedRectangle(cornerRadius: LiquidGlassShellStyle.railCornerRadius)
-                        .stroke(rimGradient, lineWidth: LiquidGlassShellStyle.railBorderWidth))
+                        .stroke(rimGradient, lineWidth: LiquidGlassShellStyle.railBorderWidth)
+                )
                 .shadow(color: .black.opacity(0.18), radius: LiquidGlassShellStyle.railElevation, x: 0, y: 3)
                 .padding(.leading, LiquidGlassShellStyle.railPadding)
                 .padding(.top, LiquidGlassShellStyle.railPadding)
@@ -1561,7 +1609,8 @@ struct LiquidGlassShellView<Content: View>: View {
                 .clipShape(RoundedRectangle(cornerRadius: LiquidGlassShellStyle.canopyCornerRadius))
                 .overlay(
                     RoundedRectangle(cornerRadius: LiquidGlassShellStyle.canopyCornerRadius)
-                        .stroke(rimGradient, lineWidth: 1))
+                        .stroke(rimGradient, lineWidth: 1)
+                )
                 .shadow(color: .black.opacity(0.18), radius: LiquidGlassShellStyle.canopyElevation, x: 0, y: 3)
                 .padding(.horizontal, LiquidGlassShellStyle.canopyHorizontalPadding)
                 .padding(.vertical, LiquidGlassShellStyle.canopyVerticalPadding)
@@ -1574,7 +1623,9 @@ struct LiquidGlassShellView<Content: View>: View {
                     HStack(spacing: LiquidGlassShellStyle.dockTabSpacing) {
                         ForEach(DesignPackTab.allCases, id: \.self) { tab in
                             let active = context.selectedTab == tab
-                            Button(action: { context.onSelectTab(tab) }) {
+                            Button {
+                                context.onSelectTab(tab)
+                            } label: {
                                 VStack(spacing: 2) {
                                     Image(systemName: tab.systemImage)
                                         .font(.system(size: LiquidGlassShellStyle.dockPillIconSize))
@@ -1601,7 +1652,8 @@ struct LiquidGlassShellView<Content: View>: View {
                     .clipShape(RoundedRectangle(cornerRadius: LiquidGlassShellStyle.dockCornerRadius))
                     .overlay(
                         RoundedRectangle(cornerRadius: LiquidGlassShellStyle.dockCornerRadius)
-                            .stroke(rimGradient, lineWidth: 1))
+                            .stroke(rimGradient, lineWidth: 1)
+                    )
                     .shadow(color: .black.opacity(0.18), radius: LiquidGlassShellStyle.dockElevation, x: 0, y: 3)
                     .padding(.horizontal, LiquidGlassShellStyle.dockHorizontalPadding)
                     .padding(.vertical, LiquidGlassShellStyle.dockVerticalPadding)
@@ -1634,7 +1686,9 @@ struct M3ExpressiveShellView<Content: View>: View {
         let scheme = theme.scheme
         let layout = theme.layout
         let active = context.selectedTab == tab
-        return Button(action: { context.onSelectTab(tab) }) {
+        return Button {
+            context.onSelectTab(tab)
+        } label: {
             VStack(spacing: 4) {
                 Image(systemName: tab.systemImage)
                     .font(.system(size: 20))
@@ -1659,7 +1713,9 @@ struct M3ExpressiveShellView<Content: View>: View {
         let scheme = theme.scheme
         let layout = theme.layout
         let active = context.selectedTab == tab
-        return Button(action: { context.onSelectTab(tab) }) {
+        return Button {
+            context.onSelectTab(tab)
+        } label: {
             VStack(spacing: 4) {
                 Image(systemName: tab.systemImage)
                     .font(.system(size: 20))
@@ -1725,7 +1781,9 @@ struct M3ExpressiveShellView<Content: View>: View {
                     .clipShape(
                         UnevenRoundedRectangle(
                             topLeadingRadius: M3ShellStyle.contentTopCornerRadius,
-                            topTrailingRadius: M3ShellStyle.contentTopCornerRadius))
+                            topTrailingRadius: M3ShellStyle.contentTopCornerRadius
+                        )
+                    )
 
                 // Bottom navigation bar (narrow, keyboard hidden).
                 if !context.isWide && !context.isKeyboardVisible {

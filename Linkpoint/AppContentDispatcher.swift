@@ -192,7 +192,6 @@ struct RadarScreenView: View {
 /// the arms as the shell's single content slot. A shell never
 /// mounts a screen itself.
 enum AppContentDispatcher {
-
     /// Pure, testable arm table: which content kind each tab
     /// renders. The view's `activeContent` switch must match
     /// this table arm for arm (vectors §5 asserts it).

@@ -1,13 +1,12 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class RenderingAndSceneTests: XCTestCase {
-
     // MARK: - Glow / Bloom (E-5 / docs/GLOW-BLOOM-IOS.md V1–V12)
 
     func testGlowDefaultsAndBufferMath() {
@@ -246,7 +245,8 @@ final class RenderingAndSceneTests: XCTestCase {
         var sculptInput = input
         sculptInput.hasSculpt = true
         let sculptPlan = WaterPrimRender.planFor(
-            sculptInput, settings: parsed, mesh: .unitBox().triangulated(), eep: .defaultWater)
+            sculptInput, settings: parsed, mesh: .unitBox().triangulated(), eep: .defaultWater
+        )
         guard case .water(let sculptId, let sculptFaces, let sculptLevel, _,
                           let sculptFinite, let sculptBounds, _) = sculptPlan else {
             return XCTFail("Expected .water plan for sculpt prim, got \(sculptPlan)")
@@ -397,7 +397,7 @@ final class RenderingAndSceneTests: XCTestCase {
                     walls: walls,
                     rotation: yaw90,
                     underwater: true
-                )
+                ),
             ],
             displacers: [straddlingCut],
             light: light,
@@ -537,7 +537,7 @@ final class RenderingAndSceneTests: XCTestCase {
         XCTAssertNil(renderer.appliedEnvironmentMap)
     }
 
-    func testDynamicCubemapPackingMipChainAndReflectionsManager() {
+    func testDynamicCubemapPackingMipChainAndReflectionsManager() throws {
         // Non-power-of-two sizes return nil; 64px default yields 7 mip levels (64..1).
         XCTAssertNil(DynamicCubemap.levelsFor(size: 0))
         XCTAssertNil(DynamicCubemap.levelsFor(size: 48))
@@ -593,7 +593,7 @@ final class RenderingAndSceneTests: XCTestCase {
         XCTAssertTrue(manager.installed)
         XCTAssertEqual(manager.rebuilds, 1)
         XCTAssertTrue(destroyedSkyboxes.contains(ObjectIdentifier(initialFlat)))
-        let firstTex = try! XCTUnwrap(manager.reflections)
+        let firstTex = try XCTUnwrap(manager.reflections)
 
         // Unchanged fingerprint is a no-op and preserves reference identity.
         XCTAssertFalse(manager.update(

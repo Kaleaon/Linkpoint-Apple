@@ -151,7 +151,6 @@ struct ChromeColorPair: Equatable {
 /// accent RGB and `accentSlot` the slot it came from (for the
 /// matched on-colour — see `matchedOnColor`).
 enum ThemedToolChromeGeometry {
-
     /// Android's `activeAccentForeground`, factored so the pure
     /// geometry can use it without a theme instance: the matched
     /// on-colour is exactly `LinkpointTheme.onColor(for:)` —
@@ -528,9 +527,9 @@ extension LinkpointTheme {
 /// The panel is unmounted by its host — it owns no session.
 struct ThemedToolPanel<Content: View>: View {
     var title: String
-    var subtitle: String? = nil
+    var subtitle: String?
     var accentSlot: LinkpointAccent = .primary
-    var onClose: (() -> Void)? = nil
+    var onClose: (() -> Void)?
     @ViewBuilder var content: Content
 
     @Environment(\.linkpointTheme) private var theme
@@ -951,13 +950,13 @@ struct ThemedToolPanel<Content: View>: View {
 /// SELECTION_TICK through `rememberHapticPerformer`).
 struct ThemedHudChip: View {
     var label: String
-    var systemImage: String? = nil
+    var systemImage: String?
     var active: Bool = false
     var accentSlot: LinkpointAccent = .primary
     /// When non-nil the chip is selectable (Android's
     /// `selected` param): the `isSelected` trait is set and
     /// the tap haptic is `.selection`.
-    var selected: Bool? = nil
+    var selected: Bool?
     var accessibilityId: String
     var onTap: () -> Void
 
@@ -984,10 +983,10 @@ struct ThemedHudChip: View {
             navChrome: pack.navChrome, accent: accent, scheme: scheme, active: isActive
         )
         let displayLabel = pack.uppercaseHeaders ? label.uppercased() : label
-        Button(action: {
+        Button {
             tapCount += 1
             onTap()
-        }) {
+        } label: {
             HStack(spacing: 6) {
                 if let systemImage {
                     Image(systemName: systemImage)

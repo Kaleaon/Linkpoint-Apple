@@ -38,7 +38,6 @@
 import Foundation
 
 public enum GpuSkinningPolicy {
-
     // MARK: - Material variants (PR73 .mat additions)
 
     /// Skinned material variants. Raw values are the Filament
@@ -186,7 +185,7 @@ public enum GpuSkinningPolicy {
         anyFaceRequiresCpu: Bool
     ) -> Bool {
         gpuSkinningEnabled && materialReady && !cpuSkinRequired
-            && (1...filamentMaxBones).contains(boneCount)
+            && (1 ... filamentMaxBones).contains(boneCount)
             && allFacesRigged && !anyFaceRequiresCpu
     }
 
@@ -229,9 +228,9 @@ public enum GpuSkinningPolicy {
         var active: [Int] = []
         active.reserveCapacity(min(skinJointCount, maxBones))
 
-        for v in 0..<vertexCount {
+        for v in 0 ..< vertexCount {
             let base = v * 4
-            for k in 0..<4 {
+            for k in 0 ..< 4 {
                 if weights[base + k] <= 1e-6 { continue }
                 let orig = joints[base + k]
                 if orig < 0 || orig >= skinJointCount { continue }
@@ -248,20 +247,19 @@ public enum GpuSkinningPolicy {
         }
 
         var remapped = [Int](repeating: 0, count: joints.count)
-        for v in 0..<vertexCount {
+        for v in 0 ..< vertexCount {
             let base = v * 4
-            for k in 0..<4 {
-                if weights[base + k] > 1e-6 {
-                    let orig = joints[base + k]
-                    if orig >= 0 && orig < skinJointCount
-                        && oldToNew[orig] >= 0 {
-                        remapped[base + k] = oldToNew[orig]
-                    }
+            for k in 0 ..< 4 where weights[base + k] > 1e-6 {
+                let orig = joints[base + k]
+                if orig >= 0 && orig < skinJointCount
+                    && oldToNew[orig] >= 0 {
+                    remapped[base + k] = oldToNew[orig]
                 }
             }
         }
         return CompactedFace(
-            remappedJoints: remapped, activeJointIndices: active)
+            remappedJoints: remapped, activeJointIndices: active
+        )
     }
 
     /// Gather active joints from a full palette (16 column-major
@@ -284,7 +282,7 @@ public enum GpuSkinningPolicy {
         for (i, srcIdx) in activeJointIndices.enumerated() {
             if srcIdx >= 0 && srcIdx < fullPalette.count {
                 let src = fullPalette[srcIdx]
-                for j in 0..<min(16, src.count) {
+                for j in 0 ..< min(16, src.count) {
                     dst[i * 16 + j] = src[j]
                 }
             }
@@ -302,7 +300,7 @@ public enum GpuSkinningPolicy {
     /// slots with MTLBuffer / Filament BufferObject storage;
     /// this policy pins slot choice + allocation counting.
     public final class DynamicBufferPair {
-        public private(set) var capacities: [Int]? = nil
+        public private(set) var capacities: [Int]?
         public private(set) var allocationCount = 0
         private var nextIndex = 0
 

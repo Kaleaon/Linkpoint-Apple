@@ -1,7 +1,8 @@
+@testable import Linkpoint
+
 // Mirror cycle 434 (iOS, STAGED): XCTest mirror of Android PR76
 // f8a07de4 tests. UNVERIFIED-ON-APPLE (no Xcode).
 import XCTest
-@testable import Linkpoint
 
 final class NotificationCenterPolicyTests: XCTestCase {
     typealias P = NotificationCenterPolicy
@@ -43,7 +44,8 @@ final class NotificationCenterPolicyTests: XCTestCase {
         XCTAssertEqual(fromBucket.prompt, "Visit")
         XCTAssertEqual(fromBucket.url, "https://example.org/a")
         let fromMessage = P.parseGotoURLPayload(
-            message: "Go to https://example.org/b.", binaryBucket: [])
+            message: "Go to https://example.org/b.", binaryBucket: []
+        )
         XCTAssertEqual(fromMessage.url, "https://example.org/b")
         XCTAssertEqual(fromMessage.prompt, "Go to")
         let none = P.parseGotoURLPayload(message: " hello ", binaryBucket: [])
@@ -64,10 +66,10 @@ final class NotificationCenterPolicyTests: XCTestCase {
         XCTAssertEqual(P.cautionTitle(questions: 0x80000), "Elevated Script Permission Warning")
         XCTAssertTrue(P.scriptAuditMessage(objectName: "Vendor", objectOwner: "Owner",
                                            questions: 0x0002, grant: false)
-            .hasPrefix("[Script Security Audit] Denied Debit L$"))
+                .hasPrefix("[Script Security Audit] Denied Debit L$"))
         XCTAssertTrue(P.scriptAuditMessage(objectName: "", objectOwner: "",
                                            questions: 0x0010, grant: true)
-            .hasPrefix("[Script Permissions] Granted Animate Avatar for Scripted Object (Owner: Unknown)"))
+                .hasPrefix("[Script Permissions] Granted Animate Avatar for Scripted Object (Owner: Unknown)"))
     }
 
     func testFeedMutationsAndCap() {
@@ -85,7 +87,7 @@ final class NotificationCenterPolicyTests: XCTestCase {
         XCTAssertEqual(list[0].status, .dismissed)
         XCTAssertEqual(list[0].resolutionSummary, "Dismissed")
         XCTAssertEqual(P.clearRead(list).count, 0)
-        let many = (0..<250).map {
+        let many = (0 ..< 250).map {
             NotificationRecord(id: "n\($0)", category: .alerts,
                                kind: .simulatorAlert, title: "T", timestampMs: Int64($0))
         }
@@ -93,7 +95,8 @@ final class NotificationCenterPolicyTests: XCTestCase {
         XCTAssertNil(P.decode(""))
         XCTAssertNil(P.decode("not json"))
         let roundTrip = P.decode(P.encode(PersistedNotifications(
-            items: [a], doNotDisturb: true))!)
+            items: [a], doNotDisturb: true
+        ))!)
         XCTAssertEqual(roundTrip?.items.first?.id, a.id)
         XCTAssertEqual(roundTrip?.doNotDisturb, true)
         XCTAssertEqual(P.storageKey(agentId: "abc"), "notifications_abc")

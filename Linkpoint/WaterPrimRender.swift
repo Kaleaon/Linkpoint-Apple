@@ -160,9 +160,9 @@ struct WaterPrimMesh {
         var b: [Float] = [.greatestFiniteMagnitude, .greatestFiniteMagnitude, .greatestFiniteMagnitude,
                           -.greatestFiniteMagnitude, -.greatestFiniteMagnitude, -.greatestFiniteMagnitude]
         for face in faces {
-            for i in 0..<face.vertexCount {
+            for i in 0 ..< face.vertexCount {
                 any = true
-                for a in 0..<3 {
+                for a in 0 ..< 3 {
                     let v = face.positions[i * 3 + a]
                     if v < b[a] { b[a] = v }
                     if v > b[a + 3] { b[a + 3] = v }
@@ -198,15 +198,15 @@ struct WaterPrimMesh {
         var out: [WaterPrimMeshFace] = []
         var next = 0
         for face in faces {
-            let idx = face.indices.isEmpty ? Array(0..<face.vertexCount) : face.indices
+            let idx = face.indices.isEmpty ? Array(0 ..< face.vertexCount) : face.indices
             var i = 0
             while i + 2 < idx.count {
                 let a = idx[i]
                 let b = idx[i + 1]
                 let c = idx[i + 2]
-                if (0..<face.vertexCount).contains(a)
-                    && (0..<face.vertexCount).contains(b)
-                    && (0..<face.vertexCount).contains(c) {
+                if (0 ..< face.vertexCount).contains(a)
+                    && (0 ..< face.vertexCount).contains(b)
+                    && (0 ..< face.vertexCount).contains(c) {
                     out.append(WaterPrimMeshFace(
                         faceIndex: next,
                         positions: [
@@ -219,7 +219,8 @@ struct WaterPrimMesh {
                             face.normals[b * 3], face.normals[b * 3 + 1], face.normals[b * 3 + 2],
                             face.normals[c * 3], face.normals[c * 3 + 1], face.normals[c * 3 + 2],
                         ],
-                        indices: [0, 1, 2]))
+                        indices: [0, 1, 2]
+                    ))
                     next += 1
                 }
                 i += 3
@@ -274,7 +275,7 @@ struct WaterPrimMesh {
         var bottomN: [Float] = [0, 0, -1]
         var side: [Float] = []
         var sideN: [Float] = []
-        for i in 0..<segments {
+        for i in 0 ..< segments {
             let a = 2 * Float.pi * Float(i) / Float(segments)
             let x = 0.5 * cos(a)
             let y = 0.5 * sin(a)
@@ -289,14 +290,14 @@ struct WaterPrimMesh {
         // triangulation for the side (vertex pairs per segment).
         var topIdx: [Int] = []
         var bottomIdx: [Int] = []
-        for i in 1..<segments {
+        for i in 1 ..< segments {
             topIdx += [0, i, i + 1]
             bottomIdx += [0, i, i + 1]
         }
         topIdx += [0, segments, 1]
         bottomIdx += [0, segments, 1]
         var sideIdx: [Int] = []
-        for i in 0..<segments {
+        for i in 0 ..< segments {
             let j = (i + 1) % segments
             sideIdx += [2 * i, 2 * i + 1, 2 * j + 1, 2 * i, 2 * j + 1, 2 * j]
         }
@@ -552,7 +553,7 @@ enum WaterPrimRender {
         let wanted = Set(surfaceFaces)
         var top = -Float.greatestFiniteMagnitude
         for face in mesh.faces where wanted.contains(face.faceIndex) {
-            for i in 0..<face.vertexCount {
+            for i in 0 ..< face.vertexCount {
                 let local = CameraVec3(x: face.positions[i * 3], y: face.positions[i * 3 + 1], z: face.positions[i * 3 + 2])
                 let world = worldPosition + worldRotation.rotate(scaled(local, scale: scale))
                 if world.z > top { top = world.z }
@@ -595,7 +596,7 @@ enum WaterPrimRender {
         let wantedSet = Set(wanted)
         var positions: [Float] = []
         for face in mesh.faces where wantedSet.contains(face.faceIndex) {
-            let idx = face.indices.isEmpty ? Array(0..<face.vertexCount) : face.indices
+            let idx = face.indices.isEmpty ? Array(0 ..< face.vertexCount) : face.indices
             for vi in idx where vi >= 0 && (vi * 3 + 2) < face.positions.count {
                 let local = CameraVec3(x: face.positions[vi * 3],
                                        y: face.positions[vi * 3 + 1],
@@ -671,7 +672,8 @@ enum WaterPrimRender {
         var footprint: [CameraVec3] = []
         for (lx, ly) in corners {
             let w = worldPosition + worldRotation.rotate(
-                CameraVec3(x: lx * scale.x, y: ly * scale.y, z: 0))
+                CameraVec3(x: lx * scale.x, y: ly * scale.y, z: 0)
+            )
             footprint.append(CameraVec3(x: w.x, y: w.y, z: 0))
         }
         let cx = footprint.map { $0.x }.reduce(0, +) / 4
@@ -718,7 +720,8 @@ enum WaterPrimRender {
         }
         return WaterPrimWallGeometry(
             positions: positions, normals: normals, uvs: uvs,
-            indexCount: positions.count / 3)
+            indexCount: positions.count / 3
+        )
     }
 
     /// Water.mat carries this many displacer slots
@@ -765,12 +768,14 @@ enum WaterPrimRender {
         let rotation = worldRotation ?? input.rotation
         guard let b = worldBounds(
             mesh: mesh, scale: input.scale,
-            worldPosition: position, worldRotation: rotation) else { return nil }
+            worldPosition: position, worldRotation: rotation
+        ) else { return nil }
         return WaterPrimDisplacerCutGeometry(
             rect: [b[0], b[1], b[3], b[4]],
             zMin: b[2], zMax: b[5],
             cut: settings.displacerCut,
-            wakeStrength: settings.wakeStrength ?? 0)
+            wakeStrength: settings.wakeStrength ?? 0
+        )
     }
 
     /// The displacers that cut the water surface at `waterLevel`,
@@ -822,7 +827,7 @@ enum WaterPrimRender {
         let dir = CameraVec3(x: 1, y: 0.317, z: 0.113).normalized()
         var crossings = 0
         for face in mesh.faces {
-            let idx = face.indices.isEmpty ? Array(0..<face.vertexCount) : face.indices
+            let idx = face.indices.isEmpty ? Array(0 ..< face.vertexCount) : face.indices
             var i = 0
             while i + 2 < idx.count {
                 let a = worldVertex(face: face, vi: idx[i], scale: scale,
@@ -886,9 +891,9 @@ enum WaterPrimRender {
         var maxX = -Float.greatestFiniteMagnitude
         var maxY = -Float.greatestFiniteMagnitude
         var maxZ = -Float.greatestFiniteMagnitude
-        for cx in 0...1 {
-            for cy in 0...1 {
-                for cz in 0...1 {
+        for cx in 0 ... 1 {
+            for cy in 0 ... 1 {
+                for cz in 0 ... 1 {
                     let local = CameraVec3(
                         x: cx == 0 ? b[0] : b[3],
                         y: cy == 0 ? b[1] : b[4],
@@ -953,7 +958,7 @@ enum WaterPrimRender {
         var x: Float = 0
         var y: Float = 0
         var z: Float = 0
-        for i in 0..<face.vertexCount {
+        for i in 0 ..< face.vertexCount {
             x += face.normals[i * 3]
             y += face.normals[i * 3 + 1]
             z += face.normals[i * 3 + 2]

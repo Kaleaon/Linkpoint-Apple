@@ -177,8 +177,8 @@ public enum NotificationCenterPolicy {
         }
         if let regex = try? NSRegularExpression(pattern: "https?://\\S+",
                                                 options: [.caseInsensitive]),
-           let match = regex.firstMatch(in: message,
-                                        range: NSRange(message.startIndex..., in: message)),
+            let match = regex.firstMatch(in: message,
+                                         range: NSRange(message.startIndex..., in: message)),
            let range = Range(match.range, in: message) {
             var extracted = String(message[range])
             while let last = extracted.last, ".,;)".contains(last) { extracted.removeLast() }
@@ -281,7 +281,8 @@ public enum NotificationCenterPolicy {
             kind: .simulatorAlert, title: title, subtitle: subtitle,
             body: clean, timestampMs: nowMs, modal: modal,
             senderId: senderId, senderName: subtitle.isEmpty ? nil : subtitle,
-            senderIsObject: senderIsObject, sessionBound: false)
+            senderIsObject: senderIsObject, sessionBound: false
+        )
     }
 
     public static func alertSystemMessage(title: String, subtitle: String,
@@ -296,7 +297,7 @@ public enum NotificationCenterPolicy {
                                      objectId: String, message: String,
                                      url: String) -> NotificationRecord {
         let cleanURL = url.trimmingCharacters(in: .whitespacesAndNewlines)
-        var validHost: String? = nil
+        var validHost: String?
         if case .valid(_, _, let host) = validateLoadURL(cleanURL) { validHost = host }
         let sender = objectName.trimmingCharacters(in: .whitespaces).isEmpty
             ? "Scripted Object" : objectName
@@ -306,7 +307,8 @@ public enum NotificationCenterPolicy {
             body: message.trimmingCharacters(in: .whitespacesAndNewlines),
             timestampMs: nowMs, url: cleanURL, host: validHost,
             senderId: objectId == nullUUIDString ? nil : objectId,
-            senderName: sender, senderIsObject: true, sessionBound: false)
+            senderName: sender, senderIsObject: true, sessionBound: false
+        )
     }
 
     public static func webLinkSystemMessage(sender: String, host: String?,
@@ -343,7 +345,8 @@ public enum NotificationCenterPolicy {
             senderId: taskId, senderName: obj, senderIsObject: true,
             referenceId: scriptPermissionRefId(taskId: taskId, itemId: itemId,
                                                questions: questions),
-            sessionBound: true)
+            sessionBound: true
+        )
     }
 
     public static func scriptDialogRecord(nextId: Int64, nowMs: Int64,
@@ -364,7 +367,8 @@ public enum NotificationCenterPolicy {
             senderId: objectId, senderName: obj, senderIsObject: true,
             referenceId: scriptDialogRefId(objectId: objectId, channel: channel,
                                            receivedAt: receivedAt),
-            sessionBound: true)
+            sessionBound: true
+        )
     }
 
     public enum OfferKind: Equatable {
@@ -411,7 +415,8 @@ public enum NotificationCenterPolicy {
             title: title, subtitle: subtitle, body: body, timestampMs: nowMs,
             senderId: senderId, senderName: senderName, senderIsObject: isObject,
             referenceId: offerId,
-            sessionBound: kind == .lure || kind == .teleportRequest)
+            sessionBound: kind == .lure || kind == .teleportRequest
+        )
     }
 
     // MARK: Feed mutations (newest first, capped)

@@ -124,20 +124,20 @@ struct RenderDebugFilter: Equatable {
     /// Z-up world space).
     var showFilamentViewFog: Bool = false
     var enableDynamicResolution: Bool = true
-    var isolatedLocalId: Int64? = nil
+    var isolatedLocalId: Int64?
 
     /// True when any carried override differs from the defaults
     /// (Android `RenderDebugFilter.hasActiveOverrides`,
     /// `SceneDiagnostics.kt:45-65`, restricted to the fields above).
     var hasActiveOverrides: Bool {
         !showSky ||
-        !showCloudsAndStars ||
-        !showSkyAurora ||
-        !showGodRays ||
-        !showFilamentBloom ||
-        showFilamentViewFog ||
-        !enableDynamicResolution ||
-        isolatedLocalId != nil
+            !showCloudsAndStars ||
+            !showSkyAurora ||
+            !showGodRays ||
+            !showFilamentBloom ||
+            showFilamentViewFog ||
+            !enableDynamicResolution ||
+            isolatedLocalId != nil
     }
 }
 

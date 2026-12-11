@@ -62,7 +62,7 @@ struct LodSettingsView: View {
                         }
                         Slider(
                             value: $lodFactorDraft,
-                            in: LodPreferences.minLodFactor...LodPreferences.maxLodFactor,
+                            in: LodPreferences.minLodFactor ... LodPreferences.maxLodFactor,
                             step: 0.01,
                             onEditingChanged: { _ in bridge.setLodFactor(lodFactorDraft) }
                         )
@@ -89,7 +89,7 @@ struct LodSettingsView: View {
                                 .font(.body.monospacedDigit())
                                 .foregroundStyle(.secondary)
                         }
-                        Slider(value: .constant(Double(LodPreferences.defaultAvatarLodFactor)), in: 0.01...4.0)
+                        Slider(value: .constant(Double(LodPreferences.defaultAvatarLodFactor)), in: 0.01 ... 4.0)
                             .disabled(true)
                             .accessibilityLabel("Avatar L O D factor, disabled")
                         Text("Avatar LOD is not modelled yet — no avatar LOD resolver exists (design §6).")
@@ -108,7 +108,7 @@ struct LodSettingsView: View {
                         }
                         Slider(
                             value: $drawDistanceDraft,
-                            in: Double(LodPreferences.minDrawDistance)...Double(LodPreferences.maxDrawDistance),
+                            in: Double(LodPreferences.minDrawDistance) ... Double(LodPreferences.maxDrawDistance),
                             step: 1,
                             onEditingChanged: { _ in bridge.setDrawDistance(Int(drawDistanceDraft)) }
                         )

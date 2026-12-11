@@ -32,8 +32,8 @@
 // — the same zlib wrapper format; the deflated bytes differ in detail from
 // the JVM's but inflate identically, and the grid reads the inflated LLSD.
 
-import Foundation
 import Compression
+import Foundation
 
 struct SubmeshInput {
     let name: String
@@ -55,7 +55,6 @@ struct ParsedModel {
 /// submeshes and encodes them into the Second Life / OpenSim `LLMesh`
 /// binary format (trunk `MeshUploadEncoder`).
 enum MeshUploadEncoder {
-
     /// Parse a `.glb` (magic `glTF`), `.gltf` (glTF 2.0 JSON), or `.dae`
     /// (Collada XML) payload into normalized submeshes.
     static func parseModel(_ bytes: Data, fileName: String = "mesh.dae") throws -> ParsedModel {
@@ -87,7 +86,7 @@ enum MeshUploadEncoder {
 
             var minX = Float.infinity, minY = Float.infinity, minZ = Float.infinity
             var maxX = -Float.infinity, maxY = -Float.infinity, maxZ = -Float.infinity
-            for i in 0..<vertCount {
+            for i in 0 ..< vertCount {
                 let x = sm.positions[i * 3], y = sm.positions[i * 3 + 1], z = sm.positions[i * 3 + 2]
                 minX = min(minX, x); minY = min(minY, y); minZ = min(minZ, z)
                 maxX = max(maxX, x); maxY = max(maxY, y); maxZ = max(maxZ, z)
@@ -100,7 +99,7 @@ enum MeshUploadEncoder {
             if sm.uvs.count >= vertCount * 2 {
                 minU = Float.infinity; minV = Float.infinity
                 maxU = -Float.infinity; maxV = -Float.infinity
-                for i in 0..<vertCount {
+                for i in 0 ..< vertCount {
                     let u = sm.uvs[i * 2], v = sm.uvs[i * 2 + 1]
                     minU = min(minU, u); minV = min(minV, v)
                     maxU = max(maxU, u); maxV = max(maxV, v)
@@ -112,7 +111,7 @@ enum MeshUploadEncoder {
             var posBytes = Data(count: vertCount * 6)
             var normBytes = Data(count: vertCount * 6)
             var uvBytes = Data(count: vertCount * 4)
-            for i in 0..<vertCount {
+            for i in 0 ..< vertCount {
                 putU16(&posBytes, offset: i * 6, quantize(sm.positions[i * 3], min: minX, max: maxX))
                 putU16(&posBytes, offset: i * 6 + 2, quantize(sm.positions[i * 3 + 1], min: minY, max: maxY))
                 putU16(&posBytes, offset: i * 6 + 4, quantize(sm.positions[i * 3 + 2], min: minZ, max: maxZ))
@@ -130,7 +129,7 @@ enum MeshUploadEncoder {
 
             let triCountAligned = sm.indices.count - (sm.indices.count % 3)
             var triBytes = Data(count: triCountAligned * 2)
-            for i in 0..<triCountAligned {
+            for i in 0 ..< triCountAligned {
                 putU16(&triBytes, offset: i * 2, max(0, min(sm.indices[i], vertCount - 1)))
             }
 
@@ -237,13 +236,13 @@ enum MeshUploadEncoder {
                 let cornerCount = rawIndices.count / stride
                 var triCorners: [Int] = []
                 if vcountList.isEmpty {
-                    for c in 0..<(cornerCount - (cornerCount % 3)) { triCorners.append(c) }
+                    for c in 0 ..< (cornerCount - (cornerCount % 3)) { triCorners.append(c) }
                 } else {
                     var cursor = 0
                     for vc in vcountList {
                         if cursor + vc > cornerCount { break }
                         if vc >= 3 {
-                            for k in 1..<(vc - 1) {
+                            for k in 1 ..< (vc - 1) {
                                 triCorners.append(cursor)
                                 triCorners.append(cursor + k)
                                 triCorners.append(cursor + k + 1)
@@ -305,7 +304,7 @@ enum MeshUploadEncoder {
         guard readUInt32LE(bytes, at: 0) == 0x46546C67 else {
             throw AssetUploadError.malformedMesh("Not a valid binary glTF (.glb) file")
         }
-        var jsonText: String? = nil
+        var jsonText: String?
         var binChunk = Data()
         var pos = 12
         while pos + 8 <= bytes.count {
@@ -314,7 +313,7 @@ enum MeshUploadEncoder {
             guard chunkLen >= 0 && chunkLen <= bytes.count - (pos + 8) else {
                 throw AssetUploadError.malformedMesh("Truncated GLB chunk")
             }
-            let chunkData = bytes.subdata(in: (pos + 8)..<(pos + 8 + chunkLen))
+            let chunkData = bytes.subdata(in: (pos + 8) ..< (pos + 8 + chunkLen))
             if chunkType == 0x4E4F534A {
                 jsonText = String(data: chunkData, encoding: .utf8)
             } else if chunkType == 0x004E4942 {
@@ -344,7 +343,8 @@ enum MeshUploadEncoder {
             let marker = ";base64,"
             guard uri.hasPrefix("data:"), let idx = uri.range(of: marker) else {
                 throw AssetUploadError.malformedMesh(
-                    "External .bin buffers in .gltf files are not self-contained. Export as binary .glb or embedded .gltf.")
+                    "External .bin buffers in .gltf files are not self-contained. Export as binary .glb or embedded .gltf."
+                )
             }
             let b64 = String(uri[idx.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
             guard let decoded = Data(base64Encoded: b64) else {
@@ -378,10 +378,10 @@ enum MeshUploadEncoder {
             let byteStride = bv["byteStride"] as? Int ?? (components * 4)
             guard let count = acc["count"] as? Int else { return nil }
             var out = [Float](repeating: 0, count: count * components)
-            for i in 0..<count {
+            for i in 0 ..< count {
                 let base = viewOffset + accOffset + i * byteStride
                 guard base + components * 4 <= bin.count else { break }
-                for c in 0..<components {
+                for c in 0 ..< components {
                     out[i * components + c] = readFloat32LE(bin, at: base + c * 4)
                 }
             }
@@ -401,7 +401,7 @@ enum MeshUploadEncoder {
             guard let count = acc["count"] as? Int,
                   let compType = acc["componentType"] as? Int else { return nil }
             var out = [Int](repeating: 0, count: count)
-            for i in 0..<count {
+            for i in 0 ..< count {
                 switch compType {
                 case 5121:
                     let pos = viewOffset + accOffset + i
@@ -427,7 +427,7 @@ enum MeshUploadEncoder {
                       let positions = readFloats(posIdx, components: 3) else { continue }
                 let vertCount = positions.count / 3
                 let indices = (pObj["indices"] as? Int).flatMap { readIndices($0) }
-                    ?? Array(0..<vertCount)
+                    ?? Array(0 ..< vertCount)
                 let normals = (attrs["NORMAL"] as? Int).flatMap { readFloats($0, components: 3) }
                     ?? computeNormals(positions, indices: indices)
                 let uvs = (attrs["TEXCOORD_0"] as? Int).flatMap { readFloats($0, components: 2) }

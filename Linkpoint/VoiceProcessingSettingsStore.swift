@@ -30,7 +30,6 @@ import Foundation
 /// no base calls, no session needed, so the settings view can load
 /// and save before any login (the apply itself needs a session).
 enum VoiceProcessingSettingsStore {
-
     /// The file name inside the account directory. The format
     /// version lives inside the file (`# linkpoint-voice-processing-
     /// settings v1`), not in the name — a v2 format, if one ever

@@ -8,11 +8,10 @@
 // what these tests pin, and the vectors re-check the arm
 // table against Android `Root.kt` independently.
 
-import XCTest
 @testable import Linkpoint
+import XCTest
 
 final class AppContentDispatcherTests: XCTestCase {
-
     // MARK: - Tab inventory (staged-353 DesignPackTab)
 
     func testTabCountIsSix() {

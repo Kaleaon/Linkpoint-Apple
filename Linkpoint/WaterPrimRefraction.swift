@@ -69,7 +69,6 @@ import Foundation
 /// Phase 5 track, step (c)+(d)) — the Swift mirror of the
 /// trunk `WaterPrimRefraction`.
 enum WaterPrimRefraction {
-
     /// Water's index of refraction (Snell's law, air to water).
     static let ior: Float = 1.33
 
@@ -118,7 +117,8 @@ enum WaterPrimRefraction {
         return RefractionPlan(
             mode: resolvedMode,
             offsetScale: min(max(
-                eyeBelowWater ? refractionBelow : refractionAbove, 0), 3),
+                eyeBelowWater ? refractionBelow : refractionAbove, 0
+            ), 3),
             depthMeters: min(max(depth ?? defaultDepthMeters, 0.1), 50),
             dispersion: p,
             eta: resolvedMode == .ior ? (eyeBelowWater ? ior : 1 / ior) : nil,
@@ -149,6 +149,7 @@ enum WaterPrimRefraction {
             mode: params.refractionMode,
             depth: params.refractionDepth,
             dispersion: params.dispersion,
-            eyeBelowWater: eyeBelowWater)
+            eyeBelowWater: eyeBelowWater
+        )
     }
 }

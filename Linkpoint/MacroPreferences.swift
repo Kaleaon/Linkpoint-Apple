@@ -64,7 +64,7 @@ struct MacroPreferences: Codable, Equatable {
     /// The step budget is clamped to the core's range (1...100000,
     /// `MacroSettings.parse`): a corrupt or hand-edited store must
     /// never hand the engine a zero or runaway budget.
-    static let maxStepsRange = 1...100_000
+    static let maxStepsRange = 1 ... 100_000
 
     /// The base value to push with `ViewerSession.updateMacroSettings`.
     func toBase() -> MacroSettings {

@@ -171,7 +171,6 @@ struct RefractionPassEngine {
 /// owns the frame loop (resize on surface change, render
 /// before the main view, destroy on teardown).
 final class RefractionPass {
-
     /// Half the viewport, rounded down, never below 1
     /// (the trunk's `(viewport / 2).coerceAtLeast(1)` —
     /// integer division, same aspect, so the main

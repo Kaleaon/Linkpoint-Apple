@@ -1,6 +1,7 @@
 import Foundation
 
 // MARK: - Client-side Animation Overrider (D261) — iOS shell side
+
 //
 // The Android half (Linkpoint-Android remote main `d7557524`,
 // feature commit `a60b1d1c`, shipped v2.0.0.106 "Linkpoint
@@ -360,8 +361,8 @@ struct ClientAoRuntimeState: Equatable {
     var activeSetId: String = ClientAoProfile.defaultSetId
     var activeSetName: String = "Default AO"
     var detectedSlot: ClientAoSlot = .stand
-    var playingAssetId: UUID? = nil
-    var playingName: String? = nil
+    var playingAssetId: UUID?
+    var playingName: String?
 }
 
 // MARK: - Controller (trunk verbatim)
@@ -380,8 +381,8 @@ struct ClientAoRuntimeState: Equatable {
 /// index advances one). Inject a deterministic closure
 /// for tests; the default is the system RNG.
 final class ClientAoController {
-    private var playingAssetId: UUID? = nil
-    private var playingName: String? = nil
+    private var playingAssetId: UUID?
+    private var playingName: String?
     /// Written on every evaluate, never read — kept for
     /// fidelity with the trunk, which does the same.
     private var lastSlot: ClientAoSlot = .stand
@@ -390,7 +391,7 @@ final class ClientAoController {
 
     private let randomIndex: (Int) -> Int
 
-    init(randomIndex: @escaping (Int) -> Int = { Int.random(in: 0..<$0) }) {
+    init(randomIndex: @escaping (Int) -> Int = { Int.random(in: 0 ..< $0) }) {
         self.randomIndex = randomIndex
     }
 
@@ -418,7 +419,8 @@ final class ClientAoController {
                 activeSetName: activeSet.name,
                 detectedSlot: slot,
                 playingAssetId: nil,
-                playingName: nil))
+                playingName: nil
+            ))
         }
 
         // Smart Sit Override: sitting on furniture with
@@ -431,7 +433,8 @@ final class ClientAoController {
                 activeSetName: activeSet.name,
                 detectedSlot: slot,
                 playingAssetId: nil,
-                playingName: nil))
+                playingName: nil
+            ))
         }
 
         let desired = selectAnimationForSlot(activeSet, slot: slot, nowMs: nowMs, forceNextStand: forceNextStand)
@@ -456,7 +459,8 @@ final class ClientAoController {
             activeSetName: activeSet.name,
             detectedSlot: slot,
             playingAssetId: playingAssetId,
-            playingName: playingName))
+            playingName: playingName
+        ))
     }
 
     /// Stop any active override cleanly (e.g. on

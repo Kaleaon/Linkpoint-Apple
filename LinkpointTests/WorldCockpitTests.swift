@@ -11,11 +11,10 @@
 // the SwiftUI views themselves are first-build pins (no Xcode
 // here — Apple proof pending, Appetize run over the landed head).
 
-import XCTest
 @testable import Linkpoint
+import XCTest
 
 final class WorldCockpitTests: XCTestCase {
-
     // MARK: - W5 cockpit state
 
     func testToggleToolOpensAndCloses() {
@@ -155,7 +154,8 @@ final class WorldCockpitTests: XCTestCase {
         let menu = WorldToolsMenu(cockpit: WorldCockpitState())
         XCTAssertEqual(
             menu.visibleItems,
-            [.photo, .gestures, .search, .camera, .quickTouch])
+            [.photo, .gestures, .search, .camera, .quickTouch]
+        )
     }
 
     func testVisibleItemsRlvaOnlyWhenEnabled() {

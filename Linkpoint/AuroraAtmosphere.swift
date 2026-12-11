@@ -194,7 +194,6 @@ struct AuroraEnvironmentInput: Equatable {
 /// Mie-inscatter atmospheric fog; unified bloom & exposure
 /// parameters for ES 3.0/2.0 and Filament.
 enum AuroraAtmosphere {
-
     /// Night/twilight aurora primary (emerald).
     static let auroraEmerald = SIMD3<Float>(0.14, 0.92, 0.60)
     /// Night/twilight aurora secondary (violet).
@@ -269,7 +268,8 @@ enum AuroraAtmosphere {
         } else {
             godRaysStrength = min(max(
                 cfg.godRaysIntensity * alignment * horizonFade * goldenHourBoost
-                    * cloudAccent * bodyScale * offScreenFade, 0), 1.0)
+                    * cloudAccent * bodyScale * offScreenFade, 0
+            ), 1.0)
         }
 
         let sunColor = input.lightColor
@@ -280,12 +280,14 @@ enum AuroraAtmosphere {
             godRaysColor = SIMD3<Float>(
                 min(max(sunColor.x * 0.78 + 0.28, 0.35), 1.25),
                 min(max(sunColor.y * 0.72 + 0.20, 0.28), 1.15),
-                min(max(sunColor.z * 0.58 + 0.10, 0.18), 1.05))
+                min(max(sunColor.z * 0.58 + 0.10, 0.18), 1.05)
+            )
         } else {
             godRaysColor = SIMD3<Float>(
                 min(max(moonRayTint.x * 0.75 + sunColor.x * 0.35, 0.35), 1.0),
                 min(max(moonRayTint.y * 0.75 + sunColor.y * 0.35, 0.45), 1.0),
-                min(max(moonRayTint.z * 0.80 + sunColor.z * 0.30, 0.60), 1.1))
+                min(max(moonRayTint.z * 0.80 + sunColor.z * 0.30, 0.60), 1.1)
+            )
         }
 
         // Sky aurora (northern lights) visibility: emerges naturally
@@ -319,7 +321,9 @@ enum AuroraAtmosphere {
                 Float(WaterFog.modifiedWaterFogDensity(
                     density: Double(input.waterFogDensity),
                     fogMod: Double(input.waterFogMod),
-                    underwater: true)), 0.02), 4.0)
+                    underwater: true
+                )), 0.02
+            ), 4.0)
         } else {
             fogDensity = min(max(hazeBase * cfg.fogDensityMultiplier, 0), 0.035)
         }
@@ -332,7 +336,8 @@ enum AuroraAtmosphere {
             fogHorizonColor = SIMD3<Float>(
                 min(max(input.waterFogColor.x, 0), 1),
                 min(max(input.waterFogColor.y, 0), 1),
-                min(max(input.waterFogColor.z, 0), 1))
+                min(max(input.waterFogColor.z, 0), 1)
+            )
         } else {
             let bh = input.blueHorizon
             let amb = input.ambientColor
@@ -340,13 +345,15 @@ enum AuroraAtmosphere {
             fogHorizonColor = SIMD3<Float>(
                 min(max(bh.x * dayMix + amb.x * (1 - dayMix), 0.02), 1),
                 min(max(bh.y * dayMix + amb.y * (1 - dayMix), 0.03), 1),
-                min(max(bh.z * dayMix + amb.z * (1 - dayMix), 0.05), 1))
+                min(max(bh.z * dayMix + amb.z * (1 - dayMix), 0.05), 1)
+            )
         }
 
         let fogInscatterColor = SIMD3<Float>(
             min(max(godRaysColor.x, 0.15), 1.15),
             min(max(godRaysColor.y, 0.15), 1.15),
-            min(max(godRaysColor.z, 0.15), 1.15))
+            min(max(godRaysColor.z, 0.15), 1.15)
+        )
         let fogInscatterPower: Float = input.sunUp ? 6.5 : 5.0
 
         let effectiveBloomEnabled = glowEnabled && cfg.bloomStrength > 0.01
@@ -374,7 +381,8 @@ enum AuroraAtmosphere {
             bloomEnabled: effectiveBloomEnabled,
             bloomStrength: effectiveBloomStrength,
             bloomThreshold: bloomThreshold,
-            exposure: exposure)
+            exposure: exposure
+        )
     }
 
     /// GLSL-style smoothstep (Android `AuroraAtmosphere.smoothstep`,
@@ -392,7 +400,8 @@ enum AuroraAtmosphere {
         SIMD3<Float>(
             a.y * b.z - a.z * b.y,
             a.z * b.x - a.x * b.z,
-            a.x * b.y - a.y * b.x)
+            a.x * b.y - a.y * b.x
+        )
     }
 
     private static func normalizeOrDefault(_ v: SIMD3<Float>, _ fallback: SIMD3<Float>) -> SIMD3<Float> {

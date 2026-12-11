@@ -11,11 +11,10 @@
 // here — no Xcode in this sandbox; these run on the first Xcode
 // build / Appetize run over the landed head.
 
-import XCTest
 @testable import Linkpoint
+import XCTest
 
 final class SettingsThemeStyleTests: XCTestCase {
-
     // MARK: - listSpacing (SettingsThemeStyle.kt:86)
 
     func testListSpacingEveryPackAtLeastEight() {
@@ -23,7 +22,8 @@ final class SettingsThemeStyleTests: XCTestCase {
         for layout in LayoutPacks.all {
             XCTAssertGreaterThanOrEqual(
                 SettingsThemeStyle.listSpacing(layout), 8,
-                "listSpacing floor failed for \(layout.key)")
+                "listSpacing floor failed for \(layout.key)"
+            )
         }
     }
 
@@ -39,7 +39,8 @@ final class SettingsThemeStyleTests: XCTestCase {
         for layout in LayoutPacks.all {
             XCTAssertEqual(
                 SettingsThemeStyle.listSpacing(layout), expected[layout.key],
-                "listSpacing wrong for \(layout.key)")
+                "listSpacing wrong for \(layout.key)"
+            )
         }
     }
 
@@ -65,7 +66,8 @@ final class SettingsThemeStyleTests: XCTestCase {
         for layout in LayoutPacks.all {
             XCTAssertEqual(
                 SettingsThemeStyle.buttonShape(layout), expected[layout.key],
-                "buttonShape wrong for \(layout.key)")
+                "buttonShape wrong for \(layout.key)"
+            )
         }
     }
 
@@ -82,7 +84,8 @@ final class SettingsThemeStyleTests: XCTestCase {
         XCTAssertEqual(LayoutPacks.polished.cornerSmall, 10)
         XCTAssertEqual(
             SettingsThemeStyle.buttonShape(.polished),
-            .rounded(LayoutPacks.polished.cornerSmall))
+            .rounded(LayoutPacks.polished.cornerSmall)
+        )
     }
 
     // MARK: - badgeShape (SettingsThemeStyle.kt:109)
@@ -99,7 +102,8 @@ final class SettingsThemeStyleTests: XCTestCase {
         for layout in LayoutPacks.all {
             XCTAssertEqual(
                 SettingsThemeStyle.badgeShape(layout), expected[layout.key],
-                "badgeShape wrong for \(layout.key)")
+                "badgeShape wrong for \(layout.key)"
+            )
         }
     }
 
@@ -140,29 +144,35 @@ final class SettingsThemeStyleTests: XCTestCase {
         for layout in LayoutPacks.all {
             XCTAssertEqual(
                 SettingsThemeStyle.headerMark(for: layout), expected[layout.key],
-                "headerMark wrong for \(layout.key)")
+                "headerMark wrong for \(layout.key)"
+            )
         }
     }
 
     func testHeaderMarkFourNewPacks() {
         XCTAssertEqual(
-            SettingsThemeStyle.headerMark(for: .pipBoy), .text("[::]"))
+            SettingsThemeStyle.headerMark(for: .pipBoy), .text("[::]")
+        )
         XCTAssertEqual(
             SettingsThemeStyle.headerMark(for: .stargate),
-            .roundedBar(width: 14, height: 6, cornerRadius: 2))
+            .roundedBar(width: 14, height: 6, cornerRadius: 2)
+        )
         XCTAssertEqual(
             SettingsThemeStyle.headerMark(for: .liquidGlass),
-            .shapedSquare(size: 10, shape: .pill))
+            .shapedSquare(size: 10, shape: .pill)
+        )
         XCTAssertEqual(
             SettingsThemeStyle.headerMark(for: .m3Expressive),
-            .shapedSquare(size: 10, shape: .pill))
+            .shapedSquare(size: 10, shape: .pill)
+        )
     }
 
     func testHeaderMarkPipBoyDiffersFromTerminal() {
         // The one-character trap: PIP_BOY is "[::]", TERMINAL is "::".
         XCTAssertNotEqual(
             SettingsThemeStyle.headerMark(for: .pipBoy),
-            SettingsThemeStyle.headerMark(for: .terminal))
+            SettingsThemeStyle.headerMark(for: .terminal)
+        )
     }
 
     func testHeaderMarkElseArmUsesBadgeShape() {
@@ -187,6 +197,7 @@ final class SettingsThemeStyleTests: XCTestCase {
     func testHeaderMarkStargateBarIsNotTheLcarsPill() {
         XCTAssertNotEqual(
             SettingsThemeStyle.headerMark(for: .stargate),
-            SettingsThemeStyle.headerMark(for: .lcars))
+            SettingsThemeStyle.headerMark(for: .lcars)
+        )
     }
 }

@@ -547,7 +547,7 @@ struct MinimapSnapshot {
     /// rather than a guessed one. The bridge does not set this
     /// field — it defaults nil and the feed waits on the
     /// verified heading source.
-    var cameraYawRadians: Float? = nil
+    var cameraYawRadians: Float?
 
     /// The status line (§2): real text only. `live minimap ·
     /// span 128 m · north-up` when live; `vector grid — no map

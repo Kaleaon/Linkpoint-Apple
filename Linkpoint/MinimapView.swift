@@ -86,6 +86,7 @@ struct MinimapView: View {
     private var parsedSlurlDestination: SlurlDestination? {
         slurlDestinationInput.isEmpty ? nil : SlurlParser.parse(slurlDestinationInput)
     }
+
     /// The 1 s poll timer (§4.7) — started on appear, stopped on
     /// disappear. Never runs in background.
     @State private var pollTimer: Timer?

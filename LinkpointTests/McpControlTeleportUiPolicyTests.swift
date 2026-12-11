@@ -1,29 +1,33 @@
 // McpControlTeleportUiPolicyTests.swift — STAGED cycle 447 (iOS).
 // Depends on cycle-445 McpAccessScope/McpPermissionProfile/
 // McpRelayProtocol. Apple proof pending (no Xcode).
-import XCTest
 @testable import Linkpoint
+import XCTest
 
 final class McpControlTeleportUiPolicyTests: XCTestCase {
     func testDisplayUrlPerScope() {
         XCTAssertEqual(McpControlCenterPolicy.primaryDisplayUrl(
             scope: .internetRelay, relayUrlStored: "", publicUrlStored: "",
-            runningEndpointUrl: nil, runningPublicEndpointUrl: nil, port: 8765),
-            "wss://your-relay.example.com/mcp-relay")
+            runningEndpointUrl: nil, runningPublicEndpointUrl: nil, port: 8765
+        ),
+        "wss://your-relay.example.com/mcp-relay")
         XCTAssertEqual(McpControlCenterPolicy.primaryDisplayUrl(
             scope: .remotePublic, relayUrlStored: "",
             publicUrlStored: "https://t.example.com/mcp",
             runningEndpointUrl: nil,
-            runningPublicEndpointUrl: "https://live.example.com/mcp", port: 8765),
-            "https://live.example.com/mcp")
+            runningPublicEndpointUrl: "https://live.example.com/mcp", port: 8765
+        ),
+        "https://live.example.com/mcp")
         XCTAssertEqual(McpControlCenterPolicy.primaryDisplayUrl(
             scope: .lan, relayUrlStored: "", publicUrlStored: "",
-            runningEndpointUrl: nil, runningPublicEndpointUrl: nil, port: 8765),
-            "http://0.0.0.0:8765/mcp")
+            runningEndpointUrl: nil, runningPublicEndpointUrl: nil, port: 8765
+        ),
+        "http://0.0.0.0:8765/mcp")
         XCTAssertEqual(McpControlCenterPolicy.primaryDisplayUrl(
             scope: .loopback, relayUrlStored: "", publicUrlStored: "",
-            runningEndpointUrl: nil, runningPublicEndpointUrl: nil, port: 8765),
-            "http://127.0.0.1:8765/mcp")
+            runningEndpointUrl: nil, runningPublicEndpointUrl: nil, port: 8765
+        ),
+        "http://127.0.0.1:8765/mcp")
     }
 
     func testScopePickerAndStatus() {
@@ -35,11 +39,13 @@ final class McpControlTeleportUiPolicyTests: XCTestCase {
         XCTAssertFalse(McpControlCenterPolicy
             .showsInternetSecurityBanner(.lan))
         XCTAssertEqual(McpControlCenterPolicy.statusSummary(
-            .running(scope: .internetRelay), relayStatusText: "Connected"),
-            "Running · Internet WSS Relay (Connected)")
+            .running(scope: .internetRelay), relayStatusText: "Connected"
+        ),
+        "Running · Internet WSS Relay (Connected)")
         XCTAssertEqual(McpControlCenterPolicy.statusSummary(
-            .stopped, relayStatusText: ""),
-            "Stopped · Toggle on to control & test Linkpoint via MCP")
+            .stopped, relayStatusText: ""
+        ),
+        "Stopped · Toggle on to control & test Linkpoint via MCP")
     }
 
     func testUrlFieldStates() {
@@ -48,9 +54,10 @@ final class McpControlTeleportUiPolicyTests: XCTestCase {
         XCTAssertEqual(blank.supportingText,
                        "Point your reverse proxy/tunnel at 127.0.0.1:8765")
         let relayBlank = McpControlCenterPolicy.relayFieldState(
-            input: "", relayStatusText: "Off")
+            input: "", relayStatusText: "Off"
+        )
         XCTAssertEqual(relayBlank.supportingText,
-            "Connects outbound via TLS WebSocket to bypass carrier CGNAT/NAT.")
+                       "Connects outbound via TLS WebSocket to bypass carrier CGNAT/NAT.")
     }
 
     func testTeleportAge() {
@@ -68,7 +75,8 @@ final class McpControlTeleportUiPolicyTests: XCTestCase {
             "1h ago")
         XCTAssertEqual(TeleportHistoryDropdownPolicy
             .formatRecentTeleportAge(
-                timestampMs: now - 72 * 3_600_000, nowMs: now), "3d ago")
+                timestampMs: now - 72 * 3_600_000, nowMs: now
+            ), "3d ago")
     }
 
     func testHistoryFilterMerge() {
@@ -81,7 +89,9 @@ final class McpControlTeleportUiPolicyTests: XCTestCase {
             incoming: [a],
             existing: [TeleportHistoryEntry(
                 regionName: "SameSpot", regionHandle: 100,
-                x: 129.9, y: 64.2, z: 22, timestampMs: 200)])
+                x: 129.9, y: 64.2, z: 22, timestampMs: 200
+            )]
+        )
         XCTAssertEqual(merged.count, 1)
         XCTAssertEqual(TeleportHistoryFilter.defaultMaxRecent, 32)
         XCTAssertEqual(TeleportHistoryFilter.filter([a], query: "haven 128").count, 1)
@@ -90,9 +100,11 @@ final class McpControlTeleportUiPolicyTests: XCTestCase {
 
     func testBannerPolicy() {
         XCTAssertFalse(TeleportBannerPolicy.shouldShowBanner(
-            hasState: true, mode: .silentLocal, phase: .other))
+            hasState: true, mode: .silentLocal, phase: .other
+        ))
         XCTAssertTrue(TeleportBannerPolicy.shouldShowBanner(
-            hasState: true, mode: .silentLocal, phase: .failed))
+            hasState: true, mode: .silentLocal, phase: .failed
+        ))
         XCTAssertEqual(TeleportBannerPolicy.enterFadeDurationMs, 200)
         XCTAssertEqual(TeleportBannerPolicy.exitFadeDurationMs, 260)
         XCTAssertEqual(TeleportBannerPolicy.enterTransition(reducedMotion: true),
@@ -104,24 +116,32 @@ final class McpControlTeleportUiPolicyTests: XCTestCase {
     func testRootNavAndSplit() {
         XCTAssertTrue(RootMcpNavPolicy.inOwnMcpCard(
             disconnected: true, startupOverlay: "MCP_AGENT",
-            activeTab: nil, activeMore: nil))
+            activeTab: nil, activeMore: nil
+        ))
         XCTAssertFalse(RootMcpNavPolicy.showsApprovalOverlay(
-            pendingCount: 2, inOwnMcpCard: true))
+            pendingCount: 2, inOwnMcpCard: true
+        ))
         XCTAssertEqual(RootMcpNavPolicy.resolveTabRequest(
-            "world", knownTabs: ["CHAT", "WORLD"]), "WORLD")
+            "world", knownTabs: ["CHAT", "WORLD"]
+        ), "WORLD")
         XCTAssertTrue(RootMcpNavPolicy.useSplitCockpit(
-            isWorldTab: true, isZen: false, width: 840, enabled: true))
+            isWorldTab: true, isZen: false, width: 840, enabled: true
+        ))
         XCTAssertFalse(RootMcpNavPolicy.useSplitCockpit(
-            isWorldTab: true, isZen: false, width: 839, enabled: true))
+            isWorldTab: true, isZen: false, width: 839, enabled: true
+        ))
     }
 
     func testPrefsPolicy() {
         XCTAssertEqual(McpPrefsPolicy.parseAccessScope(
-            saved: "INTERNET_RELAY", lanEnabled: false), .internetRelay)
+            saved: "INTERNET_RELAY", lanEnabled: false
+        ), .internetRelay)
         XCTAssertEqual(McpPrefsPolicy.parseAccessScope(
-            saved: nil, lanEnabled: true), .lan)
+            saved: nil, lanEnabled: true
+        ), .lan)
         XCTAssertEqual(McpPrefsPolicy.parseAccessScope(
-            saved: "BOGUS", lanEnabled: false), .loopback)
+            saved: "BOGUS", lanEnabled: false
+        ), .loopback)
         XCTAssertTrue(McpPrefsPolicy.lanFlag(for: .remotePublic))
         XCTAssertFalse(McpPrefsPolicy.lanFlag(for: .internetRelay))
         XCTAssertEqual(McpPrefsPolicy.storedUrl("  https://x.example.com  "),
@@ -165,11 +185,14 @@ final class McpControlTeleportUiPolicyTests: XCTestCase {
                                         assetId: "missing")
         let items = [notecard, noteLink, texLink]
         XCTAssertEqual(InventoryActionPolicy.assetTypeLabel(
-            items: items, item: noteLink), "Notecard link")
+            items: items, item: noteLink
+        ), "Notecard link")
         XCTAssertEqual(InventoryActionPolicy.primaryTapDecision(
-            items: items, item: noteLink), .openNotecardReader)
+            items: items, item: noteLink
+        ), .openNotecardReader)
         XCTAssertEqual(InventoryActionPolicy.primaryTapDecision(
-            items: items, item: texLink), .openActionSheet)
+            items: items, item: texLink
+        ), .openActionSheet)
     }
 
     func testNavTouches() {
@@ -177,9 +200,11 @@ final class McpControlTeleportUiPolicyTests: XCTestCase {
         XCTAssertEqual(McpNavTouchPolicy.resolveOverlayRequest("mcp_agent"),
                        "MCP_AGENT")
         XCTAssertEqual(McpNavTouchPolicy.outfitSummary(
-            wearableCount: 3, bomCount: 1, hiddenClassicSlots: 2),
-            "3 wearables (1 BoM layers) · 2 classic slot(s) BoM-active")
+            wearableCount: 3, bomCount: 1, hiddenClassicSlots: 2
+        ),
+        "3 wearables (1 BoM layers) · 2 classic slot(s) BoM-active")
         XCTAssertEqual(McpNavTouchPolicy.breadcrumbTakeCount(
-            limit: 30, maxBreadcrumbs: 100, available: 50), 30)
+            limit: 30, maxBreadcrumbs: 100, available: 50
+        ), 30)
     }
 }

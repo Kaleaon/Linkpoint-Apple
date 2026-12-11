@@ -81,7 +81,6 @@ enum PresetGroupHeaderMark: Equatable {
 /// shape, badge shape, and the preset-group header-strip mark.
 /// Pure functions of `LayoutPack` — no view state, no environment.
 enum SettingsThemeStyle {
-
     /// `SettingsThemeStyle.listSpacing` — `SettingsThemeStyle.kt:86`.
     /// 4-new-pack arms: PIP_BOY 10, STARGATE_COMMAND 12,
     /// LIQUID_GLASS + M3_EXPRESSIVE 14.

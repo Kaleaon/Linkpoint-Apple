@@ -99,7 +99,6 @@ struct AdaptiveBudgetSnapshot: Equatable {
 /// main thread) — this class holds no lock, matching
 /// `AdaptiveQualitySession`.
 final class AdaptiveFrameGovernor {
-
     static let emaAlpha: Float = 0.14
     static let pressureRatio: Float = 1.08
     static let relaxRatio: Float = 0.78
@@ -122,7 +121,8 @@ final class AdaptiveFrameGovernor {
         self.stepDownThresholdFrames = stepDownThresholdFrames
         self.stepUpThresholdFrames = stepUpThresholdFrames
         self.currentSnapshot = AdaptiveFrameGovernor.snapshot(
-            for: .full, emaMs: 16.0, targetMs: 16.67)
+            for: .full, emaMs: 16.0, targetMs: 16.67
+        )
     }
 
     func reset() {
@@ -131,7 +131,8 @@ final class AdaptiveFrameGovernor {
         overloadedFrames = 0
         healthyFrames = 0
         currentSnapshot = AdaptiveFrameGovernor.snapshot(
-            for: .full, emaMs: 16.0, targetMs: 16.67)
+            for: .full, emaMs: 16.0, targetMs: 16.67
+        )
     }
 
     /// Record the latest measured frame interval (nanoseconds)
@@ -158,7 +159,8 @@ final class AdaptiveFrameGovernor {
             overloadedFrames = 0
             healthyFrames = 0
             let snap = AdaptiveFrameGovernor.snapshot(
-                for: currentTier, emaMs: emaFrameMs, targetMs: targetMs)
+                for: currentTier, emaMs: emaFrameMs, targetMs: targetMs
+            )
             currentSnapshot = snap
             return snap
         }
@@ -188,7 +190,8 @@ final class AdaptiveFrameGovernor {
         }
 
         let snap = AdaptiveFrameGovernor.snapshot(
-            for: currentTier, emaMs: emaFrameMs, targetMs: targetMs)
+            for: currentTier, emaMs: emaFrameMs, targetMs: targetMs
+        )
         currentSnapshot = snap
         return snap
     }
@@ -205,7 +208,8 @@ final class AdaptiveFrameGovernor {
         let nanos = Int64((seconds * 1_000_000_000).rounded())
         return recordFrameTimeNanos(
             nanos, targetFps: targetFps,
-            batterySaverEnabled: batterySaverEnabled)
+            batterySaverEnabled: batterySaverEnabled
+        )
     }
 
     /// ~2/sec fallback feed sharing the
@@ -222,12 +226,14 @@ final class AdaptiveFrameGovernor {
         guard fps > 0 else {
             return recordFrameTimeNanos(
                 0, targetFps: targetFps,
-                batterySaverEnabled: batterySaverEnabled)
+                batterySaverEnabled: batterySaverEnabled
+            )
         }
         let nanos = Int64(1_000_000_000 / fps)
         return recordFrameTimeNanos(
             nanos, targetFps: targetFps,
-            batterySaverEnabled: batterySaverEnabled)
+            batterySaverEnabled: batterySaverEnabled
+        )
     }
 
     private static func snapshot(
@@ -251,7 +257,8 @@ final class AdaptiveFrameGovernor {
                 particleStepDivisor: 1,
                 distantDiscardBoost: 0,
                 preferCompactOpaqueRgb565: false,
-                predictivePreloadsAllowed: true)
+                predictivePreloadsAllowed: true
+            )
         case .balanced:
             return AdaptiveBudgetSnapshot(
                 tier: tier,
@@ -267,7 +274,8 @@ final class AdaptiveFrameGovernor {
                 particleStepDivisor: 2,
                 distantDiscardBoost: 1,
                 preferCompactOpaqueRgb565: false,
-                predictivePreloadsAllowed: true)
+                predictivePreloadsAllowed: true
+            )
         case .conserve:
             return AdaptiveBudgetSnapshot(
                 tier: tier,
@@ -283,7 +291,8 @@ final class AdaptiveFrameGovernor {
                 particleStepDivisor: 3,
                 distantDiscardBoost: 2,
                 preferCompactOpaqueRgb565: true,
-                predictivePreloadsAllowed: false)
+                predictivePreloadsAllowed: false
+            )
         }
     }
 }

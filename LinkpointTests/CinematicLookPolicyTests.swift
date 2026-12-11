@@ -1,8 +1,9 @@
+@testable import Linkpoint
+
 // Mirror cycle 417 (STAGED) — XCTest mirror of the Android
 // 087c87c7 CinematicLook contract. Runs at first Xcode build;
 // Apple proof pending (no Xcode in the staging sandbox).
 import XCTest
-@testable import Linkpoint
 
 final class CinematicLookPolicyTests: XCTestCase {
     func testDefaultsResolveNeutralAndInactive() {

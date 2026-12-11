@@ -1,9 +1,9 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 /// Radar parity tests (mirror cycle 184, Android c1c850b5).
@@ -16,31 +16,37 @@ import XCTest
 /// session-level rules are tested here through the pure state
 /// machines (TeleportHistoryState, AutoPilotEngine) instead.
 final class RadarParityTests: XCTestCase {
-
     // MARK: - Slash parser (Android WorldChatBarTest)
 
     func testSlashParserLocalCoordsAndDestinations() {
         XCTAssertEqual(
             SlashCommandParser.parse("/tp 128 64 30"),
-            .teleportLocalCoords(x: 128, y: 64, z: 30))
+            .teleportLocalCoords(x: 128, y: 64, z: 30)
+        )
         XCTAssertEqual(
             SlashCommandParser.parse("/tp 128, 64"),
-            .teleportLocalCoords(x: 128, y: 64, z: nil))
+            .teleportLocalCoords(x: 128, y: 64, z: nil)
+        )
         XCTAssertEqual(
             SlashCommandParser.parse("/tp Ahern/128/128/25"),
-            .teleportDestination(regionName: "Ahern", x: 128, y: 128, z: 25))
+            .teleportDestination(regionName: "Ahern", x: 128, y: 128, z: 25)
+        )
         XCTAssertEqual(
             SlashCommandParser.parse("/tp secondlife://Ahern/100/200/35"),
-            .teleportDestination(regionName: "Ahern", x: 100, y: 200, z: 35))
+            .teleportDestination(regionName: "Ahern", x: 100, y: 200, z: 35)
+        )
         XCTAssertEqual(
             SlashCommandParser.parse("/tp Sandbox Island 50 60 22"),
-            .teleportDestination(regionName: "Sandbox Island", x: 50, y: 60, z: 22))
+            .teleportDestination(regionName: "Sandbox Island", x: 50, y: 60, z: 22)
+        )
         XCTAssertEqual(
             SlashCommandParser.parse("/tp Ahern 100 200"),
-            .teleportDestination(regionName: "Ahern", x: 100, y: 200, z: 25))
+            .teleportDestination(regionName: "Ahern", x: 100, y: 200, z: 25)
+        )
         XCTAssertEqual(
             SlashCommandParser.parse("/tp Ahern"),
-            .teleportDestination(regionName: "Ahern", x: 128, y: 128, z: 25))
+            .teleportDestination(regionName: "Ahern", x: 128, y: 128, z: 25)
+        )
     }
 
     func testSlashParserHomeLandmarkFollowStopLookAt() {
@@ -49,20 +55,25 @@ final class RadarParityTests: XCTestCase {
         XCTAssertEqual(SlashCommandParser.parse("/sethome"), .setHomeHere)
         XCTAssertEqual(
             SlashCommandParser.parse("/landmark"),
-            .createLandmarkHere(name: nil))
+            .createLandmarkHere(name: nil)
+        )
         XCTAssertEqual(
             SlashCommandParser.parse("/landmark Club Dock"),
-            .createLandmarkHere(name: "Club Dock"))
+            .createLandmarkHere(name: "Club Dock")
+        )
         XCTAssertEqual(
             SlashCommandParser.parse("/lm Club Dock"),
-            .createLandmarkHere(name: "Club Dock"))
+            .createLandmarkHere(name: "Club Dock")
+        )
         XCTAssertEqual(
             SlashCommandParser.parse("/follow Pal Friendly"),
-            .followResident(query: "Pal Friendly"))
+            .followResident(query: "Pal Friendly")
+        )
         XCTAssertEqual(SlashCommandParser.parse("/stop"), .stopAutoPilot)
         XCTAssertEqual(
             SlashCommandParser.parse("/lookat Pal"),
-            .lookAtResident(query: "Pal"))
+            .lookAtResident(query: "Pal")
+        )
         // Commands are case-insensitive (Android lowercases the token).
         XCTAssertEqual(SlashCommandParser.parse("/TP 128 64 30"),
                        .teleportLocalCoords(x: 128, y: 64, z: 30))
@@ -72,36 +83,45 @@ final class RadarParityTests: XCTestCase {
     func testSlashParserChatRangesChannelsAndFallbacks() {
         XCTAssertEqual(
             SlashCommandParser.parse("/shout hello everyone", range: .say),
-            .sendChat(message: "hello everyone", chatType: 2, channel: 0))
+            .sendChat(message: "hello everyone", chatType: 2, channel: 0)
+        )
         XCTAssertEqual(
             SlashCommandParser.parse("/whisper quiet message", range: .shout),
-            .sendChat(message: "quiet message", chatType: 0, channel: 0))
+            .sendChat(message: "quiet message", chatType: 0, channel: 0)
+        )
         XCTAssertEqual(
             SlashCommandParser.parse("/say normal say", range: .shout),
-            .sendChat(message: "normal say", chatType: 1, channel: 0))
+            .sendChat(message: "normal say", chatType: 1, channel: 0)
+        )
         // /me is sent verbatim on channel 0 (Android's
         // parseLocalChatCommand has no /me special case).
         XCTAssertEqual(
             SlashCommandParser.parse("/me dances", range: .say),
-            .sendChat(message: "/me dances", chatType: 1, channel: 0))
+            .sendChat(message: "/me dances", chatType: 1, channel: 0)
+        )
         XCTAssertEqual(
             SlashCommandParser.parse("/42 activate", range: .say),
-            .sendChat(message: "activate", chatType: 1, channel: 42))
+            .sendChat(message: "activate", chatType: 1, channel: 42)
+        )
         // Plain text takes the composer's range.
         XCTAssertEqual(
             SlashCommandParser.parse("hello", range: .say),
-            .sendChat(message: "hello", chatType: 1, channel: 0))
+            .sendChat(message: "hello", chatType: 1, channel: 0)
+        )
         XCTAssertEqual(
             SlashCommandParser.parse("hello", range: .shout),
-            .sendChat(message: "hello", chatType: 2, channel: 0))
+            .sendChat(message: "hello", chatType: 2, channel: 0)
+        )
         // A known command word with unexpected args falls through to
         // verbatim chat — Android's actual behaviour, pinned here.
         XCTAssertEqual(
             SlashCommandParser.parse("/home extra", range: .say),
-            .sendChat(message: "/home extra", chatType: 1, channel: 0))
+            .sendChat(message: "/home extra", chatType: 1, channel: 0)
+        )
         XCTAssertEqual(
             SlashCommandParser.parse("/frobnicate x", range: .say),
-            .sendChat(message: "/frobnicate x", chatType: 1, channel: 0))
+            .sendChat(message: "/frobnicate x", chatType: 1, channel: 0)
+        )
     }
 
     func testSlashParserEmptyAndMissingArgumentsReturnNil() {
@@ -138,7 +158,7 @@ final class RadarParityTests: XCTestCase {
 
     func testTeleportHistoryCapsAt32() {
         var history = TeleportHistoryState()
-        for i in 0..<35 {
+        for i in 0 ..< 35 {
             history.recordDeparture(entry("R\(i)", Float(10 + i * 10)))
         }
         XCTAssertEqual(history.backStack.count, 32)
@@ -252,7 +272,8 @@ final class RadarParityTests: XCTestCase {
         var engine = AutoPilotEngine()
         XCTAssertTrue(engine.startFollowing(
             targetId: target, targetName: "Neighbor Resident",
-            targetPosition: (129, 129, 25), from: (128, 128, 25)))
+            targetPosition: (129, 129, 25), from: (128, 128, 25)
+        ))
         // Within 2.5 m: face the target, stop walking.
         let pause = engine.step(myPosition: (128, 128, 25), bodyYaw: 0, targetPosition: (129, 129, 25))
         guard case .steering(let movement, let updated) = pause else {
@@ -291,7 +312,8 @@ final class RadarParityTests: XCTestCase {
         var engine = AutoPilotEngine()
         XCTAssertTrue(engine.startFollowing(
             targetId: target, targetName: "Neighbor Resident",
-            targetPosition: (140, 150, 32), from: (128, 128, 25)))
+            targetPosition: (140, 150, 32), from: (128, 128, 25)
+        ))
         let gone = engine.step(myPosition: (128, 128, 25), bodyYaw: 0, targetPosition: nil)
         XCTAssertEqual(gone, .targetGone(message: "Neighbor Resident is no longer nearby"))
         XCTAssertEqual(engine.state, .idle)
@@ -302,7 +324,8 @@ final class RadarParityTests: XCTestCase {
         var engine = AutoPilotEngine()
         XCTAssertFalse(engine.startFollowing(
             targetId: target, targetName: "Ghost",
-            targetPosition: nil, from: (128, 128, 25)))
+            targetPosition: nil, from: (128, 128, 25)
+        ))
         XCTAssertEqual(engine.state, .idle)
     }
 
@@ -324,20 +347,23 @@ final class RadarParityTests: XCTestCase {
         // Our grant echoes back as rightsGiven.
         let afterGrant = RadarFriendList.applyingChangeUserRights(
             [friend], agentId: agentId, messageAgentId: agentId,
-            rights: [(friendId, 3)])
+            rights: [(friendId, 3)]
+        )
         XCTAssertEqual(afterGrant[0].rightsGiven, 3)
         XCTAssertEqual(afterGrant[0].rightsHas, 0)
         // Their grant echoes back as rightsHas.
         let afterTheirs = RadarFriendList.applyingChangeUserRights(
             [friend], agentId: agentId, messageAgentId: friendId,
-            rights: [(agentId, 5)])
+            rights: [(agentId, 5)]
+        )
         XCTAssertEqual(afterTheirs[0].rightsGiven, 0)
         XCTAssertEqual(afterTheirs[0].rightsHas, 5)
         // A third party naming the friend updates rightsGiven.
         let stranger = UUID(uuidString: "66666666-6666-6666-6666-666666666666")!
         let afterThird = RadarFriendList.applyingChangeUserRights(
             [friend], agentId: agentId, messageAgentId: stranger,
-            rights: [(friendId, 1)])
+            rights: [(friendId, 1)]
+        )
         XCTAssertEqual(afterThird[0].rightsGiven, 1)
     }
 
@@ -390,7 +416,8 @@ final class RadarParityTests: XCTestCase {
         let msg = RadarWire.setStartLocationRequest(
             agentId: agentId, sessionId: sessionId,
             simName: "Ahern", position: (100, 110, 25),
-            lookAt: (1, 0, 0), locationId: 1)
+            lookAt: (1, 0, 0), locationId: 1
+        )
         XCTAssertEqual(msg.id, RadarWire.setStartLocationRequestId)
         var reader = RadarWireReader(msg.body)
         XCTAssertEqual(reader.uuid(), agentId)
@@ -414,7 +441,8 @@ final class RadarParityTests: XCTestCase {
             folderId: folderId, transactionId: transactionId,
             callbackId: 7, nextOwnerMask: 0x0008_E000,
             assetType: 3, invType: 3, wearableType: 0,
-            name: "Ahern (128, 128, 25)", description: "Landmark")
+            name: "Ahern (128, 128, 25)", description: "Landmark"
+        )
         XCTAssertEqual(msg.id, RadarWire.createInventoryItemId)
         var reader = RadarWireReader(msg.body)
         XCTAssertEqual(reader.uuid(), agentId)
@@ -449,7 +477,8 @@ final class RadarParityTests: XCTestCase {
         let offer = TeleportRequestOffer(
             id: UUID(uuidString: "88888888-8888-8888-8888-888888888888")!,
             fromName: "Neighbor Resident", text: "Please teleport me",
-            fromId: friendId)
+            fromId: friendId
+        )
         XCTAssertEqual(offer.accept(), .sendLure)
         XCTAssertEqual(offer.refuse(), .noPacket)
     }
@@ -492,18 +521,21 @@ final class RadarParityTests: XCTestCase {
         let far = RadarNearbyAvatar(id: UUID(uuidString: "00000000-0000-0000-0000-00000000000b")!, name: "Far Dot", x: 200, y: 40, z: 25)
         let hit = RadarMapGeometry.hitTestAvatarOnCanvas(
             tapX: 68, tapY: 66, canvasWidth: 256, canvasHeight: 256,
-            nearby: [near, far], hitRadiusPx: 20)
+            nearby: [near, far], hitRadiusPx: 20
+        )
         XCTAssertEqual(hit?.id, near.id)
         let miss = RadarMapGeometry.hitTestAvatarOnCanvas(
             tapX: 128, tapY: 128, canvasWidth: 256, canvasHeight: 256,
-            nearby: [near, far], hitRadiusPx: 20)
+            nearby: [near, far], hitRadiusPx: 20
+        )
         XCTAssertNil(miss)
     }
 
     func testTeleportToAvatarPersonalSpaceOffset() {
         // Scene-precision target: 1.5 m back toward the viewer.
         let dest = RadarMapGeometry.teleportToAvatarDestination(
-            target: (140, 150, 32), myPosition: (128, 128, 25), targetIsCoarse: false)
+            target: (140, 150, 32), myPosition: (128, 128, 25), targetIsCoarse: false
+        )
         XCTAssertEqual(dest.x, 139.28, accuracy: 0.01)
         XCTAssertEqual(dest.y, 148.68, accuracy: 0.01)
         XCTAssertEqual(dest.z, 32, accuracy: 0.01)
@@ -511,11 +543,13 @@ final class RadarParityTests: XCTestCase {
         // tz = max(coarseZ, myZ) — pinned here, follow-up 2 records
         // that it should be the target's z, not max(target, mine).
         let coarse = RadarMapGeometry.teleportToAvatarDestination(
-            target: (140, 150, 20), myPosition: (128, 128, 25), targetIsCoarse: true)
+            target: (140, 150, 20), myPosition: (128, 128, 25), targetIsCoarse: true
+        )
         XCTAssertEqual(coarse.z, 25, accuracy: 0.01)
         // Same spot: the offset falls back to -1.5 m on X.
         let same = RadarMapGeometry.teleportToAvatarDestination(
-            target: (128, 128, 25), myPosition: (128, 128, 25), targetIsCoarse: false)
+            target: (128, 128, 25), myPosition: (128, 128, 25), targetIsCoarse: false
+        )
         XCTAssertEqual(same.x, 126.5, accuracy: 0.01)
         XCTAssertEqual(same.y, 128, accuracy: 0.01)
     }
@@ -543,16 +577,20 @@ final class RadarParityTests: XCTestCase {
     func testLandmarkNameFallbacks() {
         XCTAssertEqual(
             RadarHomeLandmark.landmarkName(customName: "Club Dock", parcelName: "The Pub", regionName: "Ahern", x: 128, y: 128, z: 25),
-            "Club Dock")
+            "Club Dock"
+        )
         XCTAssertEqual(
             RadarHomeLandmark.landmarkName(customName: nil, parcelName: "The Pub", regionName: "Ahern", x: 128, y: 128, z: 25),
-            "The Pub, Ahern (128, 128, 25)")
+            "The Pub, Ahern (128, 128, 25)"
+        )
         XCTAssertEqual(
             RadarHomeLandmark.landmarkName(customName: nil, parcelName: nil, regionName: "Ahern", x: 128, y: 128, z: 25),
-            "Ahern (128, 128, 25)")
+            "Ahern (128, 128, 25)"
+        )
         XCTAssertEqual(
             RadarHomeLandmark.landmarkDescription(regionName: "Ahern", x: 128, y: 128, z: 25),
-            "Ahern (128, 128, 25)")
+            "Ahern (128, 128, 25)"
+        )
     }
 
     // MARK: - Aurora normal-transform guard (c1c850b5 GLSL rule)

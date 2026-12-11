@@ -34,7 +34,6 @@ import Foundation
 /// load and save before any login (the apply itself needs a
 /// session).
 enum LanguagePreferenceStore {
-
     /// The file name inside the account directory. The format
     /// version lives inside the file (`#
     /// linkpoint-language-preference v1`), not in the name — a

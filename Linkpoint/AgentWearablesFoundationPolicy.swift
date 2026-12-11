@@ -36,14 +36,14 @@ enum AgentWearablesFoundationPolicy {
     static let assetClothing = 5
     static let assetObject = 6
     static let assetBodyPart = 13
-    static let assetLink = 24         // AT_LINK
-    static let assetLinkFolder = 25   // AT_LINK_FOLDER
+    static let assetLink = 24 // AT_LINK
+    static let assetLinkFolder = 25 // AT_LINK_FOLDER
     static let assetMesh = 49
     static let invTypeFolder = 8
     static let invTypeWearable = 18
-    static let wearableEntryBytes = 33  // itemId 16 + assetId 16 + type 1
+    static let wearableEntryBytes = 33 // itemId 16 + assetId 16 + type 1
     static let maxEncodedEntries = 255
-    static let linkNameTruncation = 254  // PR59; removed by PR69/422
+    static let linkNameTruncation = 254 // PR59; removed by PR69/422
 
     // Slot codes 0...16; 0...3 (Shape/Skin/Hair/Eyes) are the
     // mandatory body parts (WearableType.isBodyPart; PR59
@@ -52,6 +52,7 @@ enum AgentWearablesFoundationPolicy {
     static func isMandatoryBodyPart(code: Int) -> Bool {
         code >= 0 && code <= 3
     }
+
     static func isKnownSlot(code: Int) -> Bool {
         code >= 0 && code <= 16
     }
@@ -65,6 +66,7 @@ enum AgentWearablesFoundationPolicy {
     static func encodedEntryCount(_ wearables: Int) -> Int {
         min(max(0, wearables), maxEncodedEntries)
     }
+
     static func encodedTypeByte(code: Int) -> Int { code & 0xFF }
     static func encodedPayloadBytes(entries: Int) -> Int {
         // agent 16 + session 16 + serial 4 + count 1 + 33/entry
@@ -107,6 +109,7 @@ enum AgentWearablesFoundationPolicy {
     enum NameSource: Equatable {
         case entry, inventory, existingWorn, slotLabel
     }
+
     static func nameSource(
         entryNameBlank: Bool, inventoryNamePresent: Bool,
         existingSameItem: Bool
@@ -116,6 +119,7 @@ enum AgentWearablesFoundationPolicy {
         if existingSameItem { return .existingWorn }
         return .slotLabel
     }
+
     static func inboundEntryKept(itemIdIsNull: Bool) -> Bool {
         !itemIdIsNull
     }
@@ -164,6 +168,7 @@ enum AgentWearablesFoundationPolicy {
     enum LinkedResolution: Equatable {
         case original, loadedTarget
     }
+
     static func resolveLinked(
         assetType: Int, hasAssetId: Bool, targetLoaded: Bool
     ) -> LinkedResolution {
@@ -201,6 +206,7 @@ enum AgentWearablesFoundationPolicy {
     ) -> Bool {
         !globallyRestricted && (!layerSpecified || !layerRestricted)
     }
+
     static func canModifyOutfit(canAdd: Bool, canRemove: Bool) -> Bool {
         canAdd && canRemove
     }
@@ -217,6 +223,7 @@ enum AgentWearablesFoundationPolicy {
     enum WearRoute: Equatable {
         case wear, attach, refusedRlva, refusedNotWearable
     }
+
     static func wearRoute(
         slot: Int?, assetType: Int,
         canAddLayer: Bool, slotOccupied: Bool, canRemoveLayer: Bool
@@ -230,6 +237,7 @@ enum AgentWearablesFoundationPolicy {
         }
         return .wear
     }
+
     static func replacedIdsCount(
         hadExisting: Bool, existingDiffers: Bool
     ) -> Int {
@@ -245,6 +253,7 @@ enum AgentWearablesFoundationPolicy {
     enum TakeOffRoute: Equatable {
         case takeOff, refusedMandatory, refusedRlva, absent
     }
+
     static func takeOffRoute(
         slot: Int, canRemoveLayer: Bool, slotOccupied: Bool
     ) -> TakeOffRoute {
@@ -263,6 +272,7 @@ enum AgentWearablesFoundationPolicy {
         case delegateToSlot, cofLinkOnly, refusedMandatory,
              refusedRlva, notFound
     }
+
     static func takeOffItemRoute(
         wornHit: Bool, cofHit: Bool, cofSlot: Int?,
         canRemoveLayer: Bool
@@ -308,6 +318,7 @@ enum AgentWearablesFoundationPolicy {
     enum CreateLinkOutcome: Equatable {
         case aisReturnedId, freshRandomId
     }
+
     static func createLinkOutcome(
         aisAttempted: Bool, aisThrew: Bool, returnedIdParses: Bool
     ) -> CreateLinkOutcome {
@@ -316,6 +327,7 @@ enum AgentWearablesFoundationPolicy {
         }
         return .freshRandomId
     }
+
     static func truncatedLinkName(_ name: String) -> String {
         String(name.prefix(linkNameTruncation))
     }
@@ -341,12 +353,14 @@ enum AgentWearablesFoundationPolicy {
         (assetType == assetClothing || assetType == assetBodyPart)
             ? invTypeWearable : targetInvType
     }
+
     static func alreadyLinked(
         entryIdIsTarget: Bool, entryIsLink: Bool,
         entryAssetIdIsTarget: Bool
     ) -> Bool {
         entryIdIsTarget || (entryIsLink && entryAssetIdIsTarget)
     }
+
     static func isStaleForReplaced(
         entryIdInSet: Bool, entryIsLink: Bool,
         entryAssetIdInSet: Bool
@@ -371,9 +385,11 @@ enum AgentWearablesFoundationPolicy {
     static func outfitGate(replace: Bool, canModify: Bool, canAdd: Bool) -> Bool {
         replace ? canModify : canAdd
     }
+
     enum CofReplaceAction: Equatable {
         case keep, staleOnly, detachAndStale
     }
+
     static func cofReplaceAction(
         entryAssetType: Int, resolvedSlot: Int?,
         resolvedAssetType: Int
@@ -388,6 +404,7 @@ enum AgentWearablesFoundationPolicy {
         }
         return .keep
     }
+
     static func outfitTransmits(applied: Int, removed: Int) -> Bool {
         applied > 0 || removed > 0
     }
@@ -400,6 +417,7 @@ enum AgentWearablesFoundationPolicy {
     static func batchTransmits(appliedWearables: Int) -> Bool {
         appliedWearables > 0
     }
+
     static func batchCount(applied: Int, attachments: Int) -> Int {
         applied + attachments
     }
@@ -418,6 +436,7 @@ enum AgentWearablesFoundationPolicy {
     static func takeOffRowEnabled(isMandatory: Bool) -> Bool {
         !isMandatory
     }
+
     static func currentlyWornTotal(
         wornWearables: Int, uncountedAttachments: Int
     ) -> Int {

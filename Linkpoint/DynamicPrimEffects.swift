@@ -50,7 +50,7 @@ struct FlexibleParams: Equatable {
         let wind = Float(b3) / 10
         func f32(at offset: Int) -> Float {
             var bits: UInt32 = 0
-            for i in 0..<4 {
+            for i in 0 ..< 4 {
                 bits |= UInt32(bytes[offset + i]) << (8 * i)
             }
             let v = Float(bitPattern: bits)
@@ -59,7 +59,8 @@ struct FlexibleParams: Equatable {
         return FlexibleParams(
             softness: softness, gravity: gravity, drag: drag,
             wind: wind, tension: tension,
-            force: CameraVec3(x: f32(at: 4), y: f32(at: 8), z: f32(at: 12)))
+            force: CameraVec3(x: f32(at: 4), y: f32(at: 8), z: f32(at: 12))
+        )
     }
 
     /// Procedurally bend a prim's vertices along its local +Z spine
@@ -75,7 +76,7 @@ struct FlexibleParams: Equatable {
         let n = face.vertexCount
         guard n > 0 else { return face }
         var outPos = face.positions
-        let flexScale = Float((min(max(softness, 0), 3) + 1)) * 0.08 / max(tension, 0.25)
+        let flexScale = Float(min(max(softness, 0), 3) + 1) * 0.08 / max(tension, 0.25)
         let swayFreq = (1.6 + min(max(wind, 0), 5) * 0.7) / (1 + min(max(drag, 0), 10) * 0.15)
         let gust = sin(timeSeconds * swayFreq) * 0.65
             + sin(timeSeconds * swayFreq * 2.13 + 1.1) * 0.35
@@ -84,7 +85,7 @@ struct FlexibleParams: Equatable {
         let bendY = (windDir.y * wind * gust + force.y) * flexScale
         let bendZ = (-gravity * 0.45 + force.z) * flexScale
 
-        for v in 0..<n {
+        for v in 0 ..< n {
             let i = v * 3
             let z = outPos[i + 2]
             // Normalize local Z from base (-0.5) to tip (+0.5);
@@ -97,7 +98,8 @@ struct FlexibleParams: Equatable {
         }
         let outNormals = GeometryNormals.recomputedNormals(
             positions: outPos, indices: face.indices,
-            fallbackNormals: face.normals)
+            fallbackNormals: face.normals
+        )
         return MeshFace(
             faceIndex: face.faceIndex,
             positions: outPos,
@@ -105,6 +107,7 @@ struct FlexibleParams: Equatable {
             uvs: face.uvs,
             indices: face.indices,
             skinWeights: face.skinWeights,
-            skinJoints: face.skinJoints)
+            skinJoints: face.skinJoints
+        )
     }
 }

@@ -89,7 +89,7 @@ final class McpBridgeLifecyclePolicy {
     /// server/relay closed before the new start, every time.
     func start(enabled: Bool, sessionInitialised: Bool) -> [McpBridgeEffect] {
         guard enabled else { return shutdown(clearEnabledPref: true,
-                                              updateStatusToStopped: true) }
+                                             updateStatusToStopped: true) }
         guard sessionInitialised else {
             status = .failed(McpBridgeLifecycle.uninitialisedMessage)
             return [.setStatusFailed(McpBridgeLifecycle.uninitialisedMessage),
@@ -156,7 +156,7 @@ final class McpBridgeLifecyclePolicy {
     /// threshold depends on live session connection state.
     func evaluateIdleWatchdog(nowMs: Int64,
                               sessionConnected: Bool) -> (stopped: Bool,
-                                                           effects: [McpBridgeEffect]) {
+                                                          effects: [McpBridgeEffect]) {
         guard serverRunning else { return (false, []) }
         let idleMs = max(nowMs - lastActivityAtMs, 0)
         let threshold = sessionConnected

@@ -1,13 +1,12 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class DiagnosticsAndShellTests: XCTestCase {
-
     // MARK: - ReportRedactor (docs/BUG-REPORTING-IOS.md T9 vectors)
 
     func testReportRedactorScrubsCredentialsAndHeaders() {
@@ -35,7 +34,7 @@ final class DiagnosticsAndShellTests: XCTestCase {
             "grid": "agni",
             "avatar": "Test Resident",
             "sessionId": "sensitive-session-uuid",
-            "note": "password=myPass123"
+            "note": "password=myPass123",
         ])
         XCTAssertEqual(redactedContext["grid"], "agni")
         XCTAssertEqual(redactedContext["avatar"], "Test Resident")
@@ -122,8 +121,10 @@ final class DiagnosticsAndShellTests: XCTestCase {
             let palette = Palettes.byKey(key)
             XCTAssertGreaterThanOrEqual(
                 ColorContrast.contrastRatio(
-                    palette.color("warn"), palette.color("surf2")),
-                4.55, "D206: \(key) warn vs surf2")
+                    palette.color("warn"), palette.color("surf2")
+                ),
+                4.55, "D206: \(key) warn vs surf2"
+            )
         }
 
         // D127 pri escapes folded into D206: pri readable on bg, onpri white (pinned above).
@@ -131,8 +132,10 @@ final class DiagnosticsAndShellTests: XCTestCase {
             let palette = Palettes.byKey(key)
             XCTAssertGreaterThanOrEqual(
                 ColorContrast.contrastRatio(
-                    palette.color("pri"), palette.color("bg")),
-                ColorContrast.wcagAAText, "D206: \(key) pri vs bg")
+                    palette.color("pri"), palette.color("bg")
+                ),
+                ColorContrast.wcagAAText, "D206: \(key) pri vs bg"
+            )
         }
     }
 
@@ -295,7 +298,7 @@ final class DiagnosticsAndShellTests: XCTestCase {
 
     func testDiagnosticsLogBufferRingAndBugReportSchemaV1() throws {
         let buffer = DiagnosticsLogBuffer()
-        for i in 1...350 {
+        for i in 1 ... 350 {
             buffer.add("I/test: line \(i)")
         }
         XCTAssertEqual(buffer.size, 300)
@@ -350,7 +353,7 @@ final class DiagnosticsAndShellTests: XCTestCase {
         DiagnosticsSettings.autoSend = false
         defer { DiagnosticsSettings.autoSend = savedAutoSend }
         let reporter = AutoBugReporter(reporter: .shared)
-        for i in 1...65 {
+        for i in 1 ... 65 {
             reporter.recordBreadcrumb(category: "test", message: "crumb \(i) token=secret\(i)")
         }
         let crumbs = reporter.breadcrumbs
@@ -631,7 +634,7 @@ final class DiagnosticsAndShellTests: XCTestCase {
     // MARK: - CrashReportPopup & GitHubBugReportBuilder (Mirror Cycle 84)
 
     func testGitHubBugReportBuilderTruncationRedactionAndCrashPromptLogic() {
-        let longStack = (1...250).map { "frame #\($0) at App.crash(token=secret\($0)) + 0x100" }.joined(separator: "\n")
+        let longStack = (1 ... 250).map { "frame #\($0) at App.crash(token=secret\($0)) + 0x100" }.joined(separator: "\n")
         let report = BugReport(
             id: "1700000000000-ios-1-abc",
             epochMs: 1_700_000_000_000,
@@ -663,13 +666,17 @@ final class DiagnosticsAndShellTests: XCTestCase {
         XCTAssertFalse(payload.fullMarkdown.contains("topSecret"))
 
         XCTAssertTrue(LoginCrashPromptLogic.shouldShowPostCrashPopup(
-            pendingCrash: report, isLoginWorking: false, isOverlayOpen: false, isUnacknowledged: true))
+            pendingCrash: report, isLoginWorking: false, isOverlayOpen: false, isUnacknowledged: true
+        ))
         XCTAssertFalse(LoginCrashPromptLogic.shouldShowPostCrashPopup(
-            pendingCrash: report, isLoginWorking: true, isOverlayOpen: false, isUnacknowledged: true))
+            pendingCrash: report, isLoginWorking: true, isOverlayOpen: false, isUnacknowledged: true
+        ))
         XCTAssertFalse(LoginCrashPromptLogic.shouldShowPostCrashPopup(
-            pendingCrash: report, isLoginWorking: false, isOverlayOpen: true, isUnacknowledged: true))
+            pendingCrash: report, isLoginWorking: false, isOverlayOpen: true, isUnacknowledged: true
+        ))
         XCTAssertFalse(LoginCrashPromptLogic.shouldShowPostCrashPopup(
-            pendingCrash: report, isLoginWorking: false, isOverlayOpen: false, isUnacknowledged: false))
+            pendingCrash: report, isLoginWorking: false, isOverlayOpen: false, isUnacknowledged: false
+        ))
         XCTAssertFalse(LoginCrashPromptLogic.shouldShowPostCrashPopup(pendingCrash: nil))
     }
 
@@ -692,27 +699,32 @@ final class DiagnosticsAndShellTests: XCTestCase {
         XCTAssertEqual(thresholds, [15, 40, 65, 90])
         XCTAssertEqual(
             AccessibleControlsDefaults.resolveTeleportMilestoneState(
-                milestoneIndex: 0, thresholds: thresholds, percent: 0, isFailed: false),
+                milestoneIndex: 0, thresholds: thresholds, percent: 0, isFailed: false
+            ),
             "In progress"
         )
         XCTAssertEqual(
             AccessibleControlsDefaults.resolveTeleportMilestoneState(
-                milestoneIndex: 1, thresholds: thresholds, percent: 50, isFailed: false),
+                milestoneIndex: 1, thresholds: thresholds, percent: 50, isFailed: false
+            ),
             "In progress"
         )
         XCTAssertEqual(
             AccessibleControlsDefaults.resolveTeleportMilestoneState(
-                milestoneIndex: 0, thresholds: thresholds, percent: 50, isFailed: false),
+                milestoneIndex: 0, thresholds: thresholds, percent: 50, isFailed: false
+            ),
             "Completed"
         )
         XCTAssertEqual(
             AccessibleControlsDefaults.resolveTeleportMilestoneState(
-                milestoneIndex: 1, thresholds: thresholds, percent: 50, isFailed: true),
+                milestoneIndex: 1, thresholds: thresholds, percent: 50, isFailed: true
+            ),
             "Failed"
         )
         XCTAssertEqual(
             AccessibleControlsDefaults.resolveTeleportMilestoneState(
-                milestoneIndex: 3, thresholds: thresholds, percent: 100, isFailed: false),
+                milestoneIndex: 3, thresholds: thresholds, percent: 100, isFailed: false
+            ),
             "Completed"
         )
 
@@ -721,7 +733,7 @@ final class DiagnosticsAndShellTests: XCTestCase {
         let liveSender = UUID(uuidString: "00000000-0000-0000-0000-000000000091")!
         let coalescer = ChatAnnouncementCoalescer(throttleMs: 1_500)
         let scrollback = [
-            AccessibleChatEntry(id: 1, kind: .local, fromName: "Old", fromId: liveSender, text: "Hello", outgoing: false, chatType: 1)
+            AccessibleChatEntry(id: 1, kind: .local, fromName: "Old", fromId: liveSender, text: "Hello", outgoing: false, chatType: 1),
         ]
         XCTAssertFalse(coalescer.ingest(scrollback, mutedIds: [mutedSender]))
         XCTAssertNil(coalescer.flush(nowMs: 1_000, force: true))
@@ -736,7 +748,7 @@ final class DiagnosticsAndShellTests: XCTestCase {
         XCTAssertEqual(coalescer.flush(nowMs: 2_000), "2 new messages. Latest from Bob: Hey there")
         // Next arrival within 1500 ms window waits until window elapses.
         let nextMsg = burst + [
-            AccessibleChatEntry(id: 6, kind: .local, fromName: "Alice", fromId: liveSender, text: "watch out", outgoing: false, chatType: 2)
+            AccessibleChatEntry(id: 6, kind: .local, fromName: "Alice", fromId: liveSender, text: "watch out", outgoing: false, chatType: 2),
         ]
         XCTAssertTrue(coalescer.ingest(nextMsg, mutedIds: [mutedSender]))
         XCTAssertNil(coalescer.flush(nowMs: 2_500))
@@ -747,65 +759,68 @@ final class DiagnosticsAndShellTests: XCTestCase {
     // MARK: - Simulator App-Host Integration Tests (Xcode Linkpoint.app Host)
 
     #if !canImport(LinkpointCore) && canImport(UIKit)
-    @MainActor
-    func testAppBundleMetadataAndSessionBridgeInitialization() {
-        let info = Bundle.main.infoDictionary ?? [:]
-        XCTAssertEqual(info["CFBundleIdentifier"] as? String, "app.linkpoint.viewer")
-        XCTAssertEqual(info["CFBundleExecutable"] as? String, "Linkpoint")
-        XCTAssertEqual(info["CFBundleShortVersionString"] as? String, "2.0.0")
-        XCTAssertNotNil(info["UILaunchScreen"])
+        @MainActor
+        func testAppBundleMetadataAndSessionBridgeInitialization() {
+            let info = Bundle.main.infoDictionary ?? [:]
+            XCTAssertEqual(info["CFBundleIdentifier"] as? String, "app.linkpoint.viewer")
+            XCTAssertEqual(info["CFBundleExecutable"] as? String, "Linkpoint")
+            XCTAssertEqual(info["CFBundleShortVersionString"] as? String, "2.0.0")
+            XCTAssertNotNil(info["UILaunchScreen"])
 
-        // Mirror Cycle 80 layout pack and palette catalog parity + Cycle 90 milestone WCAG contrast.
-        XCTAssertEqual(LayoutPacks.all.count, 12)
-        XCTAssertEqual(Palettes.all.count, 51)
-        let sampleTheme = LinkpointTheme.resolve(paletteKey: "emerald", layoutKey: "polished")
-        for reached in [false, true] {
-            let colors = AccessibleControlsDefaults.resolveTeleportMilestoneColors(
-                reached: reached,
-                isFailed: false,
-                surface: sampleTheme.scheme.surface,
-                surfaceVariant: sampleTheme.scheme.surfaceVariant,
-                onSurface: sampleTheme.scheme.onSurface,
-                onSurfaceVariant: sampleTheme.scheme.onSurfaceVariant,
-                primary: sampleTheme.scheme.primary,
-                error: sampleTheme.scheme.error,
-                outlineVariant: sampleTheme.scheme.outlineVariant
+            // Mirror Cycle 80 layout pack and palette catalog parity + Cycle 90 milestone WCAG contrast.
+            XCTAssertEqual(LayoutPacks.all.count, 12)
+            XCTAssertEqual(Palettes.all.count, 51)
+            let sampleTheme = LinkpointTheme.resolve(paletteKey: "emerald", layoutKey: "polished")
+            for reached in [false, true] {
+                let colors = AccessibleControlsDefaults.resolveTeleportMilestoneColors(
+                    reached: reached,
+                    isFailed: false,
+                    surface: sampleTheme.scheme.surface,
+                    surfaceVariant: sampleTheme.scheme.surfaceVariant,
+                    onSurface: sampleTheme.scheme.onSurface,
+                    onSurfaceVariant: sampleTheme.scheme.onSurfaceVariant,
+                    primary: sampleTheme.scheme.primary,
+                    error: sampleTheme.scheme.error,
+                    outlineVariant: sampleTheme.scheme.outlineVariant
+                )
+                XCTAssertGreaterThanOrEqual(
+                    ColorContrast.contrastRatio(colors.textTint, colors.effectiveBackground), 4.45
+                )
+                XCTAssertGreaterThanOrEqual(
+                    ColorContrast.contrastRatio(colors.iconTint, colors.effectiveBackground), 2.95
+                )
+                XCTAssertGreaterThanOrEqual(
+                    ColorContrast.contrastRatio(colors.borderColor, colors.effectiveBackground), 2.95
+                )
+            }
+
+            // Mirror Cycle 81 map grid, radar compass, and logo scaling parity.
+            let tiles = MapGridAccessibility.tilesAround(gridX: 1000, gridY: 1000)
+            XCTAssertEqual(tiles.count, 25)
+            XCTAssertEqual(tiles.filter(\.center).count, 1)
+            XCTAssertEqual(RadarAccessibility.compassBearing(dx: 0, dy: 10), "North")
+            XCTAssertEqual(RadarAccessibility.compassBearing(dx: 10, dy: 0), "East")
+            XCTAssertEqual(LinkpointLogoSpec.scaledTextSize(20, dynamicTypeScale: 2.0), 40)
+
+            let bridge = SessionBridge()
+            XCTAssertEqual(bridge.state, .idle)
+            XCTAssertFalse(SessionBridge.grids.isEmpty)
+            XCTAssertFalse(bridge.worldInputController.viewportFocused)
+
+            // External SLurl while idle populates pendingLoginDestination and startLocation.
+            let handled = bridge.handleExternalSlurl("secondlife://Welcome%20Hub/100/200/35")
+            XCTAssertTrue(handled)
+            XCTAssertEqual(
+                bridge.pendingLoginDestination,
+                SlurlDestination(region: "Welcome Hub", x: 100, y: 200, z: 35, gridHost: nil)
             )
-            XCTAssertGreaterThanOrEqual(
-                ColorContrast.contrastRatio(colors.textTint, colors.effectiveBackground), 4.45)
-            XCTAssertGreaterThanOrEqual(
-                ColorContrast.contrastRatio(colors.iconTint, colors.effectiveBackground), 2.95)
-            XCTAssertGreaterThanOrEqual(
-                ColorContrast.contrastRatio(colors.borderColor, colors.effectiveBackground), 2.95)
+            XCTAssertEqual(bridge.startLocation, "uri:Welcome Hub&100&200&35")
+            bridge.consumePendingLoginDestination()
+            XCTAssertNil(bridge.pendingLoginDestination)
+
+            // Non-SLurl links are ignored cleanly.
+            XCTAssertFalse(bridge.handleExternalSlurl("https://example.com/not-a-slurl"))
         }
-
-        // Mirror Cycle 81 map grid, radar compass, and logo scaling parity.
-        let tiles = MapGridAccessibility.tilesAround(gridX: 1000, gridY: 1000)
-        XCTAssertEqual(tiles.count, 25)
-        XCTAssertEqual(tiles.filter(\.center).count, 1)
-        XCTAssertEqual(RadarAccessibility.compassBearing(dx: 0, dy: 10), "North")
-        XCTAssertEqual(RadarAccessibility.compassBearing(dx: 10, dy: 0), "East")
-        XCTAssertEqual(LinkpointLogoSpec.scaledTextSize(20, dynamicTypeScale: 2.0), 40)
-
-        let bridge = SessionBridge()
-        XCTAssertEqual(bridge.state, .idle)
-        XCTAssertFalse(SessionBridge.grids.isEmpty)
-        XCTAssertFalse(bridge.worldInputController.viewportFocused)
-
-        // External SLurl while idle populates pendingLoginDestination and startLocation.
-        let handled = bridge.handleExternalSlurl("secondlife://Welcome%20Hub/100/200/35")
-        XCTAssertTrue(handled)
-        XCTAssertEqual(
-            bridge.pendingLoginDestination,
-            SlurlDestination(region: "Welcome Hub", x: 100, y: 200, z: 35, gridHost: nil)
-        )
-        XCTAssertEqual(bridge.startLocation, "uri:Welcome Hub&100&200&35")
-        bridge.consumePendingLoginDestination()
-        XCTAssertNil(bridge.pendingLoginDestination)
-
-        // Non-SLurl links are ignored cleanly.
-        XCTAssertFalse(bridge.handleExternalSlurl("https://example.com/not-a-slurl"))
-    }
     #endif
 
     // MARK: - TPV 3-gap fix, shell side (mirror cycle 110, Android 41e8d244)
@@ -835,10 +850,12 @@ final class DiagnosticsAndShellTests: XCTestCase {
         // (Android 41e8d244, Login.kt Grid termsUrl).
         XCTAssertEqual(
             GridTerms.termsUrl(forGridKey: "agni")?.absoluteString,
-            "https://lindenlab.com/legal/second-life-terms-and-conditions")
+            "https://lindenlab.com/legal/second-life-terms-and-conditions"
+        )
         XCTAssertEqual(
             GridTerms.termsUrl(forGridKey: "aditi")?.absoluteString,
-            "https://lindenlab.com/legal/second-life-terms-and-conditions")
+            "https://lindenlab.com/legal/second-life-terms-and-conditions"
+        )
         // Every other grid has no known terms URL — the login
         // screen falls back to telling the user to read the terms
         // published by that grid on its own website.

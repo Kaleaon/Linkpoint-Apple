@@ -12,11 +12,10 @@
 // these run over the landed head on Appetize, like the
 // cycle-234 D220 proof (run 159, GREEN).
 
-import XCTest
 @testable import Linkpoint
+import XCTest
 
 final class LoginPackChromeTests: XCTestCase {
-
     // MARK: - Header strings (LoginScreen.kt:342,348,383,395,408)
 
     func testPipBoyTitle() {

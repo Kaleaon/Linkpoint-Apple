@@ -54,7 +54,6 @@ import Foundation
 /// core's `VoiceEngine` and implements this protocol inward.
 /// (`VoiceEngine.kt:47-75`.)
 protocol VoiceEngineAdapter: AnyObject {
-
     /// Create one peer connection with the given ICE servers (URL
     /// strings — the core hands the adapter `IceServerConfig`
     /// values; the adapter maps their `urls` here at the splice).
@@ -100,7 +99,6 @@ extension VoiceEngineAdapter {
 /// One WebRTC peer connection, engine-side. See `VoiceEngineAdapter`
 /// for the contract. (`VoiceEngine.kt:78-97`.)
 protocol VoicePeerConnectionAdapter: AnyObject {
-
     /// Set by the core before any other call.
     var listener: VoicePeerListenerAdapter? { get set }
 
@@ -143,7 +141,6 @@ protocol VoicePeerListenerAdapter: AnyObject {
 /// The ordered "SLData" data channel, engine-side. Text frames only.
 /// (`VoiceEngine.kt:108-118`.)
 protocol VoiceDataChannelAdapter: AnyObject {
-
     /// Set by the core before the offer is created.
     var listener: VoiceDataChannelListenerAdapter? { get set }
 
@@ -192,7 +189,6 @@ protocol VoiceDataChannelListenerAdapter: AnyObject {
 ///   from WebRTC main tip + the shared struct, not from a vendored
 ///   XCFramework on this VM).
 enum VoiceEngineContract {
-
     /// The bundle policy the adapter MUST set on every peer
     /// connection: max-bundle (ObjC `RTCBundlePolicyMaxBundle`).
     /// The framework default is Balanced — never rely on it.

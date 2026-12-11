@@ -1,9 +1,10 @@
+@testable import Linkpoint
+
 // Mirror cycle 456 (STAGED) — XCTest for
 // RlvaSharedFolderPolicy. No Xcode here: Apple proof
 // pending, UNVERIFIED-ON-APPLE. Python mirror:
 // RlvaSharedFolderVectors.py.
 import XCTest
-@testable import Linkpoint
 
 final class RlvaSharedFolderPolicyTests: XCTestCase {
     private let obj = UUID(uuidString: "11111111-1111-1111-1111-111111111111")!
@@ -100,18 +101,24 @@ final class RlvaSharedFolderPolicyTests: XCTestCase {
         XCTAssertEqual(s.minCameraDistanceMeters(), 5)
         XCTAssertEqual(s.maxCameraDistanceMeters(), 12)
         XCTAssertEqual(RlvaCameraClampPolicy.clamp(
-            2, minLimit: 5, maxLimit: 12, rigMin: 0.5, rigMax: 64), 5)
+            2, minLimit: 5, maxLimit: 12, rigMin: 0.5, rigMax: 64
+        ), 5)
         XCTAssertEqual(RlvaCameraClampPolicy.clamp(
-            30, minLimit: 5, maxLimit: 12, rigMin: 0.5, rigMax: 64), 12)
+            30, minLimit: 5, maxLimit: 12, rigMin: 0.5, rigMax: 64
+        ), 12)
         // Floor above ceiling: min collapses to ceiling.
         XCTAssertEqual(RlvaCameraClampPolicy.clamp(
-            9, minLimit: 20, maxLimit: 12, rigMin: 0.5, rigMax: 64), 12)
+            9, minLimit: 20, maxLimit: 12, rigMin: 0.5, rigMax: 64
+        ), 12)
         XCTAssertFalse(RlvaCameraClampPolicy.allowsMouselookEntry(
-            minLimit: 5, rigMin: 0.5))
+            minLimit: 5, rigMin: 0.5
+        ))
         XCTAssertNil(RlvaCameraClampPolicy.mouselookExitDistance(
-            minLimit: nil, maxLimit: 0.05, rigMin: 0.5, rigMax: 64))
+            minLimit: nil, maxLimit: 0.05, rigMin: 0.5, rigMax: 64
+        ))
         XCTAssertEqual(RlvaCameraClampPolicy.mouselookExitDistance(
-            minLimit: 5, maxLimit: 12, rigMin: 0.5, rigMax: 64), 5)
+            minLimit: 5, maxLimit: 12, rigMin: 0.5, rigMax: 64
+        ), 5)
     }
 
     private func fixture() -> (InventorySnapshot, [String: UUID]) {
@@ -137,7 +144,8 @@ final class RlvaSharedFolderPolicyTests: XCTestCase {
                       dot: folder(dot, outfits, ".hidden")],
             items: [outfits: [item(shirt, outfits, 5)],
                     red: [item(pants, red, 5), item(hat, red, 6)]],
-            loaded: [])
+            loaded: []
+        )
         return (inv, ["shirt": shirt, "pants": pants, "hat": hat,
                       "outfits": outfits, "red": red])
     }
@@ -146,28 +154,36 @@ final class RlvaSharedFolderPolicyTests: XCTestCase {
         let (inv, ids) = fixture()
         XCTAssertNotNil(RlvaSharedFolderPolicy.resolve(in: inv, subPath: ""))
         XCTAssertNotNil(RlvaSharedFolderPolicy.resolve(
-            in: inv, subPath: "outfits/red dress"))
+            in: inv, subPath: "outfits/red dress"
+        ))
         XCTAssertNil(RlvaSharedFolderPolicy.resolve(
-            in: inv, subPath: "outfits/.hidden"))
+            in: inv, subPath: "outfits/.hidden"
+        ))
         XCTAssertNil(RlvaSharedFolderPolicy.resolve(in: inv, subPath: "nope"))
         XCTAssertEqual(RlvaSharedFolderPolicy.queryReply(
             in: inv, subPath: "outfits", includeWornState: false,
-            wornItemIds: []), "Blue,Red Dress")
+            wornItemIds: []
+        ), "Blue,Red Dress")
         // Outfits: direct shirt unworn (1), descendants pants+hat
         // one worn (2) -> 12. Blue empty 00, Red direct some 20.
         XCTAssertEqual(RlvaSharedFolderPolicy.queryReply(
             in: inv, subPath: "outfits", includeWornState: true,
-            wornItemIds: [ids["pants"]!]), "|12,Blue|00,Red Dress|20")
+            wornItemIds: [ids["pants"]!]
+        ), "|12,Blue|00,Red Dress|20")
         XCTAssertEqual(RlvaSharedFolderPolicy.findPath(
-            in: inv, criteria: "outfits&&red"), "Outfits/Red Dress")
+            in: inv, criteria: "outfits&&red"
+        ), "Outfits/Red Dress")
         XCTAssertEqual(RlvaSharedFolderPolicy.findPath(
-            in: inv, criteria: "hidden"), "")
+            in: inv, criteria: "hidden"
+        ), "")
         let collected = RlvaSharedFolderPolicy.collectItems(
-            in: inv, subPath: "outfits", recursive: true)
+            in: inv, subPath: "outfits", recursive: true
+        )
         XCTAssertEqual(collected.map(\.path),
                        ["outfits", "outfits/red dress", "outfits/red dress"])
         XCTAssertEqual(RlvaSharedFolderPolicy.collectItems(
-            in: inv, subPath: "outfits", recursive: false).count, 1)
+            in: inv, subPath: "outfits", recursive: false
+        ).count, 1)
     }
 
     func testUiGatesAndTouch() {
@@ -180,11 +196,14 @@ final class RlvaSharedFolderPolicyTests: XCTestCase {
         var off = s; off.enabled = false
         XCTAssertFalse(RlvaUiGateDecision.decide(store: off).inventoryLocked)
         XCTAssertTrue(RlvaUiGateDecision.touchAllowed(
-            maxTouchMeters: 2, isHudOrSelfAttached: true, distanceMeters: 99))
+            maxTouchMeters: 2, isHudOrSelfAttached: true, distanceMeters: 99
+        ))
         XCTAssertFalse(RlvaUiGateDecision.touchAllowed(
-            maxTouchMeters: 2, isHudOrSelfAttached: false, distanceMeters: 2.1))
+            maxTouchMeters: 2, isHudOrSelfAttached: false, distanceMeters: 2.1
+        ))
         XCTAssertTrue(RlvaUiGateDecision.touchAllowed(
-            maxTouchMeters: 2, isHudOrSelfAttached: false, distanceMeters: 2.0005))
+            maxTouchMeters: 2, isHudOrSelfAttached: false, distanceMeters: 2.0005
+        ))
         XCTAssertEqual(RlvaUiGateDecision.attachmentPoint(replaceExisting: true), 0)
         XCTAssertEqual(RlvaUiGateDecision.attachmentPoint(replaceExisting: false), 0x80)
     }

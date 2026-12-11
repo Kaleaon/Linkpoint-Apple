@@ -2,8 +2,8 @@
 // Mirrors Android SwapChainLifecycleTest (8 tests) in iOS terms.
 // Apple proof pending: no Xcode in this sandbox.
 
-import XCTest
 @testable import Linkpoint
+import XCTest
 
 private final class FakeSwapChain {
     let name: String
@@ -138,32 +138,42 @@ final class SwapChainLifecyclePolicyTests: XCTestCase {
 
     func testDefaultTimeoutWellBelowFiveSecondThreshold() {
         XCTAssertGreaterThan(
-            SwapChainLifecycle.surfaceDestroyFlushTimeoutNs, 0)
+            SwapChainLifecycle.surfaceDestroyFlushTimeoutNs, 0
+        )
         XCTAssertLessThanOrEqual(
-            SwapChainLifecycle.surfaceDestroyFlushTimeoutNs, 2_500_000_000)
+            SwapChainLifecycle.surfaceDestroyFlushTimeoutNs, 2_500_000_000
+        )
         XCTAssertEqual(SwapChainLifecycle.probeFlushTimeoutNs, 2_000_000)
         XCTAssertEqual(SwapChainLifecycle.retryDelayMs, 50)
     }
 
     func testFrameGateDecisions() {
         XCTAssertFalse(SwapChainFrameGate.shouldRunFrame(
-            started: false, destroyed: false))
+            started: false, destroyed: false
+        ))
         XCTAssertFalse(SwapChainFrameGate.shouldRunFrame(
-            started: true, destroyed: true))
+            started: true, destroyed: true
+        ))
         XCTAssertTrue(SwapChainFrameGate.shouldRunFrame(
-            started: true, destroyed: false))
+            started: true, destroyed: false
+        ))
         XCTAssertTrue(SwapChainFrameGate.notifyAdaptiveVsyncOnSkippedFrame(
             adaptiveVsync: true, batterySaverEnabled: false,
-            cubemapCaptureActive: false))
+            cubemapCaptureActive: false
+        ))
         XCTAssertFalse(SwapChainFrameGate.notifyAdaptiveVsyncOnSkippedFrame(
             adaptiveVsync: true, batterySaverEnabled: true,
-            cubemapCaptureActive: false))
+            cubemapCaptureActive: false
+        ))
         XCTAssertFalse(SwapChainFrameGate.notifyAdaptiveVsyncOnSkippedFrame(
             adaptiveVsync: true, batterySaverEnabled: false,
-            cubemapCaptureActive: true))
+            cubemapCaptureActive: true
+        ))
         XCTAssertEqual(SwapChainFrameGate.headlessWarmupDt(
-            lastWarmupNs: 0, frameNs: 123), 0.05)
+            lastWarmupNs: 0, frameNs: 123
+        ), 0.05)
         XCTAssertEqual(SwapChainFrameGate.windowFrameDt(
-            lastFrameNs: 0, frameNs: 123), 0.016)
+            lastFrameNs: 0, frameNs: 123
+        ), 0.016)
     }
 }

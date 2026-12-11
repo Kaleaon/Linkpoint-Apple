@@ -137,7 +137,8 @@ func filterVisibleEntries(
     return InventoryVisibleEntries(
         isGlobalSearch: entries.isGlobalSearch,
         folders: entries.folders.filter { subtreeHasKeptItem($0.id) },
-        items: entries.items.filter { keep($0) })
+        items: entries.items.filter { keep($0) }
+    )
 }
 
 // MARK: - Favourites (pc PcInventoryFavourites, verbatim format)

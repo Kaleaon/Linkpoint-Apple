@@ -2,11 +2,10 @@
 // (iOS leg). Android 5959400e sub-chunk D residual only.
 // UNVERIFIED-ON-APPLE: no Xcode here; runs at landing + Appetize.
 
-import XCTest
 @testable import Linkpoint
+import XCTest
 
 final class RendererSceneResidualPolicyTests: XCTestCase {
-
     func testHudScaleClampSigned() {
         XCTAssertEqual(HudPickD448.clampedScaleComponent(0), 1e-4)
         XCTAssertEqual(HudPickD448.clampedScaleComponent(5e-5), 1e-4)
@@ -58,10 +57,10 @@ final class RendererSceneResidualPolicyTests: XCTestCase {
         XCTAssertEqual(SceneStoreD448.orphanRemovalOrder(initialChildren: [],
                                                          childrenByParent: kids), [])
         var chain: [Int64: [Int64]] = [:]
-        for i in 2..<30 { chain[Int64(i)] = [Int64(i + 1)] }
+        for i in 2 ..< 30 { chain[Int64(i)] = [Int64(i + 1)] }
         XCTAssertEqual(SceneStoreD448.orphanRemovalOrder(initialChildren: [2],
                                                          childrenByParent: chain),
-                       Array(2...10).map(Int64.init))
+                       Array(2 ... 10).map(Int64.init))
     }
 
     func testWorldPickerHalfExtents() {
@@ -82,16 +81,20 @@ final class RendererSceneResidualPolicyTests: XCTestCase {
     func testRiggedMeshObjectGate() {
         XCTAssertTrue(RendererPickD448.isRiggedMeshObject(
             isAvatar: false, isPrim: true, isMeshSculpt: true, isBodyAttach: true,
-            isAnimesh: false, decodedPresent: true, hasSkin: true, anyFaceRigged: true))
+            isAnimesh: false, decodedPresent: true, hasSkin: true, anyFaceRigged: true
+        ))
         XCTAssertFalse(RendererPickD448.isRiggedMeshObject(
             isAvatar: false, isPrim: true, isMeshSculpt: true, isBodyAttach: false,
-            isAnimesh: false, decodedPresent: true, hasSkin: true, anyFaceRigged: true))
+            isAnimesh: false, decodedPresent: true, hasSkin: true, anyFaceRigged: true
+        ))
         XCTAssertEqual(RendererPickD448.pickTransformKind(
             hasAttachRoot: true, isHudAttach: true, ownerIsAvatar: true,
-            isRigged: true, ownerTransformPresent: true), "nil")
+            isRigged: true, ownerTransformPresent: true
+        ), "nil")
         XCTAssertEqual(RendererPickD448.pickTransformKind(
             hasAttachRoot: true, isHudAttach: false, ownerIsAvatar: true,
-            isRigged: false, ownerTransformPresent: true), "boneAnchored")
+            isRigged: false, ownerTransformPresent: true
+        ), "boneAnchored")
     }
 
     func testSkinPickHeightClamps() {
@@ -108,9 +111,11 @@ final class RendererSceneResidualPolicyTests: XCTestCase {
 
     func testFaceIndexNotLoopIndex() {
         XCTAssertEqual(RendererFaceIndexD448.mediaTextureId(
-            mediaIds: ["m0", "NULL", "m2"], faceIndex: 2, nullId: "NULL"), "m2")
+            mediaIds: ["m0", "NULL", "m2"], faceIndex: 2, nullId: "NULL"
+        ), "m2")
         XCTAssertNil(RendererFaceIndexD448.mediaTextureId(
-            mediaIds: ["m0", "NULL"], faceIndex: 1, nullId: "NULL"))
+            mediaIds: ["m0", "NULL"], faceIndex: 1, nullId: "NULL"
+        ))
         XCTAssertEqual(RendererFaceIndexD448.bakedSlot(faceToBakedSlot: [0: "HEAD_BAKED"],
                                                        faceIndex: 7), "UPPER_BAKED")
         XCTAssertEqual(RendererFaceIndexD448.priority(hud: false,

@@ -1,0 +1,20 @@
+# Pre-commit hooks for Linkpoint-Apple
+# Install locally with: pre-commit install
+# Run across all files: pre-commit run --all-files
+
+repos:
+  - repo: local
+    hooks:
+      - id: swiftformat
+        name: SwiftFormat (lint)
+        entry: swiftformat --lint
+        language: system
+        types: [swift]
+        exclude: ^(\.build/|\.swiftpm/|DerivedData/|build-appetize/|build-test/|Linkpoint/Frameworks/|Linkpoint/Linkpoint\.xcodeproj/)
+
+      - id: swiftlint
+        name: SwiftLint (strict)
+        entry: swiftlint lint --strict --
+        language: system
+        types: [swift]
+        exclude: ^(\.build/|\.swiftpm/|DerivedData/|build-appetize/|build-test/|Linkpoint/Frameworks/|Linkpoint/Linkpoint\.xcodeproj/)

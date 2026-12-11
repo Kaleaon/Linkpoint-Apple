@@ -161,8 +161,8 @@ struct AppearanceView: View {
                                 }
                                 .buttonStyle(.bordered)
                                 .tint(family == fam
-                                      ? theme.scheme.primary.color
-                                      : theme.scheme.onSurfaceVariant.color)
+                                    ? theme.scheme.primary.color
+                                    : theme.scheme.onSurfaceVariant.color)
                             }
                         }
                     }
@@ -244,7 +244,8 @@ private struct LayoutPackTile: View {
                 RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
                     .stroke(
                         selected ? theme.scheme.primary.color : theme.scheme.outlineVariant.color,
-                        lineWidth: selected ? 2 : 1)
+                        lineWidth: selected ? 2 : 1
+                    )
             )
         }
         .buttonStyle(.plain)
@@ -254,9 +255,10 @@ private struct LayoutPackTile: View {
 
 /// Miniature schematic showing where navigation & chrome live for
 /// each layout pack — the Android Canvas preview in SwiftUI shapes.
-// (Cycle 350: internal, not private — the R2
-// `LiveDesignPreviewCard` in `AppearancePreview.swift` renders
-// the same preview at 72x48. Nothing else changes.)
+///
+/// (Cycle 350: internal, not private — the R2
+/// `LiveDesignPreviewCard` in `AppearancePreview.swift` renders
+/// the same preview at 72x48. Nothing else changes.)
 struct LayoutWireframePreview: View {
     var chrome: NavChrome
     var selected: Bool
@@ -419,7 +421,7 @@ struct LayoutWireframePreview: View {
                             .offset(x: 3, y: h * 0.58)
                         // Segmented telemetry footer: first
                         // segment accent, rest muted.
-                        ForEach(0..<3, id: \.self) { i in
+                        ForEach(0 ..< 3, id: \.self) { i in
                             Rectangle()
                                 .fill(i == 0 ? accent : muted)
                                 .frame(width: segW, height: 3)
@@ -438,7 +440,7 @@ struct LayoutWireframePreview: View {
                     let h = geo.size.height
                     let segW = (w - 10) / 7
                     ZStack(alignment: .topLeading) {
-                        ForEach(0..<7, id: \.self) { i in
+                        ForEach(0 ..< 7, id: \.self) { i in
                             Rectangle()
                                 .fill(i == 2 ? accent : muted)
                                 .frame(width: segW, height: 3)
@@ -527,7 +529,8 @@ private struct ActivePresetSummaryCard: View {
                         .frame(width: 14, height: 14)
                         .overlay(
                             RoundedRectangle(cornerRadius: 3)
-                                .stroke(theme.scheme.outlineVariant.color, lineWidth: 0.75))
+                                .stroke(theme.scheme.outlineVariant.color, lineWidth: 0.75)
+                        )
                 }
             }
             VStack(alignment: .leading, spacing: 2) {
@@ -549,7 +552,8 @@ private struct ActivePresetSummaryCard: View {
         .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
         .overlay(
             RoundedRectangle(cornerRadius: theme.layout.cornerSmall)
-                .stroke(theme.scheme.outlineVariant.color.opacity(0.7), lineWidth: 1))
+                .stroke(theme.scheme.outlineVariant.color.opacity(0.7), lineWidth: 1)
+        )
     }
 }
 
@@ -626,7 +630,8 @@ private struct PresetGroupSection: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .background(
-            (isExpanded ? theme.scheme.surfaceContainer : theme.scheme.surfaceContainerLow).color)
+            (isExpanded ? theme.scheme.surfaceContainer : theme.scheme.surfaceContainerLow).color
+        )
         .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
         .overlay(
             RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
@@ -634,7 +639,8 @@ private struct PresetGroupSection: View {
                     (containsActive || isExpanded)
                         ? groupAccent.opacity(0.72)
                         : theme.scheme.outlineVariant.color,
-                    lineWidth: (containsActive || isExpanded) ? 1.5 : 1)
+                    lineWidth: (containsActive || isExpanded) ? 1.5 : 1
+                )
         )
     }
 }
@@ -692,6 +698,7 @@ private struct PresetGroupHeaderStrip: View {
                 .clipToSettingsShape(shape)
         }
     }
+
     var body: some View {
         HStack(spacing: 8) {
             headerMarkView
@@ -724,7 +731,8 @@ private struct PresetGroupHeaderStrip: View {
                                 .frame(width: 16, height: 8)
                                 .overlay(
                                     RoundedRectangle(cornerRadius: SettingsThemeStyle.badgeShape(theme.layout).cornerRadius(forHeight: 8))
-                                        .stroke(theme.scheme.outlineVariant.color, lineWidth: 0.75))
+                                        .stroke(theme.scheme.outlineVariant.color, lineWidth: 0.75)
+                                )
                         }
                     }
                     .padding(.top, 2)
@@ -756,7 +764,8 @@ private struct PaletteRow: View {
             HStack(spacing: 10) {
                 Image(systemName: selected ? "checkmark.circle.fill" : "circle")
                     .foregroundStyle(
-                        selected ? theme.scheme.primary.color : theme.scheme.onSurfaceVariant.color)
+                        selected ? theme.scheme.primary.color : theme.scheme.onSurfaceVariant.color
+                    )
                 HStack(spacing: 3) {
                     ForEach(Self.swatchTokens, id: \.self) { token in
                         RoundedRectangle(cornerRadius: 3)
@@ -764,7 +773,8 @@ private struct PaletteRow: View {
                             .frame(width: 18, height: 18)
                             .overlay(
                                 RoundedRectangle(cornerRadius: 3)
-                                    .stroke(theme.scheme.outlineVariant.color, lineWidth: 0.75))
+                                    .stroke(theme.scheme.outlineVariant.color, lineWidth: 0.75)
+                            )
                     }
                 }
                 VStack(alignment: .leading, spacing: 2) {
@@ -791,13 +801,15 @@ private struct PaletteRow: View {
             .background(
                 selected
                     ? theme.scheme.primaryContainer.color.opacity(0.30)
-                    : theme.scheme.surfaceContainerLow.color)
+                    : theme.scheme.surfaceContainerLow.color
+            )
             .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
             .overlay(
                 RoundedRectangle(cornerRadius: theme.layout.cornerSmall)
                     .stroke(
                         selected ? theme.scheme.primary.color : theme.scheme.outlineVariant.color,
-                        lineWidth: selected ? 2 : 1)
+                        lineWidth: selected ? 2 : 1
+                    )
             )
         }
         .buttonStyle(.plain)

@@ -1,5 +1,5 @@
-import XCTest
 @testable import Linkpoint
+import XCTest
 
 /// Cycle 444 staged tests: PR68 first-migration residual only.
 /// Budget maths is asserted in cycle 428's SafeListRow tests;
@@ -125,14 +125,18 @@ final class NarrowRowMigrationPolicyTests: XCTestCase {
         let okTrailing = "ListItem(trailingContent = { Text(\"x\") })\n"
         let safe = "SafeListRow(trailingContent = { Row { } })\n"
         XCTAssertEqual(
-            P.rowInTrailingViolations(sources: [("A.kt", bad)]), ["A.kt:1"])
+            P.rowInTrailingViolations(sources: [("A.kt", bad)]), ["A.kt:1"]
+        )
         XCTAssertEqual(
-            P.rowInTrailingViolations(sources: [("A.kt", okTrailing)]), [])
+            P.rowInTrailingViolations(sources: [("A.kt", okTrailing)]), []
+        )
         XCTAssertEqual(
-            P.rowInTrailingViolations(sources: [("A.kt", safe)]), [])
+            P.rowInTrailingViolations(sources: [("A.kt", safe)]), []
+        )
         // Nested parens inside the block do not end it early.
         let nested = "x\nListItem(a = f(1), trailingContent = { Row() })\n"
         XCTAssertEqual(
-            P.rowInTrailingViolations(sources: [("B.kt", nested)]), ["B.kt:2"])
+            P.rowInTrailingViolations(sources: [("B.kt", nested)]), ["B.kt:2"]
+        )
     }
 }

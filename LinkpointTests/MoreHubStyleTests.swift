@@ -6,11 +6,10 @@
 // Every table value below is read from the Kotlin blob, not
 // from the staged file — the tests fail if the staged file
 // drifts from the trunk.
-import XCTest
 @testable import Linkpoint
+import XCTest
 
 final class MoreHubStyleTests: XCTestCase {
-
     private var pipBoy: LayoutPack { LayoutPacks.byKey("pipboy") }
     private var stargate: LayoutPack { LayoutPacks.byKey("stargate") }
     private var liquid: LayoutPack { LayoutPacks.byKey("liquid_glass") }
@@ -150,7 +149,8 @@ final class MoreHubStyleTests: XCTestCase {
                        .surfaceContainer)
         XCTAssertEqual(
             MoreHubStyle.profileSurface(.liquidGlass),
-            MoreHubSurface(role: .surfaceContainerHigh, alpha: 0.78))
+            MoreHubSurface(role: .surfaceContainerHigh, alpha: 0.78)
+        )
         XCTAssertEqual(MoreHubStyle.profileSurface(.m3Expressive),
                        .surfaceContainerHigh)
         XCTAssertEqual(MoreHubStyle.profileSurface(.bottomDock),
@@ -163,7 +163,8 @@ final class MoreHubStyleTests: XCTestCase {
                        .surfaceContainerLow)
         XCTAssertEqual(
             MoreHubStyle.tileSurface(.liquidGlass),
-            MoreHubSurface(role: .surfaceContainer, alpha: 0.74))
+            MoreHubSurface(role: .surfaceContainer, alpha: 0.74)
+        )
         XCTAssertEqual(MoreHubStyle.tileSurface(.m3Expressive),
                        .surfaceContainer)
         XCTAssertEqual(MoreHubStyle.tileSurface(.bottomDock),
@@ -176,7 +177,8 @@ final class MoreHubStyleTests: XCTestCase {
                        .surfaceContainerLow)
         XCTAssertEqual(
             MoreHubStyle.sectionSurface(.liquidGlass),
-            MoreHubSurface(role: .surfaceContainerLow, alpha: 0.72))
+            MoreHubSurface(role: .surfaceContainerLow, alpha: 0.72)
+        )
         XCTAssertEqual(MoreHubStyle.sectionSurface(.m3Expressive),
                        .surfaceContainerLow)
         XCTAssertEqual(MoreHubStyle.sectionSurface(.bottomDock),
@@ -207,10 +209,12 @@ final class MoreHubStyleTests: XCTestCase {
     func testTileIconBoxSurfaceAndTint() {
         XCTAssertEqual(
             MoreHubStyle.tileIconBoxSurface(.pipBoy),
-            MoreHubSurface(role: .primary, alpha: 0.16))
+            MoreHubSurface(role: .primary, alpha: 0.16)
+        )
         XCTAssertEqual(
             MoreHubStyle.tileIconBoxSurface(.stargateCommand),
-            MoreHubSurface(role: .primaryContainer, alpha: 0.72))
+            MoreHubSurface(role: .primaryContainer, alpha: 0.72)
+        )
         XCTAssertTrue(MoreHubStyle.tileIconTintIsPrimary(.pipBoy))
         XCTAssertFalse(MoreHubStyle.tileIconTintIsPrimary(.m3Expressive))
     }
@@ -238,15 +242,18 @@ final class MoreHubStyleTests: XCTestCase {
         XCTAssertEqual(
             MoreHubStyle.residentTitle(accountLabel: "joseph resident",
                                        navChrome: .pipBoy),
-            "[ JOSEPH RESIDENT ]")
+            "[ JOSEPH RESIDENT ]"
+        )
         XCTAssertEqual(
             MoreHubStyle.residentTitle(accountLabel: "joseph resident",
                                        navChrome: .stargateCommand),
-            "joseph resident")
+            "joseph resident"
+        )
         XCTAssertEqual(
             MoreHubStyle.residentTitle(accountLabel: "joseph resident",
                                        navChrome: .liquidGlass),
-            "joseph resident")
+            "joseph resident"
+        )
     }
 
     func testPresenceLabels() {
@@ -255,10 +262,12 @@ final class MoreHubStyleTests: XCTestCase {
         XCTAssertEqual(MorePresenceStatus.busy.label, "Busy (Do Not Disturb)")
         XCTAssertEqual(
             MoreHubStyle.presenceLabel(.busy, uppercaseHeaders: true),
-            "BUSY (DO NOT DISTURB)")
+            "BUSY (DO NOT DISTURB)"
+        )
         XCTAssertEqual(
             MoreHubStyle.presenceLabel(.online, uppercaseHeaders: false),
-            "Online")
+            "Online"
+        )
     }
 
     func testHubSpacingFollowsListSpacingCoercedToTen() {

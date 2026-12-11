@@ -98,7 +98,6 @@ import SwiftUI
 /// (`RadarScopeOverlayView`); every number here is pinned by
 /// `RadarScopeStyleTests`.
 enum RadarScopeStyle {
-
     // MARK: - Scope frame (surface / border / shape)
 
     /// LIQUID_GLASS + M3_EXPRESSIVE use `shapes.medium`
@@ -362,7 +361,7 @@ enum RadarScopeStyle {
     }
 
     static func pipBoyTicks() -> [Tick] {
-        (0..<16).map { i in
+        (0 ..< 16).map { i in
             let cardinal = i % 4 == 0
             return Tick(
                 angleDegrees: CGFloat(i) * 22.5,
@@ -402,7 +401,7 @@ enum RadarScopeStyle {
     }
 
     static func stargateChevrons() -> [Chevron] {
-        (0..<7).map { i in
+        (0 ..< 7).map { i in
             Chevron(
                 angleDegrees: -90 + CGFloat(i) * (360.0 / 7.0),
                 isPrimary: i == 0,
@@ -461,7 +460,7 @@ enum RadarScopeStyle {
         steps: Int = 24
     ) -> [CGPoint] {
         guard steps > 0, radius > 0 else { return [] }
-        return (0...steps).map { step in
+        return (0 ... steps).map { step in
             let degrees = startDegrees + (endDegrees - startDegrees) * CGFloat(step) / CGFloat(steps)
             let radians = degrees * .pi / 180
             return CGPoint(

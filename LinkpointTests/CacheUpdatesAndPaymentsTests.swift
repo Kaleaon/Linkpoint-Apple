@@ -1,13 +1,12 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class CacheUpdatesAndPaymentsTests: XCTestCase {
-
     // MARK: - Streaming Cache, CachingHttp & Budget Slider (Mirror Cycle 75)
 
     func testDiskByteCacheLruEvictionAndSha256FileNames() throws {
@@ -76,13 +75,17 @@ final class CacheUpdatesAndPaymentsTests: XCTestCase {
 
         // Finite stream rule rejects chunked, infinite, and unknown-length streams.
         XCTAssertTrue(StreamingCacheController.shouldCacheStreamResponse(
-            contentLength: 1_048_576, transferEncodingChunked: false, isInfinite: false))
+            contentLength: 1_048_576, transferEncodingChunked: false, isInfinite: false
+        ))
         XCTAssertFalse(StreamingCacheController.shouldCacheStreamResponse(
-            contentLength: nil, transferEncodingChunked: false, isInfinite: false))
+            contentLength: nil, transferEncodingChunked: false, isInfinite: false
+        ))
         XCTAssertFalse(StreamingCacheController.shouldCacheStreamResponse(
-            contentLength: 1_048_576, transferEncodingChunked: true, isInfinite: false))
+            contentLength: 1_048_576, transferEncodingChunked: true, isInfinite: false
+        ))
         XCTAssertFalse(StreamingCacheController.shouldCacheStreamResponse(
-            contentLength: 1_048_576, transferEncodingChunked: false, isInfinite: true))
+            contentLength: 1_048_576, transferEncodingChunked: false, isInfinite: true
+        ))
     }
 
     // MARK: - App Store Update Check (Mirror Cycle 76)

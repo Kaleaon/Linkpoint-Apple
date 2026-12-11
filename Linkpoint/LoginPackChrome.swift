@@ -205,8 +205,8 @@ struct LoginPackHeaderView: View {
                         .foregroundStyle(scheme.primary.color)
                     Spacer()
                     Text(crtEnabled
-                         ? LoginPackChromeSpec.pipBoyCrtOnBadge
-                         : LoginPackChromeSpec.pipBoyCrtOffBadge)
+                        ? LoginPackChromeSpec.pipBoyCrtOnBadge
+                        : LoginPackChromeSpec.pipBoyCrtOffBadge)
                         .linkpointFont(12)
                         .fontDesign(layout.displayDesign)
                         .foregroundStyle(scheme.secondary.color)
@@ -219,18 +219,20 @@ struct LoginPackHeaderView: View {
         case .stargateCommand:
             VStack(alignment: .leading, spacing: LoginPackChromeSpec.headerStackSpacing) {
                 HStack(spacing: LoginPackChromeSpec.stargateChevronSpacing) {
-                    ForEach(0..<LoginPackChromeSpec.stargateChevronCount, id: \.self) { idx in
+                    ForEach(0 ..< LoginPackChromeSpec.stargateChevronCount, id: \.self) { idx in
                         Rectangle()
                             .fill(LoginPackChromeSpec.stargatePrimaryChevronIndices.contains(idx)
-                                  ? scheme.primary.color
-                                  : scheme.secondary.color.opacity(
-                                      LoginPackChromeSpec.stargateSecondaryChevronAlpha))
+                                ? scheme.primary.color
+                                : scheme.secondary.color.opacity(
+                                    LoginPackChromeSpec.stargateSecondaryChevronAlpha
+                                ))
                             .frame(maxWidth: .infinity)
                             .frame(height: idx == 3
-                                   ? LoginPackChromeSpec.stargateChevronCentreHeight
-                                   : LoginPackChromeSpec.stargateChevronHeight)
+                                ? LoginPackChromeSpec.stargateChevronCentreHeight
+                                : LoginPackChromeSpec.stargateChevronHeight)
                             .clipShape(RoundedRectangle(
-                                cornerRadius: LoginPackChromeSpec.stargateChevronCornerRadius))
+                                cornerRadius: LoginPackChromeSpec.stargateChevronCornerRadius
+                            ))
                     }
                 }
                 Text(LoginPackChromeSpec.stargateTitle)
@@ -247,13 +249,15 @@ struct LoginPackHeaderView: View {
                 .padding(.horizontal, LoginPackChromeSpec.pillHeaderHorizontalPadding)
                 .padding(.vertical, LoginPackChromeSpec.pillHeaderVerticalPadding)
                 .background(scheme.primaryContainer.color.opacity(
-                    LoginPackChromeSpec.liquidGlassPillFillAlpha))
+                    LoginPackChromeSpec.liquidGlassPillFillAlpha
+                ))
                 .clipShape(Capsule())
                 .overlay(
                     Capsule()
                         .stroke(scheme.onSurface.color.opacity(
-                            LoginPackChromeSpec.liquidGlassPillBorderAlpha),
-                                lineWidth: LoginPackChromeSpec.liquidGlassPillBorderWidth)
+                            LoginPackChromeSpec.liquidGlassPillBorderAlpha
+                        ),
+                        lineWidth: LoginPackChromeSpec.liquidGlassPillBorderWidth)
                 )
                 .accessibilityIdentifier(LoginPackChromeSpec.liquidGlassHeaderIdentifier)
         case .m3Expressive:
@@ -302,12 +306,14 @@ struct LoginPackFormContainerView<Content: View>: View {
             .padding(LoginPackChromeSpec.pipBoyContainerPadding)
             .background(scheme.background.color)
             .clipShape(RoundedRectangle(
-                cornerRadius: LoginPackChromeSpec.pipBoyContainerCornerRadius))
+                cornerRadius: LoginPackChromeSpec.pipBoyContainerCornerRadius
+            ))
             .overlay(
                 RoundedRectangle(cornerRadius: LoginPackChromeSpec.pipBoyContainerCornerRadius)
                     .stroke(scheme.primary.color.opacity(
-                        LoginPackChromeSpec.pipBoyContainerBorderAlpha),
-                            lineWidth: LoginPackChromeSpec.pipBoyContainerBorderWidth)
+                        LoginPackChromeSpec.pipBoyContainerBorderAlpha
+                    ),
+                    lineWidth: LoginPackChromeSpec.pipBoyContainerBorderWidth)
             )
         case .stargateCommand:
             VStack(alignment: .leading, spacing: LoginPackChromeSpec.containerInnerSpacing) {
@@ -316,12 +322,14 @@ struct LoginPackFormContainerView<Content: View>: View {
             .padding(LoginPackChromeSpec.stargateContainerPadding)
             .background(scheme.surfaceContainerLow.color)
             .clipShape(RoundedRectangle(
-                cornerRadius: LoginPackChromeSpec.stargateContainerCornerRadius))
+                cornerRadius: LoginPackChromeSpec.stargateContainerCornerRadius
+            ))
             .overlay(
                 RoundedRectangle(cornerRadius: LoginPackChromeSpec.stargateContainerCornerRadius)
                     .stroke(scheme.primary.color.opacity(
-                        LoginPackChromeSpec.stargateContainerBorderAlpha),
-                            lineWidth: LoginPackChromeSpec.stargateContainerBorderWidth)
+                        LoginPackChromeSpec.stargateContainerBorderAlpha
+                    ),
+                    lineWidth: LoginPackChromeSpec.stargateContainerBorderWidth)
             )
         case .liquidGlass:
             VStack(alignment: .leading, spacing: LoginPackChromeSpec.containerInnerSpacing) {
@@ -329,14 +337,17 @@ struct LoginPackFormContainerView<Content: View>: View {
             }
             .padding(LoginPackChromeSpec.liquidGlassContainerPadding)
             .background(scheme.surface.color.opacity(
-                LoginPackChromeSpec.liquidGlassContainerFillAlpha))
+                LoginPackChromeSpec.liquidGlassContainerFillAlpha
+            ))
             .clipShape(RoundedRectangle(
-                cornerRadius: LoginPackChromeSpec.liquidGlassContainerCornerRadius))
+                cornerRadius: LoginPackChromeSpec.liquidGlassContainerCornerRadius
+            ))
             .overlay(
                 RoundedRectangle(cornerRadius: LoginPackChromeSpec.liquidGlassContainerCornerRadius)
                     .stroke(scheme.onSurface.color.opacity(
-                        LoginPackChromeSpec.liquidGlassContainerBorderAlpha),
-                            lineWidth: LoginPackChromeSpec.liquidGlassContainerBorderWidth)
+                        LoginPackChromeSpec.liquidGlassContainerBorderAlpha
+                    ),
+                    lineWidth: LoginPackChromeSpec.liquidGlassContainerBorderWidth)
             )
         case .m3Expressive:
             VStack(alignment: .leading, spacing: LoginPackChromeSpec.containerInnerSpacing) {
@@ -345,12 +356,14 @@ struct LoginPackFormContainerView<Content: View>: View {
             .padding(LoginPackChromeSpec.m3ExpressiveContainerPadding)
             .background(scheme.surfaceContainerLow.color)
             .clipShape(RoundedRectangle(
-                cornerRadius: LoginPackChromeSpec.m3ExpressiveContainerCornerRadius))
+                cornerRadius: LoginPackChromeSpec.m3ExpressiveContainerCornerRadius
+            ))
             .overlay(
                 RoundedRectangle(cornerRadius: LoginPackChromeSpec.m3ExpressiveContainerCornerRadius)
                     .stroke(scheme.outlineVariant.color.opacity(
-                        LoginPackChromeSpec.m3ExpressiveContainerBorderAlpha),
-                            lineWidth: LoginPackChromeSpec.m3ExpressiveContainerBorderWidth)
+                        LoginPackChromeSpec.m3ExpressiveContainerBorderAlpha
+                    ),
+                    lineWidth: LoginPackChromeSpec.m3ExpressiveContainerBorderWidth)
             )
         case .legacy:
             // Passthrough: the live form's outer VStack is

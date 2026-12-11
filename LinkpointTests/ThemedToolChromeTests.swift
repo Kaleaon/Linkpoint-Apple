@@ -19,11 +19,10 @@
 // the Android call sites (`accentColor` defaults to
 // `colorScheme.primary`).
 
-import XCTest
 @testable import Linkpoint
+import XCTest
 
 final class ThemedToolChromeTests: XCTestCase {
-
     private func theme(for navChrome: NavChrome) -> LinkpointTheme {
         var theme = LinkpointTheme.default
         theme.layout.navChrome = navChrome

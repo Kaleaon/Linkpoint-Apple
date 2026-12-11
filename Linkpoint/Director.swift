@@ -75,7 +75,6 @@ import Foundation
 // MARK: - Roll-aware camera math (mirror of core/scene/Camera.kt)
 
 extension CameraQuat {
-
     /// Hamilton product — the core `Quat.times` formula, verbatim.
     static func * (a: CameraQuat, b: CameraQuat) -> CameraQuat {
         CameraQuat(
@@ -132,7 +131,6 @@ extension CameraQuat {
 }
 
 extension CameraStateValue {
-
     /// This state with `rollRadians` composed onto its rotation
     /// (U-66): position, focus and fov are unchanged.
     func withRoll(_ rollRadians: Float) -> CameraStateValue {
@@ -596,7 +594,7 @@ struct DirectorTrackValue: Equatable {
         let delta = seconds - keyframes[index].durationSeconds
         if delta == 0.0 { return self }
         var out = self
-        out.keyframes = keyframes.enumerated().map { (i, kf) in
+        out.keyframes = keyframes.enumerated().map { i, kf in
             if i == index { return kf.with(durationSeconds: seconds) }
             if i > index { return kf.with(timeSeconds: kf.timeSeconds + delta) }
             return kf
@@ -611,7 +609,7 @@ struct DirectorTrackValue: Equatable {
         let total = totalDuration()
         guard seconds > 0.0 && total > 0.0 else { return self }
         let factor = seconds / total
-        let scaled = keyframes.enumerated().map { (i, kf) in
+        let scaled = keyframes.enumerated().map { i, kf in
             i < keyframes.count - 1
                 ? kf.with(durationSeconds: kf.durationSeconds * factor) : kf
         }
@@ -632,10 +630,10 @@ struct DirectorTrackValue: Equatable {
         guard enabled && segmentCount() > 0 else { return out }
         let total = totalDuration()
         guard total > 0.0 else { return out }
-        let length = (0..<segmentCount()).reduce(0.0) { $0 + segmentLength($1) }
+        let length = (0 ..< segmentCount()).reduce(0.0) { $0 + segmentLength($1) }
         guard length > 0.0 else { return out }
         let speed = length / total
-        let even = keyframes.enumerated().map { (i, kf) in
+        let even = keyframes.enumerated().map { i, kf in
             if i < keyframes.count - 1 {
                 let segLen = segmentLength(i)
                 return segLen > 0.0 ? kf.with(durationSeconds: segLen / speed) : kf
@@ -664,7 +662,7 @@ struct DirectorTrackValue: Equatable {
         let old = keyframes[index].timeSeconds
         guard clamped != old else { return self }
         var out = self
-        out.keyframes = keyframes.enumerated().map { (i, kf) in
+        out.keyframes = keyframes.enumerated().map { i, kf in
             if i == index - 1 {
                 return kf.with(durationSeconds: clamped - prev)
             }
@@ -685,7 +683,7 @@ struct DirectorTrackValue: Equatable {
     func withKeyframe(_ keyframe: DirectorKeyframeValue) -> DirectorTrackValue {
         guard let idx = keyframes.firstIndex(where: { $0.id == keyframe.id }) else { return self }
         var out = self
-        let replaced = keyframes.enumerated().map { (i, kf) in i == idx ? keyframe : kf }
+        let replaced = keyframes.enumerated().map { i, kf in i == idx ? keyframe : kf }
         out.keyframes = DirectorTrackValue.durationsFromTimes(replaced)
         return out
     }
@@ -740,7 +738,7 @@ struct DirectorTrackValue: Equatable {
     /// rewrite durations).
     static func timesFromDurations(_ kfs: [DirectorKeyframeValue]) -> [DirectorKeyframeValue] {
         var t = 0.0
-        return kfs.enumerated().map { (i, kf) in
+        return kfs.enumerated().map { i, kf in
             let out = kf.with(timeSeconds: t)
             if i < kfs.count - 1 { t += kf.durationSeconds }
             return out
@@ -750,7 +748,7 @@ struct DirectorTrackValue: Equatable {
     /// D66.23 — re-derives every non-last duration from the times
     /// (edits that move keyframes).
     static func durationsFromTimes(_ kfs: [DirectorKeyframeValue]) -> [DirectorKeyframeValue] {
-        kfs.enumerated().map { (i, kf) in
+        kfs.enumerated().map { i, kf in
             i < kfs.count - 1
                 ? kf.with(durationSeconds: kfs[i + 1].timeSeconds - kf.timeSeconds) : kf
         }

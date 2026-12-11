@@ -1,12 +1,13 @@
+@testable import Linkpoint
+
 // Cycle 422 staged XCTest cases — UNVERIFIED-ON-APPLE (no Xcode).
 import XCTest
-@testable import Linkpoint
 
 final class AgentWearablesCofSyncPolicyTests: XCTestCase {
     typealias P = AgentWearablesCofSyncPolicy
 
     func testMandatoryAndRlvaNames() {
-        for code in 0...3 {
+        for code in 0 ... 3 {
             XCTAssertTrue(P.isMandatoryBodyPart(code: code))
         }
         XCTAssertFalse(P.isMandatoryBodyPart(code: 4))
@@ -18,13 +19,16 @@ final class AgentWearablesCofSyncPolicyTests: XCTestCase {
     func testTruncatedDecodeGuard() {
         XCTAssertEqual(P.decodedEntryCount(
             countBytePresent: false, declaredCount: 5,
-            bytesAfterCount: 500), 0)
+            bytesAfterCount: 500
+        ), 0)
         XCTAssertEqual(P.decodedEntryCount(
             countBytePresent: true, declaredCount: 3,
-            bytesAfterCount: 98), 2)
+            bytesAfterCount: 98
+        ), 2)
         XCTAssertEqual(P.decodedEntryCount(
             countBytePresent: true, declaredCount: 3,
-            bytesAfterCount: 99), 3)
+            bytesAfterCount: 99
+        ), 3)
     }
 
     func testSerialResetBothSites() {
@@ -35,63 +39,76 @@ final class AgentWearablesCofSyncPolicyTests: XCTestCase {
     func testResolveLinkedSynthesis() {
         XCTAssertEqual(P.resolveLinked(
             assetType: 24, invType: 18, flags: 2, hasAssetId: true,
-            targetLoaded: false, wornAssetIdKnown: true),
-            .synthesized(assetType: 13, assetIdKnown: true))
+            targetLoaded: false, wornAssetIdKnown: true
+        ),
+        .synthesized(assetType: 13, assetIdKnown: true))
         XCTAssertEqual(P.resolveLinked(
             assetType: 24, invType: 18, flags: 99, hasAssetId: true,
-            targetLoaded: false, wornAssetIdKnown: false),
-            .synthesized(assetType: 5, assetIdKnown: false))
+            targetLoaded: false, wornAssetIdKnown: false
+        ),
+        .synthesized(assetType: 5, assetIdKnown: false))
         XCTAssertEqual(P.resolveLinked(
             assetType: 24, invType: 6, flags: 0, hasAssetId: true,
-            targetLoaded: true, wornAssetIdKnown: false),
-            .loadedTarget)
+            targetLoaded: true, wornAssetIdKnown: false
+        ),
+        .loadedTarget)
         XCTAssertEqual(P.resolveLinked(
             assetType: 5, invType: 18, flags: 0, hasAssetId: true,
-            targetLoaded: false, wornAssetIdKnown: false),
-            .original)
+            targetLoaded: false, wornAssetIdKnown: false
+        ),
+        .original)
     }
 
     func testCreateLinkOutcomes() {
         XCTAssertEqual(P.createLinkOutcome(
             aisSucceeded: true, aisIdExtracted: true,
-            udpSent: false, returnedIdParses: true), .aisReturnedId)
+            udpSent: false, returnedIdParses: true
+        ), .aisReturnedId)
         XCTAssertEqual(P.createLinkOutcome(
             aisSucceeded: false, aisIdExtracted: false,
-            udpSent: true, returnedIdParses: true), .targetIdFallback)
+            udpSent: true, returnedIdParses: true
+        ), .targetIdFallback)
         XCTAssertEqual(P.createLinkOutcome(
             aisSucceeded: false, aisIdExtracted: false,
-            udpSent: false, returnedIdParses: true), .freshRandomId)
+            udpSent: false, returnedIdParses: true
+        ), .freshRandomId)
         XCTAssertEqual(P.linkNameTruncated(String(repeating: "x", count: 300)).count, 300)
     }
 
     func testCofLockingAndStale() {
         XCTAssertEqual(P.cofLocking(.removeLinks(count: 0),
-            alreadyHoldingLock: false).locks, false)
+                                    alreadyHoldingLock: false).locks, false)
         XCTAssertEqual(P.cofLocking(.removeLinks(count: 2),
-            alreadyHoldingLock: true).useLockedVariant, true)
+                                    alreadyHoldingLock: true).useLockedVariant, true)
         XCTAssertEqual(P.cofLocking(.syncCof,
-            alreadyHoldingLock: false).locks, true)
+                                    alreadyHoldingLock: false).locks, true)
         XCTAssertTrue(P.isStaleCofEntry(
             entryIsLink: true, entryIdInSet: false,
-            entryAssetIdInSet: true))
+            entryAssetIdInSet: true
+        ))
         XCTAssertFalse(P.isStaleCofEntry(
             entryIsLink: false, entryIdInSet: false,
-            entryAssetIdInSet: true))
+            entryAssetIdInSet: true
+        ))
     }
 
     func testDetachRoutingAndSupplement() {
         XCTAssertEqual(P.detachRoute(
             wornDirect: true, wornViaCofLink: false,
-            canDetach: false), .takeOffWearable)
+            canDetach: false
+        ), .takeOffWearable)
         XCTAssertEqual(P.detachRoute(
             wornDirect: false, wornViaCofLink: false,
-            canDetach: false), .rlvaRefused)
+            canDetach: false
+        ), .rlvaRefused)
         XCTAssertEqual(P.detachRoute(
             wornDirect: false, wornViaCofLink: false,
-            canDetach: true), .detachTarget)
+            canDetach: true
+        ), .detachTarget)
         let s = P.supplementLink(
             itemIdIsNull: false, alreadyLinked: false,
-            wornName: "", slotLabel: "Jacket")
+            wornName: "", slotLabel: "Jacket"
+        )
         XCTAssertTrue(s.link)
         XCTAssertEqual(s.name, "Jacket")
         XCTAssertFalse(s.countsTowardSent)

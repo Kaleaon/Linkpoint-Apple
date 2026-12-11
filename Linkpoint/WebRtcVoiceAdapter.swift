@@ -62,8 +62,8 @@ import Foundation
 /// explicitly and never relies on a framework default surviving
 /// an SDK upgrade.
 enum WebRtcAdapterContract {
-
     // MARK: Peer-connection configuration
+
     // (`AndroidWebRtcVoiceEngine.kt:88-94` — `RTCConfiguration`.)
 
     /// Bundle policy: max-bundle (ObjC `RTCBundlePolicyMaxBundle`).
@@ -88,6 +88,7 @@ enum WebRtcAdapterContract {
     static let requiredContinualGatheringPolicy = "gatherOnce"
 
     // MARK: Data channel
+
     // (`AndroidWebRtcVoiceEngine.kt:151-159` — `DataChannel.Init`.)
 
     /// The ordered "SLData" channel label — the core's contract
@@ -104,6 +105,7 @@ enum WebRtcAdapterContract {
     static let dataChannelNegotiated = false
 
     // MARK: Offer constraints
+
     // (`AndroidWebRtcVoiceEngine.kt:180-183` — `createOffer`.)
 
     /// The offer asks to receive audio (the trunk's
@@ -115,6 +117,7 @@ enum WebRtcAdapterContract {
     static let offerToReceiveVideo = false
 
     // MARK: Microphone track
+
     // (`AndroidWebRtcVoiceEngine.kt:161-178` — `addMicrophoneTrack`.)
 
     /// The mic track id the trunk uses (`"ARDAMSa0"`, the AppRTC
@@ -153,6 +156,7 @@ enum WebRtcAdapterContract {
     static let listenOnlyWithoutMicrophone = true
 
     // MARK: Audio session
+
     // (`AndroidWebRtcVoiceEngine.kt:135-141, 224` — `AudioManager`.)
 
     /// The iOS translation of the trunk's
@@ -233,7 +237,6 @@ enum WebRtcAdapterContract {
 /// exists on this VM — so the protocol vends the engine the
 /// factory built, never the factory.
 protocol VoiceEngineFactoryAdapter: AnyObject {
-
     /// Create one peer connection with the given ICE servers (URL
     /// strings — the core hands the adapter `IceServerConfig`
     /// values; the adapter maps their `urls` here at the splice).
@@ -262,7 +265,6 @@ protocol VoiceEngineFactoryAdapter: AnyObject {
 /// half of that ownership — the adapter never changes the
 /// session outside the join/close pair.
 protocol VoiceAdapterAudioSession: AnyObject {
-
     /// Save the current audio session and switch to the voice
     /// session (`WebRtcAdapterContract.audioSessionCategory` /
     /// `.audioSessionMode`). Called once, when the peer

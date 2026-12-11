@@ -102,7 +102,7 @@ struct OmnifilterSettingsView: View {
 
     private var rulesTab: some View {
         Form {
-            masterToggleSection
+            mainToggleSection
             ruleSetSection
             ruleListSection
             if ruleDraft != nil {
@@ -119,7 +119,7 @@ struct OmnifilterSettingsView: View {
         }
     }
 
-    private var masterToggleSection: some View {
+    private var mainToggleSection: some View {
         Section {
             if let draft {
                 Toggle("Message rules (Omnifilter)", isOn: Binding(
@@ -307,7 +307,7 @@ struct OmnifilterSettingsView: View {
         let target = index + delta
         guard rules.indices.contains(target) else { return }
         rules.swapAt(index, target)
-        for (i, _) in rules.enumerated() { rules[i].order = i }
+        for i in rules.indices { rules[i].order = i }
         set.rules = rules
         draft = draft.withRuleSet(set)
         self.draft = draft
@@ -456,7 +456,7 @@ struct OmnifilterSettingsView: View {
             if ruleAction != .chatReplace {
                 HStack {
                     Text("Reply delay")
-                    Slider(value: $delaySeconds, in: 0...3, step: 0.1)
+                    Slider(value: $delaySeconds, in: 0 ... 3, step: 0.1)
                     Text(String(format: "%.1f s", delaySeconds))
                         .font(.footnote)
                         .monospacedDigit()
@@ -645,7 +645,7 @@ struct OmnifilterSettingsView: View {
                                 .monospaced()
                             Spacer()
                             Text(cmdLineDraft.word(for: command) == command.defaultWord
-                                 ? command.rawValue : "renamed: \(cmdLineDraft.word(for: command))")
+                                ? command.rawValue : "renamed: \(cmdLineDraft.word(for: command))")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }

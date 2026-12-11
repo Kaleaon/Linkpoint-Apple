@@ -55,7 +55,6 @@ import Foundation
 /// Per-eye view + projection math for the Phase 6 OpenXR spike.
 /// Pure Swift, no Apple XR framework imports, no native code.
 enum XrCameraRig {
-
     /// Trunk fallback IPD (m) — used only when the runtime supplies
     /// no per-eye poses.
     static let defaultIPDMeters: Double = 0.064
@@ -94,7 +93,8 @@ enum XrCameraRig {
         precondition(v.count == 3, "vector must have 3 components")
         precondition(
             q.allSatisfy { $0.isFinite } && v.allSatisfy { $0.isFinite },
-            "non-finite quaternion/vector")
+            "non-finite quaternion/vector"
+        )
         let n = sqrt(q.reduce(0.0) { $0 + $1 * $1 })
         if n < 1e-9 { return v }
         let x = q[0] / n
@@ -126,15 +126,16 @@ enum XrCameraRig {
         precondition(
             headPosition.allSatisfy { $0.isFinite }
                 && headOrientation.allSatisfy { $0.isFinite },
-            "non-finite head pose")
+            "non-finite head pose"
+        )
         precondition(ipdMeters.isFinite && ipdMeters >= 0.0, "IPD must be finite and >= 0")
         let forward = rotateVector(headOrientation, [1.0, 0.0, 0.0])
         let up = rotateVector(headOrientation, [0.0, 0.0, 1.0])
         let right = rotateVector(headOrientation, [0.0, 1.0, 0.0])
         let half = ipdMeters / 2.0
         let sign = (eye == .left) ? -1.0 : 1.0
-        let eyePos = (0..<3).map { headPosition[$0] + sign * half * right[$0] }
-        let target = (0..<3).map { eyePos[$0] + forward[$0] }
+        let eyePos = (0 ..< 3).map { headPosition[$0] + sign * half * right[$0] }
+        let target = (0 ..< 3).map { eyePos[$0] + forward[$0] }
         return EyeView(eye: eyePos, target: target, up: up)
     }
 
@@ -147,12 +148,14 @@ enum XrCameraRig {
     ) -> (EyeView, EyeView) {
         precondition(
             eye.count == 3 && target.count == 3 && up.count == 3,
-            "flat eye/target/up must have 3 components each")
+            "flat eye/target/up must have 3 components each"
+        )
         precondition(
             eye.allSatisfy { $0.isFinite }
                 && target.allSatisfy { $0.isFinite }
                 && up.allSatisfy { $0.isFinite },
-            "non-finite flat camera")
+            "non-finite flat camera"
+        )
         let view = EyeView(eye: eye, target: target, up: up)
         return (view, view)
     }
@@ -164,10 +167,12 @@ enum XrCameraRig {
         precondition(
             fov.angleLeft.isFinite && fov.angleRight.isFinite
                 && fov.angleUp.isFinite && fov.angleDown.isFinite,
-            "non-finite FOV")
+            "non-finite FOV"
+        )
         precondition(
             near > 0.0 && near.isFinite && far > near && far.isFinite,
-            "need 0 < near < far")
+            "need 0 < near < far"
+        )
         let left = near * tan(fov.angleLeft)
         let right = near * tan(fov.angleRight)
         let bottom = near * tan(fov.angleDown)
@@ -189,11 +194,13 @@ enum XrCameraRig {
         precondition(
             verticalFovRadians > 0.0 && verticalFovRadians < Double.pi
                 && verticalFovRadians.isFinite,
-            "vertical FOV must be in (0, PI)")
+            "vertical FOV must be in (0, PI)"
+        )
         precondition(aspect > 0.0 && aspect.isFinite, "aspect must be > 0")
         precondition(
             near > 0.0 && near.isFinite && far > near && far.isFinite,
-            "need 0 < near < far")
+            "need 0 < near < far"
+        )
         let top = near * tan(verticalFovRadians / 2.0)
         let right = top * aspect
         return frustum(left: -right, right: right, bottom: -top, top: top, near: near, far: far)

@@ -126,7 +126,7 @@ struct VoiceModerationView: View {
                             get: { bridge.voiceProcessingSettings.noiseSuppressionLevel },
                             set: { bridge.setNoiseSuppressionLevel($0) }
                         ),
-                        in: VoiceProcessingSettingsValue.nsNone...VoiceProcessingSettingsValue.nsVeryHigh
+                        in: VoiceProcessingSettingsValue.nsNone ... VoiceProcessingSettingsValue.nsVeryHigh
                     )
                     Text("Viewer defaults: on, on, Very High. The audio processing itself is the voice engine's (Apple VoiceProcessingIO) — these settings are stored per account and applied when voice joins and when they change.")
                         .font(.footnote)

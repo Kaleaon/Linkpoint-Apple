@@ -1,9 +1,9 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 /// Mirror cycle 178 — geometry and rendering parity (Android PR #21,
@@ -18,7 +18,6 @@ import XCTest
 /// `ViewerParityTest` (flex normals), and `RiggedMeshTest`
 /// (unknown-joint fallback).
 final class PrimVolumeTests: XCTestCase {
-
     private func near(_ a: Float, _ b: Float, _ tol: Float = 1e-3) {
         XCTAssertEqual(a, b, accuracy: tol)
     }
@@ -34,35 +33,42 @@ final class PrimVolumeTests: XCTestCase {
         XCTAssertEqual(circle[4], circle2[4], accuracy: 1e-3)
         XCTAssertTrue(
             circle2[2] < circle[2] - 0.4 && circle2[5] > circle[5] + 0.4,
-            "circle2 should alternate between opposite path offsets")
+            "circle2 should alternate between opposite path offsets"
+        )
     }
 
     func testCircularPathAppliesRadiusOffsetAndSkew() {
         let baseline = PrimVolume.build(params: PrimParams(pathCurve: 0x20, profileCurve: 0))
             .faces.first { $0.faceIndex == 1 }!
         let offset = PrimVolume.build(params: PrimParams(
-            pathCurve: 0x20, profileCurve: 0, radiusOffset: 0.5))
-            .faces.first { $0.faceIndex == 1 }!
+            pathCurve: 0x20, profileCurve: 0, radiusOffset: 0.5
+        ))
+        .faces.first { $0.faceIndex == 1 }!
         let unskewedBounds = PrimVolume.build(params: PrimParams(pathCurve: 0x20, profileCurve: 0))
             .bounds()!
         let skew = PrimVolume.build(params: PrimParams(
-            pathCurve: 0x20, profileCurve: 0, skew: 0.4)).bounds()!
+            pathCurve: 0x20, profileCurve: 0, skew: 0.4
+        )).bounds()!
         let shear = PrimVolume.build(params: PrimParams(
-            pathCurve: 0x20, profileCurve: 0, shearX: 0.4, shearY: -0.3))
-            .faces.first { $0.faceIndex == 1 }!
+            pathCurve: 0x20, profileCurve: 0, shearX: 0.4, shearY: -0.3
+        ))
+        .faces.first { $0.faceIndex == 1 }!
         XCTAssertFalse(
             baseline.positions.elementsEqual(offset.positions),
-            "radius offset should change the path radius over its length")
+            "radius offset should change the path radius over its length"
+        )
         XCTAssertFalse(
             baseline.positions.elementsEqual(shear.positions),
-            "circular-path shear should change path vertices")
+            "circular-path shear should change path vertices"
+        )
         near(skew[2], unskewedBounds[2] - 0.2)
         near(skew[5], unskewedBounds[5] + 0.2)
     }
 
     func testCutSpherePathGetsEndCaps() {
         let mesh = PrimVolume.build(params: PrimParams(
-            pathCurve: 0x20, profileCurve: 5, pathBegin: 0.25, pathEnd: 0.75))
+            pathCurve: 0x20, profileCurve: 5, pathBegin: 0.25, pathEnd: 0.75
+        ))
         XCTAssertTrue(mesh.faces.contains { $0.faceIndex == 0 && !$0.indices.isEmpty })
         XCTAssertTrue(mesh.faces.contains { $0.faceIndex == 2 && !$0.indices.isEmpty })
     }
@@ -87,11 +93,13 @@ final class PrimVolumeTests: XCTestCase {
         let deformed = flex.deformFace(face, timeSeconds: 1.2)
         XCTAssertFalse(
             face.normals.elementsEqual(deformed.normals),
-            "flex deformation must update the lighting normals")
+            "flex deformation must update the lighting normals"
+        )
         XCTAssertFalse(
             face.positions.elementsEqual(deformed.positions),
-            "flex deformation must move vertices")
-        for i in 0..<deformed.vertexCount {
+            "flex deformation must move vertices"
+        )
+        for i in 0 ..< deformed.vertexCount {
             let x = deformed.normals[i * 3]
             let y = deformed.normals[i * 3 + 1]
             let z = deformed.normals[i * 3 + 2]
@@ -116,10 +124,12 @@ final class PrimVolumeTests: XCTestCase {
             jointNames: ["custom_unknown_bone"],
             bindShape: MeshSkinner.translation(0.3, -0.2, 0.1),
             inverseBind: [MeshSkinner.translation(0.4, 0.1, -0.05)],
-            pelvisOffset: nil)
+            pelvisOffset: nil
+        )
         let pelvis = MeshSkinner.translation(0, 0, 1.5)
         let palette = MeshSkinner.unknownJointPaletteMatrix(
-            skin: skin, pelvisMatrix: pelvis, jointIndex: 0)
+            skin: skin, pelvisMatrix: pelvis, jointIndex: 0
+        )
         XCTAssertEqual(0.7, palette[12], accuracy: 1e-5)
         XCTAssertEqual(-0.1, palette[13], accuracy: 1e-5)
         XCTAssertEqual(pelvis[14] + 0.05, palette[14], accuracy: 1e-5)
@@ -154,7 +164,8 @@ final class PrimVolumeTests: XCTestCase {
             0, 0, 0, 1,
         ]
         let out = GeometryNormals.transformNormal(
-            matrix: mirror, normal: CameraVec3(x: 0, y: 0, z: 1))
+            matrix: mirror, normal: CameraVec3(x: 0, y: 0, z: 1)
+        )
         XCTAssertEqual(0, out.x, accuracy: 1e-5)
         XCTAssertEqual(0, out.y, accuracy: 1e-5)
         XCTAssertEqual(1, out.z, accuracy: 1e-5)

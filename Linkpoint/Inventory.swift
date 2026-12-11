@@ -97,7 +97,7 @@
 
 import Foundation
 #if canImport(linkpoint_base)
-import linkpoint_base
+    import linkpoint_base
 #endif
 
 // MARK: - Shell snapshot of the base inventory state
@@ -158,40 +158,42 @@ struct InventorySnapshot: Equatable {
     }
 
     #if canImport(linkpoint_base)
-    /// Builds the snapshot from a live base `InventoryState`.
-    /// Entries whose ids do not parse as canonical UUIDs are
-    /// skipped, never invented — a base Uuid always renders
-    /// canonical, so a skip means a bridge bug, not bad data.
-    init(_ base: InventoryState) {
-        rootId = base.rootId.map { UUID(uuidString: "\($0)") } ?? nil
-        var folders: [UUID: InventoryFolderInfo] = [:]
-        for (key, folder) in base.folders {
-            guard let id = UUID(uuidString: "\(key)") else { continue }
-            folders[id] = InventoryFolderInfo(
-                id: id,
-                parentId: folder.parentId.map { UUID(uuidString: "\($0)") } ?? nil,
-                name: folder.name,
-                typeDefault: Int(folder.typeDefault),
-                version: Int(folder.version))
-        }
-        self.folders = folders
-        var items: [UUID: [InventoryItemInfo]] = [:]
-        for (key, list) in base.items {
-            guard let folderId = UUID(uuidString: "\(key)") else { continue }
-            items[folderId] = list.compactMap { item in
-                guard let id = UUID(uuidString: "\(item.id)") else { return nil }
-                return InventoryItemInfo(
+        /// Builds the snapshot from a live base `InventoryState`.
+        /// Entries whose ids do not parse as canonical UUIDs are
+        /// skipped, never invented — a base Uuid always renders
+        /// canonical, so a skip means a bridge bug, not bad data.
+        init(_ base: InventoryState) {
+            rootId = base.rootId.map { UUID(uuidString: "\($0)") } ?? nil
+            var folders: [UUID: InventoryFolderInfo] = [:]
+            for (key, folder) in base.folders {
+                guard let id = UUID(uuidString: "\(key)") else { continue }
+                folders[id] = InventoryFolderInfo(
                     id: id,
-                    parentId: folderId,
-                    name: item.name,
-                    assetType: Int(item.assetType),
-                    description: item.description_,
-                    assetId: item.assetId.map { UUID(uuidString: "\($0)") } ?? nil)
+                    parentId: folder.parentId.map { UUID(uuidString: "\($0)") } ?? nil,
+                    name: folder.name,
+                    typeDefault: Int(folder.typeDefault),
+                    version: Int(folder.version)
+                )
             }
+            self.folders = folders
+            var items: [UUID: [InventoryItemInfo]] = [:]
+            for (key, list) in base.items {
+                guard let folderId = UUID(uuidString: "\(key)") else { continue }
+                items[folderId] = list.compactMap { item in
+                    guard let id = UUID(uuidString: "\(item.id)") else { return nil }
+                    return InventoryItemInfo(
+                        id: id,
+                        parentId: folderId,
+                        name: item.name,
+                        assetType: Int(item.assetType),
+                        description: item.description_,
+                        assetId: item.assetId.map { UUID(uuidString: "\($0)") } ?? nil
+                    )
+                }
+            }
+            self.items = items
+            loaded = Set(base.loaded.compactMap { UUID(uuidString: "\($0)") })
         }
-        self.items = items
-        loaded = Set(base.loaded.compactMap { UUID(uuidString: "\($0)") })
-    }
     #endif
 
     // MARK: InventoryState helpers (trunk Models.kt, verbatim)
@@ -502,12 +504,14 @@ enum InventoryActionLogic {
             return InventoryVisibleEntries(
                 isGlobalSearch: false,
                 folders: state.children(of: currentFolderId),
-                items: state.items[currentFolderId] ?? [])
+                items: state.items[currentFolderId] ?? []
+            )
         }
         return InventoryVisibleEntries(
             isGlobalSearch: true,
             folders: state.searchFolders(trimmed),
-            items: state.searchItems(trimmed))
+            items: state.searchItems(trimmed)
+        )
     }
 
     /// Primary single-tap behaviour on an [InventoryItemInfo].
@@ -543,7 +547,8 @@ enum InventoryActionLogic {
                 canMove: !protectedFolder,
                 canMoveToTrash: !protectedFolder && trashId != nil && !inTrash && !isTrashRoot,
                 canDeletePermanentlyWithConfirm: !protectedFolder && (inTrash || trashId == nil),
-                canEmptyTrashWithConfirm: isTrashRoot)
+                canEmptyTrashWithConfirm: isTrashRoot
+            )
         case .item(let item):
             let inTrash = state.isItemInTrash(item)
             return InventoryActionCapabilities(
@@ -554,7 +559,8 @@ enum InventoryActionLogic {
                 canMove: true,
                 canMoveToTrash: trashId != nil && !inTrash,
                 canDeletePermanentlyWithConfirm: inTrash || trashId == nil,
-                canEmptyTrashWithConfirm: false)
+                canEmptyTrashWithConfirm: false
+            )
         }
     }
 }
@@ -623,18 +629,18 @@ enum NotecardParser {
             // `Text length` header.
             if braceDepth <= 1 && startsWithAt(assetBytes, offset: trimmedStart, prefix: textLengthMarker, limit: contentEnd) {
                 let lengthStart = trimmedStart + textLengthMarker.count
-                let lengthStr = String(decoding: Array(assetBytes[lengthStart..<contentEnd]), as: UTF8.self)
+                let lengthStr = String(decoding: Array(assetBytes[lengthStart ..< contentEnd]), as: UTF8.self)
                     .trimmingCharacters(in: .whitespaces)
                 if let byteLength = Int(lengthStr), lineEnd != -1 {
                     let bodyStart = lineEnd + 1
-                    let safeLen = max(0, byteLength).clamped(to: 0...(assetBytes.count - bodyStart))
+                    let safeLen = max(0, byteLength).clamped(to: 0 ... (assetBytes.count - bodyStart))
                     return decodeCleanUtf8(assetBytes, offset: bodyStart, length: safeLen)
                 }
             }
 
             // Track `{` and `}` depth on header lines prior to
             // `Text length`.
-            for i in trimmedStart..<contentEnd {
+            for i in trimmedStart ..< contentEnd {
                 if assetBytes[i] == 0x7B { // "{"
                     braceDepth += 1
                 } else if assetBytes[i] == 0x7D { // "}"
@@ -698,7 +704,7 @@ enum NotecardParser {
         while actualLen > 0 && bytes[offset + actualLen - 1] == 0 {
             actualLen -= 1
         }
-        let slice = Array(bytes[offset..<(offset + actualLen)])
+        let slice = Array(bytes[offset ..< (offset + actualLen)])
         return String(decoding: slice, as: UTF8.self).replacingOccurrences(of: "\r\n", with: "\n")
     }
 
@@ -716,7 +722,7 @@ enum NotecardParser {
     }
 
     private static func indexOfByte(_ bytes: [UInt8], _ target: UInt8, from: Int) -> Int {
-        for i in from..<bytes.count where bytes[i] == target {
+        for i in from ..< bytes.count where bytes[i] == target {
             return i
         }
         return -1

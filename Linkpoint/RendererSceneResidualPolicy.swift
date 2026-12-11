@@ -29,9 +29,11 @@ public struct Vec3D448: Equatable {
     public init(_ x: Float, _ y: Float, _ z: Float) {
         self.x = x; self.y = y; self.z = z
     }
+
     public static func + (a: Vec3D448, b: Vec3D448) -> Vec3D448 {
         Vec3D448(a.x + b.x, a.y + b.y, a.z + b.z)
     }
+
     public static func * (a: Vec3D448, s: Float) -> Vec3D448 {
         Vec3D448(a.x * s, a.y * s, a.z * s)
     }
@@ -75,11 +77,13 @@ public enum HudPickD448 {
         }
         return s
     }
+
     public static func clampedScale(_ scale: Vec3D448) -> Vec3D448 {
         Vec3D448(clampedScaleComponent(scale.x),
                  clampedScaleComponent(scale.y),
                  clampedScaleComponent(scale.z))
     }
+
     /// Local-space ray: origin/direction divided by clamped scale.
     public static func localRay(origin lo: Vec3D448, direction ld: Vec3D448,
                                 scale: Vec3D448) -> (origin: Vec3D448, direction: Vec3D448) {
@@ -87,6 +91,7 @@ public enum HudPickD448 {
         return (Vec3D448(lo.x / s.x, lo.y / s.y, lo.z / s.z),
                 Vec3D448(ld.x / s.x, ld.y / s.y, ld.z / s.z))
     }
+
     /// Index guard: a,b,c = i*3 must satisfy >= 0 and +2 < count.
     public static func positionIndicesValid(_ i0: Int, _ i1: Int, _ i2: Int,
                                             positionCount: Int) -> Bool {
@@ -94,12 +99,14 @@ public enum HudPickD448 {
         return a >= 0 && b >= 0 && c >= 0
             && a + 2 < positionCount && b + 2 < positionCount && c + 2 < positionCount
     }
+
     public static func uvIndicesValid(_ i0: Int, _ i1: Int, _ i2: Int,
                                       uvCount: Int) -> Bool {
         let u0 = i0 * 2, u1 = i1 * 2, u2 = i2 * 2
         return u0 >= 0 && u1 >= 0 && u2 >= 0
             && u0 + 1 < uvCount && u1 + 1 < uvCount && u2 + 1 < uvCount
     }
+
     /// Barycentric UV: w0 = 1-bu-bv; when UV indices are out of
     /// range, fall back to (bu, bv) each coerced into 0...1.
     public static func barycentricUv(bu: Float, bv: Float,
@@ -112,15 +119,18 @@ public enum HudPickD448 {
         return (w0 * uv0.0 + bu * uv1.0 + bv * uv2.0,
                 w0 * uv0.1 + bu * uv1.1 + bv * uv2.1)
     }
+
     /// Depth along the HUD ray, which runs along +x in HUD space.
     public static func depth(hudPos: Vec3D448, origin: Vec3D448) -> Float {
         hudPos.x - origin.x
     }
+
     /// Nearest hit wins: replace best only when depth < bestDepth.
     public static func isBetter(depth: Float, bestDepth: Float?) -> Bool {
         guard let bestDepth else { return true }
         return depth < bestDepth
     }
+
     /// HUD position rebuild uses the CLAMPED scale, not raw scale:
     /// placement.position + rotation * (local * clampedScale).
     /// Rotation is applied by the caller (existing iOS quat type);
@@ -141,16 +151,19 @@ public enum LlMeshD448 {
     public static func altInverseBindAccepted(validAltCount: Int, nameCount: Int) -> Bool {
         validAltCount == nameCount
     }
+
     public static func inverseBindAccepted(inverseCount: Int, nameCount: Int,
                                            allValid: Bool) -> Bool {
         allValid && inverseCount == nameCount
     }
+
     /// A face with zero vertices (posBytes/6 == 0) is skipped.
     public static func faceSkipped(vertexCount: Int) -> Bool { vertexCount <= 0 }
     /// u16 position decode: min + u16/65535 * (max - min).
     public static func decodePosition(u16: Int, min lo: Float, max hi: Float) -> Float {
         lo + Float(u16) / 65535 * (hi - lo)
     }
+
     /// Whole-triangle u16 validation: a triangle survives only
     /// when ALL three indices are < n; trailing partial triples
     /// are dropped (never filter-then-rechunk, which would splice
@@ -167,6 +180,7 @@ public enum LlMeshD448 {
         }
         return out
     }
+
     /// u16 normal decode: u16/65535*2-1 per component, then
     /// normalize when length > 1e-6, else (0, 0, 1). Encoded
     /// normals are used only when byte count >= n*6; otherwise
@@ -181,6 +195,7 @@ public enum LlMeshD448 {
         }
         return Vec3D448(0, 0, 1)
     }
+
     public static func encodedNormalsUsable(byteCount: Int, vertexCount n: Int) -> Bool {
         byteCount >= n * 6
     }
@@ -215,6 +230,7 @@ public enum SceneStoreD448 {
         }
         return out
     }
+
     /// Orphan cleanup on removal: walk ALL descendant levels of
     /// the removed object's children (not just direct children),
     /// visited-guarded, while frontier non-empty and
@@ -262,10 +278,12 @@ public enum WorldPickerD448 {
         if hasProvider { return providerReturnedNil ? "skip" : "provider" }
         return "scene"
     }
+
     /// isRigged = !isAvatar && isRiggedProvider == true.
     public static func isRigged(isAvatar: Bool, providerSaysRigged: Bool?) -> Bool {
         !isAvatar && providerSaysRigged == true
     }
+
     public static func pad(shearX: Float, shearY: Float, radiusOffset: Float) -> Float {
         if abs(shearX) > padThreshold || abs(shearY) > padThreshold
             || abs(radiusOffset) > padThreshold {
@@ -273,6 +291,7 @@ public enum WorldPickerD448 {
         }
         return plainPad
     }
+
     /// Avatar: h = scale.z clamped 0.6...4.0, half (0.32, 0.38,
     /// h*0.5). Rigged: fixed posed envelope (1.5, 1.5, 1.8).
     /// Else |scale| * pad, each at least 0.025.
@@ -289,6 +308,7 @@ public enum WorldPickerD448 {
                         max(abs(scale.y) * p, minHalfExtent),
                         max(abs(scale.z) * p, minHalfExtent))
     }
+
     /// Skinned faces are already in avatar space: triangle scale
     /// is (1,1,1) for rigged, object scale otherwise. Note this
     /// re-asks the provider (no !isAvatar guard here in Android).
@@ -298,6 +318,7 @@ public enum WorldPickerD448 {
 }
 
 // MARK: - WorldRenderer/GlesWorldRenderer twins, mirrored ONCE
+
 // (Filament/Metal is the iOS renderer; there is no GLES twin.)
 
 public enum RendererPickD448 {
@@ -314,6 +335,7 @@ public enum RendererPickD448 {
         if !decodedPresent { return false }
         return hasSkin && anyFaceRigged
     }
+
     /// pickTransformForObject decision tree. HUD attachment ->
     /// nil (never world-picked); rigged -> owner avatar transform
     /// verbatim; rigid attachment -> bone-anchored composition;
@@ -328,6 +350,7 @@ public enum RendererPickD448 {
         if isRigged { return "ownerAvatar" }
         return "boneAnchored"
     }
+
     /// Rigid-attachment composition (rotations applied by caller
     /// with the existing iOS quat type):
     /// finalLocalPos = bonePos + boneRot.rotate(relPos)
@@ -339,19 +362,21 @@ public enum RendererPickD448 {
         if isAttachRootItself { return "root" }
         return relativePresent ? "relative" : "nil"
     }
+
     /// CPU skinning for pick faces: only when skin present, some
     /// face rigged, and (non-HUD attachment owner avatar or
     /// animesh). Pose height = owner scale.z, else animesh
     /// scale.z clamped 0.5...3. Palette = MeshSkinner.palette
     /// (skin, pose); every face skinFace'd. Otherwise raw faces.
     public static func skinPickHeight(hasSkin: Bool, anyFaceRigged: Bool,
-                                       ownerHeight: Float?, isAnimesh: Bool,
-                                       objectScaleZ: Float) -> Float? {
+                                      ownerHeight: Float?, isAnimesh: Bool,
+                                      objectScaleZ: Float) -> Float? {
         if !hasSkin || !anyFaceRigged { return nil }
         if let ownerHeight { return ownerHeight }
         if isAnimesh { return min(max(objectScaleZ, 0.5), 3) }
         return nil
     }
+
     /// All three pick entry points (async tap pick, pickCenter,
     /// synchronous pick) pass transform+isRigged providers.
     /// iOS: tap pick only; generation guard drops stale results
@@ -359,6 +384,7 @@ public enum RendererPickD448 {
     public static func pickResultAccepted(destroyed: Bool, generationMatches: Bool) -> Bool {
         !destroyed && generationMatches
     }
+
     /// Gles twin extra: gpuSkinningEnabled joins the render hash
     /// (h = h*31 + (enabled ? 1 : 0)) so toggling skinning
     /// rebuilds. On iOS this is the Metal skinning toggle.
@@ -376,11 +402,13 @@ public enum RendererFaceIndexD448 {
         let id = mediaIds[faceIndex]
         return id == nullId ? nil : id
     }
+
     /// Baked slot likewise by f.faceIndex; missing -> UPPER_BAKED.
     public static let upperBakedFallback = "UPPER_BAKED"
     public static func bakedSlot(faceToBakedSlot: [Int: String], faceIndex: Int) -> String {
         faceToBakedSlot[faceIndex] ?? upperBakedFallback
     }
+
     /// Render priority (non-HUD only; HUD priority untouched):
     /// transparent+particles when ANY applied face uses
     /// prim_blend, else opaque world — re-evaluated per face
@@ -407,6 +435,7 @@ public enum HudRendererD448 {
         let failed = isMeshSculpt ? meshFailurePresent : sculptFailurePresent
         return !failed
     }
+
     /// appearancesFor: empty faces -> empty; array size is
     /// max(0, maxFaceIndex)+1; negative/out-of-range faceIndex
     /// entries are skipped, never crash.
@@ -414,15 +443,18 @@ public enum HudRendererD448 {
         if faceIndices.isEmpty { return 0 }
         return max(faceIndices.max() ?? 0, 0) + 1
     }
+
     public static func appearanceSlotValid(faceIndex: Int, count: Int) -> Bool {
         faceIndex >= 0 && faceIndex < count
     }
+
     /// HUD faces always request the closest (highest) mesh LOD:
     /// facesFor(obj, distance 0).
     public static let hudLodDistance: Float = 0
 }
 
 // MARK: - GlesShaderLibrary skinning -> Metal contract
+
 // Android fixed both ES3 and ES2 vertex shaders identically; iOS
 // has one Metal path, so the contract is stated once.
 
@@ -432,6 +464,7 @@ public enum MetalSkinningD448 {
     public static func jointIndex(_ aJoint: Float, maxBones: Int) -> Int {
         Int(min(max(aJoint + 0.5, 0), Float(maxBones - 1)))
     }
+
     /// wSum = sum of 4 weights; skinMat is the weighted bone sum
     /// DIVIDED by wSum when wSum > 1e-5, else identity mat4(1).
     /// (Previously unnormalized: partial weights shrank vertices
@@ -439,11 +472,13 @@ public enum MetalSkinningD448 {
     public static func usesIdentity(weights: [Float]) -> Bool {
         weights.reduce(0, +) <= weightSumEpsilon
     }
+
     public static func normalizedWeights(_ weights: [Float]) -> [Float]? {
         let wSum = weights.reduce(0, +)
         if wSum <= weightSumEpsilon { return nil }
         return weights.map { $0 / wSum }
     }
+
     /// 16-element column-major weighted bone sum / wSum, or
     /// identity when wSum <= 1e-5. Bones are caller-supplied
     /// palette matrices (Filament/Metal skinning at wiring).
@@ -454,17 +489,18 @@ public enum MetalSkinningD448 {
         }
         var out = [Float](repeating: 0, count: 16)
         for (bone, weight) in zip(bones, w) {
-            for i in 0..<16 { out[i] += bone[i] * weight }
+            for i in 0 ..< 16 { out[i] += bone[i] * weight }
         }
         return out
     }
+
     /// Metal shader form of the same contract (for the .mat /
     /// Metal library at wiring; not compiled here).
     public static let metalSnippet = """
-        float wSum = weights.x + weights.y + weights.z + weights.w;
-        float4x4 skinMat = wSum > 1e-5
-            ? (bones[j0] * weights.x + bones[j1] * weights.y
-               + bones[j2] * weights.z + bones[j3] * weights.w) / wSum
-            : float4x4(1.0);
-        """
+    float wSum = weights.x + weights.y + weights.z + weights.w;
+    float4x4 skinMat = wSum > 1e-5
+        ? (bones[j0] * weights.x + bones[j1] * weights.y
+           + bones[j2] * weights.z + bones[j3] * weights.w) / wSum
+        : float4x4(1.0);
+    """
 }

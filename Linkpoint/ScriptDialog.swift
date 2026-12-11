@@ -360,7 +360,7 @@ enum ScriptDialogSendOutcome: Equatable {
 }
 
 /// The unanswered-dialogs queue (cap 25, oldest dropped —
-// React-Linkpoint's rule). Pure value type: the bridge owns one and
+/// React-Linkpoint's rule). Pure value type: the bridge owns one and
 /// the view reads it; no I/O, no framework, no clock beyond the
 /// dialog's own `receivedAt`.
 struct ScriptDialogQueue: Equatable {

@@ -2,8 +2,8 @@
 // WaterMaterialDriverPolicy. Not wired into LinkpointTests until
 // landing (Joe's go-ahead on s896); Apple proof pending, no Xcode.
 
-import XCTest
 @testable import Linkpoint
+import XCTest
 
 final class WaterMaterialDriverPolicyTests: XCTestCase {
     typealias P = WaterMaterialDriverPolicy

@@ -368,7 +368,8 @@ struct WaterPrimDisplacerUniforms: Equatable {
     static let empty = WaterPrimDisplacerUniforms(
         count: 0,
         rects: [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]],
-        wakes: [0, 0, 0, 0])
+        wakes: [0, 0, 0, 0]
+    )
 
     /// Pack the cuts into the four slots in order (the trunk's
     /// `applyDisplacers`); cuts past the fourth are dropped — the
@@ -379,7 +380,7 @@ struct WaterPrimDisplacerUniforms: Equatable {
         let n = min(cuts.count, WaterPrimRender.maxDisplacers)
         var rects: [[Float]] = []
         var wakes: [Float] = []
-        for i in 0..<WaterPrimRender.maxDisplacers {
+        for i in 0 ..< WaterPrimRender.maxDisplacers {
             if i < n {
                 rects.append(cuts[i].rect)
                 wakes.append(cuts[i].wakeStrength)
@@ -424,7 +425,8 @@ struct WaterPrimRegionDisplacerState: Equatable {
     /// or leaves takes effect on the next sync.
     func uniforms(waterHeight: Float) -> WaterPrimDisplacerUniforms {
         WaterPrimDisplacerUniforms.pack(cuts: WaterPrimRender.cutsForLevel(
-            cuts: cuts, waterLevel: waterHeight, want: .region))
+            cuts: cuts, waterLevel: waterHeight, want: .region
+        ))
     }
 }
 
@@ -724,7 +726,7 @@ final class WaterPrimRenderer {
     /// this one texture to every prim-water instance (the
     /// per-instance flag rides in
     /// `WaterPrimDrawUniforms.useEnvironmentMap`).
-    private(set) var appliedEnvironmentMap: AnyObject? = nil
+    private(set) var appliedEnvironmentMap: AnyObject?
 
     /// Bind the reflections cubemap into every live prim-water
     /// instance (cycle 91, Android 0985e441; design §6, W-3;
@@ -777,7 +779,7 @@ final class WaterPrimRenderer {
     /// refraction texture when it lands, and binds this one
     /// texture to every prim-water instance (the per-instance
     /// flag rides in `WaterPrimDrawUniforms.useRefraction`).
-    private(set) var appliedRefractionMap: AnyObject? = nil
+    private(set) var appliedRefractionMap: AnyObject?
 
     /// Bind the refraction-pass texture into every live
     /// prim-water instance (cycle 118, Android 11b5e5d2;
@@ -876,7 +878,8 @@ final class WaterPrimRenderer {
                     timeSeconds: timeSeconds, pixelAngle: pixelAngle,
                     normalMapIsAvailable: available,
                     useEnvironmentMap: environmentMapBound,
-                    useRefraction: refractionMapBound)
+                    useRefraction: refractionMapBound
+                )
                 drawn.normalMapEnabled = available
                 drawn.appliedNormalMap = available ? entry.planNormalMapId : nil
                 Self.syncWall(&drawn, entry: entry, light: light, camera: camera)
@@ -889,7 +892,8 @@ final class WaterPrimRenderer {
                     timeSeconds: timeSeconds, pixelAngle: pixelAngle,
                     normalMapIsAvailable: available,
                     useEnvironmentMap: environmentMapBound,
-                    useRefraction: refractionMapBound)
+                    useRefraction: refractionMapBound
+                )
                 var drawn = DrawnPrim(
                     objectId: id,
                     positions: entry.geometry.positions,
@@ -899,8 +903,10 @@ final class WaterPrimRenderer {
                     walls: .empty,
                     wallUniforms: nil,
                     underwaterUniforms: Self.resolveUnderwaterUniforms(
-                        entry: entry, light: light, camera: camera),
-                    underwater: Self.isUnderwaterEffect(entry: entry))
+                        entry: entry, light: light, camera: camera
+                    ),
+                    underwater: Self.isUnderwaterEffect(entry: entry)
+                )
                 Self.syncWall(&drawn, entry: entry, light: light, camera: camera)
                 prims[id] = drawn
             }
@@ -917,13 +923,15 @@ final class WaterPrimRenderer {
             WaterPrimDrawCommand(
                 objectId: $0.objectId,
                 geometry: WaterPrimRender.WaterPrimSurfaceGeometry(
-                    positions: $0.positions, indexCount: $0.positions.count / 3),
+                    positions: $0.positions, indexCount: $0.positions.count / 3
+                ),
                 bounds: Self.footprintBounds(positions: $0.positions, waterLevel: $0.uniforms.waterHeight),
                 uniforms: $0.uniforms,
                 underwater: $0.underwater,
                 underwaterUniforms: $0.underwaterUniforms,
                 layerMaskSelect: WaterRenderLayers.waterLayerSelect,
-                layerMaskValues: WaterRenderLayers.waterLayerValues)
+                layerMaskValues: WaterRenderLayers.waterLayerValues
+            )
         }
     }
 
@@ -944,7 +952,8 @@ final class WaterPrimRenderer {
                     bounds: Self.wallBounds(positions: $0.walls.positions),
                     uniforms: $0.wallUniforms!,
                     layerMaskSelect: WaterRenderLayers.waterLayerSelect,
-                    layerMaskValues: WaterRenderLayers.waterLayerValues)
+                    layerMaskValues: WaterRenderLayers.waterLayerValues
+                )
             }
     }
 
@@ -972,7 +981,8 @@ final class WaterPrimRenderer {
             drawn.walls = walls
         }
         drawn.wallUniforms = Self.resolveWallUniforms(
-            entry: entry, light: light, camera: camera)
+            entry: entry, light: light, camera: camera
+        )
     }
 
     /// Reconcile the underwater variant for one prim (the trunk's
@@ -994,7 +1004,8 @@ final class WaterPrimRenderer {
         camera: [Float]
     ) {
         drawn.underwaterUniforms = Self.resolveUnderwaterUniforms(
-            entry: entry, light: light, camera: camera)
+            entry: entry, light: light, camera: camera
+        )
         let wantUnderwater = Self.isUnderwaterEffect(entry: entry)
         if wantUnderwater != drawn.underwater {
             drawn.underwater = wantUnderwater
@@ -1015,7 +1026,8 @@ final class WaterPrimRenderer {
             fogColor: [p.colour.r, p.colour.g, p.colour.b],
             fogDensity: Float(WaterFog.modifiedWaterFogDensity(
                 density: Double(p.fogDensity), fogMod: Double(p.fogModifier),
-                underwater: true)),
+                underwater: true
+            )),
             fogKS: Float(WaterFog.waterFogKS(lightDirZ: light.lightDirection[2])),
             waterHeight: level,
             cameraPos: camera,
@@ -1032,7 +1044,8 @@ final class WaterPrimRenderer {
             // today's fog exactly; the region water never sets
             // either and stays at the .mat defaults.
             lightDir: light.lightDirection.map { Float($0) },
-            volumetric: WaterVolumetric.resolved(p.volumetricLighting))
+            volumetric: WaterVolumetric.resolved(p.volumetricLighting)
+        )
     }
 
     /// The wall bounding box as [centreX, centreY, centreZ,
@@ -1080,10 +1093,12 @@ final class WaterPrimRenderer {
             fogColor: [p.colour.r, p.colour.g, p.colour.b],
             fogDensity: Float(WaterFog.modifiedWaterFogDensity(
                 density: Double(p.fogDensity), fogMod: Double(p.fogModifier),
-                underwater: Self.isUnderwaterEffect(entry: entry))),
+                underwater: Self.isUnderwaterEffect(entry: entry)
+            )),
             fogKS: 1 / max(lightDirZ, 0.3),
             waterHeight: level,
-            eye: camera)
+            eye: camera
+        )
     }
 
     /// The footprint's bounding box as [centreX, centreY,
@@ -1173,11 +1188,13 @@ final class WaterPrimRenderer {
             rotation: entry.rotation,
             windSpeed: p.windSpeed,
             windRotation: p.windRotation,
-            timeScale: p.timeScale)
+            timeScale: p.timeScale
+        )
         let rough = WaterGlint.glintRoughness(blurMultiplier: Double(p.blurMultiplier))
         let lod = WaterGlint.probeLod(roughness: rough, levels: WaterGlint.cubemapLevels())
         let spec = WaterGlint.waterSpecular(
-            lightDiffuse: light.lightDiffuse, lightDirection: light.lightDirection)
+            lightDiffuse: light.lightDiffuse, lightDirection: light.lightDirection
+        )
         // Displacer cuts (spec §3 d/x/k): the displacers whose Z
         // range straddles this prim's own water level and whose
         // `x` cuts prims — set unconditionally every sync like
@@ -1193,9 +1210,11 @@ final class WaterPrimRenderer {
         // underwater variant has no surface to refract through
         // and does not consume R/D/P.
         let refraction = WaterPrimRefraction.plan(
-            for: p, eyeBelowWater: camera[2] < level)
+            for: p, eyeBelowWater: camera[2] < level
+        )
         let primCuts = WaterPrimRender.cutsForLevel(
-            cuts: displacers, waterLevel: level, want: .prims)
+            cuts: displacers, waterLevel: level, want: .prims
+        )
         return WaterPrimDrawUniforms(
             fogColor: [p.colour.r, p.colour.g, p.colour.b],
             fogDensity: p.fogDensity,
@@ -1227,8 +1246,10 @@ final class WaterPrimRenderer {
             refractionDispersion: refraction.dispersion,
             refractionDepth: refraction.depthMeters,
             atmosphere: WaterPrimAtmosphereUniforms.resolve(
-                lightDirection: light.lightDirection, sky: sky),
-            displacers: WaterPrimDisplacerUniforms.pack(cuts: primCuts))
+                lightDirection: light.lightDirection, sky: sky
+            ),
+            displacers: WaterPrimDisplacerUniforms.pack(cuts: primCuts)
+        )
     }
 
     func destroy() {

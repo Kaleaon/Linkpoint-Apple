@@ -1,6 +1,7 @@
+@testable import Linkpoint
+
 // Cycle 420 staged XCTest cases — Apple proof pending (s896).
 import XCTest
-@testable import Linkpoint
 
 final class WearableResolutionPolicyTests: XCTestCase {
     typealias P = WearableResolutionPolicy
@@ -26,12 +27,17 @@ final class WearableResolutionPolicyTests: XCTestCase {
         let inv = P.Inventory()
         XCTAssertEqual(
             P.sessionResolveWearableType(
-                item(id1, 5, flags: 0), inventory: inv), .shirt)
+                item(id1, 5, flags: 0), inventory: inv
+            ), .shirt
+        )
         XCTAssertEqual(
             P.sessionResolveWearableType(
-                item(id1, 13, flags: 99), inventory: inv), .shape)
+                item(id1, 13, flags: 99), inventory: inv
+            ), .shape
+        )
         XCTAssertNil(P.sessionResolveWearableType(
-            item(id1, 6, flags: 4), inventory: inv))
+            item(id1, 6, flags: 4), inventory: inv
+        ))
     }
 
     func testSlotOrderWornThenStateThenFallback() {
@@ -39,46 +45,58 @@ final class WearableResolutionPolicyTests: XCTestCase {
         let link = item(id1, 24, inv: 18, flags: 4, assetId: id2)
         let inv = P.Inventory(items: [link, shirt])
         XCTAssertEqual(P.resolveWearableSlot(
-            link, inventory: inv, worn: []), .jacket)
+            link, inventory: inv, worn: []
+        ), .jacket)
         XCTAssertEqual(P.resolveWearableSlot(
             link, inventory: inv,
-            worn: [P.Worn(slot: .tattoo, itemId: id2)]), .tattoo)
+            worn: [P.Worn(slot: .tattoo, itemId: id2)]
+        ), .tattoo)
         // Unresolved link code 0 reaches step 3 -> SHAPE.
         XCTAssertEqual(P.resolveWearableSlot(
             item(id1, 24, inv: 18, flags: 0, assetId: id9),
-            inventory: P.Inventory(), worn: []), .shape)
+            inventory: P.Inventory(), worn: []
+        ), .shape)
         // Invalid clothing code falls back to SHIRT.
         XCTAssertEqual(P.resolveWearableSlot(
             item(id1, 5, flags: 99),
-            inventory: P.Inventory(), worn: []), .shirt)
+            inventory: P.Inventory(), worn: []
+        ), .shirt)
     }
 
     func testEffectiveAssetType() {
         let inv = P.Inventory()
         XCTAssertEqual(inv.effectiveAssetType(
-            item(id1, 24, inv: 18, flags: 0, assetId: id9)), 5)
+            item(id1, 24, inv: 18, flags: 0, assetId: id9)
+        ), 5)
         XCTAssertEqual(inv.effectiveAssetType(
-            item(id1, 24, inv: 18, flags: 1, assetId: id9)), 13)
+            item(id1, 24, inv: 18, flags: 1, assetId: id9)
+        ), 13)
         XCTAssertEqual(inv.effectiveAssetType(
-            item(id1, 24, inv: 22, assetId: id9)), 49)
+            item(id1, 24, inv: 22, assetId: id9)
+        ), 49)
         XCTAssertEqual(inv.effectiveAssetType(
-            item(id1, 24, inv: 99, assetId: id9)), 24)
+            item(id1, 24, inv: 99, assetId: id9)
+        ), 24)
     }
 
     func testCofStaleOrder() {
         let inv = P.Inventory()
         XCTAssertEqual(P.cofStaleDecision(
             item(id1, 25), inventory: inv, worn: [],
-            incomingTargetIds: []), .staleLink)
+            incomingTargetIds: []
+        ), .staleLink)
         XCTAssertEqual(P.cofStaleDecision(
             item(id1, 13, flags: 1), inventory: inv, worn: [],
-            incomingTargetIds: []), .keep)
+            incomingTargetIds: []
+        ), .keep)
         XCTAssertEqual(P.cofStaleDecision(
             item(id1, 6), inventory: inv, worn: [],
-            incomingTargetIds: []), .detachAndStale)
+            incomingTargetIds: []
+        ), .detachAndStale)
         XCTAssertEqual(P.cofStaleDecision(
             item(id1, 5, flags: 4), inventory: inv, worn: [],
-            incomingTargetIds: [id1]), .keep)
+            incomingTargetIds: [id1]
+        ), .keep)
     }
 
     // d5c1e82b reconciliation delta (s1015).
@@ -87,36 +105,44 @@ final class WearableResolutionPolicyTests: XCTestCase {
         // Unresolved AT_LINK: state code, else worn-by-target.
         XCTAssertEqual(P.sessionResolveWearableType(
             item(id1, 24, inv: 18, flags: 14, assetId: id9),
-            inventory: inv), .tattoo)
+            inventory: inv
+        ), .tattoo)
         XCTAssertEqual(P.sessionResolveWearableType(
             item(id1, 24, inv: 18, flags: 0, assetId: id9),
             inventory: inv,
-            worn: [P.Worn(slot: .shape, itemId: id9)]), .shape)
+            worn: [P.Worn(slot: .shape, itemId: id9)]
+        ), .shape)
         XCTAssertNil(P.sessionResolveWearableType(
             item(id1, 24, inv: 18, flags: 0, assetId: id9),
-            inventory: inv))
+            inventory: inv
+        ))
         // State-resolved body slot counts as body part.
         XCTAssertTrue(P.isBodyPartItem(
-            item(id1, 5, flags: 1), inventory: inv, worn: []))
+            item(id1, 5, flags: 1), inventory: inv, worn: []
+        ))
         XCTAssertFalse(P.isBodyPartItem(
-            item(id1, 5, flags: 4), inventory: inv, worn: []))
+            item(id1, 5, flags: 4), inventory: inv, worn: []
+        ))
         // Take-off pre-refusal + no double attempt.
         XCTAssertEqual(P.takeOffRoute(
-            item(id1, 13, flags: 1), inventory: inv, worn: []),
-            .refuseBodyPart(notice:
-                "Cannot remove required body part (Skin) "
+            item(id1, 13, flags: 1), inventory: inv, worn: []
+        ),
+        .refuseBodyPart(notice:
+            "Cannot remove required body part (Skin) "
                 + "without a replacement"))
         XCTAssertEqual(P.takeOffRoute(
-            item(id1, 5, flags: 4), inventory: inv, worn: []),
-            .wearableTryTargetOnly)
+            item(id1, 5, flags: 4), inventory: inv, worn: []
+        ),
+        .wearableTryTargetOnly)
         // Unresolved link applied record: null asset UUID.
         let applied = P.appliedWorn(
             slot: .shirt,
             item: item(id1, 24, inv: 18, flags: 4, assetId: id9),
-            inventory: inv)
+            inventory: inv
+        )
         XCTAssertEqual(applied.itemId, id9)
         XCTAssertEqual(applied.assetId,
-            UUID(uuid: (0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0)))
+                       UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)))
     }
 
     func testNoticesAndAttachPoint() {
@@ -124,7 +150,8 @@ final class WearableResolutionPolicyTests: XCTestCase {
         XCTAssertEqual(
             P.bodyPartRemovalNotice(slot: nil),
             "Cannot remove required body part (Body part) "
-                + "without a replacement")
+                + "without a replacement"
+        )
         XCTAssertEqual(P.rlvaRemovalNotice(slot: .shirt),
                        "Removing Shirt is restricted by RLVa")
     }

@@ -196,201 +196,205 @@ final class PresenceAutoReplyPolicy {
 }
 
 #if canImport(UIKit)
-/// Compact presence indicator pill (Android
-/// `PresenceStatusChip`, PresenceAndLogsUi.kt:70-137): icon +
-/// label, coloured per status (Android ONLINE → primary,
-/// AWAY → tertiary, BUSY → error; iOS accent / orange / red),
-/// 44pt floor, tap opens the settings sheet. The Logs half of
-/// Android's ChatScreen header is NOT here — cycle 340's
-/// "Chat logs" button is its iOS form.
-struct PresenceStatusChip: View {
-    @EnvironmentObject private var bridge: SessionBridge
-    let onTap: () -> Void
+    /// Compact presence indicator pill (Android
+    /// `PresenceStatusChip`, PresenceAndLogsUi.kt:70-137): icon +
+    /// label, coloured per status (Android ONLINE → primary,
+    /// AWAY → tertiary, BUSY → error; iOS accent / orange / red),
+    /// 44pt floor, tap opens the settings sheet. The Logs half of
+    /// Android's ChatScreen header is NOT here — cycle 340's
+    /// "Chat logs" button is its iOS form.
+    struct PresenceStatusChip: View {
+        @EnvironmentObject private var bridge: SessionBridge
+        let onTap: () -> Void
 
-    private var tint: Color {
-        switch bridge.presenceConfig.status {
-        case .online: return .accentColor
-        case .away: return .orange
-        case .busy: return .red
-        }
-    }
-
-    var body: some View {
-        Button(action: onTap) {
-            HStack(spacing: 6) {
-                Image(systemName: bridge.presenceConfig.status.systemImage)
-                    .font(.caption)
-                Text(bridge.presenceConfig.status.label)
-                    .font(.subheadline)
-                    .fontWeight(.semibold)
-                    .lineLimit(1)
+        private var tint: Color {
+            switch bridge.presenceConfig.status {
+            case .online: return .accentColor
+            case .away: return .orange
+            case .busy: return .red
             }
-            .padding(.horizontal, 12)
-            .frame(minHeight: 44)
-            .background(tint.opacity(0.15), in: RoundedRectangle(cornerRadius: 10))
-            .overlay(
-                RoundedRectangle(cornerRadius: 10)
-                    .stroke(tint.opacity(0.55), lineWidth: 1))
-            .foregroundStyle(tint)
         }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("presence_status_chip")
-        .accessibilityLabel("Presence status \(bridge.presenceConfig.status.label). Tap to change.")
-    }
-}
 
-/// Inline Presence & Auto-Response settings sheet (Android
-/// `PresenceSettingsDialog`, PresenceAndLogsUi.kt:139-246):
-/// status picker (applies immediately, like Android's chip
-/// tap), Away / Busy auto-reply drafts (Save persists them),
-/// and the Busy auto-decline-teleports switch. Drafts are
-/// seeded from the `config` passed at presentation; the live
-/// status always comes from the bridge.
-struct PresenceSettingsView: View {
-    @EnvironmentObject private var bridge: SessionBridge
-    @Environment(\.dismiss) private var dismiss
-
-    @State private var awayDraft: String
-    @State private var busyDraft: String
-    @State private var autoDeclineTp: Bool
-
-    init(config: PresenceConfig) {
-        _awayDraft = State(initialValue: config.awayMessage)
-        _busyDraft = State(initialValue: config.busyMessage)
-        _autoDeclineTp = State(initialValue: config.busyAutoDeclineTp)
-    }
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section("Current Status") {
-                    HStack(spacing: 6) {
-                        ForEach(PresenceStatus.allCases, id: \.self) { status in
-                            statusButton(status)
-                        }
-                    }
-                    .listRowBackground(Color.clear)
-                    Text("Away and Busy trigger simulator presence animations and auto-reply at most once every 10 minutes per resident.")
+        var body: some View {
+            Button(action: onTap) {
+                HStack(spacing: 6) {
+                    Image(systemName: bridge.presenceConfig.status.systemImage)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Section("Auto-Reply Messages") {
-                    TextField("Away auto-reply", text: $awayDraft, axis: .vertical)
-                        .lineLimit(3)
-                        .accessibilityIdentifier("presence_away_message_input")
-                        .accessibilityLabel("Away auto-reply")
-                    TextField("Busy auto-reply", text: $busyDraft, axis: .vertical)
-                        .lineLimit(3)
-                        .accessibilityIdentifier("presence_busy_message_input")
-                        .accessibilityLabel("Busy auto-reply")
-                }
-                Section {
-                    Toggle(isOn: $autoDeclineTp) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Auto-decline teleports when Busy")
-                            Text("Automatically refuses incoming teleport offers while Busy")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    .accessibilityIdentifier("presence_busy_decline_tp_switch")
-                }
-            }
-            .navigationTitle("Presence & Auto-Response")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        bridge.updatePresenceSettings(
-                            awayMessage: awayDraft,
-                            busyMessage: busyDraft,
-                            busyAutoDeclineTp: autoDeclineTp)
-                        dismiss()
-                    }
-                    .accessibilityIdentifier("presence_settings_save")
-                }
-            }
-        }
-        .accessibilityIdentifier("presence_settings_dialog")
-    }
-
-    private func statusButton(_ status: PresenceStatus) -> some View {
-        let active = bridge.presenceConfig.status == status
-        return Button {
-            bridge.setPresenceStatus(status)
-        } label: {
-            HStack(spacing: 4) {
-                Image(systemName: status.systemImage)
-                Text(status.shortLabel)
-            }
-            .font(.subheadline)
-            .fontWeight(active ? .semibold : .regular)
-            .padding(.horizontal, 10)
-            .frame(minHeight: 44)
-            .background(
-                active ? Color.accentColor.opacity(0.18) : Color(.secondarySystemBackground),
-                in: RoundedRectangle(cornerRadius: 10))
-            .foregroundStyle(active ? Color.accentColor : Color.primary)
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("presence_select_\(status.rawValue.lowercased())")
-    }
-}
-
-/// The presence half of Android's `AltAccountSwitcherDialog`
-/// (PresenceAndLogsUi.kt:572-683): a quick status picker + an
-/// "Auto-Reply" button opening the full settings sheet. This
-/// section is patched into `SavedAccountsSheet` (cycle 341)
-/// above its saved-accounts list — the accounts half is NOT
-/// duplicated here. The sheet-presentation state lives in the
-/// sheet; this section only fires `onOpenSettings`.
-struct AltSwitcherPresenceSection: View {
-    @EnvironmentObject private var bridge: SessionBridge
-    let onOpenSettings: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("Presence Status")
-                    .font(.headline)
-                Spacer()
-                Button(action: onOpenSettings) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "square.and.pencil")
-                        Text("Auto-Reply")
-                    }
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .accessibilityIdentifier("alt_dialog_edit_autoreply")
-            }
-            HStack(spacing: 6) {
-                ForEach(PresenceStatus.allCases, id: \.self) { status in
-                    let active = bridge.presenceConfig.status == status
-                    Button {
-                        bridge.setPresenceStatus(status)
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: status.systemImage)
-                            Text(status.shortLabel)
-                        }
+                    Text(bridge.presenceConfig.status.label)
                         .font(.subheadline)
-                        .fontWeight(active ? .semibold : .regular)
-                        .padding(.horizontal, 10)
-                        .frame(minHeight: 44)
-                        .background(
-                            active ? Color.accentColor.opacity(0.18) : Color(.secondarySystemBackground),
-                            in: RoundedRectangle(cornerRadius: 10))
-                        .foregroundStyle(active ? Color.accentColor : Color.primary)
+                        .fontWeight(.semibold)
+                        .lineLimit(1)
+                }
+                .padding(.horizontal, 12)
+                .frame(minHeight: 44)
+                .background(tint.opacity(0.15), in: RoundedRectangle(cornerRadius: 10))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10)
+                        .stroke(tint.opacity(0.55), lineWidth: 1)
+                )
+                .foregroundStyle(tint)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("presence_status_chip")
+            .accessibilityLabel("Presence status \(bridge.presenceConfig.status.label). Tap to change.")
+        }
+    }
+
+    /// Inline Presence & Auto-Response settings sheet (Android
+    /// `PresenceSettingsDialog`, PresenceAndLogsUi.kt:139-246):
+    /// status picker (applies immediately, like Android's chip
+    /// tap), Away / Busy auto-reply drafts (Save persists them),
+    /// and the Busy auto-decline-teleports switch. Drafts are
+    /// seeded from the `config` passed at presentation; the live
+    /// status always comes from the bridge.
+    struct PresenceSettingsView: View {
+        @EnvironmentObject private var bridge: SessionBridge
+        @Environment(\.dismiss) private var dismiss
+
+        @State private var awayDraft: String
+        @State private var busyDraft: String
+        @State private var autoDeclineTp: Bool
+
+        init(config: PresenceConfig) {
+            _awayDraft = State(initialValue: config.awayMessage)
+            _busyDraft = State(initialValue: config.busyMessage)
+            _autoDeclineTp = State(initialValue: config.busyAutoDeclineTp)
+        }
+
+        var body: some View {
+            NavigationStack {
+                Form {
+                    Section("Current Status") {
+                        HStack(spacing: 6) {
+                            ForEach(PresenceStatus.allCases, id: \.self) { status in
+                                statusButton(status)
+                            }
+                        }
+                        .listRowBackground(Color.clear)
+                        Text("Away and Busy trigger simulator presence animations and auto-reply at most once every 10 minutes per resident.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("alt_dialog_presence_\(status.rawValue.lowercased())")
+                    Section("Auto-Reply Messages") {
+                        TextField("Away auto-reply", text: $awayDraft, axis: .vertical)
+                            .lineLimit(3)
+                            .accessibilityIdentifier("presence_away_message_input")
+                            .accessibilityLabel("Away auto-reply")
+                        TextField("Busy auto-reply", text: $busyDraft, axis: .vertical)
+                            .lineLimit(3)
+                            .accessibilityIdentifier("presence_busy_message_input")
+                            .accessibilityLabel("Busy auto-reply")
+                    }
+                    Section {
+                        Toggle(isOn: $autoDeclineTp) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Auto-decline teleports when Busy")
+                                Text("Automatically refuses incoming teleport offers while Busy")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .accessibilityIdentifier("presence_busy_decline_tp_switch")
+                    }
+                }
+                .navigationTitle("Presence & Auto-Response")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Close") { dismiss() }
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Save") {
+                            bridge.updatePresenceSettings(
+                                awayMessage: awayDraft,
+                                busyMessage: busyDraft,
+                                busyAutoDeclineTp: autoDeclineTp
+                            )
+                            dismiss()
+                        }
+                        .accessibilityIdentifier("presence_settings_save")
+                    }
+                }
+            }
+            .accessibilityIdentifier("presence_settings_dialog")
+        }
+
+        private func statusButton(_ status: PresenceStatus) -> some View {
+            let active = bridge.presenceConfig.status == status
+            return Button {
+                bridge.setPresenceStatus(status)
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: status.systemImage)
+                    Text(status.shortLabel)
+                }
+                .font(.subheadline)
+                .fontWeight(active ? .semibold : .regular)
+                .padding(.horizontal, 10)
+                .frame(minHeight: 44)
+                .background(
+                    active ? Color.accentColor.opacity(0.18) : Color(.secondarySystemBackground),
+                    in: RoundedRectangle(cornerRadius: 10)
+                )
+                .foregroundStyle(active ? Color.accentColor : Color.primary)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("presence_select_\(status.rawValue.lowercased())")
+        }
+    }
+
+    /// The presence half of Android's `AltAccountSwitcherDialog`
+    /// (PresenceAndLogsUi.kt:572-683): a quick status picker + an
+    /// "Auto-Reply" button opening the full settings sheet. This
+    /// section is patched into `SavedAccountsSheet` (cycle 341)
+    /// above its saved-accounts list — the accounts half is NOT
+    /// duplicated here. The sheet-presentation state lives in the
+    /// sheet; this section only fires `onOpenSettings`.
+    struct AltSwitcherPresenceSection: View {
+        @EnvironmentObject private var bridge: SessionBridge
+        let onOpenSettings: () -> Void
+
+        var body: some View {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text("Presence Status")
+                        .font(.headline)
+                    Spacer()
+                    Button(action: onOpenSettings) {
+                        HStack(spacing: 4) {
+                            Image(systemName: "square.and.pencil")
+                            Text("Auto-Reply")
+                        }
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .accessibilityIdentifier("alt_dialog_edit_autoreply")
+                }
+                HStack(spacing: 6) {
+                    ForEach(PresenceStatus.allCases, id: \.self) { status in
+                        let active = bridge.presenceConfig.status == status
+                        Button {
+                            bridge.setPresenceStatus(status)
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: status.systemImage)
+                                Text(status.shortLabel)
+                            }
+                            .font(.subheadline)
+                            .fontWeight(active ? .semibold : .regular)
+                            .padding(.horizontal, 10)
+                            .frame(minHeight: 44)
+                            .background(
+                                active ? Color.accentColor.opacity(0.18) : Color(.secondarySystemBackground),
+                                in: RoundedRectangle(cornerRadius: 10)
+                            )
+                            .foregroundStyle(active ? Color.accentColor : Color.primary)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("alt_dialog_presence_\(status.rawValue.lowercased())")
+                    }
                 }
             }
         }
     }
-}
 #endif

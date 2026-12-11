@@ -31,8 +31,8 @@
 // wiring were checked by careful review against SwiftUI
 // documentation only.
 
-import SwiftUI
 import linkpoint_base
+import SwiftUI
 
 struct LoginView: View {
     @EnvironmentObject private var bridge: SessionBridge
@@ -206,7 +206,8 @@ struct LoginView: View {
                     // fixes has no iOS analogue).
                     let lockupColours = LinkpointLogoSpec.resolveLockupTextColours(
                         ink: theme.scheme.onSurface, ink2: theme.scheme.onSurfaceVariant,
-                        bg: theme.scheme.background, surf: theme.scheme.surface)
+                        bg: theme.scheme.background, surf: theme.scheme.surface
+                    )
                     VStack(alignment: .leading, spacing: 2) {
                         Text(LinkpointLogoSpec.lockupTitle)
                             .linkpointFont(34)
@@ -234,95 +235,19 @@ struct LoginView: View {
                 .padding(.top, 24)
 
                 LoginPackFormContainerView(navChrome: theme.layout.navChrome) {
-                // Grid picker — Menu is the iOS-native picker for a
-                // short list; no custom dropdown is invented.
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Grid")
-                        .linkpointFont(12)
-                        .foregroundStyle(.secondary)
-                    Menu {
-                        ForEach(SessionBridge.grids, id: \.key) { candidate in
-                            Button(candidate.label) { grid = candidate }
-                        }
-                    } label: {
-                        HStack {
-                            Text(grid.label)
-                            Spacer()
-                            Image(systemName: "chevron.up.chevron.down")
-                                .foregroundStyle(.secondary)
-                        }
-                        .padding(.horizontal, 12)
-                        .frame(minHeight: 44)
-                        .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
-                    }
-                    .disabled(working)
-                }
-
-                // Saved Accounts quick-pick chips (mirror cycle
-                // 341, Android a60b1d1c LoginScreen.kt:442-491):
-                // a horizontal scroll of one-tap chips above the
-                // profile picker — the Android surface for the
-                // same stored list. A tap applies the profile
-                // through the existing applyProfile path (name /
-                // grid / start, uri: via SlurlParser — never the
-                // password). The chip is active when the form
-                // already shows that account (case-insensitive,
-                // Android's `selected` rule). Disabled while a
-                // login is in flight, like the rest of the form.
-                if !profiles.isEmpty {
+                    // Grid picker — Menu is the iOS-native picker for a
+                    // short list; no custom dropdown is invented.
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("Saved Accounts")
+                        Text("Grid")
                             .linkpointFont(12)
                             .foregroundStyle(.secondary)
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 6) {
-                                ForEach(profiles, id: \.label) { profile in
-                                    let selected = profile.gridKey.lowercased() == grid.key.lowercased()
-                                        && profile.name.lowercased() == name.trimmingCharacters(in: .whitespaces).lowercased()
-                                    Button {
-                                        applyProfile(profile)
-                                    } label: {
-                                        HStack(spacing: 4) {
-                                            Image(systemName: "person.crop.circle.badge.checkmark")
-                                            Text("\(profile.name) · \(SessionBridge.grid(forKey: profile.gridKey).label)")
-                                        }
-                                        .padding(.horizontal, 12)
-                                        .frame(minHeight: 44)
-                                        .background(
-                                            selected ? theme.scheme.primary.color : .quaternary,
-                                            in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
-                                        .foregroundStyle(
-                                            selected ? theme.scheme.onPrimary.color : theme.scheme.onSurface.color)
-                                    }
-                                    .disabled(working)
-                                    .accessibilityIdentifier("login_saved_account_\(profile.gridKey)_\(profile.name)")
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Saved profiles (O3 spec §3/§6, mirror cycle
-                // 137, pc e044a841): the picker sits above the
-                // avatar-name row. Selecting a profile fills
-                // name/grid/start — never the password (none is
-                // stored). SAVE stores the form's current name +
-                // grid + start; REMOVE deletes the selected
-                // profile. All three controls are disabled while
-                // a login is in flight, like the rest of the form.
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Saved profile")
-                        .linkpointFont(12)
-                        .foregroundStyle(.secondary)
-                    HStack(spacing: 8) {
                         Menu {
-                            Button("-- Custom profile --") { applyProfile(nil) }
-                            ForEach(profiles, id: \.label) { profile in
-                                Button(profile.label) { applyProfile(profile) }
+                            ForEach(SessionBridge.grids, id: \.key) { candidate in
+                                Button(candidate.label) { grid = candidate }
                             }
                         } label: {
                             HStack {
-                                Text(selectedProfile?.label ?? "-- Custom profile --")
+                                Text(grid.label)
                                 Spacer()
                                 Image(systemName: "chevron.up.chevron.down")
                                     .foregroundStyle(.secondary)
@@ -332,158 +257,194 @@ struct LoginView: View {
                             .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
                         }
                         .disabled(working)
-                        .accessibilityIdentifier("login_profile_picker")
-                        Button("Save") { saveProfileFromForm() }
-                            .buttonStyle(.bordered)
-                            .controlSize(.large)
-                            .disabled(working || name.trimmingCharacters(in: .whitespaces).isEmpty)
-                            .accessibilityIdentifier("login_save_profile")
-                        Button("Remove") { removeSelectedProfile() }
-                            .buttonStyle(.bordered)
-                            .controlSize(.large)
-                            .disabled(working || selectedProfile == nil)
-                            .accessibilityIdentifier("login_remove_profile")
                     }
-                }
 
-                TextField("Avatar name", text: $name)
-                    .textInputAutocapitalization(.never)
-                    .disableAutocorrection(true)
-                    .textContentType(.username)
-                    .focused($focusedField, equals: .name)
-                    .disabled(working)
-                    .padding(.horizontal, 12)
-                    .frame(minHeight: 44)
-                    .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
-                    .submitLabel(.next)
-                    .onSubmit { focusedField = .password }
+                    // Saved Accounts quick-pick chips (mirror cycle
+                    // 341, Android a60b1d1c LoginScreen.kt:442-491):
+                    // a horizontal scroll of one-tap chips above the
+                    // profile picker — the Android surface for the
+                    // same stored list. A tap applies the profile
+                    // through the existing applyProfile path (name /
+                    // grid / start, uri: via SlurlParser — never the
+                    // password). The chip is active when the form
+                    // already shows that account (case-insensitive,
+                    // Android's `selected` rule). Disabled while a
+                    // login is in flight, like the rest of the form.
+                    if !profiles.isEmpty {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Saved Accounts")
+                                .linkpointFont(12)
+                                .foregroundStyle(.secondary)
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 6) {
+                                    ForEach(profiles, id: \.label) { profile in
+                                        let selected = profile.gridKey.lowercased() == grid.key.lowercased()
+                                            && profile.name.lowercased() == name.trimmingCharacters(in: .whitespaces).lowercased()
+                                        Button {
+                                            applyProfile(profile)
+                                        } label: {
+                                            HStack(spacing: 4) {
+                                                Image(systemName: "person.crop.circle.badge.checkmark")
+                                                Text("\(profile.name) · \(SessionBridge.grid(forKey: profile.gridKey).label)")
+                                            }
+                                            .padding(.horizontal, 12)
+                                            .frame(minHeight: 44)
+                                            .background(
+                                                selected ? theme.scheme.primary.color : .quaternary,
+                                                in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
+                                            )
+                                            .foregroundStyle(
+                                                selected ? theme.scheme.onPrimary.color : theme.scheme.onSurface.color
+                                            )
+                                        }
+                                        .disabled(working)
+                                        .accessibilityIdentifier("login_saved_account_\(profile.gridKey)_\(profile.name)")
+                                    }
+                                }
+                            }
+                        }
+                    }
 
-                SecureField("Password", text: $password)
-                    .textContentType(.password)
-                    .focused($focusedField, equals: .password)
-                    .disabled(working)
-                    .padding(.horizontal, 12)
-                    .frame(minHeight: 44)
-                    .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
-                    .submitLabel(.go)
-                    .onSubmit { attemptLogin() }
+                    // Saved profiles (O3 spec §3/§6, mirror cycle
+                    // 137, pc e044a841): the picker sits above the
+                    // avatar-name row. Selecting a profile fills
+                    // name/grid/start — never the password (none is
+                    // stored). SAVE stores the form's current name +
+                    // grid + start; REMOVE deletes the selected
+                    // profile. All three controls are disabled while
+                    // a login is in flight, like the rest of the form.
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Saved profile")
+                            .linkpointFont(12)
+                            .foregroundStyle(.secondary)
+                        HStack(spacing: 8) {
+                            Menu {
+                                Button("-- Custom profile --") { applyProfile(nil) }
+                                ForEach(profiles, id: \.label) { profile in
+                                    Button(profile.label) { applyProfile(profile) }
+                                }
+                            } label: {
+                                HStack {
+                                    Text(selectedProfile?.label ?? "-- Custom profile --")
+                                    Spacer()
+                                    Image(systemName: "chevron.up.chevron.down")
+                                        .foregroundStyle(.secondary)
+                                }
+                                .padding(.horizontal, 12)
+                                .frame(minHeight: 44)
+                                .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
+                            }
+                            .disabled(working)
+                            .accessibilityIdentifier("login_profile_picker")
+                            Button("Save") { saveProfileFromForm() }
+                                .buttonStyle(.bordered)
+                                .controlSize(.large)
+                                .disabled(working || name.trimmingCharacters(in: .whitespaces).isEmpty)
+                                .accessibilityIdentifier("login_save_profile")
+                            Button("Remove") { removeSelectedProfile() }
+                                .buttonStyle(.bordered)
+                                .controlSize(.large)
+                                .disabled(working || selectedProfile == nil)
+                                .accessibilityIdentifier("login_remove_profile")
+                        }
+                    }
 
-                if let mfaMessage {
-                    Text(mfaMessage)
-                        .linkpointFont(15)
-                        .foregroundStyle(.orange)
-                        // Mirror cycle 90 (PR #12): the NeedsMfa
-                        // message is a polite live region on the
-                        // trunk (linkpointPoliteStatus) — the iOS
-                        // translation posts it to VoiceOver when
-                        // it appears or changes.
-                        .linkpointPoliteStatus(mfaMessage)
-                    TextField("Authenticator code", text: $mfaCode)
-                        .keyboardType(.numberPad)
-                        .textContentType(.oneTimeCode)
-                        .focused($focusedField, equals: .mfa)
+                    TextField("Avatar name", text: $name)
+                        .textInputAutocapitalization(.never)
+                        .disableAutocorrection(true)
+                        .textContentType(.username)
+                        .focused($focusedField, equals: .name)
                         .disabled(working)
                         .padding(.horizontal, 12)
                         .frame(minHeight: 44)
                         .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
-                }
+                        .submitLabel(.next)
+                        .onSubmit { focusedField = .password }
 
-                // LINKS row (U-64, mirror cycle 26): CREATE ACCOUNT
-                // + FORGOT PASSWORD?, visible ONLY on Linden system
-                // grids — the core JoinFlow gate
-                // (AccountCreationGate, remote main 0f915818). On
-                // OpenSim / custom grids the row does not exist:
-                // hidden, never greyed — a greyed button there would
-                // imply the viewer could create the account and
-                // refuses to. Changing the grid recomputes the gate
-                // at once. FORGOT PASSWORD? opens EXTERNALLY via
-                // openURL (the core URL is http as shipped —
-                // G-U64-1 CLOSED, the URL is now pinned verbatim);
-                // it never opens in a floater or the WKWebView
-                // sheet. Both buttons are disabled while a login
-                // is in flight.
-                if createAccountAvailable || forgotPasswordAvailable {
-                    HStack(spacing: 24) {
-                        if createAccountAvailable {
-                            Button("CREATE ACCOUNT") {
-                                joinSheetOpen = true
-                            }
-                            .linkpointFont(15)
-                            .fontWeight(.semibold)
-                            .disabled(working)
-                            .frame(minHeight: 44)
-                            .accessibilityIdentifier("create-account")
-                        }
-                        if forgotPasswordAvailable {
-                            Button("FORGOT PASSWORD?") {
-                                openURL(AccountCreationURLs.forgotPassword)
-                            }
-                            .linkpointFont(15)
-                            .fontWeight(.semibold)
-                            .disabled(working)
-                            .frame(minHeight: 44)
-                            .accessibilityIdentifier("forgot-password")
-                        }
-                    }
-                }
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Start at")
-                        .linkpointFont(12)
-                        .foregroundStyle(.secondary)
-                    Menu {
-                        Button("Last location") { start = "last" }
-                        Button("Home") { start = "home" }
-                        // Custom region or SLurl (mirror cycle 74,
-                        // Android LoginScreen.kt:299-315): opens
-                        // custom mode; a parseable field becomes
-                        // the start at once, and a matched grid
-                        // key switches the grid picker.
-                        Button("Custom region or SLurl…") {
-                            customStartMode = true
-                            let parsed = SlurlParser.parse(customStartInput)
-                            selectedDest = parsed
-                            if let parsed {
-                                start = parsed.toStartLocationUri()
-                                if let key = SlurlParser.matchKnownGridKey(parsed.gridHost) {
-                                    grid = SessionBridge.grid(forKey: key)
-                                }
-                            }
-                        }
-                    } label: {
-                        HStack {
-                            Text(startLabel)
-                            Spacer()
-                            Image(systemName: "chevron.up.chevron.down")
-                                .foregroundStyle(.secondary)
-                        }
+                    SecureField("Password", text: $password)
+                        .textContentType(.password)
+                        .focused($focusedField, equals: .password)
+                        .disabled(working)
                         .padding(.horizontal, 12)
                         .frame(minHeight: 44)
                         .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
-                    }
-                    .disabled(working)
-                }
+                        .submitLabel(.go)
+                        .onSubmit { attemptLogin() }
 
-                // Custom start field (mirror cycle 74, Android
-                // LoginScreen.kt:323-355): region, Region/x/y/z,
-                // or SLurl, parsed live. A parseable value becomes
-                // the login `start` at once (and switches the grid
-                // when the SLurl names a known grid); a non-blank
-                // unparseable value shows the error line and the
-                // login still uses the last valid start — it never
-                // sends a malformed `uri:` to the grid.
-                if customStartMode {
-                    VStack(alignment: .leading, spacing: 4) {
-                        TextField("Region, Region/x/y/z, or SLurl", text: $customStartInput)
-                            .textInputAutocapitalization(.never)
-                            .disableAutocorrection(true)
+                    if let mfaMessage {
+                        Text(mfaMessage)
+                            .linkpointFont(15)
+                            .foregroundStyle(.orange)
+                            // Mirror cycle 90 (PR #12): the NeedsMfa
+                            // message is a polite live region on the
+                            // trunk (linkpointPoliteStatus) — the iOS
+                            // translation posts it to VoiceOver when
+                            // it appears or changes.
+                            .linkpointPoliteStatus(mfaMessage)
+                        TextField("Authenticator code", text: $mfaCode)
+                            .keyboardType(.numberPad)
+                            .textContentType(.oneTimeCode)
+                            .focused($focusedField, equals: .mfa)
                             .disabled(working)
                             .padding(.horizontal, 12)
                             .frame(minHeight: 44)
                             .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
-                            .accessibilityIdentifier("login_custom_start_input")
-                            .onChange(of: customStartInput) { _, raw in
-                                let parsed = SlurlParser.parse(raw)
+                    }
+
+                    // LINKS row (U-64, mirror cycle 26): CREATE ACCOUNT
+                    // + FORGOT PASSWORD?, visible ONLY on Linden system
+                    // grids — the core JoinFlow gate
+                    // (AccountCreationGate, remote main 0f915818). On
+                    // OpenSim / custom grids the row does not exist:
+                    // hidden, never greyed — a greyed button there would
+                    // imply the viewer could create the account and
+                    // refuses to. Changing the grid recomputes the gate
+                    // at once. FORGOT PASSWORD? opens EXTERNALLY via
+                    // openURL (the core URL is http as shipped —
+                    // G-U64-1 CLOSED, the URL is now pinned verbatim);
+                    // it never opens in a floater or the WKWebView
+                    // sheet. Both buttons are disabled while a login
+                    // is in flight.
+                    if createAccountAvailable || forgotPasswordAvailable {
+                        HStack(spacing: 24) {
+                            if createAccountAvailable {
+                                Button("CREATE ACCOUNT") {
+                                    joinSheetOpen = true
+                                }
+                                .linkpointFont(15)
+                                .fontWeight(.semibold)
+                                .disabled(working)
+                                .frame(minHeight: 44)
+                                .accessibilityIdentifier("create-account")
+                            }
+                            if forgotPasswordAvailable {
+                                Button("FORGOT PASSWORD?") {
+                                    openURL(AccountCreationURLs.forgotPassword)
+                                }
+                                .linkpointFont(15)
+                                .fontWeight(.semibold)
+                                .disabled(working)
+                                .frame(minHeight: 44)
+                                .accessibilityIdentifier("forgot-password")
+                            }
+                        }
+                    }
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Start at")
+                            .linkpointFont(12)
+                            .foregroundStyle(.secondary)
+                        Menu {
+                            Button("Last location") { start = "last" }
+                            Button("Home") { start = "home" }
+                            // Custom region or SLurl (mirror cycle 74,
+                            // Android LoginScreen.kt:299-315): opens
+                            // custom mode; a parseable field becomes
+                            // the start at once, and a matched grid
+                            // key switches the grid picker.
+                            Button("Custom region or SLurl…") {
+                                customStartMode = true
+                                let parsed = SlurlParser.parse(customStartInput)
                                 selectedDest = parsed
                                 if let parsed {
                                     start = parsed.toStartLocationUri()
@@ -492,174 +453,216 @@ struct LoginView: View {
                                     }
                                 }
                             }
-                        if customStartInput.isEmpty {
-                            Text("Ahern/128/128/30 or secondlife://…")
-                                .linkpointFont(13)
-                                .foregroundStyle(.secondary)
-                        } else if let dest = selectedDest {
-                            Text("Destination: \(dest.toDisplayLabel())")
-                                .linkpointFont(13)
-                                .foregroundStyle(.secondary)
-                        } else {
-                            Text("Enter a valid region name, Region/x/y/z, or SLurl")
-                                .linkpointFont(13)
-                                .foregroundStyle(.red)
-                                // Mirror cycle 90 (PR #12): a
-                                // validation error is a polite live
-                                // region on the trunk — posted here
-                                // when the error line appears.
-                                .linkpointPoliteStatus("Enter a valid region name, Region/x/y/z, or SLurl")
+                        } label: {
+                            HStack {
+                                Text(startLabel)
+                                Spacer()
+                                Image(systemName: "chevron.up.chevron.down")
+                                    .foregroundStyle(.secondary)
+                            }
+                            .padding(.horizontal, 12)
+                            .frame(minHeight: 44)
+                            .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
+                        }
+                        .disabled(working)
+                    }
+
+                    // Custom start field (mirror cycle 74, Android
+                    // LoginScreen.kt:323-355): region, Region/x/y/z,
+                    // or SLurl, parsed live. A parseable value becomes
+                    // the login `start` at once (and switches the grid
+                    // when the SLurl names a known grid); a non-blank
+                    // unparseable value shows the error line and the
+                    // login still uses the last valid start — it never
+                    // sends a malformed `uri:` to the grid.
+                    if customStartMode {
+                        VStack(alignment: .leading, spacing: 4) {
+                            TextField("Region, Region/x/y/z, or SLurl", text: $customStartInput)
+                                .textInputAutocapitalization(.never)
+                                .disableAutocorrection(true)
+                                .disabled(working)
+                                .padding(.horizontal, 12)
+                                .frame(minHeight: 44)
+                                .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
+                                .accessibilityIdentifier("login_custom_start_input")
+                                .onChange(of: customStartInput) { _, raw in
+                                    let parsed = SlurlParser.parse(raw)
+                                    selectedDest = parsed
+                                    if let parsed {
+                                        start = parsed.toStartLocationUri()
+                                        if let key = SlurlParser.matchKnownGridKey(parsed.gridHost) {
+                                            grid = SessionBridge.grid(forKey: key)
+                                        }
+                                    }
+                                }
+                            if customStartInput.isEmpty {
+                                Text("Ahern/128/128/30 or secondlife://…")
+                                    .linkpointFont(13)
+                                    .foregroundStyle(.secondary)
+                            } else if let dest = selectedDest {
+                                Text("Destination: \(dest.toDisplayLabel())")
+                                    .linkpointFont(13)
+                                    .foregroundStyle(.secondary)
+                            } else {
+                                Text("Enter a valid region name, Region/x/y/z, or SLurl")
+                                    .linkpointFont(13)
+                                    .foregroundStyle(.red)
+                                    // Mirror cycle 90 (PR #12): a
+                                    // validation error is a polite live
+                                    // region on the trunk — posted here
+                                    // when the error line appears.
+                                    .linkpointPoliteStatus("Enter a valid region name, Region/x/y/z, or SLurl")
+                            }
                         }
                     }
-                }
 
-                // Mirror cycle 90 (PR #12): the trunk's Remember
-                // checkbox is a ThemedCheckboxRow — one merged
-                // Role.Checkbox stop, >= 48dp. The iOS translation
-                // is the native Toggle (D90.7/D90.9): it already
-                // carries the toggle trait and the on/off value,
-                // so the row adds only the 44pt floor (D90.1) and
-                // the explicit label + value pinning the single
-                // stop. The trunk's "Save password (encrypted)"
-                // checkbox has NO iOS host — iOS stores no
-                // password (see applyJoinPrefill) — and neither
-                // does its "Clear saved" button (D90.9).
-                Toggle("Remember my name on this device", isOn: $remember)
-                    .disabled(working)
-                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                    .accessibilityLabel("Remember my name on this device")
-                    .accessibilityValue(remember ? "On" : "Off")
+                    // Mirror cycle 90 (PR #12): the trunk's Remember
+                    // checkbox is a ThemedCheckboxRow — one merged
+                    // Role.Checkbox stop, >= 48dp. The iOS translation
+                    // is the native Toggle (D90.7/D90.9): it already
+                    // carries the toggle trait and the on/off value,
+                    // so the row adds only the 44pt floor (D90.1) and
+                    // the explicit label + value pinning the single
+                    // stop. The trunk's "Save password (encrypted)"
+                    // checkbox has NO iOS host — iOS stores no
+                    // password (see applyJoinPrefill) — and neither
+                    // does its "Clear saved" button (D90.9).
+                    Toggle("Remember my name on this device", isOn: $remember)
+                        .disabled(working)
+                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                        .accessibilityLabel("Remember my name on this device")
+                        .accessibilityValue(remember ? "On" : "Off")
 
-                // Terms of Service presentation + explicit
-                // acceptance (TPV compliance, mirror cycle 110,
-                // Android LoginScreen.kt, 41e8d244). Login stays
-                // blocked until the user accepts THIS grid's terms;
-                // acceptance is persisted per grid and is the only
-                // source of the agree_to_tos assertion (base
-                // follow-up F110.2 — base still hardcodes it, so
-                // this gate is the shell's honest half until base
-                // lands the field). The ToS link opens EXTERNALLY
-                // via openURL — never in a floater or WKWebView
-                // sheet (the U-64 rule, same as FORGOT PASSWORD?).
-                VStack(alignment: .leading, spacing: 8) {
-                    if let termsUrl = GridTerms.termsUrl(forGridKey: grid.key) {
-                        Button("Read the \(grid.label) Terms of Service") {
-                            openURL(termsUrl)
+                    // Terms of Service presentation + explicit
+                    // acceptance (TPV compliance, mirror cycle 110,
+                    // Android LoginScreen.kt, 41e8d244). Login stays
+                    // blocked until the user accepts THIS grid's terms;
+                    // acceptance is persisted per grid and is the only
+                    // source of the agree_to_tos assertion (base
+                    // follow-up F110.2 — base still hardcodes it, so
+                    // this gate is the shell's honest half until base
+                    // lands the field). The ToS link opens EXTERNALLY
+                    // via openURL — never in a floater or WKWebView
+                    // sheet (the U-64 rule, same as FORGOT PASSWORD?).
+                    VStack(alignment: .leading, spacing: 8) {
+                        if let termsUrl = GridTerms.termsUrl(forGridKey: grid.key) {
+                            Button("Read the \(grid.label) Terms of Service") {
+                                openURL(termsUrl)
+                            }
+                            .linkpointFont(15)
+                            .disabled(working)
+                            .frame(minHeight: 44)
+                            .accessibilityIdentifier("login_tos_link")
+                        } else {
+                            Text("Before logging in, read the Terms of Service published by \(grid.label) on its website.")
+                                .linkpointFont(13)
+                                .foregroundStyle(.secondary)
                         }
-                        .linkpointFont(15)
+                        Toggle("I agree to the Terms of Service of the grid I'm logging into", isOn: Binding(
+                            get: { tosAccepted },
+                            set: { accepted in
+                                tosAccepted = accepted
+                                TosAcceptance.setAccepted(accepted, gridKey: grid.key)
+                            }
+                        ))
                         .disabled(working)
                         .frame(minHeight: 44)
-                        .accessibilityIdentifier("login_tos_link")
-                    } else {
-                        Text("Before logging in, read the Terms of Service published by \(grid.label) on its website.")
-                            .linkpointFont(13)
-                            .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("login_tos_checkbox")
                     }
-                    Toggle("I agree to the Terms of Service of the grid I'm logging into", isOn: Binding(
-                        get: { tosAccepted },
-                        set: { accepted in
-                            tosAccepted = accepted
-                            TosAcceptance.setAccepted(accepted, gridKey: grid.key)
+
+                    if let failureMessage {
+                        Text(failureMessage)
+                            .linkpointFont(15)
+                            .foregroundStyle(.red)
+                            .accessibilityIdentifier("login-error")
+                            // Mirror cycle 90 (PR #12): LoginUi.Failed
+                            // is an assertive live region on the trunk
+                            // (linkpointAssertiveAlert) — the iOS
+                            // translation posts it to VoiceOver when
+                            // it appears or changes.
+                            .linkpointAssertiveAlert(failureMessage)
+                    }
+
+                    Button {
+                        attemptLogin()
+                    } label: {
+                        if working {
+                            ProgressView()
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                                // Mirror cycle 90 (PR #12): the working
+                                // state is an indeterminate progress
+                                // with a polite live region on the trunk
+                                // (LinkpointLoadingState) — the iOS
+                                // translation speaks "Logging in" when
+                                // the spinner appears.
+                                .linkpointLoadingStatus("Logging in")
+                        } else {
+                            Text("Log in")
+                                .frame(maxWidth: .infinity, minHeight: 44)
                         }
-                    ))
-                    .disabled(working)
-                    .frame(minHeight: 44)
-                    .accessibilityIdentifier("login_tos_checkbox")
-                }
-
-                if let failureMessage {
-                    Text(failureMessage)
-                        .linkpointFont(15)
-                        .foregroundStyle(.red)
-                        .accessibilityIdentifier("login-error")
-                        // Mirror cycle 90 (PR #12): LoginUi.Failed
-                        // is an assertive live region on the trunk
-                        // (linkpointAssertiveAlert) — the iOS
-                        // translation posts it to VoiceOver when
-                        // it appears or changes.
-                        .linkpointAssertiveAlert(failureMessage)
-                }
-
-                Button {
-                    attemptLogin()
-                } label: {
-                    if working {
-                        ProgressView()
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            // Mirror cycle 90 (PR #12): the working
-                            // state is an indeterminate progress
-                            // with a polite live region on the trunk
-                            // (LinkpointLoadingState) — the iOS
-                            // translation speaks "Logging in" when
-                            // the spinner appears.
-                            .linkpointLoadingStatus("Logging in")
-                    } else {
-                        Text("Log in")
-                            .frame(maxWidth: .infinity, minHeight: 44)
                     }
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .disabled(working || name.trimmingCharacters(in: .whitespaces).isEmpty || password.isEmpty || !tosAccepted)
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .disabled(working || name.trimmingCharacters(in: .whitespaces).isEmpty || password.isEmpty || !tosAccepted)
 
-                // Language (U-63 LANGUAGE section, mirror cycle
-                // 27): the pre-login entry to the Settings
-                // LANGUAGE section (D-LANG-5 — the picker works
-                // pre-login and in-session). A navigation button
-                // ONLY — the login screen carries no picker, no
-                // checkbox, no Apply (D-LANG-8); those live in
-                // the sheet. Pre-login Apply persists to the
-                // remembered account's file when one exists, or
-                // holds the value pending for the next login.
-                Button("Language") {
-                    languageSheetOpen = true
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.large)
-                .frame(maxWidth: .infinity)
-                .disabled(working)
-                .accessibilityIdentifier("language-settings")
-                // Appearance (layout packs + theme, mirror cycle
-                // 35): the same sheet as the connected screen's
-                // button — pre-login it persists to the remembered
-                // account or holds pending for the next login.
-                Button("Appearance") {
-                    appearanceSheetOpen = true
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.large)
-                .frame(maxWidth: .infinity)
-                .disabled(working)
-                .accessibilityIdentifier("appearance-settings")
+                    // Language (U-63 LANGUAGE section, mirror cycle
+                    // 27): the pre-login entry to the Settings
+                    // LANGUAGE section (D-LANG-5 — the picker works
+                    // pre-login and in-session). A navigation button
+                    // ONLY — the login screen carries no picker, no
+                    // checkbox, no Apply (D-LANG-8); those live in
+                    // the sheet. Pre-login Apply persists to the
+                    // remembered account's file when one exists, or
+                    // holds the value pending for the next login.
+                    Button("Language") {
+                        languageSheetOpen = true
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+                    .frame(maxWidth: .infinity)
+                    .disabled(working)
+                    .accessibilityIdentifier("language-settings")
+                    // Appearance (layout packs + theme, mirror cycle
+                    // 35): the same sheet as the connected screen's
+                    // button — pre-login it persists to the remembered
+                    // account or holds pending for the next login.
+                    Button("Appearance") {
+                        appearanceSheetOpen = true
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+                    .frame(maxWidth: .infinity)
+                    .disabled(working)
+                    .accessibilityIdentifier("appearance-settings")
 
-                // "Send bug report" (mirror cycle 84, Android PR
-                // #20): opens the Bug reports sheet directly; the
-                // label counts the saved crash reports so a
-                // previous crash is visible before login, and the
-                // post-crash popup (below) offers the same flow
-                // unprompted when a crash awaits review.
-                Button(bridge.diagnosticsCrashCount > 0
-                       ? "Send bug report (\(bridge.diagnosticsCrashCount) saved)"
-                       : "Send bug report") {
-                    bugReportsSheetOpen = true
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.large)
-                .frame(maxWidth: .infinity)
-                .disabled(working)
-                .accessibilityIdentifier("login_send_bug_report_button")
+                    // "Send bug report" (mirror cycle 84, Android PR
+                    // #20): opens the Bug reports sheet directly; the
+                    // label counts the saved crash reports so a
+                    // previous crash is visible before login, and the
+                    // post-crash popup (below) offers the same flow
+                    // unprompted when a crash awaits review.
+                    Button(bridge.diagnosticsCrashCount > 0
+                        ? "Send bug report (\(bridge.diagnosticsCrashCount) saved)"
+                        : "Send bug report") {
+                            bugReportsSheetOpen = true
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.large)
+                        .frame(maxWidth: .infinity)
+                        .disabled(working)
+                        .accessibilityIdentifier("login_send_bug_report_button")
 
-                Text("Passwords are sent only to the grid's login service and are never stored.")
-                    .linkpointFont(13)
-                    .foregroundStyle(.secondary)
+                    Text("Passwords are sent only to the grid's login service and are never stored.")
+                        .linkpointFont(13)
+                        .foregroundStyle(.secondary)
 
-                // Not-Linden-Lab disclosure (TPV compliance,
-                // mirror cycle 110, Android LoginScreen.kt,
-                // 41e8d244 — same wording as the repo README).
-                Text(TpvDisclosure.text)
-                    .linkpointFont(13)
-                    .foregroundStyle(.secondary)
-                    .accessibilityIdentifier("login_linden_disclosure")
+                    // Not-Linden-Lab disclosure (TPV compliance,
+                    // mirror cycle 110, Android LoginScreen.kt,
+                    // 41e8d244 — same wording as the repo README).
+                    Text(TpvDisclosure.text)
+                        .linkpointFont(13)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("login_linden_disclosure")
                 }
             }
             // O3 §7 fullscreen-capable (mirror cycle 137): the
@@ -826,7 +829,8 @@ struct LoginView: View {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         let profile = LoginProfile.sanitized(
-            name: trimmed, gridKey: grid.key, customUrl: "", start: start)
+            name: trimmed, gridKey: grid.key, customUrl: "", start: start
+        )
         profiles = upsertLoginProfile(profiles, profile)
         LoginProfileStore.save(profiles)
         selectedProfile = profile

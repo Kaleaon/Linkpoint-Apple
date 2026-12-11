@@ -82,12 +82,12 @@ enum WaterMaterialDriverPolicy {
     static let underwaterUniformCount = 9
 
     enum PlaneKind: String, Equatable, CaseIterable {
-        case regionWater   // EnvironmentRenderer, DisplacerCut.REGION
-        case primWater     // WaterPrimRenderer, DisplacerCut.PRIMS
+        case regionWater // EnvironmentRenderer, DisplacerCut.REGION
+        case primWater // WaterPrimRenderer, DisplacerCut.PRIMS
     }
 
     enum Sampler: String, Equatable {
-        case repeatingSampler   // env + normal maps
+        case repeatingSampler // env + normal maps
         case clampLinearSampler // refraction, always
     }
 
@@ -133,7 +133,7 @@ enum WaterMaterialDriverPolicy {
     static func bindAction(changed: Bool, hasTexture: Bool) -> BindAction {
         if !changed { return .noOpUnchanged }
         return hasTexture ? .bindTexture(useFlag: 1)
-                          : .bindWhitePlaceholder(useFlag: 0)
+            : .bindWhitePlaceholder(useFlag: 0)
     }
 
     static func sampler(forRefraction: Bool) -> Sampler {
@@ -186,7 +186,7 @@ enum WaterMaterialDriverPolicy {
                                 hasReplacement: Bool) -> DestroyTextureAction {
         if !referenced { return .noOpNotReferenced }
         return hasReplacement ? .rebindToReplacement
-                              : .rebindToWhiteClearAndDisable
+            : .rebindToWhiteClearAndDisable
     }
 
     /// destroy() order: water instance, then underwater instance.

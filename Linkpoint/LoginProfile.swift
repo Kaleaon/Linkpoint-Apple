@@ -177,7 +177,8 @@ enum LoginProfileStore {
                 LoginProfile.sanitized(
                     name: $0.name, gridKey: $0.gridKey,
                     customUrl: $0.customUrl, start: $0.start,
-                    lastLoginMs: $0.lastLoginMs)
+                    lastLoginMs: $0.lastLoginMs
+                )
             }
             .sorted { $0.lastLoginMs > $1.lastLoginMs }
             .prefix(maxProfiles)

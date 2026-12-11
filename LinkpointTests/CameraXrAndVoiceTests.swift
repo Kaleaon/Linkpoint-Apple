@@ -1,13 +1,12 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class CameraXrAndVoiceTests: XCTestCase {
-
     // MARK: - Camera Presets & LEAP Dispatch (U-61)
 
     func testCameraPresetsBuiltInsSerializationAndLeapDispatch() {
@@ -106,7 +105,7 @@ final class CameraXrAndVoiceTests: XCTestCase {
 
     func testXrCameraRigNormalizesScaledQuaternionsAndProjectsStereoEyes() {
         // Cycle 73 T12: scaled 90-deg yaw quaternion (0, 0, 2s, 2s) must normalize first and rotate +X -> +Y.
-        let s = (0.5).squareRoot()
+        let s = 0.5.squareRoot()
         let scaledYaw = [0.0, 0.0, 2.0 * s, 2.0 * s]
         let rotated = XrCameraRig.rotateVector(scaledYaw, [1.0, 0.0, 0.0])
         XCTAssertEqual(rotated[0], 0.0, accuracy: 1e-9)
@@ -123,7 +122,7 @@ final class CameraXrAndVoiceTests: XCTestCase {
             headOrientation: scaledYaw,
             eye: .left
         )
-        for i in 0..<3 {
+        for i in 0 ..< 3 {
             XCTAssertEqual(unitLeft.eye[i], scaledLeft.eye[i], accuracy: 1e-9)
             XCTAssertEqual(unitLeft.target[i], scaledLeft.target[i], accuracy: 1e-9)
             XCTAssertEqual(unitLeft.up[i], scaledLeft.up[i], accuracy: 1e-9)

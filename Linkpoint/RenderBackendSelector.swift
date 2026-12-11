@@ -77,7 +77,7 @@
 
 import Foundation
 #if canImport(Metal)
-import Metal
+    import Metal
 #endif
 
 // MARK: - Backend enum (trunk `RenderEngineBackend`)
@@ -165,7 +165,8 @@ struct MetalCapability: Equatable {
     }
 
     static let unavailable = MetalCapability(
-        deviceAvailable: false, deviceName: nil, supportsMetal3Features: false)
+        deviceAvailable: false, deviceName: nil, supportsMetal3Features: false
+    )
 }
 
 // MARK: - Backend status (trunk `RenderBackendStatus`)
@@ -223,18 +224,18 @@ enum RenderBackendProbe {
     /// `MTLRenderPipelineState` — same rule, platform API.
     static func detectMetalCapability() -> MetalCapability {
         #if canImport(Metal)
-        guard let device = MTLCreateSystemDefaultDevice() else {
-            return .unavailable
-        }
-        return MetalCapability(
-            deviceAvailable: true,
-            deviceName: device.name,
-            supportsMetal3Features: device.supportsFamily(.common3)
-        )
+            guard let device = MTLCreateSystemDefaultDevice() else {
+                return .unavailable
+            }
+            return MetalCapability(
+                deviceAvailable: true,
+                deviceName: device.name,
+                supportsMetal3Features: device.supportsFamily(.common3)
+            )
         #else
-        // No Metal (SwiftPM on Linux): report the same unknown
-        // the trunk's `(0, 0)` decode reports — never a guess.
-        return .unavailable
+            // No Metal (SwiftPM on Linux): report the same unknown
+            // the trunk's `(0, 0)` decode reports — never a guess.
+            return .unavailable
         #endif
     }
 
@@ -478,7 +479,7 @@ struct SceneDiagnosticsSnapshot: Equatable {
     /// `SceneDiagnostics.kt:212-229,252`). Nil until the Metal world
     /// view supplies it — the inspector hides the section, never
     /// invents values.
-    var pipelineTelemetry: RenderPipelineTelemetry? = nil
+    var pipelineTelemetry: RenderPipelineTelemetry?
 
     /// The trunk's stats-strip line, iOS wording: "[Metal]
     /// 12/48 objs · 60 fps · 128MB".

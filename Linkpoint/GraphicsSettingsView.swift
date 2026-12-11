@@ -229,7 +229,7 @@ struct GraphicsSettingsView: View {
                         }
                         Slider(
                             value: $qualityLevelDraft,
-                            in: 0...Double(GraphicsPreset.allCases.count - 1),
+                            in: 0 ... Double(GraphicsPreset.allCases.count - 1),
                             step: 1,
                             onEditingChanged: { editing in
                                 if !editing {
@@ -349,7 +349,7 @@ struct GraphicsSettingsView: View {
                         }
                         Slider(
                             value: $drawDistanceDraft,
-                            in: Double(WorldRenderOptimization.minDrawDistanceMeters)...Double(WorldRenderOptimization.maxDrawDistanceMeters),
+                            in: Double(WorldRenderOptimization.minDrawDistanceMeters) ... Double(WorldRenderOptimization.maxDrawDistanceMeters),
                             step: 1,
                             onEditingChanged: { editing in
                                 if !editing {
@@ -374,7 +374,7 @@ struct GraphicsSettingsView: View {
                         }
                         Slider(
                             value: $maxObjectsDraft,
-                            in: Double(WorldRenderOptimization.minDrawnObjects)...Double(WorldRenderOptimization.maxDrawnObjects),
+                            in: Double(WorldRenderOptimization.minDrawnObjects) ... Double(WorldRenderOptimization.maxDrawnObjects),
                             step: 10,
                             onEditingChanged: { editing in
                                 if !editing {
@@ -403,8 +403,8 @@ struct GraphicsSettingsView: View {
                     Text(prefs.batterySaverEnabled
                         ? "Managed by Battery Saver — 3D render scale capped at 50%–72% and 30 FPS."
                         : prefs.dynamicResolutionEnabled
-                            ? "Automatically adjusts GPU render scale under heavy scenes to hold smooth FPS."
-                            : "Off — always renders at native viewport resolution.")
+                        ? "Automatically adjusts GPU render scale under heavy scenes to hold smooth FPS."
+                        : "Off — always renders at native viewport resolution.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                     Toggle("Predictive Texture Preloading", isOn: Binding(
@@ -435,7 +435,7 @@ struct GraphicsSettingsView: View {
                         }
                         Slider(
                             value: $lodFactorDraft,
-                            in: Double(WorldRenderOptimization.minLodFactor)...Double(WorldRenderOptimization.maxLodFactor),
+                            in: Double(WorldRenderOptimization.minLodFactor) ... Double(WorldRenderOptimization.maxLodFactor),
                             step: 0.05,
                             onEditingChanged: { editing in
                                 if !editing {
@@ -498,7 +498,7 @@ struct GraphicsSettingsView: View {
                             }
                             Slider(
                                 value: $godRaysIntensityDraft,
-                                in: 0...1,
+                                in: 0 ... 1,
                                 step: 0.01,
                                 onEditingChanged: { editing in
                                     if !editing {
@@ -534,7 +534,7 @@ struct GraphicsSettingsView: View {
                             }
                             Slider(
                                 value: $skyAuroraIntensityDraft,
-                                in: 0...1,
+                                in: 0 ... 1,
                                 step: 0.01,
                                 onEditingChanged: { editing in
                                     if !editing {
@@ -557,7 +557,7 @@ struct GraphicsSettingsView: View {
                         }
                         Slider(
                             value: $fogDensityDraft,
-                            in: 0...2,
+                            in: 0 ... 2,
                             step: 0.01,
                             onEditingChanged: { editing in
                                 if !editing {
@@ -582,7 +582,7 @@ struct GraphicsSettingsView: View {
                         }
                         Slider(
                             value: $bloomStrengthDraft,
-                            in: 0...1.5,
+                            in: 0 ... 1.5,
                             step: 0.01,
                             onEditingChanged: { editing in
                                 if !editing {
@@ -619,7 +619,8 @@ struct GraphicsSettingsView: View {
             .onAppear {
                 prefs = bridge.graphicsRenderPreferences
                 qualityLevelDraft = Double(WorldRenderOptimization.nearestPresetLevel(
-                    prefs.snapshot(shadowDetail: bridge.shadowDetail, glowOn: bridge.glowOn)))
+                    prefs.snapshot(shadowDetail: bridge.shadowDetail, glowOn: bridge.glowOn)
+                ))
                 drawDistanceDraft = Double(prefs.drawDistanceMeters)
                 maxObjectsDraft = Double(prefs.maxDrawnObjects)
                 lodFactorDraft = Double(prefs.lodFactor)

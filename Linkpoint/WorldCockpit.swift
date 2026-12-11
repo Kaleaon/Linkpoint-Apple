@@ -310,10 +310,10 @@ struct WorldZenToggle: View {
     var onToggleZen: () -> Void = {}
 
     var body: some View {
-        Button(action: {
+        Button {
             zenMode.toggle()
             onToggleZen()
-        }) {
+        } label: {
             Image(systemName: zenMode
                 ? "arrow.down.right.and.arrow.up.left"
                 : "arrow.up.left.and.arrow.down.right")

@@ -77,7 +77,6 @@ import UIKit
 /// `PcUiFontScale` in iOS parameters — never a copy of
 /// the Swing walk.
 enum UiFontScale {
-
     /// The associated-object key holding a UIKit view's
     /// ORIGINAL font point size, captured on first walk —
     /// the same key string as the pc's Swing client
@@ -108,7 +107,8 @@ enum UiFontScale {
         scale: CGFloat
     ) -> Font {
         Font(UIFontMetrics.default.scaledFont(
-            for: UIFont.systemFont(ofSize: basePt * scale)))
+            for: UIFont.systemFont(ofSize: basePt * scale)
+        ))
     }
 
     // MARK: - UIKit tree walk (PcUiFontScale.applyToTree)
@@ -223,7 +223,8 @@ enum UiFontScale {
         // the unwrapped Double, which has none (run 133:
         // UiFontScale.swift:225:71). Unwrap first, then convert.
         guard let number = objc_getAssociatedObject(
-            view, &baseSizeAssociationKey) as? NSNumber else { return nil }
+            view, &baseSizeAssociationKey
+        ) as? NSNumber else { return nil }
         return CGFloat(number.doubleValue)
     }
 
@@ -238,12 +239,12 @@ enum UiFontScale {
         objc_setAssociatedObject(
             view, &baseSizeAssociationKey,
             NSNumber(value: Double(base)),
-            .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+            .OBJC_ASSOCIATION_RETAIN_NONATOMIC
+        )
     }
 }
 
 extension View {
-
     /// The shell-scaled font for a base point size: reads
     /// the `linkpointTextScale` environment value the app
     /// root publishes from the saved settings, so the

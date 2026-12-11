@@ -1,7 +1,8 @@
+@testable import LinkpointCore
+
 // Mirror cycle 452 iOS STAGED tests — version-metadata
 // integrity. UNVERIFIED-ON-APPLE (no Xcode here).
 import XCTest
-@testable import LinkpointCore
 
 final class VersionMetadataIntegrityPolicyTests: XCTestCase {
     typealias P = VersionMetadataIntegrityPolicy
@@ -48,7 +49,8 @@ final class VersionMetadataIntegrityPolicyTests: XCTestCase {
             plistShort: P.shortVersionPlistValue,
             plistBuild: P.buildPlistValue,
             marketingVersions: ["2.0.0", "2.0.1"],
-            buildNumbers: ["1", "2"])
+            buildNumbers: ["1", "2"]
+        )
         XCTAssertEqual(issues,
                        [.marketingVersionDisagreement,
                         .buildNumberDisagreement])

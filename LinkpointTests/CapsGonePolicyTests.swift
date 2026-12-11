@@ -4,11 +4,10 @@
 // tests), at policy level: no sockets, no live sim.
 // UNVERIFIED-ON-APPLE (no Xcode here).
 
-import XCTest
 @testable import Linkpoint
+import XCTest
 
 final class CapsGonePolicyTests: XCTestCase {
-
     // MARK: Classification
 
     func testSeed404And410AreCapabilityGone() {
@@ -75,13 +74,13 @@ final class CapsGonePolicyTests: XCTestCase {
     func testGoneSeedDisconnectsAfterInitialFetchPlusSixReprobes() {
         var supervisor = SeedGoneSupervisor()
         var actions: [SeedGoneSupervisor.Action] = []
-        for _ in 0..<7 {
+        for _ in 0 ..< 7 {
             actions.append(supervisor.seedFetchGone(
                 isCurrentSeed: true, phase: .connected, baseBackoffMs: 5
             ))
         }
         // Probes 1...6 re-probe with doubling backoff 10,20,...,320.
-        for probe in 1...6 {
+        for probe in 1 ... 6 {
             XCTAssertEqual(
                 actions[probe - 1],
                 .dropCapsAndReprobe(

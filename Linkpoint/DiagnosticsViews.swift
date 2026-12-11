@@ -135,7 +135,8 @@ struct BugReportsView: View {
                         }
                         guard let (payload, launched) = bridge.createAndSendManualBugReportToGitHub(
                             summary: manualTitle, notes: manualDetail,
-                            urlOpener: { url in openURL(url) }) else {
+                            urlOpener: { url in openURL(url) }
+                        ) else {
                             manualSentMessage = "Could not create the report."
                             return
                         }
@@ -187,7 +188,8 @@ struct BugReportsView: View {
     private func sendReportToGitHub(_ report: BugReport) {
         let (payload, launched) = bridge.sendCrashReportToGitHub(
             report: report, additionalNotes: "",
-            urlOpener: { url in openURL(url) })
+            urlOpener: { url in openURL(url) }
+        )
         if launched {
             githubNotice = payload.isTruncated
                 ? "Opened GitHub issue for \(report.id) (full report copied to clipboard)."

@@ -362,15 +362,15 @@
 //   see LinkpointApp.swift).
 
 import Foundation
-import Security
-import SwiftUI
-import UIKit
 
 // TODO(first-Xcode-build): confirm the framework module name
 // against the linkpoint-base XCFramework produced from
 // iosArm64 / iosSimulatorArm64. Default KMP naming from
 // rootProject.name "linkpoint-base" gives linkpoint_base.
 import linkpoint_base
+import Security
+import SwiftUI
+import UIKit
 
 /// The login state machine, mirroring Android's LoginUi
 /// (Idle / Working / NeedsMfa / Failed) plus the connected state.
@@ -529,7 +529,8 @@ final class SessionBridge: ObservableObject {
     /// probe; the renderer leg reports runtime init failures
     /// through `updateRenderBackendStatus`.
     @Published private(set) var renderBackendStatus: RenderBackendStatus = RenderBackendStatus.initial(
-        requested: .default, capability: RenderBackendProbe.detectMetalCapability())
+        requested: .default, capability: RenderBackendProbe.detectMetalCapability()
+    )
     /// The DeltaFPS adaptive-quality session (mirror cycle 142, pc
     /// `be19cf5b` slice 5): the PC `SessionWindow`'s nullable
     /// `adaptiveQuality` controller, armed from the stored
@@ -666,6 +667,7 @@ final class SessionBridge: ObservableObject {
     var appearanceTheme: LinkpointTheme {
         LinkpointTheme.resolve(paletteKey: appearancePaletteKey, layoutKey: appearanceLayoutKey, glassEffectsEnabled: glassEffectsEnabled)
     }
+
     /// The region's voice gate state (voice gate, base 5569886f):
     /// what the session UI shows — voice available (WebRTC),
     /// status unknown, or unavailable with a reason. Starts
@@ -742,6 +744,7 @@ final class SessionBridge: ObservableObject {
     var motionInterpolationAvailable: Bool {
         MotionInterpolation.capabilityAvailableInM2
     }
+
     /// The language preference for the logged-in account (U-63,
     /// mirror cycle 24): the saved catalogue code + the
     /// share-with-scripts flag + the EXT-8308 purge flag. The
@@ -751,7 +754,7 @@ final class SessionBridge: ObservableObject {
     /// text, not JSON — see LanguagePreferenceStore for why.
     @Published private(set) var languagePreference: LanguagePreferenceValue = .default
     /// The accessibility settings for the logged-in account
-    /// (U-74, mirror cycle 43): the five fields of the `# 
+    /// (U-74, mirror cycle 43): the five fields of the `#
     /// linkpoint-accessibility-settings v1` format (text
     /// scale, colourblind preset, high contrast, reduce
     /// motion, captions mode). The viewer defaults stand
@@ -822,12 +825,14 @@ final class SessionBridge: ObservableObject {
     var resolvedLanguageLabel: String {
         resolvedLanguageDisplay
     }
+
     /// The grid code of the resolved language (U-63): the first
     /// subtag (`zh-Hans` → `zh`) — what scripts compare with
     /// `llGetAgentLanguage`.
     var languageGridCode: String {
         LanguageResolverValue.gridCode(resolvedLanguageDisplay)
     }
+
     /// Whether the LANGUAGE section is live (D-LANG-7, mirror
     /// cycle 27): the single capabilities key `language`,
     /// `true` in M2. The shell-side map entry, following the
@@ -836,6 +841,7 @@ final class SessionBridge: ObservableObject {
     var languageSectionAvailable: Bool {
         LanguagePreferenceValue.capabilityAvailableInM2
     }
+
     /// Whether a session is live right now — the Apply status
     /// line's grid line reads "The grid is told now." with a
     /// session, "The grid is told when you connect." without
@@ -843,6 +849,7 @@ final class SessionBridge: ObservableObject {
     var hasLiveSession: Bool {
         session != nil
     }
+
     /// The app's UI locale (D-LANG-4, mirror cycle 27): the
     /// resolved language, so catalogue strings (`Text` with a
     /// Localizable key, `String(localized:)`) render in the
@@ -857,6 +864,7 @@ final class SessionBridge: ObservableObject {
     var appLocale: Locale {
         Locale(identifier: resolvedLanguageDisplay)
     }
+
     /// The resolved language, from the core while a session is
     /// live, from the Swift ladder otherwise. Private — the
     /// view reads the label / grid code above.
@@ -869,6 +877,7 @@ final class SessionBridge: ObservableObject {
             systemLanguage: LanguageResolverValue.systemLanguageCode()
         )
     }
+
     /// The per-session GPU texture store (design §6, mirror cycle
     /// 8): the renderer's texture accounting + eviction policy.
     /// The store itself is not @Published — the diagnostics below
@@ -1137,7 +1146,8 @@ final class SessionBridge: ObservableObject {
             status: .online,
             awayMessage: storedPresence.awayMessage,
             busyMessage: storedPresence.busyMessage,
-            busyAutoDeclineTp: storedPresence.busyAutoDeclineTp)
+            busyAutoDeclineTp: storedPresence.busyAutoDeclineTp
+        )
 
         // Mirror cycle 344: restore the persisted max avatar
         // complexity (trunk key `max_avatar_complexity`).
@@ -1170,7 +1180,8 @@ final class SessionBridge: ObservableObject {
         // the polished / ink defaults stand.
         if let remembered = rememberedLanguageAccount() {
             let appearance = AppearanceValue.parse(AppearanceStore.load(
-                gridKey: remembered.gridKey, name: remembered.name))
+                gridKey: remembered.gridKey, name: remembered.name
+            ))
             self.appearanceLayoutKey = appearance.layoutKey
             self.appearancePaletteKey = appearance.paletteKey
             self.glassEffectsEnabled = appearance.glassEffectsEnabled
@@ -1267,9 +1278,9 @@ final class SessionBridge: ObservableObject {
             linkpoint_base.Grid(key: "kitely", label: "Kitely (OpenSim)", loginUrl: "http://login.kitely.com/"),
             linkpoint_base.Grid(key: LocalRegion.gridKey, label: LocalRegion.gridLabel, loginUrl: LocalRegion.localLoginURL),
         ]
-#if DEBUG
-        all.append(linkpoint_base.Grid(key: "opensim-local", label: "Local OpenSim (development)", loginUrl: "http://127.0.0.1:9000/"))
-#endif
+        #if DEBUG
+            all.append(linkpoint_base.Grid(key: "opensim-local", label: "Local OpenSim (development)", loginUrl: "http://127.0.0.1:9000/"))
+        #endif
         return all
     }
 
@@ -1486,7 +1497,8 @@ final class SessionBridge: ObservableObject {
                     self.renderBackend = RenderBackend.byKey(self.graphicsRenderPreferences.renderBackendKey)
                     self.renderBackendStatus = RenderBackendProbe.evaluatePreFlight(
                         requested: self.renderBackend,
-                        capability: RenderBackendProbe.detectMetalCapability())
+                        capability: RenderBackendProbe.detectMetalCapability()
+                    )
                     // Mirror cycle 142: arm adaptive quality from the
                     // loaded preferences (the PC arms it when the 3D
                     // view is built); off stays off, on arms at the
@@ -1654,7 +1666,8 @@ final class SessionBridge: ObservableObject {
                     self.groupSnoozeAccount = (gridKey: grid.key, name: name)
                     self.groupSnoozes = GroupSnooze.pruneExpired(
                         GroupSnooze.parse(GroupSnoozeStore.load(gridKey: grid.key, name: name)),
-                        nowMs: Int64(Date().timeIntervalSince1970 * 1000))
+                        nowMs: Int64(Date().timeIntervalSince1970 * 1000)
+                    )
                     // Mirror cycle 140 (inventory favourites):
                     // load this account's starred ids BEFORE the
                     // first inventory render can meet the tab
@@ -1665,7 +1678,8 @@ final class SessionBridge: ObservableObject {
                     // an error — no item is favourited.
                     self.inventoryFavouritesAccount = (gridKey: grid.key, name: name)
                     self.inventoryFavouriteIds = InventoryFavouritesStore.load(
-                        gridKey: grid.key, name: name)
+                        gridKey: grid.key, name: name
+                    )
                     // Mirror cycle 340 (chat logs, Android a60b1d1c):
                     // the transcript file belongs to this account
                     // from the first refresh — a stored transcript
@@ -1992,7 +2006,8 @@ final class SessionBridge: ObservableObject {
         renderBackend = backend
         let cur = renderBackendStatus
         renderBackendStatus = RenderBackendProbe.evaluatePreFlight(
-            requested: backend, capability: cur.capability)
+            requested: backend, capability: cur.capability
+        )
     }
 
     /// Replace the live backend status — the renderer leg calls
@@ -2992,7 +3007,8 @@ final class SessionBridge: ObservableObject {
             )
         }
         let membershipNames: [String: String] = Dictionary(
-            uniqueKeysWithValues: groupMemberships.map { ($0.id.uuidString, $0.name) })
+            uniqueKeysWithValues: groupMemberships.map { ($0.id.uuidString, $0.name) }
+        )
         // Group-name source for the payment owner line (mirror
         // cycle 86, PR #18): the membership list is the trunk's
         // `_groups` fallback in `resolveGroupNameOrNull` — a
@@ -3003,7 +3019,8 @@ final class SessionBridge: ObservableObject {
             uniqueKeysWithValues: groupMemberships.compactMap { membership in
                 membership.name.isEmpty || membership.name == "—"
                     ? nil : (membership.id, membership.name)
-            })
+            }
+        )
         // Sessions, sorted by resolved name for a stable list (the
         // base's map order does not survive the Swift bridge).
         let chats = (session.groupStore.chats.value_ as? [linkpoint_base.Uuid: linkpoint_base.GroupChatSession]) ?? [:]
@@ -3078,7 +3095,8 @@ final class SessionBridge: ObservableObject {
                     MentionDetector.isMention(
                         text: entry.text, fromName: entry.fromName,
                         outgoing: entry.outgoing, history: entry.history,
-                        fullName: $0)
+                        fullName: $0
+                    )
                 } ?? false
             )
         }
@@ -3107,7 +3125,8 @@ final class SessionBridge: ObservableObject {
                     MentionDetector.isMention(
                         text: entry.text, fromName: entry.fromName,
                         outgoing: entry.outgoing, history: entry.history,
-                        fullName: $0)
+                        fullName: $0
+                    )
                 } ?? false
             )
         }
@@ -3123,7 +3142,8 @@ final class SessionBridge: ObservableObject {
 
         detachedImPartners = TornOffConversations.prune(
             detachedImPartners,
-            livePartners: Set(imChatEntries.map(\.partnerId)))
+            livePartners: Set(imChatEntries.map(\.partnerId))
+        )
         // Mention-completion candidates (mirror cycle 139): the
         // names the shell has seen — nearby avatars, friends, and
         // group-chat senders — excluding the resident themself.
@@ -3161,21 +3181,23 @@ final class SessionBridge: ObservableObject {
             if let lure = offer as? linkpoint_base.PendingOffer.Lure {
                 _ = lure
                 rows.append(.lure(id: id, fromId: fromId, fromName: offer.fromName, text: offer.text))
-            } else if let _ = offer as? linkpoint_base.PendingOffer.Friend {
+            } else if offer is linkpoint_base.PendingOffer.Friend {
                 rows.append(.friend(id: id, fromId: fromId, fromName: offer.fromName, text: offer.text))
             } else if let inventory = offer as? linkpoint_base.PendingOffer.Inventory {
                 rows.append(.inventory(
                     id: id, fromId: fromId, fromName: offer.fromName, text: offer.text,
                     assetType: Int(inventory.assetType),
                     objectId: inventory.objectId.map { UUID(uuidString: "\($0)") } ?? nil,
-                    fromTask: inventory.fromTask))
+                    fromTask: inventory.fromTask
+                ))
             } else if let invite = offer as? linkpoint_base.PendingOffer.GroupInvite {
                 rows.append(.groupInvite(
                     id: id, fromId: fromId, fromName: offer.fromName, text: offer.text,
                     fee: Int(invite.fee),
                     roleId: UUID(uuidString: "\(invite.roleId)") ?? UUID(),
                     transactionId: invite.transactionId.map { UUID(uuidString: "\($0)") } ?? nil,
-                    offline: invite.offline))
+                    offline: invite.offline
+                ))
             } else {
                 // ScriptDialog (own sheet), ScriptPermissions and
                 // LoadUrl (no banner UI yet, O82-3): skipped.
@@ -3236,7 +3258,8 @@ final class SessionBridge: ObservableObject {
     func isGroupSnoozed(groupId: UUID) -> Bool {
         GroupSnooze.isSnoozed(
             groupSnoozes, groupId: groupId,
-            nowMs: Int64(Date().timeIntervalSince1970 * 1000))
+            nowMs: Int64(Date().timeIntervalSince1970 * 1000)
+        )
     }
 
     /// Snooze `groupId`'s notifications for `durationMs`
@@ -3248,7 +3271,8 @@ final class SessionBridge: ObservableObject {
     func snoozeGroup(groupId: UUID, durationMs: Int64) {
         groupSnoozes = GroupSnooze.snooze(
             groupSnoozes, groupId: groupId, durationMs: durationMs,
-            nowMs: Int64(Date().timeIntervalSince1970 * 1000))
+            nowMs: Int64(Date().timeIntervalSince1970 * 1000)
+        )
         saveGroupSnoozes()
     }
 
@@ -3272,7 +3296,8 @@ final class SessionBridge: ObservableObject {
     /// is skipped and the next login reloads the store.
     func toggleInventoryFavourite(itemId: UUID) {
         inventoryFavouriteIds = InventoryFavourites.toggle(
-            inventoryFavouriteIds, itemId: itemId)
+            inventoryFavouriteIds, itemId: itemId
+        )
         saveInventoryFavourites()
     }
 
@@ -3284,7 +3309,8 @@ final class SessionBridge: ObservableObject {
         guard let account = inventoryFavouritesAccount else { return false }
         return InventoryFavouritesStore.save(
             inventoryFavouriteIds,
-            gridKey: account.gridKey, name: account.name)
+            gridKey: account.gridKey, name: account.name
+        )
     }
 
     /// Persist the snooze map for this account. Returns false
@@ -3295,7 +3321,8 @@ final class SessionBridge: ObservableObject {
         guard let account = groupSnoozeAccount else { return false }
         return GroupSnoozeStore.save(
             GroupSnooze.serialize(groupSnoozes),
-            gridKey: account.gridKey, name: account.name)
+            gridKey: account.gridKey, name: account.name
+        )
     }
 
     // MARK: - Saved accounts (mirror cycle 341, Android a60b1d1c)
@@ -3319,7 +3346,8 @@ final class SessionBridge: ObservableObject {
     func recordSavedAccount(gridKey: String, name: String, start: String) {
         let profile = LoginProfile.sanitized(
             name: name, gridKey: gridKey, customUrl: "", start: start,
-            lastLoginMs: Int64(Date().timeIntervalSince1970 * 1000))
+            lastLoginMs: Int64(Date().timeIntervalSince1970 * 1000)
+        )
         savedProfiles = upsertLoginProfile(savedProfiles, profile)
         LoginProfileStore.save(savedProfiles)
     }
@@ -3329,7 +3357,8 @@ final class SessionBridge: ObservableObject {
     /// `alsoClearPassword` arm is a no-op here by construction.
     func removeSavedAccount(_ profile: LoginProfile) {
         savedProfiles = removeLoginProfile(
-            savedProfiles, name: profile.name, gridKey: profile.gridKey)
+            savedProfiles, name: profile.name, gridKey: profile.gridKey
+        )
         LoginProfileStore.save(savedProfiles)
     }
 
@@ -3369,7 +3398,8 @@ final class SessionBridge: ObservableObject {
             status: status,
             awayMessage: presenceConfig.awayMessage,
             busyMessage: presenceConfig.busyMessage,
-            busyAutoDeclineTp: presenceConfig.busyAutoDeclineTp)
+            busyAutoDeclineTp: presenceConfig.busyAutoDeclineTp
+        )
         PresenceStore.save(presenceConfig)
     }
 
@@ -3387,7 +3417,8 @@ final class SessionBridge: ObservableObject {
             status: presenceConfig.status,
             awayMessage: awayMessage,
             busyMessage: busyMessage,
-            busyAutoDeclineTp: busyAutoDeclineTp)
+            busyAutoDeclineTp: busyAutoDeclineTp
+        )
         PresenceStore.save(presenceConfig)
     }
 
@@ -3411,7 +3442,8 @@ final class SessionBridge: ObservableObject {
             selfId: selfId,
             fromGroup: fromGroup,
             isStandardAgentIm: isStandardAgentIm,
-            nowMs: Int64(Date().timeIntervalSince1970 * 1000))
+            nowMs: Int64(Date().timeIntervalSince1970 * 1000)
+        )
     }
 
     // MARK: - Quick-Prefs (mirror cycle 344, Android a60b1d1c)
@@ -3442,7 +3474,8 @@ final class SessionBridge: ObservableObject {
         if let selfId {
             UserDefaults.standard.set(
                 snapped,
-                forKey: "avatar_hover_z_\(selfId.uuidString)")
+                forKey: "avatar_hover_z_\(selfId.uuidString)"
+            )
         }
         _ = syncImmediately
     }
@@ -3593,7 +3626,8 @@ final class SessionBridge: ObservableObject {
                    groupIds.contains(groupId) {
                     channel = (
                         key: "group_\(groupId.uuidString)",
-                        label: "Group · \(membershipNames[groupId.uuidString] ?? "Group")")
+                        label: "Group · \(membershipNames[groupId.uuidString] ?? "Group")"
+                    )
                 } else {
                     let sid = entry.sessionId.map { "\($0)" }
                         ?? entry.fromId.map { "\($0)" } ?? "im"
@@ -3606,7 +3640,7 @@ final class SessionBridge: ObservableObject {
                     channel = (key: "im_\(sid)", label: "IM · \(partner)")
                 }
             } else if entry.kind == linkpoint_base.ChatKind.local
-                        || entry.kind == linkpoint_base.ChatKind.objectIm {
+                || entry.kind == linkpoint_base.ChatKind.objectIm {
                 channel = (key: ChatLogStore.channelLocal, label: "Local Chat")
             } else {
                 continue
@@ -3617,7 +3651,8 @@ final class SessionBridge: ObservableObject {
                 channelLabel: channel.label,
                 senderName: entry.fromName.isEmpty ? "Resident" : entry.fromName,
                 message: entry.text,
-                outgoing: entry.outgoing))
+                outgoing: entry.outgoing
+            ))
         }
         if !fresh.isEmpty {
             store.appendBatch(accountKey: accountKey, records: fresh)
@@ -3629,14 +3664,16 @@ final class SessionBridge: ObservableObject {
     /// a sheet, never a floating desktop window).
     func detachImConversation(partnerId: UUID) {
         detachedImPartners = TornOffConversations.detach(
-            detachedImPartners, partner: partnerId)
+            detachedImPartners, partner: partnerId
+        )
     }
 
     /// Reattach `partnerId`'s conversation to the Messages pane
     /// (closing the sheet calls this — the pc's windowClosed arm).
     func reattachImConversation(partnerId: UUID) {
         detachedImPartners = TornOffConversations.reattach(
-            detachedImPartners, partner: partnerId)
+            detachedImPartners, partner: partnerId
+        )
     }
 
     /// Send a line into a 1-to-1 IM conversation — the base's
@@ -3662,6 +3699,7 @@ final class SessionBridge: ObservableObject {
     }
 
     // MARK: - Killer Frost water prims (mirror cycle 85, Android 0fb524a8;
+
     // draw half mirror cycle 87, Android 7e523fd1)
 
     /// The render plan per marked object, keyed by the object's
@@ -3820,7 +3858,7 @@ final class SessionBridge: ObservableObject {
     /// water uses, so both water kinds always see the same
     /// cubemap. Null while the analytic path is in use; the
     /// flag flips only on a real bind/unbind, never per sync.
-    private var regionWaterEnvironmentMap: AnyObject? = nil
+    private var regionWaterEnvironmentMap: AnyObject?
     private var regionWaterEnvironmentMapEnabledState = false
 
     /// The refraction-pass texture applied to the region
@@ -3833,7 +3871,7 @@ final class SessionBridge: ObservableObject {
     /// water uses, so both water kinds always see the same
     /// texture. Null while the analytic path is in use; the
     /// flag flips only on a real bind/unbind, never per sync.
-    private var regionWaterRefractionMap: AnyObject? = nil
+    private var regionWaterRefractionMap: AnyObject?
     private var regionWaterRefractionMapEnabledState = false
 
     /// The reflections cubemap source (mirror cycle 93,
@@ -3854,7 +3892,7 @@ final class SessionBridge: ObservableObject {
     /// .syncEnvironment` 1 Hz throttle (`lastEnv`): a sync
     /// runs at most once per second, and the first sync
     /// after connect always runs.
-    private var lastEnvironmentSync: TimeInterval? = nil
+    private var lastEnvironmentSync: TimeInterval?
 
     /// Compute the render plan for every marked in-world prim,
     /// hand the `.water` entries to the `WaterPrimRenderer` for
@@ -3911,7 +3949,8 @@ final class SessionBridge: ObservableObject {
                 if let cut = WaterPrimRender.displacerCut(
                     input: supply.input, settings: settings, mesh: supply.mesh,
                     worldPosition: supply.worldPosition,
-                    worldRotation: supply.worldRotation) {
+                    worldRotation: supply.worldRotation
+                ) {
                     displacers.append(cut)
                 }
             case .water:
@@ -3920,7 +3959,8 @@ final class SessionBridge: ObservableObject {
                     plan: plan, mesh: supply.mesh,
                     worldPosition: supply.worldPosition,
                     worldRotation: supply.worldRotation,
-                    scale: supply.input.scale)
+                    scale: supply.input.scale
+                )
                 if geometry.indexCount == 0 || geometry.indexCount > WaterPrimRenderer.maxIndexCount { continue }
                 // The finite-box side walls (cycle 88, Android
                 // b8e4fb27): built from the mesh's local bounds, bottom
@@ -3930,7 +3970,8 @@ final class SessionBridge: ObservableObject {
                     plan: plan, mesh: supply.mesh,
                     worldPosition: supply.worldPosition,
                     worldRotation: supply.worldRotation,
-                    scale: supply.input.scale)
+                    scale: supply.input.scale
+                )
                 // The underwater variant (cycle 92, Android
                 // 84017d51; spec §4 "camera inside"): decided here
                 // at plan time, while the mesh is in hand — the eye
@@ -3945,10 +3986,12 @@ final class SessionBridge: ObservableObject {
                     mesh: supply.mesh, eye: eye, waterLevel: level,
                     worldPosition: supply.worldPosition,
                     worldRotation: supply.worldRotation,
-                    scale: supply.input.scale)
+                    scale: supply.input.scale
+                )
                 entries.append(WaterPrimRendererEntry(
                     plan: plan, geometry: geometry, walls: walls,
-                    rotation: supply.worldRotation, underwater: underwater))
+                    rotation: supply.worldRotation, underwater: underwater
+                ))
                 hidden.insert(id.uuidString)
             case .notWater:
                 break
@@ -3960,7 +4003,8 @@ final class SessionBridge: ObservableObject {
             entries: entries, displacers: displacers,
             light: light, sky: sky, camera: camera,
             timeSeconds: timeSeconds, pixelAngle: pixelAngle,
-            normalMapAvailable: normalMapAvailable)
+            normalMapAvailable: normalMapAvailable
+        )
         waterPrimDrawCount = waterPrimRenderer.drawnCount
     }
 
@@ -4183,7 +4227,8 @@ final class SessionBridge: ObservableObject {
         }
         let rebuilt = reflectionsManager.update(
             fingerprint: fingerprint, skyRadiance: skyRadiance,
-            size: size, formatSupported: formatSupported, engine: engine)
+            size: size, formatSupported: formatSupported, engine: engine
+        )
         syncRegionWaterEnvironmentMap(reflectionsManager.reflections)
         syncWaterPrimEnvironmentMap(reflectionsManager.reflections)
         reflectionsManager.destroyRetired(engine: engine)
@@ -4497,7 +4542,8 @@ final class SessionBridge: ObservableObject {
             groupOwnedObjectIds: groupOwnedObjectIds,
             groupNames: groupNamesById,
             membershipNames: Dictionary(
-                uniqueKeysWithValues: groupMemberships.map { ($0.id, $0.name) }),
+                uniqueKeysWithValues: groupMemberships.map { ($0.id, $0.name) }
+            ),
             knownAgentNames: [:]
         )
     }
@@ -4678,7 +4724,8 @@ final class SessionBridge: ObservableObject {
             faceIndex: Int32(face),
             position: floatArray([0, 0, 0]),
             normal: floatArray([0, 0, 0]),
-            binormal: floatArray([0, 0, 0]))
+            binormal: floatArray([0, 0, 0])
+        )
         session.touchObject(localId: localId, surface: surface)
     }
 
@@ -5151,10 +5198,11 @@ final class SessionBridge: ObservableObject {
                 return
             }
             guard let http = response as? HTTPURLResponse,
-                  (200...299).contains(http.statusCode),
+                  (200 ... 299).contains(http.statusCode),
                   let data else {
                 completion(nil, InventoryBridgeError.notecardFetchFailed(
-                    (response as? HTTPURLResponse)?.statusCode ?? 0))
+                    (response as? HTTPURLResponse)?.statusCode ?? 0
+                ))
                 return
             }
             completion(NotecardParser.extractBodyText([UInt8](data)), nil)
@@ -7187,7 +7235,7 @@ final class SessionBridge: ObservableObject {
     /// priority-free, F342.6), so there is nothing to poll — the
     /// sheet says so instead of fabricating a queue. Cleared on
     /// logout with the session.
-    @Published private(set) var streamingSnapshot: StreamingSnapshot? = nil
+    @Published private(set) var streamingSnapshot: StreamingSnapshot?
 
     /// The streaming capabilities (spec §8.1
     /// `lp_streaming_capabilities_json`, proposed-only): every
@@ -7557,8 +7605,10 @@ final class SessionBridge: ObservableObject {
             lightDir: CameraVec3(
                 x: -lightDirectionTowards.x,
                 y: -lightDirectionTowards.y,
-                z: -lightDirectionTowards.z),
-            up: up, leftAxis: leftAxis, resolutionScale: resolutionScale)
+                z: -lightDirectionTowards.z
+            ),
+            up: up, leftAxis: leftAxis, resolutionScale: resolutionScale
+        )
         let reapplyOptions = appliedSunShadowOptions.map {
             sunShadowNeedsReapply(old: $0, new: options)
         } ?? true
@@ -8071,7 +8121,8 @@ final class SessionBridge: ObservableObject {
     func selectMeshLod(distance: Float, scaleX: Float, scaleY: Float, scaleZ: Float) -> String {
         meshLodStore.selectLodName(
             distance: distance, scaleX: scaleX, scaleY: scaleY, scaleZ: scaleZ,
-            lodFactor: lodFactor)
+            lodFactor: lodFactor
+        )
     }
 
     /// Start (or join) the download for a mesh asset. Returns true
@@ -8293,7 +8344,8 @@ final class SessionBridge: ObservableObject {
             externalClearer: { bucket in
                 guard bucket == .streaming else { return }
                 controller?.clearStreamingCache()
-            })
+            }
+        )
         for bucket in CacheBucket.allCases {
             manager.setBucketEnabled(bucket, enabled: prefs.isBucketEnabled(bucket))
         }
@@ -8302,7 +8354,8 @@ final class SessionBridge: ObservableObject {
             streamingLimitBytes: manager.bucketLimitBytes(.streaming),
             downloadsLimitBytes: manager.bucketLimitBytes(.downloads),
             streamingEnabled: prefs.isEnabled && prefs.isBucketEnabled(.streaming),
-            downloadsEnabled: prefs.isEnabled && prefs.isBucketEnabled(.downloads))
+            downloadsEnabled: prefs.isEnabled && prefs.isBucketEnabled(.downloads)
+        )
         streamingCacheController = controller
         cacheManager = manager
         refreshCacheOverview()
@@ -8368,7 +8421,8 @@ final class SessionBridge: ObservableObject {
             newStreamingLimitBytes: manager.bucketLimitBytes(.streaming),
             newDownloadsLimitBytes: manager.bucketLimitBytes(.downloads),
             newStreamingEnabled: clamped.isEnabled && clamped.isBucketEnabled(.streaming),
-            newDownloadsEnabled: clamped.isEnabled && clamped.isBucketEnabled(.downloads))
+            newDownloadsEnabled: clamped.isEnabled && clamped.isBucketEnabled(.downloads)
+        )
         refreshCacheOverview()
     }
 
@@ -8614,7 +8668,8 @@ final class SessionBridge: ObservableObject {
                 uniqueKeysWithValues: (object.textures?.explicitFaces ?? []).compactMap { faceIndex in
                     guard let id = UUID(uuidString: "\(object.textures!.face(i: Int32(truncating: faceIndex)).textureId)") else { return nil }
                     return (Int(truncating: faceIndex), id)
-                }),
+                }
+            ),
             materialIds: object.materialIds.values.compactMap { UUID(uuidString: "\($0)") }
         )
     }
@@ -8831,7 +8886,8 @@ final class SessionBridge: ObservableObject {
             return .default
         }
         return AppearanceValue.parse(AppearanceStore.load(
-            gridKey: remembered.gridKey, name: remembered.name))
+            gridKey: remembered.gridKey, name: remembered.name
+        ))
     }
 
     /// Load the logged-in account's appearance from its
@@ -8847,14 +8903,16 @@ final class SessionBridge: ObservableObject {
             pendingPreLoginAppearance = nil
             AppearanceStore.save(
                 AppearanceValue.serialize(pending),
-                gridKey: account.gridKey, name: account.name)
+                gridKey: account.gridKey, name: account.name
+            )
             appearanceLayoutKey = pending.layoutKey
             appearancePaletteKey = pending.paletteKey
             glassEffectsEnabled = pending.glassEffectsEnabled
             return
         }
         let parsed = AppearanceValue.parse(AppearanceStore.load(
-            gridKey: account.gridKey, name: account.name))
+            gridKey: account.gridKey, name: account.name
+        ))
         appearanceLayoutKey = parsed.layoutKey
         appearancePaletteKey = parsed.paletteKey
         glassEffectsEnabled = parsed.glassEffectsEnabled
@@ -8884,15 +8942,18 @@ final class SessionBridge: ObservableObject {
 
     private func saveAppearance() {
         let value = AppearanceValue(
-            layoutKey: appearanceLayoutKey, paletteKey: appearancePaletteKey, glassEffectsEnabled: glassEffectsEnabled)
+            layoutKey: appearanceLayoutKey, paletteKey: appearancePaletteKey, glassEffectsEnabled: glassEffectsEnabled
+        )
         if let account = appearanceAccount {
             AppearanceStore.save(
                 AppearanceValue.serialize(value),
-                gridKey: account.gridKey, name: account.name)
+                gridKey: account.gridKey, name: account.name
+            )
         } else if let remembered = rememberedLanguageAccount() {
             AppearanceStore.save(
                 AppearanceValue.serialize(value),
-                gridKey: remembered.gridKey, name: remembered.name)
+                gridKey: remembered.gridKey, name: remembered.name
+            )
         } else {
             pendingPreLoginAppearance = value
         }
@@ -8941,7 +9002,8 @@ final class SessionBridge: ObservableObject {
         urlOpener: ((URL) -> Void)? = nil
     ) -> (payload: GitHubIssuePayload, launched: Bool) {
         let result = AutoBugReporter.shared.sendBugReportToGitHub(
-            report: report, additionalNotes: additionalNotes, urlOpener: urlOpener)
+            report: report, additionalNotes: additionalNotes, urlOpener: urlOpener
+        )
         refreshDiagnosticsState()
         return result
     }
@@ -8954,7 +9016,8 @@ final class SessionBridge: ObservableObject {
         urlOpener: ((URL) -> Void)? = nil
     ) -> (payload: GitHubIssuePayload, launched: Bool)? {
         let result = AutoBugReporter.shared.createAndSendManualBugReportToGitHub(
-            summary: summary, notes: notes, urlOpener: urlOpener)
+            summary: summary, notes: notes, urlOpener: urlOpener
+        )
         refreshDiagnosticsState()
         return result
     }
@@ -9134,6 +9197,7 @@ enum AssetUploadBridgeError: LocalizedError {
 }
 
 // MARK: - Cycle 120 scene-source conformances
+
 //
 // `BackgroundAssetSceneSource` and `PredictivePreloadSceneSource`
 // share the method names `snapshotObjects()`, `sceneVersion()`,
@@ -9216,6 +9280,7 @@ final class SessionBridgePreloadSource: PredictivePreloadSceneSource {
 }
 
 // MARK: - Movement dispatch (mirror cycle 346 W1, Android a60b1d1c)
+
 //
 // The W1 dispatch loop in iOS parameters. The bridge is the loop's
 // feed AND sink: axes come from `worldInputController`, fly from
@@ -9228,7 +9293,6 @@ final class SessionBridgePreloadSource: PredictivePreloadSceneSource {
 // where it defaults.
 
 extension SessionBridge: MovementDispatchFeed, MovementSessionSink {
-
     var movementAxes: WorldInputAxes { worldInputController.axes }
 
     /// Touch-joystick contribution, adapted from the pad's
@@ -9243,7 +9307,8 @@ extension SessionBridge: MovementDispatchFeed, MovementSessionSink {
             strafeDir: movementJoystickState.strafeDir,
             turnRate: movementJoystickState.turnRate,
             runDetent: movementJoystickState.runDetent,
-            active: movementJoystickState.active)
+            active: movementJoystickState.active
+        )
     }
 
     /// Held on-screen pad buttons (W6 DPad column + W7 Fly
@@ -9285,7 +9350,8 @@ extension SessionBridge: MovementDispatchFeed, MovementSessionSink {
             state,
             alwaysRun: quickPrefsAlwaysRun,
             currentAutoPilot: movementAutoPilotState,
-            isSeated: movementLocomotion.isSeated)
+            isSeated: movementLocomotion.isSeated
+        )
         movementAutoPilotState = applied.autoPilot
         movementLocomotion = applied.locomotion
         movementBodyYaw = applied.bodyYaw
@@ -9319,6 +9385,7 @@ extension SessionBridge: MovementDispatchFeed, MovementSessionSink {
 }
 
 // MARK: - Movement pad + control style (mirror cycle 347 W6, Android a60b1d1c)
+
 //
 // The W6 pad wiring in iOS parameters. `setMovementControlStyle`
 // is the SINGLE choke point for style changes — the corner
@@ -9335,7 +9402,6 @@ extension SessionBridge: MovementDispatchFeed, MovementSessionSink {
 // are staged-346.
 
 extension SessionBridge {
-
     /// Set the movement control style (Android
     /// `ViewerHost.setMovementControlStyle`). Persists the
     /// style, publishes it, and — on an actual CHANGE —

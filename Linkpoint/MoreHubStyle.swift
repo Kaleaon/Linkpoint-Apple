@@ -406,7 +406,6 @@ enum MoreSectionMark: Equatable {
 
 /// The R4 More-hub style tables as pure, testable statics.
 enum MoreHubStyle {
-
     // MARK: Geometry (pt == dp, 1:1)
 
     /// `LazyColumn` content padding, horizontal + vertical.
@@ -701,7 +700,8 @@ struct MoreSectionTitleView: View {
                     .foregroundStyle(
                         MoreHubStyle.sectionTitleIsSecondary(chrome)
                             ? theme.scheme.secondary.color
-                            : theme.scheme.primary.color)
+                            : theme.scheme.primary.color
+                    )
                     .lineLimit(1)
             }
             if MoreHubStyle.sectionTitleHasDivider(chrome) {
@@ -785,24 +785,28 @@ struct MoreHubView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: MoreHubStyle.titleStatusSpacing) {
                         Text(MoreHubStyle.residentTitle(
-                            accountLabel: accountLabel, navChrome: chrome))
-                            .font(.headline)
-                            .fontWeight(.semibold)
-                            .foregroundStyle(
-                                chrome == .pipBoy
-                                    ? theme.scheme.primary.color
-                                    : theme.scheme.onSurface.color)
-                            .lineLimit(1)
+                            accountLabel: accountLabel, navChrome: chrome
+                        ))
+                        .font(.headline)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(
+                            chrome == .pipBoy
+                                ? theme.scheme.primary.color
+                                : theme.scheme.onSurface.color
+                        )
+                        .lineLimit(1)
                         Circle()
                             .fill(presenceStatus.dotColor(theme.scheme))
                             .frame(
                                 width: MoreHubStyle.presenceDotSize,
-                                height: MoreHubStyle.presenceDotSize)
+                                height: MoreHubStyle.presenceDotSize
+                            )
                         Text(MoreHubStyle.presenceLabel(
                             presenceStatus,
-                            uppercaseHeaders: layout.uppercaseHeaders))
-                            .font(.caption)
-                            .foregroundStyle(theme.scheme.onSurfaceVariant.color)
+                            uppercaseHeaders: layout.uppercaseHeaders
+                        ))
+                        .font(.caption)
+                        .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                     }
                     Text("My profile · Bio, picks, classifieds & notes")
                         .font(.subheadline)
@@ -815,7 +819,8 @@ struct MoreHubView: View {
                     .foregroundStyle(
                         MoreHubStyle.profileChevronTintIsPrimary(chrome)
                             ? theme.scheme.primary.color
-                            : theme.scheme.onSurfaceVariant.color)
+                            : theme.scheme.onSurfaceVariant.color
+                    )
             }
             .padding(.horizontal, MoreHubStyle.profileRowHPadding)
             .padding(.vertical, MoreHubStyle.profileRowVPadding)
@@ -823,7 +828,8 @@ struct MoreHubView: View {
         .buttonStyle(.plain)
         .background(
             RoundedRectangle(cornerRadius: radius)
-                .fill(MoreHubStyle.profileSurface(chrome).color(theme.scheme)))
+                .fill(MoreHubStyle.profileSurface(chrome).color(theme.scheme))
+        )
         .overlay(borderOverlay(layout: layout, radius: radius))
         .clipShape(RoundedRectangle(cornerRadius: radius))
         .accessibilityIdentifier("more_item_my_profile")
@@ -833,7 +839,8 @@ struct MoreHubView: View {
         let box = ZStack {
             (MoreHubStyle.avatarBoxCornerRadius(chrome) != nil
                 ? AnyShape(RoundedRectangle(
-                    cornerRadius: MoreHubStyle.avatarBoxCornerRadius(chrome)!))
+                    cornerRadius: MoreHubStyle.avatarBoxCornerRadius(chrome)!
+                ))
                 : AnyShape(Circle()))
                 .fill(theme.scheme.primaryContainer.color)
             Image(systemName: "person.crop.circle.fill")
@@ -842,7 +849,8 @@ struct MoreHubView: View {
         }
         .frame(
             width: MoreHubStyle.avatarBoxSize,
-            height: MoreHubStyle.avatarBoxSize)
+            height: MoreHubStyle.avatarBoxSize
+        )
         return box
     }
 
@@ -866,23 +874,28 @@ struct MoreHubView: View {
         let layout = theme.layout
         let chrome = layout.navChrome
         let radius = MoreHubStyle.tileCornerRadius(layout)
-        return Button(action: { onOpenScreen(tile) }) {
+        return Button {
+            onOpenScreen(tile)
+        } label: {
             HStack(spacing: 10) {
                 ZStack {
                     RoundedRectangle(
-                        cornerRadius: MoreHubStyle.tileIconBoxCornerRadius(layout))
-                        .fill(MoreHubStyle.tileIconBoxSurface(chrome)
-                            .color(theme.scheme))
+                        cornerRadius: MoreHubStyle.tileIconBoxCornerRadius(layout)
+                    )
+                    .fill(MoreHubStyle.tileIconBoxSurface(chrome)
+                        .color(theme.scheme))
                     Image(systemName: tile.sfSymbol)
                         .font(.system(size: MoreHubStyle.tileIconSize))
                         .foregroundStyle(
                             MoreHubStyle.tileIconTintIsPrimary(chrome)
                                 ? theme.scheme.primary.color
-                                : theme.scheme.onPrimaryContainer.color)
+                                : theme.scheme.onPrimaryContainer.color
+                        )
                 }
                 .frame(
                     width: MoreHubStyle.tileIconBoxSize,
-                    height: MoreHubStyle.tileIconBoxSize)
+                    height: MoreHubStyle.tileIconBoxSize
+                )
                 VStack(alignment: .leading, spacing: 0) {
                     Text(theme.header(tile.shortTitle))
                         .font(.subheadline)
@@ -903,7 +916,8 @@ struct MoreHubView: View {
         .frame(maxWidth: .infinity)
         .background(
             RoundedRectangle(cornerRadius: radius)
-                .fill(MoreHubStyle.tileSurface(chrome).color(theme.scheme)))
+                .fill(MoreHubStyle.tileSurface(chrome).color(theme.scheme))
+        )
         .overlay(borderOverlay(layout: layout, radius: radius))
         .clipShape(RoundedRectangle(cornerRadius: radius))
         .accessibilityIdentifier(tile.testTag)
@@ -934,16 +948,20 @@ struct MoreHubView: View {
             }
             .background(
                 RoundedRectangle(cornerRadius: radius)
-                    .fill(MoreHubStyle.sectionSurface(chrome).color(theme.scheme)))
+                    .fill(MoreHubStyle.sectionSurface(chrome).color(theme.scheme))
+            )
             .overlay(borderOverlay(layout: layout, radius: radius))
             .clipShape(RoundedRectangle(cornerRadius: radius))
         }
         .accessibilityIdentifier(
-            "section_" + MoreHubStyle.snakeCase(section.rawValue))
+            "section_" + MoreHubStyle.snakeCase(section.rawValue)
+        )
     }
 
     private func sectionRow(_ screen: MoreScreen) -> some View {
-        Button(action: { onOpenScreen(screen) }) {
+        Button {
+            onOpenScreen(screen)
+        } label: {
             HStack(spacing: MoreHubStyle.rowContentSpacing) {
                 Image(systemName: screen.sfSymbol)
                     .font(.system(size: MoreHubStyle.rowIconSize))
@@ -994,7 +1012,7 @@ private extension Array {
         var index = startIndex
         while index < endIndex {
             let next = self.index(index, offsetBy: size, limitedBy: endIndex) ?? endIndex
-            out.append(Array(self[index..<next]))
+            out.append(Array(self[index ..< next]))
             index = next
         }
         return out

@@ -2,11 +2,10 @@
 // STAGED behind s896; landing adds these to LinkpointTests.
 // No Xcode on this VM: Apple proof pending.
 
-import XCTest
 @testable import Linkpoint
+import XCTest
 
 final class PredictivePreloadOffloadPolicyTests: XCTestCase {
-
     func testWorkerDropsOverlapAndDrainsFifo() {
         let queue = PredictivePreloadWorkerQueue()
         XCTAssertTrue(queue.tryBegin())
@@ -22,7 +21,7 @@ final class PredictivePreloadOffloadPolicyTests: XCTestCase {
 
     func testWorkerBufferCapsAt128EvictingOldest() {
         let queue = PredictivePreloadWorkerQueue()
-        let ids = (0..<130).map { _ in UUID() }
+        let ids = (0 ..< 130).map { _ in UUID() }
         queue.enqueueResults(ids, preloaderEnabled: true)
         XCTAssertEqual(queue.drain(), Array(ids.suffix(128)))
     }
@@ -66,23 +65,28 @@ final class PredictivePreloadOffloadPolicyTests: XCTestCase {
     func testScheduleThrottleAndWarmBudget() {
         XCTAssertFalse(PredictivePreloadSchedulePolicy.shouldSchedule(
             predictivePreloadsAllowed: false, enabled: true,
-            nowNs: 200_000_000, lastScheduleNs: 0))
+            nowNs: 200_000_000, lastScheduleNs: 0
+        ))
         XCTAssertFalse(PredictivePreloadSchedulePolicy.shouldSchedule(
             predictivePreloadsAllowed: true, enabled: false,
-            nowNs: 200_000_000, lastScheduleNs: 0))
+            nowNs: 200_000_000, lastScheduleNs: 0
+        ))
         XCTAssertFalse(PredictivePreloadSchedulePolicy.shouldSchedule(
             predictivePreloadsAllowed: true, enabled: true,
-            nowNs: 99_999_999, lastScheduleNs: 0))
+            nowNs: 99_999_999, lastScheduleNs: 0
+        ))
         XCTAssertTrue(PredictivePreloadSchedulePolicy.shouldSchedule(
             predictivePreloadsAllowed: true, enabled: true,
-            nowNs: 100_000_000, lastScheduleNs: 0))
+            nowNs: 100_000_000, lastScheduleNs: 0
+        ))
         XCTAssertEqual(PredictivePreloadSchedulePolicy.maxWarm(streamerWarmed: 0), 2)
         XCTAssertEqual(PredictivePreloadSchedulePolicy.maxWarm(streamerWarmed: 2), 0)
         XCTAssertEqual(PredictivePreloadSchedulePolicy.maxWarm(streamerWarmed: 5), 0)
         var warm: [UUID] = []
-        let ids = (0..<50).map { _ in UUID() }
+        let ids = (0 ..< 50).map { _ in UUID() }
         PredictivePreloadSchedulePolicy.appendToWarmQueue(
-            &warm, drained: ids, cap: PredictivePreloadOffload.maxPredictiveWarmQueue)
+            &warm, drained: ids, cap: PredictivePreloadOffload.maxPredictiveWarmQueue
+        )
         XCTAssertEqual(warm, Array(ids.suffix(48)))
     }
 
@@ -110,71 +114,90 @@ final class PredictivePreloadOffloadPolicyTests: XCTestCase {
         FlatFrustum.writePlane(into: &data, offset: 16, point: (0, 0, -10), normal: (0, 0, 1))
         FlatFrustum.writePlane(into: &data, offset: 20, point: (0, 0, 10), normal: (0, 0, -1))
         XCTAssertTrue(FlatFrustum.intersectsSphere(
-            planeData: data, cx: 0, cy: 0, cz: 0, radius: 1))
+            planeData: data, cx: 0, cy: 0, cz: 0, radius: 1
+        ))
         XCTAssertTrue(FlatFrustum.intersectsSphere(
-            planeData: data, cx: 12, cy: 0, cz: 0, radius: 2))
+            planeData: data, cx: 12, cy: 0, cz: 0, radius: 2
+        ))
         XCTAssertFalse(FlatFrustum.intersectsSphere(
-            planeData: data, cx: 13, cy: 0, cz: 0, radius: 2))
+            planeData: data, cx: 13, cy: 0, cz: 0, radius: 2
+        ))
         XCTAssertFalse(FlatFrustum.intersectsSphere(
-            planeData: data, cx: 13, cy: 0, cz: 0, radius: -5),
-            "negative radius clamps to 0")
+            planeData: data, cx: 13, cy: 0, cz: 0, radius: -5
+        ),
+        "negative radius clamps to 0")
         XCTAssertTrue(FlatFrustum.intersectsAabb(
-            planeData: data, minX: 9, minY: -1, minZ: -1, maxX: 12, maxY: 1, maxZ: 1))
+            planeData: data, minX: 9, minY: -1, minZ: -1, maxX: 12, maxY: 1, maxZ: 1
+        ))
         XCTAssertFalse(FlatFrustum.intersectsAabb(
-            planeData: data, minX: 11, minY: -1, minZ: -1, maxX: 12, maxY: 1, maxZ: 1))
+            planeData: data, minX: 11, minY: -1, minZ: -1, maxX: 12, maxY: 1, maxZ: 1
+        ))
     }
 
     func testOctreeEmitExcludeAndNearGuard() {
         // Inside viewport (exclude hit): not emitted, not culled.
         var r = OctreeEmitPolicy.shouldEmit(
             dx: 20, dy: 0, dz: 0, radius: 1, maxDistanceMeters: 100,
-            nearGuardDistSq: 64, includeIntersects: true, excludeIntersects: true)
+            nearGuardDistSq: 64, includeIntersects: true, excludeIntersects: true
+        )
         XCTAssertFalse(r.emit); XCTAssertFalse(r.culled)
         // Outside include frustum beyond near guard: culled.
         r = OctreeEmitPolicy.shouldEmit(
             dx: 20, dy: 0, dz: 0, radius: 1, maxDistanceMeters: 100,
-            nearGuardDistSq: 64, includeIntersects: false, excludeIntersects: false)
+            nearGuardDistSq: 64, includeIntersects: false, excludeIntersects: false
+        )
         XCTAssertFalse(r.emit); XCTAssertTrue(r.culled)
         // Inside near guard the include culler is skipped.
         r = OctreeEmitPolicy.shouldEmit(
             dx: 4, dy: 0, dz: 0, radius: 1, maxDistanceMeters: 100,
-            nearGuardDistSq: 64, includeIntersects: false, excludeIntersects: false)
+            nearGuardDistSq: 64, includeIntersects: false, excludeIntersects: false
+        )
         XCTAssertTrue(r.emit)
         // Radius reach past max distance.
         r = OctreeEmitPolicy.shouldEmit(
             dx: 105, dy: 0, dz: 0, radius: 10, maxDistanceMeters: 100,
-            nearGuardDistSq: 64, includeIntersects: nil, excludeIntersects: nil)
+            nearGuardDistSq: 64, includeIntersects: nil, excludeIntersects: nil
+        )
         XCTAssertTrue(r.emit)
         r = OctreeEmitPolicy.shouldEmit(
             dx: 111, dy: 0, dz: 0, radius: 10, maxDistanceMeters: 100,
-            nearGuardDistSq: 64, includeIntersects: nil, excludeIntersects: nil)
+            nearGuardDistSq: 64, includeIntersects: nil, excludeIntersects: nil
+        )
         XCTAssertFalse(r.emit)
     }
 
     func testIndexedQueryPlanAndDedupe() {
         let queries = IndexedPreloadQueryPlan.queries(
-            nearHaloRadius: 18, outerFar: 118, hasLookAhead: true)
+            nearHaloRadius: 18, outerFar: 118, hasLookAhead: true
+        )
         XCTAssertEqual(queries.count, 3)
         XCTAssertFalse(queries[0].hasIncludeCuller)
         XCTAssertTrue(queries.allSatisfy { $0.excludesViewport })
         XCTAssertEqual(queries.map { $0.guaranteedPredictive }, [false, true, true])
         XCTAssertEqual(
             IndexedPreloadQueryPlan.queries(
-                nearHaloRadius: 10, outerFar: 64, hasLookAhead: false).count, 2)
+                nearHaloRadius: 10, outerFar: 64, hasLookAhead: false
+            ).count, 2
+        )
         XCTAssertEqual(
             IndexedPreloadQueryPlan.dedupeInOrder([[1, 2], [2, 3], [3, 4]]),
-            [1, 2, 3, 4])
+            [1, 2, 3, 4]
+        )
     }
 
     func testApproachBonusAndStateGate() {
         XCTAssertEqual(ApproachBonusPolicy.bonus(
-            speedMps: 0.39, angularTurnDot: 0.997, velocityDot: 1, turnDot: 1), 0)
+            speedMps: 0.39, angularTurnDot: 0.997, velocityDot: 1, turnDot: 1
+        ), 0)
         XCTAssertEqual(ApproachBonusPolicy.bonus(
-            speedMps: 0.4, angularTurnDot: 1, velocityDot: 0.5, turnDot: 1), 9)
+            speedMps: 0.4, angularTurnDot: 1, velocityDot: 0.5, turnDot: 1
+        ), 9)
         XCTAssertEqual(ApproachBonusPolicy.bonus(
-            speedMps: 0, angularTurnDot: 0.99, velocityDot: 1, turnDot: 0.5), 11)
+            speedMps: 0, angularTurnDot: 0.99, velocityDot: 1, turnDot: 0.5
+        ), 11)
         XCTAssertEqual(ApproachBonusPolicy.bonus(
-            speedMps: 2, angularTurnDot: 0.9, velocityDot: -1, turnDot: -1), 0)
+            speedMps: 2, angularTurnDot: 0.9, velocityDot: -1, turnDot: -1
+        ), 0)
 
         let gate = PredictivePreloaderStateGate()
         XCTAssertTrue(gate.enabled)
@@ -187,10 +210,13 @@ final class PredictivePreloadOffloadPolicyTests: XCTestCase {
         gate.noteQueued(3); gate.noteQueued(2)
         XCTAssertEqual(gate.totalMipsQueued, 5)
         XCTAssertTrue(PredictivePreloaderStateGate.isSignificantMove(
-            speedMps: 1.5, angularTurnDot: 1))
+            speedMps: 1.5, angularTurnDot: 1
+        ))
         XCTAssertTrue(PredictivePreloaderStateGate.isSignificantMove(
-            speedMps: 0, angularTurnDot: 0.991))
+            speedMps: 0, angularTurnDot: 0.991
+        ))
         XCTAssertFalse(PredictivePreloaderStateGate.isSignificantMove(
-            speedMps: 1.49, angularTurnDot: 0.992))
+            speedMps: 1.49, angularTurnDot: 0.992
+        ))
     }
 }

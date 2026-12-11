@@ -176,7 +176,8 @@ private struct MapCenterReticleView: View {
             var ring = Path()
             ring.addArc(
                 center: CGPoint(x: cx, y: cy), radius: ringRadius,
-                startAngle: .degrees(0), endAngle: .degrees(360), clockwise: false)
+                startAngle: .degrees(0), endAngle: .degrees(360), clockwise: false
+            )
             context.stroke(ring, with: .color(theme.scheme.surface.color), lineWidth: 3.5)
             context.stroke(ring, with: .color(theme.scheme.onSurface.color), lineWidth: 1.75)
             let ticks: [(CGPoint, CGPoint)] = [
@@ -268,7 +269,8 @@ enum RadarAccessibility {
 
         guard let nearest = avatars.min(
             by: { (effectiveDistance($0) ?? Double.greatestFiniteMagnitude)
-                < (effectiveDistance($1) ?? Double.greatestFiniteMagnitude) }
+                < (effectiveDistance($1) ?? Double.greatestFiniteMagnitude)
+            }
         ) else {
             return "Region radar: \(countLabel)"
         }
@@ -360,9 +362,11 @@ enum LinkpointLogoSpec {
         bg: LinkpointRGB, surf: LinkpointRGB
     ) -> (title: LinkpointRGB, subtitle: LinkpointRGB) {
         let title = ColorContrast.ensureMinContrastAgainstBoth(
-            ink, bg1: bg, bg2: surf, minRatio: ColorContrast.wcagAAText)
+            ink, bg1: bg, bg2: surf, minRatio: ColorContrast.wcagAAText
+        )
         let subtitle = ColorContrast.ensureMinContrastAgainstBoth(
-            ink2, bg1: bg, bg2: surf, minRatio: ColorContrast.wcagAAText)
+            ink2, bg1: bg, bg2: surf, minRatio: ColorContrast.wcagAAText
+        )
         return (title, subtitle)
     }
 
@@ -432,7 +436,8 @@ struct LinkpointLogoLockupView: View {
     var body: some View {
         let colours = LinkpointLogoSpec.resolveLockupTextColours(
             ink: theme.scheme.onSurface, ink2: theme.scheme.onSurfaceVariant,
-            bg: theme.scheme.background, surf: theme.scheme.surface)
+            bg: theme.scheme.background, surf: theme.scheme.surface
+        )
         VStack(spacing: 2) {
             Text(LinkpointLogoSpec.lockupTitle)
                 .font(.system(size: titleSize, weight: .heavy))
@@ -451,8 +456,10 @@ struct LinkpointLogoLockupView: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
             LinkpointLogoSpec.resolveContentDescription(
-                variant: .full, contentDescription: contentDescription)
-                ?? LinkpointLogoSpec.defaultFullContentDescription)
+                variant: .full, contentDescription: contentDescription
+            )
+                ?? LinkpointLogoSpec.defaultFullContentDescription
+        )
         .accessibilityAddTraits(.isImage)
     }
 }

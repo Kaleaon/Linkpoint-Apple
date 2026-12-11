@@ -149,7 +149,7 @@ struct TextureEntry {
                 pos += size
                 // Real blocks carry at most a couple of bitfield bytes; the
                 // 64 cap only guards the shift, it is never reached in practice.
-                for face in 0..<min(count, 64) where (bits >> face) & 1 != 0 {
+                for face in 0 ..< min(count, 64) where (bits >> face) & 1 != 0 {
                     map[face] = value
                 }
             }
@@ -158,7 +158,7 @@ struct TextureEntry {
 
         guard let textures = section(size: 16, read: uuidAt) else { return nil }
         guard let colors = section(size: 4, read: { p in
-            (0..<4).map { (255 - Float(data[p + $0])) / 255 }
+            (0 ..< 4).map { (255 - Float(data[p + $0])) / 255 }
         }) else { return nil }
         guard let repU = section(size: 4, read: floatAt) else { return nil }
         guard let repV = section(size: 4, read: floatAt) else { return nil }

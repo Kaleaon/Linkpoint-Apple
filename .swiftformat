@@ -1,0 +1,20 @@
+# SwiftFormat configuration for Linkpoint-Apple
+# Matches Package.swift (swift-tools-version: 5.9)
+--swiftversion 5.9
+
+--exclude .build,.swiftpm,DerivedData,build-appetize,build-test,Linkpoint/Frameworks,Linkpoint/Linkpoint.xcodeproj
+
+--indent 4
+--commas always
+--importgrouping alpha
+--semicolons inline
+--trimwhitespace always
+--elseposition same-line
+--wraparguments preserve
+--wrapcollections preserve
+--wrapconditions preserve
+
+# Disable semantic-rewriting rules that can alter Swift 5.9 type inference,
+# cross-module public memberwise initializers, #if canImport(UIKit) parameters,
+# or existing test assertions. Keep all pure formatting rules active.
+--disable andOperator,conditionalAssignment,contentBuilder,docComments,extensionAccessControl,hoistPatternLet,hoistTry,nestedIf,noForceTryInTests,noForceUnwrapInTests,numberFormatting,opaqueGenericParameters,preferKeyPath,redundantClosure,redundantFileprivate,redundantMemberwiseInit,redundantOptionalBinding,redundantRawValues,redundantReturn,redundantSelf,redundantStaticSelf,redundantSwiftUIGroup,redundantType,redundantVariable,repeatedGuard,simplifyGenericConstraints,unusedArguments,wrapMultilineStatementBraces

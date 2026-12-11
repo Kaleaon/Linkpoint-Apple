@@ -34,11 +34,10 @@
 
 import Foundation
 #if canImport(CoreFoundation)
-import CoreFoundation
+    import CoreFoundation
 #endif
 
 enum DirectorPersistence {
-
     static let format = "linkpoint-director"
     static let version = 1
 
@@ -100,7 +99,7 @@ enum DirectorPersistence {
         let map = saveTrack(track)
         guard JSONSerialization.isValidJSONObject(map),
               let data = try? JSONSerialization.data(
-                withJSONObject: map, options: [.prettyPrinted, .sortedKeys]
+                  withJSONObject: map, options: [.prettyPrinted, .sortedKeys]
               ) else {
             return nil
         }
@@ -243,9 +242,9 @@ enum DirectorPersistence {
 
     private static func isBooleanNSNumber(_ n: NSNumber) -> Bool {
         #if canImport(ObjectiveC)
-        return CFGetTypeID(n) == CFBooleanGetTypeID()
+            return CFGetTypeID(n) == CFBooleanGetTypeID()
         #else
-        return type(of: n) == type(of: NSNumber(value: true))
+            return type(of: n) == type(of: NSNumber(value: true))
         #endif
     }
 

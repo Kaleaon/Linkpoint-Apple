@@ -2,8 +2,8 @@
 // Mirrors Android WeatherPrecipMaterialTest (2 tests) in iOS terms.
 // Apple proof pending: no Xcode in this sandbox.
 
-import XCTest
 @testable import Linkpoint
+import XCTest
 
 final class WeatherPrecipMaterialTests: XCTestCase {
     private let goodSource = """
@@ -57,17 +57,20 @@ final class WeatherPrecipMaterialTests: XCTestCase {
 
     func testShaderHazardsAreRejected() {
         let flipped = goodSource.replacingOccurrences(
-            of: "flipUV : false", with: "flipUV : true")
+            of: "flipUV : false", with: "flipUV : true"
+        )
         XCTAssertTrue(WeatherPrecipMaterial.validate(source: flipped)
             .contains(.missingFlipUVFalse))
 
         let vertexAccessor = goodSource.replacingOccurrences(
-            of: "material.uv0", with: "getUV0()")
+            of: "material.uv0", with: "getUV0()"
+        )
         XCTAssertTrue(WeatherPrecipMaterial.validate(source: vertexAccessor)
             .contains(.vertexUsesFragmentUVAccessor))
 
         let reserved = goodSource.replacingOccurrences(
-            of: "dropActive", with: "active")
+            of: "dropActive", with: "active"
+        )
         let issues = WeatherPrecipMaterial.validate(source: reserved)
         XCTAssertTrue(issues.contains(.reservedActiveIdentifier))
         XCTAssertTrue(issues.contains(.missingDropActive))

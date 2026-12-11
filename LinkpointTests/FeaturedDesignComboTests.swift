@@ -12,11 +12,10 @@
 // hosted here — no Xcode in this sandbox; these run on the first
 // Xcode build / Appetize run over the landed head.
 
-import XCTest
 @testable import Linkpoint
+import XCTest
 
 final class FeaturedDesignComboTests: XCTestCase {
-
     // MARK: - The table itself
 
     func testCountIsTwelve() {
@@ -29,7 +28,8 @@ final class FeaturedDesignComboTests: XCTestCase {
             ["liquid_glass_light", "pipboy_3000", "mojave_amber",
              "metro_zune_hd", "winamp_classic_combo", "win95_desktop",
              "frutiger_aero_glass", "psp_xmb_wave", "mac_aqua_gel",
-             "stargate_atlantis", "m3_expressive_dark", "lcars_tng"])
+             "stargate_atlantis", "m3_expressive_dark", "lcars_tng"]
+        )
     }
 
     func testLabelsVerbatim() {
@@ -38,7 +38,8 @@ final class FeaturedDesignComboTests: XCTestCase {
             ["Liquid Glass", "Pip-Boy 3000", "Mojave Amber",
              "Zune Metro", "Winamp 2.x", "Windows 95",
              "Frutiger Aero", "PSP XMB", "Mac OS Aqua",
-             "Stargate Atlantis", "M3 Expressive", "LCARS TNG"])
+             "Stargate Atlantis", "M3 Expressive", "LCARS TNG"]
+        )
     }
 
     // MARK: - Resolution against the live iOS tables
@@ -49,7 +50,8 @@ final class FeaturedDesignComboTests: XCTestCase {
         for combo in FeaturedDesignCombos.all {
             XCTAssertEqual(
                 LayoutPacks.byKey(combo.layoutKey).key, combo.layoutKey,
-                "combo \(combo.id)")
+                "combo \(combo.id)"
+            )
         }
     }
 
@@ -59,7 +61,8 @@ final class FeaturedDesignComboTests: XCTestCase {
         for combo in FeaturedDesignCombos.all {
             XCTAssertEqual(
                 Palettes.byKey(combo.paletteKey).key, combo.paletteKey,
-                "combo \(combo.id)")
+                "combo \(combo.id)"
+            )
         }
     }
 
@@ -86,7 +89,8 @@ final class FeaturedDesignComboTests: XCTestCase {
         let pipBoyCombos = FeaturedDesignCombos.all.filter { $0.layoutKey == "pipboy" }
         XCTAssertEqual(pipBoyCombos.map(\.id), ["pipboy_3000", "mojave_amber"])
         XCTAssertEqual(
-            pipBoyCombos.map(\.paletteKey), ["pipboy_green", "pipboy_amber"])
+            pipBoyCombos.map(\.paletteKey), ["pipboy_green", "pipboy_amber"]
+        )
     }
 
     // MARK: - Lookup + fallbacks (pinned from source)
@@ -143,21 +147,24 @@ final class FeaturedDesignComboTests: XCTestCase {
         let combo = FeaturedDesignCombos.all[0] // pipboy_3000
         XCTAssertEqual(
             FeaturedDesignCombos.comboTitle(combo, activeLayout: LayoutPacks.pipBoy),
-            "PIP-BOY 3000")
+            "PIP-BOY 3000"
+        )
     }
 
     func testComboTitleLeavesLiquidGlassAsIs() {
         let combo = FeaturedDesignCombos.all[3] // liquid_glass_light
         XCTAssertEqual(
             FeaturedDesignCombos.comboTitle(combo, activeLayout: LayoutPacks.liquidGlass),
-            "Liquid Glass")
+            "Liquid Glass"
+        )
     }
 
     func testComboTitleUppercasesForStargate() {
         let combo = FeaturedDesignCombos.all[2] // stargate_atlantis
         XCTAssertEqual(
             FeaturedDesignCombos.comboTitle(combo, activeLayout: LayoutPacks.stargate),
-            "STARGATE ATLANTIS")
+            "STARGATE ATLANTIS"
+        )
     }
 
     func testComboTitleFollowsActiveLayoutNotComboLayout() {
@@ -167,7 +174,8 @@ final class FeaturedDesignComboTests: XCTestCase {
         let combo = FeaturedDesignCombos.all[0] // pipboy_3000
         XCTAssertEqual(
             FeaturedDesignCombos.comboTitle(combo, activeLayout: LayoutPacks.liquidGlass),
-            "Pip-Boy 3000")
+            "Pip-Boy 3000"
+        )
     }
 
     // MARK: - Selection rule (AppearancePicker.kt:377)
@@ -175,25 +183,29 @@ final class FeaturedDesignComboTests: XCTestCase {
     func testIsSelectedBothKeys() {
         let combo = FeaturedDesignCombos.all[5] // lcars_tng
         XCTAssertTrue(FeaturedDesignCombos.isSelected(
-            combo, currentLayoutKey: "lcars", currentPaletteKey: "lcars_tng"))
+            combo, currentLayoutKey: "lcars", currentPaletteKey: "lcars_tng"
+        ))
     }
 
     func testIsSelectedLayoutOnly() {
         let combo = FeaturedDesignCombos.all[5] // lcars_tng
         XCTAssertFalse(FeaturedDesignCombos.isSelected(
-            combo, currentLayoutKey: "lcars", currentPaletteKey: "ink"))
+            combo, currentLayoutKey: "lcars", currentPaletteKey: "ink"
+        ))
     }
 
     func testIsSelectedPaletteOnly() {
         let combo = FeaturedDesignCombos.all[5] // lcars_tng
         XCTAssertFalse(FeaturedDesignCombos.isSelected(
-            combo, currentLayoutKey: "polished", currentPaletteKey: "lcars_tng"))
+            combo, currentLayoutKey: "polished", currentPaletteKey: "lcars_tng"
+        ))
     }
 
     func testIsSelectedNeither() {
         let combo = FeaturedDesignCombos.all[5] // lcars_tng
         XCTAssertFalse(FeaturedDesignCombos.isSelected(
-            combo, currentLayoutKey: "polished", currentPaletteKey: "ink"))
+            combo, currentLayoutKey: "polished", currentPaletteKey: "ink"
+        ))
     }
 
     // MARK: - Swatch tokens (AppearancePicker.kt:399-408)

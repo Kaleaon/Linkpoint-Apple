@@ -7,11 +7,10 @@
 // vectors script (`test-vectors/c351-ios-radarscope-vectors.py`)
 // re-parses the same tables independently from the blob.
 
-import XCTest
 @testable import Linkpoint
+import XCTest
 
 final class RadarScopeStyleTests: XCTestCase {
-
     // MARK: - Scope geometry
 
     func testScopeRadiusIs46PercentOfMinDimension() {

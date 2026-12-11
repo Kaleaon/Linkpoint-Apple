@@ -201,7 +201,6 @@ struct MovementPressedButtons: Equatable {
 /// session — every rule here is unit-testable against the Android
 /// source (see `MovementDispatchTests.swift`).
 enum MovementDispatcher {
-
     /// Resolve one sample from its sources, in the trunk's priority
     /// order (WorldScreen.kt): hardware axes win over touch; the
     /// stick wins over pressed/step buttons; step pulses are the
@@ -261,7 +260,8 @@ enum MovementDispatcher {
             fly: fly,
             fast: fast,
             mouselook: mouselook,
-            fromAutoPilot: false)
+            fromAutoPilot: false
+        )
     }
 
     /// Hardware-axis deadband: |axis| > 0.2 → ±1, else 0.
@@ -346,7 +346,8 @@ enum MovementSessionApply {
             isFlying: state.fly,
             isRunning: isRunning,
             isSeated: isSeated,
-            isGroundSitting: false)
+            isGroundSitting: false
+        )
         return (locomotion, autoPilot, isRunning, state.yaw)
     }
 }
@@ -534,7 +535,8 @@ final class MovementDispatchLoop {
             channel: channel,
             direction: direction,
             durationMs: durationMs,
-            orbitStepRad: channel == .turn ? orbitStepRad : 0))
+            orbitStepRad: channel == .turn ? orbitStepRad : 0
+        ))
     }
 
     /// One timed step on a channel: set the direction, arm the
@@ -584,14 +586,16 @@ final class MovementDispatchLoop {
             pressed: feed.movementPressedButtons,
             fly: feed.movementIsFlying,
             mouselook: feed.movementIsMouselook,
-            yaw: feed.movementYaw)
+            yaw: feed.movementYaw
+        )
         let yawDelta = current.yaw - lastDispatchedYaw
         if MovementDispatcher.shouldDispatch(
             previous: lastDispatched,
             current: current,
             refreshElapsedMs: refreshElapsedMs,
             yawDeltaRad: yawDelta,
-            autoPilotIsIdle: feed.movementAutoPilotIsIdle) {
+            autoPilotIsIdle: feed.movementAutoPilotIsIdle
+        ) {
             refreshElapsedMs = 0
             lastDispatched = current
             lastDispatchedYaw = current.yaw

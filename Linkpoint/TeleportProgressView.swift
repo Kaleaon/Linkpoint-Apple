@@ -239,7 +239,8 @@ struct TeleportProgressView: View {
                             milestoneIndex: index,
                             thresholds: TeleportMilestones.thresholds,
                             percent: session.stepPercent,
-                            isFailed: session.phase == .failed)
+                            isFailed: session.phase == .failed
+                        )
                         let colors = AccessibleControlsDefaults.resolveTeleportMilestoneColors(
                             reached: session.stepPercent >= milestone.minPercent,
                             isFailed: session.phase == .failed,
@@ -249,7 +250,8 @@ struct TeleportProgressView: View {
                             onSurfaceVariant: theme.scheme.onSurfaceVariant,
                             primary: theme.scheme.primary,
                             error: theme.scheme.error,
-                            outlineVariant: theme.scheme.outlineVariant)
+                            outlineVariant: theme.scheme.outlineVariant
+                        )
                         HStack {
                             Text(milestone.label)
                                 .font(.subheadline)

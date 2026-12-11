@@ -1,10 +1,11 @@
+@testable import Linkpoint
+
 // Mirror cycle 451 (iOS, STAGED) — canonical redaction tests.
 // REALIGNED 2026-12-11: Android ffc5db73 house form
 // password=[REDACTED] supersedes staged "***" canonical and
 // the <redacted> form staged in 449; both are legacy-only.
 // No Xcode here — Apple proof pending, UNVERIFIED-ON-APPLE.
 import XCTest
-@testable import Linkpoint
 
 final class PasswordRedactionCanonicalPolicyTests: XCTestCase {
     typealias P = PasswordRedactionCanonicalPolicy
@@ -41,7 +42,7 @@ final class PasswordRedactionCanonicalPolicyTests: XCTestCase {
         let long = String(repeating: "a", count: 60)
         XCTAssertEqual(P.pair(key: "note", renderedValue: long).count,
                        "note=".count + 48)
-        let many = (0..<20).map { (key: "k\($0)", renderedValue: long) }
+        let many = (0 ..< 20).map { (key: "k\($0)", renderedValue: long) }
         XCTAssertEqual(P.summarize(many).count, 160)
     }
 

@@ -97,16 +97,19 @@ enum UnpackStepLabels {
     static func copying(_ count: Int) -> String {
         "Creating folder & copying \(count) items…"
     }
+
     static let cleaningUp = "Cleaning up temporary box…"
     static func doneSummary(copied: Int, boxName: String) -> String {
         "Copied \(copied) item\(copied == 1 ? "" : "s") into \"\(boxName)\"."
     }
+
     static let notConnected = "Not connected to a region."
     static let boxDidNotRez =
         "Box did not rez here. Check that this parcel allows building/rezzing, or move to a sandbox."
     static func noCopyableItems(boxName: String) -> String {
         "No copyable items were found inside \"\(boxName)\" (it may use a touch-to-unpack script — try wearing or touching it in-world)."
     }
+
     /// D342.1: the live flow cannot run until base lands the
     /// unpack verbs; this is the error the staged bridge reports
     /// through the same state machine — honest, never silent.
@@ -225,12 +228,12 @@ enum TexturePixelConversion {
         guard width > 0, height > 0, bottomUp.count >= width * height * 4 else { return nil }
         var out = Data(count: width * height * 4)
         let rowBytes = width * 4
-        for y in 0..<height {
+        for y in 0 ..< height {
             // TextureData stores row 0 at the bottom (SL v = 0);
             // flip vertically for display.
             let srcRow = height - 1 - y
-            let src = bottomUp[(srcRow * rowBytes)..<(srcRow * rowBytes + rowBytes)]
-            out.replaceSubrange((y * rowBytes)..<(y * rowBytes + rowBytes), with: src)
+            let src = bottomUp[(srcRow * rowBytes) ..< (srcRow * rowBytes + rowBytes)]
+            out.replaceSubrange((y * rowBytes) ..< (y * rowBytes + rowBytes), with: src)
         }
         return out
     }
@@ -250,6 +253,7 @@ enum TexturePixelConversion {
         guard zoom > 1.01 else { return .zero }
         return CGSize(
             width: min(max(pan.width + change.width, -360), 360),
-            height: min(max(pan.height + change.height, -360), 360))
+            height: min(max(pan.height + change.height, -360), 360)
+        )
     }
 }

@@ -1,9 +1,9 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 /// Mirror cycle 179 — Android PR #22 ("Fix inventory
@@ -30,7 +30,6 @@ import XCTest
 /// side of the contract so the base landing and the shell
 /// agree on the sets and the rule.
 final class InventoryConsistencyTests: XCTestCase {
-
     private let rootId = UUID(uuidString: "00000000-0000-4000-8000-000000000001")!
     private let userFolderId = UUID(uuidString: "00000000-0000-4000-8000-000000000002")!
     private let childFolderId = UUID(uuidString: "00000000-0000-4000-8000-000000000003")!
@@ -53,7 +52,8 @@ final class InventoryConsistencyTests: XCTestCase {
             items: [childFolderId: [
                 InventoryItemInfo(id: itemId, parentId: childFolderId, name: "Note", assetType: 7, description: "", assetId: nil),
             ]],
-            loaded: [rootId, userFolderId, childFolderId, siblingFolderId])
+            loaded: [rootId, userFolderId, childFolderId, siblingFolderId]
+        )
     }
 
     // MARK: - Stale-descendant purge set (trunk: refreshingFolderRemovesStaleSubtreesAndTheirCachedContents)
@@ -78,7 +78,8 @@ final class InventoryConsistencyTests: XCTestCase {
         let snapshot = makeSnapshot()
         let stale = snapshot.staleDescendantIds(
             under: rootId,
-            serverFolderIds: [rootId, userFolderId, childFolderId, siblingFolderId])
+            serverFolderIds: [rootId, userFolderId, childFolderId, siblingFolderId]
+        )
         XCTAssertTrue(stale.isEmpty)
     }
 

@@ -114,7 +114,8 @@ struct ContentView: View {
             case .connected(let session):
                 if DockedLayoutFlag.isEnabled() {
                     DockedSessionHost(
-                        layoutPackKey: bridge.appearanceLayoutKey)
+                        layoutPackKey: bridge.appearanceLayoutKey
+                    )
                 } else {
                     ConnectedView(session: session)
                 }
@@ -163,7 +164,8 @@ struct DockedSessionHost: View {
         let window = DockedSessionWindow(
             initialState: DockedSessionWindow.loadLayoutState(
                 packKey: layoutPackKey,
-                viewport: LpViewport(widthPx: 390, heightPx: 844)),
+                viewport: LpViewport(widthPx: 390, heightPx: 844)
+            ),
             panelBuilders: Self.panelBuilders(),
             onStateChange: {
                 DockedSessionWindow.saveLayoutState($0)
@@ -222,7 +224,8 @@ struct DockedSessionHost: View {
             "world_3d": {
                 AnyView(
                     Text("The 3D world view lands in a later milestone — this cycle is the login milestone.")
-                        .accessibilityLabel("3D world view not available yet"))
+                        .accessibilityLabel("3D world view not available yet")
+                )
             },
             "chat": { AnyView(ChatComposerView()) },
             "map": { AnyView(MinimapView()) },
@@ -676,7 +679,7 @@ struct ConnectedView: View {
                     set: { showing in if !showing { bridge.dismissPendingTeleport() } }
                 ),
                 presenting: bridge.pendingTeleportPrompt
-            ) { dest in
+            ) { _ in
                 Button("Cancel", role: .cancel) {
                     bridge.dismissPendingTeleport()
                 }

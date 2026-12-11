@@ -95,7 +95,7 @@
 // content).
 
 #if canImport(CryptoKit)
-import CryptoKit
+    import CryptoKit
 #endif
 import Foundation
 
@@ -362,7 +362,8 @@ final class DiskByteCache {
                 entries[fileName]?.lastAccessMs = Int64(now.timeIntervalSince1970 * 1000)
                 touch(fileName: fileName)
                 try? FileManager.default.setAttributes(
-                    [.modificationDate: now], ofItemAtPath: file.path)
+                    [.modificationDate: now], ofItemAtPath: file.path
+                )
                 hits += 1
                 return data
             } catch {
@@ -441,7 +442,8 @@ final class DiskByteCache {
         let fileName = DiskByteCache.hashedFileName(key: key)
         guard maxBytesValue > 0, size <= maxBytesValue else { return (false, size) }
         try? FileManager.default.createDirectory(
-            at: dir, withIntermediateDirectories: true)
+            at: dir, withIntermediateDirectories: true
+        )
         guard FileManager.default.fileExists(atPath: dir.path) else { return (false, size) }
 
         if let old = entries.removeValue(forKey: fileName) {
@@ -467,9 +469,11 @@ final class DiskByteCache {
             }
             let date = Date(timeIntervalSince1970: TimeInterval(timestampMs) / 1000)
             try? FileManager.default.setAttributes(
-                [.modificationDate: date], ofItemAtPath: target.path)
+                [.modificationDate: date], ofItemAtPath: target.path
+            )
             entries[fileName] = Entry(
-                fileName: fileName, sizeBytes: size, lastAccessMs: timestampMs)
+                fileName: fileName, sizeBytes: size, lastAccessMs: timestampMs
+            )
             order.append(fileName)
             bytesUsedValue += size
             _ = trimToSizeLocked(maxBytesValue)
@@ -554,7 +558,8 @@ final class DiskByteCache {
             return
         }
         guard let files = try? fm.contentsOfDirectory(
-            at: dir, includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey])
+            at: dir, includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey]
+        )
         else { return }
         var scanned: [Entry] = []
         for file in files {
@@ -569,7 +574,8 @@ final class DiskByteCache {
             let mtime = values?.contentModificationDate ?? Date.distantPast
             scanned.append(Entry(
                 fileName: file.lastPathComponent, sizeBytes: max(0, size),
-                lastAccessMs: Int64(mtime.timeIntervalSince1970 * 1000)))
+                lastAccessMs: Int64(mtime.timeIntervalSince1970 * 1000)
+            ))
         }
         // Oldest last-modified first, so the access-order list
         // evicts oldest first (trunk `scanDirectoryLocked`).
@@ -589,7 +595,8 @@ final class DiskByteCache {
             order.removeFirst()
             guard let entry = entries.removeValue(forKey: oldest) else { continue }
             try? FileManager.default.removeItem(
-                at: dir.appendingPathComponent(oldest))
+                at: dir.appendingPathComponent(oldest)
+            )
             bytesUsedValue = max(0, bytesUsedValue - entry.sizeBytes)
             removed += 1
             freed += entry.sizeBytes
@@ -602,10 +609,10 @@ final class DiskByteCache {
     /// appear on disk; two keys never collide in practice.
     static func hashedFileName(key: String) -> String {
         #if canImport(CryptoKit)
-        let digest = SHA256.hash(data: Data(key.utf8))
-        return digest.map { String(format: "%02x", $0) }.joined() + ".dat"
+            let digest = SHA256.hash(data: Data(key.utf8))
+            return digest.map { String(format: "%02x", $0) }.joined() + ".dat"
         #else
-        return AutoBugReporter.sha256Bytes(Data(key.utf8)).map { String(format: "%02x", $0) }.joined() + ".dat"
+            return AutoBugReporter.sha256Bytes(Data(key.utf8)).map { String(format: "%02x", $0) }.joined() + ".dat"
         #endif
     }
 
@@ -616,7 +623,8 @@ final class DiskByteCache {
         let fm = FileManager.default
         guard fm.fileExists(atPath: dir.path) else { return }
         guard let children = try? fm.contentsOfDirectory(
-            at: dir, includingPropertiesForKeys: nil)
+            at: dir, includingPropertiesForKeys: nil
+        )
         else { return }
         for child in children {
             try? fm.removeItem(at: child)
@@ -671,7 +679,8 @@ final class AssetCacheManager {
     ) {
         self.rootDir = rootDir
         try? FileManager.default.createDirectory(
-            at: rootDir, withIntermediateDirectories: true)
+            at: rootDir, withIntermediateDirectories: true
+        )
         self.totalLimitBytesValue = min(max(0, totalLimitBytes), Self.maxTotalCacheBytes)
         self.externalBytesProvider = externalBytesProvider
         self.externalEntryCountProvider = externalEntryCountProvider
@@ -679,15 +688,20 @@ final class AssetCacheManager {
         self.freeSpaceProvider = freeSpaceProvider
         for bucket in CacheBucket.allCases { bucketEnabled[bucket] = true }
         self.sounds = DiskByteCache(
-            directory: rootDir.appendingPathComponent(CacheBucket.sounds.dirName), maxBytes: 1)
+            directory: rootDir.appendingPathComponent(CacheBucket.sounds.dirName), maxBytes: 1
+        )
         self.textures = DiskByteCache(
-            directory: rootDir.appendingPathComponent(CacheBucket.textures.dirName), maxBytes: 1)
+            directory: rootDir.appendingPathComponent(CacheBucket.textures.dirName), maxBytes: 1
+        )
         self.meshesAssets = DiskByteCache(
-            directory: rootDir.appendingPathComponent(CacheBucket.meshesAssets.dirName), maxBytes: 1)
+            directory: rootDir.appendingPathComponent(CacheBucket.meshesAssets.dirName), maxBytes: 1
+        )
         self.gltfAssets = DiskByteCache(
-            directory: rootDir.appendingPathComponent(CacheBucket.gltfAssets.dirName), maxBytes: 1)
+            directory: rootDir.appendingPathComponent(CacheBucket.gltfAssets.dirName), maxBytes: 1
+        )
         self.downloads = DiskByteCache(
-            directory: rootDir.appendingPathComponent(CacheBucket.downloads.dirName), maxBytes: 1)
+            directory: rootDir.appendingPathComponent(CacheBucket.downloads.dirName), maxBytes: 1
+        )
         recomputeLimits()
     }
 
@@ -696,7 +710,8 @@ final class AssetCacheManager {
 
     func setTotalLimitMb(_ limitMb: Int) {
         setTotalLimitBytes(
-            Int64(min(max(limitMb, 0), Self.maxTotalCacheMb)) * Self.bytesPerMib)
+            Int64(min(max(limitMb, 0), Self.maxTotalCacheMb)) * Self.bytesPerMib
+        )
     }
 
     func setTotalLimitBytes(_ bytes: Int64) {
@@ -721,24 +736,30 @@ final class AssetCacheManager {
     func configureLocation(_ newRootDir: URL, clearOldLocation: Bool = true) {
         guard rootDir.path != newRootDir.path else { return }
         try? FileManager.default.createDirectory(
-            at: newRootDir, withIntermediateDirectories: true)
+            at: newRootDir, withIntermediateDirectories: true
+        )
         let oldRoot = rootDir
         rootDir = newRootDir
         sounds.switchDirectory(
             newRootDir.appendingPathComponent(CacheBucket.sounds.dirName),
-            clearPreviousDir: clearOldLocation)
+            clearPreviousDir: clearOldLocation
+        )
         textures.switchDirectory(
             newRootDir.appendingPathComponent(CacheBucket.textures.dirName),
-            clearPreviousDir: clearOldLocation)
+            clearPreviousDir: clearOldLocation
+        )
         meshesAssets.switchDirectory(
             newRootDir.appendingPathComponent(CacheBucket.meshesAssets.dirName),
-            clearPreviousDir: clearOldLocation)
+            clearPreviousDir: clearOldLocation
+        )
         gltfAssets.switchDirectory(
             newRootDir.appendingPathComponent(CacheBucket.gltfAssets.dirName),
-            clearPreviousDir: clearOldLocation)
+            clearPreviousDir: clearOldLocation
+        )
         downloads.switchDirectory(
             newRootDir.appendingPathComponent(CacheBucket.downloads.dirName),
-            clearPreviousDir: clearOldLocation)
+            clearPreviousDir: clearOldLocation
+        )
         if clearOldLocation {
             try? FileManager.default.removeItem(at: oldRoot)
         }
@@ -859,7 +880,7 @@ final class AssetCacheManager {
                 let cutoff = nowMs - currentPolicy.maxAssetAgeMs
                 if cutoff > 0 {
                     for (_, cache) in allDiskCaches() {
-                        reclaimed = reclaimed + cache.purgeOlderThan(cutoff)
+                        reclaimed += cache.purgeOlderThan(cutoff)
                     }
                     if reclaimed.filesRemoved > 0 { reason = .staleAge }
                 }
@@ -872,7 +893,7 @@ final class AssetCacheManager {
                 let safetyHeadroom = min(currentPolicy.minFreeDiskBytes / 6, 128 * AssetCacheManager.bytesPerMib)
                 let bytesNeeded = max(0, currentPolicy.minFreeDiskBytes + safetyHeadroom - liveFreeDisk)
                 let freedForDisk = purgeOldestAcrossBucketsLocked(bytesNeeded)
-                reclaimed = reclaimed + freedForDisk
+                reclaimed += freedForDisk
                 if freedForDisk.filesRemoved > 0 { reason = .lowDiskSpace }
             }
 
@@ -885,7 +906,7 @@ final class AssetCacheManager {
             if totalLimitBytesValue > 0 && (totalUsedNow > highWaterBytes || (forceSweep && totalUsedNow > lowWaterBytes)) {
                 let overflow = max(0, totalUsedNow - lowWaterBytes)
                 let freedForBudget = purgeOldestAcrossBucketsLocked(overflow)
-                reclaimed = reclaimed + freedForBudget
+                reclaimed += freedForBudget
                 if freedForBudget.filesRemoved > 0 && reason != .lowDiskSpace {
                     reason = (forceSweep && totalUsedNow <= highWaterBytes) ? .manualMaintenance : .cacheHighWater
                 }
@@ -924,7 +945,7 @@ final class AssetCacheManager {
             guard used > 0 else { continue }
             let take = min(used, remaining)
             let res = cache.evictOldest(take)
-            total = total + res
+            total += res
             remaining = max(0, remaining - res.bytesFreed)
         }
         return total
@@ -1037,21 +1058,22 @@ struct CachePreferences: Codable, Equatable {
         totalLimitMb: defaultTotalLimitMb,
         isEnabled: true,
         bucketEnabled: Dictionary(
-            uniqueKeysWithValues: CacheBucket.allCases.map { ($0.dirName, true) })
+            uniqueKeysWithValues: CacheBucket.allCases.map { ($0.dirName, true) }
+        )
     )
 
     /// Clamp every field: the total limit to 256–102,400 MiB,
     /// unknown bucket keys dropped, missing buckets default on.
     func clamped() -> CachePreferences {
         var enabled = bucketEnabled
-        for bucket in CacheBucket.allCases {
-            if enabled[bucket.dirName] == nil { enabled[bucket.dirName] = true }
+        for bucket in CacheBucket.allCases where enabled[bucket.dirName] == nil {
+            enabled[bucket.dirName] = true
         }
         enabled = enabled.filter { CacheBucket(rawValue: $0.key) != nil }
         return CachePreferences(
             totalLimitMb: min(max(totalLimitMb,
-                AssetCacheManager.minTotalCacheMb),
-                AssetCacheManager.maxTotalCacheMb),
+                                  AssetCacheManager.minTotalCacheMb),
+                              AssetCacheManager.maxTotalCacheMb),
             isEnabled: isEnabled,
             bucketEnabled: enabled
         )
@@ -1104,16 +1126,18 @@ enum CacheDirectory {
     /// trunk root is one app-wide dir shared by every account.
     static func rootURL(accountKey: String) -> URL {
         let caches = FileManager.default.urls(
-            for: .cachesDirectory, in: .userDomainMask).first!
+            for: .cachesDirectory, in: .userDomainMask
+        ).first!
         var root = caches
             .appendingPathComponent("LinkpointCache")
             .appendingPathComponent(accountKey)
         try? FileManager.default.createDirectory(
-            at: root, withIntermediateDirectories: true)
+            at: root, withIntermediateDirectories: true
+        )
         #if !os(Linux)
-        var values = URLResourceValues()
-        values.isExcludedFromBackup = true
-        try? root.setResourceValues(values)
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            try? root.setResourceValues(values)
         #endif
         return root
     }
@@ -1139,7 +1163,8 @@ enum CacheDirectory {
     /// (the settings sheet's "Free space" row).
     static func freeDiskBytes() -> Int64 {
         guard let caches = FileManager.default.urls(
-            for: .cachesDirectory, in: .userDomainMask).first
+            for: .cachesDirectory, in: .userDomainMask
+        ).first
         else { return 0 }
         return (try? FileManager.default.attributesOfFileSystem(forPath: caches.path))?[.systemFreeSize] as? Int64 ?? 0
     }

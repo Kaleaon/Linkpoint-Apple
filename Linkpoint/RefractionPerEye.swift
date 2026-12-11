@@ -137,7 +137,6 @@ typealias StereoRefractionBinder = (AnyObject?) -> Void
 /// restore the mono texture on leaving stereo, destroy
 /// on teardown.
 final class StereoRefractionPasses {
-
     /// The eye viewport for one eye of the split screen
     /// (the trunk's `surfaceChanged` split: left
     /// width/2, right width − width/2 — the odd pixel
@@ -167,9 +166,11 @@ final class StereoRefractionPasses {
         viewportWidth: Int, viewportHeight: Int, eye: StereoRefractionEye
     ) -> (width: Int, height: Int) {
         let eyeSize = eyeViewportSize(
-            viewportWidth: viewportWidth, viewportHeight: viewportHeight, eye: eye)
+            viewportWidth: viewportWidth, viewportHeight: viewportHeight, eye: eye
+        )
         return RefractionPass.targetSize(
-            viewportWidth: eyeSize.width, viewportHeight: eyeSize.height)
+            viewportWidth: eyeSize.width, viewportHeight: eyeSize.height
+        )
     }
 
     private let mono: RefractionPass
@@ -207,10 +208,12 @@ final class StereoRefractionPasses {
     func resize(viewportWidth: Int, viewportHeight: Int) {
         mono.resize(viewportWidth: viewportWidth, viewportHeight: viewportHeight)
         let leftSize = Self.eyeViewportSize(
-            viewportWidth: viewportWidth, viewportHeight: viewportHeight, eye: .left)
+            viewportWidth: viewportWidth, viewportHeight: viewportHeight, eye: .left
+        )
         left.resize(viewportWidth: leftSize.width, viewportHeight: leftSize.height)
         let rightSize = Self.eyeViewportSize(
-            viewportWidth: viewportWidth, viewportHeight: viewportHeight, eye: .right)
+            viewportWidth: viewportWidth, viewportHeight: viewportHeight, eye: .right
+        )
         right.resize(viewportWidth: rightSize.width, viewportHeight: rightSize.height)
     }
 

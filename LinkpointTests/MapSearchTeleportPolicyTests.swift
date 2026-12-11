@@ -1,7 +1,8 @@
+@testable import Linkpoint
+
 // Mirror cycle 433 (iOS, STAGED): XCTest mirror of Android PR74
 // d7d60550 tests. UNVERIFIED-ON-APPLE (no Xcode).
 import XCTest
-@testable import Linkpoint
 
 final class MapSearchTeleportPolicyTests: XCTestCase {
     func testTileURLGridAwareNeverSecondLife() {
@@ -41,12 +42,14 @@ final class MapSearchTeleportPolicyTests: XCTestCase {
 
     func testDirectoryCoords() {
         let parcel = MapSearchTeleportPolicy.directoryCoords(
-            globalX: 256042, globalY: 256256 + 180, globalZ: 28, flags: 0)
+            globalX: 256042, globalY: 256256 + 180, globalZ: 28, flags: 0
+        )
         XCTAssertEqual(parcel.gridX, 1000); XCTAssertEqual(parcel.gridY, 1001)
         XCTAssertEqual(parcel.localX, 42, accuracy: 0.01)
         XCTAssertEqual(parcel.localY, 180, accuracy: 0.01)
         let event = MapSearchTeleportPolicy.directoryCoords(
-            globalX: 256512 + 100, globalY: 256000 + 200, globalZ: 34.5, flags: 0x02)
+            globalX: 256512 + 100, globalY: 256000 + 200, globalZ: 34.5, flags: 0x02
+        )
         XCTAssertEqual(event.gridX, 1002); XCTAssertEqual(event.maturityLabel, "Adult")
         let zero = MapSearchTeleportPolicy.directoryCoords(globalX: 0, globalY: 0, globalZ: 0, flags: 0)
         XCTAssertEqual(zero.regionHandle, 0)
@@ -74,7 +77,8 @@ final class MapSearchTeleportPolicyTests: XCTestCase {
     func testResolveTapAndLRU() {
         let vp = WorldMapViewport(centerGridX: 1000.5, centerGridY: 1000.5, tileSize: 100)
         let blocks = ["1001,1000": MapSearchTeleportPolicy.MapBlock(
-            x: 1001, y: 1000, name: "Neighbor East", access: 21, waterHeight: 20, agents: 4)]
+            x: 1001, y: 1000, name: "Neighbor East", access: 21, waterHeight: 20, agents: 4
+        )]
         let hit = vp.resolveTap(tapX: 300, tapY: 200, width: 400, height: 400,
                                 blocks: blocks, currentGridX: 1000, currentGridY: 1000,
                                 currentRegionName: "Linkpoint Local", currentAccess: 13)
@@ -95,15 +99,18 @@ final class MapSearchTeleportPolicyTests: XCTestCase {
 
     func testSlashAndInspectorMessages() {
         XCTAssertEqual(MapSearchTeleportPolicy.slashTeleportFailure(
-            regionName: "Nowhere", reason: nil),
-            "Teleport to \"Nowhere\" failed: Region lookup failed")
+            regionName: "Nowhere", reason: nil
+        ),
+        "Teleport to \"Nowhere\" failed: Region lookup failed")
         XCTAssertEqual(MapSearchTeleportPolicy.slashTeleportNotStarted(regionName: "Nowhere"),
                        "Teleport to \"Nowhere\" could not be started")
         let coords = MapSearchTeleportPolicy.directoryCoords(
-            globalX: 0, globalY: 0, globalZ: 10, flags: 1)
+            globalX: 0, globalY: 0, globalZ: 10, flags: 1
+        )
         XCTAssertEqual(coords.maturityLabel, "Moderate")
         if case .bySimName(let name, _, _, _) = MapSearchTeleportPolicy.inspectorTeleport(
-            name: "Place", simName: "Ahern", coords: coords) {
+            name: "Place", simName: "Ahern", coords: coords
+        ) {
             XCTAssertEqual(name, "Ahern")
         } else { XCTFail("expected sim-name fallback") }
     }

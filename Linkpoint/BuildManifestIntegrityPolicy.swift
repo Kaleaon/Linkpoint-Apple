@@ -6,8 +6,8 @@
 // Pure policy: no Xcode, no file IO; the audit feeds it parsed sets.
 
 public struct BuildManifestAudit: Equatable {
-    public var duplicateObjectIDs: [String]   // defined more than once
-    public var danglingReferences: [String]    // referenced, never defined
+    public var duplicateObjectIDs: [String] // defined more than once
+    public var danglingReferences: [String] // referenced, never defined
     public var sourcesMissingFromProject: [String] // on disk, no fileRef
     public var referencedSourcesMissingOnDisk: [String]
     public var isClean: Bool {
@@ -22,6 +22,7 @@ public enum BuildManifestIntegrityPolicy {
     public static func isWellFormedID(_ id: String) -> Bool {
         id.count == 16 && id.allSatisfy { $0.isHexDigit && !$0.isLowercase }
     }
+
     public static func audit(definedIDs: [String],
                              referencedIDs: Set<String>,
                              diskSwiftBasenames: Set<String>,
@@ -37,8 +38,10 @@ public enum BuildManifestIntegrityPolicy {
                 .subtracting(projectSwiftBasenames)
                 .subtracting(excludedBasenames).sorted(),
             referencedSourcesMissingOnDisk: projectSwiftBasenames
-                .subtracting(diskSwiftBasenames).sorted())
+                .subtracting(diskSwiftBasenames).sorted()
+        )
     }
+
     /// Next free suffix above the current maximum (cycle-450 audit:
     /// max 0x2B3, so the staged fix allocates 0x2B4...0x2BB).
     public static func nextFreeSuffix(definedIDs: [String]) -> Int {

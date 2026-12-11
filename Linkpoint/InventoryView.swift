@@ -96,9 +96,11 @@ struct InventoryView: View {
         }
         return filterVisibleEntries(
             InventoryActionLogic.resolveVisibleEntries(
-                state: snapshot, currentFolderId: current, query: filterQuery),
+                state: snapshot, currentFolderId: current, query: filterQuery
+            ),
             state: snapshot, tab: filterTab,
-            favouriteIds: bridge.inventoryFavouriteIds)
+            favouriteIds: bridge.inventoryFavouriteIds
+        )
     }
 
     private var isLoaded: Bool {
@@ -225,7 +227,8 @@ struct InventoryView: View {
                 onUnpackBox: { item in
                     activeSheetTarget = nil
                     bridge.unpackBoxItem(item: item)
-                })
+                }
+            )
         }
         .sheet(item: $movingTarget) { target in
             InventoryMovePickerView(
@@ -243,11 +246,13 @@ struct InventoryView: View {
                         }
                     }
                 },
-                onCancel: { movingTarget = nil })
+                onCancel: { movingTarget = nil }
+            )
         }
         .alert("New Folder", isPresented: Binding(
             get: { createFolderParentId != nil },
-            set: { if !$0 { createFolderParentId = nil } })) {
+            set: { if !$0 { createFolderParentId = nil } }
+        )) {
             TextField("Folder name", text: $newFolderName)
             Button("Create") {
                 guard let parentId = createFolderParentId else { return }
@@ -268,7 +273,8 @@ struct InventoryView: View {
             renameAlertTitle,
             isPresented: Binding(
                 get: { renamingTarget != nil },
-                set: { if !$0 { renamingTarget = nil } })
+                set: { if !$0 { renamingTarget = nil } }
+            )
         ) {
             TextField("New name", text: $renameText)
             Button("Save") {
@@ -289,7 +295,8 @@ struct InventoryView: View {
         }
         .alert("Delete Permanently?", isPresented: Binding(
             get: { confirmPermanentDelete != nil },
-            set: { if !$0 { confirmPermanentDelete = nil } })) {
+            set: { if !$0 { confirmPermanentDelete = nil } }
+        )) {
             Button("Delete Permanently", role: .destructive) {
                 guard let target = confirmPermanentDelete else { return }
                 confirmPermanentDelete = nil
@@ -310,7 +317,8 @@ struct InventoryView: View {
         }
         .alert("Teleport to Landmark?", isPresented: Binding(
             get: { confirmLandmarkTeleport != nil },
-            set: { if !$0 { confirmLandmarkTeleport = nil } })) {
+            set: { if !$0 { confirmLandmarkTeleport = nil } }
+        )) {
             Button("Teleport") {
                 guard let landmark = confirmLandmarkTeleport else { return }
                 confirmLandmarkTeleport = nil
@@ -346,7 +354,8 @@ struct InventoryView: View {
                     readingNotecard = nil
                     bridge.queueTeleportPrompt(dest)
                 },
-                onClose: { readingNotecard = nil })
+                onClose: { readingNotecard = nil }
+            )
         }
         .sheet(item: $previewingTexture) { item in
             InventoryTexturePreviewView(item: item, loadImage: { _ in
@@ -366,7 +375,8 @@ struct InventoryView: View {
                     }
                 },
                 onSaved: { _ in notecardEditorMode = nil },
-                onDismiss: { notecardEditorMode = nil })
+                onDismiss: { notecardEditorMode = nil }
+            )
         }
     }
 
@@ -449,7 +459,8 @@ struct InventoryView: View {
                             .frame(minHeight: 44)
                             .background(
                                 filterTab == tab ? Color.accentColor : Color.secondary.opacity(0.12),
-                                in: Capsule())
+                                in: Capsule()
+                            )
                             .foregroundStyle(filterTab == tab ? Color.white : Color.primary)
                     }
                     .buttonStyle(.plain)
@@ -498,7 +509,8 @@ struct InventoryView: View {
                             path.append(folder.id)
                         }
                     },
-                    onOpenActions: { activeSheetTarget = .folder(folder) })
+                    onOpenActions: { activeSheetTarget = .folder(folder) }
+                )
             }
             ForEach(visible.items) { item in
                 InventoryItemRow(
@@ -507,7 +519,8 @@ struct InventoryView: View {
                     showLocation: visible.isGlobalSearch,
                     isFavourite: bridge.isInventoryFavourite(itemId: item.id),
                     onPrimaryTap: { handlePrimaryItemTap(item) },
-                    onOpenActions: { activeSheetTarget = .item(item) })
+                    onOpenActions: { activeSheetTarget = .item(item) }
+                )
             }
         }
         .listStyle(.plain)
@@ -801,7 +814,8 @@ private struct InventoryActionSheetView: View {
                                 bridge.isInventoryFavourite(itemId: item.id)
                                     ? "Remove from Favourites" : "Favourite",
                                 systemImage: bridge.isInventoryFavourite(itemId: item.id)
-                                    ? "star.slash" : "star")
+                                    ? "star.slash" : "star"
+                            )
                         }
                         switch item.assetType {
                         case InventoryActionLogic.assetLandmark:
@@ -937,8 +951,8 @@ private struct InventoryMovePickerView: View {
         let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         return snapshot.eligibleMoveTargets(movingFolderId: movingFolderId).filter { dest in
             q.isEmpty ||
-            dest.name.localizedCaseInsensitiveContains(q) ||
-            snapshot.folderBreadcrumb(dest.id).localizedCaseInsensitiveContains(q)
+                dest.name.localizedCaseInsensitiveContains(q) ||
+                snapshot.folderBreadcrumb(dest.id).localizedCaseInsensitiveContains(q)
         }
     }
 
@@ -973,8 +987,8 @@ private struct InventoryMovePickerView: View {
                                 Text(dest.name.isEmpty ? "My Inventory" : dest.name)
                                     .lineLimit(1)
                                 Text(isCurrentParent
-                                     ? "\(snapshot.folderBreadcrumb(dest.id)) · Current folder"
-                                     : snapshot.folderBreadcrumb(dest.id))
+                                    ? "\(snapshot.folderBreadcrumb(dest.id)) · Current folder"
+                                    : snapshot.folderBreadcrumb(dest.id))
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                                     .lineLimit(1)

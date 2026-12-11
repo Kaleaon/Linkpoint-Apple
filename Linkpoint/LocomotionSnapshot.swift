@@ -143,7 +143,6 @@ struct AvatarLocomotionFlagsStore: Equatable {
 /// the tests cover all 13 slots; the limitation is at the feed layer
 /// only — exactly the cycle-339 limitation, now with named sources.
 enum LocomotionSnapshotFeed {
-
     /// Collapse one landed axis float to a discrete −1 / 0 / +1 dir.
     /// ±0.2 is Android's own turn threshold and the cycle-339
     /// `ClientAoSessionAdapter` rule: `value > 0.2 → 1`, `value < −0.2 → −1`, else 0.

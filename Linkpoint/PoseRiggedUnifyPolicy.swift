@@ -47,7 +47,6 @@
 import Foundation
 
 enum PoseRiggedUnifyPolicy {
-
     /// Android WorldRenderer.AVATAR_SKIN_DISTANCE.
     static let avatarSkinDistance: Float = 48
 
@@ -61,14 +60,14 @@ enum PoseRiggedUnifyPolicy {
     /// `overridesDirty` without owning this store.
     struct SelfPoserOverrides: Equatable {
         private(set) var map: [String: PoserQuat] = [:]
-        init() {}
         @discardableResult
         mutating func set(_ value: [String: PoserQuat],
-                                 trackedAvatarIds: [Int64]) -> [Int64] {
+                          trackedAvatarIds: [Int64]) -> [Int64] {
             guard map != value else { return [] }
             map = value
             return trackedAvatarIds
         }
+
         /// Overrides apply to the SELF avatar only; remote
         /// avatars and Animesh always get the empty map
         /// (Android `if (isSelf) selfPoserOverrides else
@@ -84,7 +83,8 @@ enum PoseRiggedUnifyPolicy {
     /// forward only on change. `enabled == false` yields the
     /// empty map (AvatarPoser.toQuaternionMap contract).
     static func shouldForwardPoserState<PoserState: Equatable>(
-        old: PoserState, new: PoserState) -> Bool { old != new }
+        old: PoserState, new: PoserState
+    ) -> Bool { old != new }
 
     // MARK: - Animesh tracking filter
 
@@ -140,21 +140,23 @@ enum PoseRiggedUnifyPolicy {
             boneCount: useGpu ? jointCount : 0,
             prioritize: progressiveStreaming
                 && (ownerAvatarLocalId == selfLocalId
-                    || distance < avatarSkinDistance))
+                    || distance < avatarSkinDistance)
+        )
     }
 
     /// Static (unrigged) fallback keeps owner/body/self/point
     /// for attachments and suppresses them for Animesh, same
     /// suppression as the rigged path.
     static func staticFallbackIsBodyAttachment(
-        ownerAvatarLocalId: Int64?) -> Bool {
+        ownerAvatarLocalId: Int64?
+    ) -> Bool {
         ownerAvatarLocalId != nil
     }
 
     /// Pose resolution fallback scale: Animesh clamps to
     /// 0.5...3, avatar path is unclamped (resolveRiggedPose).
     static func fallbackPoseScaleZ(isAnimesh: Bool,
-                                          scaleZ: Float) -> Float {
+                                   scaleZ: Float) -> Float {
         isAnimesh ? min(max(scaleZ, 0.5), 3) : scaleZ
     }
 
@@ -194,7 +196,8 @@ enum PoseRiggedUnifyPolicy {
     /// distance <= the GPU or CPU limit, inclusive.
     static func withinReskinDistance(
         dx: Float, dy: Float, dz: Float, isGpuSkinned: Bool,
-        maxSkinDistance: Float, maxGpuSkinDistance: Float) -> Bool {
+        maxSkinDistance: Float, maxGpuSkinDistance: Float
+    ) -> Bool {
         let limit = isGpuSkinned ? maxGpuSkinDistance : maxSkinDistance
         return dx * dx + dy * dy + dz * dz <= limit * limit
     }

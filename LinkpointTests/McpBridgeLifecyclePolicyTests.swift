@@ -1,8 +1,9 @@
+@testable import Linkpoint
+
 // Mirror cycle 436 (STAGED) — XCTest mirror of Android
 // McpBridgeServiceTimeoutAndLifecycleTest (8 tests) translated to
 // the iOS policy. No Xcode here: Apple proof pending.
 import XCTest
-@testable import Linkpoint
 
 final class McpBridgeLifecyclePolicyTests: XCTestCase {
     private func running(now: Int64 = 10_000) -> McpBridgeLifecyclePolicy {
@@ -56,9 +57,11 @@ final class McpBridgeLifecyclePolicyTests: XCTestCase {
     func testIdleWatchdogConnectedAllows60Minutes() {
         let policy = running()
         XCTAssertFalse(policy.evaluateIdleWatchdog(
-            nowMs: 10_000 + 1_800_000, sessionConnected: true).stopped)
+            nowMs: 10_000 + 1_800_000, sessionConnected: true
+        ).stopped)
         XCTAssertTrue(policy.evaluateIdleWatchdog(
-            nowMs: 10_000 + 3_600_000, sessionConnected: true).stopped)
+            nowMs: 10_000 + 3_600_000, sessionConnected: true
+        ).stopped)
     }
 
     func testDisabledStartAndUninitialisedStart() {

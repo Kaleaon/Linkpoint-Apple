@@ -30,7 +30,6 @@ import Foundation
 /// presets before any login (the apply/save/delete verbs themselves
 /// need a session).
 enum CameraPresetStore {
-
     /// The file name inside the account directory. The format
     /// version lives inside the file (`# linkpoint-camera-presets
     /// v1`), not in the name — a v2 format, if one ever lands,

@@ -55,34 +55,34 @@ struct SavedAccountsSheet: View {
                 AltSwitcherPresenceSection(onOpenSettings: { showingPresenceSettings = true })
                 Divider()
                 Group {
-                if bridge.savedProfiles.isEmpty {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("Sign in with Remember checked to add accounts here for quick switching.")
-                            .font(.body)
-                            .foregroundStyle(.secondary)
-                        Text("Switching opens the login form pre-filled for that account — iOS stores no password, so sign-in always asks for it.")
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
+                    if bridge.savedProfiles.isEmpty {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("Sign in with Remember checked to add accounts here for quick switching.")
+                                .font(.body)
+                                .foregroundStyle(.secondary)
+                            Text("Switching opens the login form pre-filled for that account — iOS stores no password, so sign-in always asks for it.")
+                                .font(.callout)
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding()
+                    } else {
+                        List(bridge.savedProfiles, id: \.label) { profile in
+                            SavedAccountRow(
+                                profile: profile,
+                                gridLabel: SessionBridge.grid(forKey: profile.gridKey).label,
+                                isActive: isActive(profile),
+                                onSwitch: {
+                                    dismiss()
+                                    bridge.switchToSavedAccount(profile)
+                                },
+                                onRemove: {
+                                    bridge.removeSavedAccount(profile)
+                                }
+                            )
+                        }
+                        .listStyle(.plain)
                     }
-                    .padding()
-                } else {
-                    List(bridge.savedProfiles, id: \.label) { profile in
-                        SavedAccountRow(
-                            profile: profile,
-                            gridLabel: SessionBridge.grid(forKey: profile.gridKey).label,
-                            isActive: isActive(profile),
-                            onSwitch: {
-                                dismiss()
-                                bridge.switchToSavedAccount(profile)
-                            },
-                            onRemove: {
-                                bridge.removeSavedAccount(profile)
-                            }
-                        )
-                    }
-                    .listStyle(.plain)
                 }
-            }
             }
             // Mirror cycle 343: the sheet now carries both halves
             // of Android's "Presence & Switch Alt" dialog.

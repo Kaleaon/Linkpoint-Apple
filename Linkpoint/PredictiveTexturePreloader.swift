@@ -39,10 +39,10 @@
 // telemetry.enabled false.
 
 import Foundation
-#if canImport(linkpoint_base)
-import linkpoint_base
-#endif
 import simd
+#if canImport(linkpoint_base)
+    import linkpoint_base
+#endif
 
 // MARK: - Camera pose & frustum (trunk `CameraPose` + `FrustumCuller`)
 
@@ -58,9 +58,11 @@ struct CameraPose {
     func withEye(_ eye: SIMD3<Float>) -> CameraPose {
         CameraPose(eye: eye, center: center, up: up, fovYDegrees: fovYDegrees)
     }
+
     func withCenter(_ center: SIMD3<Float>) -> CameraPose {
         CameraPose(eye: eye, center: center, up: up, fovYDegrees: fovYDegrees)
     }
+
     func withFovYDegrees(_ fov: Float) -> CameraPose {
         CameraPose(eye: eye, center: center, up: up, fovYDegrees: fov)
     }
@@ -104,7 +106,7 @@ struct FrustumCuller {
         let right = normalize(cross(fwd, pose.up))
         let up = normalize(cross(right, fwd))
 
-        let halfV = far * Float(tan(Double((pose.fovYDegrees * 0.5).clamped(to: 5...85)) * .pi / 180))
+        let halfV = far * Float(tan(Double((pose.fovYDegrees * 0.5).clamped(to: 5 ... 85)) * .pi / 180))
         let halfH = halfV * max(0.2, aspect)
         let frontFar = fwd * far
 

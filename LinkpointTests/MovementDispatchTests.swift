@@ -13,12 +13,11 @@
 // The loop is @MainActor, so this class is too: `tick` and `pulse`
 // are called on the main actor, exactly as the bridge calls them.
 
-import XCTest
 @testable import Linkpoint
+import XCTest
 
 @MainActor
 final class MovementDispatchTests: XCTestCase {
-
     // MARK: - Fakes
 
     private final class FakeFeed: MovementDispatchFeed {
@@ -51,7 +50,8 @@ final class MovementDispatchTests: XCTestCase {
             axes: WorldInputAxes(moveForward: 1),
             joystick: MovementJoystickSample(forwardDir: -1, active: true),
             stepForward: -1,
-            fly: false, mouselook: false, yaw: 0)
+            fly: false, mouselook: false, yaw: 0
+        )
         XCTAssertEqual(state.forward, 1)
     }
 
@@ -60,7 +60,8 @@ final class MovementDispatchTests: XCTestCase {
             axes: WorldInputAxes(),
             joystick: MovementJoystickSample(forwardDir: 1, active: true),
             stepForward: -1,
-            fly: false, mouselook: false, yaw: 0)
+            fly: false, mouselook: false, yaw: 0
+        )
         XCTAssertEqual(state.forward, 1)
     }
 
@@ -68,7 +69,8 @@ final class MovementDispatchTests: XCTestCase {
         let state = MovementDispatcher.resolve(
             axes: WorldInputAxes(),
             stepForward: -1,
-            fly: false, mouselook: false, yaw: 0)
+            fly: false, mouselook: false, yaw: 0
+        )
         XCTAssertEqual(state.forward, -1)
     }
 
@@ -81,7 +83,8 @@ final class MovementDispatchTests: XCTestCase {
             axes: WorldInputAxes(),
             joystick: MovementJoystickSample(active: true),
             pressed: pressed,
-            fly: false, mouselook: false, yaw: 0)
+            fly: false, mouselook: false, yaw: 0
+        )
         XCTAssertEqual(state.forward, 1)
     }
 
@@ -93,7 +96,8 @@ final class MovementDispatchTests: XCTestCase {
             axes: WorldInputAxes(),
             stepForward: 1,
             pressed: pressed,
-            fly: false, mouselook: false, yaw: 0)
+            fly: false, mouselook: false, yaw: 0
+        )
         XCTAssertEqual(state.forward, 1)
     }
 
@@ -105,19 +109,25 @@ final class MovementDispatchTests: XCTestCase {
         XCTAssertEqual(
             MovementDispatcher.resolve(
                 axes: WorldInputAxes(), pressed: pressed,
-                fly: false, mouselook: false, yaw: 0).turn, 1)
+                fly: false, mouselook: false, yaw: 0
+            ).turn, 1
+        )
         pressed.turnLeft = false
         pressed.turnRight = true
         XCTAssertEqual(
             MovementDispatcher.resolve(
                 axes: WorldInputAxes(), pressed: pressed,
-                fly: false, mouselook: false, yaw: 0).turn, -1)
+                fly: false, mouselook: false, yaw: 0
+            ).turn, -1
+        )
         // Both held cancel to the step value.
         pressed.turnLeft = true
         XCTAssertEqual(
             MovementDispatcher.resolve(
                 axes: WorldInputAxes(), stepTurn: 1, pressed: pressed,
-                fly: false, mouselook: false, yaw: 0).turn, 1)
+                fly: false, mouselook: false, yaw: 0
+            ).turn, 1
+        )
     }
 
     func testHardwareDeadband() {
@@ -135,7 +145,8 @@ final class MovementDispatchTests: XCTestCase {
         let state = MovementDispatcher.resolve(
             axes: WorldInputAxes(),
             joystick: MovementJoystickSample(strafeDir: 1, active: true),
-            fly: false, mouselook: false, yaw: 0)
+            fly: false, mouselook: false, yaw: 0
+        )
         XCTAssertEqual(state.strafe, 1)
     }
 
@@ -144,7 +155,8 @@ final class MovementDispatchTests: XCTestCase {
             axes: WorldInputAxes(),
             joystick: MovementJoystickSample(active: true),
             stepStrafe: -1,
-            fly: false, mouselook: false, yaw: 0)
+            fly: false, mouselook: false, yaw: 0
+        )
         XCTAssertEqual(state.strafe, -1)
     }
 
@@ -154,12 +166,14 @@ final class MovementDispatchTests: XCTestCase {
         let running = MovementDispatcher.resolve(
             axes: WorldInputAxes(),
             joystick: MovementJoystickSample(runDetent: true, active: true),
-            fly: false, mouselook: false, yaw: 0)
+            fly: false, mouselook: false, yaw: 0
+        )
         XCTAssertTrue(running.fast)
         let walking = MovementDispatcher.resolve(
             axes: WorldInputAxes(),
             joystick: MovementJoystickSample(runDetent: false, active: true),
-            fly: false, mouselook: false, yaw: 0)
+            fly: false, mouselook: false, yaw: 0
+        )
         XCTAssertFalse(walking.fast)
     }
 
@@ -168,7 +182,8 @@ final class MovementDispatchTests: XCTestCase {
         // keyboard / DPad movement runs unless Always Run says so.
         let state = MovementDispatcher.resolve(
             axes: WorldInputAxes(moveForward: 1),
-            fly: false, mouselook: false, yaw: 0)
+            fly: false, mouselook: false, yaw: 0
+        )
         XCTAssertTrue(state.fast)
     }
 
@@ -177,17 +192,20 @@ final class MovementDispatchTests: XCTestCase {
         let left = MovementDispatcher.resolve(
             axes: WorldInputAxes(),
             joystick: MovementJoystickSample(turnRate: 0.3, active: true),
-            fly: false, mouselook: false, yaw: 0)
+            fly: false, mouselook: false, yaw: 0
+        )
         XCTAssertEqual(left.turn, 1)
         let right = MovementDispatcher.resolve(
             axes: WorldInputAxes(),
             joystick: MovementJoystickSample(turnRate: -0.3, active: true),
-            fly: false, mouselook: false, yaw: 0)
+            fly: false, mouselook: false, yaw: 0
+        )
         XCTAssertEqual(right.turn, -1)
         let boundary = MovementDispatcher.resolve(
             axes: WorldInputAxes(),
             joystick: MovementJoystickSample(turnRate: 0.2, active: true),
-            fly: false, mouselook: false, yaw: 0)
+            fly: false, mouselook: false, yaw: 0
+        )
         XCTAssertEqual(boundary.turn, 0)
     }
 
@@ -199,12 +217,14 @@ final class MovementDispatchTests: XCTestCase {
         let grounded = MovementDispatcher.resolve(
             axes: WorldInputAxes(),
             pressed: pressed,
-            fly: false, mouselook: false, yaw: 0)
+            fly: false, mouselook: false, yaw: 0
+        )
         XCTAssertEqual(grounded.up, 0)
         let flying = MovementDispatcher.resolve(
             axes: WorldInputAxes(),
             pressed: pressed,
-            fly: true, mouselook: false, yaw: 0)
+            fly: true, mouselook: false, yaw: 0
+        )
         XCTAssertEqual(flying.up, 1)
     }
 
@@ -215,7 +235,8 @@ final class MovementDispatchTests: XCTestCase {
         let state = MovementDispatcher.resolve(
             axes: WorldInputAxes(),
             stepUp: 1,
-            fly: false, mouselook: false, yaw: 0)
+            fly: false, mouselook: false, yaw: 0
+        )
         XCTAssertEqual(state.up, 1)
     }
 
@@ -227,13 +248,15 @@ final class MovementDispatchTests: XCTestCase {
         current.forward = 1
         XCTAssertTrue(MovementDispatcher.shouldDispatch(
             previous: previous, current: current,
-            refreshElapsedMs: 0, yawDeltaRad: 0, autoPilotIsIdle: true))
+            refreshElapsedMs: 0, yawDeltaRad: 0, autoPilotIsIdle: true
+        ))
     }
 
     func testNoDispatchWhenNothingChanged() {
         XCTAssertFalse(MovementDispatcher.shouldDispatch(
             previous: .zero, current: .zero,
-            refreshElapsedMs: 0, yawDeltaRad: 0, autoPilotIsIdle: true))
+            refreshElapsedMs: 0, yawDeltaRad: 0, autoPilotIsIdle: true
+        ))
     }
 
     func testDispatchOn96msRefreshWhileInputHeld() {
@@ -242,10 +265,12 @@ final class MovementDispatchTests: XCTestCase {
         // Same state as the last dispatch (no change), refresh short.
         XCTAssertFalse(MovementDispatcher.shouldDispatch(
             previous: current, current: current,
-            refreshElapsedMs: 95, yawDeltaRad: 0, autoPilotIsIdle: true))
+            refreshElapsedMs: 95, yawDeltaRad: 0, autoPilotIsIdle: true
+        ))
         XCTAssertTrue(MovementDispatcher.shouldDispatch(
             previous: current, current: current,
-            refreshElapsedMs: 96, yawDeltaRad: 0, autoPilotIsIdle: true))
+            refreshElapsedMs: 96, yawDeltaRad: 0, autoPilotIsIdle: true
+        ))
     }
 
     func testYawThresholdWithInputIs002() {
@@ -253,19 +278,23 @@ final class MovementDispatchTests: XCTestCase {
         current.forward = 1
         XCTAssertFalse(MovementDispatcher.shouldDispatch(
             previous: current, current: current,
-            refreshElapsedMs: 0, yawDeltaRad: 0.02, autoPilotIsIdle: true))
+            refreshElapsedMs: 0, yawDeltaRad: 0.02, autoPilotIsIdle: true
+        ))
         XCTAssertTrue(MovementDispatcher.shouldDispatch(
             previous: current, current: current,
-            refreshElapsedMs: 0, yawDeltaRad: 0.021, autoPilotIsIdle: true))
+            refreshElapsedMs: 0, yawDeltaRad: 0.021, autoPilotIsIdle: true
+        ))
     }
 
     func testYawThresholdWithoutInputIs004() {
         XCTAssertFalse(MovementDispatcher.shouldDispatch(
             previous: .zero, current: .zero,
-            refreshElapsedMs: 0, yawDeltaRad: 0.04, autoPilotIsIdle: true))
+            refreshElapsedMs: 0, yawDeltaRad: 0.04, autoPilotIsIdle: true
+        ))
         XCTAssertTrue(MovementDispatcher.shouldDispatch(
             previous: .zero, current: .zero,
-            refreshElapsedMs: 0, yawDeltaRad: 0.041, autoPilotIsIdle: true))
+            refreshElapsedMs: 0, yawDeltaRad: 0.041, autoPilotIsIdle: true
+        ))
     }
 
     func testNoInputYawDispatchNeedsAutoPilotIdle() {
@@ -273,7 +302,8 @@ final class MovementDispatchTests: XCTestCase {
         // Following, so no dispatch (the no-input arm requires Idle).
         XCTAssertFalse(MovementDispatcher.shouldDispatch(
             previous: .zero, current: .zero,
-            refreshElapsedMs: 0, yawDeltaRad: 0.05, autoPilotIsIdle: false))
+            refreshElapsedMs: 0, yawDeltaRad: 0.05, autoPilotIsIdle: false
+        ))
     }
 
     func testFlyAndMouselookChangesDispatch() {
@@ -281,12 +311,14 @@ final class MovementDispatchTests: XCTestCase {
         fly.fly = true
         XCTAssertTrue(MovementDispatcher.shouldDispatch(
             previous: .zero, current: fly,
-            refreshElapsedMs: 0, yawDeltaRad: 0, autoPilotIsIdle: true))
+            refreshElapsedMs: 0, yawDeltaRad: 0, autoPilotIsIdle: true
+        ))
         var look = MovementControlState.zero
         look.mouselook = true
         XCTAssertTrue(MovementDispatcher.shouldDispatch(
             previous: .zero, current: look,
-            refreshElapsedMs: 0, yawDeltaRad: 0, autoPilotIsIdle: true))
+            refreshElapsedMs: 0, yawDeltaRad: 0, autoPilotIsIdle: true
+        ))
     }
 
     // MARK: - Session apply (trunk setMovement :5914)
@@ -297,7 +329,8 @@ final class MovementDispatchTests: XCTestCase {
         // Base diverges (`fast && forward != 0`).
         let applied = MovementSessionApply.apply(
             MovementControlState(strafe: 1, fast: true),
-            alwaysRun: false, currentAutoPilot: .idle, isSeated: false)
+            alwaysRun: false, currentAutoPilot: .idle, isSeated: false
+        )
         XCTAssertTrue(applied.isRunning)
         XCTAssertEqual(applied.locomotion.strafe, 1)
         XCTAssertTrue(applied.locomotion.isRunning)
@@ -305,7 +338,8 @@ final class MovementDispatchTests: XCTestCase {
 
     func testRunRuleNeedsMotion() {
         let applied = MovementSessionApply.apply(
-            .zero, alwaysRun: false, currentAutoPilot: .idle, isSeated: false)
+            .zero, alwaysRun: false, currentAutoPilot: .idle, isSeated: false
+        )
         XCTAssertFalse(applied.isRunning)
     }
 
@@ -314,7 +348,8 @@ final class MovementDispatchTests: XCTestCase {
         // is forward OR strafe only).
         let applied = MovementSessionApply.apply(
             MovementControlState(up: 1, fast: true),
-            alwaysRun: false, currentAutoPilot: .idle, isSeated: false)
+            alwaysRun: false, currentAutoPilot: .idle, isSeated: false
+        )
         XCTAssertFalse(applied.isRunning)
         XCTAssertFalse(applied.locomotion.isRunning)
     }
@@ -322,14 +357,16 @@ final class MovementDispatchTests: XCTestCase {
     func testRunRuleAlwaysRun() {
         let applied = MovementSessionApply.apply(
             MovementControlState(forward: 1, fast: false),
-            alwaysRun: true, currentAutoPilot: .idle, isSeated: false)
+            alwaysRun: true, currentAutoPilot: .idle, isSeated: false
+        )
         XCTAssertTrue(applied.isRunning)
     }
 
     func testAutoPilotCancelledByManualInput() {
         let applied = MovementSessionApply.apply(
             MovementControlState(forward: 1),
-            alwaysRun: false, currentAutoPilot: .following, isSeated: false)
+            alwaysRun: false, currentAutoPilot: .following, isSeated: false
+        )
         XCTAssertEqual(applied.autoPilot, .idle)
     }
 
@@ -337,13 +374,15 @@ final class MovementDispatchTests: XCTestCase {
         var state = MovementControlState(forward: 1)
         state.fromAutoPilot = true
         let applied = MovementSessionApply.apply(
-            state, alwaysRun: false, currentAutoPilot: .following, isSeated: false)
+            state, alwaysRun: false, currentAutoPilot: .following, isSeated: false
+        )
         XCTAssertEqual(applied.autoPilot, .following)
     }
 
     func testAutoPilotNotCancelledByZeroInput() {
         let applied = MovementSessionApply.apply(
-            .zero, alwaysRun: false, currentAutoPilot: .walkingTo, isSeated: false)
+            .zero, alwaysRun: false, currentAutoPilot: .walkingTo, isSeated: false
+        )
         XCTAssertEqual(applied.autoPilot, .walkingTo)
     }
 
@@ -351,7 +390,8 @@ final class MovementDispatchTests: XCTestCase {
         var state = MovementControlState(forward: 1)
         state.yaw = 1.25
         let applied = MovementSessionApply.apply(
-            state, alwaysRun: false, currentAutoPilot: .idle, isSeated: false)
+            state, alwaysRun: false, currentAutoPilot: .idle, isSeated: false
+        )
         XCTAssertEqual(applied.bodyYaw, 1.25, accuracy: 0.0001)
     }
 
@@ -359,32 +399,44 @@ final class MovementDispatchTests: XCTestCase {
 
     func testPulseMappingAllChannels() {
         XCTAssertEqual(
-            MovementPulseMapping.step(for: .moveForward)?.channel, .forward)
+            MovementPulseMapping.step(for: .moveForward)?.channel, .forward
+        )
         XCTAssertEqual(
-            MovementPulseMapping.step(for: .moveForward)?.direction, 1)
+            MovementPulseMapping.step(for: .moveForward)?.direction, 1
+        )
         XCTAssertEqual(
-            MovementPulseMapping.step(for: .moveBackward)?.direction, -1)
+            MovementPulseMapping.step(for: .moveBackward)?.direction, -1
+        )
         XCTAssertEqual(
-            MovementPulseMapping.step(for: .strafeLeft)?.channel, .strafe)
+            MovementPulseMapping.step(for: .strafeLeft)?.channel, .strafe
+        )
         XCTAssertEqual(
-            MovementPulseMapping.step(for: .strafeLeft)?.direction, 1)
+            MovementPulseMapping.step(for: .strafeLeft)?.direction, 1
+        )
         XCTAssertEqual(
-            MovementPulseMapping.step(for: .strafeRight)?.direction, -1)
+            MovementPulseMapping.step(for: .strafeRight)?.direction, -1
+        )
         XCTAssertEqual(
-            MovementPulseMapping.step(for: .turnLeft)?.channel, .turn)
+            MovementPulseMapping.step(for: .turnLeft)?.channel, .turn
+        )
         XCTAssertEqual(
-            MovementPulseMapping.step(for: .turnRight)?.direction, -1)
+            MovementPulseMapping.step(for: .turnRight)?.direction, -1
+        )
         XCTAssertEqual(
-            MovementPulseMapping.step(for: .jumpFlyUp)?.channel, .up)
+            MovementPulseMapping.step(for: .jumpFlyUp)?.channel, .up
+        )
         XCTAssertEqual(
-            MovementPulseMapping.step(for: .jumpFlyUp)?.direction, 1)
+            MovementPulseMapping.step(for: .jumpFlyUp)?.direction, 1
+        )
         XCTAssertEqual(
-            MovementPulseMapping.step(for: .crouchFlyDown)?.direction, -1)
+            MovementPulseMapping.step(for: .crouchFlyDown)?.direction, -1
+        )
         for action: WorldAction in [.moveForward, .moveBackward, .strafeLeft,
                                     .strafeRight, .turnLeft, .turnRight,
                                     .jumpFlyUp, .crouchFlyDown] {
             XCTAssertEqual(
-                MovementPulseMapping.step(for: action)?.durationMs, 160)
+                MovementPulseMapping.step(for: action)?.durationMs, 160
+            )
         }
     }
 
@@ -395,11 +447,14 @@ final class MovementDispatchTests: XCTestCase {
         // the direction. A signed mapping here would double-negate
         // TURN_RIGHT (this test pins the fix).
         XCTAssertEqual(
-            MovementPulseMapping.step(for: .turnLeft)?.orbitStepRad, 0.08, accuracy: 0.0001)
+            MovementPulseMapping.step(for: .turnLeft)?.orbitStepRad, 0.08, accuracy: 0.0001
+        )
         XCTAssertEqual(
-            MovementPulseMapping.step(for: .turnRight)?.orbitStepRad, 0.08, accuracy: 0.0001)
+            MovementPulseMapping.step(for: .turnRight)?.orbitStepRad, 0.08, accuracy: 0.0001
+        )
         XCTAssertEqual(
-            MovementPulseMapping.step(for: .moveForward)?.orbitStepRad, 0, accuracy: 0.0001)
+            MovementPulseMapping.step(for: .moveForward)?.orbitStepRad, 0, accuracy: 0.0001
+        )
     }
 
     func testPulseMappingIgnoresNonMovementActions() {
@@ -421,7 +476,7 @@ final class MovementDispatchTests: XCTestCase {
         // so a held input re-dispatches on ticks 0, 6, 12, … at
         // 16 ms (spec V2) — 5 more ticks still hold at one dispatch,
         // the 7th tick (6th after the first) fires the second.
-        for _ in 0..<5 { loop.tick(stepMs: 16) }
+        for _ in 0 ..< 5 { loop.tick(stepMs: 16) }
         XCTAssertEqual(sink.received.count, 1)
         loop.tick(stepMs: 16)
         XCTAssertEqual(sink.received.count, 2)
@@ -517,7 +572,8 @@ final class MovementDispatchTests: XCTestCase {
         let (feed, sink, loop) = makeLoop()
         feed.movementPressedButtons = MovementPressedButtons(
             forward: true, backward: false, up: false, down: false,
-            turnLeft: false, turnRight: false)
+            turnLeft: false, turnRight: false
+        )
         loop.tick(stepMs: 16)
         XCTAssertEqual(sink.received.count, 1)
         XCTAssertEqual(sink.received[0].forward, 1)

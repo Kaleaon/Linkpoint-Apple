@@ -8,11 +8,10 @@
 // reaching the bridge, sheet mount) are Appetize-verified, not
 // unit-tested — same split as cycles 340–343.
 
-import XCTest
 @testable import Linkpoint
+import XCTest
 
 final class QuickPrefsTests: XCTestCase {
-
     // MARK: - Hover snap + reset enable (V7, T6)
 
     func testHoverSnapBelowEpsilonGoesToZero() {

@@ -54,7 +54,6 @@ struct AnimBlendContribution: Equatable {
 }
 
 enum AnimSlerp {
-
     /// Fallback threshold, pinned from the trunk: dot > 1 - 1e-6
     /// means near-identical, where sin(theta) ~ 0 would divide by ~0.
     static let nearIdenticalDot: Float = 1 - 1e-6

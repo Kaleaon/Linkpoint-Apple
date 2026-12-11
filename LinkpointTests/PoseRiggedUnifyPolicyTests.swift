@@ -1,7 +1,8 @@
+@testable import Linkpoint
+
 // Mirror cycle 454 (STAGED) — XCTest for PoseRiggedUnifyPolicy.
 // Android PR #112 ea17f1bc; Apple proof pending, UNVERIFIED-ON-APPLE.
 import XCTest
-@testable import Linkpoint
 
 final class PoseRiggedUnifyPolicyTests: XCTestCase {
     typealias P = PoseRiggedUnifyPolicy
@@ -24,20 +25,20 @@ final class PoseRiggedUnifyPolicyTests: XCTestCase {
 
     func testRiggedBuildAttachmentVsAnimesh() {
         let att = P.riggedBuild(objectLocalId: 9, objectScaleZ: 1,
-            ownerAvatarLocalId: 50, ownerScaleZ: 1.8, selfLocalId: 50,
-            isSelfAttachment: true, attachmentPointName: "Chest",
-            useGpu: true, jointCount: 90,
-            progressiveStreaming: true, distance: 200)
+                                ownerAvatarLocalId: 50, ownerScaleZ: 1.8, selfLocalId: 50,
+                                isSelfAttachment: true, attachmentPointName: "Chest",
+                                useGpu: true, jointCount: 90,
+                                progressiveStreaming: true, distance: 200)
         XCTAssertFalse(att.isAnimesh); XCTAssertEqual(att.poseOwnerId, 50)
         XCTAssertEqual(att.fallbackScaleZ, 1.8); XCTAssertEqual(att.boneCount, 90)
         XCTAssertTrue(att.isRiggedAttachment && att.isBodyAttachment)
         XCTAssertTrue(att.isSelfAttachment); XCTAssertEqual(att.attachmentPointName, "Chest")
         XCTAssertTrue(att.prioritize) // owner is self
         let ani = P.riggedBuild(objectLocalId: 80, objectScaleZ: 2,
-            ownerAvatarLocalId: nil, ownerScaleZ: nil, selfLocalId: 50,
-            isSelfAttachment: true, attachmentPointName: "Chest",
-            useGpu: false, jointCount: 90,
-            progressiveStreaming: true, distance: 48)
+                                ownerAvatarLocalId: nil, ownerScaleZ: nil, selfLocalId: 50,
+                                isSelfAttachment: true, attachmentPointName: "Chest",
+                                useGpu: false, jointCount: 90,
+                                progressiveStreaming: true, distance: 48)
         XCTAssertTrue(ani.isAnimesh); XCTAssertEqual(ani.poseOwnerId, 80)
         XCTAssertEqual(ani.boneCount, 0); XCTAssertFalse(ani.isSelfAttachment)
         XCTAssertNil(ani.attachmentPointName); XCTAssertFalse(ani.prioritize)
@@ -69,10 +70,10 @@ final class PoseRiggedUnifyPolicyTests: XCTestCase {
 
     func testDistanceGateInclusive() {
         XCTAssertTrue(P.withinReskinDistance(dx: 48, dy: 0, dz: 0,
-            isGpuSkinned: false, maxSkinDistance: 48, maxGpuSkinDistance: 96))
+                                             isGpuSkinned: false, maxSkinDistance: 48, maxGpuSkinDistance: 96))
         XCTAssertFalse(P.withinReskinDistance(dx: 49, dy: 0, dz: 0,
-            isGpuSkinned: false, maxSkinDistance: 48, maxGpuSkinDistance: 96))
+                                              isGpuSkinned: false, maxSkinDistance: 48, maxGpuSkinDistance: 96))
         XCTAssertTrue(P.withinReskinDistance(dx: 49, dy: 0, dz: 0,
-            isGpuSkinned: true, maxSkinDistance: 48, maxGpuSkinDistance: 96))
+                                             isGpuSkinned: true, maxSkinDistance: 48, maxGpuSkinDistance: 96))
     }
 }
