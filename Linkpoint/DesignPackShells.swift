@@ -703,17 +703,20 @@ struct DesignPackHeaderActions: View {
         HStack(spacing: 4) {
             // Anchor 1: compact L$ balance pill — primaryContainer
             // @ 0.55, 1 pt border primary @ 0.5, row padding
-            // h10 / v5, labelLarge semibold primary.
+            // h10 / v5, labelLarge semibold primary, 44 pt hit target.
             Button(action: onOpenBalance) {
                 Text(balance)
                     .font(.system(size: 14, weight: .semibold, design: theme.layout.bodyDesign))
                     .foregroundStyle(scheme.primary.color)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
+                    .background(scheme.primaryContainer.color.opacity(0.55))
+                    .clipShape(Capsule())
+                    .overlay(Capsule().stroke(scheme.primary.color.opacity(0.5), lineWidth: 1))
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
             }
-            .background(scheme.primaryContainer.color.opacity(0.55))
-            .clipShape(Capsule())
-            .overlay(Capsule().stroke(scheme.primary.color.opacity(0.5), lineWidth: 1))
+            .buttonStyle(.plain)
             .accessibilityIdentifier("topbar_balance_pill")
             .accessibilityLabel("Refresh L$ balance and view payments")
 
@@ -1745,13 +1748,177 @@ struct M3ExpressiveShellView<Content: View>: View {
     }
 }
 
+// MARK: - §9b. Default fallback tab/rail shell
+
+/// Geometry and accessibility identifiers for the default iOS
+/// fallback shell used by all 13 non-design-pack `NavChrome`
+/// values (including the default `polished` / `.bottomDock` pack).
+enum DefaultTabShellStyle {
+    static let railWidth: CGFloat = 80
+    static let railTopSpacing: CGFloat = 8
+    static let tabMinHeight: CGFloat = 48
+    static let tabIconSize: CGFloat = 20
+    static let tabLabelFontSize: CGFloat = 11
+    static let rootIdentifier = "shell_default_root"
+    static let railIdentifier = "shell_default_rail"
+    static let dockIdentifier = "shell_default_dock"
+}
+
+/// Default iOS tab/rail shell for layout packs whose `NavChrome`
+/// does not have a dedicated design-pack shell (`polished`,
+/// `terminal`, `lcars`, `metro`, `ruleRail`, `press`, `orbital`,
+/// `compact`, `winamp`, `win95`, `frutigerAero`, `pspXmb`,
+/// `macAqua`). Renders the top header (`DesignPackHeaderActions`),
+/// the active content slot, and either a bottom tab bar
+/// (`width < 680` pt) or a leading navigation rail (`width >= 680`
+/// pt), respecting iOS safe areas and 44 pt+ touch targets.
+struct DefaultTabShellView<Content: View>: View {
+    @Environment(\.linkpointTheme) private var theme
+
+    let context: DesignPackShellContext
+    @ViewBuilder let content: () -> Content
+
+    private func railItem(_ tab: DesignPackTab) -> some View {
+        let scheme = theme.scheme
+        let layout = theme.layout
+        let active = context.selectedTab == tab
+        return Button(action: { context.onSelectTab(tab) }) {
+            VStack(spacing: 4) {
+                Image(systemName: tab.systemImage)
+                    .font(.system(size: DefaultTabShellStyle.tabIconSize))
+                    .foregroundStyle(active ? scheme.onPrimaryContainer.color : scheme.onSurfaceVariant.color)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
+                    .background(active ? scheme.primaryContainer.color : .clear)
+                    .clipShape(Capsule())
+                Text(tab.label)
+                    .font(.system(
+                        size: DefaultTabShellStyle.tabLabelFontSize,
+                        weight: active ? .semibold : .regular,
+                        design: layout.bodyDesign))
+                    .foregroundStyle(active ? scheme.primary.color : scheme.onSurfaceVariant.color)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, minHeight: DefaultTabShellStyle.tabMinHeight)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 4)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(tab.identifier)
+        .accessibilityAddTraits(active ? .isSelected : [])
+    }
+
+    private func dockItem(_ tab: DesignPackTab) -> some View {
+        let scheme = theme.scheme
+        let layout = theme.layout
+        let active = context.selectedTab == tab
+        return Button(action: { context.onSelectTab(tab) }) {
+            VStack(spacing: 3) {
+                Image(systemName: tab.systemImage)
+                    .font(.system(size: DefaultTabShellStyle.tabIconSize))
+                    .foregroundStyle(active ? scheme.onPrimaryContainer.color : scheme.onSurfaceVariant.color)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 4)
+                    .background(active ? scheme.primaryContainer.color : .clear)
+                    .clipShape(Capsule())
+                Text(tab.label)
+                    .font(.system(
+                        size: DefaultTabShellStyle.tabLabelFontSize,
+                        weight: active ? .semibold : .regular,
+                        design: layout.bodyDesign))
+                    .foregroundStyle(active ? scheme.primary.color : scheme.onSurfaceVariant.color)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, minHeight: DefaultTabShellStyle.tabMinHeight)
+            .padding(.horizontal, 2)
+            .padding(.vertical, 4)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(tab.identifier)
+        .accessibilityAddTraits(active ? .isSelected : [])
+    }
+
+    var body: some View {
+        let scheme = theme.scheme
+        let layout = theme.layout
+        HStack(spacing: 0) {
+            if context.isWide {
+                VStack(spacing: 4) {
+                    Spacer()
+                        .frame(height: DefaultTabShellStyle.railTopSpacing)
+                    ForEach(DesignPackTab.allCases, id: \.self) { railItem($0) }
+                    Spacer()
+                }
+                .frame(width: DefaultTabShellStyle.railWidth)
+                .background(scheme.surfaceContainer.color)
+                .overlay(alignment: .trailing) {
+                    Rectangle()
+                        .fill(scheme.outlineVariant.color.opacity(0.45))
+                        .frame(width: 1)
+                }
+                .accessibilityIdentifier(DefaultTabShellStyle.railIdentifier)
+            }
+
+            VStack(spacing: 0) {
+                HStack(alignment: .center, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(theme.header(context.title))
+                            .font(.system(size: 20, weight: layout.headlineWeight, design: layout.displayDesign))
+                            .foregroundStyle(scheme.onSurface.color)
+                            .lineLimit(1)
+                        if !context.subtitle.isEmpty {
+                            Text(context.subtitle)
+                                .font(.system(size: 12, weight: .medium, design: layout.bodyDesign))
+                                .foregroundStyle(scheme.onSurfaceVariant.color)
+                                .lineLimit(1)
+                        }
+                    }
+                    Spacer(minLength: 8)
+                    DesignPackHeaderActions(context: context)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 6)
+                .background(scheme.surfaceContainerLow.color)
+                .overlay(alignment: .bottom) {
+                    Rectangle()
+                        .fill(scheme.outlineVariant.color.opacity(0.45))
+                        .frame(height: 1)
+                }
+
+                content()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(scheme.background.color)
+
+                if !context.isWide && !context.isKeyboardVisible {
+                    HStack(spacing: 0) {
+                        ForEach(DesignPackTab.allCases, id: \.self) { dockItem($0) }
+                    }
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 4)
+                    .background(scheme.surfaceContainerHigh.color)
+                    .overlay(alignment: .top) {
+                        Rectangle()
+                            .fill(scheme.outlineVariant.color.opacity(0.45))
+                            .frame(height: 1)
+                    }
+                    .accessibilityIdentifier(DefaultTabShellStyle.dockIdentifier)
+                }
+            }
+        }
+        .background(scheme.surfaceContainerLow.color)
+        .accessibilityIdentifier(DefaultTabShellStyle.rootIdentifier)
+    }
+}
+
 // MARK: - §10. Root dispatch
 
 /// Which R5 shell a navigation chrome routes to — Android
 /// `Main()`'s `when (layout.navChrome)` (Root.kt:308-~510).
-/// The four new chromes route to their shells; the eight old
-/// chromes return nil — their shells are pre-existing trunk code,
-/// NOT part of R5 (same rule as R4's sub-screens).
+/// The four new chromes route to their shells; the remaining
+/// chromes return nil and fall back to `DefaultTabShellView` in
+/// `DesignPackShellHost`.
 enum DesignPackShellKind: String, CaseIterable {
     case pipBoy
     case stargateCommand
@@ -1777,12 +1944,11 @@ enum DesignPackShellDispatch {
 
 /// The Root-dispatch equivalent in iOS parameters: renders the
 /// shell for the given layout pack around the host's content.
-/// UNMOUNTED — iOS has no Main() host yet (LinkpointApp →
-/// ContentView → DockedSessionHost; D353-3). The host measures its
-/// width, sets `context.isWide = width >=
+/// The host measures its width, sets `context.isWide = width >=
 /// DesignPackShellDispatch.wideWidthThreshold`, supplies the
-/// session facts in the context, and renders this view; legacy
-/// chromes render the content bare until their shells are ported.
+/// session facts in the context, and renders this view; non-design-
+/// pack chromes render `DefaultTabShellView` so every layout pack
+/// has working tab/rail navigation and top header actions.
 struct DesignPackShellHost<Content: View>: View {
     let layout: LayoutPack
     let context: DesignPackShellContext
@@ -1799,7 +1965,7 @@ struct DesignPackShellHost<Content: View>: View {
         case .m3Expressive:
             M3ExpressiveShellView(context: context, content: content)
         case nil:
-            content()
+            DefaultTabShellView(context: context, content: content)
         }
     }
 }

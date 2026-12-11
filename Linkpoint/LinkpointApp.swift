@@ -98,13 +98,14 @@ struct LinkpointApp: App {
 /// Docked layout (T125.4, O122.2 carried — the `Main.kt:2892`
 /// step): when the `layout.docked.enabled` flag is on, the
 /// connected session shows the docked session window
-/// (`DockedSessionHost`) instead of the tabbed `ConnectedView`.
+/// (`DockedSessionHost`) instead of the six-tab
+/// `SessionShellHost`.
 /// The flag is read here, in `body` — SwiftUI re-evaluates this
 /// branch when the observed session state changes, i.e. at
 /// login/logout, so the read is a session-window-build-time read
 /// and the toggle takes effect at the next login, never
-/// mid-session (D-O2-1/D-O2-2). The tabbed window stays the
-/// fallback when the flag is off; nothing in it is removed.
+/// mid-session (D-O2-1/D-O2-2). The six-tab shell stays the
+/// default when the flag is off.
 struct ContentView: View {
     @EnvironmentObject private var bridge: SessionBridge
 
@@ -116,7 +117,7 @@ struct ContentView: View {
                     DockedSessionHost(
                         layoutPackKey: bridge.appearanceLayoutKey)
                 } else {
-                    ConnectedView(session: session)
+                    SessionShellHost(session: session)
                 }
             default:
                 LoginView()
@@ -239,74 +240,89 @@ struct DockedSessionHost: View {
     }
 }
 
-/// Placeholder for the connected state: agent name, region and a
-/// logout button. The world view replaces this in a later milestone.
-struct ConnectedView: View {
+/// Every modal tool sheet reachable from `SessionShellHost`
+/// (top header, World banner, or `MoreHubView` / grouped hubs).
+private enum SessionToolSheet: String, Identifiable {
+    case macroConsole
+    case textMode
+    case gestures
+    case minimap
+    case camera
+    case quickPrefs
+    case director
+    case lodSettings
+    case voiceModeration
+    case privacy
+    case motionSmoothing
+    case language
+    case accessibility
+    case controls
+    case clientAo
+    case shadowDetail
+    case graphicsSettings
+    case glow
+    case assetStreaming
+    case cache
+    case omnifilter
+    case bugReports
+    case diagnostics
+    case localRegion
+    case dockedLayout
+    case appearance
+    case updates
+    case balance
+    case groups
+    case savedAccounts
+    case chatLogs
+    case inventory
+    case assetUpload
+    case presenceSettings
+
+    var id: String { rawValue }
+}
+
+/// Grouped hub sheets opened from `MoreHubView` when a `MoreScreen`
+/// destination aggregates multiple live iOS tools or settings panes.
+private enum SessionHubSheet: String, Identifiable {
+    case settings
+    case controls
+    case diagnostics
+    case privacyAndRules
+    case accountsAndLogs
+    case tools
+    case outfits
+
+    var id: String { rawValue }
+}
+
+/// A sheet destination presented directly by `SessionShellHost`.
+private enum SessionPresentedSheet: Identifiable {
+    case tool(SessionToolSheet)
+    case hub(SessionHubSheet)
+
+    var id: String {
+        switch self {
+        case .tool(let tool): return "tool_\(tool.id)"
+        case .hub(let hub): return "hub_\(hub.id)"
+        }
+    }
+}
+
+/// Primary connected iOS session host: mounts `AppContentDispatcherView`
+/// inside the six-tab shell (`Chat`, `People`, `Radar`, `Map`, `World`,
+/// `More`), populates `AppContentShellInputs` and `MoreMountInputs` from
+/// `SessionBridge` and `ConnectedSession`, routes every `MoreScreen` tap
+/// to a live iOS view or grouped settings hub, and preserves all root
+/// session lifecycle hooks and prompts.
+struct SessionShellHost: View {
     let session: ConnectedSession
     @EnvironmentObject private var bridge: SessionBridge
     @EnvironmentObject private var clientAoStore: ClientAoStore
     @EnvironmentObject private var clientAoAdapter: ClientAoSessionAdapter
     @Environment(\.linkpointTheme) private var theme
-    @State private var showingMacroConsole = false
-    @State private var showingTextMode = false
-    /// The Gestures sheet (mirror cycle 151, Android b5d51ec9):
-    /// the GESTURES chip's iOS translation — a button beside
-    /// "Text mode" opening the gesture list as its own sheet,
-    /// instead of buried in TextModeView's Gestures section.
-    @State private var showingGestures = false
-    @State private var showingMinimap = false
-    @State private var showingCamera = false
-    @State private var showingLodSettings = false
-    @State private var showingVoiceModeration = false
-    @State private var showingPrivacy = false
-    @State private var showingMotionSmoothing = false
-    @State private var showingLanguage = false
-    @State private var showingAccessibility = false
-    @State private var showingControls = false
-    /// The AO sheet (mirror cycle 339, D261): the Animation
-    /// Overrider sheet, beside Controls in the settings list.
-    @State private var showingClientAo = false
-    @State private var showingShadowDetail = false
-    @State private var showingGraphicsSettings = false
-    @State private var showingGlow = false
-    @State private var showingAssetStreaming = false
-    @State private var showingCache = false
-    /// The Local Region sheet (mirror cycle 180, Android
-    /// PR #23): the on-device region's settings panel.
-    @State private var showingLocalRegion = false
-    @State private var showingOmnifilter = false
-    @State private var showingDirector = false
-    @State private var showingBugReports = false
-    /// The Diagnostics sheet (G-D1, mirror cycle 137): the
-    /// header-level surface for the live session values, beside
-    /// Bug reports in the button list.
-    @State private var showingDiagnostics = false
-    @State private var showingAppearance = false
-    @State private var showingUpdates = false
-    @State private var showingBalance = false
-    @State private var showingGroups = false
-    /// The Saved Accounts sheet (mirror cycle 341, Android
-    /// a60b1d1c): the Alt Switcher — switch/remove saved
-    /// accounts from inside the session.
-    @State private var showingSavedAccounts = false
-    /// The Chat Logs sheet (mirror cycle 340, Android a60b1d1c):
-    /// the "Logs" chip's iOS translation — a button beside
-    /// "Groups" opening the searchable transcript history.
-    @State private var showingChatLogs = false
-    @State private var showingInventory = false
-    @State private var showingAssetUpload = false
-    @State private var showingDockedLayout = false
 
-    /// The Quick-Prefs sheet (mirror cycle 344, Android
-    /// a60b1d1c `WorldScreen` cockpit "Quick" chip,
-    /// testTag `world_quick_prefs_chip`). iOS mount: a sheet
-    /// from ConnectedView, NOT an in-world overlay — there is
-    /// no 3D world viewport on iOS yet (the placeholder in
-    /// `sessionHeaderSection`). When the Metal world view
-    /// lands, the mount moves to the cockpit chip and this
-    /// sheet becomes the in-world panel; the drawer itself
-    /// does not change.
-    @State private var showingQuickPrefs = false
+    @State private var selectedTab: DesignPackTab = .chat
+    @State private var presentedSheet: SessionPresentedSheet?
 
     /// Whether the bridge reports a connected session (for the
     /// teleport progress sheet's disconnected hint).
@@ -315,233 +331,311 @@ struct ConnectedView: View {
         return false
     }
 
-    /// The L$ balance button's label (mirror cycle 77): the balance
-    /// when the core has reported one, "L$ —" until the first
-    /// MoneyBalanceReply — never a guessed number.
-    private var lindenBalanceLabel: String {
-        if let balance = bridge.lindenBalance {
-            return "L$ Balance — L$ \(balance)"
-        }
-        return "L$ Balance — L$ —"
+    private var gridLabel: String {
+        SessionBridge.grids.first { $0.key == bridge.lastGridKey }?.label ?? bridge.lastGridKey
     }
 
-    var body: some View {
-        let baseStack = NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    sessionHeaderSection
-                    primaryFeatureButtons
-                    settingsFeatureButtons
-                    commerceAndFooterSection
-                }
-                .padding()
-            }
-            .background(theme.scheme.background.color)
-            .navigationTitle(theme.header("Linkpoint"))
-            .onAppear(perform: refreshSessionStateOnAppear)
-            .onChange(of: bridge.groupTarget) { _, target in
-                if target != nil {
-                    showingGroups = true
-                }
-            }
+    private var currentPresenceStatus: MorePresenceStatus {
+        switch bridge.presenceConfig.status {
+        case .online: return .online
+        case .away: return .away
+        case .busy: return .busy
         }
-        return applySessionPrompts(
-            to: applySettingsSheets(
-                to: applyPrimarySheets(to: baseStack)
-            )
+    }
+
+    private func bridgePresenceStatus(from status: MorePresenceStatus) -> PresenceStatus {
+        switch status {
+        case .online: return .online
+        case .away: return .away
+        case .busy: return .busy
+        }
+    }
+
+    private var shellInputs: AppContentShellInputs {
+        AppContentShellInputs(
+            title: AppContentDispatcher.headerTitle(regionName: session.regionName),
+            subtitle: session.displayName,
+            balance: AppContentDispatcher.formattedBalance(bridge.lindenBalance),
+            canGoBack: false,
+            canGoForward: false,
+            savedAccountCount: bridge.savedProfiles.count,
+            accountLabel: session.displayName,
+            gridLabel: gridLabel,
+            isKeyboardVisible: false,
+            onOpenBalance: {
+                bridge.refreshLindenBalance()
+                presentedSheet = .tool(.balance)
+            },
+            onOpenMyProfile: {
+                presentedSheet = .hub(.accountsAndLogs)
+            },
+            onOpenAppearance: {
+                presentedSheet = .tool(.appearance)
+            },
+            onLogout: {
+                bridge.logout()
+            },
+            onSelectPresence: { status in
+                bridge.setPresenceStatus(bridgePresenceStatus(from: status))
+            },
+            onTeleportBack: {},
+            onTeleportForward: {},
+            onOpenAltSwitcher: {
+                presentedSheet = .tool(.savedAccounts)
+            },
+            onOpenPresenceSettings: {
+                presentedSheet = .tool(.presenceSettings)
+            }
         )
     }
 
-    @ViewBuilder
-    private var sessionHeaderSection: some View {
-        // Mirror cycle 144 (be19cf5b slice 6): the session
-        // header reads the shell text scale through the
-        // token — the same base sizes its semantic fonts
-        // carried (title2 22, body 17, caption 12,
-        // footnote 13), so SYSTEM renders exactly as
-        // before and Large / Extra Large scale the whole
-        // header. The buttons below keep their default
-        // fonts until the K19 token pass (O-U74-IOS-1).
-        Text("Logged in as \(session.displayName)")
-            .linkpointFont(22)
-        if let region = session.regionName {
-            Text("Region: \(region)")
-                .linkpointFont(17)
-                .foregroundStyle(.secondary)
-        }
-        Text("Session \(session.sessionId.prefix(8))…")
-            .linkpointFont(12)
-            .foregroundStyle(.secondary)
-        Text(bridge.voiceAvailability.statusText)
-            .linkpointFont(13)
-            .foregroundStyle(.secondary)
-        if let notice = bridge.selfModeratorMutedNotice {
-            Text(notice)
-                .linkpointFont(13)
-                .foregroundStyle(.secondary)
-        }
-        Text("Voice calls are not wired yet — this line reports the region's voice availability only.")
-            .linkpointFont(13)
-            .foregroundStyle(.secondary)
-        // Mirror cycle 177: the world placeholder is keyed by the
-        // selected render backend (the trunk's
-        // `key(renderEngineBackend)` in Root.kt) — when the Metal
-        // world view lands, the same key tears the old engine down
-        // and mounts the new one on a backend change.
-        Group {
-            Text("The 3D world view lands in a later milestone — this cycle is the login milestone.")
-                .linkpointFont(13)
-                .foregroundStyle(.secondary)
-            if bridge.renderBackendStatus.showFallbackBanner {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(bridge.renderBackendStatus.fallbackReason ?? "Running on Reduced Metal.")
-                        .linkpointFont(13)
-                        .foregroundStyle(.secondary)
-                    HStack(spacing: 12) {
-                        Button("Dismiss") { bridge.dismissRenderFallbackNotice() }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                            .accessibilityIdentifier("render_fallback_dismiss_button")
-                        Button("Open Graphics Settings") {
-                            bridge.dismissRenderFallbackNotice()
-                            showingGraphicsSettings = true
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .accessibilityIdentifier("render_fallback_settings_button")
-                    }
-                }
-                .accessibilityIdentifier("render_fallback_banner")
+    private var moreInputs: MoreMountInputs {
+        MoreMountInputs(
+            accountLabel: session.displayName,
+            presenceStatus: currentPresenceStatus,
+            onOpenProfile: {
+                presentedSheet = .hub(.accountsAndLogs)
+            },
+            onOpenScreen: handleMoreScreen
+        )
+    }
+
+    var body: some View {
+        let dispatcher = AppContentDispatcherView(
+            layout: bridge.appearanceTheme.layout,
+            more: moreInputs,
+            shell: shellInputs,
+            initialTab: .chat,
+            selectedTab: $selectedTab,
+            worldContent: { AnyView(worldTabView) }
+        )
+        .onAppear(perform: refreshSessionStateOnAppear)
+        .onChange(of: bridge.groupTarget) { _, target in
+            if target != nil {
+                selectedTab = .people
             }
         }
-        .id(bridge.renderBackend)
-    }
-
-    @ViewBuilder
-    private var primaryFeatureButtons: some View {
-        Button("Automation (/lua)") { showingMacroConsole = true }
-            .buttonStyle(.bordered)
-            .controlSize(.large)
-        Button("Text mode") { showingTextMode = true }
-            .buttonStyle(.bordered)
-            .controlSize(.large)
-        Button("Gestures") { showingGestures = true }
-            .buttonStyle(.bordered)
-            .controlSize(.large)
-            .accessibilityIdentifier("session_gestures_button")
-        Button("Minimap") { showingMinimap = true }
-            .buttonStyle(.bordered)
-            .controlSize(.large)
-        Button("Camera") { showingCamera = true }
-            .buttonStyle(.bordered)
-            .controlSize(.large)
-        Button("Quick-Prefs") { showingQuickPrefs = true }
-            .buttonStyle(.bordered)
-            .controlSize(.large)
-            .accessibilityIdentifier("world_quick_prefs_chip")
-        Button("Director") { showingDirector = true }
-            .buttonStyle(.bordered)
-            .controlSize(.large)
-        Button("LOD") { showingLodSettings = true }
-            .buttonStyle(.bordered)
-            .controlSize(.large)
-        Button("Voice moderation") { showingVoiceModeration = true }
-            .buttonStyle(.bordered)
-            .controlSize(.large)
-        Button("Privacy") { showingPrivacy = true }
-            .buttonStyle(.bordered)
-            .controlSize(.large)
-    }
-
-    @ViewBuilder
-    private var settingsFeatureButtons: some View {
-        Button("Motion smoothing") { showingMotionSmoothing = true }
-            .buttonStyle(.bordered)
-            .controlSize(.large)
-        Button("Language") { showingLanguage = true }
-            .buttonStyle(.bordered)
-            .controlSize(.large)
-        Button("Accessibility") { showingAccessibility = true }
-            .buttonStyle(.bordered)
-            .controlSize(.large)
-        Button("Controls") { showingControls = true }
-            .buttonStyle(.bordered)
-            .controlSize(.large)
-        Button("Animation overrider") { showingClientAo = true }
-            .buttonStyle(.bordered)
-            .controlSize(.large)
-        Button("Shadow detail") { showingShadowDetail = true }
-            .buttonStyle(.bordered)
-            .controlSize(.large)
-        Button("Graphics") { showingGraphicsSettings = true }
-            .buttonStyle(.bordered)
-            .controlSize(.large)
-        Button("Glow / bloom") { showingGlow = true }
-            .buttonStyle(.bordered)
-            .controlSize(.large)
-        Button("Asset streaming") { showingAssetStreaming = true }
-            .buttonStyle(.bordered)
-            .controlSize(.large)
-        Button("Message rules") { showingOmnifilter = true }
-            .buttonStyle(.bordered)
-            .controlSize(.large)
-        Button("Bug reports") { showingBugReports = true }
-            .buttonStyle(.bordered)
-            .controlSize(.large)
-        Button("Diagnostics") { showingDiagnostics = true }
-            .buttonStyle(.bordered)
-            .controlSize(.large)
-            .accessibilityIdentifier("session_diagnostics_button")
-        Button("Local Region") { showingLocalRegion = true }
-            .buttonStyle(.bordered)
-            .controlSize(.large)
-        Button("Docked layout") { showingDockedLayout = true }
-            .buttonStyle(.bordered)
-            .controlSize(.large)
-    }
-
-    @ViewBuilder
-    private var commerceAndFooterSection: some View {
-        Button("Appearance") { showingAppearance = true }
-            .buttonStyle(.bordered)
-            .controlSize(.large)
-        Button("Updates") { showingUpdates = true }
-            .buttonStyle(.bordered)
-            .controlSize(.large)
-        Button("Cache") { showingCache = true }
-            .buttonStyle(.bordered)
-            .controlSize(.large)
-        Button(lindenBalanceLabel) {
-            bridge.refreshLindenBalance()
-            showingBalance = true
+        .sheet(item: $presentedSheet) { destination in
+            sheetView(for: destination)
         }
-        .buttonStyle(.bordered)
-        .controlSize(.large)
-        .accessibilityIdentifier("topbar_balance_pill")
-        Button("Groups") { showingGroups = true }
-            .buttonStyle(.bordered)
-            .controlSize(.large)
-        Button("Saved accounts") { showingSavedAccounts = true }
-            .buttonStyle(.bordered)
-            .controlSize(.large)
-        Button("Chat logs") { showingChatLogs = true }
-            .buttonStyle(.bordered)
-            .controlSize(.large)
-        Button("Inventory") { showingInventory = true }
-            .buttonStyle(.bordered)
-            .controlSize(.large)
-        Button("Upload") { showingAssetUpload = true }
-            .buttonStyle(.bordered)
-            .controlSize(.large)
-        PendingOffersBannerView()
-        ChatComposerView()
-        Spacer()
-        Button("Log out", role: .destructive) {
-            bridge.logout()
+
+        return applySessionPrompts(to: dispatcher)
+    }
+
+    /// World tab content: session summary, render backend status
+    /// banner (`bridge.renderBackendStatus.showFallbackBanner`), and
+    /// the world placeholder keyed by `.id(bridge.renderBackend)`.
+    @ViewBuilder
+    private var worldTabView: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Logged in as \(session.displayName)")
+                    .linkpointFont(22)
+                if let region = session.regionName {
+                    Text("Region: \(region)")
+                        .linkpointFont(17)
+                        .foregroundStyle(.secondary)
+                }
+                Text("Session \(session.sessionId.prefix(8))…")
+                    .linkpointFont(12)
+                    .foregroundStyle(.secondary)
+                Text(bridge.voiceAvailability.statusText)
+                    .linkpointFont(13)
+                    .foregroundStyle(.secondary)
+                if let notice = bridge.selfModeratorMutedNotice {
+                    Text(notice)
+                        .linkpointFont(13)
+                        .foregroundStyle(.secondary)
+                }
+                Text("Voice calls are not wired yet — this line reports the region's voice availability only.")
+                    .linkpointFont(13)
+                    .foregroundStyle(.secondary)
+
+                // Mirror cycle 177: the world placeholder is keyed by the
+                // selected render backend (`key(renderEngineBackend)` in
+                // Android Root.kt) — when the Metal world view lands, the
+                // same key tears the old engine down and mounts the new
+                // one on a backend change.
+                Group {
+                    Text("The 3D world view lands in a later milestone — this cycle is the login milestone.")
+                        .linkpointFont(13)
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel("3D world view not available yet")
+                    if bridge.renderBackendStatus.showFallbackBanner {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(bridge.renderBackendStatus.fallbackReason ?? "Running on Reduced Metal.")
+                                .linkpointFont(13)
+                                .foregroundStyle(.secondary)
+                            HStack(spacing: 12) {
+                                Button("Dismiss") { bridge.dismissRenderFallbackNotice() }
+                                    .buttonStyle(.bordered)
+                                    .controlSize(.small)
+                                    .accessibilityIdentifier("render_fallback_dismiss_button")
+                                Button("Open Graphics Settings") {
+                                    bridge.dismissRenderFallbackNotice()
+                                    presentedSheet = .tool(.graphicsSettings)
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                                .accessibilityIdentifier("render_fallback_settings_button")
+                            }
+                        }
+                        .accessibilityIdentifier("render_fallback_banner")
+                    }
+                }
+                .id(bridge.renderBackend)
+
+                HStack(spacing: 12) {
+                    Button("Quick-Prefs") { presentedSheet = .tool(.quickPrefs) }
+                        .buttonStyle(.bordered)
+                        .controlSize(.large)
+                        .accessibilityIdentifier("world_quick_prefs_chip")
+                    Button("Camera") { presentedSheet = .tool(.camera) }
+                        .buttonStyle(.bordered)
+                        .controlSize(.large)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding()
         }
-        .buttonStyle(.borderedProminent)
-        .controlSize(.large)
-        .frame(maxWidth: .infinity)
+        .background(theme.scheme.background.color)
+    }
+
+    private func handleMoreScreen(_ screen: MoreScreen) {
+        switch screen {
+        case .inventory:
+            presentedSheet = .tool(.inventory)
+        case .outfits:
+            presentedSheet = .hub(.outfits)
+        case .groups:
+            selectedTab = .people
+        case .gridSearch:
+            presentedSheet = .tool(.minimap)
+        case .gestures:
+            presentedSheet = .tool(.gestures)
+        case .assetUpload:
+            presentedSheet = .tool(.assetUpload)
+        case .controls:
+            presentedSheet = .hub(.controls)
+        case .areaSearch, .objects:
+            presentedSheet = .tool(.textMode)
+        case .parcel:
+            presentedSheet = .tool(.localRegion)
+        case .sound:
+            presentedSheet = .tool(.voiceModeration)
+        case .contacts:
+            presentedSheet = .hub(.accountsAndLogs)
+        case .blocked:
+            presentedSheet = .hub(.privacyAndRules)
+        case .calendar:
+            presentedSheet = .hub(.tools)
+        case .settings:
+            presentedSheet = .hub(.settings)
+        case .diagnostics, .developerSettings:
+            presentedSheet = .hub(.diagnostics)
+        }
+    }
+
+    @ViewBuilder
+    private func sheetView(for destination: SessionPresentedSheet) -> some View {
+        switch destination {
+        case .tool(let tool):
+            toolSheetView(for: tool)
+        case .hub(let hub):
+            SessionToolHubSheetView(
+                hub: hub,
+                toolBuilder: { tool in AnyView(toolSheetView(for: tool)) }
+            )
+        }
+    }
+
+    @ViewBuilder
+    private func toolSheetView(for tool: SessionToolSheet) -> some View {
+        switch tool {
+        case .macroConsole:
+            MacroConsoleView()
+        case .textMode:
+            TextModeView()
+        case .gestures:
+            GesturesView()
+        case .quickPrefs:
+            QuickPrefsView()
+                .environmentObject(bridge)
+        case .minimap:
+            MinimapView()
+                .environmentObject(bridge)
+        case .camera:
+            CameraView()
+        case .director:
+            DirectorView()
+        case .lodSettings:
+            LodSettingsView()
+        case .voiceModeration:
+            VoiceModerationView()
+        case .privacy:
+            RecordingConsentView()
+        case .motionSmoothing:
+            MotionInterpolationView()
+        case .language:
+            LanguageSettingsView()
+        case .accessibility:
+            AccessibilitySettingsView()
+        case .controls:
+            NavigationStack {
+                WorldInputSettingsView(controller: bridge.worldInputController) { next in
+                    _ = bridge.applyWorldInputConfig(next)
+                }
+            }
+        case .clientAo:
+            ClientAoSettingsView(store: clientAoStore, adapter: clientAoAdapter)
+        case .shadowDetail:
+            SpotShadowView()
+        case .graphicsSettings:
+            GraphicsSettingsView()
+                .environmentObject(bridge)
+        case .glow:
+            GlowSettingsView()
+                .environmentObject(bridge)
+        case .assetStreaming:
+            AssetStreamingView()
+        case .cache:
+            CacheSettingsView()
+                .environmentObject(bridge)
+        case .omnifilter:
+            OmnifilterSettingsView()
+        case .bugReports:
+            BugReportsView()
+        case .diagnostics:
+            DiagnosticsSummaryView(regionName: session.regionName ?? "")
+        case .localRegion:
+            LocalRegionView()
+        case .dockedLayout:
+            NavigationStack { DockedLayoutSettingsView() }
+        case .appearance:
+            AppearanceView()
+        case .updates:
+            UpdateSettingsView(controller: bridge.updates)
+        case .balance:
+            BalanceAndPaymentsView()
+        case .groups:
+            GroupChatView()
+                .environmentObject(bridge)
+        case .savedAccounts:
+            SavedAccountsSheet()
+                .environmentObject(bridge)
+        case .chatLogs:
+            ChatLogHistoryView()
+                .environmentObject(bridge)
+        case .inventory:
+            InventoryView()
+                .environmentObject(bridge)
+        case .assetUpload:
+            AssetUploadView()
+                .environmentObject(bridge)
+        case .presenceSettings:
+            PresenceSettingsView(config: bridge.presenceConfig)
+                .environmentObject(bridge)
+        }
     }
 
     private func refreshSessionStateOnAppear() {
@@ -551,89 +645,6 @@ struct ConnectedView: View {
         bridge.refreshNearbyRecordingConsent()
         bridge.refreshScriptDialogs()
         bridge.refreshGroupChat()
-    }
-
-    private func applyPrimarySheets<V: View>(to content: V) -> some View {
-        content
-            .sheet(isPresented: $showingMacroConsole) { MacroConsoleView() }
-            .sheet(isPresented: $showingTextMode) { TextModeView() }
-            .sheet(isPresented: $showingGestures) { GesturesView() }
-            .sheet(isPresented: $showingQuickPrefs) {
-                QuickPrefsView()
-                    .environmentObject(bridge)
-            }
-            .sheet(isPresented: $showingMinimap) {
-                MinimapView()
-                    .environmentObject(bridge)
-            }
-            .sheet(isPresented: $showingCamera) { CameraView() }
-            .sheet(isPresented: $showingDirector) { DirectorView() }
-            .sheet(isPresented: $showingLodSettings) { LodSettingsView() }
-            .sheet(isPresented: $showingVoiceModeration) { VoiceModerationView() }
-            .sheet(isPresented: $showingPrivacy) { RecordingConsentView() }
-            .sheet(isPresented: $showingMotionSmoothing) { MotionInterpolationView() }
-    }
-
-    private func applySettingsSheets<V: View>(to content: V) -> some View {
-        content
-            .sheet(isPresented: $showingLanguage) { LanguageSettingsView() }
-            .sheet(isPresented: $showingAccessibility) { AccessibilitySettingsView() }
-            .sheet(isPresented: $showingControls) {
-                NavigationStack {
-                    WorldInputSettingsView(controller: bridge.worldInputController) { next in
-                        _ = bridge.applyWorldInputConfig(next)
-                    }
-                }
-            }
-            .sheet(isPresented: $showingClientAo) {
-                ClientAoSettingsView(store: clientAoStore, adapter: clientAoAdapter)
-            }
-            .sheet(isPresented: $showingShadowDetail) { SpotShadowView() }
-            .sheet(isPresented: $showingGraphicsSettings) {
-                GraphicsSettingsView()
-                    .environmentObject(bridge)
-            }
-            .sheet(isPresented: $showingGlow) {
-                GlowSettingsView()
-                    .environmentObject(bridge)
-            }
-            .sheet(isPresented: $showingAssetStreaming) { AssetStreamingView() }
-            .sheet(isPresented: $showingCache) {
-                CacheSettingsView()
-                    .environmentObject(bridge)
-            }
-            .sheet(isPresented: $showingOmnifilter) { OmnifilterSettingsView() }
-            .sheet(isPresented: $showingBugReports) { BugReportsView() }
-            .sheet(isPresented: $showingDiagnostics) {
-                DiagnosticsSummaryView(regionName: session.regionName ?? "")
-            }
-            .sheet(isPresented: $showingLocalRegion) { LocalRegionView() }
-            .sheet(isPresented: $showingDockedLayout) {
-                NavigationStack { DockedLayoutSettingsView() }
-            }
-            .sheet(isPresented: $showingAppearance) { AppearanceView() }
-            .sheet(isPresented: $showingUpdates) { UpdateSettingsView(controller: bridge.updates) }
-            .sheet(isPresented: $showingBalance) { BalanceAndPaymentsView() }
-            .sheet(isPresented: $showingGroups) {
-                GroupChatView()
-                    .environmentObject(bridge)
-            }
-            .sheet(isPresented: $showingSavedAccounts) {
-                SavedAccountsSheet()
-                    .environmentObject(bridge)
-            }
-            .sheet(isPresented: $showingChatLogs) {
-                ChatLogHistoryView()
-                    .environmentObject(bridge)
-            }
-            .sheet(isPresented: $showingInventory) {
-                InventoryView()
-                    .environmentObject(bridge)
-            }
-            .sheet(isPresented: $showingAssetUpload) {
-                AssetUploadView()
-                    .environmentObject(bridge)
-            }
     }
 
     private func applySessionPrompts<V: View>(to content: V) -> some View {
@@ -700,5 +711,194 @@ struct ConnectedView: View {
         }
         parts.append("An external link requested an in-world teleport to this region and coordinates. Confirm to teleport now.")
         return parts.joined(separator: "\n")
+    }
+}
+
+/// Grouped tool/settings hub sheet presented from `MoreHubView`.
+/// Presents each child tool via `.sheet(item:)` so existing views
+/// that manage their own `NavigationStack` and `@Environment(\.dismiss)`
+/// work identically to how `ConnectedView` presented them.
+private struct SessionToolHubSheetView: View {
+    let hub: SessionHubSheet
+    let toolBuilder: (SessionToolSheet) -> AnyView
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var activeTool: SessionToolSheet?
+
+    private struct ToolRow: Identifiable {
+        let title: String
+        let subtitle: String
+        let systemImage: String
+        let tool: SessionToolSheet
+        var accessibilityId: String? = nil
+
+        var id: String { tool.id }
+    }
+
+    private struct ToolSection: Identifiable {
+        let title: String
+        let rows: [ToolRow]
+
+        var id: String { title }
+    }
+
+    private var navigationTitle: String {
+        switch hub {
+        case .settings: return "Settings & Appearance"
+        case .controls: return "Controls & Camera"
+        case .diagnostics: return "Diagnostics & Reports"
+        case .privacyAndRules: return "Privacy & Message Rules"
+        case .accountsAndLogs: return "Accounts & Chat Logs"
+        case .tools: return "Tools & Automation"
+        case .outfits: return "Outfits & Avatar"
+        }
+    }
+
+    private var sections: [ToolSection] {
+        switch hub {
+        case .settings:
+            return [
+                ToolSection(title: "Appearance & Layout", rows: [
+                    ToolRow(title: "Appearance", subtitle: "Themes, palettes & layout packs", systemImage: "paintpalette.fill", tool: .appearance),
+                    ToolRow(title: "Docked layout", subtitle: "Opt-in multi-panel workspace on next login", systemImage: "rectangle.split.3x1", tool: .dockedLayout),
+                    ToolRow(title: "Quick-Prefs", subtitle: "Fast render & complexity adjustments", systemImage: "slider.horizontal.3", tool: .quickPrefs, accessibilityId: "world_quick_prefs_chip"),
+                    ToolRow(title: "Language", subtitle: "App language & script sharing", systemImage: "globe", tool: .language),
+                    ToolRow(title: "Accessibility", subtitle: "Text scale, reduce motion & remaps", systemImage: "accessibility", tool: .accessibility),
+                ]),
+                ToolSection(title: "Graphics & Rendering", rows: [
+                    ToolRow(title: "Graphics", subtitle: "Render backend & visual quality", systemImage: "sparkles", tool: .graphicsSettings),
+                    ToolRow(title: "LOD", subtitle: "Mesh level of detail & draw distance", systemImage: "cube.transparent", tool: .lodSettings),
+                    ToolRow(title: "Shadow detail", subtitle: "Spot shadows & lighting quality", systemImage: "shadow", tool: .shadowDetail),
+                    ToolRow(title: "Glow / bloom", subtitle: "Bloom intensity & glow pass", systemImage: "sun.max.fill", tool: .glow),
+                    ToolRow(title: "Motion smoothing", subtitle: "Interpolation & dead-reckoning settings", systemImage: "waveform.path", tool: .motionSmoothing),
+                ]),
+                ToolSection(title: "Controls & Avatar", rows: [
+                    ToolRow(title: "Controls", subtitle: "Movement pad, joystick & input settings", systemImage: "gamecontroller.fill", tool: .controls),
+                    ToolRow(title: "Camera", subtitle: "Camera presets, zoom & FoV", systemImage: "camera.fill", tool: .camera),
+                    ToolRow(title: "Director", subtitle: "Camera tracks & cinematic playback", systemImage: "film", tool: .director),
+                    ToolRow(title: "Animation overrider", subtitle: "Client-side AO profiles & states", systemImage: "figure.walk", tool: .clientAo),
+                    ToolRow(title: "Gestures", subtitle: "Trigger animations, sounds & text", systemImage: "mic.fill", tool: .gestures, accessibilityId: "session_gestures_button"),
+                ]),
+                ToolSection(title: "World & Tools", rows: [
+                    ToolRow(title: "Automation (/lua)", subtitle: "Run & manage macro scripts", systemImage: "terminal.fill", tool: .macroConsole),
+                    ToolRow(title: "Text mode", subtitle: "Nearby objects, sit/stand & text verbs", systemImage: "doc.plaintext", tool: .textMode),
+                    ToolRow(title: "Local Region", subtitle: "On-device region settings", systemImage: "mountain.2.fill", tool: .localRegion),
+                    ToolRow(title: "Chat logs", subtitle: "Searchable transcript history", systemImage: "text.bubble", tool: .chatLogs),
+                    ToolRow(title: "Minimap", subtitle: "Region map, markers & waypoints", systemImage: "map.fill", tool: .minimap),
+                ]),
+                ToolSection(title: "Voice, Privacy & Filters", rows: [
+                    ToolRow(title: "Voice moderation", subtitle: "Parcel voice moderation & audio processing", systemImage: "speaker.wave.2.fill", tool: .voiceModeration),
+                    ToolRow(title: "Privacy", subtitle: "Nearby recording consent settings", systemImage: "hand.raised.fill", tool: .privacy),
+                    ToolRow(title: "Message rules", subtitle: "Omnifilter chat & alert rules", systemImage: "line.3.horizontal.decrease.circle", tool: .omnifilter),
+                    ToolRow(title: "Presence & auto-reply", subtitle: "Online, Away & Busy messages", systemImage: "person.crop.circle.badge.checkmark", tool: .presenceSettings),
+                ]),
+                ToolSection(title: "Network, Cache & System", rows: [
+                    ToolRow(title: "Asset streaming", subtitle: "Priority streaming & diagnostics", systemImage: "arrow.down.circle", tool: .assetStreaming),
+                    ToolRow(title: "Cache", subtitle: "Storage usage & cache clearing", systemImage: "internaldrive", tool: .cache),
+                    ToolRow(title: "Diagnostics", subtitle: "Live session metrics & health", systemImage: "waveform.path.ecg", tool: .diagnostics, accessibilityId: "session_diagnostics_button"),
+                    ToolRow(title: "Bug reports", subtitle: "Crash logs & issue submission", systemImage: "ladybug.fill", tool: .bugReports),
+                    ToolRow(title: "Updates", subtitle: "App version & update checks", systemImage: "arrow.triangle.2.circlepath", tool: .updates),
+                    ToolRow(title: "Saved accounts", subtitle: "Switch or remove saved logins", systemImage: "person.2.fill", tool: .savedAccounts),
+                ]),
+            ]
+        case .controls:
+            return [
+                ToolSection(title: "Controls & Camera", rows: [
+                    ToolRow(title: "Controls", subtitle: "Movement pad, joystick & input settings", systemImage: "gamecontroller.fill", tool: .controls),
+                    ToolRow(title: "Camera", subtitle: "Camera presets, zoom & FoV", systemImage: "camera.fill", tool: .camera),
+                    ToolRow(title: "Director", subtitle: "Camera tracks & cinematic playback", systemImage: "film", tool: .director),
+                    ToolRow(title: "Animation overrider", subtitle: "Client-side AO profiles & states", systemImage: "figure.walk", tool: .clientAo),
+                    ToolRow(title: "Quick-Prefs", subtitle: "Fast render & complexity adjustments", systemImage: "slider.horizontal.3", tool: .quickPrefs, accessibilityId: "world_quick_prefs_chip"),
+                ]),
+            ]
+        case .diagnostics:
+            return [
+                ToolSection(title: "Diagnostics & Reports", rows: [
+                    ToolRow(title: "Diagnostics", subtitle: "Live session metrics & health", systemImage: "waveform.path.ecg", tool: .diagnostics, accessibilityId: "session_diagnostics_button"),
+                    ToolRow(title: "Bug reports", subtitle: "Crash logs & issue submission", systemImage: "ladybug.fill", tool: .bugReports),
+                    ToolRow(title: "Updates", subtitle: "App version & update checks", systemImage: "arrow.triangle.2.circlepath", tool: .updates),
+                    ToolRow(title: "Chat logs", subtitle: "Searchable transcript history", systemImage: "text.bubble", tool: .chatLogs),
+                    ToolRow(title: "Automation (/lua)", subtitle: "Run & manage macro scripts", systemImage: "terminal.fill", tool: .macroConsole),
+                ]),
+            ]
+        case .privacyAndRules:
+            return [
+                ToolSection(title: "Privacy & Message Rules", rows: [
+                    ToolRow(title: "Message rules", subtitle: "Omnifilter chat & alert rules", systemImage: "line.3.horizontal.decrease.circle", tool: .omnifilter),
+                    ToolRow(title: "Privacy", subtitle: "Nearby recording consent settings", systemImage: "hand.raised.fill", tool: .privacy),
+                ]),
+            ]
+        case .accountsAndLogs:
+            return [
+                ToolSection(title: "Account & Transcripts", rows: [
+                    ToolRow(title: "Saved accounts", subtitle: "Switch or remove saved logins", systemImage: "person.2.fill", tool: .savedAccounts),
+                    ToolRow(title: "Presence & auto-reply", subtitle: "Online, Away & Busy messages", systemImage: "person.crop.circle.badge.checkmark", tool: .presenceSettings),
+                    ToolRow(title: "Chat logs", subtitle: "Searchable transcript history", systemImage: "text.bubble", tool: .chatLogs),
+                    ToolRow(title: "L$ Balance & payments", subtitle: "View balance & payment history", systemImage: "dollarsign.circle", tool: .balance),
+                ]),
+            ]
+        case .tools:
+            return [
+                ToolSection(title: "Tools & Automation", rows: [
+                    ToolRow(title: "Automation (/lua)", subtitle: "Run & manage macro scripts", systemImage: "terminal.fill", tool: .macroConsole),
+                    ToolRow(title: "Text mode", subtitle: "Nearby objects, sit/stand & text verbs", systemImage: "doc.plaintext", tool: .textMode),
+                    ToolRow(title: "Chat logs", subtitle: "Searchable transcript history", systemImage: "text.bubble", tool: .chatLogs),
+                    ToolRow(title: "Groups", subtitle: "Group chat, notices & .ics events", systemImage: "person.3", tool: .groups),
+                ]),
+            ]
+        case .outfits:
+            return [
+                ToolSection(title: "Outfits & Avatar", rows: [
+                    ToolRow(title: "Animation overrider", subtitle: "Client-side AO profiles & states", systemImage: "figure.walk", tool: .clientAo),
+                    ToolRow(title: "Inventory", subtitle: "Folders, wearables & items", systemImage: "archivebox", tool: .inventory),
+                    ToolRow(title: "Gestures", subtitle: "Trigger animations, sounds & text", systemImage: "mic.fill", tool: .gestures, accessibilityId: "session_gestures_button"),
+                ]),
+            ]
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                ForEach(sections) { section in
+                    Section(section.title) {
+                        ForEach(section.rows) { row in
+                            Button {
+                                activeTool = row.tool
+                            } label: {
+                                HStack(spacing: 12) {
+                                    Image(systemName: row.systemImage)
+                                        .frame(width: 24)
+                                        .foregroundStyle(.tint)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(row.title)
+                                            .foregroundStyle(.primary)
+                                        Text(row.subtitle)
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    Image(systemName: "chevron.right")
+                                        .font(.caption)
+                                        .foregroundStyle(.tertiary)
+                                }
+                                .frame(minHeight: 44)
+                            }
+                            .accessibilityIdentifier(row.accessibilityId ?? "settings_tool_\(row.tool.rawValue)")
+                        }
+                    }
+                }
+            }
+            .navigationTitle(navigationTitle)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+            .sheet(item: $activeTool) { tool in
+                toolBuilder(tool)
+            }
+        }
     }
 }
