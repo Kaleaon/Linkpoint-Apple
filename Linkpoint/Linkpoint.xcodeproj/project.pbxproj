@@ -245,6 +245,9 @@
 		A1B2C3D4E5F602D0 /* ChatLogStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602D1 /* ChatLogStoreTests.swift */; };
 		A1B2C3D4E5F602CA /* ClientAoTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602CB /* ClientAoTests.swift */; };
 		A1B2C3D4E5F602B6 /* VirtualTouchJoystickTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602B7 /* VirtualTouchJoystickTests.swift */; };
+		A1B2C3D4E5F603DC /* SheetChromeModifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603DD /* SheetChromeModifier.swift */; };
+		A1B2C3D4E5F603DE /* WrappingFlowLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603DF /* WrappingFlowLayout.swift */; };
+		A1B2C3D4E5F603E0 /* WrappingFlowLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603E1 /* WrappingFlowLayoutTests.swift */; };
 		A1B2C3D4E5F600E4 /* WaypointStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600E7 /* WaypointStore.swift */; };
 		A1B2C3D4E5F600E5 /* MinimapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600E8 /* MinimapView.swift */; };
 		A1B2C3D4E5F600E9 /* Glow.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600EB /* Glow.swift */; };
@@ -575,6 +578,9 @@
 		A1B2C3D4E5F602D1 /* ChatLogStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatLogStoreTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602CB /* ClientAoTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClientAoTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602B7 /* VirtualTouchJoystickTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VirtualTouchJoystickTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F603DD /* SheetChromeModifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SheetChromeModifier.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F603DF /* WrappingFlowLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WrappingFlowLayout.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F603E1 /* WrappingFlowLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WrappingFlowLayoutTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600E7 /* WaypointStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaypointStore.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600E8 /* MinimapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinimapView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600EB /* Glow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glow.swift; sourceTree = "<group>"; };
@@ -915,6 +921,8 @@
 				A1B2C3D4E5F602C5 /* ClientAoStore.swift */,
 				A1B2C3D4E5F602C3 /* ClientAo.swift */,
 				A1B2C3D4E5F602B5 /* VirtualTouchJoystick.swift */,
+				A1B2C3D4E5F603DD /* SheetChromeModifier.swift */,
+				A1B2C3D4E5F603DF /* WrappingFlowLayout.swift */,
 				A1B2C3D4E5F600A4 /* Localizable.xcstrings */,
 				A1B2C3D4E5F6038B /* weather_precip.mat */,
 				A1B2C3D4E5F60014 /* Info.plist */,
@@ -1015,6 +1023,7 @@
 				A1B2C3D4E5F602D1 /* ChatLogStoreTests.swift */,
 				A1B2C3D4E5F602CB /* ClientAoTests.swift */,
 				A1B2C3D4E5F602B7 /* VirtualTouchJoystickTests.swift */,
+				A1B2C3D4E5F603E1 /* WrappingFlowLayoutTests.swift */,
 			);
 			name = LinkpointTests;
 			path = ../LinkpointTests;
@@ -1358,6 +1367,8 @@
 				A1B2C3D4E5F602C4 /* ClientAoStore.swift in Sources */,
 				A1B2C3D4E5F602C2 /* ClientAo.swift in Sources */,
 				A1B2C3D4E5F602B4 /* VirtualTouchJoystick.swift in Sources */,
+				A1B2C3D4E5F603DC /* SheetChromeModifier.swift in Sources */,
+				A1B2C3D4E5F603DE /* WrappingFlowLayout.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1445,6 +1456,7 @@
 				A1B2C3D4E5F602D0 /* ChatLogStoreTests.swift in Sources */,
 				A1B2C3D4E5F602CA /* ClientAoTests.swift in Sources */,
 				A1B2C3D4E5F602B6 /* VirtualTouchJoystickTests.swift in Sources */,
+				A1B2C3D4E5F603E0 /* WrappingFlowLayoutTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

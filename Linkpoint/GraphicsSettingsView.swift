@@ -135,8 +135,7 @@ struct GraphicsSettingsView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
+        Form {
                 Section {
                     Text("Switch between full Metal (Filament PBR) and Reduced Metal — the graceful-degradation tier for devices where full Metal cannot start. Metal is the only Apple backend; there is no OpenGL ES port.")
                         .font(.footnote)
@@ -615,7 +614,6 @@ struct GraphicsSettingsView: View {
                 }
                 .accessibilityIdentifier("settings_graphics_reset_button")
             }
-            .navigationTitle("Graphics & Quality")
             .onAppear {
                 prefs = bridge.graphicsRenderPreferences
                 qualityLevelDraft = Double(WorldRenderOptimization.nearestPresetLevel(
@@ -647,6 +645,6 @@ struct GraphicsSettingsView: View {
             } message: {
                 Text("Store your current Draw Distance, LOD, Shadows, Glow, Sky, VRAM, and ARC as a reusable preset.")
             }
-        }
+            .linkpointSheetChrome(title: "Graphics & Quality")
     }
 }

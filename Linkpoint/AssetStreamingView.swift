@@ -96,8 +96,7 @@ struct AssetStreamingView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
+        Form {
                 Section {
                     // The U-60 gate line (spec §3.2): the header
                     // reads the gate state from the snapshot, never
@@ -223,8 +222,7 @@ struct AssetStreamingView: View {
                     Text("The §8 C-ABI names (lp_streaming_json, lp_streaming_capabilities_json, lp_streaming_fetch_now, lp_streaming_tick) are proposals only — nothing frozen (freeze firm 152; proposed max 163). The header draft now carries the U-69 streaming section (sibling cycle-28 agent, linux-seed working tree) — the spec's \"0 stream hits\" pin is stale as of this cycle; the section adds seven pure-function declarations whose arithmetic agrees with this sheet's model.")
                 }
             }
-            .navigationTitle("Asset Streaming")
-        }
+            .linkpointSheetChrome(title: "Asset Streaming")
     }
 
     /// Pending counts while the U-60 gate is on: nil ("—") —

@@ -51,60 +51,68 @@ struct ScriptDialogView: View {
     var body: some View {
         if let dialog = bridge.scriptDialogs.first {
             NavigationStack {
-                VStack(alignment: .leading, spacing: 12) {
-                    if !dialog.ownerName.isEmpty {
-                        Text("Owner: \(dialog.ownerName)")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
-                    if !dialog.message.isEmpty {
-                        Text(dialog.message)
-                    }
-                    if dialog.isTextBox {
-                        TextField("Your reply", text: $text)
-                            .textFieldStyle(.roundedBorder)
-                            .autocorrectionDisabled()
-                            .textInputAutocapitalization(.never)
-                        Button("Submit") {
-                            submitText(dialog: dialog)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        if !dialog.ownerName.isEmpty {
+                            Text("Owner: \(dialog.ownerName)")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
                         }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.large)
-                        .disabled(text.isEmpty)
-                    } else {
-                        // Buttons in wire order, three to a row like
-                        // the official viewer's grid. The tap answers
-                        // by wire-order INDEX, not by label — two
-                        // buttons may share a label, and the sim
-                        // hears the index.
-                        ForEach(buttonRows(dialog: dialog), id: \.first?.0) { row in
-                            HStack(spacing: 8) {
-                                ForEach(row, id: \.0) { pair in
-                                    Button(pair.1.isEmpty ? "—" : pair.1) {
-                                        answerButton(dialog: dialog, index: pair.0)
+                        if !dialog.message.isEmpty {
+                            Text(dialog.message)
+                        }
+                        if dialog.isTextBox {
+                            TextField("Your reply", text: $text)
+                                .textFieldStyle(.roundedBorder)
+                                .autocorrectionDisabled()
+                                .textInputAutocapitalization(.never)
+                            Button("Submit") {
+                                submitText(dialog: dialog)
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.large)
+                            .disabled(text.isEmpty)
+                        } else {
+                            // Buttons in wire order, three to a row like
+                            // the official viewer's grid. The tap answers
+                            // by wire-order INDEX, not by label — two
+                            // buttons may share a label, and the sim
+                            // hears the index.
+                            ForEach(buttonRows(dialog: dialog), id: \.first?.0) { row in
+                                HStack(spacing: 8) {
+                                    ForEach(row, id: \.0) { pair in
+                                        Button(pair.1.isEmpty ? "—" : pair.1) {
+                                            answerButton(dialog: dialog, index: pair.0)
+                                        }
+                                        .buttonStyle(.bordered)
+                                        .controlSize(.large)
+                                        .frame(maxWidth: .infinity)
                                     }
-                                    .buttonStyle(.bordered)
-                                    .controlSize(.large)
-                                    .frame(maxWidth: .infinity)
                                 }
                             }
                         }
+                        if let notice {
+                            Text(notice)
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
                     }
-                    if let notice {
-                        Text(notice)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Button("Ignore", role: .cancel) {
-                        bridge.dismissScriptDialog(dialog)
-                        reset()
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.large)
-                    .frame(maxWidth: .infinity)
+                    .padding()
                 }
-                .padding()
+                .safeAreaInset(edge: .bottom) {
+                    VStack(spacing: 0) {
+                        Divider()
+                        Button("Ignore", role: .cancel) {
+                            bridge.dismissScriptDialog(dialog)
+                            reset()
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.large)
+                        .frame(maxWidth: .infinity)
+                        .padding()
+                    }
+                    .background(.bar)
+                }
                 .navigationTitle(dialog.displayObjectName)
                 .navigationBarTitleDisplayMode(.inline)
             }

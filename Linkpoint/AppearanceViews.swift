@@ -68,8 +68,7 @@ struct AppearanceView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
+        ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     // The live preview card (cycle 350, R2): Android
                     // mounts `LiveDesignPreviewCard` first in the
@@ -194,9 +193,8 @@ struct AppearanceView: View {
                 }
                 .padding()
             }
-            .navigationTitle(theme.header("Theme & Layout"))
             .background(theme.scheme.background.color)
-        }
+            .linkpointSheetChrome(title: theme.header("Theme & Layout"))
     }
 }
 

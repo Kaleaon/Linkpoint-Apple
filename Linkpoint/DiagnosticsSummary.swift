@@ -87,18 +87,16 @@ struct DiagnosticsSummaryView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            List {
+        List {
                 Section {
                     ForEach(lines, id: \.self) { line in
                         Text(line)
                     }
                 }
             }
-            .navigationTitle("Diagnostics")
             .onAppear {
                 bridge.refreshDiagnosticsState()
             }
-        }
+            .linkpointSheetChrome(title: "Diagnostics")
     }
 }

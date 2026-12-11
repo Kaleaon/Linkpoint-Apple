@@ -62,8 +62,7 @@ struct GlowSettingsView: View {
     @EnvironmentObject private var bridge: SessionBridge
 
     var body: some View {
-        NavigationStack {
-            Form {
+        Form {
                 Section {
                     Toggle(isOn: Binding(
                         get: { bridge.glowOn },
@@ -92,8 +91,6 @@ struct GlowSettingsView: View {
                     Text("Bloom fires on any pixel brighter than 1.0 — in practice, glowing faces. The viewer's own glow pass is alpha-driven; Filament has no equivalent, so the threshold is the selection mechanism.")
                 }
             }
-            .navigationTitle("Glow / bloom")
-            .navigationBarTitleDisplayMode(.inline)
-        }
+            .linkpointSheetChrome(title: "Glow / bloom")
     }
 }

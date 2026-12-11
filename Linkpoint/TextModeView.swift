@@ -154,7 +154,7 @@ struct TextModeView: View {
                                 .foregroundStyle(.secondary)
                         }
                     }
-                    HStack(spacing: 12) {
+                    WrappingFlowLayout(horizontalSpacing: 8, verticalSpacing: 8) {
                         Button("Touch") {
                             bridge.touchObject(localId: object.localId)
                             status = "Touched object \(object.localId)."
