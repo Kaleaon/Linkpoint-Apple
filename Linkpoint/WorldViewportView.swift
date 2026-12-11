@@ -21,7 +21,7 @@ struct WorldMetalSurfaceRepresentable: UIViewRepresentable {
     let requestedBackend: RenderBackend
     let qualityConfig: WorldRenderQualityConfig
     let isForegroundActive: Bool
-    @Binding var cameraPose: WorldCameraPose
+    @Binding var cameraPose: WorldOrbitCameraPose
     let bridge: SessionBridge
     let onEngineUnavailable: (String) -> Void
 
@@ -58,12 +58,12 @@ struct WorldMetalSurfaceRepresentable: UIViewRepresentable {
     final class Coordinator {
         private let requestedBackend: RenderBackend
         private var qualityConfig: WorldRenderQualityConfig
-        private let cameraPoseBinding: Binding<WorldCameraPose>
+        private let cameraPoseBinding: Binding<WorldOrbitCameraPose>
         private weak var bridge: SessionBridge?
         private let onEngineUnavailable: (String) -> Void
 
         private var engine: FilamentMetalRenderEngine?
-        private var currentPose: WorldCameraPose
+        private var currentPose: WorldOrbitCameraPose
         private var hasAttachedLayer: Bool = false
         private var isForegroundActive: Bool = true
         private var didFailToStart: Bool = false
@@ -71,7 +71,7 @@ struct WorldMetalSurfaceRepresentable: UIViewRepresentable {
         init(
             requestedBackend: RenderBackend,
             qualityConfig: WorldRenderQualityConfig,
-            cameraPose: Binding<WorldCameraPose>,
+            cameraPose: Binding<WorldOrbitCameraPose>,
             bridge: SessionBridge,
             onEngineUnavailable: @escaping (String) -> Void
         ) {
@@ -129,7 +129,7 @@ struct WorldMetalSurfaceRepresentable: UIViewRepresentable {
             engine?.applyQuality(config)
         }
 
-        func updateCamera(_ pose: WorldCameraPose) {
+        func updateCamera(_ pose: WorldOrbitCameraPose) {
             guard pose != currentPose else { return }
             currentPose = pose
             engine?.updateCamera(pose)
@@ -266,7 +266,7 @@ struct WorldViewportView: View {
     var onOpenVoiceControls: () -> Void = {}
     var onSelectToolItem: (WorldToolsMenuItem) -> Void = { _ in }
 
-    @State private var cameraPose: WorldCameraPose = .default
+    @State private var cameraPose: WorldOrbitCameraPose = .default
     @State private var cockpit = WorldCockpitState()
     @State private var fallbackPlaceholderReason: String?
 

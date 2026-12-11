@@ -15,28 +15,28 @@ final class WorldRenderEngineTests: XCTestCase {
     // MARK: - Camera pose orbit & pinch clamping
 
     func testCameraOrbitUpdatesYawAndClampsPitch() {
-        var pose = WorldCameraPose.default
+        var pose = WorldOrbitCameraPose.default
         let initialYaw = pose.yawRadians
         pose.applyOrbitDelta(dxPoints: 100, dyPoints: 0)
         XCTAssertLessThan(pose.yawRadians, initialYaw)
 
         pose.applyOrbitDelta(dxPoints: 0, dyPoints: 10_000)
-        XCTAssertEqual(pose.pitchRadians, WorldCameraPose.maxPitchRadians, accuracy: 1e-5)
+        XCTAssertEqual(pose.pitchRadians, WorldOrbitCameraPose.maxPitchRadians, accuracy: 1e-5)
 
         pose.applyOrbitDelta(dxPoints: 0, dyPoints: -20_000)
-        XCTAssertEqual(pose.pitchRadians, WorldCameraPose.minPitchRadians, accuracy: 1e-5)
+        XCTAssertEqual(pose.pitchRadians, WorldOrbitCameraPose.minPitchRadians, accuracy: 1e-5)
     }
 
     func testCameraPinchZoomClampsToAccessibilityLimits() {
-        var pose = WorldCameraPose.default
+        var pose = WorldOrbitCameraPose.default
         pose.applyPinchScale(2.0)
         XCTAssertEqual(pose.distanceMeters, 3.0, accuracy: 1e-4)
 
         pose.applyPinchScale(100.0)
-        XCTAssertEqual(pose.distanceMeters, WorldCameraPose.minDistanceMeters, accuracy: 1e-4)
+        XCTAssertEqual(pose.distanceMeters, WorldOrbitCameraPose.minDistanceMeters, accuracy: 1e-4)
 
         pose.applyPinchScale(0.01)
-        XCTAssertEqual(pose.distanceMeters, WorldCameraPose.maxDistanceMeters, accuracy: 1e-4)
+        XCTAssertEqual(pose.distanceMeters, WorldOrbitCameraPose.maxDistanceMeters, accuracy: 1e-4)
     }
 
     // MARK: - Quality tier resolution (.metal vs .metalReduced)

@@ -46,6 +46,14 @@
 
 import Foundation
 
+/// Quaternion delta for avatar bone poser overrides.
+struct PoserQuat: Equatable {
+    var x: Float
+    var y: Float
+    var z: Float
+    var w: Float
+}
+
 enum PoseRiggedUnifyPolicy {
 
     /// Android WorldRenderer.AVATAR_SKIN_DISTANCE.

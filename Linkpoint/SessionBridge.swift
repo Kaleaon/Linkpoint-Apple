@@ -2904,7 +2904,7 @@ final class SessionBridge: ObservableObject {
     @Published var movementLocomotion = MovementLocomotionState()
     /// Shell AutoPilot state (trunk `autoPilot: StateFlow`,
     /// B346-2). Defaults Idle; manual input cancels it.
-    @Published var movementAutoPilotState = AutoPilotState.idle
+    @Published var movementAutoPilotState = MovementAutoPilotState.idle
     /// Whether the last dispatch reached the grid (B346-1).
     @Published var movementWireState = MovementWireState.pendingBaseGapB346_1
     /// Last state handed to `setMovement` (nil until the loop

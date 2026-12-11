@@ -1,7 +1,11 @@
 // XCTest mirror of BackgroundSessionVectors.py (cycle 426,
 // STAGED). Apple proof pending — no Xcode on this VM.
 import XCTest
+#if canImport(LinkpointCore)
+@testable import LinkpointCore
+#else
 @testable import Linkpoint
+#endif
 
 final class BackgroundSessionPolicyTests: XCTestCase {
     typealias P = BackgroundSessionPolicy

@@ -33,7 +33,7 @@ struct WorldViewportSize: Equatable {
 /// Live 3D camera pose for the Filament Metal viewport.
 /// Uses Second Life's Z-up world convention (east +X, north +Y, up +Z)
 /// converted at the Filament boundary where needed.
-struct WorldCameraPose: Equatable {
+struct WorldOrbitCameraPose: Equatable {
     var targetX: Float
     var targetY: Float
     var targetZ: Float
@@ -54,7 +54,7 @@ struct WorldCameraPose: Equatable {
     static let maxPitchRadians: Float = 1.45
     static let defaultOrbitRadiansPerPoint: Float = 0.008
 
-    static let `default` = WorldCameraPose(
+    static let `default` = WorldOrbitCameraPose(
         targetX: 128.0,
         targetY: 128.0,
         targetZ: 25.0,
@@ -398,7 +398,7 @@ protocol WorldRenderEngine: AnyObject {
     func applyQuality(_ config: WorldRenderQualityConfig)
 
     /// Update the live 3D camera pose (orbit, zoom, presets).
-    func updateCamera(_ pose: WorldCameraPose)
+    func updateCamera(_ pose: WorldOrbitCameraPose)
 
     /// Synchronize point/spot lights (`FilamentLightSyncAction`) and directional sun CSM shadows.
     func syncLights(

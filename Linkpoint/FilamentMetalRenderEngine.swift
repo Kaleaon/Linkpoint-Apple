@@ -35,7 +35,7 @@ final class FilamentMetalRenderEngine: WorldRenderEngine {
     private weak var attachedLayer: CAMetalLayer?
     private var viewportSize: WorldViewportSize = .zero
     private var qualityConfig: WorldRenderQualityConfig
-    private var cameraPose: WorldCameraPose = .default
+    private var cameraPose: WorldOrbitCameraPose = .default
 
     private var isPaused: Bool = false
     private var isDestroyed: Bool = false
@@ -61,7 +61,7 @@ final class FilamentMetalRenderEngine: WorldRenderEngine {
 
     /// Invoked each rendered frame before commit so the host can run
     /// `SessionBridge.syncFilamentLights` and push live light actions.
-    var onBeforeFrameRender: ((_ pose: WorldCameraPose, _ frameIntervalSeconds: Double) -> Void)?
+    var onBeforeFrameRender: ((_ pose: WorldOrbitCameraPose, _ frameIntervalSeconds: Double) -> Void)?
 
     private var lastFrameTimestampNs: UInt64 = 0
 
@@ -248,7 +248,7 @@ final class FilamentMetalRenderEngine: WorldRenderEngine {
         }
     }
 
-    func updateCamera(_ pose: WorldCameraPose) {
+    func updateCamera(_ pose: WorldOrbitCameraPose) {
         cameraPose = pose
         guard let bridge, bridge.isAlive else { return }
         let eye = pose.eyePosition
