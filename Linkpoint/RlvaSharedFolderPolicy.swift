@@ -567,15 +567,20 @@ enum RlvaSharedFolderPolicy {
         guard includeWornState else {
             return children.map(\.name).joined(separator: ",")
         }
-        var entries = ["|\(wornMask(in: inv, folderId: target.id,
-                                    wornItemIds: wornItemIds,
-                                    effectiveAssetType: effectiveAssetType,
-                                    linkTargetId: linkTargetId))"]
+        let targetMask = wornMask(
+            in: inv, folderId: target.id,
+            wornItemIds: wornItemIds,
+            effectiveAssetType: effectiveAssetType,
+            linkTargetId: linkTargetId
+        )
+        var entries = ["|\(targetMask)"]
         for child in children {
-            entries.append("\(child.name)|\(wornMask(
+            let childMask = wornMask(
                 in: inv, folderId: child.id, wornItemIds: wornItemIds,
                 effectiveAssetType: effectiveAssetType,
-                linkTargetId: linkTargetId))")
+                linkTargetId: linkTargetId
+            )
+            entries.append("\(child.name)|\(childMask)")
         }
         return entries.joined(separator: ",")
     }
