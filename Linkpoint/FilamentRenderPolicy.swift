@@ -245,11 +245,12 @@ enum FilamentRenderPolicy {
     /// Filament so it cannot wash out the screen.
     static let maxFilamentGodRaysStrength: Float = 0.45
 
-    /// Sky-dome radius the 853f4c00 materials project onto: 1050 m,
+    /// Sky-dome radius the 96331384 materials project onto: 1060 m,
     /// below `cameraFarMeters` (1100 m) and above max draw distance
     /// (512 m). Pinned in the `.mat` vertex shaders
-    /// (`getWorldCameraPosition() + getPosition().xyz * 1050.0`).
-    static let skyDomeRadiusMeters: Float = 1050
+    /// (`getWorldCameraPosition() + p * 1060.0`, world vertex domain;
+    /// nested shells in SkyWorldDomainPolicy).
+    static let skyDomeRadiusMeters: Float = 1060
 
     /// Camera far plane (Android `CAMERA_FAR`; iOS
     /// `sunShadowCameraFar = 1100.0`, `SunShadow.swift:169`).
