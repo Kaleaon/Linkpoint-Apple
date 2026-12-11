@@ -1,0 +1,72 @@
+// Linkpoint for iOS — HttpResponseCapPolicy tests
+// (mirror cycle 455, STAGED; UNVERIFIED-ON-APPLE, no Xcode).
+// Vectors mirror Android HttpResponseCapTest /
+// OkHttpViewerHttpCapTest boundary cases.
+
+import XCTest
+@testable import Linkpoint
+
+final class HttpResponseCapPolicyTests: XCTestCase {
+    func testConstants() {
+        XCTAssertEqual(HttpResponseCapPolicy.defaultMaxResponseBytes, 16 * 1024 * 1024)
+        XCTAssertEqual(HttpResponseCapPolicy.maxErrorResponseBytes, 64 * 1024)
+        XCTAssertEqual(HttpResponseCapPolicy.maxHeaderBytes, 64 * 1024)
+        XCTAssertEqual(HttpResponseCapPolicy.maxCapabilityResponseBytes, 1 * 1024 * 1024)
+        XCTAssertEqual(HttpResponseCapPolicy.maxSoundBytes, 4 * 1024 * 1024)
+        XCTAssertEqual(HttpResponseCapPolicy.maxTextureResponseBytes, 32 * 1024 * 1024)
+        XCTAssertEqual(HttpResponseCapPolicy.maxMeshResponseBytes, 32 * 1024 * 1024)
+        XCTAssertEqual(HttpResponseCapPolicy.maxSculptResponseBytes, 32 * 1024 * 1024)
+    }
+
+    func testEffectiveCapCapsErrorsAt64KiB() throws {
+        let d = HttpResponseCapPolicy.defaultMaxResponseBytes
+        XCTAssertEqual(try HttpResponseCapPolicy.effectiveCap(status: 200, maxResponseBytes: d), d)
+        XCTAssertEqual(try HttpResponseCapPolicy.effectiveCap(status: 399, maxResponseBytes: d), d)
+        XCTAssertEqual(try HttpResponseCapPolicy.effectiveCap(status: 404, maxResponseBytes: d), 64 * 1024)
+        XCTAssertEqual(try HttpResponseCapPolicy.effectiveCap(status: 500, maxResponseBytes: d), 64 * 1024)
+        XCTAssertEqual(try HttpResponseCapPolicy.effectiveCap(status: 500, maxResponseBytes: 1024), 1024)
+        XCTAssertEqual(try HttpResponseCapPolicy.effectiveCap(status: 200, maxResponseBytes: 0), 0)
+    }
+
+    func testNegativeCapRejected() {
+        XCTAssertThrowsError(try HttpResponseCapPolicy.effectiveCap(status: 200, maxResponseBytes: -1)) {
+            XCTAssertEqual($0 as? HttpResponseCapError, .negativeCap(-1))
+        }
+        XCTAssertThrowsError(try HttpResponseCapPolicy.checkCached(size: 0, maxResponseBytes: -5))
+    }
+
+    func testDeclaredLengthUpfront() throws {
+        try HttpResponseCapPolicy.checkDeclaredLength(-1, limit: 64 * 1024)
+        try HttpResponseCapPolicy.checkDeclaredLength(64 * 1024, limit: 64 * 1024)
+        XCTAssertThrowsError(
+            try HttpResponseCapPolicy.checkDeclaredLength(100 * 1024 * 1024, limit: 64 * 1024)) {
+            XCTAssertEqual($0 as? HttpResponseCapError,
+                           .declaredLengthExceeds(declared: 100 * 1024 * 1024, limit: 64 * 1024))
+        }
+    }
+
+    func testInitialCapacityNeverPreallocates() {
+        XCTAssertEqual(HttpResponseCapPolicy.initialCapacity(declaredLength: 100 * 1024 * 1024, limit: 64 * 1024), 65_536)
+        XCTAssertEqual(HttpResponseCapPolicy.initialCapacity(declaredLength: 100, limit: 64 * 1024), 100)
+        XCTAssertEqual(HttpResponseCapPolicy.initialCapacity(declaredLength: -1, limit: 64 * 1024), 8_192)
+        XCTAssertEqual(HttpResponseCapPolicy.initialCapacity(declaredLength: 0, limit: 1024), 1024)
+    }
+
+    func testStreamingExactCapAndOverflow() throws {
+        var total = 0
+        total = try HttpResponseCapPolicy.accumulate(total: total, chunkCount: 40 * 1024, limit: 40 * 1024)
+        XCTAssertEqual(total, 40 * 1024)
+        XCTAssertThrowsError(
+            try HttpResponseCapPolicy.accumulate(total: total, chunkCount: 1, limit: 40 * 1024)) {
+            XCTAssertEqual($0 as? HttpResponseCapError, .bodyExceeds(limit: 40 * 1024))
+        }
+    }
+
+    func testCachedHitGuard() throws {
+        try HttpResponseCapPolicy.checkCached(size: 1024, maxResponseBytes: 1024)
+        XCTAssertThrowsError(try HttpResponseCapPolicy.checkCached(size: 1025, maxResponseBytes: 1024)) {
+            XCTAssertEqual($0 as? HttpResponseCapError,
+                           .cachedBodyExceeds(size: 1025, limit: 1024))
+        }
+    }
+}
