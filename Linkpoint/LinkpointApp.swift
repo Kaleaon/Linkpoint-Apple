@@ -293,6 +293,17 @@ struct ConnectedView: View {
     @State private var showingAssetUpload = false
     @State private var showingDockedLayout = false
 
+    /// The Quick-Prefs sheet (mirror cycle 344, Android
+    /// a60b1d1c `WorldScreen` cockpit "Quick" chip,
+    /// testTag `world_quick_prefs_chip`). iOS mount: a sheet
+    /// from ConnectedView, NOT an in-world overlay — there is
+    /// no 3D world viewport on iOS yet (the placeholder in
+    /// `sessionHeaderSection`). When the Metal world view
+    /// lands, the mount moves to the cockpit chip and this
+    /// sheet becomes the in-world panel; the drawer itself
+    /// does not change.
+    @State private var showingQuickPrefs = false
+
     /// Whether the bridge reports a connected session (for the
     /// teleport progress sheet's disconnected hint).
     private var isConnected: Bool {
@@ -420,6 +431,10 @@ struct ConnectedView: View {
         Button("Camera") { showingCamera = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
+        Button("Quick-Prefs") { showingQuickPrefs = true }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
+            .accessibilityIdentifier("world_quick_prefs_chip")
         Button("Director") { showingDirector = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
@@ -539,6 +554,10 @@ struct ConnectedView: View {
             .sheet(isPresented: $showingMacroConsole) { MacroConsoleView() }
             .sheet(isPresented: $showingTextMode) { TextModeView() }
             .sheet(isPresented: $showingGestures) { GesturesView() }
+            .sheet(isPresented: $showingQuickPrefs) {
+                QuickPrefsView()
+                    .environmentObject(bridge)
+            }
             .sheet(isPresented: $showingMinimap) {
                 MinimapView()
                     .environmentObject(bridge)

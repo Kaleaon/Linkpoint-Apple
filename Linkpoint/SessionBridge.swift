@@ -1136,6 +1136,16 @@ final class SessionBridge: ObservableObject {
             awayMessage: storedPresence.awayMessage,
             busyMessage: storedPresence.busyMessage,
             busyAutoDeclineTp: storedPresence.busyAutoDeclineTp)
+
+        // Mirror cycle 344: restore the persisted max avatar
+        // complexity (trunk key `max_avatar_complexity`).
+        // Unknown / out-of-range stored values fall back to
+        // the 120,000 default (T16 rule: never crash, never
+        // surface a raw stored value).
+        let storedComplexity = UserDefaults.standard.integer(forKey: "max_avatar_complexity")
+        self.quickPrefsMaxAvatarComplexity = storedComplexity == 0
+            ? QuickPrefsMath.complexityDefault
+            : min(max(storedComplexity, QuickPrefsMath.complexityMin), QuickPrefsMath.complexityMax)
         // U-63 pre-login rule (D-LANG-5, mirror cycle 27): before
         // any account is chosen the shell renders in the system
         // language — but a REMEMBERED account is a chosen one,
@@ -2832,6 +2842,37 @@ final class SessionBridge: ObservableObject {
     /// receipt-path hook is a pending item (§7).
     private let presenceAutoReplyPolicy = PresenceAutoReplyPolicy()
 
+    /// Quick-Prefs drawer state (mirror cycle 344, Android
+    /// a60b1d1c `QuickPrefsDrawer.kt` + `ViewerHost` flows).
+    /// Session-only unless noted: the grid verbs for Always
+    /// Run / hover-height sync / fixed environment do not
+    /// exist in linkpoint-base yet (U-67 in flight), so these
+    /// hold + persist locally and are never faked as live on
+    /// the grid (same honesty rule as cycle 343's presence).
+    /// Published so the drawer follows one value.
+    /// Always Run (Android `ViewerSession._alwaysRun`,
+    /// default false). Session-only: the `setAlwaysRun`
+    /// message send is pending the base verb.
+    @Published var quickPrefsAlwaysRun: Bool = false
+    /// Hover height in metres, clamped to ±0.50, dead-zoned
+    /// at 0.004 (spec §3.4, T6). Persisted per avatar (trunk
+    /// key `avatar_hover_z_<UUID>`); grid sync pending.
+    @Published var quickPrefsHoverHeight: Float = 0
+    /// Flight Mode switch state (Android WorldScreen-local
+    /// `fly`). Session-only UI state: the climb logic has no
+    /// iOS owner until the world view lands.
+    @Published var quickPrefsIsFlying: Bool = false
+    /// Active sky preset highlight (T4: local fiction — never
+    /// read back from the environment). Default Region.
+    @Published var quickPrefsSkyPreset: QuickSkyPreset = .region
+    /// Active camera preset highlight (T4: local fiction).
+    /// Default Rear.
+    @Published var quickPrefsCameraPreset: QuickCameraPreset = .rear
+    /// Max avatar complexity in ARC (trunk key
+    /// `max_avatar_complexity`, default 120,000). Quantised
+    /// to 5,000-ARC steps on write (T17).
+    @Published var quickPrefsMaxAvatarComplexity: Int = QuickPrefsMath.complexityDefault
+
     /// The account the chat-log file belongs to (mirror cycle 340,
     /// Android a60b1d1c): set at login, cleared at logout. The file
     /// is per-account, never per-session — the transcript survives
@@ -3313,6 +3354,102 @@ final class SessionBridge: ObservableObject {
             fromGroup: fromGroup,
             isStandardAgentIm: isStandardAgentIm,
             nowMs: Int64(Date().timeIntervalSince1970 * 1000))
+    }
+
+    // MARK: - Quick-Prefs (mirror cycle 344, Android a60b1d1c)
+
+    /// Set Always Run (Android `ViewerSession.setAlwaysRun`).
+    /// Session-only for now: the `Messages.setAlwaysRun`
+    /// send needs a base verb (U-67). Flipping the switch
+    /// while disconnected changes local state only — same
+    /// rule as Android's offline tap (spec §3.3, T8).
+    func setQuickPrefsAlwaysRun(_ enabled: Bool) {
+        quickPrefsAlwaysRun = enabled
+    }
+
+    /// Set the hover height in metres (Android
+    /// `ViewerHost.setLocalHoverHeight`). Clamps to ±0.50,
+    /// snaps |v| < 0.015 to 0, dead-zones |v| < 0.004 to 0
+    /// (T6 — three distinct epsilons, kept distinct), and
+    /// persists per avatar. `syncImmediately` mirrors the
+    /// Android signature: the Reset path passes true, slider
+    /// drags pass false (T7 — the 220 ms debounce belongs to
+    /// the future grid-sync path; until the base verb lands
+    /// the flag is recorded, not acted on).
+    func setQuickPrefsHoverHeight(_ height: Float, syncImmediately: Bool) {
+        let clamped = min(max(height, QuickPrefsMath.hoverMin), QuickPrefsMath.hoverMax)
+        let deadZoned = abs(clamped) < QuickPrefsMath.hoverResetEpsilon ? 0 : clamped
+        let snapped = QuickPrefsMath.snapHover(deadZoned)
+        quickPrefsHoverHeight = snapped
+        if let selfId {
+            UserDefaults.standard.set(
+                snapped,
+                forKey: "avatar_hover_z_\(selfId.uuidString)")
+        }
+        _ = syncImmediately
+    }
+
+    /// Set Flight Mode (Android WorldScreen `fly` + the
+    /// drawer's `onToggleFly`). Session-only UI state: turning
+    /// fly off cancels the climb job on Android; iOS has no
+    /// climb job until the world view lands, so this records
+    /// the switch and nothing else.
+    func setQuickPrefsFlying(_ flying: Bool) {
+        quickPrefsIsFlying = flying
+    }
+
+    /// Apply a Quick-Prefs sky preset (Android
+    /// `applyQuickSkyPreset`). RECORDS the selection only:
+    /// applying a fixed environment needs a base verb
+    /// (`setFixedEnvironment` / `clearFixedEnvironment`)
+    /// that does not exist yet (U-67). The numbers live in
+    /// `QuickSkyPreset` — they are the payload for that verb
+    /// when it lands. Region is a CLEAR, not a sky (T11).
+    func applyQuickSkyPreset(_ preset: QuickSkyPreset) {
+        quickPrefsSkyPreset = preset
+    }
+
+    /// Apply a Quick-Prefs camera preset (Android
+    /// `applyQuickCameraPreset`). Returns true when the live
+    /// camera was actually moved. Rear/Front/Side go through
+    /// the existing `applyCameraPreset` with the built-in
+    /// preset names (offset-based official preset files —
+    /// T1: iOS has no yaw to accumulate). Overhead has no
+    /// iOS built-in preset and Mouselook has no bridge mode
+    /// setter, so both return false and only the highlight
+    /// moves (the view says so). Reset is the caller's job:
+    /// it applies `.rear` and forces the highlight to Rear
+    /// (T2 — Reset is NOT Rear on Android either).
+    @discardableResult
+    func applyQuickCameraPreset(_ preset: QuickCameraPreset) -> Bool {
+        guard let name = preset.iosPresetName else { return false }
+        return applyCameraPreset(name)
+    }
+
+    /// Set the max avatar complexity (Android
+    /// `Prefs.maxAvatarComplexity`). Quantised to 5,000-ARC
+    /// steps and clamped to 20,000–350,000 (T17); persisted
+    /// under the trunk key `max_avatar_complexity`. There is
+    /// no live renderer consumer on iOS yet — the value is
+    /// held for the renderer leg, like the snapshot's `arc`
+    /// field (`GraphicsRenderSettings`, codec default 120k).
+    func setQuickPrefsMaxAvatarComplexity(_ arc: Int) {
+        let clamped = min(max(arc, QuickPrefsMath.complexityMin), QuickPrefsMath.complexityMax)
+        let quantised = (clamped / QuickPrefsMath.complexityStep) * QuickPrefsMath.complexityStep
+        quickPrefsMaxAvatarComplexity = quantised
+        UserDefaults.standard.set(quantised, forKey: "max_avatar_complexity")
+    }
+
+    /// Set Battery Saver (Android `Prefs.battery_saver_enabled`).
+    /// The effect (50%–72% render scale + 30 FPS cap) is
+    /// already host-side via `GraphicsRenderPreferences`
+    /// (T13); this only flips the boolean through the
+    /// existing preferences commit path (which persists it
+    /// under the logged-in account).
+    func setQuickPrefsBatterySaver(_ enabled: Bool) {
+        var prefs = graphicsRenderPreferences
+        prefs.batterySaverEnabled = enabled
+        updateGraphicsRenderPreferences(prefs)
     }
 
     // MARK: - Chat log verbs (mirror cycle 340, Android a60b1d1c)
