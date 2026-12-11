@@ -70,6 +70,10 @@ struct InventoryView: View {
     @State private var notecardLoading = false
     @State private var notecardError: String?
     @State private var notecardReloadNonce = 0
+    // Mirror cycle 342: texture preview modal (primary tap on a
+    // texture item) and the create/edit notecard editor.
+    @State private var previewingTexture: InventoryItemInfo?
+    @State private var notecardEditorMode: NotecardEditMode?
 
     private var snapshot: InventorySnapshot { bridge.inventorySnapshot }
 
@@ -111,6 +115,11 @@ struct InventoryView: View {
         NavigationStack {
             VStack(spacing: 0) {
                 headerRow
+                if bridge.unpackProgress != .idle {
+                    InventoryUnpackStatusBanner(state: bridge.unpackProgress) {
+                        bridge.dismissUnpackProgress()
+                    }
+                }
                 searchField
                 filterTabRow
                 if let error {
@@ -197,6 +206,25 @@ struct InventoryView: View {
                 onToggleFavourite: { item in
                     activeSheetTarget = nil
                     bridge.toggleInventoryFavourite(itemId: item.id)
+                },
+                onEditNotecard: { item in
+                    activeSheetTarget = nil
+                    if let assetId = item.assetId {
+                        Task {
+                            let existing = await withCheckedContinuation { (continuation: CheckedContinuation<String, Never>) in
+                                bridge.fetchNotecardText(assetId: assetId) { body, _ in
+                                    continuation.resume(returning: body ?? "")
+                                }
+                            }
+                            notecardEditorMode = .edit(item: item, initialText: existing)
+                        }
+                    } else {
+                        notecardEditorMode = .edit(item: item, initialText: "")
+                    }
+                },
+                onUnpackBox: { item in
+                    activeSheetTarget = nil
+                    bridge.unpackBoxItem(item: item)
                 })
         }
         .sheet(item: $movingTarget) { target in
@@ -308,11 +336,37 @@ struct InventoryView: View {
                 loading: notecardLoading,
                 error: notecardError,
                 onRetry: { notecardReloadNonce += 1 },
+                onEdit: {
+                    let currentBody = notecardBody ?? ""
+                    guard let card = readingNotecard else { return }
+                    readingNotecard = nil
+                    notecardEditorMode = .edit(item: card, initialText: currentBody)
+                },
                 onOpenSlurl: { dest in
                     readingNotecard = nil
                     bridge.queueTeleportPrompt(dest)
                 },
                 onClose: { readingNotecard = nil })
+        }
+        .sheet(item: $previewingTexture) { item in
+            InventoryTexturePreviewView(item: item, loadImage: { _ in
+                // D342.3: no J2K fetch source on iOS yet.
+                .failure(TexturePreviewLoadError.noFetchSource)
+            }, onDismiss: { previewingTexture = nil })
+        }
+        .sheet(item: $notecardEditorMode) { mode in
+            NotecardEditorView(
+                mode: mode,
+                onSave: { title, body in
+                    switch mode {
+                    case .create(let folderId):
+                        try await bridge.createNotecard(folderId: folderId, name: title, body: body)
+                    case .edit(let item, _):
+                        try await bridge.saveNotecardText(item: item, body: body)
+                    }
+                },
+                onSaved: { _ in notecardEditorMode = nil },
+                onDismiss: { notecardEditorMode = nil })
         }
     }
 
@@ -471,6 +525,8 @@ struct InventoryView: View {
         case .openNotecardReader:
             notecardReloadNonce = 0
             readingNotecard = item
+        case .openTexturePreview:
+            previewingTexture = item
         case .openActionSheet:
             activeSheetTarget = .item(item)
         }
@@ -695,6 +751,11 @@ private struct InventoryActionSheetView: View {
     /// Mirror cycle 140: star / unstar one item (the pc's
     /// "★ Favourite" button, as an action-sheet row on iOS).
     let onToggleFavourite: (InventoryItemInfo) -> Void
+    /// Mirror cycle 342: edit this notecard (Android's "Edit
+    /// Notecard" sheet row) and unpack a boxed object (Android's
+    /// "Unpack Box (Rez & Copy Contents)" row, assetType 6 only).
+    let onEditNotecard: (InventoryItemInfo) -> Void
+    let onUnpackBox: (InventoryItemInfo) -> Void
 
     @Environment(\.dismiss) private var dismiss
 
@@ -755,6 +816,12 @@ private struct InventoryActionSheetView: View {
                             } label: {
                                 Label("Read Notecard", systemImage: "doc.text")
                             }
+                            Button {
+                                onEditNotecard(item)
+                            } label: {
+                                Label("Edit Notecard", systemImage: "square.and.pencil")
+                            }
+                            .accessibilityIdentifier("inventory_sheet_edit_notecard")
                         case InventoryActionLogic.assetGesture:
                             Button {
                                 dismiss()
@@ -764,6 +831,21 @@ private struct InventoryActionSheetView: View {
                             }
                         default:
                             EmptyView()
+                        }
+                        if item.assetType == InventoryActionLogic.assetObject {
+                            Button {
+                                onUnpackBox(item)
+                            } label: {
+                                Label {
+                                    Text("Unpack Box (Rez & Copy Contents)")
+                                    Text("Rezzes box, copies contents into a folder, then cleans up")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                } icon: {
+                                    Image(systemName: "archivebox")
+                                }
+                            }
+                            .accessibilityIdentifier("inventory_sheet_unpack_box")
                         }
                     }
                     if caps.canCreateSubfolder {
@@ -933,6 +1015,7 @@ private struct InventoryNotecardReaderView: View {
     let loading: Bool
     let error: String?
     let onRetry: () -> Void
+    let onEdit: () -> Void
     let onOpenSlurl: (SlurlDestination) -> Void
     let onClose: () -> Void
 
@@ -984,6 +1067,12 @@ private struct InventoryNotecardReaderView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close") { onClose() }
+                }
+                if !loading {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button("Edit") { onEdit() }
+                            .accessibilityIdentifier("inventory_notecard_edit_button")
+                    }
                 }
             }
         }

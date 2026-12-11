@@ -429,6 +429,7 @@ enum InventoryTarget: Identifiable, Equatable {
 enum InventoryPrimaryTapDecision {
     case openLandmarkTeleportConfirm
     case openNotecardReader
+    case openTexturePreview
     case openActionSheet
 }
 
@@ -458,16 +459,18 @@ struct InventoryVisibleEntries: Equatable {
 /// "Item" there — D83-2, each kept verbatim from its own trunk
 /// source; unifying them would change a user-visible string).
 enum InventoryActionLogic {
+    static let assetTexture = 0
     static let assetLandmark = 3
     static let assetClothing = 5
     static let assetObject = 6
     static let assetNotecard = 7
     static let assetBodyPart = 13
+    static let assetAnimation = 20
     static let assetGesture = 21
 
     static func assetTypeLabel(_ type: Int) -> String {
         switch type {
-        case 0: return "Texture"
+        case assetTexture: return "Texture"
         case 1: return "Sound"
         case 2: return "Calling card"
         case assetLandmark: return "Landmark"
@@ -476,7 +479,7 @@ enum InventoryActionLogic {
         case assetNotecard: return "Notecard"
         case 10: return "Script"
         case assetBodyPart: return "Body part"
-        case 20: return "Animation"
+        case assetAnimation: return "Animation"
         case assetGesture: return "Gesture"
         case 49: return "Mesh"
         case 56: return "Settings"
@@ -512,6 +515,7 @@ enum InventoryActionLogic {
         switch item.assetType {
         case assetLandmark: return .openLandmarkTeleportConfirm
         case assetNotecard: return .openNotecardReader
+        case assetTexture: return .openTexturePreview
         default: return .openActionSheet
         }
     }

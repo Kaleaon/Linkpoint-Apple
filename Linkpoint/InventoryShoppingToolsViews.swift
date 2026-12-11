@@ -1,0 +1,438 @@
+// Linkpoint for iOS — inventory shopping tools: SwiftUI views (mirror cycle 342).
+//
+// The three views from Android `InventoryShoppingToolsUi.kt`
+// (a60b1d1c, blob e9572564…): the inline zoomable J2K texture
+// preview, the create/edit notecard editor, and the unpack
+// progress banner — translated to iOS parameters (single-window
+// phone/tablet, safe areas, touch input, 44pt minimum targets,
+// MagnificationGesture + DragGesture for pinch/pan, ShareLink /
+// UIPasteboard for copy). Strings, test identifiers, zoom/pan
+// clamps and state rules are verbatim from Android; the pure
+// logic lives in InventoryShoppingTools.swift.
+//
+// D342.3: the texture preview loads through a caller-supplied
+// `loadImage` closure because no J2K fetch source exists on iOS
+// yet (SharedTextureStreamer TextureFetchSource pending). Until
+// one lands, the InventoryView patch supplies a loader that
+// returns `.noFetchSource` and the dialog shows its error state
+// with Retry — exactly Android's error path, never a fake image.
+
+import SwiftUI
+import UIKit
+
+// MARK: - Texture preview
+
+/// One decoded texture preview frame: the upright CGImage plus
+/// the dimensions/alpha the info line renders.
+struct TexturePreviewImage {
+    let cgImage: CGImage
+    let width: Int
+    let height: Int
+    let hasAlpha: Bool
+}
+
+/// Why a texture preview load failed. The descriptions are the
+/// Android error strings, verbatim where Android has one.
+enum TexturePreviewLoadError: LocalizedError {
+    case noAssetId
+    case noFetchSource
+    case emptyBuffer
+    case underlying(Error)
+
+    var errorDescription: String? {
+        switch self {
+        case .noAssetId: return "This texture item has no asset UUID."
+        case .noFetchSource:
+            return "No texture fetch source on iOS yet — the J2K fetch source is pending."
+        case .emptyBuffer: return "Texture image buffer was empty."
+        case .underlying(let error): return error.localizedDescription
+        }
+    }
+}
+
+/// Inline zoomable texture preview modal for Inventory texture
+/// items (`assetType == 0`). 1x / 2x / 4x presets, pinch/pan
+/// zoom, transparency toggle, UUID copy — Android's dialog in
+/// iOS parameters.
+struct InventoryTexturePreviewView: View {
+    let item: InventoryItemInfo
+    /// Loads one decoded preview frame for an asset id. D342.3:
+    /// no live implementation exists yet; the caller supplies a
+    /// closure that reports `.noFetchSource` until one lands.
+    let loadImage: (UUID) async -> Result<TexturePreviewImage, Error>
+    let onDismiss: () -> Void
+
+    @State private var reloadNonce = 0
+    @State private var loading = true
+    @State private var error: String?
+    @State private var preview: TexturePreviewImage?
+    @State private var showCheckerboard = true
+    @State private var zoom: CGFloat = 1
+    @State private var pan: CGSize = .zero
+    @GestureState private var magnify: CGFloat = 1
+    @GestureState private var drag: CGSize = .zero
+    @State private var copiedNotice = false
+
+    private var displayZoom: CGFloat {
+        TexturePixelConversion.clampedZoom(zoom * magnify)
+    }
+
+    private var displayPan: CGSize {
+        guard displayZoom > 1.01 else { return .zero }
+        return CGSize(width: pan.width + drag.width, height: pan.height + drag.height)
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 10) {
+                ZStack {
+                    if showCheckerboard && preview != nil {
+                        Canvas { context, size in
+                            let cell: CGFloat = 14
+                            let cols = Int(size.width / cell) + 1
+                            let rows = Int(size.height / cell) + 1
+                            for r in 0..<rows {
+                                for c in 0..<cols {
+                                    let rect = CGRect(
+                                        x: CGFloat(c) * cell, y: CGFloat(r) * cell,
+                                        width: cell, height: cell)
+                                    context.fill(
+                                        Path(rect),
+                                        with: .color((r + c) % 2 == 0
+                                            ? Color(.systemBackground)
+                                            : Color(.secondarySystemBackground)))
+                                }
+                            }
+                        }
+                    }
+                    if loading {
+                        ProgressView("Decoding J2K texture…")
+                    } else if let error {
+                        VStack(spacing: 8) {
+                            Image(systemName: "exclamationmark.triangle")
+                                .foregroundStyle(.red)
+                            Text(error)
+                                .font(.subheadline)
+                                .foregroundStyle(.red)
+                                .multilineTextAlignment(.center)
+                        }
+                        .padding(16)
+                    } else if let preview {
+                        Image(uiImage: UIImage(cgImage: preview.cgImage))
+                            .resizable()
+                            .scaledToFit()
+                            .scaleEffect(displayZoom)
+                            .offset(displayPan)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: 260)
+                .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .gesture(
+                    MagnificationGesture()
+                        .updating($magnify) { value, state, _ in state = value }
+                        .onEnded { value in
+                            zoom = TexturePixelConversion.clampedZoom(zoom * value)
+                            if zoom <= 1.01 { pan = .zero }
+                        }
+                )
+                .simultaneousGesture(
+                    DragGesture()
+                        .updating($drag) { value, state, _ in state = value.translation }
+                        .onEnded { value in
+                            pan = TexturePixelConversion.clampedPan(
+                                zoom: displayZoom, pan: pan, change: value.translation)
+                        }
+                )
+
+                if let preview {
+                    HStack(spacing: 6) {
+                        ForEach([1.0, 2.0, 4.0], id: \.self) { preset in
+                            Button("\(Int(preset))x") {
+                                zoom = preset
+                                if preset == 1 { pan = .zero }
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .tint(abs(displayZoom - preset) < 0.25 ? .accentColor : .secondary)
+                            .accessibilityIdentifier("texture_preview_zoom_\(Int(preset))x")
+                        }
+                        Spacer()
+                        Button {
+                            showCheckerboard.toggle()
+                        } label: {
+                            Label("Alpha", systemImage: "grid")
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .tint(showCheckerboard ? .accentColor : .secondary)
+                        .accessibilityIdentifier("texture_preview_checkerboard_toggle")
+                    }
+                    Text(TexturePixelConversion.infoLine(
+                        width: preview.width, height: preview.height, hasAlpha: preview.hasAlpha))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+
+                if let assetId = item.assetId {
+                    HStack(spacing: 6) {
+                        Text(assetId.uuidString)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                        Spacer()
+                        Button {
+                            UIPasteboard.general.string = assetId.uuidString
+                            copiedNotice = true
+                        } label: {
+                            Label(copiedNotice ? "Copied" : "Copy UUID", systemImage: "doc.on.doc")
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .accessibilityIdentifier("texture_preview_copy_uuid")
+                    }
+                }
+                Spacer()
+            }
+            .padding()
+            .navigationTitle(item.name)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { onDismiss() }
+                }
+                if error != nil && !loading && item.assetId != nil {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button {
+                            reloadNonce += 1
+                        } label: {
+                            Label("Retry", systemImage: "arrow.clockwise")
+                        }
+                        .accessibilityIdentifier("texture_preview_retry")
+                    }
+                }
+            }
+            .accessibilityIdentifier("inventory_texture_preview_dialog")
+            .task(id: "\(item.assetId?.uuidString ?? "none")-\(reloadNonce)") {
+                await loadPreview()
+            }
+        }
+    }
+
+    private func loadPreview() async {
+        guard let assetId = item.assetId else {
+            loading = false
+            error = TexturePreviewLoadError.noAssetId.localizedDescription
+            preview = nil
+            return
+        }
+        loading = true
+        error = nil
+        preview = nil
+        zoom = 1
+        pan = .zero
+        switch await loadImage(assetId) {
+        case .success(let image):
+            preview = image
+        case .failure(let failure):
+            error = failure.localizedDescription
+        }
+        loading = false
+    }
+}
+
+// MARK: - Notecard editor
+
+/// Create or edit an Inventory notecard. Android's dialog in iOS
+/// parameters: title field only when creating, UTF-8 byte count,
+/// dirty label, save disabled while saving or with a blank title
+/// on create. The save itself is `onSave` — D342.4, the live save
+/// needs the base verbs, so the staged bridge reports the honest
+/// pending error through this dialog's error line.
+struct NotecardEditorView: View {
+    let mode: NotecardEditMode
+    let onSave: (String, String) async throws -> Void
+    let onSaved: (String) -> Void
+    let onDismiss: () -> Void
+
+    @State private var title: String
+    @State private var bodyText: String
+    @State private var saving = false
+    @State private var error: String?
+
+    init(
+        mode: NotecardEditMode,
+        onSave: @escaping (String, String) async throws -> Void,
+        onSaved: @escaping (String) -> Void,
+        onDismiss: @escaping () -> Void
+    ) {
+        self.mode = mode
+        self.onSave = onSave
+        self.onSaved = onSaved
+        self.onDismiss = onDismiss
+        _title = State(initialValue: mode.defaultTitle)
+        _bodyText = State(initialValue: mode.initialBody)
+    }
+
+    private var isDirty: Bool {
+        NotecardEditorRules.isDirty(
+            isCreate: mode.isCreate, body: bodyText, initialBody: mode.initialBody)
+    }
+
+    private var canSave: Bool {
+        NotecardEditorRules.canSave(isCreate: mode.isCreate, title: title, saving: saving)
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 8) {
+                if mode.isCreate {
+                    TextField("Notecard title", text: $title)
+                        .textFieldStyle(.roundedBorder)
+                        .disabled(saving)
+                        .accessibilityIdentifier("notecard_editor_title_input")
+                }
+                TextEditor(text: $bodyText)
+                    .frame(minHeight: 180)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8)
+                            .stroke(Color(.separator), lineWidth: 1))
+                    .disabled(saving)
+                    .accessibilityIdentifier("notecard_editor_body_input")
+                HStack {
+                    Text("\(NotecardEditorRules.byteCount(bodyText)) bytes UTF-8")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    if isDirty {
+                        Text(mode.isCreate ? "Ready to create" : "Unsaved changes")
+                            .font(.caption)
+                            .foregroundStyle(.accentColor)
+                    }
+                }
+                if let error {
+                    Text(error)
+                        .font(.subheadline)
+                        .foregroundStyle(.red)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityLiveRegion(.polite)
+                }
+                Spacer()
+            }
+            .padding()
+            .navigationTitle(mode.isCreate ? "New Notecard" : "Edit: \(mode.defaultTitle)")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { if !saving { onDismiss() } }
+                        .disabled(saving)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(mode.isCreate ? "Create" : "Save") {
+                        Task {
+                            saving = true
+                            error = nil
+                            do {
+                                try await onSave(title, bodyText)
+                                saving = false
+                                onSaved(bodyText)
+                            } catch {
+                                saving = false
+                                self.error = error.localizedDescription
+                            }
+                        }
+                    }
+                    .disabled(!canSave)
+                    .accessibilityIdentifier("notecard_editor_save_button")
+                }
+            }
+            .accessibilityIdentifier("notecard_editor_dialog")
+        }
+    }
+}
+
+// MARK: - Unpack status banner
+
+/// Compact progress/status banner at the top of the Inventory
+/// tab while unpacking a boxed object. Hidden while idle —
+/// Android's banner in iOS parameters (44pt dismiss target).
+struct InventoryUnpackStatusBanner: View {
+    let state: UnpackProgressState
+    let onDismiss: () -> Void
+
+    var body: some View {
+        if state != .idle {
+            HStack(spacing: 10) {
+                switch state {
+                case .working:
+                    ProgressView()
+                        .frame(width: 20, height: 20)
+                case .done:
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(.green)
+                case .error:
+                    Image(systemName: "archivebox")
+                        .foregroundStyle(.red)
+                case .idle:
+                    EmptyView()
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(state.title)
+                        .font(.subheadline)
+                        .fontWeight(.semibold)
+                        .lineLimit(1)
+                    Text(state.detail)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                if !isWorking {
+                    Button {
+                        onDismiss()
+                    } label: {
+                        Image(systemName: "xmark")
+                    }
+                    .frame(minWidth: 44, minHeight: 44)
+                    .accessibilityLabel("Dismiss unpack status")
+                    .accessibilityIdentifier("inventory_unpack_banner_dismiss")
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .background(bannerBackground, in: RoundedRectangle(cornerRadius: 12))
+            .overlay(
+                RoundedRectangle(cornerRadius: 12)
+                    .stroke(bannerBorder.opacity(0.65), lineWidth: 1))
+            .padding(.horizontal, 12)
+            .padding(.vertical, 4)
+            .accessibilityIdentifier("inventory_unpack_banner")
+            .accessibilityLiveRegion(.polite)
+        }
+    }
+
+    private var isWorking: Bool {
+        if case .working = state { return true }
+        return false
+    }
+
+    private var bannerBackground: Color {
+        switch state {
+        case .working: return Color(.secondarySystemBackground)
+        case .done: return Color.green.opacity(0.15)
+        case .error: return Color.red.opacity(0.15)
+        case .idle: return .clear
+        }
+    }
+
+    private var bannerBorder: Color {
+        switch state {
+        case .working: return .secondary
+        case .done: return .green
+        case .error: return .red
+        case .idle: return .clear
+        }
+    }
+}

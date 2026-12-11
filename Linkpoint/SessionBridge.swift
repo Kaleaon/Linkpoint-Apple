@@ -4611,6 +4611,14 @@ final class SessionBridge: ObservableObject {
     /// re-reads it after every fetch and every mutation.
     @Published private(set) var inventorySnapshot = InventorySnapshot()
 
+    /// Mirror cycle 342: Quick Unpacker progress (Android
+    /// ViewerHost.unpackProgress). Published so InventoryView's
+    /// banner renders it. D342.1 — the live flow cannot run
+    /// until base lands the unpack verbs; until then
+    /// unpackBoxItem reports the honest pending error through
+    /// this same state machine.
+    @Published var unpackProgress: UnpackProgressState = .idle
+
     /// The base has NO purge verb (no `purgeInventoryFolder` in
     /// ViewerSession, no `purgeFolder` in InventoryRepository /
     /// UdpInventoryDataSource — BF-83-1). The trunk's Empty Trash
@@ -4646,6 +4654,45 @@ final class SessionBridge: ObservableObject {
         session.fetchInventoryFolder(folderId: folderId) { error in
             completion(error)
         }
+    }
+
+    /// Dismisses the unpack status banner (Android
+    /// ViewerHost.dismissUnpackProgress).
+    func dismissUnpackProgress() {
+        unpackProgress = .idle
+    }
+
+    /// Unpacks a boxed Inventory object (`assetType == 6`).
+    /// D342.1: STUB — the live flow needs the base unpack verbs
+    /// (see the hunk header). Until they land this reports the
+    /// pending error through the banner, exactly as a real
+    /// failure would surface; it never pretends to unpack.
+    func unpackBoxItem(item: InventoryItemInfo) {
+        guard case .connected = state, session != nil else {
+            unpackProgress = .error(itemName: item.name, reason: UnpackStepLabels.notConnected)
+            return
+        }
+        unpackProgress = .error(itemName: item.name, reason: UnpackStepLabels.baseVerbsPending)
+    }
+
+    /// Creates a notecard (Android
+    /// ViewerSession.createNotecardAsync). D342.4: STUB — throws
+    /// the honest pending error until base lands the verb.
+    func createNotecard(folderId: UUID, name: String, body: String) async throws {
+        guard case .connected = state, session != nil else {
+            throw InventoryBridgeError.noSession
+        }
+        throw InventoryBridgeError.notecardSaveUnavailable
+    }
+
+    /// Saves notecard text (Android
+    /// ViewerSession.saveNotecardText). D342.4: STUB — throws
+    /// the honest pending error until base lands the verb.
+    func saveNotecardText(item: InventoryItemInfo, body: String) async throws {
+        guard case .connected = state, session != nil else {
+            throw InventoryBridgeError.noSession
+        }
+        throw InventoryBridgeError.notecardSaveUnavailable
     }
 
     /// Creates a folder under [parentId] (base suspend
@@ -8749,6 +8796,9 @@ enum InventoryBridgeError: LocalizedError {
     case badCapUrl(String)
     case notecardFetchFailed(Int)
     case invalidCreatedFolderId
+    /// D342.4: notecard create/save needs the base
+    /// UpdateNotecardAgentInventory verbs — not yet available.
+    case notecardSaveUnavailable
 
     var errorDescription: String? {
         switch self {
@@ -8764,6 +8814,8 @@ enum InventoryBridgeError: LocalizedError {
             return "Could not download notecard (HTTP \(status))."
         case .invalidCreatedFolderId:
             return "The service did not return a new folder ID."
+        case .notecardSaveUnavailable:
+            return "Notecard saving needs the base UpdateNotecardAgentInventory verbs — not yet available on iOS."
         }
     }
 }

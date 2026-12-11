@@ -103,6 +103,8 @@
 		A1B2C3D4E5F602AD /* SharedRenderResourcePool.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602AC /* SharedRenderResourcePool.swift */; };
 		A1B2C3D4E5F602AF /* SharedTextureStreamer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602AE /* SharedTextureStreamer.swift */; };
 		A1B2C3D4E5F602B1 /* BackgroundFramePrepWorker.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602B0 /* BackgroundFramePrepWorker.swift */; };
+		A1B2C3D4E5F602D8 /* InventoryShoppingToolsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602D9 /* InventoryShoppingToolsViews.swift */; };
+		A1B2C3D4E5F602D6 /* InventoryShoppingTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602D7 /* InventoryShoppingTools.swift */; };
 		A1B2C3D4E5F602D2 /* SavedAccountsSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602D3 /* SavedAccountsSheet.swift */; };
 		A1B2C3D4E5F602CE /* ChatLogHistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602CF /* ChatLogHistoryView.swift */; };
 		A1B2C3D4E5F602CC /* ChatLogStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602CD /* ChatLogStore.swift */; };
@@ -112,6 +114,7 @@
 		A1B2C3D4E5F602C2 /* ClientAo.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602C3 /* ClientAo.swift */; };
 		A1B2C3D4E5F602B4 /* VirtualTouchJoystick.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602B5 /* VirtualTouchJoystick.swift */; };
 		A1B2C3D4E5F602B3 /* AdaptiveOptimizationPipelineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602B2 /* AdaptiveOptimizationPipelineTests.swift */; };
+		A1B2C3D4E5F602DA /* InventoryShoppingToolsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602DB /* InventoryShoppingToolsTests.swift */; };
 		A1B2C3D4E5F602D4 /* SavedAccountProfilesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602D5 /* SavedAccountProfilesTests.swift */; };
 		A1B2C3D4E5F602D0 /* ChatLogStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602D1 /* ChatLogStoreTests.swift */; };
 		A1B2C3D4E5F602CA /* ClientAoTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602CB /* ClientAoTests.swift */; };
@@ -303,6 +306,8 @@
 		A1B2C3D4E5F602AC /* SharedRenderResourcePool.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedRenderResourcePool.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602AE /* SharedTextureStreamer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedTextureStreamer.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602B0 /* BackgroundFramePrepWorker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundFramePrepWorker.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F602D9 /* InventoryShoppingToolsViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryShoppingToolsViews.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F602D7 /* InventoryShoppingTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryShoppingTools.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602D3 /* SavedAccountsSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavedAccountsSheet.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602CF /* ChatLogHistoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatLogHistoryView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602CD /* ChatLogStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatLogStore.swift; sourceTree = "<group>"; };
@@ -312,6 +317,7 @@
 		A1B2C3D4E5F602C3 /* ClientAo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClientAo.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602B5 /* VirtualTouchJoystick.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VirtualTouchJoystick.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602B2 /* AdaptiveOptimizationPipelineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdaptiveOptimizationPipelineTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F602DB /* InventoryShoppingToolsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryShoppingToolsTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602D5 /* SavedAccountProfilesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavedAccountProfilesTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602D1 /* ChatLogStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatLogStoreTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602CB /* ClientAoTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClientAoTests.swift; sourceTree = "<group>"; };
@@ -579,6 +585,8 @@
 				A1B2C3D4E5F602AC /* SharedRenderResourcePool.swift */,
 				A1B2C3D4E5F602AE /* SharedTextureStreamer.swift */,
 				A1B2C3D4E5F602B0 /* BackgroundFramePrepWorker.swift */,
+				A1B2C3D4E5F602D9 /* InventoryShoppingToolsViews.swift */,
+				A1B2C3D4E5F602D7 /* InventoryShoppingTools.swift */,
 				A1B2C3D4E5F602D3 /* SavedAccountsSheet.swift */,
 				A1B2C3D4E5F602CF /* ChatLogHistoryView.swift */,
 				A1B2C3D4E5F602CD /* ChatLogStore.swift */,
@@ -621,6 +629,7 @@
 				A1B2C3D4E5F6029E /* SignerGateTests.swift */,
 				A1B2C3D4E5F602A2 /* RadarParityTests.swift */,
 				A1B2C3D4E5F602B2 /* AdaptiveOptimizationPipelineTests.swift */,
+				A1B2C3D4E5F602DB /* InventoryShoppingToolsTests.swift */,
 				A1B2C3D4E5F602D5 /* SavedAccountProfilesTests.swift */,
 				A1B2C3D4E5F602D1 /* ChatLogStoreTests.swift */,
 				A1B2C3D4E5F602CB /* ClientAoTests.swift */,
@@ -891,6 +900,8 @@
 				A1B2C3D4E5F602AD /* SharedRenderResourcePool.swift in Sources */,
 				A1B2C3D4E5F602AF /* SharedTextureStreamer.swift in Sources */,
 				A1B2C3D4E5F602B1 /* BackgroundFramePrepWorker.swift in Sources */,
+				A1B2C3D4E5F602D8 /* InventoryShoppingToolsViews.swift in Sources */,
+				A1B2C3D4E5F602D6 /* InventoryShoppingTools.swift in Sources */,
 				A1B2C3D4E5F602D2 /* SavedAccountsSheet.swift in Sources */,
 				A1B2C3D4E5F602CE /* ChatLogHistoryView.swift in Sources */,
 				A1B2C3D4E5F602CC /* ChatLogStore.swift in Sources */,
@@ -921,6 +932,7 @@
 				A1B2C3D4E5F6029F /* SignerGateTests.swift in Sources */,
 				A1B2C3D4E5F602A3 /* RadarParityTests.swift in Sources */,
 				A1B2C3D4E5F602B3 /* AdaptiveOptimizationPipelineTests.swift in Sources */,
+				A1B2C3D4E5F602DA /* InventoryShoppingToolsTests.swift in Sources */,
 				A1B2C3D4E5F602D4 /* SavedAccountProfilesTests.swift in Sources */,
 				A1B2C3D4E5F602D0 /* ChatLogStoreTests.swift in Sources */,
 				A1B2C3D4E5F602CA /* ClientAoTests.swift in Sources */,
