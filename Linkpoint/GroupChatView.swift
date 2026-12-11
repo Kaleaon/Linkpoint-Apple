@@ -454,6 +454,7 @@ private struct GroupTranscriptView: View {
                                         .fontWeight(.bold)
                                         .foregroundStyle(Color.accentColor)
                                         .accessibilityLabel("\(line.fromName) mentioned you")
+                                        .linkpointPoliteStatus("\(line.fromName) mentioned you")
                                 }
                             }
                             .id(line.id)
@@ -778,6 +779,30 @@ struct PendingOffersBannerView: View {
             .padding(.vertical, 10)
             .background(Color.accentColor.opacity(0.15))
             .accessibilityIdentifier("pending_offers_banner")
+            .linkpointPoliteStatus(offerAnnouncement(for: first))
+        }
+    }
+
+    private func offerAnnouncement(for offer: PendingOfferRow) -> String {
+        switch offer {
+        case .inventory(_, _, let fromName, let text, let assetType, _, _):
+            let sender = fromName.isEmpty ? "Unknown" : fromName
+            let item = text.isEmpty ? assetTypeLabel(for: assetType) : text
+            return "\(offer.badgeTitle) from \(sender): \(item)"
+        case .groupInvite(_, let groupId, let fromName, _, _, _, _, _):
+            let groupName = bridge.groupMemberships.first { $0.id == groupId }?.name ?? "a group"
+            let sender = fromName.isEmpty ? "Unknown" : fromName
+            return "\(offer.badgeTitle) to \(groupName) from \(sender)"
+        case .lure(_, _, let fromName, let text):
+            let sender = fromName.isEmpty ? "Unknown" : fromName
+            return text.isEmpty
+                ? "\(offer.badgeTitle) from \(sender)"
+                : "\(offer.badgeTitle) from \(sender): \(text)"
+        case .friend(_, _, let fromName, let text):
+            let sender = fromName.isEmpty ? "Unknown" : fromName
+            return text.isEmpty
+                ? "\(offer.badgeTitle) from \(sender)"
+                : "\(offer.badgeTitle) from \(sender): \(text)"
         }
     }
 }

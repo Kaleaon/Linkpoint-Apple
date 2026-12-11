@@ -80,8 +80,7 @@ struct AssetUploadView: View {
                     kindHint
                     pickButtons
                     if let parseError {
-                        Text(parseError)
-                            .foregroundStyle(.red)
+                        AccessibleStatusBanner(parseError, role: .error, font: .body)
                             .accessibilityIdentifier("upload_parse_error")
                     }
                     if wide {
@@ -101,12 +100,11 @@ struct AssetUploadView: View {
                     UploadReceiptsCard(receipts: receipts)
                     uploadRow
                     if let statusNotice {
-                        Text(statusNotice)
+                        AccessibleStatusBanner(statusNotice, role: .status, font: .body)
                             .accessibilityIdentifier("upload_status_notice")
                     }
                     if let errorText {
-                        Text(errorText)
-                            .foregroundStyle(.red)
+                        AccessibleStatusBanner(errorText, role: .error, font: .body)
                             .accessibilityIdentifier("upload_error_text")
                     }
                 }
@@ -269,7 +267,9 @@ struct AssetUploadView: View {
                 .buttonStyle(.borderedProminent)
                 .disabled(!payloadReady || uploading || !bridge.hasUploadCapability)
                 .accessibilityIdentifier("upload_submit_btn")
-            if uploading { ProgressView() }
+            if uploading {
+                AccessibleLoadingRow("Uploading asset…", font: .footnote)
+            }
         }
     }
 
