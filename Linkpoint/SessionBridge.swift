@@ -2906,6 +2906,27 @@ final class SessionBridge: ObservableObject {
     /// for it — the loop never starts itself.
     private var movementDispatchLoop: MovementDispatchLoop?
 
+    /// Movement-pad state (mirror cycle 347 W6, Android
+    /// a60b1d1c `WorldScreen.kt` movement pad). The pad style
+    /// (DPAD / JOYSTICK, staged-338 `MovementPreferences`)
+    /// is published so the pad view follows it; the joystick
+    /// state is stored for the dispatch feed; the pressed
+    /// buttons are stored for the dispatch feed; the reset
+    /// epoch bumps on every style change (§10.5 stale-stick
+    /// fix — the pad recreates the joystick view on a bump).
+    /// 338-GATED: `MovementControlStyle`,
+    /// `MovementPreferences`, and `TouchJoystickState` all
+    /// live in staged-338 `VirtualTouchJoystick.swift`.
+    @Published var movementControlStyle: MovementControlStyle = MovementPreferences.controlStyle()
+    /// Counts style changes; the movement pad observes it.
+    @Published private(set) var movementJoystickResetEpoch: Int = 0
+    /// Last joystick state the pad reported (staged-338
+    /// `TouchJoystickState`). `.neutral` until the pad moves.
+    private(set) var movementJoystickState = TouchJoystickState.neutral
+    /// Held on-screen pad buttons (W6 DPad column + W7 Fly
+    /// Up/Down), reported by the pad views.
+    @Published var movementPressedButtonsState = MovementPressedButtons.none
+
     /// The account the chat-log file belongs to (mirror cycle 340,
     /// Android a60b1d1c): set at login, cleared at logout. The file
     /// is per-account, never per-session — the transcript survives
@@ -9198,12 +9219,26 @@ extension SessionBridge: MovementDispatchFeed, MovementSessionSink {
 
     var movementAxes: WorldInputAxes { worldInputController.axes }
 
-    var movementJoystick: MovementJoystickSample { .neutral }
+    /// Touch-joystick contribution, adapted from the pad's
+    /// stored state (staged-338 `TouchJoystickState` → the
+    /// cycle-346 `MovementJoystickSample`). `.neutral` until
+    /// the pad reports — the loop resolves correctly without
+    /// it (stick / steps only). 338-GATED: the stored state
+    /// is set by `setMovementJoystick` (this patch).
+    var movementJoystick: MovementJoystickSample {
+        MovementJoystickSample(
+            forwardDir: movementJoystickState.forwardDir,
+            strafeDir: movementJoystickState.strafeDir,
+            turnRate: movementJoystickState.turnRate,
+            runDetent: movementJoystickState.runDetent,
+            active: movementJoystickState.active)
+    }
 
-    /// Held on-screen pad buttons (W6 DPad). `.none` until the pad
-    /// lands and wires its pressed state in — the loop resolves
-    /// correctly without them (stick / steps only).
-    var movementPressedButtons: MovementPressedButtons { .none }
+    /// Held on-screen pad buttons (W6 DPad column + W7 Fly
+    /// Up/Down), as reported by the pad views. `.none` until
+    /// a pad reports — the loop resolves correctly without
+    /// them (stick / steps only).
+    var movementPressedButtons: MovementPressedButtons { movementPressedButtonsState }
 
     var movementIsFlying: Bool { quickPrefsIsFlying }
 
@@ -9268,5 +9303,67 @@ extension SessionBridge: MovementDispatchFeed, MovementSessionSink {
         worldInputController.onMovementPulse = nil
         worldInputController.clearHeld()
         setMovement(.zero)
+    }
+}
+
+// MARK: - Movement pad + control style (mirror cycle 347 W6, Android a60b1d1c)
+//
+// The W6 pad wiring in iOS parameters. `setMovementControlStyle`
+// is the SINGLE choke point for style changes — the corner
+// toggle AND the QuickPrefs movement section both go through
+// it, so the §10.5 stale-stick fix (reset the joystick on
+// EVERY style change) holds on both paths. The QuickPrefs
+// movement section (staged-344 `QuickPrefsViews.swift`) must
+// call it at landing time instead of writing
+// `MovementPreferences` directly — see LANDING-NOTE.md §3.
+// 338-GATED: `setTouchJoystick` is the staged-338
+// `WorldInput.swift` fold; `MovementControlStyle` /
+// `TouchJoystickState` / `MovementPreferences` are staged-338.
+// 346-GATED: `movementDispatchLoop` + `MovementStepPulse`
+// are staged-346.
+
+extension SessionBridge {
+
+    /// Set the movement control style (Android
+    /// `ViewerHost.setMovementControlStyle`). Persists the
+    /// style, publishes it, and — on an actual CHANGE —
+    /// resets the joystick state to NEUTRAL everywhere: the
+    /// stored dispatch-feed state, the controller fold
+    /// (`setTouchJoystick(.neutral)`), and the pad view (via
+    /// the reset epoch). A same-style call is a no-op: it
+    /// must not kill an active stick for no reason (D347-10).
+    func setMovementControlStyle(_ style: MovementControlStyle) {
+        guard style != movementControlStyle else { return }
+        movementControlStyle = style
+        MovementPreferences.setControlStyle(style)
+        movementJoystickState = .neutral
+        worldInputController.setTouchJoystick(.neutral)
+        movementJoystickResetEpoch += 1
+    }
+
+    /// Report a joystick state from the pad (staged-338
+    /// `VirtualTouchJoystick.onStateChanged`). Stores it for
+    /// the dispatch feed and folds it into the controller
+    /// axes (the 338 fold).
+    func setMovementJoystick(_ state: TouchJoystickState) {
+        movementJoystickState = state
+        worldInputController.setTouchJoystick(state)
+    }
+
+    /// Report the held on-screen pad buttons (W6 DPad column
+    /// + W7 Fly Up/Down). The dispatch loop reads them through
+    /// `movementPressedButtons`.
+    func noteMovementPadPressed(_ pressed: MovementPressedButtons) {
+        movementPressedButtonsState = pressed
+    }
+
+    /// Fire a tap step from an on-screen pad button (W4/W6/W7):
+    /// a DPad tap or a Fly Up/Down tap that passed the 220 ms
+    /// hold gate. Forwards to the dispatch loop with the trunk
+    /// defaults (350 ms, 0.28 rad turn orbit —
+    /// `MovementDispatchLoop.tapStep`); no-op while the loop
+    /// is not running.
+    func movementTapStep(_ channel: MovementStepPulse.Channel, direction: Int) {
+        movementDispatchLoop?.tapStep(channel, direction: direction)
     }
 }

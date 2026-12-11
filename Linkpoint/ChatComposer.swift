@@ -117,6 +117,22 @@ struct ChatComposerView: View {
     @State private var text = ""
     @State private var lastOutcome: String?
 
+    /// Chat-bar focus state (W9, mirror cycle 347): the field
+    /// gives up focus when a line is sent, so the viewport
+    /// can take it back (Android `WorldChatBar.onMessageSent`
+    /// + `requestViewportFocus`).
+    @FocusState private var fieldFocused: Bool
+
+    /// Called when a line is sent (W9, mirror cycle 347,
+    /// Android `WorldChatBar.onMessageSent`): the world view
+    /// wires this to `requestViewportFocus(clearTextInput:
+    /// false)` (cycle-346 `WorldInputFocus`), so sending a
+    /// message hands focus back to the viewport. Fires on
+    /// `.sent`, `.consumed`, and `.macro` — the three outcomes
+    /// that clear the field — never on `.notConnected` or
+    /// `.empty`. Nil until the world view wires it.
+    var onMessageSent: (() -> Void)? = nil
+
     /// The Presence settings sheet (mirror cycle 343, Android
     /// a60b1d1c `ChatScreen` → `PresenceSettingsDialog`): opened
     /// from the presence chip above the composer.
@@ -148,6 +164,7 @@ struct ChatComposerView: View {
             HStack(spacing: 8) {
                 TextField("Say something…", text: $text, onCommit: submit)
                     .textFieldStyle(.roundedBorder)
+                    .focused($fieldFocused)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.sentences)
                     .accessibilityLabel("Chat message")
@@ -196,12 +213,18 @@ struct ChatComposerView: View {
             switch outcome {
             case .sent:
                 text = ""
+                fieldFocused = false
+                onMessageSent?()
                 lastOutcome = nil
             case .consumed:
                 text = ""
+                fieldFocused = false
+                onMessageSent?()
                 lastOutcome = "Command ran — the result is in chat."
             case .macro:
                 text = ""
+                fieldFocused = false
+                onMessageSent?()
                 lastOutcome = "Macro ran — see the Automation console for the result."
             case .notConnected:
                 // The text stays: a transport failure leaves the

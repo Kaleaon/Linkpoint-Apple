@@ -1,0 +1,136 @@
+// WorldDrawerMounts.swift — Mirror cycle 347 (STAGED, not landed)
+//
+// The W8 drawer mounts from Android `a60b1d1c`
+// ("feat(viewer): add new UI layout packs and movement preferences",
+// v2.0.0.106), remote Android head `d7557524`, `WorldScreen.kt`
+// (blob `005e1121…`, re-pinned fresh this cycle, :1801–1830):
+// QUICK_PREFS → `QuickPrefsDrawer`, AO → `WorldAoDrawer` (both
+// TopStart, top 112 dp, max 420 dp); TOOLS_MENU → `ThemedToolPanel`
+// ("World Tools", TopStart, top 112 dp, max 380 dp). Drawers mount
+// only while no object pick is open (`if (pick == null)`).
+//
+// Android pins (verified this cycle):
+// - QUICK_PREFS drawer: `QuickPrefsDrawer(host, cameraRig,
+//   isFlying, onToggleFly, onCameraChanged, onClose)`.
+// - AO drawer: `WorldAoDrawer(host, onClose)`.
+// - TOOLS_MENU panel: `ThemedToolPanel(title = "World Tools",
+//   subtitle = "Photo, Gestures, Search, Camera & Tap Mode",
+//   onClose)` with the FlowRow of chips inside.
+// - Geometry: `.align(TopStart).padding(top = 112.dp, start =
+//   10.dp, end = 10.dp, bottom = hudBottomClearance).widthIn(max
+//   = 420.dp)` for the drawers, `max = 380.dp` for the tools
+//   panel. `hudBottomClearance` is 70 dp while the chat bar is
+//   visible, 16 dp when hidden.
+//
+// iOS parameters (D347-17…D347-19, see LANDING-NOTE.md §6):
+// - No world viewport exists yet: this mount is specified
+//   against the future world viewport. The future world view
+//   places it TopStart and feeds it the cockpit state + the
+//   staged-339 `AoHost`. Nothing here is mounted.
+// - The drawers are NOT re-landed here: QUICK_PREFS mounts the
+//   staged-344 `QuickPrefsView` (no init params —
+//   `@EnvironmentObject` bridge) and AO mounts the staged-339
+//   `WorldAoDrawer(host:)` (its `AoHost` is a required input —
+//   the mount does not fake an AO host, and it does not
+//   present while `aoHost` is absent because the world view
+//   cannot construct this mount without one). Landing order
+//   338 → … → 344 → 346 → 347 puts both drawers in the tree
+//   before this mount lands.
+// - Geometry is points, not dp (1 pt == 1 dp at @1x; the
+//   numbers transfer verbatim). The host owns the TopStart
+//   alignment and the safe-area insets; this view is the
+//   switch + the width/padding shell only.
+// - The pick gate is kept: while an object pick is open the
+//   mount renders nothing (Android `if (pick == null)`).
+
+import SwiftUI
+
+// MARK: - Drawer geometry (W8, verbatim from Android)
+
+/// The drawer/panel geometry for the world HUD, in points.
+/// Android's dp numbers transfer verbatim (1 pt == 1 dp).
+enum WorldDrawerGeometry {
+    /// Top offset for every world drawer/panel (Android
+    /// `padding(top = 112.dp)`).
+    static let drawerTopOffset: CGFloat = 112
+    /// Max width for the Quick-Prefs + AO drawers (Android
+    /// `widthIn(max = 420.dp)`).
+    static let drawerMaxWidth: CGFloat = 420
+    /// Max width for the World Tools panel (Android
+    /// `widthIn(max = 380.dp)`).
+    static let toolsMaxWidth: CGFloat = 380
+    /// Horizontal inset for every drawer/panel (Android
+    /// `padding(start = 10.dp, end = 10.dp)`).
+    static let horizontalInset: CGFloat = 10
+    /// Bottom clearance while the chat bar is visible
+    /// (Android `hudBottomClearance` = 70 dp).
+    static let bottomClearanceWithChatBar: CGFloat = 70
+    /// Bottom clearance while the chat bar is hidden
+    /// (Android `hudBottomClearance` = 16 dp).
+    static let bottomClearanceWithoutChatBar: CGFloat = 16
+    /// Movement-pad padding (Android: 16 dp → 12 dp in the
+    /// rework, `WorldScreen.kt` :1300).
+    static let movementPadPadding: CGFloat = 12
+}
+
+// MARK: - The mount (W8)
+
+/// The W8 drawer mount: switches on the cockpit's `activeTool`
+/// and mounts the staged drawers — Quick-Prefs (344), AO
+/// (339), World Tools (this cycle). The world view places this
+/// TopStart; the shell (padding + max width) is here so the
+/// geometry is pinned in one place and tested in one place.
+/// Renders nothing while an object pick is open.
+struct WorldDrawerMount: View {
+    @Binding var cockpit: WorldCockpitState
+
+    /// The staged-339 AO host (required — the AO drawer takes
+    /// `@ObservedObject var host: AoHost`). The world view owns
+    /// it; this mount never constructs or fakes one.
+    var aoHost: AoHost
+
+    /// An object pick is open (Android `pick != null`): drawers
+    /// stay hidden while picking.
+    var isPickOpen: Bool = false
+    /// Bottom clearance: 70 pt while the chat bar is visible,
+    /// 16 pt when hidden.
+    var bottomClearance: CGFloat = WorldDrawerGeometry.bottomClearanceWithChatBar
+
+    /// A TOOLS_MENU chip was tapped (Photo / Gestures / Search
+    /// / RLVa / Inspect 3D). Forwarded to the host — see
+    /// `WorldToolsMenu`.
+    var onSelectToolItem: (WorldToolsMenuItem) -> Void = { _ in }
+    /// Camera chip tapped: cycle the rig mode. Host callback.
+    var onCycleCameraMode: () -> Void = {}
+    /// Quick-Touch chip tapped. Host callback.
+    var onToggleQuickTouch: () -> Void = {}
+
+    var body: some View {
+        Group {
+            if !isPickOpen {
+                switch cockpit.activeTool {
+                case .quickPrefs:
+                    QuickPrefsView()
+                        .frame(maxWidth: WorldDrawerGeometry.drawerMaxWidth)
+                case .ao:
+                    WorldAoDrawer(host: aoHost)
+                        .frame(maxWidth: WorldDrawerGeometry.drawerMaxWidth)
+                case .toolsMenu:
+                    WorldToolsMenu(
+                        cockpit: cockpit,
+                        onSelectItem: onSelectToolItem,
+                        onCycleCameraMode: onCycleCameraMode,
+                        onToggleQuickTouch: onToggleQuickTouch,
+                        onClose: { cockpit.closeTool() }
+                    )
+                    .frame(maxWidth: WorldDrawerGeometry.toolsMaxWidth)
+                case .none:
+                    EmptyView()
+                }
+            }
+        }
+        .padding(.top, WorldDrawerGeometry.drawerTopOffset)
+        .padding(.horizontal, WorldDrawerGeometry.horizontalInset)
+        .padding(.bottom, bottomClearance)
+    }
+}

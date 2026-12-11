@@ -1,0 +1,219 @@
+// WorldToolsMenu.swift — Mirror cycle 347 (STAGED, not landed)
+//
+// The W5 TOOLS_MENU drawer from Android `a60b1d1c`
+// ("feat(viewer): add new UI layout packs and movement preferences",
+// v2.0.0.106), remote Android head `d7557524`, `WorldScreen.kt`
+// (blob `005e1121…`, re-pinned fresh this cycle, :1960–2076):
+// `ThemedToolPanel` "World Tools" — FlowRow of chips, TopStart,
+// top 112 dp, max 380 dp, testTag `world_tools_drawer`.
+//
+// Android pins (verified this cycle):
+// - Title "World Tools", subtitle "Photo, Gestures, Search,
+//   Camera & Tap Mode", close sets `activeTool = NONE`.
+// - Chips, in order: Photo (`world_phototools_chip`), Gestures
+//   (`world_gestures_chip`), Search (`world_area_search_chip`),
+//   Camera (`world_camera_mode_chip`, label `Camera:
+//   <camModeLabel>`, active when the rig mode is not ORBIT),
+//   Quick-Touch (`world_quick_touch_chip`, label "Quick-Touch"
+//   when on else "Sheet Tap", toggles
+//   `host.setQuickTouchEnabled(!quickTouch)`), RLVa
+//   (`world_rlva_badge`, only when `rlvaEnabled`, label "RLVa"
+//   or "RLVa (n)"), Inspect 3D (`world_inspect_3d_button`, only
+//   when `developerMode && !diagnosticPickMode`).
+// - Tapping a tool chip clears `selectedPick` and switches
+//   `activeTool` to that tool (Photo → PHOTOTOOLS, Gestures →
+//   GESTURES, Search → AREA_SEARCH, RLVa → RLVA_AUDIT, Inspect
+//   3D → DIAGNOSTICS); Camera cycles the rig mode in place;
+//   Quick-Touch toggles in place.
+//
+// iOS parameters (D347-6…D347-8, see LANDING-NOTE.md §6):
+// - No world viewport exists yet: the menu is specified against
+//   the future world viewport and is mounted by
+//   `WorldDrawerMounts` (W8). Nothing here is mounted.
+// - FlowRow → `LazyVGrid` with adaptive 120 pt columns: the
+//   iOS wrapping-row translation (SwiftUI has no FlowRow). Chips
+//   wrap; the panel never clips.
+// - The tool panels the chips open (Photo, Gestures, Search,
+//   RLVa, Inspect 3D) do NOT exist on iOS yet, so the menu does
+//   NOT switch an `activeTool` for them: it reports the tap to
+//   the host through `onSelectItem`, and the host opens the
+//   panel when its cycle lands. A chip that opened nothing would
+//   be a fake; a chip that reports to the host is the honest
+//   staged shape (same pattern as the staged-339 AO drawer
+//   mounting as a sheet off ConnectedView before the world
+//   view existed). Quick-Touch and Camera act in place through
+//   their callbacks, exactly as on Android.
+// - Quick-Touch has no iOS verb yet (`setQuickTouchEnabled` is
+//   a base gap): the toggle reports through `onToggleQuickTouch`
+//   and the cockpit state flips only when the host confirms it.
+//   The label follows the state, never the tap.
+
+import SwiftUI
+
+// MARK: - Menu items
+
+/// One TOOLS_MENU chip. The `testTag` is the Android
+/// `testTag` verbatim (carried as `accessibilityIdentifier`).
+enum WorldToolsMenuItem: Equatable, CaseIterable {
+    case photo
+    case gestures
+    case search
+    case camera
+    case quickTouch
+    case rlva
+    case inspect3D
+
+    var testTag: String {
+        switch self {
+        case .photo: return "world_phototools_chip"
+        case .gestures: return "world_gestures_chip"
+        case .search: return "world_area_search_chip"
+        case .camera: return "world_camera_mode_chip"
+        case .quickTouch: return "world_quick_touch_chip"
+        case .rlva: return "world_rlva_badge"
+        case .inspect3D: return "world_inspect_3d_button"
+        }
+    }
+
+    /// The fixed label. Camera and Quick-Touch labels are
+    /// dynamic (mode / on-off) and live in the view.
+    var label: String {
+        switch self {
+        case .photo: return "Photo"
+        case .gestures: return "Gestures"
+        case .search: return "Search"
+        case .camera: return "Camera"
+        case .quickTouch: return "Quick-Touch"
+        case .rlva: return "RLVa"
+        case .inspect3D: return "Inspect 3D"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .photo: return "camera.fill"
+        case .gestures: return "hand.wave.fill"
+        case .search: return "magnifyingglass"
+        case .camera: return "video.fill"
+        case .quickTouch: return "bolt.fill"
+        case .rlva: return "shield.fill"
+        case .inspect3D: return "ant.fill"
+        }
+    }
+}
+
+// MARK: - The menu
+
+/// The "World Tools" drawer (W5): the panel the Tools chip
+/// opens. Title + subtitle verbatim from Android, FlowRow of
+/// chips, close button. Geometry lives in
+/// `WorldDrawerGeometry` (top 112, max width 380); the host
+/// (the W8 mount) positions the panel TopStart.
+struct WorldToolsMenu: View {
+    /// The cockpit state the menu reads: quick-touch, RLVa,
+    /// developer mode, diagnostic pick mode, camera label.
+    /// Read-only here — taps report out through the callbacks.
+    var cockpit: WorldCockpitState
+
+    /// A tool chip was tapped (Photo / Gestures / Search /
+    /// RLVa / Inspect 3D). The host opens the panel when its
+    /// cycle lands; until then it records the request. The
+    /// menu never opens a panel that does not exist.
+    var onSelectItem: (WorldToolsMenuItem) -> Void = { _ in }
+    /// Camera chip tapped: cycle the rig mode (Android
+    /// `renderer.cameraRig.cycleMode()`). Host callback — no
+    /// rig verb on iOS yet.
+    var onCycleCameraMode: () -> Void = {}
+    /// Quick-Touch chip tapped: toggle quick-touch (Android
+    /// `host.setQuickTouchEnabled(!quickTouch)`). Host
+    /// callback — no verb on iOS yet.
+    var onToggleQuickTouch: () -> Void = {}
+    /// Close the menu (Android: `activeTool = NONE`).
+    var onClose: () -> Void = {}
+
+    /// The visible chips, in Android's order, with the
+    /// conditional ones gated exactly as on Android: RLVa only
+    /// when `rlvaEnabled`; Inspect 3D only when
+    /// `developerMode && !diagnosticPickMode`.
+    var visibleItems: [WorldToolsMenuItem] {
+        var items: [WorldToolsMenuItem] = [.photo, .gestures, .search, .camera, .quickTouch]
+        if cockpit.rlvaEnabled { items.append(.rlva) }
+        if cockpit.developerMode && !cockpit.diagnosticPickMode { items.append(.inspect3D) }
+        return items
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("World Tools")
+                        .font(.headline)
+                    Text("Photo, Gestures, Search, Camera & Tap Mode")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("Done", action: onClose)
+                    .accessibilityIdentifier("tool_panel_close")
+            }
+            LazyVGrid(
+                columns: [GridItem(.adaptive(minimum: 120), spacing: 8)],
+                alignment: .leading,
+                spacing: 8
+            ) {
+                ForEach(visibleItems, id: \.self) { item in
+                    menuChip(for: item)
+                }
+            }
+        }
+        .padding()
+        .accessibilityIdentifier("world_tools_drawer")
+    }
+
+    @ViewBuilder
+    private func menuChip(for item: WorldToolsMenuItem) -> some View {
+        switch item {
+        case .camera:
+            Button(action: onCycleCameraMode) {
+                Label("Camera: \(cockpit.cameraModeLabel)", systemImage: item.systemImage)
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .tint(cockpit.cameraModeLabel == "Orbit" ? nil : .accentColor)
+            .frame(minHeight: 48)
+            .accessibilityIdentifier(item.testTag)
+        case .quickTouch:
+            Button(action: onToggleQuickTouch) {
+                Label(cockpit.quickTouchEnabled ? "Quick-Touch" : "Sheet Tap",
+                      systemImage: item.systemImage)
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .tint(cockpit.quickTouchEnabled ? .accentColor : nil)
+            .frame(minHeight: 48)
+            .accessibilityIdentifier(item.testTag)
+        case .rlva:
+            Button(action: { onSelectItem(.rlva) }) {
+                Label(
+                    cockpit.rlvaRestrictionCount > 0
+                        ? "RLVa (\(cockpit.rlvaRestrictionCount))"
+                        : "RLVa",
+                    systemImage: item.systemImage
+                )
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .tint(cockpit.rlvaRestrictionCount > 0 ? .accentColor : nil)
+            .frame(minHeight: 48)
+            .accessibilityIdentifier(item.testTag)
+        default:
+            Button(action: { onSelectItem(item) }) {
+                Label(item.label, systemImage: item.systemImage)
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .frame(minHeight: 48)
+            .accessibilityIdentifier(item.testTag)
+        }
+    }
+}

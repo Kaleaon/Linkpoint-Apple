@@ -1,0 +1,323 @@
+// WorldCockpit.swift — Mirror cycle 347 (STAGED, not landed)
+//
+// The W5 half of the WorldScreen rework from Android `a60b1d1c`
+// ("feat(viewer): add new UI layout packs and movement preferences",
+// v2.0.0.106), remote Android head `d7557524`, `WorldScreen.kt`
+// (blob `005e1121…`, 2,179 lines, re-pinned fresh this cycle):
+// the Compact Essentials Cockpit — top row of 4 calm essentials
+// (Voice, Quick, AO, Tools) + XR Recenter/Exit and contextual
+// Stand/Beacon pills, with the Zen toggle standing alone TopEnd.
+//
+// Android pins (WorldScreen.kt, verified this cycle):
+// - Essentials row (:1126–1223): Voice pill, `world_quick_prefs_chip`
+//   ("Quick", Tune icon), `world_ao_chip` (label `AO · <slot
+//   shortLabel>` when enabled else `AO`, DirectionsRun icon),
+//   `world_tools_menu_chip` ("Tools", Apps icon); XR pills
+//   (`world_xr_recenter_chip` / `world_xr_exit_chip`) only while
+//   stereo is on; Stand (`world_stand_up_chip`) only while seated;
+//   Beacon (`world_clear_beacon_chip`) only while a beacon is
+//   active. Every chip `defaultMinSize(minHeight = 48.dp)`.
+// - Tools chip active = `secondaryToolActive`: TOOLS_MENU /
+//   PHOTOTOOLS / AREA_SEARCH / GESTURES / RLVA_AUDIT / DIAGNOSTICS
+//   open, OR quick-touch on, OR RLVa restrictions present, OR a
+//   render-filter override active.
+// - Tapping a chip toggles its tool (tap while open closes it);
+//   every tap clears `selectedPick` first.
+// - Zen toggle (:1236–1251): TopEnd, 8 dp padding, 48 dp min,
+//   `world_zen_toggle`, Fullscreen / FullscreenExit icon by state.
+//
+// iOS parameters (D347-1…D347-4, see LANDING-NOTE.md §6):
+// - No world viewport exists yet: this file is the cockpit MODEL +
+//   the row/toggle VIEWS, specified against the future world
+//   viewport. Nothing here is mounted; the future world view owns
+//   placement (safe areas / notch) and feeds the state.
+// - The 4-new-packs NavChrome geometry (ThemedToolChrome /
+//   WorldChatBar-geometry / AdaptiveSplitCockpit) is NOT this
+//   piece — only the cockpit row + Zen toggle from W5 belong here.
+// - Touch-first, single-window phone/tablet: the row scrolls
+//   horizontally (Android's `horizontalScroll` Row); chips are
+//   48 pt min height; SF Symbols stand in for the Material icons
+//   (tune / figure.run / squares / fullscreen — documented in
+//   the view, never a Material copy).
+// - The AO chip reads its slot label from the state the world view
+//   feeds it (from staged-339 `AoHost.runtime.detectedSlot.
+//   shortLabel` once 339 lands); this file takes the plain string
+//   so it does not hard-depend on the 339 file. The drawers the
+//   chips mount live in `WorldDrawerMounts.swift` (W8).
+// - Voice opens the voice controls through a host callback: iOS
+//   has no voice-mixer panel yet (cycle 69 staged the engine),
+//   so the pill is present with its open action wired to the
+//   host, never to a faked panel.
+
+import SwiftUI
+
+// MARK: - Tools the cockpit can open (W5 + W8)
+
+/// The world tools the cockpit row opens. Android's
+/// `ActiveWorldTool` has 11 cases; iOS mounts THREE this cycle
+/// (W8): Quick-Prefs (staged-344 `QuickPrefsView`), AO
+/// (staged-339 `WorldAoDrawer`), and the TOOLS_MENU drawer
+/// (this cycle, `WorldToolsMenu`). The other Android tools
+/// (Photo, Gestures, Search, Camera, Quick-Touch, RLVa, Inspect
+/// 3D) are TOOLS_MENU ITEMS (`WorldToolsMenuItem`), not cockpit
+/// tools — they open through the menu, and their panels are
+/// future pieces owned by their own cycles. Do not add them here.
+enum WorldCockpitTool: Equatable {
+    case none
+    case toolsMenu
+    case quickPrefs
+    case ao
+}
+
+// MARK: - State (pure, testable)
+
+/// The cockpit's whole input surface, as one struct. The future
+/// world view feeds it from the bridge / staged-339 `AoHost` /
+/// renderer; until then every field has an honest default and the
+/// row renders the at-rest cockpit (Quick / AO / Tools + Voice,
+/// no pills). No field is invented: a feed that does not exist
+/// yet reads as its default here (see the per-field notes).
+struct WorldCockpitState: Equatable {
+    /// Which drawer is open, if any. `.none` = cockpit only.
+    var activeTool: WorldCockpitTool = .none
+    /// Zen 3D mode (Android `zenMode` — a WorldScreen-local
+    /// view-mode toggle; the world view owns it).
+    var zenMode: Bool = false
+    /// Stereo/XR preview on (Android `stereoEnabled`). False
+    /// until the XR leg owns the flag — the XR pills hide.
+    var stereoEnabled: Bool = false
+    /// Avatar seated (Android `isSeated`). False until the
+    /// seated feed lands — the Stand pill hides.
+    var isSeated: Bool = false
+    /// A beacon is active (Android `activeBeacon != null`).
+    /// False until the beacon surface lands — the pill hides.
+    var hasActiveBeacon: Bool = false
+    /// AO enabled (Android `aoRuntime.enabled`, staged-339
+    /// `AoHost.runtime.enabled` once 339 lands).
+    var aoEnabled: Bool = false
+    /// Detected AO slot short label (Android
+    /// `aoRuntime.detectedSlot.shortLabel`, staged-339
+    /// `AoHost.runtime.detectedSlot.shortLabel`). Empty until
+    /// the AO host feeds it; the chip falls back to "AO".
+    var aoSlotShortLabel: String = ""
+    /// Voice mixer active (Android `VoiceCockpitPill` state).
+    /// False until the voice leg feeds it.
+    var voiceActive: Bool = false
+    /// Quick-Touch on (Android `quickTouch`). False until the
+    /// quick-touch verb lands (`setQuickTouchEnabled` is a
+    /// base gap; the chip still toggles through the host).
+    var quickTouchEnabled: Bool = false
+    /// RLVa on (Android `rlvaEnabled`). False until the RLVa
+    /// leg feeds it — the RLVa menu chip hides.
+    var rlvaEnabled: Bool = false
+    /// RLVa restriction count (Android
+    /// `rlvaRestrictions.size`). 0 until the RLVa leg feeds it.
+    var rlvaRestrictionCount: Int = 0
+    /// Developer mode (Android `developerMode`). False until
+    /// a developer-mode setting lands — Inspect 3D hides.
+    var developerMode: Bool = false
+    /// A render-filter override is active (Android
+    /// `renderFilterState.hasActiveOverrides`). False until
+    /// the renderer leg feeds it.
+    var hasActiveRenderFilterOverrides: Bool = false
+    /// Diagnostic pick mode on (Android `diagnosticPickMode`).
+    /// False until the diagnostics leg feeds it.
+    var diagnosticPickMode: Bool = false
+    /// Camera mode label for the TOOLS_MENU Camera chip
+    /// (Android `camModeLabel`, e.g. "Orbit"). "Orbit" until
+    /// the camera rig feeds it.
+    var cameraModeLabel: String = "Orbit"
+
+    /// The AO chip label, verbatim from Android: `AO ·
+    /// <slot shortLabel>` while enabled, else `AO`.
+    var aoChipLabel: String {
+        aoEnabled && !aoSlotShortLabel.isEmpty ? "AO · \(aoSlotShortLabel)" : "AO"
+    }
+
+    /// The Tools chip active rule, verbatim from Android's
+    /// `secondaryToolActive` — reduced to the tools iOS mounts:
+    /// the TOOLS_MENU drawer open, quick-touch on, RLVa
+    /// restrictions present, or a render-filter override
+    /// active. (Android's PHOTOTOOLS / AREA_SEARCH / GESTURES /
+    /// RLVA_AUDIT / DIAGNOSTICS cases have no iOS `activeTool`
+    /// case yet; when their panels land, their cases join
+    /// `WorldCockpitTool` and this rule gains them back.)
+    var toolsChipActive: Bool {
+        activeTool == .toolsMenu
+            || quickTouchEnabled
+            || (rlvaEnabled && rlvaRestrictionCount > 0)
+            || hasActiveRenderFilterOverrides
+    }
+
+    var xrPillsVisible: Bool { stereoEnabled }
+    var standPillVisible: Bool { isSeated }
+    var beaconPillVisible: Bool { hasActiveBeacon }
+
+    /// Tap a cockpit chip: open its tool, or close it if it is
+    /// already open (Android toggles `activeTool` on every tap).
+    /// Opening a tool also clears any selected pick — the world
+    /// view owns the pick and clears it alongside this call.
+    mutating func toggleTool(_ tool: WorldCockpitTool) {
+        activeTool = (activeTool == tool) ? .none : tool
+    }
+
+    /// Close whatever drawer is open.
+    mutating func closeTool() {
+        activeTool = .none
+    }
+
+    mutating func toggleZen() {
+        zenMode.toggle()
+    }
+}
+
+// MARK: - Chip
+
+/// One cockpit chip: 48 pt min height, bordered, tinted while
+/// active — the iOS shape of Android's `ThemedHudChip`. The
+/// `accessibilityIdentifier` carries the Android testTag
+/// verbatim so the UI tests address the same names.
+struct WorldCockpitChip: View {
+    var label: String
+    var systemImage: String
+    var active: Bool = false
+    var accessibilityId: String
+    var onTap: () -> Void
+
+    var body: some View {
+        Button(action: onTap) {
+            Label(label, systemImage: systemImage)
+                .labelStyle(.titleAndIcon)
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.regular)
+        .tint(active ? .accentColor : nil)
+        .frame(minHeight: 48)
+        .accessibilityIdentifier(accessibilityId)
+    }
+}
+
+// MARK: - Essentials row (W5)
+
+/// The Compact Essentials Cockpit row (W5): Voice, Quick, AO,
+/// Tools + the XR / Stand / Beacon pills, in Android's order.
+/// Horizontally scrolling, 6 pt spacing (Android
+/// `Arrangement.spacedBy(6.dp)`). The host supplies the state
+/// binding and the actions; the row itself owns no session.
+struct WorldEssentialsCockpit: View {
+    @Binding var state: WorldCockpitState
+
+    /// Open the voice controls (Android: `VOICE_MIXER`).
+    /// Host callback — the voice-mixer panel is a future piece.
+    var onOpenVoiceControls: () -> Void = {}
+    /// Recenter the XR rig (Android `xrManager.recenter()`).
+    /// Host callback — no XR rig verb on iOS yet.
+    var onRecenterXR: () -> Void = {}
+    /// Leave stereo preview (Android
+    /// `host.setStereoPreviewEnabled(false)`). Host callback —
+    /// no stereo flag on iOS yet.
+    var onExitStereo: () -> Void = {}
+    /// Stand up (Android `host.session.standUp()`). The world
+    /// view wires this to `SessionBridge.standUp()` (live).
+    var onStandUp: () -> Void = {}
+    /// Clear the active beacon (Android
+    /// `host.setActiveBeacon(null)`). Host callback — no beacon
+    /// verb on iOS yet.
+    var onClearBeacon: () -> Void = {}
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                WorldCockpitChip(
+                    label: "Voice",
+                    systemImage: "mic.fill",
+                    active: state.voiceActive,
+                    accessibilityId: "world_voice_chip",
+                    onTap: onOpenVoiceControls
+                )
+                WorldCockpitChip(
+                    label: "Quick",
+                    systemImage: "slider.horizontal.3",
+                    active: state.activeTool == .quickPrefs,
+                    accessibilityId: "world_quick_prefs_chip",
+                    onTap: { state.toggleTool(.quickPrefs) }
+                )
+                WorldCockpitChip(
+                    label: state.aoChipLabel,
+                    systemImage: "figure.run",
+                    active: state.aoEnabled || state.activeTool == .ao,
+                    accessibilityId: "world_ao_chip",
+                    onTap: { state.toggleTool(.ao) }
+                )
+                WorldCockpitChip(
+                    label: "Tools",
+                    systemImage: "square.grid.2x2.fill",
+                    active: state.toolsChipActive,
+                    accessibilityId: "world_tools_menu_chip",
+                    onTap: { state.toggleTool(.toolsMenu) }
+                )
+                if state.xrPillsVisible {
+                    WorldCockpitChip(
+                        label: "Recenter XR",
+                        systemImage: "arrow.triangle.2.circlepath",
+                        active: true,
+                        accessibilityId: "world_xr_recenter_chip",
+                        onTap: onRecenterXR
+                    )
+                    WorldCockpitChip(
+                        label: "Exit Stereo",
+                        systemImage: "xmark",
+                        active: false,
+                        accessibilityId: "world_xr_exit_chip",
+                        onTap: onExitStereo
+                    )
+                }
+                if state.standPillVisible {
+                    WorldCockpitChip(
+                        label: "Stand",
+                        systemImage: "chair",
+                        active: true,
+                        accessibilityId: "world_stand_up_chip",
+                        onTap: onStandUp
+                    )
+                }
+                if state.beaconPillVisible {
+                    WorldCockpitChip(
+                        label: "Beacon",
+                        systemImage: "mappin.slash",
+                        active: true,
+                        accessibilityId: "world_clear_beacon_chip",
+                        onTap: onClearBeacon
+                    )
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Zen toggle (W5, TopEnd, stands alone)
+
+/// The 1-tap Zen 3D toggle, alone in the TopEnd corner
+/// (Android :1236–1251): 48 pt min, `world_zen_toggle`,
+/// Fullscreen / FullscreenExit by state. The world view places
+/// it TopEnd with 8 pt padding; this view is the button only.
+struct WorldZenToggle: View {
+    @Binding var zenMode: Bool
+    var onToggleZen: () -> Void = {}
+
+    var body: some View {
+        Button(action: {
+            zenMode.toggle()
+            onToggleZen()
+        }) {
+            Image(systemName: zenMode
+                ? "arrow.down.right.and.arrow.up.left"
+                : "arrow.up.left.and.arrow.down.right")
+                .font(.title3)
+        }
+        .buttonStyle(.bordered)
+        .frame(minWidth: 48, minHeight: 48)
+        .accessibilityLabel(zenMode ? "Exit Zen 3D mode" : "Enter Zen 3D mode")
+        .accessibilityIdentifier("world_zen_toggle")
+    }
+}

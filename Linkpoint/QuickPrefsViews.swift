@@ -393,7 +393,7 @@ struct QuickPrefsView: View {
                 ForEach(MovementControlStyle.allCases, id: \.self) { style in
                     Button(style.shortLabel) {
                         movementStyle = style
-                        MovementPreferences.setControlStyle(style)
+                        bridge.setMovementControlStyle(style)
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
