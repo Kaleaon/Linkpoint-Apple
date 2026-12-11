@@ -84,6 +84,11 @@ struct LinkpointApp: App {
                 // leaves Dynamic Type alone; Large / Extra
                 // Large scale on top of it.
                 .environment(\.linkpointTextScale, bridge.accessibilitySettings.textScale.multiplier)
+                // Accessibility reduce motion (U-74): the saved
+                // in-app reduce-motion toggle, published for UI
+                // transition gates to combine with the iOS
+                // system setting.
+                .environment(\.linkpointReduceMotion, bridge.accessibilitySettings.reduceMotion)
         }
         .onChange(of: scenePhase) { _, phase in
             bridge.scenePhaseChanged(phase)
