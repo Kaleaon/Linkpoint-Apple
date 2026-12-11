@@ -144,24 +144,26 @@ struct UpdateSettingsView: View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 16) {
                 Text("Version \(installedAppVersion()) (build \(installedBuildNumber()))")
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
                 // Not-Linden-Lab disclosure (TPV compliance,
                 // mirror cycle 110, Android MoreScreens.kt,
                 // 41e8d244 — same wording as the repo README).
                 Text(TpvDisclosure.text)
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
                 // The App Store is the only update channel on iOS:
                 // there is no in-app download, so there is no
                 // progress UI and no install-permission step here.
                 switch controller.state {
                 case .available(let release, let current):
-                    Text("Linkpoint \(release.version) is ready on the App Store — you're on \(current).")
-                        .font(.body)
+                    let availableText = "Linkpoint \(release.version) is ready on the App Store — you're on \(current)."
+                    Text(availableText)
+                        .linkpointFont(.body)
+                        .linkpointPoliteStatus(availableText)
                     if let name = release.name, name != release.version {
                         Text(name)
-                            .font(.body)
+                            .linkpointFont(.body)
                             .foregroundStyle(.secondary)
                     }
                     Button("Open App Store") {
@@ -169,22 +171,26 @@ struct UpdateSettingsView: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
+                    .accessibilityHint("Opens the App Store page to install the update")
                     .accessibilityIdentifier("update_now_button")
                     Button("Skip this version") {
                         controller.skip(release: release)
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.large)
+                    .accessibilityHint("Hides prompts for this release")
                     .accessibilityIdentifier("update_skip_button")
                 case .failed(let message, _):
                     Text(message)
-                        .font(.body)
+                        .linkpointFont(.body)
                         .foregroundStyle(.red)
+                        .linkpointAssertiveAlert(message)
                     Button("Retry") {
                         controller.retry()
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.large)
+                    .accessibilityHint("Checks the App Store for updates again")
                     .accessibilityIdentifier("update_retry_button")
                 default:
                     Button("Check for updates") {
@@ -193,15 +199,19 @@ struct UpdateSettingsView: View {
                     .buttonStyle(.bordered)
                     .controlSize(.large)
                     .disabled(controller.state == .checking)
+                    .accessibilityHint("Checks the App Store for a newer version of Linkpoint")
                     .accessibilityIdentifier("settings_check_updates")
                     if controller.state == .checking {
                         Text("Checking for updates…")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
+                            .linkpointPoliteStatus("Checking for updates…")
                     } else if case .upToDate(let version) = controller.state {
-                        Text("You're on the latest version — \(version)")
-                            .font(.footnote)
+                        let upToDateText = "You're on the latest version — \(version)"
+                        Text(upToDateText)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
+                            .linkpointPoliteStatus(upToDateText)
                             .accessibilityIdentifier("settings_up_to_date")
                     }
                 }

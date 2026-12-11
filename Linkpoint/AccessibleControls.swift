@@ -577,9 +577,10 @@ struct AccessibleSwitchRow: View {
         Toggle(isOn: $isOn) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
+                    .linkpointFont(.body)
                 if let summary {
                     Text(summary)
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                 }
             }
@@ -625,9 +626,10 @@ struct AccessibleCheckboxRow: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
+                        .linkpointFont(.body)
                     if let summary {
                         Text(summary)
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -677,10 +679,11 @@ struct AccessibleRadioRow: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
+                        .linkpointFont(.body)
                         .fontWeight(isSelected ? .bold : .regular)
                     if let summary {
                         Text(summary)
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -710,48 +713,71 @@ struct AccessibleLabeledSlider: View {
     @Binding var value: Float
     let range: ClosedRange<Float>
     let unit: SliderValueUnit
+    var step: Float.Stride? = nil
+    var formattedValueOverride: String? = nil
     var summary: String? = nil
     var enabled: Bool = true
+    var onEditingChanged: ((Bool) -> Void)? = nil
 
     init(
         label: String, value: Binding<Float>,
         range: ClosedRange<Float> = 0...1,
         unit: SliderValueUnit = .percent,
-        summary: String? = nil, enabled: Bool = true
+        step: Float.Stride? = nil,
+        formattedValueOverride: String? = nil,
+        summary: String? = nil, enabled: Bool = true,
+        onEditingChanged: ((Bool) -> Void)? = nil
     ) {
         self.label = label
         self._value = value
         self.range = range
         self.unit = unit
+        self.step = step
+        self.formattedValueOverride = formattedValueOverride
         self.summary = summary
         self.enabled = enabled
+        self.onEditingChanged = onEditingChanged
     }
 
     private var formattedValue: String {
-        AccessibleControlsDefaults.formatSliderValue(value, unit: unit)
+        formattedValueOverride ?? AccessibleControlsDefaults.formatSliderValue(value, unit: unit)
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack {
                 Text(label)
-                    .font(.subheadline)
+                    .linkpointFont(.subheadline)
                 Spacer()
                 Text(formattedValue)
-                    .font(.subheadline)
+                    .linkpointFont(.subheadline)
+                    .monospacedDigit()
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
             }
             if let summary {
                 Text(summary)
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             }
-            Slider(value: $value, in: range)
+            sliderControl
                 .disabled(!enabled)
                 .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                 .accessibilityLabel(label)
                 .accessibilityValue(formattedValue)
+        }
+    }
+
+    @ViewBuilder
+    private var sliderControl: some View {
+        if let step {
+            Slider(value: $value, in: range, step: step) { editing in
+                onEditingChanged?(editing)
+            }
+        } else {
+            Slider(value: $value, in: range) { editing in
+                onEditingChanged?(editing)
+            }
         }
     }
 }

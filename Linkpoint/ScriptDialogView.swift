@@ -54,23 +54,26 @@ struct ScriptDialogView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     if !dialog.ownerName.isEmpty {
                         Text("Owner: \(dialog.ownerName)")
-                            .font(.subheadline)
+                            .linkpointFont(.subheadline)
                             .foregroundStyle(.secondary)
                     }
                     if !dialog.message.isEmpty {
                         Text(dialog.message)
+                            .linkpointFont(.body)
                     }
                     if dialog.isTextBox {
                         TextField("Your reply", text: $text)
                             .textFieldStyle(.roundedBorder)
                             .autocorrectionDisabled()
                             .textInputAutocapitalization(.never)
+                            .accessibilityLabel("Your reply")
                         Button("Submit") {
                             submitText(dialog: dialog)
                         }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.large)
                         .disabled(text.isEmpty)
+                        .accessibilityHint("Sends your typed reply to the script")
                     } else {
                         // Buttons in wire order, three to a row like
                         // the official viewer's grid. The tap answers
@@ -86,14 +89,16 @@ struct ScriptDialogView: View {
                                     .buttonStyle(.bordered)
                                     .controlSize(.large)
                                     .frame(maxWidth: .infinity)
+                                    .accessibilityLabel(pair.1.isEmpty ? "Blank option \(pair.0 + 1)" : pair.1)
                                 }
                             }
                         }
                     }
                     if let notice {
                         Text(notice)
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
+                            .linkpointPoliteStatus(notice)
                     }
                     Spacer()
                     Button("Ignore", role: .cancel) {
@@ -103,6 +108,7 @@ struct ScriptDialogView: View {
                     .buttonStyle(.bordered)
                     .controlSize(.large)
                     .frame(maxWidth: .infinity)
+                    .accessibilityHint("Dismisses this script dialog without sending a reply")
                 }
                 .padding()
                 .navigationTitle(dialog.displayObjectName)

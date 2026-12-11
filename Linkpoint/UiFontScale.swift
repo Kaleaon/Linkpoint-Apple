@@ -111,6 +111,56 @@ enum UiFontScale {
             for: UIFont.systemFont(ofSize: basePt * scale)))
     }
 
+    /// Apple HIG default Dynamic Type base point sizes (Large category)
+    /// for standard SwiftUI `Font.TextStyle` values.
+    static func basePointSize(for style: Font.TextStyle) -> CGFloat {
+        switch style {
+        case .largeTitle: return 34
+        case .title: return 28
+        case .title2: return 22
+        case .title3: return 20
+        case .headline: return 17
+        case .body: return 17
+        case .callout: return 16
+        case .subheadline: return 15
+        case .footnote: return 13
+        case .caption: return 12
+        case .caption2: return 11
+        @unknown default: return 17
+        }
+    }
+
+    /// Matching `UIFont.TextStyle` for `UIFontMetrics` Dynamic Type scaling.
+    static func uiTextStyle(for style: Font.TextStyle) -> UIFont.TextStyle {
+        switch style {
+        case .largeTitle: return .largeTitle
+        case .title: return .title1
+        case .title2: return .title2
+        case .title3: return .title3
+        case .headline: return .headline
+        case .body: return .body
+        case .callout: return .callout
+        case .subheadline: return .subheadline
+        case .footnote: return .footnote
+        case .caption: return .caption1
+        case .caption2: return .caption2
+        @unknown default: return .body
+        }
+    }
+
+    /// The `Font` for a semantic `Font.TextStyle` under a shell multiplier:
+    /// scales the Apple base point size by `scale` (preserving exact 1.0x
+    /// rendering under `.system`), then scales by Dynamic Type via `UIFontMetrics`.
+    static func font(
+        style: Font.TextStyle,
+        scale: CGFloat
+    ) -> Font {
+        let basePt = basePointSize(for: style)
+        let weight: UIFont.Weight = (style == .headline) ? .semibold : .regular
+        let baseFont = UIFont.systemFont(ofSize: basePt * scale, weight: weight)
+        return Font(UIFontMetrics(forTextStyle: uiTextStyle(for: style)).scaledFont(for: baseFont))
+    }
+
     // MARK: - UIKit tree walk (PcUiFontScale.applyToTree)
 
     /// Apply `scale` to every font in the view tree rooted
@@ -257,6 +307,14 @@ extension View {
     func linkpointFont(_ basePt: CGFloat) -> some View {
         modifier(LinkpointFontModifier(basePt: basePt))
     }
+
+    /// Semantic text-style overload of `.linkpointFont(_:)`: maps standard
+    /// SwiftUI styles (`body`, `subheadline`, `footnote`, `caption`,
+    /// `caption2`, `headline`, `title2`, etc.) to their Apple base point
+    /// sizes and scales them by `linkpointTextScale` on top of Dynamic Type.
+    func linkpointFont(_ style: Font.TextStyle) -> some View {
+        modifier(LinkpointTextStyleFontModifier(style: style))
+    }
 }
 
 /// The modifier behind `.linkpointFont(_:)`: reads the
@@ -270,5 +328,17 @@ private struct LinkpointFontModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content.font(UiFontScale.font(basePt: basePt, scale: textScale))
+    }
+}
+
+/// The modifier behind `.linkpointFont(_ style: Font.TextStyle)`:
+/// reads `linkpointTextScale` and applies the semantic scaled font.
+private struct LinkpointTextStyleFontModifier: ViewModifier {
+    @Environment(\.linkpointTextScale) private var textScale
+
+    let style: Font.TextStyle
+
+    func body(content: Content) -> some View {
+        content.font(UiFontScale.font(style: style, scale: textScale))
     }
 }

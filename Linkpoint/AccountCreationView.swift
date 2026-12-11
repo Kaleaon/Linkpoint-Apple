@@ -207,6 +207,7 @@ struct AccountCreationSheetView: View {
 
                     if loading && !loadFailed {
                         ProgressView()
+                            .accessibilityLabel("Loading account creation page")
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .background(Color(.systemBackground))
                     }
@@ -214,7 +215,9 @@ struct AccountCreationSheetView: View {
                     if loadFailed {
                         VStack(spacing: 16) {
                             Text("Account creation couldn't load the sign-up page.")
+                                .linkpointFont(.body)
                                 .multilineTextAlignment(.center)
+                                .linkpointAssertiveAlert("Account creation couldn't load the sign-up page.")
                             Button("Retry") {
                                 loadFailed = false
                                 loading = true
@@ -223,9 +226,11 @@ struct AccountCreationSheetView: View {
                             }
                             .buttonStyle(.borderedProminent)
                             .controlSize(.large)
+                            .accessibilityHint("Reloads the account sign-up page")
                             Button("Close", action: onClose)
                                 .buttonStyle(.bordered)
                                 .controlSize(.large)
+                                .accessibilityHint("Closes the account creation sheet")
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .padding()
@@ -235,11 +240,12 @@ struct AccountCreationSheetView: View {
 
                 if let errorLine {
                     Text(errorLine)
-                        .font(.subheadline)
+                        .linkpointFont(.subheadline)
                         .foregroundStyle(.orange)
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 8)
+                        .linkpointAssertiveAlert(errorLine)
                         .accessibilityIdentifier("join-error")
                 }
             }
@@ -248,6 +254,8 @@ struct AccountCreationSheetView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("CLOSE", action: onClose)
+                        .accessibilityLabel("Close")
+                        .accessibilityHint("Closes the account creation sheet")
                 }
             }
             .sheet(item: $document) { document in
@@ -299,10 +307,13 @@ struct AccountCreationDocumentView: View {
                 if loadFailed {
                     VStack(spacing: 16) {
                         Text("This page couldn't load.")
+                            .linkpointFont(.body)
                             .multilineTextAlignment(.center)
+                            .linkpointAssertiveAlert("This page couldn't load.")
                         Button("Close") { dismiss() }
                             .buttonStyle(.bordered)
                             .controlSize(.large)
+                            .accessibilityHint("Returns to account creation")
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .padding()
@@ -322,6 +333,8 @@ struct AccountCreationDocumentView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("CLOSE") { dismiss() }
+                        .accessibilityLabel("Close")
+                        .accessibilityHint("Returns to account creation")
                 }
             }
         }

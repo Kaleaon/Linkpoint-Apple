@@ -92,7 +92,11 @@ struct DiagnosticsSummaryView: View {
                 Section {
                     ForEach(lines, id: \.self) { line in
                         Text(line)
+                            .linkpointFont(.body)
                     }
+                } header: {
+                    Text("Session summary")
+                        .accessibilityAddTraits(.isHeader)
                 }
             }
             .navigationTitle("Diagnostics")

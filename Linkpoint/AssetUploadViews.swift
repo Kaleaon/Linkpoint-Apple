@@ -81,7 +81,9 @@ struct AssetUploadView: View {
                     pickButtons
                     if let parseError {
                         Text(parseError)
+                            .linkpointFont(.callout)
                             .foregroundStyle(.red)
+                            .linkpointAssertiveAlert(parseError)
                             .accessibilityIdentifier("upload_parse_error")
                     }
                     if wide {
@@ -102,11 +104,15 @@ struct AssetUploadView: View {
                     uploadRow
                     if let statusNotice {
                         Text(statusNotice)
+                            .linkpointFont(.callout)
+                            .linkpointPoliteStatus(statusNotice)
                             .accessibilityIdentifier("upload_status_notice")
                     }
                     if let errorText {
                         Text(errorText)
+                            .linkpointFont(.callout)
                             .foregroundStyle(.red)
+                            .linkpointAssertiveAlert(errorText)
                             .accessibilityIdentifier("upload_error_text")
                     }
                 }
@@ -171,7 +177,7 @@ struct AssetUploadView: View {
             }
             if kind == .mesh, meshStage == .colladaLoadedPendingConversion {
                 Text("Tap Convert .dae → glTF 2.0 to prepare this model for upload.")
-                    .font(.callout)
+                    .linkpointFont(.callout)
                     .foregroundStyle(.secondary)
             }
         }
@@ -181,11 +187,13 @@ struct AssetUploadView: View {
         HStack(spacing: 6) {
             Image(systemName: bridge.hasUploadCapability ? "checkmark.circle.fill" : "xmark.circle.fill")
                 .foregroundStyle(bridge.hasUploadCapability ? .green : .orange)
+                .accessibilityHidden(true)
             Text(bridge.hasUploadCapability
                  ? "Grid upload capability available"
                  : "This region does not advertise NewFileAgentInventory — uploads are disabled")
-                .font(.callout)
+                .linkpointFont(.callout)
         }
+        .accessibilityElement(children: .combine)
         .accessibilityIdentifier("upload_grid_capability_pill")
     }
 
@@ -199,6 +207,8 @@ struct AssetUploadView: View {
                     }
                     .buttonStyle(.bordered)
                     .tint(kind == k ? .accentColor : .secondary)
+                    .accessibilityLabel(k.title)
+                    .accessibilityAddTraits(kind == k ? .isSelected : [])
                     .accessibilityIdentifier("upload_kind_\(k.rawValue)")
                 }
             }
@@ -207,9 +217,15 @@ struct AssetUploadView: View {
 
     private var kindHint: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(kind.title).font(.headline)
-            Text(kind.extensionsLabel).font(.subheadline).foregroundStyle(.secondary)
-            Text(kind.hint).font(.callout).foregroundStyle(.secondary)
+            Text(kind.title)
+                .linkpointFont(.headline)
+                .accessibilityAddTraits(.isHeader)
+            Text(kind.extensionsLabel)
+                .linkpointFont(.subheadline)
+                .foregroundStyle(.secondary)
+            Text(kind.hint)
+                .linkpointFont(.callout)
+                .foregroundStyle(.secondary)
         }
     }
 
@@ -235,28 +251,35 @@ struct AssetUploadView: View {
                 .textFieldStyle(.roundedBorder)
                 .accessibilityIdentifier("upload_desc_input")
             Text("Name is limited to 63 characters; description to 127.")
-                .font(.caption)
+                .linkpointFont(.caption)
                 .foregroundStyle(.secondary)
         }
     }
 
     private var permissionsRow: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Next-owner permissions").font(.headline)
-            Toggle("Modify", isOn: $permModify).accessibilityIdentifier("upload_perm_modify")
-            Toggle("Copy", isOn: $permCopy).accessibilityIdentifier("upload_perm_copy")
-            Toggle("Transfer", isOn: $permTransfer).accessibilityIdentifier("upload_perm_transfer")
+            Text("Next-owner permissions")
+                .linkpointFont(.headline)
+                .accessibilityAddTraits(.isHeader)
+            AccessibleSwitchRow(label: "Modify", checked: $permModify)
+                .accessibilityIdentifier("upload_perm_modify")
+            AccessibleSwitchRow(label: "Copy", checked: $permCopy)
+                .accessibilityIdentifier("upload_perm_copy")
+            AccessibleSwitchRow(label: "Transfer", checked: $permTransfer)
+                .accessibilityIdentifier("upload_perm_transfer")
         }
     }
 
     private var folderRow: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Destination folder").font(.headline)
-            Toggle("Use current folder", isOn: $useCurrentFolder)
+            Text("Destination folder")
+                .linkpointFont(.headline)
+                .accessibilityAddTraits(.isHeader)
+            AccessibleSwitchRow(label: "Use current folder", checked: $useCurrentFolder)
                 .accessibilityIdentifier("upload_folder_current")
             if !useCurrentFolder {
                 Text("Default: \(kind.defaultFolderLabel) (type \(kind.defaultFolderType))")
-                    .font(.callout)
+                    .linkpointFont(.callout)
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("upload_folder_default")
             }
@@ -269,7 +292,10 @@ struct AssetUploadView: View {
                 .buttonStyle(.borderedProminent)
                 .disabled(!payloadReady || uploading || !bridge.hasUploadCapability)
                 .accessibilityIdentifier("upload_submit_btn")
-            if uploading { ProgressView() }
+            if uploading {
+                ProgressView()
+                    .accessibilityLabel("Uploading asset")
+            }
         }
     }
 
@@ -442,25 +468,27 @@ struct ColladaToGltfPipelineCard: View {
                 stepPill(3, label: "Grid LLMesh", active: stage == .gltfReady || stage == .directGltfReady)
             }
             HStack {
-                Text(stage.badgeLabel).font(.headline)
+                Text(stage.badgeLabel)
+                    .linkpointFont(.headline)
+                    .accessibilityAddTraits(.isHeader)
                 Spacer()
                 if let result = mesh.conversionResult {
                     Text("\(result.totalTriangles) tris · \(result.totalVertices) verts")
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                 }
             }
             if !mesh.diagnostics.isHealthy {
                 Text("3D Pre-Flight Warning: \(mesh.diagnostics.anomalies.map { $0.label }.joined(separator: " · "))")
-                    .font(.callout)
+                    .linkpointFont(.callout)
                     .foregroundStyle(.orange)
             } else {
                 Text("Pre-flight: \(mesh.diagnostics.summaryMessage)")
-                    .font(.callout)
+                    .linkpointFont(.callout)
                     .foregroundStyle(.secondary)
             }
-            Toggle("Convert to Y-Up", isOn: $convertToYUp)
-            Toggle("Apply unit scale", isOn: $applyUnitScale)
+            AccessibleSwitchRow(label: "Convert to Y-Up", checked: $convertToYUp)
+            AccessibleSwitchRow(label: "Apply unit scale", checked: $applyUnitScale)
             HStack(spacing: 12) {
                 Button(stage == .gltfReady ? "Re-convert" : "Convert .dae → glTF 2.0", action: onConvert)
                     .buttonStyle(.bordered)
@@ -475,12 +503,12 @@ struct ColladaToGltfPipelineCard: View {
             }
             if showGltfJson, let result = mesh.conversionResult {
                 Text(result.gltfJson)
-                    .font(.system(size: 10, design: .monospaced))
+                    .linkpointFont(baseSize: 10, design: .monospaced)
                     .frame(maxHeight: 180)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             Button(showGltfJson ? "Hide glTF JSON" : "Show glTF JSON") { showGltfJson.toggle() }
-                .font(.caption)
+                .linkpointFont(.caption)
         }
         .padding(12)
         .background(Color(.secondarySystemBackground))
@@ -489,11 +517,12 @@ struct ColladaToGltfPipelineCard: View {
 
     private func stepPill(_ n: Int, label: String, active: Bool) -> some View {
         Text("\(n). \(label)")
-            .font(.caption)
+            .linkpointFont(.caption)
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
             .background(active ? Color.accentColor.opacity(0.2) : Color(.tertiarySystemBackground))
             .clipShape(Capsule())
+            .accessibilityValue(active ? "Active" : "Pending")
     }
 
     private func telemetryRows(_ result: ColladaConversionResult) -> some View {
@@ -519,7 +548,9 @@ struct NonMeshAssetInspectionCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Pre-flight").font(.headline)
+            Text("Pre-flight")
+                .linkpointFont(.headline)
+                .accessibilityAddTraits(.isHeader)
             switch inspection {
             case let .image(img):
                 if let preview = imagePreview {
@@ -527,13 +558,14 @@ struct NonMeshAssetInspectionCard: View {
                         .resizable()
                         .scaledToFit()
                         .frame(maxHeight: 160)
+                        .accessibilityLabel("Selected image preview")
                 }
                 LabeledContent("Format", value: img.formatLabel)
                 LabeledContent("Dimensions", value: "\(img.widthPx) × \(img.heightPx)")
                 LabeledContent("Size", value: AssetUploadLogic.formatByteSize(img.byteSize))
                 if !img.isPowerOfTwo {
                     Text("Dimensions are not power-of-two — the grid will rescale this texture.")
-                        .font(.callout)
+                        .linkpointFont(.callout)
                         .foregroundStyle(.orange)
                 }
             case let .animation(anim):
@@ -561,7 +593,7 @@ struct NonMeshAssetInspectionCard: View {
                 LabeledContent("Lines", value: "\(text.lineCount)")
                 LabeledContent("Characters", value: "\(text.charCount)")
                 Text(text.previewSnippet)
-                    .font(.system(size: 12, design: .monospaced))
+                    .linkpointFont(baseSize: 12, design: .monospaced)
                     .lineLimit(6)
             case .mesh:
                 EmptyView()
@@ -573,7 +605,7 @@ struct NonMeshAssetInspectionCard: View {
     }
 
     private func warningText(_ warning: String) -> some View {
-        Text(warning).font(.callout).foregroundStyle(.orange)
+        Text(warning).linkpointFont(.callout).foregroundStyle(.orange)
     }
 }
 
@@ -585,16 +617,18 @@ struct UploadReceiptsCard: View {
     var body: some View {
         if !receipts.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Upload receipts").font(.headline)
+                Text("Upload receipts")
+                    .linkpointFont(.headline)
+                    .accessibilityAddTraits(.isHeader)
                 ForEach(receipts) { receipt in
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(receipt.name).font(.callout)
+                            Text(receipt.name).linkpointFont(.callout)
                             Text(receipt.assetId.uuidString)
-                                .font(.caption)
+                                .linkpointFont(.caption)
                                 .foregroundStyle(.secondary)
                             if receipt.convertedFromCollada {
-                                Text("Converted from Collada").font(.caption).foregroundStyle(.secondary)
+                                Text("Converted from Collada").linkpointFont(.caption).foregroundStyle(.secondary)
                             }
                         }
                         Spacer()
@@ -603,6 +637,7 @@ struct UploadReceiptsCard: View {
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
+                        .accessibilityLabel("Copy UUID for \(receipt.name)")
                         .accessibilityIdentifier("upload_copy_uuid_\(receipt.assetId.uuidString)")
                     }
                 }

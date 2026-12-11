@@ -63,8 +63,9 @@ struct TextModeView: View {
                 if let status {
                     Section {
                         Text(status)
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
+                            .linkpointPoliteStatus(status)
                     }
                 }
             }
@@ -104,27 +105,28 @@ struct TextModeView: View {
     /// section says so rather than hiding it.
     private var settingsSection: some View {
         Section {
-            Toggle("Skip scene-asset downloads", isOn: Binding(
-                get: { bridge.textModePreferences.noAssetFetch },
-                set: { newValue in
-                    bridge.updateTextModePreferences(
-                        TextModePreferences(noAssetFetch: newValue)
-                    )
-                    status = newValue
-                        ? "Text mode on: no textures, meshes, materials, animations, sounds or gestures will download. Nearby objects, chat and landmarks keep working."
-                        : "Text mode off: scene assets download normally."
-                }
-            ))
-            .accessibilityLabel("Skip scene-asset downloads")
+            AccessibleSwitchRow(
+                title: "Skip scene-asset downloads",
+                isOn: Binding(
+                    get: { bridge.textModePreferences.noAssetFetch },
+                    set: { newValue in
+                        bridge.updateTextModePreferences(
+                            TextModePreferences(noAssetFetch: newValue)
+                        )
+                        status = newValue
+                            ? "Text mode on: no textures, meshes, materials, animations, sounds or gestures will download. Nearby objects, chat and landmarks keep working."
+                            : "Text mode off: scene assets download normally."
+                    }
+                ),
+                summary: "Takes effect at once — no restart, no reconnect. Applies to this account only, and survives logout."
+            )
             .accessibilityHint("When on, the viewer downloads no textures, meshes, materials, animations, sounds or gestures. Nearby objects and chat keep working.")
-            Text("Takes effect at once — no restart, no reconnect. Applies to this account only, and survives logout.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
         } header: {
             Text("Text mode")
+                .accessibilityAddTraits(.isHeader)
         } footer: {
             Text("Radegast-style text client: everything except the 3D view. VoiceOver reads this whole screen from the native controls.")
-                .font(.footnote)
+                .linkpointFont(.footnote)
         }
     }
 
@@ -134,23 +136,23 @@ struct TextModeView: View {
         Section {
             if objects.isEmpty {
                 Text("No objects in the region yet — they arrive with ObjectUpdate traffic. The local OpenSim sends it; a quiet region stays empty.")
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             }
             ForEach(objects) { object in
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
                         Text(objectLabel(object))
-                            .font(.body)
+                            .linkpointFont(.body)
                         Spacer()
                         if object.isAvatar {
                             Text("avatar")
-                                .font(.caption)
+                                .linkpointFont(.caption)
                                 .foregroundStyle(.secondary)
                         }
                         if object.isAnimeshRoot {
                             Text("animesh")
-                                .font(.caption)
+                                .linkpointFont(.caption)
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -212,9 +214,10 @@ struct TextModeView: View {
             }
         } header: {
             Text("Nearby objects")
+                .accessibilityAddTraits(.isHeader)
         } footer: {
             Text("Objects have no names here — the grid sends names separately, and this shell does not fetch them yet. Touch is a tap (grab + release); Grab holds until Release.")
-                .font(.footnote)
+                .linkpointFont(.footnote)
         }
     }
 
@@ -240,25 +243,32 @@ struct TextModeView: View {
     /// while connected; while disconnected it shows the honest
     /// `Not connected` line.
     private var markersSection: some View {
-        Section("Markers") {
+        Section {
             if let snapshot = bridge.minimapSnapshot {
                 if let row = snapshot.waypointRowText() {
                     Text(row)
+                        .linkpointFont(.body)
                         .accessibilityLabel("Waypoint: \(row)")
                 } else {
                     Text("No waypoint — promote a ping from chat to set one.")
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
                 ForEach(snapshot.markers) { marker in
                     if let row = marker.textModeRow {
                         Text(row)
+                            .linkpointFont(.body)
                             .accessibilityLabel(row)
                     }
                 }
             } else {
                 Text("Not connected")
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             }
+        } header: {
+            Text("Markers")
+                .accessibilityAddTraits(.isHeader)
         }
     }
 
@@ -289,11 +299,12 @@ struct TextModeView: View {
                 .accessibilityLabel("Move grabbed object \(selectedLocalId) to the position above")
             } else {
                 Text("Select an object above (after grabbing it) to move it.")
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             }
         } header: {
             Text("Move grabbed object")
+                .accessibilityAddTraits(.isHeader)
         }
     }
 
@@ -324,12 +335,13 @@ struct TextModeView: View {
             .buttonStyle(.bordered)
             if landmarks.isEmpty {
                 Text("No landmarks in the Landmarks folder yet — they appear after the folder is fetched.")
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             }
             ForEach(landmarks) { landmark in
                 HStack {
                     Text(landmark.name)
+                        .linkpointFont(.body)
                     Spacer()
                     Button("Teleport") {
                         bridge.teleportToLandmark(id: landmark.id)
@@ -342,6 +354,7 @@ struct TextModeView: View {
             }
         } header: {
             Text("Landmarks")
+                .accessibilityAddTraits(.isHeader)
         }
     }
 
@@ -351,17 +364,18 @@ struct TextModeView: View {
         Section {
             if bridge.textModePreferences.noAssetFetch {
                 Text("Gesture play needs the asset fetch — turn “Skip scene-asset downloads” off to play a gesture.")
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             }
             if gestures.isEmpty {
                 Text("No gestures in the loaded inventory yet.")
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             }
             ForEach(gestures) { gesture in
                 HStack {
                     Text(gesture.name)
+                        .linkpointFont(.body)
                     Spacer()
                     Button("Play") {
                         let played = bridge.playGesture(itemId: gesture.id)
@@ -376,6 +390,7 @@ struct TextModeView: View {
             }
         } header: {
             Text("Gestures")
+                .accessibilityAddTraits(.isHeader)
         }
     }
 
@@ -383,12 +398,13 @@ struct TextModeView: View {
         Section {
             if animations.isEmpty {
                 Text("No animations in the loaded inventory yet.")
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             }
             ForEach(animations) { animation in
                 HStack {
                     Text(animation.name)
+                        .linkpointFont(.body)
                     Spacer()
                     Button("Start") {
                         bridge.startAnimation(id: animation.id)
@@ -413,6 +429,7 @@ struct TextModeView: View {
             .buttonStyle(.bordered)
         } header: {
             Text("Animations")
+                .accessibilityAddTraits(.isHeader)
         }
     }
 
@@ -439,9 +456,10 @@ struct TextModeView: View {
             }
         } header: {
             Text("World")
+                .accessibilityAddTraits(.isHeader)
         } footer: {
             Text("Radegast's World-menu verbs, in iOS form. Fly, always-run and the rest of the menu arrive with the full text shell.")
-                .font(.footnote)
+                .linkpointFont(.footnote)
         }
     }
 

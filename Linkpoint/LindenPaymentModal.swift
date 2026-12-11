@@ -634,20 +634,20 @@ struct LindenPaymentView: View {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(target.isResident ? "Recipient" : "Object")
-                                    .font(.caption)
+                                    .linkpointFont(.caption)
                                     .foregroundStyle(.secondary)
                                 Text(recipientName)
-                                    .font(.headline)
+                                    .linkpointFont(.headline)
                                     .lineLimit(2)
                                     .accessibilityIdentifier("payment_recipient_name")
                             }
                             Spacer()
                             VStack(alignment: .trailing, spacing: 2) {
                                 Text("Your Balance")
-                                    .font(.caption)
+                                    .linkpointFont(.caption)
                                     .foregroundStyle(.secondary)
                                 Text(bridge.lindenBalance.map { "L$ \($0)" } ?? "L$ —")
-                                    .font(.headline)
+                                    .linkpointFont(.headline)
                                     .accessibilityIdentifier("payment_current_balance")
                             }
                             Button("Refresh") {
@@ -656,17 +656,18 @@ struct LindenPaymentView: View {
                             .buttonStyle(.bordered)
                             .controlSize(.small)
                             .frame(minHeight: 44)
+                            .accessibilityLabel("Refresh L$ balance")
                             .accessibilityIdentifier("payment_modal_refresh_balance")
                         }
                         if target.isResident == false {
                             Divider()
                             HStack {
                                 Text("Owner")
-                                    .font(.subheadline)
+                                    .linkpointFont(.subheadline)
                                     .foregroundStyle(.secondary)
                                 Spacer()
                                 Text(ownerDisplayName ?? "—")
-                                    .font(.body)
+                                    .linkpointFont(.body)
                                     .accessibilityIdentifier("payment_owner_name")
                             }
                         }
@@ -679,15 +680,17 @@ struct LindenPaymentView: View {
                         // + custom input stay HIDDEN (loading state).
                         HStack {
                             ProgressView()
+                                .accessibilityHidden(true)
                             Text("Loading pay prices…")
-                                .font(.body)
+                                .linkpointFont(.body)
                                 .foregroundStyle(.secondary)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityElement(children: .combine)
                         .accessibilityIdentifier("payment_pay_price_loading")
                     } else if target.isResident == false && payPriceLoadFailed && payPrice == nil {
                         Text("The core has no pay-price request verb yet — the object’s prices cannot be read. Nothing was sent.")
-                            .font(.body)
+                            .linkpointFont(.body)
                             .foregroundStyle(.secondary)
                         HStack {
                             Spacer()
@@ -705,7 +708,7 @@ struct LindenPaymentView: View {
                         }
                     } else if target.isResident == false && payPrice?.isPayable == false {
                         Text("This object has hidden all L$ payment buttons and custom input.")
-                            .font(.body)
+                            .linkpointFont(.body)
                             .foregroundStyle(.secondary)
                             .accessibilityIdentifier("payment_not_payable_message")
                         HStack {
@@ -748,9 +751,11 @@ struct LindenPaymentView: View {
         Group {
             if !presets.isEmpty {
                 Text(target.isResident ? "Quick Amounts" : "Vendor Amounts")
-                    .font(.headline)
+                    .linkpointFont(.headline)
+                    .accessibilityAddTraits(.isHeader)
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 100))], spacing: 8) {
                     ForEach(presets, id: \.self) { amount in
+                        let isSelected = selectedPreset == amount && customInput.isEmpty
                         Button("L$ \(amount)") {
                             selectedPreset = amount
                             customInput = ""
@@ -759,7 +764,8 @@ struct LindenPaymentView: View {
                         .buttonStyle(.bordered)
                         .controlSize(.large)
                         .frame(minHeight: 44)
-                        .tint(selectedPreset == amount && customInput.isEmpty ? .accentColor : nil)
+                        .tint(isSelected ? .accentColor : nil)
+                        .accessibilityAddTraits(isSelected ? .isSelected : [])
                         .accessibilityIdentifier("payment_preset_\(amount)")
                     }
                 }
@@ -792,8 +798,9 @@ struct LindenPaymentView: View {
             }
             if let issue = submitError ?? validationText {
                 Text(issue)
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.red)
+                    .linkpointAssertiveAlert(issue)
                     .accessibilityIdentifier("payment_validation_error")
             }
             HStack {
@@ -829,8 +836,9 @@ struct LindenPaymentView: View {
             let cleanNote = PaymentValidator.sanitizeDescription(paymentNote)
             VStack(alignment: .leading, spacing: 8) {
                 Text("Please confirm exact payment details")
-                    .font(.subheadline)
+                    .linkpointFont(.subheadline)
                     .bold()
+                    .accessibilityAddTraits(.isHeader)
                 confirmationRow(label: target.isResident ? "Recipient" : "Object", value: recipientName)
                 if target.isResident == false {
                     confirmationRow(label: "Owner", value: ownerDisplayName ?? "—")
@@ -849,8 +857,9 @@ struct LindenPaymentView: View {
             .accessibilityIdentifier("payment_confirmation_summary")
             if let issue = submitError ?? validationText {
                 Text(issue)
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.red)
+                    .linkpointAssertiveAlert(issue)
                     .accessibilityIdentifier("payment_confirm_error")
             }
             HStack {
@@ -878,14 +887,15 @@ struct LindenPaymentView: View {
     private func confirmationRow(label: String, value: String, emphasize: Bool = false) -> some View {
         HStack {
             Text(label)
-                .font(.footnote)
+                .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
             Spacer()
             Text(value)
-                .font(emphasize ? .headline : .body)
+                .linkpointFont(emphasize ? .headline : .body)
                 .bold(emphasize)
                 .lineLimit(2)
         }
+        .accessibilityElement(children: .combine)
     }
 
     private func load() {
@@ -959,10 +969,10 @@ struct BalanceAndPaymentsView: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Current Balance")
-                                .font(.caption)
+                                .linkpointFont(.caption)
                                 .foregroundStyle(.secondary)
                             Text(bridge.lindenBalance.map { "L$ \($0)" } ?? "L$ —")
-                                .font(.title3)
+                                .linkpointFont(.title3)
                                 .bold()
                                 .accessibilityIdentifier("balance_dialog_amount")
                         }
@@ -973,17 +983,19 @@ struct BalanceAndPaymentsView: View {
                         .buttonStyle(.bordered)
                         .controlSize(.large)
                         .frame(minHeight: 44)
+                        .accessibilityLabel("Refresh L$ balance")
                         .accessibilityIdentifier("balance_dialog_refresh_button")
                     }
                     .padding(12)
                     .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
 
                     Text("Session Payment Notices (\(bridge.paymentNotices.count))")
-                        .font(.headline)
+                        .linkpointFont(.headline)
+                        .accessibilityAddTraits(.isHeader)
 
                     if bridge.paymentNotices.isEmpty {
                         Text("No payments yet this session.")
-                            .font(.body)
+                            .linkpointFont(.body)
                             .foregroundStyle(.secondary)
                             .padding(.vertical, 8)
                             .accessibilityIdentifier("balance_dialog_empty_notices")
@@ -1042,37 +1054,39 @@ struct BalanceAndPaymentsView: View {
         let row = VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Text(notice.targetName.isEmpty ? "—" : notice.targetName)
-                    .font(.body)
+                    .linkpointFont(.body)
                     .bold()
                     .lineLimit(1)
                 Spacer()
                 Text(signedAmount)
-                    .font(.headline)
+                    .linkpointFont(.headline)
                     .foregroundStyle(notice.status == .failed ? Color.red : Color.primary)
             }
             HStack {
                 Text(statusLabel + ownerSuffix(notice) + balanceSuffix(notice))
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
                 Spacer()
                 Text(timeText)
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             }
             let detail = notice.description.isEmpty ? notice.simulatorMessage : notice.description
             if !detail.isEmpty {
                 Text(detail)
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
             }
         }
         .padding(12)
         .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+        .accessibilityElement(children: .combine)
         if let target = notice.paymentTarget {
             return AnyView(
                 Button { noticeTarget = target } label: { row }
                     .buttonStyle(.plain)
+                    .accessibilityHint("Opens payment sheet for \(notice.targetName.isEmpty ? "this recipient" : notice.targetName)")
                     .accessibilityIdentifier("payment_notice_\(notice.id)")
             )
         }

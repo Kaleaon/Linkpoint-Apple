@@ -101,11 +101,12 @@ struct AppearanceView: View {
                     Divider()
                         .background(theme.scheme.outlineVariant.color)
                     Text(theme.header("Layout pack"))
-                        .font(.headline)
+                        .linkpointFont(.headline)
                         .fontWeight(.semibold)
                         .foregroundStyle(theme.scheme.primary.color)
+                        .accessibilityAddTraits(.isHeader)
                     Text("Structural geometry and navigation chrome — pairs independently with any colour pack.")
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                     LazyVGrid(
                         columns: [GridItem(.flexible()), GridItem(.flexible())],
@@ -132,9 +133,10 @@ struct AppearanceView: View {
                     // it is expanded.
                     HStack(alignment: .center) {
                         Text(theme.header("Colour Presets (\(Palettes.all.count))"))
-                            .font(.headline)
+                            .linkpointFont(.headline)
                             .fontWeight(.semibold)
                             .foregroundStyle(theme.scheme.primary.color)
+                            .accessibilityAddTraits(.isHeader)
                         Spacer()
                         Button(allVisibleExpanded ? "Minimize all" : "Expand all") {
                             if allVisibleExpanded {
@@ -143,10 +145,13 @@ struct AppearanceView: View {
                                 expandedGroups.formUnion(groupsToRender)
                             }
                         }
-                        .font(.subheadline)
+                        .linkpointFont(.subheadline)
                         .foregroundStyle(theme.scheme.primary.color)
                         .frame(minHeight: 44)
                         .accessibilityIdentifier("colour_presets_expand_all_toggle")
+                        .accessibilityHint(allVisibleExpanded
+                            ? "Collapses all visible colour preset groups"
+                            : "Expands all visible colour preset groups")
                     }
                     ActivePresetSummaryCard(
                         palette: activePalette,
@@ -163,6 +168,8 @@ struct AppearanceView: View {
                                 .tint(family == fam
                                       ? theme.scheme.primary.color
                                       : theme.scheme.onSurfaceVariant.color)
+                                .accessibilityAddTraits(family == fam ? .isSelected : [])
+                                .accessibilityHint("Filters colour presets to \(fam.label)")
                             }
                         }
                     }
@@ -189,7 +196,7 @@ struct AppearanceView: View {
                     // the picker changes geometry, type and colour
                     // on the screens that exist today.
                     Text("The layout pack changes geometry, type and colour on the login and connected screens now; the full navigation shells arrive with the 3D world view.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                 }
                 .padding()
@@ -216,25 +223,27 @@ private struct LayoutPackTile: View {
                         selected: selected
                     )
                     .frame(width: 48, height: 32)
+                    .accessibilityHidden(true)
                     Spacer()
                     if selected {
                         Image(systemName: "checkmark")
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .fontWeight(.bold)
                             .foregroundStyle(theme.scheme.onPrimary.color)
                             .padding(4)
                             .background(theme.scheme.primary.color, in: Circle())
+                            .accessibilityHidden(true)
                     }
                 }
                 Text(pack.name)
-                    .font(.subheadline)
+                    .linkpointFont(.subheadline)
                     .fontWeight(.semibold)
                     .foregroundStyle(theme.scheme.onSurface.color)
-                    .lineLimit(1)
-                Text(pack.subtitle)
-                    .font(.caption)
-                    .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                     .lineLimit(2)
+                Text(pack.subtitle)
+                    .linkpointFont(.caption)
+                    .foregroundStyle(theme.scheme.onSurfaceVariant.color)
+                    .lineLimit(3)
             }
             .padding(10)
             .frame(minHeight: 96, alignment: .topLeading)
@@ -248,6 +257,10 @@ private struct LayoutPackTile: View {
             )
         }
         .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(pack.name), \(pack.subtitle)")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityHint("Applies the \(pack.name) layout pack")
         .accessibilityIdentifier("layout_pack_\(pack.key)")
     }
 }
@@ -530,16 +543,17 @@ private struct ActivePresetSummaryCard: View {
                                 .stroke(theme.scheme.outlineVariant.color, lineWidth: 0.75))
                 }
             }
+            .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Active: \(palette.name)")
-                    .font(.subheadline)
+                    .linkpointFont(.subheadline)
                     .fontWeight(.medium)
                     .foregroundStyle(theme.scheme.onSurface.color)
-                    .lineLimit(1)
+                    .lineLimit(2)
                 Text("\(group.label) · Tap any preset group below to expand")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(theme.scheme.onSurfaceVariant.color)
-                    .lineLimit(1)
+                    .lineLimit(2)
             }
             Spacer()
         }
@@ -550,6 +564,9 @@ private struct ActivePresetSummaryCard: View {
         .overlay(
             RoundedRectangle(cornerRadius: theme.layout.cornerSmall)
                 .stroke(theme.scheme.outlineVariant.color.opacity(0.7), lineWidth: 1))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Active colour preset: \(palette.name), \(group.label) group")
+        .accessibilityHint("Tap any preset group below to expand")
     }
 }
 
@@ -674,7 +691,7 @@ private struct PresetGroupHeaderStrip: View {
                 .frame(width: width, height: height)
         case .text(let mark):
             Text(mark)
-                .font(.subheadline)
+                .linkpointFont(.subheadline)
                 .fontWeight(.semibold)
                 .foregroundStyle(groupAccent)
         case .roundedBar(let width, let height, let radius):
@@ -695,27 +712,28 @@ private struct PresetGroupHeaderStrip: View {
     var body: some View {
         HStack(spacing: 8) {
             headerMarkView
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(theme.header(group.label))
-                        .font(.subheadline)
+                        .linkpointFont(.subheadline)
                         .fontWeight(.semibold)
                         .foregroundStyle(groupAccent)
-                        .lineLimit(1)
+                        .lineLimit(2)
                     if let name = activePresetName {
                         Text(name)
-                            .font(.caption2)
+                            .linkpointFont(.caption2)
                             .fontWeight(.semibold)
-                            .foregroundStyle(theme.scheme.primary.color)
+                            .foregroundStyle(theme.tintedCapsuleForeground(for: theme.scheme.primary).color)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
                             .background(theme.scheme.primary.color.opacity(0.15), in: Capsule())
                     }
                 }
                 Text(group.tagline)
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(theme.scheme.onSurfaceVariant.color)
-                    .lineLimit(2)
+                    .lineLimit(3)
                 if !isExpanded && !previewColors.isEmpty {
                     HStack(spacing: 4) {
                         ForEach(Array(previewColors.prefix(6).enumerated()), id: \.offset) { _, swatch in
@@ -728,17 +746,29 @@ private struct PresetGroupHeaderStrip: View {
                         }
                     }
                     .padding(.top, 2)
+                    .accessibilityHidden(true)
                 }
             }
             Spacer()
             Text("\(count) presets")
-                .font(.caption2)
+                .linkpointFont(.caption2)
                 .fontWeight(.semibold)
-                .foregroundStyle(groupAccent)
+                .foregroundStyle(theme.tintedCapsuleForeground(for: theme.presetGroupAccent(group)).color)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 4)
                 .background(groupAccent.opacity(0.15), in: Capsule())
         }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(accessibilitySummary)
+        .accessibilityHint(isExpanded ? "Double-tap to collapse preset group" : "Double-tap to expand preset group")
+    }
+
+    private var accessibilitySummary: String {
+        var parts = ["\(group.label), \(count) presets", group.tagline]
+        if let name = activePresetName {
+            parts.append("active preset \(name)")
+        }
+        return parts.joined(separator: ", ")
     }
 }
 
@@ -757,6 +787,7 @@ private struct PaletteRow: View {
                 Image(systemName: selected ? "checkmark.circle.fill" : "circle")
                     .foregroundStyle(
                         selected ? theme.scheme.primary.color : theme.scheme.onSurfaceVariant.color)
+                    .accessibilityHidden(true)
                 HStack(spacing: 3) {
                     ForEach(Self.swatchTokens, id: \.self) { token in
                         RoundedRectangle(cornerRadius: 3)
@@ -767,21 +798,23 @@ private struct PaletteRow: View {
                                     .stroke(theme.scheme.outlineVariant.color, lineWidth: 0.75))
                     }
                 }
+                .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
                         Text(palette.name)
-                            .font(.body)
+                            .linkpointFont(.body)
                             .fontWeight(selected ? .bold : .medium)
                             .foregroundStyle(theme.scheme.onSurface.color)
-                            .lineLimit(1)
+                            .lineLimit(2)
                         Image(systemName: palette.light ? "sun.max.fill" : "moon.fill")
-                            .font(.caption2)
+                            .linkpointFont(.caption2)
                             .foregroundStyle(theme.scheme.onSurfaceVariant.color)
+                            .accessibilityHidden(true)
                     }
                     Text(palette.note)
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .foregroundStyle(theme.scheme.onSurfaceVariant.color)
-                        .lineLimit(1)
+                        .lineLimit(2)
                 }
                 Spacer()
             }
@@ -801,6 +834,10 @@ private struct PaletteRow: View {
             )
         }
         .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(palette.name), \(palette.light ? "light" : "dark") palette, \(palette.note)")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityHint("Applies the \(palette.name) colour palette")
         .accessibilityIdentifier("palette_\(palette.key)")
     }
 }

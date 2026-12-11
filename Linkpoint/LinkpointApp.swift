@@ -84,6 +84,11 @@ struct LinkpointApp: App {
                 // leaves Dynamic Type alone; Large / Extra
                 // Large scale on top of it.
                 .environment(\.linkpointTextScale, bridge.accessibilitySettings.textScale.multiplier)
+                // System chrome polarity (status bar, sheets, alerts,
+                // navigation toolbars): follows resolved `effectiveLight`
+                // so void-background layout packs override light palettes
+                // to dark chrome.
+                .preferredColorScheme(bridge.appearanceTheme.extra.isLight ? .light : .dark)
         }
         .onChange(of: scenePhase) { _, phase in
             bridge.scenePhaseChanged(phase)

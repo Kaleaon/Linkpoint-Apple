@@ -55,12 +55,14 @@ struct MacroConsoleView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Automation script") {
+                Section {
                     TextEditor(text: $scriptText)
-                        .font(.system(.body, design: .monospaced))
+                        .linkpointFont(.body)
+                        .monospaced()
                         .frame(minHeight: 180)
                         .autocapitalization(.none)
                         .disableAutocorrection(true)
+                        .accessibilityLabel("Automation script")
                     HStack {
                         Button("Save script") {
                             saveScript()
@@ -68,8 +70,9 @@ struct MacroConsoleView: View {
                         .buttonStyle(.bordered)
                         Spacer()
                         Text(saveNote)
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
+                            .linkpointPoliteStatus(saveNote)
                     }
                     Button {
                         runScript()
@@ -81,35 +84,44 @@ struct MacroConsoleView: View {
                     .controlSize(.large)
                     .disabled(isRunning || scriptText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     Text("Runs once, as the automation-script file (LOCAL_FILE). The script also runs once at login when a file is saved.")
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
+                } header: {
+                    Text("Automation script")
+                        .accessibilityAddTraits(.isHeader)
                 }
 
-                Section("One command") {
+                Section {
                     HStack {
                         TextField("/lua say \"Hello\"", text: $commandLine)
                             .autocapitalization(.none)
                             .disableAutocorrection(true)
+                            .accessibilityLabel("One command")
                         Button("Run") {
                             runCommandLine()
                         }
                         .buttonStyle(.bordered)
                         .disabled(isRunning || commandLine.trimmingCharacters(in: .whitespaces).isEmpty)
+                        .accessibilityHint("Runs the entered macro command")
                     }
                     Text("One `/lua …` line — the core strips the \(settings.commandPrefix) prefix when present. One command, or one `on` registration.")
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
+                } header: {
+                    Text("One command")
+                        .accessibilityAddTraits(.isHeader)
                 }
 
-                Section("Output") {
+                Section {
                     if outputLines.isEmpty {
                         Text("Nothing run yet. `print` lines, the outcome, and errors with line numbers appear here.")
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     } else {
                         ForEach(outputLines.indices, id: \.self) { index in
                             Text(outputLines[index])
-                                .font(.system(.body, design: .monospaced))
+                                .linkpointFont(.body)
+                                .monospaced()
                                 .textSelection(.enabled)
                         }
                     }
@@ -118,31 +130,39 @@ struct MacroConsoleView: View {
                             outputLines = []
                         }
                     }
+                } header: {
+                    Text("Output")
+                        .accessibilityAddTraits(.isHeader)
                 }
 
-                Section("Callbacks") {
+                Section {
                     if callbacks.isEmpty {
                         Text("No `on chat` / `on im` callbacks registered. Register one from a script or a command line — the core fires it for inbound chat/IM only (never outbound, SYSTEM, or history rows).")
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     } else {
                         ForEach(callbacks) { callback in
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("on \(callback.kind) \(callback.fromText) → \(callback.commandWord)")
-                                    .font(.body)
+                                    .linkpointFont(.body)
                                 Text("Registered by \(callback.sourceText)")
-                                    .font(.caption)
+                                    .linkpointFont(.caption)
                                     .foregroundStyle(.secondary)
                             }
+                            .accessibilityElement(children: .combine)
                         }
                     }
                     Button("Refresh") {
                         refreshCallbacks()
                     }
                     .buttonStyle(.bordered)
+                    .accessibilityHint("Refreshes the list of registered callbacks")
+                } header: {
+                    Text("Callbacks")
+                        .accessibilityAddTraits(.isHeader)
                 }
 
-                Section("Settings") {
+                Section {
                     TextField("Command prefix", text: $settings.commandPrefix)
                         .autocapitalization(.none)
                         .disableAutocorrection(true)
@@ -150,14 +170,17 @@ struct MacroConsoleView: View {
                         .autocapitalization(.none)
                         .disableAutocorrection(true)
                     Stepper("Max steps per run: \(settings.maxStepsPerRun)", value: $settings.maxStepsPerRun, in: MacroPreferences.maxStepsRange)
-                    Toggle("Allow in-world objects to run \(settings.lslCommandPrefix) commands (LSL)", isOn: $settings.acceptLslCommands)
+                    AccessibleSwitchRow(
+                        label: "Allow in-world objects to run \(settings.lslCommandPrefix) commands (LSL)",
+                        checked: $settings.acceptLslCommands
+                    )
                     if settings.acceptLslCommands {
                         Text("ON: an object that says \(settings.lslCommandPrefix) … to you can drive this viewer. Keep the LSL prefix private — it is the password. Turn this off when you do not need it.")
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     } else {
                         Text("OFF is the safe default: another resident's object cannot drive your viewer. LSL lines are refused while this is off.")
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     }
                     TextField("LSL prefix", text: $settings.lslCommandPrefix)
@@ -169,12 +192,16 @@ struct MacroConsoleView: View {
                     }
                     .buttonStyle(.bordered)
                     Text("Enforcement: no RLVa gate exists yet — macros run with AllowAll until U-42 lands. Every macro action still goes through the same enforcement point as the equivalent manual action, so the gate will apply automatically when it exists.")
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                     Text("Settings file (core format): \(settings.coreFormatText)")
-                        .font(.system(.caption, design: .monospaced))
+                        .linkpointFont(.caption)
+                        .monospaced()
                         .foregroundStyle(.secondary)
                         .textSelection(.enabled)
+                } header: {
+                    Text("Settings")
+                        .accessibilityAddTraits(.isHeader)
                 }
             }
             .navigationTitle("/lua console")

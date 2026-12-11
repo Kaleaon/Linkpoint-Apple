@@ -106,13 +106,15 @@ struct AssetStreamingView: View {
                     // suppressed, not empty.
                     if bridge.textModePreferences.noAssetFetch {
                         Text("Asset fetching off (text mode — U-60)")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
+                            .linkpointPoliteStatus("Asset fetching off (text mode — U-60)")
                     }
                     if let staleLine {
                         Text(staleLine)
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
+                            .linkpointPoliteStatus(staleLine)
                     }
                     // Rows, in spec §3.1 order. The gate suppresses
                     // the queue, so the pending rows read "—" while
@@ -144,8 +146,10 @@ struct AssetStreamingView: View {
                     }
                 } header: {
                     Text("ASSET STREAMING")
+                        .accessibilityAddTraits(.isHeader)
                 } footer: {
                     Text("Diagnostics · 5020, card [NET-03-STRM], polled every second while connected — no event, the 1 s poll is the screen's own timer (D-U69-3). Counts are real; in M2 textures and sculpts read 0 because their fetchers are unwired in the core (K-U69-1), meshes and materials are live. \"—\" before the first poll is \"not measured yet\", never a zero. No rate, no ETA, no percentage anywhere — bytes this session only.")
+                        .linkpointFont(.footnote)
                 }
                 Section {
                     // Settings NETWORK pointer (spec §9): no new
@@ -156,19 +160,21 @@ struct AssetStreamingView: View {
                             .foregroundStyle(.secondary)
                     }
                     Text("Maximum Bandwidth stays DISABLED — the streaming card on Diagnostics · 5020 shows the queue until the bandwidth-adaptation claim lands (spec §5.3).")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                     LabeledContent("Disk Cache Capacity") {
                         Text("Displayed budget")
                             .foregroundStyle(.secondary)
                     }
                     Text("A displayed budget, not an enforced store — nothing on this sheet claims a persistent cache. The streaming card shows this-session bytes only; a second login re-downloads, and the shell says so nowhere and implies it nowhere.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 } header: {
                     Text("NETWORK")
+                        .accessibilityAddTraits(.isHeader)
                 } footer: {
                     Text("Settings · 4030 NETWORK — unchanged in M2. When the adaptation claim lands, the Maximum Bandwidth row enables and the card gains a rate row — both are that claim's UI, not this spec's.")
+                        .linkpointFont(.footnote)
                 }
                 Section {
                     // Cache screen pointer (spec §9): pointer
@@ -176,15 +182,17 @@ struct AssetStreamingView: View {
                     // stay NOT CONNECTED until their fetchers are
                     // wired.
                     Text("Animations — live. Textures, Meshes & sculpts, Sounds — not connected; their fetchers are unwired in the core. Streaming priority for these rows is the U-69 surface (spec §3); the rows themselves stay NOT CONNECTED until the fetchers are wired.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                     Text("The persistent cache store landed in mirror cycle 75 (StreamingCache.swift — DiskByteCache + AssetCacheManager, per-account Caches root, LRU eviction). The Cache sheet manages it — but fetchers still download fresh until they are wired to it, so a relogin still re-downloads today.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 } header: {
                     Text("CACHE")
+                        .accessibilityAddTraits(.isHeader)
                 } footer: {
                     Text("Cache · 5010 — the store is live; the fetch paths are the next claim, not this sheet.")
+                        .linkpointFont(.footnote)
                 }
                 Section {
                     // On-demand (spec §4): contract-only in M2.
@@ -193,34 +201,39 @@ struct AssetStreamingView: View {
                     // -limit sentence is carried verbatim, so the
                     // M3 drag hint and tooltip inherit it unchanged.
                     Text("On-demand fetch jumps the queue; it cannot make the grid serve faster.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                     Text("Contract-only in M2: drag-drop a texture from Inventory onto a prim, or double-click a texture in the 3D view, calls the on-demand fetch once — capped at 1 of the texture gate's 2 slots, so the scene queue always keeps a slot. No entry point exists yet (no 3D view, no prim to drop onto), and the Firestorm 15–30 s → under 2 s figure is a 2021 measurement on another viewer, never a Linkpoint promise.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                     Text("On-demand is textures only in M3 — mesh/material on-demand is a follow-up (O-U69-3).")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 } header: {
                     Text("ON-DEMAND FETCH")
+                        .accessibilityAddTraits(.isHeader)
                 } footer: {
                     Text("M3: the streaming pill — \"STREAMING n pending\" over the 3D viewport's bottom edge, shown when n > 0, tap navigates to Diagnostics · 5020. The pill is spec-only until the 3D view lands; the count it will read is the card's total pending.")
+                        .linkpointFont(.footnote)
                 }
                 Section {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Streaming capabilities")
-                            .font(.headline)
+                            .linkpointFont(.headline)
+                            .accessibilityAddTraits(.isHeader)
                         Text("Priority queue, live reprioritization, on-demand, discard refinement, frame-budget pump, persistent cache, bandwidth adaptation, mesh LOD fetch — none live yet. A capability reads true only when it is live in the running build, never when it is specced.")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                         Text("Tick state: \(bridge.streamingTickStateLabel). The per-frame pump shares one tick with U-68's motion extrapolation; the renderer calls it once per rendered frame beside lp_motion_tick() when both base halves land.")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                 } header: {
                     Text("CAPABILITIES")
+                        .accessibilityAddTraits(.isHeader)
                 } footer: {
                     Text("The §8 C-ABI names (lp_streaming_json, lp_streaming_capabilities_json, lp_streaming_fetch_now, lp_streaming_tick) are proposals only — nothing frozen (freeze firm 152; proposed max 163). The header draft now carries the U-69 streaming section (sibling cycle-28 agent, linux-seed working tree) — the spec's \"0 stream hits\" pin is stale as of this cycle; the section adds seven pure-function declarations whose arithmetic agrees with this sheet's model.")
+                        .linkpointFont(.footnote)
                 }
             }
             .navigationTitle("Asset Streaming")

@@ -183,8 +183,9 @@ struct CameraView: View {
                 if let status {
                     Section {
                         Text(status)
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
+                            .linkpointPoliteStatus(status)
                     }
                 }
             }
@@ -226,21 +227,21 @@ struct CameraView: View {
                 HStack {
                     VStack(alignment: .leading) {
                         Text(preset.name)
-                            .font(.body)
+                            .linkpointFont(.body)
                         Text(presetSummary(preset))
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
                     if preset.name == bridge.cameraPresetSettings.activeName {
                         Text("Active")
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                             .accessibilityLabel("\(preset.name), active preset")
                     }
                     if preset.name == selectedPreset.name {
                         Text("Editing")
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                             .accessibilityLabel("\(preset.name), selected for editing")
                     }
@@ -258,8 +259,10 @@ struct CameraView: View {
             }
         } header: {
             Text("Camera presets")
+                .accessibilityAddTraits(.isHeader)
         } footer: {
             Text("Tap a preset to edit it below — selecting never makes it active. Apply makes it active. Presets resolve against your avatar: the camera sits behind, beside, or in front of you and looks at the focus point.")
+                .linkpointFont(.footnote)
         }
     }
 
@@ -279,48 +282,48 @@ struct CameraView: View {
     private var editorSection: some View {
         Section {
             Text("Editing \(selectedPreset.name)")
-                .font(.headline)
+                .linkpointFont(.headline)
                 .accessibilityLabel("Editing preset \(selectedPreset.name)")
             if hasUnsavedEdits {
                 Text("Unsaved edits — Save persists them, Discard restores the saved values.")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             }
             if let note = draftClampedNote {
                 Text(note)
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             }
-            VStack(alignment: .leading) {
-                Text("Zoom \(draftZoomFraction, specifier: "%.3f")")
-                    .font(.body)
-                Slider(
-                    value: $draftZoomFraction,
-                    in: CameraFloaterSliderRanges.zoomFraction,
-                    step: 0.001
-                ) {
-                    Text("Zoom")
-                } onEditingChanged: { _ in
+            AccessibleLabeledSlider(
+                label: "Zoom",
+                value: Binding<Float>(
+                    get: { Float(draftZoomFraction) },
+                    set: { draftZoomFraction = Double($0) }
+                ),
+                range: Float(CameraFloaterSliderRanges.zoomFraction.lowerBound)...Float(CameraFloaterSliderRanges.zoomFraction.upperBound),
+                unit: .multiplier,
+                step: 0.001,
+                formattedValueOverride: String(format: "%.3f", draftZoomFraction),
+                onEditingChanged: { _ in
                     hasUnsavedEdits = true
                 }
-                .accessibilityLabel("Zoom, \(draftZoomFraction, specifier: "%.3f")")
-                .accessibilityHint("Edits the selected preset's zoom fraction. Save persists it.")
-            }
-            VStack(alignment: .leading) {
-                Text("Field of view \(draftFovDegrees, specifier: "%.1f")°")
-                    .font(.body)
-                Slider(
-                    value: $draftFovDegrees,
-                    in: CameraFloaterSliderRanges.fovDegrees,
-                    step: 0.1
-                ) {
-                    Text("Field of view")
-                } onEditingChanged: { _ in
+            )
+            .accessibilityHint("Edits the selected preset's zoom fraction. Save persists it.")
+            AccessibleLabeledSlider(
+                label: "Field of view",
+                value: Binding<Float>(
+                    get: { Float(draftFovDegrees) },
+                    set: { draftFovDegrees = Double($0) }
+                ),
+                range: Float(CameraFloaterSliderRanges.fovDegrees.lowerBound)...Float(CameraFloaterSliderRanges.fovDegrees.upperBound),
+                unit: .degrees,
+                step: 0.1,
+                formattedValueOverride: String(format: "%.1f°", draftFovDegrees),
+                onEditingChanged: { _ in
                     hasUnsavedEdits = true
                 }
-                .accessibilityLabel("Field of view, \(draftFovDegrees, specifier: "%.1f") degrees")
-                .accessibilityHint("Edits the selected preset's field of view. Save persists it.")
-            }
+            )
+            .accessibilityHint("Edits the selected preset's field of view. Save persists it.")
             Button("Save") {
                 saveDraft(applyAfter: false)
             }
@@ -340,6 +343,7 @@ struct CameraView: View {
             .accessibilityLabel("Discard unsaved slider edits for \(selectedPreset.name)")
         } header: {
             Text("Preset editor")
+                .accessibilityAddTraits(.isHeader)
         } footer: {
             // Edit-cancel, iOS translation of the Windows spec's Esc
             // snap (K10): there is no Esc on iOS. The draft lives
@@ -349,6 +353,7 @@ struct CameraView: View {
             // Selecting another preset also discards unsaved edits
             // — no silent save, no dirty-check dialog.
             Text("Sliders edit the selected preset in memory only — nothing is written until Save. Discard restores the saved values; swiping the sheet down discards them too. FoV is stored per preset in radians (the label shows degrees); the zoom slider writes the preset-file zoomFraction, never the 0.9 settings default. Slider ranges are a provisional bracket — see CameraFloaterSliderRanges.")
+                .linkpointFont(.footnote)
         }
     }
 
@@ -358,37 +363,39 @@ struct CameraView: View {
         Section {
             if let state = bridge.cameraState {
                 Text("Position \(formatVec3(state.position))")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .monospaced()
                 Text("Focus \(formatVec3(state.focus))")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .monospaced()
                 Text("FoV \(state.fovRadians, specifier: "%.4f") rad (\(state.fovRadians * 180 / .pi, specifier: "%.1f")°)")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .monospaced()
                 Text("Mode \(modeText(state.mode))")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .monospaced()
             } else {
                 // No fabricated origin pose: "—" until the first
                 // real camera state arrives (Windows spec T8).
                 Text("Position —")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
                 Text("Focus —")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
                 Text("FoV —")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
                 Text("Mode —")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             }
         } header: {
             Text("Current pose")
+                .accessibilityAddTraits(.isHeader)
         } footer: {
             Text("The live camera state of record, read-only. Shown as-is from the avatar root — the viewer's head-height refinement (mThirdPersonHeadOffset) is M3 work, never faked here.")
+                .linkpointFont(.footnote)
         }
     }
 
@@ -397,7 +404,7 @@ struct CameraView: View {
     private var modeSection: some View {
         Section {
             Text("Mode \(bridge.cameraState.map { modeText($0.mode) } ?? "—")")
-                .font(.body)
+                .linkpointFont(.body)
                 .accessibilityLabel("Camera mode \(bridge.cameraState.map { modeText($0.mode) } ?? "unknown")")
             HStack {
                 ForEach(CameraModeValue.allCases, id: \.self) { mode in
@@ -409,6 +416,7 @@ struct CameraView: View {
             }
         } header: {
             Text("Camera mode")
+                .accessibilityAddTraits(.isHeader)
         } footer: {
             // Windows spec §6, translated: mode display is live
             // once a camera state exists; switching needs the 3D
@@ -417,6 +425,7 @@ struct CameraView: View {
             // honest line. ThirdPerson is the preset-resolvable
             // mode — the preset list above is its switcher.
             Text("Mode switching needs the 3D view — Mouselook and Flycam have no render effect yet, and Orbit is U-66. The preset list above drives Third Person.")
+                .linkpointFont(.footnote)
         }
     }
 
@@ -453,8 +462,10 @@ struct CameraView: View {
             }
         } header: {
             Text("Save a custom preset")
+                .accessibilityAddTraits(.isHeader)
         } footer: {
             Text("Offsets are in your avatar's frame: X is forward (negative is behind you), Y is side (positive is left), Z is up. Saving under a built-in's name replaces it — Reset restores it. The file is per account; the format is the core's `# linkpoint-camera-presets v1`.")
+                .linkpointFont(.footnote)
         }
     }
 
@@ -479,29 +490,31 @@ struct CameraView: View {
         Section {
             if let reply = bridge.leapCameraReply {
                 Text("Position \(formatVec(reply.position))")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .monospaced()
                 Text("Rotation \(formatQuat(reply.rotation))")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .monospaced()
                 Text("FoV \(reply.fov, specifier: "%.4f") rad (\(reply.fov * 180 / .pi, specifier: "%.1f")°)")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .monospaced()
                 Text("Focus \(formatVec(reply.focusPosition))")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .monospaced()
                 Text("LEAP getCamera — READ-ONLY · NO TRANSPORT")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             } else {
                 Text("No camera state yet — apply a preset first.")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             }
         } header: {
             Text("Camera read-out (LEAP getCamera)")
+                .accessibilityAddTraits(.isHeader)
         } footer: {
             Text("The official viewer's LLAgent/getCamera reply, read-only: position, rotation, field of view, and focus in agent coordinates. The LEAP transport itself does not exist in this shell — this is the read-out, not a live script channel.")
+                .linkpointFont(.footnote)
         }
     }
 

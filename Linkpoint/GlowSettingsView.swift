@@ -65,23 +65,19 @@ struct GlowSettingsView: View {
         NavigationStack {
             Form {
                 Section {
-                    Toggle(isOn: Binding(
-                        get: { bridge.glowOn },
-                        set: { bridge.setGlowOn($0) }
-                    )) {
-                        VStack(alignment: .leading) {
-                            Text("Glow / bloom")
-                            Text(
-                                bridge.glowOn
-                                    ? "Glowing faces bloom — bright faces soften into the scene"
-                                    : "Off — no bloom post-processing"
-                            )
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        }
-                    }
+                    AccessibleSwitchRow(
+                        title: "Glow / bloom",
+                        isOn: Binding(
+                            get: { bridge.glowOn },
+                            set: { bridge.setGlowOn($0) }
+                        ),
+                        summary: bridge.glowOn
+                            ? "Glowing faces bloom — bright faces soften into the scene"
+                            : "Off — no bloom post-processing"
+                    )
                 } header: {
                     Text("Graphics")
+                        .accessibilityAddTraits(.isHeader)
                 } footer: {
                     // The honest mismatch, in the user's face, not
                     // in a doc: the bloom threshold fires on any
@@ -90,6 +86,7 @@ struct GlowSettingsView: View {
                     // so in practice this blooms glowing faces —
                     // on-device tuning is still owed.
                     Text("Bloom fires on any pixel brighter than 1.0 — in practice, glowing faces. The viewer's own glow pass is alpha-driven; Filament has no equivalent, so the threshold is the selection mechanism.")
+                        .linkpointFont(.footnote)
                 }
             }
             .navigationTitle("Glow / bloom")

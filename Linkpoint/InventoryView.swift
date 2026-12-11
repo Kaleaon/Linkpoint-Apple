@@ -125,9 +125,10 @@ struct InventoryView: View {
                 if let error {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(error)
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.red)
                             .frame(maxWidth: .infinity, alignment: .leading)
+                            .linkpointAssertiveAlert(error)
                         if canRetryInventoryLoad {
                             Button("Retry") { inventoryLoadAttempt += 1 }
                                 .frame(maxWidth: .infinity, alignment: .trailing)
@@ -408,7 +409,9 @@ struct InventoryView: View {
         HStack {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
             TextField("Search loaded folders & items…", text: $filterQuery)
+                .linkpointFont(.body)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
             if !filterQuery.isEmpty {
@@ -443,7 +446,7 @@ struct InventoryView: View {
                         filterTab = tab
                     } label: {
                         Text(tab.label)
-                            .font(.subheadline)
+                            .linkpointFont(.subheadline)
                             .padding(.horizontal, 12)
                             .padding(.vertical, 8)
                             .frame(minHeight: 44)
@@ -475,7 +478,7 @@ struct InventoryView: View {
         return VStack(spacing: 8) {
             Spacer()
             Text(message)
-                .font(.body)
+                .linkpointFont(.body)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 32)
@@ -636,14 +639,16 @@ private struct InventoryFolderRow: View {
         HStack(spacing: 12) {
             Image(systemName: "folder.fill")
                 .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(folder.name)
-                    .lineLimit(1)
+                    .linkpointFont(.body)
+                    .lineLimit(2)
                 if showLocation, let parentId = folder.parentId {
                     Text(snapshot.folderBreadcrumb(parentId))
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        .lineLimit(2)
                 }
             }
             Spacer()
@@ -701,12 +706,14 @@ private struct InventoryItemRow: View {
             if let icon = leadingIcon {
                 Image(systemName: icon)
                     .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text((isFavourite ? "★ " : "") + item.name)
-                    .lineLimit(1)
+                    .linkpointFont(.body)
+                    .lineLimit(2)
                 Text(subtitle)
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
             }
@@ -779,10 +786,11 @@ private struct InventoryActionSheetView: View {
                 Section {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(target.name)
-                            .font(.headline)
-                            .lineLimit(1)
+                            .linkpointFont(.headline)
+                            .lineLimit(2)
+                            .accessibilityAddTraits(.isHeader)
                         Text(meta)
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                             .lineLimit(2)
                     }
@@ -838,8 +846,9 @@ private struct InventoryActionSheetView: View {
                             } label: {
                                 Label {
                                     Text("Unpack Box (Rez & Copy Contents)")
+                                        .linkpointFont(.body)
                                     Text("Rezzes box, copies contents into a folder, then cleans up")
-                                        .font(.caption)
+                                        .linkpointFont(.caption)
                                         .foregroundStyle(.secondary)
                                 } icon: {
                                     Image(systemName: "archivebox")
@@ -892,7 +901,7 @@ private struct InventoryActionSheetView: View {
                 if caps.isProtectedSystemFolder && !caps.isTrashRootFolder {
                     Section {
                         Text("Protected system folders cannot be renamed, moved, or deleted.")
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -959,7 +968,7 @@ private struct InventoryMovePickerView: View {
                 .padding(.vertical, 8)
                 if destinations.isEmpty {
                     Text("No matching destination folders.")
-                        .font(.body)
+                        .linkpointFont(.body)
                         .foregroundStyle(.secondary)
                         .padding()
                     Spacer()
@@ -969,15 +978,17 @@ private struct InventoryMovePickerView: View {
                         HStack(spacing: 12) {
                             Image(systemName: "folder.fill")
                                 .foregroundStyle(.secondary)
+                                .accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(dest.name.isEmpty ? "My Inventory" : dest.name)
-                                    .lineLimit(1)
+                                    .linkpointFont(.body)
+                                    .lineLimit(2)
                                 Text(isCurrentParent
                                      ? "\(snapshot.folderBreadcrumb(dest.id)) · Current folder"
                                      : snapshot.folderBreadcrumb(dest.id))
-                                    .font(.caption)
+                                    .linkpointFont(.caption)
                                     .foregroundStyle(.secondary)
-                                    .lineLimit(1)
+                                    .lineLimit(2)
                             }
                         }
                         .frame(minHeight: 44)
@@ -1033,20 +1044,22 @@ private struct InventoryNotecardReaderView: View {
                             .padding(.vertical, 24)
                     } else if let error {
                         Text(error)
-                            .font(.body)
+                            .linkpointFont(.body)
                             .foregroundStyle(.red)
+                            .linkpointAssertiveAlert(error)
                         Button("Retry") { onRetry() }
                             .buttonStyle(.bordered)
                             .controlSize(.large)
                     } else {
                         Text((bodyText ?? "").isEmpty ? "This notecard is empty." : bodyText!)
-                            .font(.body)
+                            .linkpointFont(.body)
                             .foregroundStyle((bodyText ?? "").isEmpty ? .secondary : .primary)
                             .textSelection(.enabled)
                         if !slurls.isEmpty {
                             Divider()
                             Text("Embedded SLurl Destinations")
-                                .font(.headline)
+                                .linkpointFont(.headline)
+                                .accessibilityAddTraits(.isHeader)
                             ForEach(slurls, id: \.self) { dest in
                                 Button {
                                     onOpenSlurl(dest)

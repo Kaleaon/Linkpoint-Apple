@@ -40,30 +40,38 @@ struct LocalRegionView: View {
             Form {
                 Section {
                     Text("A compact, single-region OpenSim-compatible sandbox with terrain, objects, local chat and a starter inventory. Resident names and inventory identities are saved on this device. After starting it, choose On-device Local Region on the login screen. Public-internet hosting, scripts and physics are not available in this first runtime.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 } header: {
                     Text("Your Local Region")
+                        .accessibilityAddTraits(.isHeader)
                 } footer: {
                     if runtime.status == .stopped {
                         Text("On-device hosting arrives in the next chunk — the embedded server engine is not in this build yet. You can already visit a region hosted by another Linkpoint on this Wi-Fi network: choose On-device Local Region on the login screen and enter the invite code as the password.")
+                            .linkpointFont(.footnote)
                     }
                 }
 
-                Section("Hosting") {
+                Section {
                     // Disabled until BF-180-2 (the embedded
                     // server engine) lands: a Run switch that
                     // reports Hosting with no socket behind it
                     // would be a fake.
-                    Toggle("Run local region", isOn: .constant(false))
-                        .disabled(true)
-                        .accessibilityIdentifier("settings_local_region_toggle")
+                    AccessibleSwitchRow(
+                        label: "Run local region",
+                        checked: .constant(false),
+                        enabled: false
+                    )
+                    .accessibilityIdentifier("settings_local_region_toggle")
                     Text("Hosting runs only while the app is in the foreground — iOS has no Android-style foreground service to keep a region listening in the background.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
+                } header: {
+                    Text("Hosting")
+                        .accessibilityAddTraits(.isHeader)
                 }
 
-                Section("Access") {
+                Section {
                     Picker("Access", selection: $shareable) {
                         Text("Device only").tag(false)
                         Text("Share on Wi-Fi/LAN").tag(true)
@@ -76,42 +84,50 @@ struct LocalRegionView: View {
                     Text(shareable
                          ? "Other Linkpoint viewers on the same local network can visit."
                          : "Only this app on this device can connect.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
+                } header: {
+                    Text("Access")
+                        .accessibilityAddTraits(.isHeader)
                 }
 
-                Section("Join") {
+                Section {
                     HStack {
                         Text(runtime.pendingLoginURL)
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .textSelection(.enabled)
                         Spacer()
                         Button(copiedLoginURL ? "Copied" : "Copy") {
                             UIPasteboard.general.string = runtime.pendingLoginURL
                             copiedLoginURL = true
                         }
+                        .accessibilityLabel(copiedLoginURL ? "Login URL copied" : "Copy login URL")
                         .accessibilityIdentifier("settings_local_region_copy_url")
                     }
                     if shareable {
                         HStack {
                             Text("Invite code: \(runtime.settings.inviteCode)")
-                                .font(.footnote)
+                                .linkpointFont(.footnote)
                                 .textSelection(.enabled)
                             Spacer()
                             Button(copiedInviteCode ? "Copied" : "Copy") {
                                 UIPasteboard.general.string = runtime.settings.inviteCode
                                 copiedInviteCode = true
                             }
+                            .accessibilityLabel(copiedInviteCode ? "Invite code copied" : "Copy invite code")
                             .accessibilityIdentifier("settings_local_region_copy_code")
                         }
                         Text("Add this login URL as a custom grid on the visiting Linkpoint, then use the invite code as its password. Anyone with the shared code can choose a resident name. Use trusted Wi-Fi only; traffic is not encrypted.")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     } else {
                         Text("The share address appears after the server starts. Visitors enter it as a custom grid login URL.")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
+                } header: {
+                    Text("Join")
+                        .accessibilityAddTraits(.isHeader)
                 }
             }
             .navigationTitle("Local Region")

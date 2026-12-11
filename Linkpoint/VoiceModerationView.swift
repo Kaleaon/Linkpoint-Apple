@@ -74,7 +74,8 @@ struct VoiceModerationView: View {
                     Section {
                         HStack(alignment: .top) {
                             Text(notice)
-                                .font(.callout)
+                                .linkpointFont(.callout)
+                                .linkpointAssertiveAlert(notice)
                             Spacer()
                             Button("Dismiss") {
                                 bridge.dismissSelfModeratorMuteNotice()
@@ -85,19 +86,22 @@ struct VoiceModerationView: View {
                     }
                 }
 
-                Section("Nearby voice") {
+                Section {
                     if bridge.voiceParticipants.isEmpty {
                         Text("No one is in voice range.")
-                            .font(.body)
+                            .linkpointFont(.body)
                             .foregroundStyle(.secondary)
                         Text("Voice calls are not wired yet — this list fills when a voice session joins the spatial channel.")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     } else {
                         ForEach(bridge.voiceParticipants) { row in
                             VoiceParticipantRowView(row: row)
                         }
                     }
+                } header: {
+                    Text("Nearby voice")
+                        .accessibilityAddTraits(.isHeader)
                 }
 
                 // Voice-processing settings (U-62, the "AI noise
@@ -106,7 +110,7 @@ struct VoiceModerationView: View {
                 // Stored per account, applied at join and on update.
                 // The APM itself is the engine's (U-32) — these
                 // controls set the stored values, they do not run DSP.
-                Section("Voice processing") {
+                Section {
                     // Mirror cycle 90 (PR #12): the trunk's voice
                     // switches are ThemedSwitchRow — one merged
                     // Role.Switch stop, >= 48dp. The iOS rows are
@@ -120,17 +124,23 @@ struct VoiceModerationView: View {
                         get: { bridge.voiceProcessingSettings.automaticGainControl },
                         set: { bridge.setAutomaticGainControl($0) }
                     ))
-                    Stepper(
-                        "Noise suppression: \(bridge.voiceProcessingSettings.noiseSuppressionName)",
-                        value: Binding(
-                            get: { bridge.voiceProcessingSettings.noiseSuppressionLevel },
-                            set: { bridge.setNoiseSuppressionLevel($0) }
+                    AccessibleLabeledSlider(
+                        label: "Noise suppression",
+                        value: Binding<Float>(
+                            get: { Float(bridge.voiceProcessingSettings.noiseSuppressionLevel) },
+                            set: { bridge.setNoiseSuppressionLevel(Int($0.rounded())) }
                         ),
-                        in: VoiceProcessingSettingsValue.nsNone...VoiceProcessingSettingsValue.nsVeryHigh
+                        range: Float(VoiceProcessingSettingsValue.nsNone)...Float(VoiceProcessingSettingsValue.nsVeryHigh),
+                        unit: .integer,
+                        step: 1,
+                        formattedValueOverride: bridge.voiceProcessingSettings.noiseSuppressionName
                     )
                     Text("Viewer defaults: on, on, Very High. The audio processing itself is the voice engine's (Apple VoiceProcessingIO) — these settings are stored per account and applied when voice joins and when they change.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
+                } header: {
+                    Text("Voice processing")
+                        .accessibilityAddTraits(.isHeader)
                 }
 
                 // Status line (D-VMM-7): the last moderation
@@ -138,7 +148,8 @@ struct VoiceModerationView: View {
                 if let status = bridge.voiceModerationStatus {
                     Section {
                         Text(status)
-                            .font(.callout)
+                            .linkpointFont(.callout)
+                            .linkpointPoliteStatus(status)
                     }
                 }
             }
@@ -179,19 +190,19 @@ private struct VoiceParticipantRowView: View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
                 Text(row.displayName)
-                    .font(.body)
+                    .linkpointFont(.body)
                 HStack(spacing: 8) {
                     if let speaking = row.speakingText {
                         Text(speaking)
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     }
                     Text("Level \(row.levelPercent)%")
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                     if let muted = row.mutedTag {
                         Text(muted)
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     }
                 }
