@@ -623,35 +623,19 @@ enum ColladaToGltfConverter {
         }
     }
 
+    // Cycle 460: central SceneMath (Android PR #116);
+    // Collada fallback is +Y, eps 1e-12, as before.
     static func normalizeVec3Array(_ n: [Float]) -> [Float] {
         var n = n
-        var i = 0
-        while i + 2 < n.count {
-            let l = sqrt(n[i] * n[i] + n[i + 1] * n[i + 1] + n[i + 2] * n[i + 2])
-            if l > 1e-12 {
-                n[i] /= l; n[i + 1] /= l; n[i + 2] /= l
-            } else {
-                n[i] = 0; n[i + 1] = 1; n[i + 2] = 0
-            }
-            i += 3
-        }
+        SceneMath.normalizeVec3Array(
+            &n, eps: 1e-12, fallback: SceneMath.Vec3(0, 1, 0))
         return n
     }
 
     static func computeNormals(_ p: [Float], indices idx: [Int]) -> [Float] {
-        var n = [Float](repeating: 0, count: p.count)
-        var i = 0
-        while i + 2 < idx.count {
-            let a = idx[i] * 3, b = idx[i + 1] * 3, c = idx[i + 2] * 3
-            if a + 2 < p.count && b + 2 < p.count && c + 2 < p.count {
-                let ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2]
-                let vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2]
-                let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx
-                for q in [a, b, c] { n[q] += nx; n[q + 1] += ny; n[q + 2] += nz }
-            }
-            i += 3
-        }
-        return normalizeVec3Array(n)
+        SceneMath.computeSmoothNormals(
+            positions: p, indices: idx,
+            eps: 1e-12, fallback: SceneMath.Vec3(0, 1, 0))
     }
 
     private static func clamp01(_ v: Float) -> Float { max(0, min(1, v)) }

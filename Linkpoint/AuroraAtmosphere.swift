@@ -381,11 +381,7 @@ enum AuroraAtmosphere {
     /// `AuroraAtmosphere.kt:245-249`, internal there — public here so
     /// the tests can pin it directly).
     static func smoothstep(_ edge0: Float, _ edge1: Float, _ x: Float) -> Float {
-        if edge0 == edge1 {
-            return x < edge0 ? 0 : 1
-        }
-        let t = min(max((x - edge0) / (edge1 - edge0), 0), 1)
-        return t * t * (3 - 2 * t)
+        SceneMath.smoothstep(edge0, edge1, x)
     }
 
     private static func cross(_ a: SIMD3<Float>, _ b: SIMD3<Float>) -> SIMD3<Float> {
