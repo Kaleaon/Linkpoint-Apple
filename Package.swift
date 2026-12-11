@@ -27,6 +27,18 @@
 // itself or by files that are themselves excluded (LinkpointApp, ChatComposer,
 // GroupChatView, SessionBridge); no included file and no test references them.
 // Both files stay in the Xcode project, where SessionBridge exists.
+//
+// NOTE (iOS queue landing, cycles 338-457): the queue added app-only
+// files that cannot compile under `swift test` on macOS. Excluded below:
+// ChatLogHistoryView / SavedAccountsSheet (SessionBridge +
+// navigationBarTitleDisplayMode), ClientAoSettings
+// (navigationBarTitleDisplayMode + textInputAutocapitalization),
+// InventoryShoppingToolsViews (import UIKit), weather_precip.mat
+// (unhandled resource). Audit: no SwiftPM-included file or test
+// references their types (only excluded app files do). Files whose
+// types ARE referenced by included files/tests were guarded in-source
+// with #if canImport(UIKit) instead of excluded: ClientAoSessionAdapter,
+// PresenceViews, QuickPrefsViews, WorldDrawerMounts, WorldMovementPad.
 
 import PackageDescription
 
@@ -63,7 +75,9 @@ let package = Package(
                 "AssetUploadViews.swift",
                 "CameraView.swift",
                 "ChatComposer.swift",
+                "ChatLogHistoryView.swift",
                 "ChatModernisation.swift",
+                "ClientAoSettings.swift",
                 "CmdLinePreferences.swift",
                 "DiagnosticsViews.swift",
                 "DiagnosticsSummary.swift",
@@ -75,6 +89,7 @@ let package = Package(
                 "GlowSettingsView.swift",
                 "GraphicsSettingsView.swift",
                 "GroupChatView.swift",
+                "InventoryShoppingToolsViews.swift",
                 "InventoryView.swift",
                 "LanguagePreference.swift",
                 "LanguageSettingsView.swift",
@@ -91,6 +106,7 @@ let package = Package(
                 "OmnifilterPreferences.swift",
                 "OmnifilterViews.swift",
                 "RecordingConsentView.swift",
+                "SavedAccountsSheet.swift",
                 "ScriptDialog.swift",
                 "ScriptDialogView.swift",
                 "SessionBridge.swift",
@@ -103,6 +119,7 @@ let package = Package(
                 "WorldAccessibility.swift",
                 "WorldInputFocus.swift",
                 "WorldInputSettings.swift",
+                "weather_precip.mat",
             ]
         ),
         .testTarget(

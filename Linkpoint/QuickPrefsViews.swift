@@ -300,6 +300,7 @@ enum QuickPrefsMath {
     }
 }
 
+#if canImport(UIKit)
 // MARK: - The drawer view
 
 /// Quick-Prefs — the in-world Quick Preferences panel as a sheet.
@@ -595,3 +596,4 @@ struct QuickPrefsView: View {
         }
     }
 }
+#endif

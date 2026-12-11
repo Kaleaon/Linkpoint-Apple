@@ -73,6 +73,7 @@ enum WorldDrawerGeometry {
     static let movementPadPadding: CGFloat = 12
 }
 
+#if canImport(UIKit)
 // MARK: - The mount (W8)
 
 /// The W8 drawer mount: switches on the cockpit's `activeTool`
@@ -134,3 +135,4 @@ struct WorldDrawerMount: View {
         .padding(.bottom, bottomClearance)
     }
 }
+#endif

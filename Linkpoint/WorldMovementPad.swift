@@ -108,6 +108,7 @@ struct WorldPadButton: View {
     }
 }
 
+#if canImport(UIKit)
 // MARK: - DPad column (touch translation of Android's DPad)
 
 /// The DPad column (Android `world_dpad`): Forward on top,
@@ -247,3 +248,4 @@ struct WorldMovementPad: View {
         bridge.setMovementControlStyle(next)
     }
 }
+#endif

@@ -195,6 +195,7 @@ final class PresenceAutoReplyPolicy {
     }
 }
 
+#if canImport(UIKit)
 /// Compact presence indicator pill (Android
 /// `PresenceStatusChip`, PresenceAndLogsUi.kt:70-137): icon +
 /// label, coloured per status (Android ONLINE → primary,
@@ -392,3 +393,4 @@ struct AltSwitcherPresenceSection: View {
         }
     }
 }
+#endif
