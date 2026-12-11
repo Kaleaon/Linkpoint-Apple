@@ -190,21 +190,25 @@ struct ChatComposerView: View {
             }
             if let lastOutcome {
                 Text(lastOutcome)
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             } else {
                 // The honest line while the composer has sent nothing
                 // yet: commands are listed, not hidden, and the
                 // `/lua` precedence is stated where the user types.
                 Text("Chat commands: gtp, gth, flr, tph, mapto, dd, key2name, offertp, calc, cpcampos, pstcampos, rolld, bw, cao, clrchat, tp2cam, tp2, /touch, /siton, /standup. Lines starting with /lua run as macros, never as chat.")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             }
             .sheet(isPresented: $showingPresenceSettings) {
                 PresenceSettingsView(config: bridge.presenceConfig)
                     .environmentObject(bridge)
+                    .linkpointScreenSurface()
             }
         }
+        .padding(12)
+        .linkpointCardSurface()
+        .linkpointFont(.body)
     }
 
     private func submit() {

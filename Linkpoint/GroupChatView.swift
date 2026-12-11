@@ -84,6 +84,8 @@ struct GroupChatView: View {
                     )
                 }
             }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
             .navigationTitle("Groups")
             .navigationBarTitleDisplayMode(.inline)
         }
@@ -174,7 +176,7 @@ private struct GroupConversationRowView: View {
                         .fontWeight(.semibold)
                         .lineLimit(1)
                     Text(groupChatPreview(lastMessage: lastMessage, isActive: isActive))
-                        .font(.subheadline)
+                        .linkpointFont(.subheadline)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .truncationMode(.tail)
@@ -182,7 +184,7 @@ private struct GroupConversationRowView: View {
                 Spacer()
                 if noticeCount > 0 {
                     Text("\(noticeCount) notice\(noticeCount == 1 ? "" : "s")")
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
                         .background(Color.secondary.opacity(0.2))
@@ -191,7 +193,7 @@ private struct GroupConversationRowView: View {
                 }
                 if isActive {
                     Text("Live")
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .fontWeight(.bold)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
@@ -224,11 +226,11 @@ private struct GroupChatInviteRowView: View {
             Text(invite.fromName.isEmpty
                  ? "From an unknown resident"
                  : "From \(invite.fromName)")
-                .font(.subheadline)
+                .linkpointFont(.subheadline)
                 .foregroundStyle(.secondary)
             if !invite.text.isEmpty {
                 Text(invite.text)
-                    .font(.subheadline)
+                    .linkpointFont(.subheadline)
                     .lineLimit(3)
             }
             HStack(spacing: 10) {
@@ -294,11 +296,11 @@ private struct GroupSessionView: View {
                 .accessibilityLabel("Back to groups")
                 VStack(alignment: .leading, spacing: 1) {
                     Text(resolvedName)
-                        .font(.headline)
+                        .linkpointFont(.headline)
                         .lineLimit(1)
                         .truncationMode(.tail)
                     Text(groupSessionStatus(isActive: isActive))
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -388,7 +390,7 @@ private struct GroupSessionNoticeListView: View {
         Group {
             if notices.isEmpty {
                 Text("No notices received in \(groupName) during this session.")
-                    .font(.subheadline)
+                    .linkpointFont(.subheadline)
                     .foregroundStyle(.secondary)
                     .padding(14)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -432,7 +434,7 @@ private struct GroupTranscriptView: View {
                                         .fontWeight(.bold)
                                         .foregroundStyle(line.outgoing || line.isMention ? Color.accentColor : Color.secondary)
                                     Text(Date(timeIntervalSince1970: TimeInterval(line.timestampMs) / 1000), format: .dateTime.hour().minute())
-                                        .font(.caption)
+                                        .linkpointFont(.caption)
                                         .foregroundStyle(.secondary)
                                 }
                                 // Mirror cycle 139 (chat
@@ -450,7 +452,7 @@ private struct GroupTranscriptView: View {
                                     .clipShape(RoundedRectangle(cornerRadius: 6))
                                 if line.isMention {
                                     Text("\(line.fromName) mentioned you")
-                                        .font(.caption)
+                                        .linkpointFont(.caption)
                                         .fontWeight(.bold)
                                         .foregroundStyle(Color.accentColor)
                                         .accessibilityLabel("\(line.fromName) mentioned you")
@@ -580,19 +582,19 @@ struct GroupNoticeCardView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
                 Text(notice.subject.isEmpty ? "Group Notice" : notice.subject)
-                    .font(.subheadline)
+                    .linkpointFont(.subheadline)
                     .fontWeight(.bold)
                 Spacer()
                 Text(Date(timeIntervalSince1970: TimeInterval(notice.timestampMs) / 1000), format: .dateTime)
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             }
             Text(metaLine)
-                .font(.caption)
+                .linkpointFont(.caption)
                 .foregroundStyle(.secondary)
             if !notice.body.isEmpty {
                 Text(notice.body)
-                    .font(.body)
+                    .linkpointFont(.body)
             }
             if notice.hasAttachment {
                 GroupNoticeAttachmentView(notice: notice)
@@ -659,18 +661,18 @@ private struct GroupNoticeAttachmentView: View {
                 Image(systemName: "paperclip")
                     .accessibilityHidden(true)
                 Text("\(notice.attachmentName ?? notice.attachmentTypeLabel ?? "Attachment") (\(notice.attachmentTypeLabel ?? "Item"))")
-                    .font(.subheadline)
+                    .linkpointFont(.subheadline)
                     .fontWeight(.semibold)
                 Spacer()
                 switch notice.attachmentState {
                 case .accepted:
                     Text("Saved to Inventory")
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .fontWeight(.bold)
                         .foregroundStyle(Color.accentColor)
                 case .declined:
                     Text("Declined")
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                 case .available:
                     EmptyView()
@@ -739,11 +741,11 @@ struct PendingOffersBannerView: View {
                             .accessibilityHidden(true)
                     }
                     Text(first.badgeTitle)
-                        .font(.subheadline)
+                        .linkpointFont(.subheadline)
                         .fontWeight(.bold)
                     if let chip = first.assetTypeChip {
                         Text(chip)
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
                             .background(Color.secondary.opacity(0.2))
@@ -752,7 +754,7 @@ struct PendingOffersBannerView: View {
                     Spacer()
                     if bridge.pendingOffers.count > 1 {
                         Text("1 of \(bridge.pendingOffers.count)")
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -794,13 +796,13 @@ private struct PendingOfferBodyView: View {
         switch offer {
         case .inventory(_, _, let fromName, let text, let assetType, _, let fromTask):
             Text("From: \(fromName.isEmpty ? "—" : fromName)\(fromTask ? " (scripted object)" : "")")
-                .font(.subheadline)
+                .linkpointFont(.subheadline)
             Text(text.isEmpty ? assetTypeLabel(for: assetType) : text)
-                .font(.subheadline)
+                .linkpointFont(.subheadline)
                 .fontWeight(.semibold)
             if let footnote = offer.inventoryFootnote {
                 Text(footnote)
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             }
         case .groupInvite(_, let groupId, let fromName, let text, _, _, _, _):
@@ -808,13 +810,13 @@ private struct PendingOfferBodyView: View {
             // membership list does not know it yet — the trunk's
             // rule (its resolveGroupNameOrNull falls back to "—").
             Text(bridge.groupMemberships.first { $0.id == groupId }?.name ?? "—")
-                .font(.headline)
+                .linkpointFont(.headline)
                 .fontWeight(.bold)
             Text("Invited by \(fromName.isEmpty ? "—" : fromName)")
-                .font(.body)
+                .linkpointFont(.body)
             if let fee = offer.feeBadgeText {
                 Text(fee)
-                    .font(.subheadline)
+                    .linkpointFont(.subheadline)
                     .fontWeight(.bold)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
@@ -824,15 +826,15 @@ private struct PendingOfferBodyView: View {
             }
             if !text.isEmpty {
                 Text(text)
-                    .font(.subheadline)
+                    .linkpointFont(.subheadline)
                     .lineLimit(3)
             }
         case .lure(_, _, let fromName, let text):
             Text("\(fromName.isEmpty ? "—" : fromName): teleport offer\(text.isEmpty ? "" : " — \(text)")")
-                .font(.body)
+                .linkpointFont(.body)
         case .friend(_, _, let fromName, let text):
             Text("\(fromName.isEmpty ? "—" : fromName): friend request\(text.isEmpty ? "" : " — \(text)")")
-                .font(.body)
+                .linkpointFont(.body)
         }
     }
 }

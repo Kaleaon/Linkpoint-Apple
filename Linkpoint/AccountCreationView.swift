@@ -158,6 +158,7 @@ struct JoinWebView: UIViewRepresentable {
 /// swipe-down, CLOSE, or a successful `join` prefill) | Failed
 /// (load error — RETRY + CLOSE, never a blank frame).
 struct AccountCreationSheetView: View {
+    @Environment(\.linkpointTheme) private var theme
     /// Called with the decoded credentials on a valid `join`
     /// handoff. The receiver writes them straight into the login
     /// form's fields — never logs them, never stores the password.
@@ -208,12 +209,13 @@ struct AccountCreationSheetView: View {
                     if loading && !loadFailed {
                         ProgressView()
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .background(Color(.systemBackground))
+                            .background(theme.scheme.background.color)
                     }
 
                     if loadFailed {
                         VStack(spacing: 16) {
                             Text("Account creation couldn't load the sign-up page.")
+                                .linkpointFont(.body)
                                 .multilineTextAlignment(.center)
                             Button("Retry") {
                                 loadFailed = false
@@ -229,13 +231,13 @@ struct AccountCreationSheetView: View {
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .padding()
-                        .background(Color(.systemBackground))
+                        .background(theme.scheme.background.color)
                     }
                 }
 
                 if let errorLine {
                     Text(errorLine)
-                        .font(.subheadline)
+                        .linkpointFont(.subheadline)
                         .foregroundStyle(.orange)
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 16)
@@ -243,6 +245,7 @@ struct AccountCreationSheetView: View {
                         .accessibilityIdentifier("join-error")
                 }
             }
+            .linkpointScreenSurface()
             .navigationTitle("CREATE ACCOUNT")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

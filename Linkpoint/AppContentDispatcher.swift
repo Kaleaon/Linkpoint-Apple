@@ -311,6 +311,7 @@ struct AppContentDispatcherView: View {
                 activeContent
             }
         }
+        .linkpointScreenSurface()
     }
 
     /// The tab→screen switch (D-MOUNT-1): the single content

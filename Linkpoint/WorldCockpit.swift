@@ -209,6 +209,7 @@ struct WorldCockpitChip: View {
 /// `Arrangement.spacedBy(6.dp)`). The host supplies the state
 /// binding and the actions; the row itself owns no session.
 struct WorldEssentialsCockpit: View {
+    @Environment(\.linkpointTheme) private var theme
     @Binding var state: WorldCockpitState
 
     /// Open the voice controls (Android: `VOICE_MIXER`).
@@ -296,6 +297,7 @@ struct WorldEssentialsCockpit: View {
                 }
             }
         }
+        .tint(theme.scheme.primary.color)
     }
 }
 
@@ -317,7 +319,7 @@ struct WorldZenToggle: View {
             Image(systemName: zenMode
                 ? "arrow.down.right.and.arrow.up.left"
                 : "arrow.up.left.and.arrow.down.right")
-                .font(.title3)
+                .linkpointFont(.title3)
         }
         .buttonStyle(.bordered)
         .frame(minWidth: 48, minHeight: 48)

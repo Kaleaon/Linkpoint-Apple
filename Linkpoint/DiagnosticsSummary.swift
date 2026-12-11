@@ -95,6 +95,8 @@ struct DiagnosticsSummaryView: View {
                     }
                 }
             }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
             .navigationTitle("Diagnostics")
             .onAppear {
                 bridge.refreshDiagnosticsState()

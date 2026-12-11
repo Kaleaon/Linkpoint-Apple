@@ -219,9 +219,9 @@ struct PresenceStatusChip: View {
         Button(action: onTap) {
             HStack(spacing: 6) {
                 Image(systemName: bridge.presenceConfig.status.systemImage)
-                    .font(.caption)
+                    .linkpointFont(.caption)
                 Text(bridge.presenceConfig.status.label)
-                    .font(.subheadline)
+                    .linkpointFont(.subheadline)
                     .fontWeight(.semibold)
                     .lineLimit(1)
             }
@@ -248,6 +248,7 @@ struct PresenceStatusChip: View {
 /// status always comes from the bridge.
 struct PresenceSettingsView: View {
     @EnvironmentObject private var bridge: SessionBridge
+    @Environment(\.linkpointTheme) private var theme
     @Environment(\.dismiss) private var dismiss
 
     @State private var awayDraft: String
@@ -271,7 +272,7 @@ struct PresenceSettingsView: View {
                     }
                     .listRowBackground(Color.clear)
                     Text("Away and Busy trigger simulator presence animations and auto-reply at most once every 10 minutes per resident.")
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                 }
                 Section("Auto-Reply Messages") {
@@ -289,7 +290,7 @@ struct PresenceSettingsView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Auto-decline teleports when Busy")
                             Text("Automatically refuses incoming teleport offers while Busy")
-                                .font(.caption)
+                                .linkpointFont(.caption)
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -326,14 +327,14 @@ struct PresenceSettingsView: View {
                 Image(systemName: status.systemImage)
                 Text(status.shortLabel)
             }
-            .font(.subheadline)
+            .linkpointFont(.subheadline)
             .fontWeight(active ? .semibold : .regular)
             .padding(.horizontal, 10)
             .frame(minHeight: 44)
             .background(
-                active ? Color.accentColor.opacity(0.18) : Color(.secondarySystemBackground),
+                active ? theme.scheme.primaryContainer.color : theme.scheme.surface.color,
                 in: RoundedRectangle(cornerRadius: 10))
-            .foregroundStyle(active ? Color.accentColor : Color.primary)
+            .foregroundStyle(active ? theme.scheme.onPrimaryContainer.color : theme.scheme.onSurface.color)
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("presence_select_\(status.rawValue.lowercased())")
@@ -349,13 +350,14 @@ struct PresenceSettingsView: View {
 /// sheet; this section only fires `onOpenSettings`.
 struct AltSwitcherPresenceSection: View {
     @EnvironmentObject private var bridge: SessionBridge
+    @Environment(\.linkpointTheme) private var theme
     let onOpenSettings: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text("Presence Status")
-                    .font(.headline)
+                    .linkpointFont(.headline)
                 Spacer()
                 Button(action: onOpenSettings) {
                     HStack(spacing: 4) {
@@ -377,14 +379,14 @@ struct AltSwitcherPresenceSection: View {
                             Image(systemName: status.systemImage)
                             Text(status.shortLabel)
                         }
-                        .font(.subheadline)
+                        .linkpointFont(.subheadline)
                         .fontWeight(active ? .semibold : .regular)
                         .padding(.horizontal, 10)
                         .frame(minHeight: 44)
                         .background(
-                            active ? Color.accentColor.opacity(0.18) : Color(.secondarySystemBackground),
+                            active ? theme.scheme.primaryContainer.color : theme.scheme.surface.color,
                             in: RoundedRectangle(cornerRadius: 10))
-                        .foregroundStyle(active ? Color.accentColor : Color.primary)
+                        .foregroundStyle(active ? theme.scheme.onPrimaryContainer.color : theme.scheme.onSurface.color)
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("alt_dialog_presence_\(status.rawValue.lowercased())")

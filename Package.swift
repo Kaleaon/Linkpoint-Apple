@@ -114,7 +114,6 @@ let package = Package(
                 "TeleportProgressView.swift",
                 "TextModePreferences.swift",
                 "TextModeView.swift",
-                "UiFontScale.swift",
                 "VoiceModerationView.swift",
                 "WorldAccessibility.swift",
                 "WorldInputFocus.swift",

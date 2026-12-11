@@ -139,7 +139,7 @@ struct GraphicsSettingsView: View {
             Form {
                 Section {
                     Text("Switch between full Metal (Filament PBR) and Reduced Metal — the graceful-degradation tier for devices where full Metal cannot start. Metal is the only Apple backend; there is no OpenGL ES port.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                     Picker("3D render engine", selection: Binding(
                         get: { RenderBackend.byKey(prefs.renderBackendKey) },
@@ -159,13 +159,13 @@ struct GraphicsSettingsView: View {
                     .pickerStyle(.inline)
                     .accessibilityLabel("3D render engine")
                     Text(bridge.renderBackendStatus.statusLine)
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                         .accessibilityIdentifier("settings_render_engine_status")
                     if bridge.renderBackendStatus.fallbackOccurred,
                        let reason = bridge.renderBackendStatus.fallbackReason {
                         Text(reason)
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                 } header: {
@@ -187,11 +187,11 @@ struct GraphicsSettingsView: View {
                     Text(prefs.batterySaverEnabled
                         ? "Active — 3D resolution reduced (50%–72% scale) and framerate capped at 30 FPS to extend battery life."
                         : "Off — reduces 3D render resolution and caps framerate to 30 FPS for power efficiency.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                     VStack(alignment: .leading, spacing: 4) {
                         Text("V-Sync & Frame Pacing")
-                            .font(.headline)
+                            .linkpointFont(.headline)
                         Picker("V-Sync mode", selection: Binding(
                             get: { prefs.vsyncMode },
                             set: { next in
@@ -209,7 +209,7 @@ struct GraphicsSettingsView: View {
                         .pickerStyle(.segmented)
                         .accessibilityLabel("V-Sync mode")
                         Text("\(prefs.vsyncMode.summary). Live target: \(liveVSyncDecision.statusBadge) (\(livePowerLabel)).")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                             .accessibilityIdentifier("settings_vsync_live_summary")
                     }
@@ -225,7 +225,7 @@ struct GraphicsSettingsView: View {
                             Text("Performance vs. Quality")
                             Spacer()
                             Text(exactPreset?.label ?? "Custom (\(GraphicsPreset.byLevel(sliderLevel).label))")
-                                .font(.body.monospacedDigit())
+                                .linkpointFont(.body, monospacedDigit: true)
                         }
                         Slider(
                             value: $qualityLevelDraft,
@@ -246,7 +246,7 @@ struct GraphicsSettingsView: View {
                         .accessibilityLabel("Graphics quality")
                         .accessibilityIdentifier("settings_graphics_quality_slider")
                         Text(exactPreset?.summary ?? "Custom settings — move slider or pick a tier to apply a standard Second Life quality profile.")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                     ScrollView(.horizontal, showsIndicators: false) {
@@ -286,7 +286,7 @@ struct GraphicsSettingsView: View {
                     Text(prefs.adaptiveQualityEnabled
                         ? "\(bridge.adaptiveQualityStatus). Steps the quality preset down on sustained low FPS (below 24) and back up on sustained headroom (above 55) — never above the preset you chose. The Metal world view does not exist yet, so no frame-rate samples arrive and the level stays at your preset until the renderer leg wires the feed."
                         : "Off — your quality preset is never changed automatically. Turn it on to let the viewer step the preset down on sustained low FPS (below 24) and back up on sustained headroom (above 55), never above the preset you chose.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                         .accessibilityIdentifier("settings_adaptive_quality_summary")
                 } header: {
@@ -307,7 +307,7 @@ struct GraphicsSettingsView: View {
                     }
                     if prefs.savedPresets.isEmpty {
                         Text("Save custom graphics profiles (e.g. Clubbing, Sailing, Photography) to switch in one tap.")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     } else {
                         ForEach(prefs.savedPresets, id: \.name) { preset in
@@ -319,7 +319,7 @@ struct GraphicsSettingsView: View {
                                 Spacer()
                                 if activeSavedPreset?.name.lowercased() == preset.name.lowercased() {
                                     Text("Active")
-                                        .font(.footnote)
+                                        .linkpointFont(.footnote)
                                         .foregroundStyle(.secondary)
                                 }
                                 Button(role: .destructive) {
@@ -344,7 +344,7 @@ struct GraphicsSettingsView: View {
                             Text("Draw Distance")
                             Spacer()
                             Text("\(Int(drawDistanceDraft)) m")
-                                .font(.body.monospacedDigit())
+                                .linkpointFont(.body, monospacedDigit: true)
                                 .accessibilityLabel("Draw distance \(Int(drawDistanceDraft)) metres")
                         }
                         Slider(
@@ -362,7 +362,7 @@ struct GraphicsSettingsView: View {
                         .accessibilityLabel("Draw distance")
                         .accessibilityIdentifier("settings_draw_distance_slider")
                         Text("Visibility horizon for prims, meshes, and residents (32m–512m, SL standard).")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                     VStack(alignment: .leading, spacing: 4) {
@@ -370,7 +370,7 @@ struct GraphicsSettingsView: View {
                             Text("Max Rendered Objects")
                             Spacer()
                             Text("\(Int(maxObjectsDraft))")
-                                .font(.body.monospacedDigit())
+                                .linkpointFont(.body, monospacedDigit: true)
                         }
                         Slider(
                             value: $maxObjectsDraft,
@@ -387,7 +387,7 @@ struct GraphicsSettingsView: View {
                         .accessibilityLabel("Max rendered objects")
                         .accessibilityIdentifier("settings_max_objects_slider")
                         Text("Caps simultaneous visible objects closest to the camera to prevent CPU/GPU stalls.")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                     Toggle("Dynamic resolution scaling", isOn: Binding(
@@ -405,7 +405,7 @@ struct GraphicsSettingsView: View {
                         : prefs.dynamicResolutionEnabled
                             ? "Automatically adjusts GPU render scale under heavy scenes to hold smooth FPS."
                             : "Off — always renders at native viewport resolution.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                     Toggle("Predictive Texture Preloading", isOn: Binding(
                         get: { prefs.predictiveTexturePreloading },
@@ -419,7 +419,7 @@ struct GraphicsSettingsView: View {
                     Text(prefs.predictiveTexturePreloading
                         ? "Active — preloads low-res mipmaps (32–128px) in the expanded frustum before objects enter view."
                         : "Off — textures load only after objects enter the active viewport.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 } header: {
                     Text("General")
@@ -431,7 +431,7 @@ struct GraphicsSettingsView: View {
                             Text("Object & Mesh Detail (LOD Factor)")
                             Spacer()
                             Text(String(format: "%.2fx", lodFactorDraft))
-                                .font(.body.monospacedDigit())
+                                .linkpointFont(.body, monospacedDigit: true)
                         }
                         Slider(
                             value: $lodFactorDraft,
@@ -448,14 +448,14 @@ struct GraphicsSettingsView: View {
                         .accessibilityLabel("Object and mesh detail L O D factor")
                         .accessibilityIdentifier("settings_lod_factor_slider")
                         Text("Matches RenderVolumeLODFactor (0.5x–4.0x). Higher keeps distant mesh detail; lower boosts FPS. This is the trunk render-settings LOD (default 1.25x), not the LOD sheet's viewer default (1.0x) — the renderer leg reconciles the two (O116.1).")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                     Toggle("Haptic feedback", isOn: .constant(prefs.hapticFeedbackEnabled))
                         .disabled(true)
                         .accessibilityLabel("Haptic feedback, disabled")
                     Text("Haptic feedback is not available — iOS has no haptics infra yet (O115.1). The preference is stored (default on) for when it lands; nothing here vibrates.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                     Toggle("Progressive Avatar Load-In", isOn: Binding(
                         get: { prefs.auroraProgressiveAvatarStreaming },
@@ -467,7 +467,7 @@ struct GraphicsSettingsView: View {
                     ))
                     .accessibilityIdentifier("settings_progressive_avatar_toggle")
                     Text("Streams your avatar, nearby residents, and worn attachments ahead of world scenery.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 } header: {
                     Text("Mesh & Avatars")
@@ -486,7 +486,7 @@ struct GraphicsSettingsView: View {
                     ))
                     .accessibilityIdentifier("settings_god_rays_toggle")
                     Text("Crepuscular radial light shafts around the sun and moon in Filament on Metal.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                     if prefs.auroraGodRaysEnabled {
                         VStack(alignment: .leading, spacing: 4) {
@@ -494,7 +494,7 @@ struct GraphicsSettingsView: View {
                                 Text("God-Ray Intensity")
                                 Spacer()
                                 Text("\(Int(godRaysIntensityDraft * 100))%")
-                                    .font(.body.monospacedDigit())
+                                    .linkpointFont(.body, monospacedDigit: true)
                             }
                             Slider(
                                 value: $godRaysIntensityDraft,
@@ -522,7 +522,7 @@ struct GraphicsSettingsView: View {
                     ))
                     .accessibilityIdentifier("settings_sky_aurora_toggle")
                     Text("Animated northern lights curtains across night and twilight skies.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                     if prefs.auroraSkyEnabled {
                         VStack(alignment: .leading, spacing: 4) {
@@ -530,7 +530,7 @@ struct GraphicsSettingsView: View {
                                 Text("Sky Aurora Intensity")
                                 Spacer()
                                 Text("\(Int(skyAuroraIntensityDraft * 100))%")
-                                    .font(.body.monospacedDigit())
+                                    .linkpointFont(.body, monospacedDigit: true)
                             }
                             Slider(
                                 value: $skyAuroraIntensityDraft,
@@ -553,7 +553,7 @@ struct GraphicsSettingsView: View {
                             Text("Atmospheric Fog Density")
                             Spacer()
                             Text(String(format: "%.2fx", fogDensityDraft))
-                                .font(.body.monospacedDigit())
+                                .linkpointFont(.body, monospacedDigit: true)
                         }
                         Slider(
                             value: $fogDensityDraft,
@@ -570,7 +570,7 @@ struct GraphicsSettingsView: View {
                         .accessibilityLabel("Atmospheric fog density")
                         .accessibilityIdentifier("settings_fog_density_slider")
                         Text("Scales height-aware atmospheric haze and directional sun inscatter.")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                     VStack(alignment: .leading, spacing: 4) {
@@ -578,7 +578,7 @@ struct GraphicsSettingsView: View {
                             Text("Bloom Glow Strength")
                             Spacer()
                             Text(String(format: "%.2fx", bloomStrengthDraft))
-                                .font(.body.monospacedDigit())
+                                .linkpointFont(.body, monospacedDigit: true)
                         }
                         Slider(
                             value: $bloomStrengthDraft,
@@ -598,7 +598,7 @@ struct GraphicsSettingsView: View {
                         Text(bridge.glowOn
                             ? "Adjusts bloom intensity in Filament on Metal."
                             : "Enable Glow / Bloom above to apply bloom strength.")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                 } header: {
@@ -615,6 +615,8 @@ struct GraphicsSettingsView: View {
                 }
                 .accessibilityIdentifier("settings_graphics_reset_button")
             }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
             .navigationTitle("Graphics & Quality")
             .onAppear {
                 prefs = bridge.graphicsRenderPreferences

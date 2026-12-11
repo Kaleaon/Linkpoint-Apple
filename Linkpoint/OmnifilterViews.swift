@@ -83,6 +83,8 @@ struct OmnifilterSettingsView: View {
                 case .chatCommands: chatCommandsTab
                 }
             }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
             .navigationTitle("Message Rules")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -112,7 +114,7 @@ struct OmnifilterSettingsView: View {
             if let errorText {
                 Section {
                     Text(errorText)
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.red)
                 }
             }
@@ -133,11 +135,11 @@ struct OmnifilterSettingsView: View {
                 ))
                 if draft.enabled {
                     Text("Rules run on incoming chat, IMs, dialogs and offers. First enabled rule in user order wins; one reply per message.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 } else {
                     Text("Off: every message is delivered unfiltered and no rule fires.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
             }
@@ -199,7 +201,7 @@ struct OmnifilterSettingsView: View {
                     }
                 } else {
                     Text("\"Default\" always exists and cannot be removed.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
             }
@@ -212,7 +214,7 @@ struct OmnifilterSettingsView: View {
                 let rules = draft.selectedRules()
                 if rules.isEmpty {
                     Text("No rules in this set yet — add one.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
                 ForEach(rules) { rule in
@@ -234,12 +236,12 @@ struct OmnifilterSettingsView: View {
                             delaySeconds = rule.replyDelaySeconds
                         } label: {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(rule.displayName).font(.body)
+                                Text(rule.displayName).linkpointFont(.body)
                                 Text(rule.summary)
-                                    .font(.caption)
+                                    .linkpointFont(.caption)
                                     .foregroundStyle(.secondary)
                                 Text(ruleActionLabel(for: rule))
-                                    .font(.caption)
+                                    .linkpointFont(.caption)
                                     .foregroundStyle(.secondary)
                             }
                         }
@@ -366,7 +368,7 @@ struct OmnifilterSettingsView: View {
                 set: { ruleDraft?.senderCaseInsensitive = !$0 }
             ))
             Text("Regex matches the whole sender name.")
-                .font(.footnote)
+                .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
             // Content — content regex is a partial/search match (K-U65-4).
             TextField("Content", text: Binding(
@@ -384,7 +386,7 @@ struct OmnifilterSettingsView: View {
                 set: { ruleDraft?.contentCaseInsensitive = !$0 }
             ))
             Text("Regex matches anywhere in the message. Empty content matches anything.")
-                .font(.footnote)
+                .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
             TextField("Region (exact, empty = any)", text: Binding(
                 get: { ruleDraft?.region ?? "" },
@@ -398,11 +400,11 @@ struct OmnifilterSettingsView: View {
             .textInputAutocapitalization(.never)
             if !(ruleDraft?.isOwnerValid ?? true) {
                 Text("Owner must be a UUID or empty.")
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.red)
             }
             Text("The owner needle matches the dialog/offer's ownerId, never fromId (K-U65-7).")
-                .font(.footnote)
+                .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
             // Source types — the 13 live types, in Firestorm's order.
             // Error is NOT rendered: ScriptError has an enum value +
@@ -422,7 +424,7 @@ struct OmnifilterSettingsView: View {
                 ))
             }
             Text("No type checked means any type. At least one should be checked for a rule that means anything — saving with none checked is allowed but matches everything of every type; the warning below says so.")
-                .font(.footnote)
+                .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
             Picker("Action", selection: $ruleAction) {
                 ForEach(RuleAction.allCases, id: \.self) { Text($0.rawValue).tag($0) }
@@ -434,7 +436,7 @@ struct OmnifilterSettingsView: View {
                     set: { ruleDraft?.chatReplace = $0 }
                 ))
                 Text("Empty replacement drops the message. A non-empty replacement rewrites the delivered line as “Omnifilter Replacement: [text]”.")
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             case .buttonReply:
                 TextField("Button label (e.g. Ignore)", text: Binding(
@@ -442,7 +444,7 @@ struct OmnifilterSettingsView: View {
                     set: { ruleDraft?.buttonReply = $0 }
                 ))
                 Text("Answers the dialog button with this label, by label — never by assuming button 0 (K-U65-8). A label that matches no button answers nothing and the dialog surfaces normally.")
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             case .textReply:
                 TextField("Reply text (empty submits blank)", text: Binding(
@@ -450,7 +452,7 @@ struct OmnifilterSettingsView: View {
                     set: { ruleDraft?.textBoxReply = $0 }
                 ), axis: .vertical)
                 Text("Empty submits blank (not Ignore) — the wire carries it as boolean true, so submitted-blank differs from ignored.")
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             }
             if ruleAction != .chatReplace {
@@ -458,22 +460,22 @@ struct OmnifilterSettingsView: View {
                     Text("Reply delay")
                     Slider(value: $delaySeconds, in: 0...3, step: 0.1)
                     Text(String(format: "%.1f s", delaySeconds))
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .monospacedDigit()
                 }
                 Text("A Chat Replace has no delay — the rewrite is synchronous with delivery.")
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             }
             if let draft = ruleDraft, draft.matchesEverything {
                 Text("This rule matches everything.")
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.red)
             }
             if let draft = ruleDraft,
                draft.types.contains(.tpLure) && ruleAction == .buttonReply {
                 Text("This rule can teleport you.")
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.red)
             }
             Button("Save rule") {
@@ -528,7 +530,7 @@ struct OmnifilterSettingsView: View {
     private var importExportSection: some View {
         Section("Import / export") {
             Text("Rule sets travel as inventory notecards named “[Omnifilter] <name>” (header + version ≤ 4 validated on import; duplicate names rejected). The inventory write itself is a follow-up — no notecard-create verb exists in the core yet — so export shows the notecard body text to copy, and import pastes a body.")
-                .font(.footnote)
+                .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
             if let draft {
                 Button("Export '\(draft.selectedRuleSet)' as notecard text") {
@@ -540,7 +542,7 @@ struct OmnifilterSettingsView: View {
                 if let exportBody {
                     TextEditor(text: .constant(exportBody))
                         .frame(minHeight: 120)
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
                     ShareLink("Share notecard text", item: exportBody)
@@ -549,7 +551,7 @@ struct OmnifilterSettingsView: View {
             TextField("Import as rule set named", text: $importName)
             TextEditor(text: $importBody)
                 .frame(minHeight: 120)
-                .font(.caption)
+                .linkpointFont(.caption)
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
             Button("Import notecard") {
@@ -580,7 +582,7 @@ struct OmnifilterSettingsView: View {
         Form {
             Section {
                 Text("Every rule action is logged here, visibly: drop, replace, button reply, text-box reply. A dropped line appears here even though it never reaches chat history — the log is the audit trail for drops. A replaced line's original text is NOT logged.")
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
                 Button("Refresh") { bridge.refreshFilterLog() }
                 Button("Clear log", role: .destructive) { bridge.clearFilterLog() }
@@ -588,17 +590,17 @@ struct OmnifilterSettingsView: View {
             Section("Entries (newest last, 200 max)") {
                 if bridge.filterLogEntries.isEmpty {
                     Text("No filter actions yet this session.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
                 ForEach(bridge.filterLogEntries) { entry in
                     VStack(alignment: .leading, spacing: 2) {
                         HStack {
-                            Text(entry.timeText).font(.caption).monospacedDigit()
-                            Text(entry.displayRuleName).font(.body)
+                            Text(entry.timeText).linkpointFont(.caption).monospacedDigit()
+                            Text(entry.displayRuleName).linkpointFont(.body)
                         }
                         Text(entry.action)
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -623,11 +625,11 @@ struct OmnifilterSettingsView: View {
                     ))
                     if cmdLineDraft.enabled {
                         Text("The chat bar is a command line: the first word of a line is looked up in the word table below. A match consumes the line and reports as a local chat line; an unknown word is sent as chat.")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     } else {
                         Text("Off: the composer skips the command step entirely — every line goes to chat. The /lua check still runs (U-59 is independent of this toggle).")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -641,23 +643,23 @@ struct OmnifilterSettingsView: View {
                     if let cmdLineDraft {
                         HStack {
                             Text(command.defaultWord)
-                                .font(.body)
+                                .linkpointFont(.body)
                                 .monospaced()
                             Spacer()
                             Text(cmdLineDraft.word(for: command) == command.defaultWord
                                  ? command.rawValue : "renamed: \(cmdLineDraft.word(for: command))")
-                                .font(.caption)
+                                .linkpointFont(.caption)
                                 .foregroundStyle(.secondary)
                         }
                     }
                 }
                 Text("Renaming a word is a follow-up — the shell renders the defaults; the words are user-configurable settings in Firestorm and the rename UI lands with them.")
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             }
             Section("Not in v1") {
                 Text("rezplat, /media, /music, /zoffset*, trkpos and the take/package family are not commands in v1 (D65.14) — each waits on a core verb that does not exist yet. Typed, they are sent as chat.")
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             }
         }

@@ -597,7 +597,7 @@ struct ThemedToolPanel<Content: View>: View {
             if let onClose {
                 Button(action: onClose) {
                     Image(systemName: "xmark")
-                        .font(.system(size: 18))
+                        .linkpointFont(18)
                         .foregroundStyle(tint)
                 }
                 .frame(minWidth: 48, minHeight: 48)
@@ -607,19 +607,18 @@ struct ThemedToolPanel<Content: View>: View {
         }
     }
 
-    private func titleText(_ text: String, font: Font, weight: Font.Weight = .regular, tracking: CGFloat = 0) -> some View {
+    private func titleText(_ text: String, font: LinkpointTextStyle, weight: Font.Weight? = nil, tracking: CGFloat = 0) -> some View {
         Text(text)
-            .font(font)
-            .fontWeight(weight)
+            .linkpointFont(font, weight: weight)
             .tracking(tracking)
             .foregroundStyle(header.foreground.color)
             .lineLimit(1)
             .accessibilityAddTraits(.isHeader)
     }
 
-    private func subtitleText(_ text: String, font: Font = .caption, color: Color? = nil, uppercase: Bool = false) -> some View {
+    private func subtitleText(_ text: String, font: LinkpointTextStyle = .caption, color: Color? = nil, uppercase: Bool = false) -> some View {
         Text(uppercase ? text.uppercased() : text)
-            .font(font)
+            .linkpointFont(font)
             .foregroundStyle(color ?? scheme.onSurfaceVariant.color)
     }
 
@@ -991,11 +990,11 @@ struct ThemedHudChip: View {
             HStack(spacing: 6) {
                 if let systemImage {
                     Image(systemName: systemImage)
-                        .font(.system(size: 16))
+                        .linkpointFont(16)
                         .foregroundStyle(colors.foreground.color)
                 }
                 Text(displayLabel)
-                    .font(.callout)
+                    .linkpointFont(.callout)
                     .fontWeight(isActive || pack.navChrome == .lcarsSplitFrame ? .bold : .semibold)
                     .tracking(pack.uppercaseHeaders ? 0.9 : 0)
                     .foregroundStyle(colors.foreground.color)
@@ -1058,7 +1057,7 @@ struct ThemedSectionTitle: View {
                         .frame(width: 3, height: 14)
                 case .bottomTerminal:
                     Text(">")
-                        .font(.callout)
+                        .linkpointFont(.callout)
                         .tracking(pack.headerLetterSpacing)
                         .foregroundStyle(scheme.primary.color)
                         .accessibilityHidden(true)
@@ -1066,7 +1065,7 @@ struct ThemedSectionTitle: View {
                     EmptyView()
                 }
                 Text(theme.header(title))
-                    .font(.callout)
+                    .linkpointFont(.callout)
                     .tracking(pack.headerLetterSpacing)
                     .foregroundStyle(sectionColor)
             }

@@ -630,9 +630,9 @@ struct DesignPackPresenceChip: View {
         Button(action: onSelect) {
             HStack(spacing: 4) {
                 Image(systemName: Self.systemImage(for: status))
-                    .font(.system(size: 14))
+                    .linkpointFont(14)
                 Text(theme.header(status.shortLabel))
-                    .font(.system(size: 13, weight: .medium, design: theme.layout.bodyDesign))
+                    .linkpointFont(13, weight: .medium, design: theme.layout.bodyDesign)
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
@@ -706,7 +706,7 @@ struct DesignPackHeaderActions: View {
             // h10 / v5, labelLarge semibold primary.
             Button(action: onOpenBalance) {
                 Text(balance)
-                    .font(.system(size: 14, weight: .semibold, design: theme.layout.bodyDesign))
+                    .linkpointFont(14, weight: .semibold, design: theme.layout.bodyDesign)
                     .foregroundStyle(scheme.primary.color)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
@@ -720,7 +720,7 @@ struct DesignPackHeaderActions: View {
             // Anchor 2: Theme & Layout selector.
             Button(action: onOpenAppearance) {
                 Image(systemName: "paintpalette.fill")
-                    .font(.system(size: 18))
+                    .linkpointFont(18)
                     .foregroundStyle(scheme.onSurfaceVariant.color)
                     .frame(minWidth: 44, minHeight: 44)
             }
@@ -734,7 +734,7 @@ struct DesignPackHeaderActions: View {
             Button(action: { showAccountHub = true }) {
                 ZStack(alignment: .bottomTrailing) {
                     Image(systemName: "person.crop.circle.fill")
-                        .font(.system(size: 22))
+                        .linkpointFont(22)
                         .foregroundStyle(scheme.onSurfaceVariant.color)
                     Circle()
                         .fill(presenceStatus.dotColor(scheme))
@@ -818,7 +818,7 @@ struct AccountHubSheet: View {
                 HStack(spacing: 10) {
                     ZStack(alignment: .bottomTrailing) {
                         Image(systemName: "person.crop.circle.fill")
-                            .font(.system(size: Self.avatarSize))
+                            .linkpointFont(Self.avatarSize)
                             .foregroundStyle(scheme.primary.color)
                         Circle()
                             .fill(presenceStatus.dotColor(scheme))
@@ -829,18 +829,18 @@ struct AccountHubSheet: View {
                     }
                     VStack(alignment: .leading, spacing: 2) {
                         Text(accountLabel)
-                            .font(.system(size: 16, weight: .semibold, design: layout.displayDesign))
+                            .linkpointFont(16, weight: .semibold, design: layout.displayDesign)
                             .foregroundStyle(scheme.onSurface.color)
                             .lineLimit(1)
                         Text("\(gridLabel) · \(presenceStatus.label) · \(balance)")
-                            .font(.system(size: 12, weight: .regular, design: layout.bodyDesign))
+                            .linkpointFont(12, weight: .regular, design: layout.bodyDesign)
                             .foregroundStyle(scheme.onSurfaceVariant.color)
                             .lineLimit(1)
                     }
                     Spacer()
                     Button(action: onOpenMyProfile) {
                         Text("My Profile")
-                            .font(.system(size: 14, weight: .medium, design: layout.bodyDesign))
+                            .linkpointFont(14, weight: .medium, design: layout.bodyDesign)
                             .padding(.horizontal, 12)
                             .frame(minHeight: Self.actionMinHeight)
                     }
@@ -857,9 +857,9 @@ struct AccountHubSheet: View {
                     Button(action: onOpenPresenceSettings) {
                         HStack(spacing: 4) {
                             Image(systemName: "pencil")
-                                .font(.system(size: 16))
+                                .linkpointFont(16)
                             Text("Auto-Reply")
-                                .font(.system(size: 14, weight: .medium, design: layout.bodyDesign))
+                                .linkpointFont(14, weight: .medium, design: layout.bodyDesign)
                         }
                     }
                     .buttonStyle(.plain)
@@ -882,9 +882,9 @@ struct AccountHubSheet: View {
                         Button(action: onTeleportBack) {
                             HStack(spacing: 6) {
                                 Image(systemName: "arrow.backward")
-                                    .font(.system(size: 18))
+                                    .linkpointFont(18)
                                 Text("TP Back")
-                                    .font(.system(size: 14, weight: .medium, design: layout.bodyDesign))
+                                    .linkpointFont(14, weight: .medium, design: layout.bodyDesign)
                             }
                             .frame(maxWidth: .infinity, minHeight: Self.actionMinHeight)
                         }
@@ -894,9 +894,9 @@ struct AccountHubSheet: View {
                         Button(action: onTeleportForward) {
                             HStack(spacing: 6) {
                                 Text("TP Forward")
-                                    .font(.system(size: 14, weight: .medium, design: layout.bodyDesign))
+                                    .linkpointFont(14, weight: .medium, design: layout.bodyDesign)
                                 Image(systemName: "arrow.forward")
-                                    .font(.system(size: 18))
+                                    .linkpointFont(18)
                             }
                             .frame(maxWidth: .infinity, minHeight: Self.actionMinHeight)
                         }
@@ -910,16 +910,16 @@ struct AccountHubSheet: View {
                 Button(action: onOpenAltSwitcher) {
                     HStack(spacing: 10) {
                         Image(systemName: "arrow.triangle.2.circlepath")
-                            .font(.system(size: 18))
+                            .linkpointFont(18)
                             .foregroundStyle(scheme.primary.color)
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Switch Alt Account")
-                                .font(.system(size: 15, weight: .medium, design: layout.bodyDesign))
+                                .linkpointFont(15, weight: .medium, design: layout.bodyDesign)
                                 .foregroundStyle(scheme.onSurface.color)
                             Text(savedAccountCount > 1
                                 ? "\(savedAccountCount) saved accounts ready"
                                 : "Manage saved accounts & instant switching")
-                                .font(.system(size: 12, weight: .regular, design: layout.bodyDesign))
+                                .linkpointFont(12, weight: .regular, design: layout.bodyDesign)
                                 .foregroundStyle(scheme.onSurfaceVariant.color)
                         }
                         Spacer()
@@ -943,9 +943,9 @@ struct AccountHubSheet: View {
                 Button(action: onLogout) {
                     HStack(spacing: 8) {
                         Image(systemName: "rectangle.portrait.and.arrow.right")
-                            .font(.system(size: 18))
+                            .linkpointFont(18)
                         Text("Log Out")
-                            .font(.system(size: 15, weight: .medium, design: layout.bodyDesign))
+                            .linkpointFont(15, weight: .medium, design: layout.bodyDesign)
                     }
                     .frame(maxWidth: .infinity, minHeight: Self.actionMinHeight)
                 }
@@ -1072,7 +1072,7 @@ struct PipBoyConsoleShellView<Content: View>: View {
                 if context.isWide {
                     VStack(alignment: .leading, spacing: PipBoyShellStyle.tabSpacing) {
                         Text(PipBoyShellStyle.railHeaderText)
-                            .font(.system(size: 12, weight: .bold, design: layout.displayDesign))
+                            .linkpointFont(12, weight: .bold, design: layout.displayDesign)
                             .foregroundStyle(scheme.primary.color)
                             .padding(.horizontal, PipBoyShellStyle.headerHorizontalPadding)
                             .padding(.vertical, PipBoyShellStyle.headerVerticalPadding)
@@ -1084,9 +1084,9 @@ struct PipBoyConsoleShellView<Content: View>: View {
                             Button(action: { context.onSelectTab(tab) }) {
                                 HStack(spacing: PipBoyShellStyle.tabIconTextSpacing) {
                                     Image(systemName: tab.systemImage)
-                                        .font(.system(size: PipBoyShellStyle.tabIconSize))
+                                        .linkpointFont(PipBoyShellStyle.tabIconSize)
                                     Text(theme.header(tab.label))
-                                        .font(.system(size: 11, weight: active ? .bold : .medium, design: layout.bodyDesign))
+                                        .linkpointFont(11, weight: active ? .bold : .medium, design: layout.bodyDesign)
                                         .lineLimit(1)
                                 }
                                 .foregroundStyle(active ? scheme.primary.color : scheme.onSurfaceVariant.color)
@@ -1127,12 +1127,12 @@ struct PipBoyConsoleShellView<Content: View>: View {
                         HStack(alignment: .center) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(PipBoyShellStyle.bracketedTitle(context.title))
-                                    .font(.system(size: 16, weight: .bold, design: layout.displayDesign))
+                                    .linkpointFont(16, weight: .bold, design: layout.displayDesign)
                                     .foregroundStyle(scheme.primary.color)
                                     .lineLimit(1)
                                 if !context.subtitle.isEmpty {
                                     Text(theme.header(context.subtitle))
-                                        .font(.system(size: 11, weight: .regular, design: layout.bodyDesign))
+                                        .linkpointFont(11, weight: .regular, design: layout.bodyDesign)
                                         .foregroundStyle(scheme.onSurfaceVariant.color)
                                         .lineLimit(1)
                                 }
@@ -1152,7 +1152,7 @@ struct PipBoyConsoleShellView<Content: View>: View {
                                         let active = context.selectedTab == tab
                                         Button(action: { context.onSelectTab(tab) }) {
                                             Text(theme.header(tab.label))
-                                                .font(.system(size: 12, weight: active ? .bold : .medium, design: layout.bodyDesign))
+                                                .linkpointFont(12, weight: active ? .bold : .medium, design: layout.bodyDesign)
                                                 .tracking(PipBoyShellStyle.topTabLetterSpacing)
                                                 .foregroundStyle(active ? scheme.primary.color : scheme.onSurfaceVariant.color)
                                                 .lineLimit(1)
@@ -1227,12 +1227,12 @@ private struct PipBoyTelemetryCellView: View {
         let scheme = theme.scheme
         HStack {
             Text(label)
-                .font(.system(size: 11, weight: .regular, design: theme.layout.bodyDesign))
+                .linkpointFont(11, weight: .regular, design: theme.layout.bodyDesign)
                 .foregroundStyle(scheme.onSurfaceVariant.color)
                 .lineLimit(1)
             Spacer()
             Text(value)
-                .font(.system(size: 11, weight: .bold, design: theme.layout.bodyDesign))
+                .linkpointFont(11, weight: .bold, design: theme.layout.bodyDesign)
                 .foregroundStyle(scheme.primary.color)
                 .lineLimit(1)
         }
@@ -1274,7 +1274,7 @@ struct StargateCommandShellView<Content: View>: View {
             if context.isWide {
                 VStack(spacing: StargateShellStyle.tabSpacing) {
                     Text(StargateShellStyle.railHeaderText)
-                        .font(.system(size: 15, weight: .bold, design: layout.displayDesign))
+                        .linkpointFont(15, weight: .bold, design: layout.displayDesign)
                         .tracking(StargateShellStyle.headerLetterSpacing)
                         .foregroundStyle(scheme.primary.color)
                     Divider()
@@ -1285,9 +1285,9 @@ struct StargateCommandShellView<Content: View>: View {
                         Button(action: { context.onSelectTab(tab) }) {
                             VStack(spacing: 2) {
                                 Image(systemName: tab.systemImage)
-                                    .font(.system(size: StargateShellStyle.tabIconSize))
+                                    .linkpointFont(StargateShellStyle.tabIconSize)
                                 Text(theme.header(tab.label))
-                                    .font(.system(size: 11, weight: active ? .bold : .medium, design: layout.bodyDesign))
+                                    .linkpointFont(11, weight: active ? .bold : .medium, design: layout.bodyDesign)
                                     .lineLimit(1)
                             }
                             .foregroundStyle(active ? scheme.primary.color : scheme.onSurfaceVariant.color)
@@ -1329,7 +1329,7 @@ struct StargateCommandShellView<Content: View>: View {
                     HStack(alignment: .center) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(context.title)
-                                .font(.system(size: 16, weight: .bold, design: layout.displayDesign))
+                                .linkpointFont(16, weight: .bold, design: layout.displayDesign)
                                 .tracking(StargateShellStyle.titleLetterSpacing)
                                 .foregroundStyle(scheme.primary.color)
                                 .lineLimit(1)
@@ -1337,7 +1337,7 @@ struct StargateCommandShellView<Content: View>: View {
                                 Text(StargateShellStyle.chevronSubtitle(
                                     activeIndex: activeChevronIndex,
                                     subtitle: context.subtitle))
-                                    .font(.system(size: 11, weight: .regular, design: layout.bodyDesign))
+                                    .linkpointFont(11, weight: .regular, design: layout.bodyDesign)
                                     .foregroundStyle(scheme.onSurfaceVariant.color)
                                     .lineLimit(1)
                             }
@@ -1375,9 +1375,9 @@ struct StargateCommandShellView<Content: View>: View {
                                                 width: active ? StargateShellStyle.dockIndicatorActiveWidth : StargateShellStyle.dockIndicatorInactiveWidth,
                                                 height: StargateShellStyle.dockIndicatorHeight)
                                         Image(systemName: tab.systemImage)
-                                            .font(.system(size: StargateShellStyle.dockIconSize))
+                                            .linkpointFont(StargateShellStyle.dockIconSize)
                                         Text(theme.header(tab.label))
-                                            .font(.system(size: StargateShellStyle.dockLabelFontSize, weight: active ? .bold : .medium, design: layout.bodyDesign))
+                                            .linkpointFont(StargateShellStyle.dockLabelFontSize, weight: active ? .bold : .medium, design: layout.bodyDesign)
                                             .lineLimit(1)
                                     }
                                     .foregroundStyle(active ? scheme.primary.color : scheme.onSurfaceVariant.color)
@@ -1501,9 +1501,9 @@ struct LiquidGlassShellView<Content: View>: View {
                             Button(action: { context.onSelectTab(tab) }) {
                                 VStack(spacing: 2) {
                                     Image(systemName: tab.systemImage)
-                                        .font(.system(size: LiquidGlassShellStyle.pillIconSize))
+                                        .linkpointFont(LiquidGlassShellStyle.pillIconSize)
                                     Text(tab.label)
-                                        .font(.system(size: 11, weight: active ? .semibold : .regular, design: layout.bodyDesign))
+                                        .linkpointFont(11, weight: active ? .semibold : .regular, design: layout.bodyDesign)
                                         .lineLimit(1)
                                 }
                                 .foregroundStyle(active ? scheme.onPrimaryContainer.color : scheme.onSurfaceVariant.color)
@@ -1541,12 +1541,12 @@ struct LiquidGlassShellView<Content: View>: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(context.title)
-                            .font(.system(size: 16, weight: .semibold, design: layout.displayDesign))
+                            .linkpointFont(16, weight: .semibold, design: layout.displayDesign)
                             .foregroundStyle(scheme.onSurface.color)
                             .lineLimit(1)
                         if !context.subtitle.isEmpty {
                             Text(context.subtitle)
-                                .font(.system(size: 11, weight: .regular, design: layout.bodyDesign))
+                                .linkpointFont(11, weight: .regular, design: layout.bodyDesign)
                                 .foregroundStyle(scheme.onSurfaceVariant.color)
                                 .lineLimit(1)
                         }
@@ -1577,9 +1577,9 @@ struct LiquidGlassShellView<Content: View>: View {
                             Button(action: { context.onSelectTab(tab) }) {
                                 VStack(spacing: 2) {
                                     Image(systemName: tab.systemImage)
-                                        .font(.system(size: LiquidGlassShellStyle.dockPillIconSize))
+                                        .linkpointFont(LiquidGlassShellStyle.dockPillIconSize)
                                     Text(tab.label)
-                                        .font(.system(size: LiquidGlassShellStyle.dockPillLabelFontSize, weight: active ? .semibold : .regular, design: layout.bodyDesign))
+                                        .linkpointFont(LiquidGlassShellStyle.dockPillLabelFontSize, weight: active ? .semibold : .regular, design: layout.bodyDesign)
                                         .lineLimit(1)
                                 }
                                 .foregroundStyle(active ? scheme.onPrimaryContainer.color : scheme.onSurfaceVariant.color)
@@ -1637,14 +1637,14 @@ struct M3ExpressiveShellView<Content: View>: View {
         return Button(action: { context.onSelectTab(tab) }) {
             VStack(spacing: 4) {
                 Image(systemName: tab.systemImage)
-                    .font(.system(size: 20))
+                    .linkpointFont(20)
                     .foregroundStyle(active ? scheme.onPrimaryContainer.color : scheme.onSurfaceVariant.color)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
                     .background(active ? scheme.primaryContainer.color : .clear)
                     .clipShape(Capsule())
                 Text(tab.label)
-                    .font(.system(size: 12, weight: active ? .bold : .medium, design: layout.bodyDesign))
+                    .linkpointFont(12, weight: active ? .bold : .medium, design: layout.bodyDesign)
                     .foregroundStyle(active ? scheme.primary.color : scheme.onSurfaceVariant.color)
                     .lineLimit(1)
             }
@@ -1662,14 +1662,14 @@ struct M3ExpressiveShellView<Content: View>: View {
         return Button(action: { context.onSelectTab(tab) }) {
             VStack(spacing: 4) {
                 Image(systemName: tab.systemImage)
-                    .font(.system(size: 20))
+                    .linkpointFont(20)
                     .foregroundStyle(active ? scheme.onPrimaryContainer.color : scheme.onSurfaceVariant.color)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
                     .background(active ? scheme.primaryContainer.color : .clear)
                     .clipShape(Capsule())
                 Text(tab.label)
-                    .font(.system(size: 11, weight: active ? .bold : .medium, design: layout.bodyDesign))
+                    .linkpointFont(11, weight: active ? .bold : .medium, design: layout.bodyDesign)
                     .foregroundStyle(active ? scheme.primary.color : scheme.onSurfaceVariant.color)
                     .lineLimit(1)
             }
@@ -1701,12 +1701,12 @@ struct M3ExpressiveShellView<Content: View>: View {
                 HStack(alignment: .center) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(context.title)
-                            .font(.system(size: 22, weight: .bold, design: layout.displayDesign))
+                            .linkpointFont(22, weight: .bold, design: layout.displayDesign)
                             .foregroundStyle(scheme.onSurface.color)
                             .lineLimit(1)
                         if !context.subtitle.isEmpty {
                             Text(context.subtitle)
-                                .font(.system(size: 11, weight: .semibold, design: layout.bodyDesign))
+                                .linkpointFont(11, weight: .semibold, design: layout.bodyDesign)
                                 .foregroundStyle(scheme.primary.color)
                                 .lineLimit(1)
                         }

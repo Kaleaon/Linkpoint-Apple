@@ -84,6 +84,8 @@ struct LinkpointApp: App {
                 // leaves Dynamic Type alone; Large / Extra
                 // Large scale on top of it.
                 .environment(\.linkpointTextScale, bridge.accessibilitySettings.textScale.multiplier)
+                .tint(bridge.appearanceTheme.scheme.primary.color)
+                .preferredColorScheme(bridge.appearanceTheme.extra.isLight ? .light : .dark)
         }
         .onChange(of: scenePhase) { _, phase in
             bridge.scenePhaseChanged(phase)
@@ -176,6 +178,7 @@ struct DockedSessionHost: View {
 
     var body: some View {
         DockedSessionView(window: window)
+            .linkpointScreenSurface()
             .onChange(of: bridge.appearanceLayoutKey) { _, key in
                 // O5: the one handler (D-O5-5) — every pack change
                 // (Appearance sheet tile, header quick-switcher)
@@ -222,19 +225,21 @@ struct DockedSessionHost: View {
             "world_3d": {
                 AnyView(
                     Text("The 3D world view lands in a later milestone — this cycle is the login milestone.")
-                        .accessibilityLabel("3D world view not available yet"))
+                        .linkpointFont(.body)
+                        .accessibilityLabel("3D world view not available yet")
+                        .linkpointScreenSurface())
             },
-            "chat": { AnyView(ChatComposerView()) },
-            "map": { AnyView(MinimapView()) },
-            "offers": { AnyView(PendingOffersBannerView()) },
-            "groups": { AnyView(GroupChatView()) },
-            "inventory": { AnyView(InventoryView()) },
-            "asset_upload": { AnyView(AssetUploadView()) },
-            "settings": { AnyView(DockedLayoutSettingsView()) },
-            "automation": { AnyView(MacroConsoleView()) },
-            "text_mode": { AnyView(TextModeView()) },
-            "camera": { AnyView(CameraView()) },
-            "voice": { AnyView(VoiceModerationView()) },
+            "chat": { AnyView(ChatComposerView().linkpointScreenSurface()) },
+            "map": { AnyView(MinimapView().linkpointScreenSurface()) },
+            "offers": { AnyView(PendingOffersBannerView().linkpointScreenSurface()) },
+            "groups": { AnyView(GroupChatView().linkpointScreenSurface()) },
+            "inventory": { AnyView(InventoryView().linkpointScreenSurface()) },
+            "asset_upload": { AnyView(AssetUploadView().linkpointScreenSurface()) },
+            "settings": { AnyView(DockedLayoutSettingsView().linkpointScreenSurface()) },
+            "automation": { AnyView(MacroConsoleView().linkpointScreenSurface()) },
+            "text_mode": { AnyView(TextModeView().linkpointScreenSurface()) },
+            "camera": { AnyView(CameraView().linkpointScreenSurface()) },
+            "voice": { AnyView(VoiceModerationView().linkpointScreenSurface()) },
         ]
     }
 }
@@ -336,7 +341,8 @@ struct ConnectedView: View {
                 }
                 .padding()
             }
-            .background(theme.scheme.background.color)
+            .linkpointScreenSurface()
+            .linkpointFont(.body)
             .navigationTitle(theme.header("Linkpoint"))
             .onAppear(perform: refreshSessionStateOnAppear)
             .onChange(of: bridge.groupTarget) { _, target in
@@ -555,84 +561,101 @@ struct ConnectedView: View {
 
     private func applyPrimarySheets<V: View>(to content: V) -> some View {
         content
-            .sheet(isPresented: $showingMacroConsole) { MacroConsoleView() }
-            .sheet(isPresented: $showingTextMode) { TextModeView() }
-            .sheet(isPresented: $showingGestures) { GesturesView() }
+            .sheet(isPresented: $showingMacroConsole) { MacroConsoleView().linkpointScreenSurface() }
+            .sheet(isPresented: $showingTextMode) { TextModeView().linkpointScreenSurface() }
+            .sheet(isPresented: $showingGestures) { GesturesView().linkpointScreenSurface() }
             .sheet(isPresented: $showingQuickPrefs) {
                 QuickPrefsView()
                     .environmentObject(bridge)
+                    .linkpointScreenSurface()
             }
             .sheet(isPresented: $showingMinimap) {
                 MinimapView()
                     .environmentObject(bridge)
+                    .linkpointScreenSurface()
             }
-            .sheet(isPresented: $showingCamera) { CameraView() }
-            .sheet(isPresented: $showingDirector) { DirectorView() }
-            .sheet(isPresented: $showingLodSettings) { LodSettingsView() }
-            .sheet(isPresented: $showingVoiceModeration) { VoiceModerationView() }
-            .sheet(isPresented: $showingPrivacy) { RecordingConsentView() }
-            .sheet(isPresented: $showingMotionSmoothing) { MotionInterpolationView() }
+            .sheet(isPresented: $showingCamera) { CameraView().linkpointScreenSurface() }
+            .sheet(isPresented: $showingDirector) { DirectorView().linkpointScreenSurface() }
+            .sheet(isPresented: $showingLodSettings) { LodSettingsView().linkpointScreenSurface() }
+            .sheet(isPresented: $showingVoiceModeration) { VoiceModerationView().linkpointScreenSurface() }
+            .sheet(isPresented: $showingPrivacy) { RecordingConsentView().linkpointScreenSurface() }
+            .sheet(isPresented: $showingMotionSmoothing) { MotionInterpolationView().linkpointScreenSurface() }
     }
 
     private func applySettingsSheets<V: View>(to content: V) -> some View {
         content
-            .sheet(isPresented: $showingLanguage) { LanguageSettingsView() }
-            .sheet(isPresented: $showingAccessibility) { AccessibilitySettingsView() }
+            .sheet(isPresented: $showingLanguage) { LanguageSettingsView().linkpointScreenSurface() }
+            .sheet(isPresented: $showingAccessibility) { AccessibilitySettingsView().linkpointScreenSurface() }
             .sheet(isPresented: $showingControls) {
                 NavigationStack {
                     WorldInputSettingsView(controller: bridge.worldInputController) { next in
                         _ = bridge.applyWorldInputConfig(next)
                     }
                 }
+                .linkpointScreenSurface()
             }
             .sheet(isPresented: $showingClientAo) {
                 ClientAoSettingsView(store: clientAoStore, adapter: clientAoAdapter)
+                    .linkpointScreenSurface()
             }
-            .sheet(isPresented: $showingShadowDetail) { SpotShadowView() }
+            .sheet(isPresented: $showingShadowDetail) { SpotShadowView().linkpointScreenSurface() }
             .sheet(isPresented: $showingGraphicsSettings) {
                 GraphicsSettingsView()
                     .environmentObject(bridge)
+                    .linkpointScreenSurface()
             }
             .sheet(isPresented: $showingGlow) {
                 GlowSettingsView()
                     .environmentObject(bridge)
+                    .linkpointScreenSurface()
             }
-            .sheet(isPresented: $showingAssetStreaming) { AssetStreamingView() }
+            .sheet(isPresented: $showingAssetStreaming) { AssetStreamingView().linkpointScreenSurface() }
             .sheet(isPresented: $showingCache) {
                 CacheSettingsView()
                     .environmentObject(bridge)
+                    .linkpointScreenSurface()
             }
-            .sheet(isPresented: $showingOmnifilter) { OmnifilterSettingsView() }
-            .sheet(isPresented: $showingBugReports) { BugReportsView() }
+            .sheet(isPresented: $showingOmnifilter) { OmnifilterSettingsView().linkpointScreenSurface() }
+            .sheet(isPresented: $showingBugReports) { BugReportsView().linkpointScreenSurface() }
             .sheet(isPresented: $showingDiagnostics) {
                 DiagnosticsSummaryView(regionName: session.regionName ?? "")
+                    .linkpointScreenSurface()
             }
-            .sheet(isPresented: $showingLocalRegion) { LocalRegionView() }
+            .sheet(isPresented: $showingLocalRegion) { LocalRegionView().linkpointScreenSurface() }
             .sheet(isPresented: $showingDockedLayout) {
                 NavigationStack { DockedLayoutSettingsView() }
+                    .linkpointScreenSurface()
             }
-            .sheet(isPresented: $showingAppearance) { AppearanceView() }
-            .sheet(isPresented: $showingUpdates) { UpdateSettingsView(controller: bridge.updates) }
-            .sheet(isPresented: $showingBalance) { BalanceAndPaymentsView() }
+            .sheet(isPresented: $showingAppearance) { AppearanceView().linkpointScreenSurface() }
+            .sheet(isPresented: $showingUpdates) {
+                UpdateSettingsView(controller: bridge.updates)
+                    .linkpointScreenSurface()
+            }
+            .sheet(isPresented: $showingBalance) { BalanceAndPaymentsView().linkpointScreenSurface() }
             .sheet(isPresented: $showingGroups) {
                 GroupChatView()
                     .environmentObject(bridge)
+                    .linkpointScreenSurface()
             }
             .sheet(isPresented: $showingSavedAccounts) {
                 SavedAccountsSheet()
                     .environmentObject(bridge)
+                    .linkpointScreenSurface()
             }
             .sheet(isPresented: $showingChatLogs) {
                 ChatLogHistoryView()
                     .environmentObject(bridge)
+                    .linkpointScreenSurface()
             }
             .sheet(isPresented: $showingInventory) {
                 InventoryView()
                     .environmentObject(bridge)
+                    .linkpointScreenSurface()
             }
             .sheet(isPresented: $showingAssetUpload) {
                 AssetUploadView()
                     .environmentObject(bridge)
+                    .linkpointScreenSurface()
             }
     }
 
@@ -650,6 +673,7 @@ struct ConnectedView: View {
                         onCancel: { bridge.cancelTeleportSession() },
                         onDismiss: { bridge.cancelTeleportSession() }
                     )
+                    .linkpointScreenSurface()
                     .onAppear {
                         bridge.refreshTeleportSession()
                     }
@@ -661,6 +685,7 @@ struct ConnectedView: View {
             )) {
                 if bridge.scriptDialogs.first != nil {
                     ScriptDialogView()
+                        .linkpointScreenSurface()
                 }
             }
             .sheet(item: Binding(
@@ -668,6 +693,7 @@ struct ConnectedView: View {
                 set: { target in if target == nil { bridge.dismissPaymentModal() } }
             )) { target in
                 LindenPaymentView(target: target, onDismiss: { bridge.dismissPaymentModal() })
+                    .linkpointScreenSurface()
             }
             .alert(
                 "Teleport to SLurl?",

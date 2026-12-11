@@ -125,7 +125,7 @@ struct InventoryView: View {
                 if let error {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(error)
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.red)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         if canRetryInventoryLoad {
@@ -144,6 +144,8 @@ struct InventoryView: View {
                     entryList
                 }
             }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
             .navigationTitle(visible.isGlobalSearch ? "Search Results" : (currentFolder?.name ?? "Inventory"))
             .navigationBarTitleDisplayMode(.inline)
         }
@@ -443,7 +445,7 @@ struct InventoryView: View {
                         filterTab = tab
                     } label: {
                         Text(tab.label)
-                            .font(.subheadline)
+                            .linkpointFont(.subheadline)
                             .padding(.horizontal, 12)
                             .padding(.vertical, 8)
                             .frame(minHeight: 44)
@@ -475,7 +477,7 @@ struct InventoryView: View {
         return VStack(spacing: 8) {
             Spacer()
             Text(message)
-                .font(.body)
+                .linkpointFont(.body)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 32)
@@ -641,7 +643,7 @@ private struct InventoryFolderRow: View {
                     .lineLimit(1)
                 if showLocation, let parentId = folder.parentId {
                     Text(snapshot.folderBreadcrumb(parentId))
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
@@ -706,7 +708,7 @@ private struct InventoryItemRow: View {
                 Text((isFavourite ? "★ " : "") + item.name)
                     .lineLimit(1)
                 Text(subtitle)
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
             }
@@ -779,10 +781,10 @@ private struct InventoryActionSheetView: View {
                 Section {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(target.name)
-                            .font(.headline)
+                            .linkpointFont(.headline)
                             .lineLimit(1)
                         Text(meta)
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                             .lineLimit(2)
                     }
@@ -839,7 +841,7 @@ private struct InventoryActionSheetView: View {
                                 Label {
                                     Text("Unpack Box (Rez & Copy Contents)")
                                     Text("Rezzes box, copies contents into a folder, then cleans up")
-                                        .font(.caption)
+                                        .linkpointFont(.caption)
                                         .foregroundStyle(.secondary)
                                 } icon: {
                                     Image(systemName: "archivebox")
@@ -892,11 +894,13 @@ private struct InventoryActionSheetView: View {
                 if caps.isProtectedSystemFolder && !caps.isTrashRootFolder {
                     Section {
                         Text("Protected system folders cannot be renamed, moved, or deleted.")
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     }
                 }
             }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
             .navigationTitle(target.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -959,7 +963,7 @@ private struct InventoryMovePickerView: View {
                 .padding(.vertical, 8)
                 if destinations.isEmpty {
                     Text("No matching destination folders.")
-                        .font(.body)
+                        .linkpointFont(.body)
                         .foregroundStyle(.secondary)
                         .padding()
                     Spacer()
@@ -975,7 +979,7 @@ private struct InventoryMovePickerView: View {
                                 Text(isCurrentParent
                                      ? "\(snapshot.folderBreadcrumb(dest.id)) · Current folder"
                                      : snapshot.folderBreadcrumb(dest.id))
-                                    .font(.caption)
+                                    .linkpointFont(.caption)
                                     .foregroundStyle(.secondary)
                                     .lineLimit(1)
                             }
@@ -991,6 +995,8 @@ private struct InventoryMovePickerView: View {
                     .listStyle(.plain)
                 }
             }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
             .navigationTitle("Move \"\(target.name)\"")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -1033,20 +1039,20 @@ private struct InventoryNotecardReaderView: View {
                             .padding(.vertical, 24)
                     } else if let error {
                         Text(error)
-                            .font(.body)
+                            .linkpointFont(.body)
                             .foregroundStyle(.red)
                         Button("Retry") { onRetry() }
                             .buttonStyle(.bordered)
                             .controlSize(.large)
                     } else {
                         Text((bodyText ?? "").isEmpty ? "This notecard is empty." : bodyText!)
-                            .font(.body)
+                            .linkpointFont(.body)
                             .foregroundStyle((bodyText ?? "").isEmpty ? .secondary : .primary)
                             .textSelection(.enabled)
                         if !slurls.isEmpty {
                             Divider()
                             Text("Embedded SLurl Destinations")
-                                .font(.headline)
+                                .linkpointFont(.headline)
                             ForEach(slurls, id: \.self) { dest in
                                 Button {
                                     onOpenSlurl(dest)
@@ -1062,6 +1068,8 @@ private struct InventoryNotecardReaderView: View {
                 .padding()
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
             .navigationTitle(notecard.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

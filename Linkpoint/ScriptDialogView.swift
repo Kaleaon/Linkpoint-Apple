@@ -54,7 +54,7 @@ struct ScriptDialogView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     if !dialog.ownerName.isEmpty {
                         Text("Owner: \(dialog.ownerName)")
-                            .font(.subheadline)
+                            .linkpointFont(.subheadline)
                             .foregroundStyle(.secondary)
                     }
                     if !dialog.message.isEmpty {
@@ -92,7 +92,7 @@ struct ScriptDialogView: View {
                     }
                     if let notice {
                         Text(notice)
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
@@ -105,6 +105,8 @@ struct ScriptDialogView: View {
                     .frame(maxWidth: .infinity)
                 }
                 .padding()
+                .linkpointScreenSurface()
+                .linkpointFont(.body)
                 .navigationTitle(dialog.displayObjectName)
                 .navigationBarTitleDisplayMode(.inline)
             }

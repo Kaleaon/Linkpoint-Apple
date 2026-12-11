@@ -959,7 +959,7 @@ public struct DockedSessionView: View {
                 LayoutPacks.byKey(window.state.packKey).subtitle)
             if window.state.zen {
                 Text("Layout applies when Zen is off")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .accessibilityLabel(
                         "Layout \(LayoutPacks.byKey(window.state.packKey).name) applies when Zen is off")
             }
@@ -1106,6 +1106,8 @@ public struct DockedSessionView: View {
     private func floatingSheetView(id: String) -> some View {
         NavigationStack {
             window.panelView(id: id)
+                .linkpointFormSurface()
+                .linkpointFont(.body)
                 .navigationTitle(
                     LpLayoutModel.def(id)?.title ?? id)
                 .navigationBarTitleDisplayMode(.inline)
@@ -1133,6 +1135,8 @@ public struct DockedSessionView: View {
                 }
                 .frame(minHeight: 44)
             }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
             .navigationTitle("MORE · LEGACY")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -558,6 +558,7 @@ private func accessibleRowLabel(title: String, summary: String?) -> String {
 /// on/off value; the row adds the 44pt floor and the combined
 /// label).
 struct AccessibleSwitchRow: View {
+    @Environment(\.linkpointTheme) private var theme
     let title: String
     let summary: String?
     @Binding var isOn: Bool
@@ -577,13 +578,15 @@ struct AccessibleSwitchRow: View {
         Toggle(isOn: $isOn) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
+                    .linkpointFont(.body)
                 if let summary {
                     Text(summary)
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                 }
             }
         }
+        .tint(theme.scheme.primary.color)
         .disabled(!enabled)
         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
         .accessibilityElement(children: .combine)
@@ -627,7 +630,7 @@ struct AccessibleCheckboxRow: View {
                     Text(title)
                     if let summary {
                         Text(summary)
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -680,7 +683,7 @@ struct AccessibleRadioRow: View {
                         .fontWeight(isSelected ? .bold : .regular)
                     if let summary {
                         Text(summary)
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -735,16 +738,16 @@ struct AccessibleLabeledSlider: View {
         VStack(alignment: .leading, spacing: 2) {
             HStack {
                 Text(label)
-                    .font(.subheadline)
+                    .linkpointFont(.subheadline)
                 Spacer()
                 Text(formattedValue)
-                    .font(.subheadline)
+                    .linkpointFont(.subheadline)
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
             }
             if let summary {
                 Text(summary)
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             }
             Slider(value: $value, in: range)

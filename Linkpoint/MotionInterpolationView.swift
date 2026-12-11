@@ -71,7 +71,7 @@ struct MotionInterpolationView: View {
                             .disabled(true)
                             .accessibilityLabel("Velocity interpolate, disabled")
                         Text(MotionInterpolation.velocityInterpolateHelpLine)
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                     // PingInterpolate — Toggle, default OFF (0).
@@ -80,7 +80,7 @@ struct MotionInterpolationView: View {
                             .disabled(true)
                             .accessibilityLabel("Ping interpolate, disabled")
                         Text("Advances a freshly received position along its velocity by ping delay. Off by default — the viewer never enables it silently.")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                     // InterpolationTime — Stepper, seconds, 1 decimal,
@@ -90,7 +90,7 @@ struct MotionInterpolationView: View {
                             Text("Interpolation time")
                             Spacer()
                             Text("\(MotionInterpolation.jsonNumber(settings.interpolationTime)) s")
-                                .font(.body.monospacedDigit())
+                                .linkpointFont(.body, monospacedDigit: true)
                                 .accessibilityLabel("Interpolation time \(MotionInterpolation.jsonNumber(settings.interpolationTime)) seconds")
                         }
                         Stepper(
@@ -102,7 +102,7 @@ struct MotionInterpolationView: View {
                         .disabled(true)
                         .accessibilityLabel("Interpolation time, disabled")
                         Text("How long to extrapolate object motion after the last packet. Extrapolation tapers from 1 s and stops at 3 s — the intended mapping, not the shipped viewers' crossed one.")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                     // InterpolationPhaseOut — Stepper, seconds,
@@ -112,7 +112,7 @@ struct MotionInterpolationView: View {
                             Text("Interpolation phase out")
                             Spacer()
                             Text("\(MotionInterpolation.jsonNumber(settings.phaseOut)) s")
-                                .font(.body.monospacedDigit())
+                                .linkpointFont(.body, monospacedDigit: true)
                                 .accessibilityLabel("Interpolation phase out \(MotionInterpolation.jsonNumber(settings.phaseOut)) seconds")
                         }
                         Stepper(
@@ -124,7 +124,7 @@ struct MotionInterpolationView: View {
                         .disabled(true)
                         .accessibilityLabel("Interpolation phase out, disabled")
                         Text("Seconds to phase out interpolated motion. The taper curve between 1 s and 3 s is pinned by the core claim, not by this view.")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                     // RegionCrossingInterpolationTime — Stepper,
@@ -134,7 +134,7 @@ struct MotionInterpolationView: View {
                             Text("Region crossing interpolation time")
                             Spacer()
                             Text("\(MotionInterpolation.jsonNumber(settings.regionCrossingTime)) s")
-                                .font(.body.monospacedDigit())
+                                .linkpointFont(.body, monospacedDigit: true)
                                 .accessibilityLabel("Region crossing interpolation time \(MotionInterpolation.jsonNumber(settings.regionCrossingTime)) seconds")
                         }
                         Stepper(
@@ -146,7 +146,7 @@ struct MotionInterpolationView: View {
                         .disabled(true)
                         .accessibilityLabel("Region crossing interpolation time, disabled")
                         Text("How long to extrapolate object motion after crossing regions — never longer than this, even if the interpolation time would allow more.")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                 } header: {
@@ -157,12 +157,12 @@ struct MotionInterpolationView: View {
                 Section {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Frame tick")
-                            .font(.headline)
+                            .linkpointFont(.headline)
                         Text("One motion tick per rendered frame, from the Filament render loop — the tick takes no time argument; the core owns the clock. No 3D view exists yet, so no tick is running: this is the call site the world view will drive, not a live tick.")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                         Text("Tick state: \(bridge.motionTickStateLabel)")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                 } header: {
@@ -171,6 +171,8 @@ struct MotionInterpolationView: View {
                     Text("Own avatar is never predicted — it moves only on the simulator's echo. Forward extrapolation only, no snapshot buffer, no render delay.")
                 }
             }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
             .navigationTitle("Motion Smoothing")
         }
     }

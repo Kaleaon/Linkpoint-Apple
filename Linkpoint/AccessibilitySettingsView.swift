@@ -102,7 +102,7 @@ struct AccessibilitySettingsView: View {
                     }
                     .accessibilityLabel("Text size")
                     Text("System follows this device's Dynamic Type. Large and Extra Large apply the shell multiplier on top of it — body text 16 pt renders at \(effectiveSize(base: 16)) pt at your pick.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
 
@@ -114,7 +114,7 @@ struct AccessibilitySettingsView: View {
                     }
                     .accessibilityLabel("Colourblind preset")
                     Text("One Okabe-Ito cue mapping for every preset — cues are recoloured, never filtered. This shell has no chat screen yet, so no cue is recoloured in this build; the preset is saved and chat name colours will use it when the chat screen lands.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
 
@@ -123,7 +123,7 @@ struct AccessibilitySettingsView: View {
                         .disabled(true)
                         .accessibilityLabel("High contrast (unavailable)")
                     Text("High-contrast theme arrives with the Ktheme mint.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
 
@@ -131,7 +131,7 @@ struct AccessibilitySettingsView: View {
                     Toggle("Reduce motion", isOn: $stagedReduceMotion)
                         .accessibilityLabel("Reduce motion")
                     Text("On: UI transitions become crossfades — no parallax, no camera bob. Interaction feedback still shows. The 0.2 s light fade is a light, not UI motion, and is unchanged.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
 
@@ -141,31 +141,31 @@ struct AccessibilitySettingsView: View {
                     }
                     .accessibilityLabel("Remap keys and buttons")
                     Text("Keyboard table with a hold/toggle column and a conflict banner. Rebinding a key needs the keyboard/controller input path — that wiring is a follow-up; hold/toggle choices save now.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
 
                 Section("Comfort field of view") {
                     Text("Active preset “\(bridge.cameraPresetSettings.activePreset().name)” — field of view \(String(format: "%.1f", activeFovDegrees))°.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                     Toggle("Reset to Standard (60°) on Apply", isOn: $stagedResetFovToStandard)
                         .disabled(fovAlreadyStandard)
                         .accessibilityLabel("Reset field of view to Standard on Apply")
                     Text("Standard is the official 60° field of view. Narrow is not offered until the camera-preset range pins its value.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
 
                 Section("Live captions") {
                     Text("Live captions unavailable — the voice engine has no audio tap. iOS Live Captions (in iOS Settings > Accessibility) covers calls.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
 
                 Section("Screen reader") {
                     Text("Screen reader: VoiceOver reads native controls. For a text-only session, enable Text Mode — the text client is the screen-reader half (U-60).")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
 
@@ -181,15 +181,17 @@ struct AccessibilitySettingsView: View {
                     .disabled(!hasStagedChange)
                     .accessibilityLabel("Apply accessibility settings")
                     Text("Saved for this account. The grid is told when the U-74 base half lands — there is no session push in this build.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                     if let statusLine {
                         Text(statusLine)
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                 }
             }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
             .navigationTitle("Accessibility")
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -298,21 +300,21 @@ struct AccessibilityRemapView: View {
                 if let first = conflicts.first {
                     Section("Conflict") {
                         Text("“\(first.key)” is bound to \(first.labels.joined(separator: "” and “")) — the first action keeps the key and the other is unbound. Nothing is saved while a conflict stands.")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                         Button("Replace — unbind \(first.labels.dropFirst().joined(separator: " and "))") {
                             replaceConflict(first)
                         }
                         .accessibilityLabel("Replace — unbind the other action")
                         Text("Swap (exchange the two bindings) arrives with key capture — it needs the rebound action's previous key to exchange, and there is no capture yet.")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                 }
 
                 Section("Keyboard — Avatar mode") {
                     Text("Rebinding a key needs the keyboard/controller input path — GameController + UIKeyCommand wiring is a follow-up. Hold/toggle choices below save now.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                     ForEach(AccessibilityRemapAction.avatarActions, id: \.label) { action in
                         HStack {
@@ -331,7 +333,7 @@ struct AccessibilityRemapView: View {
                             .accessibilityLabel("\(action.label) hold or toggle")
                         } else {
                             Text("Hold only")
-                                .font(.footnote)
+                                .linkpointFont(.footnote)
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -345,15 +347,17 @@ struct AccessibilityRemapView: View {
                     .disabled(!conflicts.isEmpty || stagedTable == bridge.remapTable)
                     .accessibilityLabel("Apply remap table")
                     Text("Saved for this account, in the input mappings file. The effect waits on the keyboard/controller input path.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                     if let statusLine {
                         Text(statusLine)
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                 }
             }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
             .navigationTitle("Remap keys & buttons")
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
