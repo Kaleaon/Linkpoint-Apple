@@ -1,0 +1,153 @@
+// Mirror cycle 415 (STAGED) — XCTest mirror of Android
+// CameraRigCouplingTest.kt (96331384, blob c0ed596d). Not executed:
+// no Xcode on this VM — Apple proof pending. The resolveMono
+// eye-behind-head assertions are omitted (pose resolution is not in
+// this staged chunk; see LANDING-NOTE) — everything else mirrors.
+
+import XCTest
+@testable import Linkpoint
+
+final class CameraRigCouplingPolicyTests: XCTestCase {
+
+    func testFollowTurnsAvatarOnDragThenSettlesThenIdle() {
+        var rig = CameraRigCouplingState()
+        rig.enterMovementFollow(avatarYaw: 0)
+        XCTAssertEqual(rig.mode, .follow)
+        XCTAssertTrue(rig.mode.couplesAvatarHeading)
+        XCTAssertEqual(rig.lockedYawOffset, 0, accuracy: 1e-5)
+
+        rig.handleTouchDrag(deltaX: -60, deltaY: 0)
+        XCTAssertGreaterThan(rig.yaw, 0.2)
+
+        let turn = CameraRigCouplingPolicy.resolveMovementStep(
+            mode: rig.mode, cameraYaw: rig.yaw,
+            lockedYawOffset: rig.lockedYawOffset, currentAvatarYaw: 0,
+            lastDispatchedAvatarYaw: 0, hasMovementInput: false,
+            explicitTurn: 0, stateChanged: false, moveRefreshDue: false,
+            autoPilotIdle: true, cameraTurnPulseActive: false)
+        XCTAssertTrue(turn.shouldDispatch)
+        XCTAssertEqual(turn.avatarYaw, rig.yaw, accuracy: 1e-4)
+        XCTAssertEqual(turn.effectiveTurn, 1)
+
+        let settle = CameraRigCouplingPolicy.resolveMovementStep(
+            mode: rig.mode, cameraYaw: rig.yaw,
+            lockedYawOffset: rig.lockedYawOffset,
+            currentAvatarYaw: turn.avatarYaw,
+            lastDispatchedAvatarYaw: turn.avatarYaw,
+            hasMovementInput: false, explicitTurn: 0,
+            stateChanged: false, moveRefreshDue: false,
+            autoPilotIdle: true, cameraTurnPulseActive: true)
+        XCTAssertTrue(settle.shouldDispatch)
+        XCTAssertEqual(settle.effectiveTurn, 0)
+
+        let idle = CameraRigCouplingPolicy.resolveMovementStep(
+            mode: rig.mode, cameraYaw: rig.yaw,
+            lockedYawOffset: rig.lockedYawOffset,
+            currentAvatarYaw: turn.avatarYaw,
+            lastDispatchedAvatarYaw: turn.avatarYaw,
+            hasMovementInput: false, explicitTurn: 0,
+            stateChanged: false, moveRefreshDue: false,
+            autoPilotIdle: true, cameraTurnPulseActive: false)
+        XCTAssertFalse(idle.shouldDispatch)
+        XCTAssertEqual(idle.effectiveTurn, 0)
+    }
+
+    func testCameraOnlyPanAndOrbitNeverTurnAvatar() {
+        var rig = CameraRigCouplingState()
+        let avatarYaw: Float = 0.75
+        rig.enterMovementFollow(avatarYaw: avatarYaw)
+        rig.enterCameraOnlyPan()
+        XCTAssertEqual(rig.mode, .cameraPan)
+        XCTAssertFalse(rig.mode.couplesAvatarHeading)
+        let yawBefore = rig.yaw
+        rig.handleTouchDrag(deltaX: 120, deltaY: -80)
+        XCTAssertEqual(rig.yaw, yawBefore, accuracy: 1e-5)
+        XCTAssertTrue(abs(rig.freeOffset.x) > 1e-3 || abs(rig.freeOffset.y) > 1e-3)
+        XCTAssertGreaterThan(abs(rig.freeOffset.z), 1e-3)
+
+        let panStep = CameraRigCouplingPolicy.resolveMovementStep(
+            mode: rig.mode, cameraYaw: rig.yaw,
+            lockedYawOffset: rig.lockedYawOffset,
+            currentAvatarYaw: avatarYaw,
+            lastDispatchedAvatarYaw: avatarYaw, hasMovementInput: false,
+            explicitTurn: 0, stateChanged: false, moveRefreshDue: false,
+            autoPilotIdle: true, cameraTurnPulseActive: false)
+        XCTAssertFalse(panStep.shouldDispatch)
+        XCTAssertEqual(panStep.effectiveTurn, 0)
+        XCTAssertEqual(panStep.avatarYaw, avatarYaw, accuracy: 1e-5)
+
+        rig.enterCameraOnlyOrbit()
+        XCTAssertEqual(rig.mode, .freeOrbit)
+        rig.handleTouchDrag(deltaX: -200, deltaY: 40)
+        XCTAssertGreaterThan(
+            abs(CameraRigCouplingPolicy.wrapAngle(rig.yaw - avatarYaw)), 0.5)
+        XCTAssertEqual(rig.avatarHeadingForMovement(currentAvatarYaw: avatarYaw),
+                       avatarYaw, accuracy: 1e-5)
+    }
+
+    func testSnapPresetsDeterministicAndDecoupling() {
+        var rig = CameraRigCouplingState()
+        let avatarYaw: Float = 1.0
+        rig.snapToPreset(.front, avatarYaw: avatarYaw)
+        let frontYaw = rig.yaw
+        XCTAssertEqual(rig.mode, .freeOrbit)
+        XCTAssertEqual(frontYaw,
+                       CameraRigCouplingPolicy.wrapAngle(avatarYaw + Float.pi),
+                       accuracy: 1e-4)
+        rig.snapToPreset(.front, avatarYaw: avatarYaw)
+        XCTAssertEqual(rig.yaw, frontYaw, accuracy: 1e-5)
+
+        rig.snapToPreset(.left, avatarYaw: avatarYaw)
+        XCTAssertEqual(rig.mode, .freeOrbit)
+        rig.snapToPreset(.right, avatarYaw: avatarYaw)
+        XCTAssertEqual(rig.mode, .freeOrbit)
+
+        rig.snapToPreset(.shoulder, avatarYaw: avatarYaw)
+        XCTAssertEqual(rig.mode, .follow)
+        XCTAssertEqual(rig.avatarHeadingForMovement(currentAvatarYaw: avatarYaw),
+                       avatarYaw, accuracy: 1e-4)
+
+        rig.snapToPreset(.overhead, avatarYaw: avatarYaw)
+        XCTAssertEqual(rig.mode, .follow)
+        XCTAssertEqual(rig.distance, 12.0, accuracy: 1e-4)
+
+        rig.resetToDefault(avatarYaw: avatarYaw)
+        XCTAssertEqual(rig.mode, .follow)
+        XCTAssertEqual(rig.yaw, avatarYaw, accuracy: 1e-4)
+        XCTAssertEqual(rig.lockedYawOffset, 0, accuracy: 1e-5)
+        XCTAssertEqual(rig.pitch, CameraRigCouplingPolicy.defaultPitch, accuracy: 1e-4)
+        XCTAssertEqual(rig.distance, CameraRigCouplingPolicy.defaultDistance, accuracy: 1e-4)
+        XCTAssertEqual(rig.freeOffset, .zero)
+    }
+
+    func testCustomSnapAngleRoundTripAndMalformed() {
+        var rig = CameraRigCouplingState()
+        let avatarYaw: Float = -0.6
+        rig.enterCameraOnlyOrbit()
+        rig.yaw = CameraRigCouplingPolicy.wrapAngle(avatarYaw + 1.25)
+        rig.pitch = 0.55
+        rig.distance = 9.25
+        let captured = rig.captureCustomAngle(avatarYaw: avatarYaw)
+        let parsed = CameraSnapAngle.parse(captured.serialize())
+        XCTAssertNotNil(parsed)
+        XCTAssertEqual(parsed?.yawOffsetRad ?? 0, captured.yawOffsetRad, accuracy: 1e-4)
+        XCTAssertEqual(parsed?.decouplesAvatar, captured.decouplesAvatar)
+
+        rig.resetToDefault(avatarYaw: 2.0)
+        rig.snapToCustomAngle(parsed!, avatarYaw: 2.0)
+        XCTAssertEqual(rig.mode, .freeOrbit)
+        XCTAssertEqual(rig.yaw,
+                       CameraRigCouplingPolicy.wrapAngle(2.0 + 1.25),
+                       accuracy: 1e-4)
+
+        XCTAssertNil(CameraSnapAngle.parse(""))
+        XCTAssertNil(CameraSnapAngle.parse("bad|data"))
+        XCTAssertNil(CameraSnapAngle.parse("NaN|0.2|5.0|1"))
+        XCTAssertNil(CameraSnapAngle.parse("0.2|0.2|5.0|maybe"))
+        let clamped = CameraSnapAngle.parse("0.0|9.0|500.0|0")
+        XCTAssertEqual(clamped?.pitchRad ?? 0, 1.42, accuracy: 1e-4)
+        XCTAssertEqual(clamped?.distanceMeters ?? 0,
+                       CameraRigCouplingPolicy.maxDistance, accuracy: 1e-4)
+        XCTAssertEqual(clamped?.decouplesAvatar, false)
+    }
+}

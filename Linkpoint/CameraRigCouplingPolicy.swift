@@ -1,0 +1,363 @@
+// Linkpoint for iOS — CameraRig coupling policy (mirror cycle 415, STAGED).
+//
+// Swift translation of the CameraRig chunk of Android
+// 96331384cc0617617a6f7446fd00bb86f71b55bb (parent fe51689d):
+// core CameraRig.kt +313/-25 (blob da8e7a237b66d9926728f17baab2adbe127241b5)
+// + new CameraRigCouplingTest.kt +233 (blob
+// c0ed596d31b80edffe975249a2ea60a27cf6347f). This closes the contract
+// half of cycle 414's gap G-414-1 (414 staged the sky world-domain
+// half and pinned CameraRig-96331384.kt; coupling was deferred).
+//
+// iOS parameters (translation, never a copy of Android/macOS shell):
+// touch single-finger drag in a single-window SwiftUI viewport, safe
+// areas handled by the shell; this file is pure value-type policy —
+// no UIKit/SwiftUI, no Filament/Metal calls. The shell feeds drag
+// deltas in points (Android feeds px; the 0.006/0.004 rad-per-unit
+// gains are pinned verbatim — TODO(first-Xcode-build): confirm point
+// vs px feel on device, do not silently rescale). Avatar heading
+// dispatch goes through the existing session/movement path at
+// landing; resolveMovementStep only decides, it never sends.
+// Distinct from live CameraModeValue (CameraPresets.swift, preset
+// mirror) — landing maps follow<->thirdPerson, mouselook<->mouselook,
+// freeOrbit<->orbit, cameraPan<->flycam; do not merge the enums
+// without that mapping review.
+
+import Foundation
+
+/// Android `CameraMode` after 96331384: labels renamed, coupling added.
+enum CameraRigMode: String, CaseIterable, Equatable {
+    /// Locked behind the avatar's head; turning turns the avatar.
+    case follow
+    /// First-person at the head; turning turns the avatar.
+    case mouselook
+    /// Camera-only orbit; never moves/turns the avatar.
+    case freeOrbit
+    /// Camera-only pan; dragging pans, avatar untouched.
+    case cameraPan
+
+    var label: String {
+        switch self {
+        case .follow: return "Follow"
+        case .mouselook: return "Mouselook"
+        case .freeOrbit: return "Free Orbit"
+        case .cameraPan: return "Camera Pan"
+        }
+    }
+
+    /// True when turning the camera turns the avatar heading in lockstep.
+    var couplesAvatarHeading: Bool { self == .follow || self == .mouselook }
+}
+
+/// Android `CameraSnapPreset`: deterministic, relative to avatar yaw.
+enum CameraSnapPreset: String, CaseIterable, Equatable {
+    case behind, shoulder, front, left, right, overhead
+
+    var label: String { rawValue.capitalized }
+    var yawOffsetRad: Float {
+        switch self {
+        case .behind, .overhead: return 0
+        case .shoulder: return 0.24
+        case .front: return Float.pi
+        case .left: return Float.pi / 2
+        case .right: return -Float.pi / 2
+        }
+    }
+    var pitchRad: Float {
+        switch self {
+        case .behind: return CameraRigCouplingPolicy.defaultPitch
+        case .shoulder, .left, .right: return 0.18
+        case .front: return 0.14
+        case .overhead: return 1.15
+        }
+    }
+    var distanceMeters: Float {
+        switch self {
+        case .behind: return CameraRigCouplingPolicy.defaultDistance
+        case .shoulder: return 3.2
+        case .front: return 3.8
+        case .left, .right: return 4.6
+        case .overhead: return 12.0
+        }
+    }
+    var decouplesAvatar: Bool {
+        switch self {
+        case .front, .left, .right: return true
+        case .behind, .shoulder, .overhead: return false
+        }
+    }
+}
+
+/// Android `CameraSnapAngle`: user-saved angle, `yaw|pitch|dist|0/1`.
+struct CameraSnapAngle: Equatable {
+    var yawOffsetRad: Float
+    var pitchRad: Float
+    var distanceMeters: Float
+    var decouplesAvatar: Bool
+
+    func serialize() -> String {
+        "\(yawOffsetRad)|\(pitchRad)|\(distanceMeters)|\(decouplesAvatar ? 1 : 0)"
+    }
+
+    static func parse(_ raw: String?) -> CameraSnapAngle? {
+        guard let raw, !raw.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
+        let parts = raw.trimmingCharacters(in: .whitespaces)
+            .split(separator: "|", omittingEmptySubsequences: false)
+        guard parts.count == 4,
+              let yaw = Float(parts[0]), yaw.isFinite,
+              let pitch = Float(parts[1]), pitch.isFinite,
+              let dist = Float(parts[2]), dist.isFinite else { return nil }
+        let decouples: Bool
+        switch parts[3] {
+        case "1", "true": decouples = true
+        case "0", "false": decouples = false
+        default: return nil
+        }
+        return CameraSnapAngle(
+            yawOffsetRad: CameraRigCouplingPolicy.wrapAngle(yaw),
+            pitchRad: min(max(pitch, -0.45), 1.42),
+            distanceMeters: min(max(dist, CameraRigCouplingPolicy.minDistance),
+                                 CameraRigCouplingPolicy.maxDistance),
+            decouplesAvatar: decouples)
+    }
+}
+
+/// Android `CameraMovementStep`: pure per-tick dispatch decision.
+struct CameraMovementStep: Equatable {
+    var shouldDispatch: Bool
+    var avatarYaw: Float
+    var effectiveTurn: Int
+}
+
+struct CameraRigOffset: Equatable {
+    var x: Float = 0
+    var y: Float = 0
+    var z: Float = 0
+    static let zero = CameraRigOffset()
+}
+
+/// Value-type mirror of the coupling-relevant CameraRig state.
+/// Pose resolution (resolveMono/stereo/cubemap) is NOT in this chunk
+/// — it stays with the renderer leg / base (see LANDING-NOTE gap).
+struct CameraRigCouplingState: Equatable {
+    var mode: CameraRigMode = .follow
+    var yaw: Float = 0
+    var pitch: Float = CameraRigCouplingPolicy.defaultPitch
+    var distance: Float = CameraRigCouplingPolicy.defaultDistance
+    var hasFocusTarget = false
+    var freeOffset = CameraRigOffset.zero
+    /// Relative yaw kept in coupled follow (0 = directly behind head).
+    var lockedYawOffset: Float = 0
+
+    mutating func orbit(deltaYaw: Float, deltaPitch: Float) {
+        yaw = CameraRigCouplingPolicy.wrapAngle(yaw + deltaYaw)
+        let minPitch: Float = mode == .mouselook ? -1.42 : -0.45
+        pitch = min(max(pitch + deltaPitch, minPitch), 1.42)
+    }
+
+    /// Single-finger drag: cameraPan pans (yaw untouched), else orbits.
+    /// Pan right/up basis matches Android pan() — shell applies offset.
+    mutating func handleTouchDrag(deltaX: Float, deltaY: Float) {
+        if deltaX == 0 && deltaY == 0 { return }
+        if mode == .cameraPan {
+            let panScale = min(max(distance * 0.0022, 0.006), 0.09)
+            let deltaRight = -deltaX * panScale
+            let deltaUp = deltaY * panScale
+            let rightX = sin(yaw), rightY = -cos(yaw)
+            freeOffset = CameraRigOffset(
+                x: freeOffset.x + rightX * deltaRight,
+                y: freeOffset.y + rightY * deltaRight,
+                z: freeOffset.z + deltaUp)
+        } else {
+            orbit(deltaYaw: -deltaX * 0.006, deltaPitch: deltaY * 0.004)
+        }
+    }
+
+    mutating func zoom(deltaMeters: Float) {
+        if mode == .mouselook {
+            if deltaMeters > 0.2 {
+                mode = .follow
+                lockedYawOffset = 0
+                distance = 2.5
+            }
+            return
+        }
+        distance = min(max(distance + deltaMeters,
+                           CameraRigCouplingPolicy.minDistance),
+                       CameraRigCouplingPolicy.maxDistance)
+        if distance <= CameraRigCouplingPolicy.minDistance + 0.05
+            && deltaMeters < 0 && mode == .follow {
+            mode = .mouselook
+            lockedYawOffset = 0
+        }
+    }
+
+    mutating func enterMovementFollow(avatarYaw: Float) {
+        mode = .follow
+        hasFocusTarget = false
+        freeOffset = .zero
+        lockedYawOffset = 0
+        yaw = CameraRigCouplingPolicy.wrapAngle(avatarYaw)
+    }
+
+    mutating func enterCameraOnlyOrbit() {
+        mode = .freeOrbit
+        hasFocusTarget = false
+        freeOffset = .zero
+    }
+
+    mutating func enterCameraOnlyPan() {
+        if mode != .cameraPan {
+            mode = .cameraPan
+            hasFocusTarget = false
+            freeOffset = .zero
+        }
+    }
+
+    mutating func toggleMouselook() {
+        if mode == .mouselook {
+            mode = .follow
+            lockedYawOffset = 0
+            hasFocusTarget = false
+            freeOffset = .zero
+            distance = max(distance, 4.5)
+            pitch = min(max(pitch, -0.45), 1.42)
+        } else {
+            mode = .mouselook
+            lockedYawOffset = 0
+            hasFocusTarget = false
+            freeOffset = .zero
+            pitch = min(max(pitch, -1.2), 1.2)
+        }
+    }
+
+    /// Cycle order after 96331384: follow -> freeOrbit -> cameraPan
+    /// -> mouselook -> follow (mouselook no longer second).
+    mutating func cycleMode(avatarYaw: Float? = nil) {
+        switch mode {
+        case .follow: mode = .freeOrbit
+        case .freeOrbit: mode = .cameraPan
+        case .cameraPan: mode = .mouselook
+        case .mouselook: mode = .follow
+        }
+        hasFocusTarget = false
+        freeOffset = .zero
+        if mode == .follow || mode == .mouselook {
+            lockedYawOffset = 0
+            if let avatarYaw { yaw = CameraRigCouplingPolicy.wrapAngle(avatarYaw) }
+        }
+        if mode == .mouselook { pitch = min(max(pitch, -1.2), 1.2) }
+    }
+
+    mutating func snapToPreset(_ preset: CameraSnapPreset, avatarYaw: Float) {
+        hasFocusTarget = false
+        freeOffset = .zero
+        if preset.decouplesAvatar {
+            mode = .freeOrbit
+            lockedYawOffset = 0
+        } else {
+            mode = .follow
+            lockedYawOffset = preset.yawOffsetRad
+        }
+        yaw = CameraRigCouplingPolicy.wrapAngle(avatarYaw + preset.yawOffsetRad)
+        pitch = min(max(preset.pitchRad, -0.45), 1.42)
+        distance = min(max(preset.distanceMeters,
+                           CameraRigCouplingPolicy.minDistance),
+                       CameraRigCouplingPolicy.maxDistance)
+    }
+
+    mutating func snapToCustomAngle(_ angle: CameraSnapAngle, avatarYaw: Float) {
+        hasFocusTarget = false
+        freeOffset = .zero
+        if angle.decouplesAvatar {
+            mode = .freeOrbit
+            lockedYawOffset = 0
+        } else {
+            mode = .follow
+            lockedYawOffset = CameraRigCouplingPolicy.wrapAngle(angle.yawOffsetRad)
+        }
+        yaw = CameraRigCouplingPolicy.wrapAngle(avatarYaw + angle.yawOffsetRad)
+        pitch = min(max(angle.pitchRad, -0.45), 1.42)
+        distance = min(max(angle.distanceMeters,
+                           CameraRigCouplingPolicy.minDistance),
+                       CameraRigCouplingPolicy.maxDistance)
+    }
+
+    func captureCustomAngle(avatarYaw: Float) -> CameraSnapAngle {
+        CameraSnapAngle(
+            yawOffsetRad: CameraRigCouplingPolicy.wrapAngle(yaw - avatarYaw),
+            pitchRad: min(max(pitch, -0.45), 1.42),
+            distanceMeters: min(max(distance,
+                                    CameraRigCouplingPolicy.minDistance),
+                                CameraRigCouplingPolicy.maxDistance),
+            decouplesAvatar: !mode.couplesAvatarHeading)
+    }
+
+    func avatarHeadingForMovement(currentAvatarYaw: Float) -> Float {
+        mode.couplesAvatarHeading
+            ? CameraRigCouplingPolicy.wrapAngle(yaw - lockedYawOffset)
+            : CameraRigCouplingPolicy.wrapAngle(currentAvatarYaw)
+    }
+
+    mutating func resetToDefault(avatarYaw: Float? = nil) {
+        mode = .follow
+        hasFocusTarget = false
+        freeOffset = .zero
+        lockedYawOffset = 0
+        distance = CameraRigCouplingPolicy.defaultDistance
+        pitch = CameraRigCouplingPolicy.defaultPitch
+        if let avatarYaw { yaw = CameraRigCouplingPolicy.wrapAngle(avatarYaw) }
+    }
+}
+
+enum CameraRigCouplingPolicy {
+    static let minDistance: Float = 1.2
+    static let maxDistance: Float = 64
+    static let defaultDistance: Float = 7.5
+    static let defaultPitch: Float = 0.32
+
+    /// Wrap radians into (-pi, pi]; non-finite -> 0 (Android pin).
+    static func wrapAngle(_ radians: Float) -> Float {
+        if !radians.isFinite { return 0 }
+        let twoPi = Float.pi * 2
+        var a = (radians + Float.pi).truncatingRemainder(dividingBy: twoPi)
+        if a < 0 { a += twoPi }
+        return a - Float.pi
+    }
+
+    /// Android resolveMovementStep, verbatim thresholds: yaw-change
+    /// 0.02 rad with movement input else 0.03; explicit turn wins;
+    /// coupled turn pulse emits +/-1 while heading changes (autoPilot
+    /// idle only), then one turn=0 settle dispatch; camera-only modes
+    /// never alter avatarYaw and never dispatch on camera motion.
+    static func resolveMovementStep(
+        mode: CameraRigMode, cameraYaw: Float, lockedYawOffset: Float,
+        currentAvatarYaw: Float, lastDispatchedAvatarYaw: Float,
+        hasMovementInput: Bool, explicitTurn: Int, stateChanged: Bool,
+        moveRefreshDue: Bool, autoPilotIdle: Bool,
+        cameraTurnPulseActive: Bool
+    ) -> CameraMovementStep {
+        let coupled = mode.couplesAvatarHeading
+        let targetAvatarYaw = coupled
+            ? wrapAngle(cameraYaw - lockedYawOffset)
+            : wrapAngle(currentAvatarYaw)
+        let yawDelta = wrapAngle(targetAvatarYaw - lastDispatchedAvatarYaw)
+        let yawThreshold: Float = hasMovementInput ? 0.02 : 0.03
+        let avatarYawChanged = coupled && abs(yawDelta) > yawThreshold
+        let effectiveTurn: Int
+        if explicitTurn != 0 {
+            effectiveTurn = explicitTurn
+        } else if avatarYawChanged && autoPilotIdle {
+            effectiveTurn = yawDelta > 0 ? 1 : -1
+        } else {
+            effectiveTurn = 0
+        }
+        let turnSettled = !avatarYawChanged && !hasMovementInput && cameraTurnPulseActive
+        let shouldDispatch = stateChanged
+            || (hasMovementInput && (moveRefreshDue || avatarYawChanged))
+            || (avatarYawChanged && autoPilotIdle)
+            || turnSettled
+        return CameraMovementStep(shouldDispatch: shouldDispatch,
+                                  avatarYaw: targetAvatarYaw,
+                                  effectiveTurn: effectiveTurn)
+    }
+}
