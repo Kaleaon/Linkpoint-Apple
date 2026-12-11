@@ -52,6 +52,10 @@ struct InventoryView: View {
     // exactly as the trunk's inventoryLoadAttempt does.
     @State private var inventoryLoadAttempt = 0
     @State private var canRetryInventoryLoad = false
+    // Mirror cycle 463 (#117B): Refresh bypasses the loaded
+    // guard (Android forceRefreshNonce / lastHandledRefreshNonce).
+    @State private var forceRefreshNonce = 0
+    @State private var lastHandledRefreshNonce = 0
 
     // Organisation & item action sheets / dialogs.
     @State private var activeSheetTarget: InventoryTarget?
@@ -117,9 +121,10 @@ struct InventoryView: View {
             VStack(spacing: 0) {
                 headerRow
                 if bridge.unpackProgress != .idle {
-                    InventoryUnpackStatusBanner(state: bridge.unpackProgress) {
-                        bridge.dismissUnpackProgress()
-                    }
+                    InventoryUnpackStatusBanner(
+                        state: bridge.unpackProgress,
+                        onDismiss: { bridge.dismissUnpackProgress() },
+                        onDeleteBox: { bridge.deleteUnpackedBox(localId: $0) })
                 }
                 searchField
                 filterTabRow
@@ -149,7 +154,7 @@ struct InventoryView: View {
             .navigationBarTitleDisplayMode(.inline)
         }
         .onAppear { bridge.refreshInventorySnapshot() }
-        .task(id: "\(current?.uuidString ?? "none")-\(inventoryLoadAttempt)") { fetchCurrentIfNeeded() }
+        .task(id: "\(current?.uuidString ?? "none")-\(inventoryLoadAttempt)-\(forceRefreshNonce)") { fetchCurrentIfNeeded() }
         .task(id: "\(readingNotecard?.id.uuidString ?? "none")-\(notecardReloadNonce)") {
             await loadNotecardIfNeeded()
         }
@@ -216,10 +221,6 @@ struct InventoryView: View {
                     activeSheetTarget = nil
                     _ = bridge.attachInventoryItem(itemId: item.id)
                 },
-                onRezItem: { item in
-                    activeSheetTarget = nil
-                    _ = bridge.rezInventoryItem(itemId: item.id)
-                },
                 onActivateGesture: { item in
                     activeSheetTarget = nil
                     _ = bridge.activateGesture(itemId: item.id, active: true)
@@ -246,6 +247,10 @@ struct InventoryView: View {
                 onUnpackBox: { item in
                     activeSheetTarget = nil
                     bridge.unpackBoxItem(item: item)
+                },
+                onRezInWorld: { item in
+                    activeSheetTarget = nil
+                    bridge.rezInventoryItemInWorld(item: item)
                 })
         }
         .sheet(item: $movingTarget) { target in
@@ -423,6 +428,18 @@ struct InventoryView: View {
                     .accessibilityLabel("Loading inventory")
             }
             Spacer()
+            if InventoryRefreshPolicy.showRefreshButton(isGlobalSearch: visible.isGlobalSearch) {
+                Button {
+                    forceRefreshNonce += 1
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                        .frame(minWidth: 44, minHeight: 44)
+                }
+                .disabled(!InventoryRefreshPolicy.refreshEnabled(
+                    loading: loading, mutationBusy: mutationBusy))
+                .accessibilityLabel("Refresh folder")
+                .accessibilityIdentifier("inventory_refresh")
+            }
             if isTrash && bridge.supportsPurgeInventoryFolder, let folder = currentFolder {
                 Button(role: .destructive) {
                     confirmEmptyTrashFolder = folder
@@ -609,7 +626,12 @@ struct InventoryView: View {
     /// the trunk rethrows CancellationException here for the
     /// same reason.
     private func fetchCurrentIfNeeded() {
-        guard let current, !snapshot.loaded.contains(current), !loading else { return }
+        let isForcedRefresh = forceRefreshNonce != lastHandledRefreshNonce
+        if isForcedRefresh { lastHandledRefreshNonce = forceRefreshNonce }
+        guard let current, !loading,
+              InventoryRefreshPolicy.shouldFetch(
+                loaded: snapshot.loaded.contains(current),
+                isForcedRefresh: isForcedRefresh) else { return }
         loading = true
         error = nil
         canRetryInventoryLoad = false
@@ -794,7 +816,6 @@ private struct InventoryActionSheetView: View {
     let onEmptyTrashRequest: (InventoryFolderInfo) -> Void
     let onWearItem: (InventoryItemInfo) -> Void
     let onAttachItem: (InventoryItemInfo) -> Void
-    let onRezItem: (InventoryItemInfo) -> Void
     let onActivateGesture: (InventoryItemInfo) -> Void
     /// Mirror cycle 140: star / unstar one item (the pc's
     /// "★ Favourite" button, as an action-sheet row on iOS).
@@ -804,6 +825,8 @@ private struct InventoryActionSheetView: View {
     /// "Unpack Box (Rez & Copy Contents)" row, assetType 6 only).
     let onEditNotecard: (InventoryItemInfo) -> Void
     let onUnpackBox: (InventoryItemInfo) -> Void
+    /// Mirror cycle 463 (#117B): Rez in World row.
+    let onRezInWorld: (InventoryItemInfo) -> Void
 
     @Environment(\.dismiss) private var dismiss
 
@@ -889,13 +912,20 @@ private struct InventoryActionSheetView: View {
                             .accessibilityLabel("Attach \(item.name)")
                             .accessibilityIdentifier("inventory_sheet_attach")
                             Button {
-                                onRezItem(item)
+                                onRezInWorld(item)
                             } label: {
-                                Label("Rez in World", systemImage: "arrow.down.to.line")
-                                    .frame(minHeight: 44)
+                                Label {
+                                    Text(InventoryRefreshPolicy.rezInWorldTitle)
+                                    Text(InventoryRefreshPolicy.rezInWorldSubtitle)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                } icon: {
+                                    Image(systemName: "arrow.down.to.line")
+                                }
+                                .frame(minHeight: 44)
                             }
                             .accessibilityLabel("Rez \(item.name) in world")
-                            .accessibilityIdentifier("inventory_sheet_rez")
+                            .accessibilityIdentifier("inventory_sheet_rez_in_world")
                         case InventoryActionLogic.assetGesture:
                             Button {
                                 dismiss()
@@ -921,7 +951,7 @@ private struct InventoryActionSheetView: View {
                             } label: {
                                 Label {
                                     Text("Unpack Box (Rez & Copy Contents)")
-                                    Text("Rezzes box, copies contents into a folder, then cleans up")
+                                    Text(InventoryRefreshPolicy.unpackSubtitle)
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                 } icon: {
