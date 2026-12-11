@@ -42,12 +42,6 @@ import SwiftUI
 
 // MARK: - Geometry model (pure, testable — no View code below this line owns state)
 
-/// `LinkpointRGB` (Theme.swift) carries no `Equatable`
-/// conformance; the geometry structs below compare by value,
-/// so this file adds it. No other staged or live file adds
-/// this conformance (checked this cycle).
-extension LinkpointRGB: Equatable {}
-
 // MARK: Corner radii
 
 /// Per-corner radii, in points. Android's `RoundedCornerShape`

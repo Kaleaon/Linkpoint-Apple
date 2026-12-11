@@ -50,7 +50,7 @@ import SwiftUI
 /// Compose's `Color(0xFF…)` uses, so the catalogue hex values map
 /// 1:1). No alpha: every catalogue token is opaque, and the
 /// contrast math forces opacity the same way the core does.
-struct LinkpointRGB {
+struct LinkpointRGB: Equatable {
     var red: Double
     var green: Double
     var blue: Double
