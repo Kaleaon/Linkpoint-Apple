@@ -633,36 +633,45 @@ private struct InventoryFolderRow: View {
     let onOpenActions: () -> Void
 
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "folder.fill")
-                .foregroundStyle(.secondary)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(folder.name)
-                    .lineLimit(1)
-                if showLocation, let parentId = folder.parentId {
-                    Text(snapshot.folderBreadcrumb(parentId))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+        AccessibleActionRow(customActions: [
+            AccessibleRowAction(name: "Folder actions", handler: onOpenActions)
+        ]) {
+            HStack(spacing: 12) {
+                Button(action: onOpen) {
+                    HStack(spacing: 12) {
+                        Image(systemName: "folder.fill")
+                            .foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(folder.name)
+                                .lineLimit(1)
+                            if showLocation, let parentId = folder.parentId {
+                                Text(snapshot.folderBreadcrumb(parentId))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                        }
+                        Spacer()
+                    }
+                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Folder, \(folder.name)")
+                .simultaneousGesture(LongPressGesture().onEnded { _ in onOpenActions() })
+
+                Button(action: onOpenActions) {
+                    Image(systemName: "ellipsis")
+                        .frame(
+                            minWidth: AccessibleControlsDefaults.minControlRowHeight,
+                            minHeight: AccessibleControlsDefaults.minControlRowHeight
+                        )
+                }
+                .accessibilityLabel("Folder actions")
+                .buttonStyle(.plain)
             }
-            Spacer()
-            Button {
-                onOpenActions()
-            } label: {
-                Image(systemName: "ellipsis")
-                    .frame(minWidth: 44, minHeight: 44)
-            }
-            .accessibilityLabel("Folder actions")
-            .buttonStyle(.plain)
         }
-        .frame(minHeight: 44)
-        .contentShape(Rectangle())
-        .onTapGesture(perform: onOpen)
-        .onLongPressGesture(perform: onOpenActions)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Folder, \(folder.name)")
-        .accessibilityAddTraits(.isButton)
     }
 }
 
@@ -697,36 +706,45 @@ private struct InventoryItemRow: View {
     }
 
     var body: some View {
-        HStack(spacing: 12) {
-            if let icon = leadingIcon {
-                Image(systemName: icon)
-                    .foregroundStyle(.secondary)
+        AccessibleActionRow(customActions: [
+            AccessibleRowAction(name: "Item actions", handler: onOpenActions)
+        ]) {
+            HStack(spacing: 12) {
+                Button(action: onPrimaryTap) {
+                    HStack(spacing: 12) {
+                        if let icon = leadingIcon {
+                            Image(systemName: icon)
+                                .foregroundStyle(.secondary)
+                                .accessibilityHidden(true)
+                        }
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text((isFavourite ? "★ " : "") + item.name)
+                                .lineLimit(1)
+                            Text(subtitle)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(2)
+                        }
+                        Spacer()
+                    }
+                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(InventoryActionLogic.assetTypeLabel(item.assetType)), \(item.name)")
+                .simultaneousGesture(LongPressGesture().onEnded { _ in onOpenActions() })
+
+                Button(action: onOpenActions) {
+                    Image(systemName: "ellipsis")
+                        .frame(
+                            minWidth: AccessibleControlsDefaults.minControlRowHeight,
+                            minHeight: AccessibleControlsDefaults.minControlRowHeight
+                        )
+                }
+                .accessibilityLabel("Item actions")
+                .buttonStyle(.plain)
             }
-            VStack(alignment: .leading, spacing: 2) {
-                Text((isFavourite ? "★ " : "") + item.name)
-                    .lineLimit(1)
-                Text(subtitle)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-            }
-            Spacer()
-            Button {
-                onOpenActions()
-            } label: {
-                Image(systemName: "ellipsis")
-                    .frame(minWidth: 44, minHeight: 44)
-            }
-            .accessibilityLabel("Item actions")
-            .buttonStyle(.plain)
         }
-        .frame(minHeight: 44)
-        .contentShape(Rectangle())
-        .onTapGesture(perform: onPrimaryTap)
-        .onLongPressGesture(perform: onOpenActions)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(InventoryActionLogic.assetTypeLabel(item.assetType)), \(item.name)")
-        .accessibilityAddTraits(.isButton)
     }
 }
 
@@ -966,27 +984,42 @@ private struct InventoryMovePickerView: View {
                 } else {
                     List(destinations) { dest in
                         let isCurrentParent = dest.id == currentParentId
-                        HStack(spacing: 12) {
-                            Image(systemName: "folder.fill")
-                                .foregroundStyle(.secondary)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(dest.name.isEmpty ? "My Inventory" : dest.name)
-                                    .lineLimit(1)
-                                Text(isCurrentParent
-                                     ? "\(snapshot.folderBreadcrumb(dest.id)) · Current folder"
-                                     : snapshot.folderBreadcrumb(dest.id))
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                            }
-                        }
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
-                        .onTapGesture {
+                        let breadcrumb = snapshot.folderBreadcrumb(dest.id)
+                        Button {
                             guard !isCurrentParent else { return }
                             onPick(dest)
+                        } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: "folder.fill")
+                                    .foregroundStyle(.secondary)
+                                    .accessibilityHidden(true)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(dest.name.isEmpty ? "My Inventory" : dest.name)
+                                        .lineLimit(1)
+                                    Text(isCurrentParent
+                                         ? "\(breadcrumb) · Current folder"
+                                         : breadcrumb)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                }
+                                Spacer()
+                            }
+                            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                            .contentShape(Rectangle())
                         }
-                        .accessibilityLabel("Move to \(snapshot.folderBreadcrumb(dest.id))")
+                        .buttonStyle(.plain)
+                        .disabled(isCurrentParent)
+                        .accessibilityLabel(
+                            isCurrentParent
+                                ? "\(breadcrumb), current folder"
+                                : "Move to \(breadcrumb)"
+                        )
+                        .accessibilityHint(
+                            isCurrentParent
+                                ? "Current parent folder, unavailable as a move destination."
+                                : "Double-tap to move here."
+                        )
                     }
                     .listStyle(.plain)
                 }
