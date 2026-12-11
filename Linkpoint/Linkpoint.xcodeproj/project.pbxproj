@@ -104,6 +104,7 @@
 		A1B2C3D4E5F603A4 /* McpRelayCorePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603A5 /* McpRelayCorePolicy.swift */; };
 		A1B2C3D4E5F603A8 /* McpAppShellPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603A9 /* McpAppShellPolicy.swift */; };
 		A1B2C3D4E5F603AC /* McpControlTeleportUiPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603AD /* McpControlTeleportUiPolicy.swift */; };
+		A1B2C3D4E5F603B0 /* RendererSceneResidualPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603B1 /* RendererSceneResidualPolicy.swift */; };
 		A1B2C3D4E5F60308 /* RadarScopeStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60309 /* RadarScopeStyle.swift */; };
 		A1B2C3D4E5F60304 /* AppearancePreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60305 /* AppearancePreview.swift */; };
 		A1B2C3D4E5F60300 /* SettingsThemeStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60301 /* SettingsThemeStyle.swift */; };
@@ -209,6 +210,7 @@
 		A1B2C3D4E5F603A6 /* McpRelayCorePolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603A7 /* McpRelayCorePolicyTests.swift */; };
 		A1B2C3D4E5F603AA /* McpAppShellPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603AB /* McpAppShellPolicyTests.swift */; };
 		A1B2C3D4E5F603AE /* McpControlTeleportUiPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603AF /* McpControlTeleportUiPolicyTests.swift */; };
+		A1B2C3D4E5F603B2 /* RendererSceneResidualPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603B3 /* RendererSceneResidualPolicyTests.swift */; };
 		A1B2C3D4E5F60322 /* ThemeData370Tests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60323 /* ThemeData370Tests.swift */; };
 		A1B2C3D4E5F6030A /* RadarScopeStyleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6030B /* RadarScopeStyleTests.swift */; };
 		A1B2C3D4E5F60306 /* AppearancePreviewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60307 /* AppearancePreviewTests.swift */; };
@@ -412,6 +414,7 @@
 		A1B2C3D4E5F603A5 /* McpRelayCorePolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = McpRelayCorePolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603A9 /* McpAppShellPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = McpAppShellPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603AD /* McpControlTeleportUiPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = McpControlTeleportUiPolicy.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F603B1 /* RendererSceneResidualPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RendererSceneResidualPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60309 /* RadarScopeStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RadarScopeStyle.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60305 /* AppearancePreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppearancePreview.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60301 /* SettingsThemeStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsThemeStyle.swift; sourceTree = "<group>"; };
@@ -517,6 +520,7 @@
 		A1B2C3D4E5F603A7 /* McpRelayCorePolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = McpRelayCorePolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603AB /* McpAppShellPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = McpAppShellPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603AF /* McpControlTeleportUiPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = McpControlTeleportUiPolicyTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F603B3 /* RendererSceneResidualPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RendererSceneResidualPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60323 /* ThemeData370Tests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThemeData370Tests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6030B /* RadarScopeStyleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RadarScopeStyleTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60307 /* AppearancePreviewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppearancePreviewTests.swift; sourceTree = "<group>"; };
@@ -734,6 +738,7 @@
 				A1B2C3D4E5F603A5 /* McpRelayCorePolicy.swift */,
 				A1B2C3D4E5F603A9 /* McpAppShellPolicy.swift */,
 				A1B2C3D4E5F603AD /* McpControlTeleportUiPolicy.swift */,
+				A1B2C3D4E5F603B1 /* RendererSceneResidualPolicy.swift */,
 				A1B2C3D4E5F60309 /* RadarScopeStyle.swift */,
 				A1B2C3D4E5F60305 /* AppearancePreview.swift */,
 				A1B2C3D4E5F60301 /* SettingsThemeStyle.swift */,
@@ -935,6 +940,7 @@
 				A1B2C3D4E5F603A7 /* McpRelayCorePolicyTests.swift */,
 				A1B2C3D4E5F603AB /* McpAppShellPolicyTests.swift */,
 				A1B2C3D4E5F603AF /* McpControlTeleportUiPolicyTests.swift */,
+				A1B2C3D4E5F603B3 /* RendererSceneResidualPolicyTests.swift */,
 				A1B2C3D4E5F60323 /* ThemeData370Tests.swift */,
 				A1B2C3D4E5F6030B /* RadarScopeStyleTests.swift */,
 				A1B2C3D4E5F60307 /* AppearancePreviewTests.swift */,
@@ -1155,6 +1161,7 @@
 				A1B2C3D4E5F603A4 /* McpRelayCorePolicy.swift in Sources */,
 				A1B2C3D4E5F603A8 /* McpAppShellPolicy.swift in Sources */,
 				A1B2C3D4E5F603AC /* McpControlTeleportUiPolicy.swift in Sources */,
+				A1B2C3D4E5F603B0 /* RendererSceneResidualPolicy.swift in Sources */,
 				A1B2C3D4E5F60308 /* RadarScopeStyle.swift in Sources */,
 				A1B2C3D4E5F60304 /* AppearancePreview.swift in Sources */,
 				A1B2C3D4E5F60300 /* SettingsThemeStyle.swift in Sources */,
@@ -1343,6 +1350,7 @@
 				A1B2C3D4E5F603A6 /* McpRelayCorePolicyTests.swift in Sources */,
 				A1B2C3D4E5F603AA /* McpAppShellPolicyTests.swift in Sources */,
 				A1B2C3D4E5F603AE /* McpControlTeleportUiPolicyTests.swift in Sources */,
+				A1B2C3D4E5F603B2 /* RendererSceneResidualPolicyTests.swift in Sources */,
 				A1B2C3D4E5F60322 /* ThemeData370Tests.swift in Sources */,
 				A1B2C3D4E5F6030A /* RadarScopeStyleTests.swift in Sources */,
 				A1B2C3D4E5F60306 /* AppearancePreviewTests.swift in Sources */,
