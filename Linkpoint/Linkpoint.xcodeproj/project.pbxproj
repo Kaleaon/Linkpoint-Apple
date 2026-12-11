@@ -64,6 +64,7 @@
 		A1B2C3D4E5F600CA /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600CB /* Theme.swift */; };
 		A1B2C3D4E5F600CC /* Palettes.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600CD /* Palettes.swift */; };
 		A1B2C3D4E5F600CE /* AppearanceViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600CF /* AppearanceViews.swift */; };
+		A1B2C3D4E5F60300 /* SettingsThemeStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60301 /* SettingsThemeStyle.swift */; };
 		A1B2C3D4E5F600D3 /* FilamentVersion.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600D4 /* FilamentVersion.swift */; };
 		A1B2C3D4E5F600D5 /* ScriptDialog.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600D6 /* ScriptDialog.swift */; };
 		A1B2C3D4E5F600D7 /* ScriptDialogView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600D8 /* ScriptDialogView.swift */; };
@@ -126,6 +127,7 @@
 		A1B2C3D4E5F602C2 /* ClientAo.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602C3 /* ClientAo.swift */; };
 		A1B2C3D4E5F602B4 /* VirtualTouchJoystick.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602B5 /* VirtualTouchJoystick.swift */; };
 		A1B2C3D4E5F602B3 /* AdaptiveOptimizationPipelineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602B2 /* AdaptiveOptimizationPipelineTests.swift */; };
+		A1B2C3D4E5F60302 /* SettingsThemeStyleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60303 /* SettingsThemeStyleTests.swift */; };
 		A1B2C3D4E5F602FC /* ThemedToolChromeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602FD /* ThemedToolChromeTests.swift */; };
 		A1B2C3D4E5F602F4 /* WorldCockpitTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602F5 /* WorldCockpitTests.swift */; };
 		A1B2C3D4E5F602E8 /* MovementDispatchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602E9 /* MovementDispatchTests.swift */; };
@@ -284,6 +286,7 @@
 		A1B2C3D4E5F600CB /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600CD /* Palettes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Palettes.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600CF /* AppearanceViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppearanceViews.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60301 /* SettingsThemeStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsThemeStyle.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600D4 /* FilamentVersion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilamentVersion.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600D6 /* ScriptDialog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScriptDialog.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600D8 /* ScriptDialogView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScriptDialogView.swift; sourceTree = "<group>"; };
@@ -346,6 +349,7 @@
 		A1B2C3D4E5F602C3 /* ClientAo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClientAo.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602B5 /* VirtualTouchJoystick.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VirtualTouchJoystick.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602B2 /* AdaptiveOptimizationPipelineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdaptiveOptimizationPipelineTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60303 /* SettingsThemeStyleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsThemeStyleTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602FD /* ThemedToolChromeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThemedToolChromeTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602F5 /* WorldCockpitTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldCockpitTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602E9 /* MovementDispatchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MovementDispatchTests.swift; sourceTree = "<group>"; };
@@ -518,6 +522,7 @@
 				A1B2C3D4E5F600CB /* Theme.swift */,
 				A1B2C3D4E5F600CD /* Palettes.swift */,
 				A1B2C3D4E5F600CF /* AppearanceViews.swift */,
+				A1B2C3D4E5F60301 /* SettingsThemeStyle.swift */,
 				A1B2C3D4E5F600D4 /* FilamentVersion.swift */,
 				A1B2C3D4E5F600D6 /* ScriptDialog.swift */,
 				A1B2C3D4E5F600D8 /* ScriptDialogView.swift */,
@@ -675,6 +680,7 @@
 				A1B2C3D4E5F6029E /* SignerGateTests.swift */,
 				A1B2C3D4E5F602A2 /* RadarParityTests.swift */,
 				A1B2C3D4E5F602B2 /* AdaptiveOptimizationPipelineTests.swift */,
+				A1B2C3D4E5F60303 /* SettingsThemeStyleTests.swift */,
 				A1B2C3D4E5F602FD /* ThemedToolChromeTests.swift */,
 				A1B2C3D4E5F602F5 /* WorldCockpitTests.swift */,
 				A1B2C3D4E5F602E9 /* MovementDispatchTests.swift */,
@@ -850,6 +856,7 @@
 				A1B2C3D4E5F600CA /* Theme.swift in Sources */,
 				A1B2C3D4E5F600CC /* Palettes.swift in Sources */,
 				A1B2C3D4E5F600CE /* AppearanceViews.swift in Sources */,
+				A1B2C3D4E5F60300 /* SettingsThemeStyle.swift in Sources */,
 				A1B2C3D4E5F600D3 /* FilamentVersion.swift in Sources */,
 				A1B2C3D4E5F600D5 /* ScriptDialog.swift in Sources */,
 				A1B2C3D4E5F600D7 /* ScriptDialogView.swift in Sources */,
@@ -995,6 +1002,7 @@
 				A1B2C3D4E5F6029F /* SignerGateTests.swift in Sources */,
 				A1B2C3D4E5F602A3 /* RadarParityTests.swift in Sources */,
 				A1B2C3D4E5F602B3 /* AdaptiveOptimizationPipelineTests.swift in Sources */,
+				A1B2C3D4E5F60302 /* SettingsThemeStyleTests.swift in Sources */,
 				A1B2C3D4E5F602FC /* ThemedToolChromeTests.swift in Sources */,
 				A1B2C3D4E5F602F4 /* WorldCockpitTests.swift in Sources */,
 				A1B2C3D4E5F602E8 /* MovementDispatchTests.swift in Sources */,

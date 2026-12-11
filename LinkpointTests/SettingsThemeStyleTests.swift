@@ -1,0 +1,192 @@
+// SettingsThemeStyleTests.swift — Mirror cycle 349 (STAGED, not landed)
+//
+// XCTest cases for the pure style tables in
+// `SettingsThemeStyle.swift`. Every expectation is pinned from the
+// Android source at `d7557524` (`SettingsThemeStyle.kt` blob
+// `28b87d21…`, `LayoutPacks.kt` blob `3d6acd37…`); the independent
+// vectors script (`test-vectors/c349-ios-settingsthemestyle-vectors.py`)
+// re-implements the same tables from the Kotlin and must agree
+// with this file. The SwiftUI views (`PresetGroupHeaderStrip` in
+// `AppearanceViews.swift`, `clipToSettingsShape`) are not hosted
+// here — no Xcode in this sandbox; these run on the first Xcode
+// build / Appetize run over the landed head.
+
+import XCTest
+@testable import Linkpoint
+
+final class SettingsThemeStyleTests: XCTestCase {
+
+    // MARK: - listSpacing (SettingsThemeStyle.kt:86)
+
+    func testListSpacingEveryPackAtLeastEight() {
+        // The trunk test's own floor: listSpacing >= 8 for all packs.
+        for layout in LayoutPacks.all {
+            XCTAssertGreaterThanOrEqual(
+                SettingsThemeStyle.listSpacing(layout), 8,
+                "listSpacing floor failed for \(layout.key)")
+        }
+    }
+
+    func testListSpacingExactPerPack() {
+        let expected: [String: CGFloat] = [
+            "polished": 14, "terminal": 10, "lcars": 12,
+            "metro": 14, "rule_rail": 12, "press": 14,
+            "orbital": 12, "compact": 10,
+            "pipboy": 10, "stargate": 12,
+            "liquid_glass": 14, "m3_expressive": 14,
+        ]
+        XCTAssertEqual(Set(expected.keys), Set(LayoutPacks.all.map(\.key)))
+        for layout in LayoutPacks.all {
+            XCTAssertEqual(
+                SettingsThemeStyle.listSpacing(layout), expected[layout.key],
+                "listSpacing wrong for \(layout.key)")
+        }
+    }
+
+    func testListSpacingFourNewPacks() {
+        XCTAssertEqual(SettingsThemeStyle.listSpacing(.pipBoy), 10)
+        XCTAssertEqual(SettingsThemeStyle.listSpacing(.stargate), 12)
+        XCTAssertEqual(SettingsThemeStyle.listSpacing(.liquidGlass), 14)
+        XCTAssertEqual(SettingsThemeStyle.listSpacing(.m3Expressive), 14)
+    }
+
+    // MARK: - buttonShape (SettingsThemeStyle.kt:95)
+
+    func testButtonShapeExactPerPack() {
+        let expected: [String: SettingsShape] = [
+            "polished": .rounded(10), // cornerSmall — BOTTOM_DOCK arm
+            "terminal": .rounded(2), "lcars": .pill,
+            "metro": .rectangle, "rule_rail": .rounded(4),
+            "press": .rounded(2), "orbital": .pill,
+            "compact": .rounded(8),
+            "pipboy": .rounded(2), "stargate": .rounded(4),
+            "liquid_glass": .pill, "m3_expressive": .pill,
+        ]
+        for layout in LayoutPacks.all {
+            XCTAssertEqual(
+                SettingsThemeStyle.buttonShape(layout), expected[layout.key],
+                "buttonShape wrong for \(layout.key)")
+        }
+    }
+
+    func testButtonShapeFourNewPacks() {
+        XCTAssertEqual(SettingsThemeStyle.buttonShape(.pipBoy), .rounded(2))
+        XCTAssertEqual(SettingsThemeStyle.buttonShape(.stargate), .rounded(4))
+        XCTAssertEqual(SettingsThemeStyle.buttonShape(.liquidGlass), .pill)
+        XCTAssertEqual(SettingsThemeStyle.buttonShape(.m3Expressive), .pill)
+    }
+
+    func testButtonShapeBottomDockFollowsCornerSmall() {
+        // The BOTTOM_DOCK arm is RoundedCornerShape(layout.cornerSmall),
+        // not a constant: POLISHED cornerSmall is 10 on both sides.
+        XCTAssertEqual(LayoutPacks.polished.cornerSmall, 10)
+        XCTAssertEqual(
+            SettingsThemeStyle.buttonShape(.polished),
+            .rounded(LayoutPacks.polished.cornerSmall))
+    }
+
+    // MARK: - badgeShape (SettingsThemeStyle.kt:109)
+
+    func testBadgeShapeExactPerPack() {
+        let expected: [String: SettingsShape] = [
+            "polished": .pill, "terminal": .rounded(2),
+            "lcars": .pill, "metro": .rectangle,
+            "rule_rail": .rounded(4), "press": .rounded(2),
+            "orbital": .pill, "compact": .rounded(6),
+            "pipboy": .rounded(2), "stargate": .rounded(4),
+            "liquid_glass": .pill, "m3_expressive": .pill,
+        ]
+        for layout in LayoutPacks.all {
+            XCTAssertEqual(
+                SettingsThemeStyle.badgeShape(layout), expected[layout.key],
+                "badgeShape wrong for \(layout.key)")
+        }
+    }
+
+    func testBadgeShapeFourNewPacks() {
+        XCTAssertEqual(SettingsThemeStyle.badgeShape(.pipBoy), .rounded(2))
+        XCTAssertEqual(SettingsThemeStyle.badgeShape(.stargate), .rounded(4))
+        XCTAssertEqual(SettingsThemeStyle.badgeShape(.liquidGlass), .pill)
+        XCTAssertEqual(SettingsThemeStyle.badgeShape(.m3Expressive), .pill)
+    }
+
+    func testBadgeShapeDiffersFromButtonShapeOnlyWhereAndroidSays() {
+        // buttonShape vs badgeShape differ on exactly two packs:
+        // POLISHED (rounded 10 vs pill) and COMPACT (8 vs 6).
+        // The two tables agree everywhere else.
+        let differing = LayoutPacks.all.filter {
+            SettingsThemeStyle.buttonShape($0) != SettingsThemeStyle.badgeShape($0)
+        }.map(\.key)
+        XCTAssertEqual(Set(differing), ["polished", "compact"])
+    }
+
+    // MARK: - headerMark (SettingsThemeStyle.kt:320-350)
+
+    func testHeaderMarkExactPerPack() {
+        let expected: [String: PresetGroupHeaderMark] = [
+            "polished": .shapedSquare(size: 10, shape: .pill),
+            "terminal": .text("::"),
+            "lcars": .pillBar(width: 22, height: 10),
+            "metro": .shapedSquare(size: 10, shape: .rectangle),
+            "rule_rail": .verticalBar(width: 3, height: 16),
+            "press": .verticalBar(width: 3, height: 16),
+            "orbital": .shapedSquare(size: 10, shape: .pill),
+            "compact": .shapedSquare(size: 10, shape: .rounded(6)),
+            "pipboy": .text("[::]"),
+            "stargate": .roundedBar(width: 14, height: 6, cornerRadius: 2),
+            "liquid_glass": .shapedSquare(size: 10, shape: .pill),
+            "m3_expressive": .shapedSquare(size: 10, shape: .pill),
+        ]
+        for layout in LayoutPacks.all {
+            XCTAssertEqual(
+                SettingsThemeStyle.headerMark(for: layout), expected[layout.key],
+                "headerMark wrong for \(layout.key)")
+        }
+    }
+
+    func testHeaderMarkFourNewPacks() {
+        XCTAssertEqual(
+            SettingsThemeStyle.headerMark(for: .pipBoy), .text("[::]"))
+        XCTAssertEqual(
+            SettingsThemeStyle.headerMark(for: .stargate),
+            .roundedBar(width: 14, height: 6, cornerRadius: 2))
+        XCTAssertEqual(
+            SettingsThemeStyle.headerMark(for: .liquidGlass),
+            .shapedSquare(size: 10, shape: .pill))
+        XCTAssertEqual(
+            SettingsThemeStyle.headerMark(for: .m3Expressive),
+            .shapedSquare(size: 10, shape: .pill))
+    }
+
+    func testHeaderMarkPipBoyDiffersFromTerminal() {
+        // The one-character trap: PIP_BOY is "[::]", TERMINAL is "::".
+        XCTAssertNotEqual(
+            SettingsThemeStyle.headerMark(for: .pipBoy),
+            SettingsThemeStyle.headerMark(for: .terminal))
+    }
+
+    func testHeaderMarkElseArmUsesBadgeShape() {
+        // Every else-chrome mark's shape IS its badgeShape.
+        for layout in LayoutPacks.all {
+            if case .shapedSquare(let size, let shape) =
+                SettingsThemeStyle.headerMark(for: layout) {
+                XCTAssertEqual(size, 10)
+                XCTAssertEqual(shape, SettingsThemeStyle.badgeShape(layout))
+            }
+        }
+    }
+
+    func testCornerRadiusForHeight() {
+        // The preview-swatch radius helper: pill is half the height.
+        XCTAssertEqual(SettingsShape.rectangle.cornerRadius(forHeight: 8), 0)
+        XCTAssertEqual(SettingsShape.rounded(6).cornerRadius(forHeight: 8), 6)
+        XCTAssertEqual(SettingsShape.pill.cornerRadius(forHeight: 8), 4)
+        XCTAssertEqual(SettingsShape.pill.cornerRadius(forHeight: 10), 5)
+    }
+
+    func testHeaderMarkStargateBarIsNotTheLcarsPill() {
+        XCTAssertNotEqual(
+            SettingsThemeStyle.headerMark(for: .stargate),
+            SettingsThemeStyle.headerMark(for: .lcars))
+    }
+}

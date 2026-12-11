@@ -533,11 +533,44 @@ private struct PresetGroupHeaderStrip: View {
 
     private var groupAccent: Color { theme.presetGroupAccent(group).color }
 
+    /// The Android `PresetGroupHeaderStrip` marker — the trunk `when`
+    /// arms, via `SettingsThemeStyle.headerMark(for:)` (cycle 349):
+    /// LCARS 22x10 pill, TERMINAL "::", PIP_BOY "[::]",
+    /// STARGATE 14x6 rounded-2 bar, LEFT_RAIL / BOTTOM_EDITORIAL
+    /// 3x16 bar, else a 10 pt square in `badgeShape`. The old code
+    /// rendered one fixed 10x10 radius-3 rect for every chrome.
+    /// V-910.1 note: this is the preset-group header, NOT the chat
+    /// bar — no chat-bar radii are touched here (see LANDING-NOTE).
+    @ViewBuilder
+    private var headerMarkView: some View {
+        switch SettingsThemeStyle.headerMark(for: theme.layout) {
+        case .pillBar(let width, let height):
+            Capsule()
+                .fill(groupAccent)
+                .frame(width: width, height: height)
+        case .text(let mark):
+            Text(mark)
+                .font(.subheadline)
+                .fontWeight(.semibold)
+                .foregroundStyle(groupAccent)
+        case .roundedBar(let width, let height, let radius):
+            RoundedRectangle(cornerRadius: radius)
+                .fill(groupAccent)
+                .frame(width: width, height: height)
+        case .verticalBar(let width, let height):
+            Rectangle()
+                .fill(groupAccent)
+                .frame(width: width, height: height)
+        case .shapedSquare(let size, let shape):
+            Rectangle()
+                .fill(groupAccent)
+                .frame(width: size, height: size)
+                .clipToSettingsShape(shape)
+        }
+    }
     var body: some View {
         HStack(spacing: 8) {
-            RoundedRectangle(cornerRadius: 3)
-                .fill(groupAccent)
-                .frame(width: 10, height: 10)
+            headerMarkView
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(theme.header(group.label))
@@ -562,11 +595,11 @@ private struct PresetGroupHeaderStrip: View {
                 if !isExpanded && !previewColors.isEmpty {
                     HStack(spacing: 4) {
                         ForEach(Array(previewColors.prefix(6).enumerated()), id: \.offset) { _, swatch in
-                            RoundedRectangle(cornerRadius: 2)
+                            RoundedRectangle(cornerRadius: SettingsThemeStyle.badgeShape(theme.layout).cornerRadius(forHeight: 8))
                                 .fill(swatch)
                                 .frame(width: 16, height: 8)
                                 .overlay(
-                                    RoundedRectangle(cornerRadius: 2)
+                                    RoundedRectangle(cornerRadius: SettingsThemeStyle.badgeShape(theme.layout).cornerRadius(forHeight: 8))
                                         .stroke(theme.scheme.outlineVariant.color, lineWidth: 0.75))
                         }
                     }
