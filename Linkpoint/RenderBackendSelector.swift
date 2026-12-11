@@ -473,6 +473,12 @@ struct SceneDiagnosticsSnapshot: Equatable {
     var jellyDolls: Int
     var fps: Int
     var vramUsedMb: Int
+    /// One frame's render-pipeline & post-processing telemetry
+    /// (mirror cycle 369; Android `RenderPipelineTelemetry`,
+    /// `SceneDiagnostics.kt:212-229,252`). Nil until the Metal world
+    /// view supplies it — the inspector hides the section, never
+    /// invents values.
+    var pipelineTelemetry: RenderPipelineTelemetry? = nil
 
     /// The trunk's stats-strip line, iOS wording: "[Metal]
     /// 12/48 objs · 60 fps · 128MB".
@@ -493,7 +499,8 @@ enum SceneDiagnostics {
         avatars: Int,
         jellyDolls: Int,
         fps: Int,
-        vramUsedMb: Int
+        vramUsedMb: Int,
+        pipelineTelemetry: RenderPipelineTelemetry? = nil
     ) -> SceneDiagnosticsSnapshot {
         SceneDiagnosticsSnapshot(
             engineLabel: backend.shortLabel,
@@ -503,7 +510,8 @@ enum SceneDiagnostics {
             avatars: avatars,
             jellyDolls: jellyDolls,
             fps: fps,
-            vramUsedMb: vramUsedMb
+            vramUsedMb: vramUsedMb,
+            pipelineTelemetry: pipelineTelemetry
         )
     }
 }
