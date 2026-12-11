@@ -114,6 +114,7 @@
 		A1B2C3D4E5F603CC /* HttpResponseCapPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603CD /* HttpResponseCapPolicy.swift */; };
 		A1B2C3D4E5F603D0 /* RlvaSharedFolderPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603D1 /* RlvaSharedFolderPolicy.swift */; };
 		A1B2C3D4E5F603D4 /* LocalizationCatalogPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603D5 /* LocalizationCatalogPolicy.swift */; };
+		A1B2C3D4E5F603D8 /* AppLocalization.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603D9 /* AppLocalization.swift */; };
 		A1B2C3D4E5F60308 /* RadarScopeStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60309 /* RadarScopeStyle.swift */; };
 		A1B2C3D4E5F60304 /* AppearancePreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60305 /* AppearancePreview.swift */; };
 		A1B2C3D4E5F60300 /* SettingsThemeStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60301 /* SettingsThemeStyle.swift */; };
@@ -229,6 +230,7 @@
 		A1B2C3D4E5F603CE /* HttpResponseCapPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603CF /* HttpResponseCapPolicyTests.swift */; };
 		A1B2C3D4E5F603D2 /* RlvaSharedFolderPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603D3 /* RlvaSharedFolderPolicyTests.swift */; };
 		A1B2C3D4E5F603D6 /* LocalizationCatalogPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603D7 /* LocalizationCatalogPolicyTests.swift */; };
+		A1B2C3D4E5F603DA /* AppLocalizationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603DB /* AppLocalizationTests.swift */; };
 		A1B2C3D4E5F60322 /* ThemeData370Tests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60323 /* ThemeData370Tests.swift */; };
 		A1B2C3D4E5F6030A /* RadarScopeStyleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6030B /* RadarScopeStyleTests.swift */; };
 		A1B2C3D4E5F60306 /* AppearancePreviewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60307 /* AppearancePreviewTests.swift */; };
@@ -442,6 +444,7 @@
 		A1B2C3D4E5F603CD /* HttpResponseCapPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HttpResponseCapPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603D1 /* RlvaSharedFolderPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RlvaSharedFolderPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603D5 /* LocalizationCatalogPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalizationCatalogPolicy.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F603D9 /* AppLocalization.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLocalization.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60309 /* RadarScopeStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RadarScopeStyle.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60305 /* AppearancePreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppearancePreview.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60301 /* SettingsThemeStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsThemeStyle.swift; sourceTree = "<group>"; };
@@ -557,6 +560,7 @@
 		A1B2C3D4E5F603CF /* HttpResponseCapPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HttpResponseCapPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603D3 /* RlvaSharedFolderPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RlvaSharedFolderPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603D7 /* LocalizationCatalogPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalizationCatalogPolicyTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F603DB /* AppLocalizationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLocalizationTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60323 /* ThemeData370Tests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThemeData370Tests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6030B /* RadarScopeStyleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RadarScopeStyleTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60307 /* AppearancePreviewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppearancePreviewTests.swift; sourceTree = "<group>"; };
@@ -784,6 +788,7 @@
 				A1B2C3D4E5F603CD /* HttpResponseCapPolicy.swift */,
 				A1B2C3D4E5F603D1 /* RlvaSharedFolderPolicy.swift */,
 				A1B2C3D4E5F603D5 /* LocalizationCatalogPolicy.swift */,
+				A1B2C3D4E5F603D9 /* AppLocalization.swift */,
 				A1B2C3D4E5F60309 /* RadarScopeStyle.swift */,
 				A1B2C3D4E5F60305 /* AppearancePreview.swift */,
 				A1B2C3D4E5F60301 /* SettingsThemeStyle.swift */,
@@ -995,6 +1000,7 @@
 				A1B2C3D4E5F603CF /* HttpResponseCapPolicyTests.swift */,
 				A1B2C3D4E5F603D3 /* RlvaSharedFolderPolicyTests.swift */,
 				A1B2C3D4E5F603D7 /* LocalizationCatalogPolicyTests.swift */,
+				A1B2C3D4E5F603DB /* AppLocalizationTests.swift */,
 				A1B2C3D4E5F60323 /* ThemeData370Tests.swift */,
 				A1B2C3D4E5F6030B /* RadarScopeStyleTests.swift */,
 				A1B2C3D4E5F60307 /* AppearancePreviewTests.swift */,
@@ -1225,6 +1231,7 @@
 				A1B2C3D4E5F603CC /* HttpResponseCapPolicy.swift in Sources */,
 				A1B2C3D4E5F603D0 /* RlvaSharedFolderPolicy.swift in Sources */,
 				A1B2C3D4E5F603D4 /* LocalizationCatalogPolicy.swift in Sources */,
+				A1B2C3D4E5F603D8 /* AppLocalization.swift in Sources */,
 				A1B2C3D4E5F60308 /* RadarScopeStyle.swift in Sources */,
 				A1B2C3D4E5F60304 /* AppearancePreview.swift in Sources */,
 				A1B2C3D4E5F60300 /* SettingsThemeStyle.swift in Sources */,
@@ -1423,6 +1430,7 @@
 				A1B2C3D4E5F603CE /* HttpResponseCapPolicyTests.swift in Sources */,
 				A1B2C3D4E5F603D2 /* RlvaSharedFolderPolicyTests.swift in Sources */,
 				A1B2C3D4E5F603D6 /* LocalizationCatalogPolicyTests.swift in Sources */,
+				A1B2C3D4E5F603DA /* AppLocalizationTests.swift in Sources */,
 				A1B2C3D4E5F60322 /* ThemeData370Tests.swift in Sources */,
 				A1B2C3D4E5F6030A /* RadarScopeStyleTests.swift in Sources */,
 				A1B2C3D4E5F60306 /* AppearancePreviewTests.swift in Sources */,

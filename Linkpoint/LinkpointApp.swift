@@ -247,6 +247,7 @@ struct ConnectedView: View {
     @EnvironmentObject private var clientAoStore: ClientAoStore
     @EnvironmentObject private var clientAoAdapter: ClientAoSessionAdapter
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.locale) private var locale
     @State private var showingMacroConsole = false
     @State private var showingTextMode = false
     /// The Gestures sheet (mirror cycle 151, Android b5d51ec9):
@@ -320,9 +321,13 @@ struct ConnectedView: View {
     /// MoneyBalanceReply — never a guessed number.
     private var lindenBalanceLabel: String {
         if let balance = bridge.lindenBalance {
-            return "L$ Balance — L$ \(balance)"
+            return AppLocalization.string(
+                .shellBalanceWithAmount,
+                locale: locale,
+                placeholders: ["amount": "\(balance)"]
+            )
         }
-        return "L$ Balance — L$ —"
+        return AppLocalization.string(.shellBalanceUnknown, locale: locale)
     }
 
     var body: some View {
@@ -398,11 +403,11 @@ struct ConnectedView: View {
                         .linkpointFont(13)
                         .foregroundStyle(.secondary)
                     HStack(spacing: 12) {
-                        Button("Dismiss") { bridge.dismissRenderFallbackNotice() }
+                        Button(AppLocalization.string(.commonDismiss, locale: locale)) { bridge.dismissRenderFallbackNotice() }
                             .buttonStyle(.bordered)
                             .controlSize(.small)
                             .accessibilityIdentifier("render_fallback_dismiss_button")
-                        Button("Open Graphics Settings") {
+                        Button(AppLocalization.string(.shellActionOpenGraphicsSettings, locale: locale)) {
                             bridge.dismissRenderFallbackNotice()
                             showingGraphicsSettings = true
                         }
@@ -419,96 +424,96 @@ struct ConnectedView: View {
 
     @ViewBuilder
     private var primaryFeatureButtons: some View {
-        Button("Automation (/lua)") { showingMacroConsole = true }
+        Button(AppLocalization.string(.shellActionAutomation, locale: locale)) { showingMacroConsole = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
-        Button("Text mode") { showingTextMode = true }
+        Button(AppLocalization.string(.shellActionTextMode, locale: locale)) { showingTextMode = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
-        Button("Gestures") { showingGestures = true }
+        Button(AppLocalization.string(.shellActionGestures, locale: locale)) { showingGestures = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
             .accessibilityIdentifier("session_gestures_button")
-        Button("Minimap") { showingMinimap = true }
+        Button(AppLocalization.string(.shellActionMinimap, locale: locale)) { showingMinimap = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
-        Button("Camera") { showingCamera = true }
+        Button(AppLocalization.string(.shellActionCamera, locale: locale)) { showingCamera = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
-        Button("Quick-Prefs") { showingQuickPrefs = true }
+        Button(AppLocalization.string(.shellActionQuickPrefs, locale: locale)) { showingQuickPrefs = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
             .accessibilityIdentifier("world_quick_prefs_chip")
-        Button("Director") { showingDirector = true }
+        Button(AppLocalization.string(.shellActionDirector, locale: locale)) { showingDirector = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
-        Button("LOD") { showingLodSettings = true }
+        Button(AppLocalization.string(.shellActionLod, locale: locale)) { showingLodSettings = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
-        Button("Voice moderation") { showingVoiceModeration = true }
+        Button(AppLocalization.string(.shellActionVoiceModeration, locale: locale)) { showingVoiceModeration = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
-        Button("Privacy") { showingPrivacy = true }
+        Button(AppLocalization.string(.shellActionPrivacy, locale: locale)) { showingPrivacy = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
     }
 
     @ViewBuilder
     private var settingsFeatureButtons: some View {
-        Button("Motion smoothing") { showingMotionSmoothing = true }
+        Button(AppLocalization.string(.shellActionMotionSmoothing, locale: locale)) { showingMotionSmoothing = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
-        Button("Language") { showingLanguage = true }
+        Button(AppLocalization.string(.shellLanguageTitle, locale: locale)) { showingLanguage = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
-        Button("Accessibility") { showingAccessibility = true }
+        Button(AppLocalization.string(.shellActionAccessibility, locale: locale)) { showingAccessibility = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
-        Button("Controls") { showingControls = true }
+        Button(AppLocalization.string(.shellActionControls, locale: locale)) { showingControls = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
-        Button("Animation overrider") { showingClientAo = true }
+        Button(AppLocalization.string(.shellActionAnimationOverrider, locale: locale)) { showingClientAo = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
-        Button("Shadow detail") { showingShadowDetail = true }
+        Button(AppLocalization.string(.shellActionShadowDetail, locale: locale)) { showingShadowDetail = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
-        Button("Graphics") { showingGraphicsSettings = true }
+        Button(AppLocalization.string(.shellActionGraphics, locale: locale)) { showingGraphicsSettings = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
-        Button("Glow / bloom") { showingGlow = true }
+        Button(AppLocalization.string(.shellActionGlowBloom, locale: locale)) { showingGlow = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
-        Button("Asset streaming") { showingAssetStreaming = true }
+        Button(AppLocalization.string(.shellActionAssetStreaming, locale: locale)) { showingAssetStreaming = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
-        Button("Message rules") { showingOmnifilter = true }
+        Button(AppLocalization.string(.shellActionMessageRules, locale: locale)) { showingOmnifilter = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
-        Button("Bug reports") { showingBugReports = true }
+        Button(AppLocalization.string(.shellActionBugReports, locale: locale)) { showingBugReports = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
-        Button("Diagnostics") { showingDiagnostics = true }
+        Button(AppLocalization.string(.screenDiagnostics, locale: locale)) { showingDiagnostics = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
             .accessibilityIdentifier("session_diagnostics_button")
-        Button("Local Region") { showingLocalRegion = true }
+        Button(AppLocalization.string(.shellActionLocalRegion, locale: locale)) { showingLocalRegion = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
-        Button("Docked layout") { showingDockedLayout = true }
+        Button(AppLocalization.string(.shellActionDockedLayout, locale: locale)) { showingDockedLayout = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
     }
 
     @ViewBuilder
     private var commerceAndFooterSection: some View {
-        Button("Appearance") { showingAppearance = true }
+        Button(AppLocalization.string(.shellAppearanceTitle, locale: locale)) { showingAppearance = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
-        Button("Updates") { showingUpdates = true }
+        Button(AppLocalization.string(.shellActionUpdates, locale: locale)) { showingUpdates = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
-        Button("Cache") { showingCache = true }
+        Button(AppLocalization.string(.screenCache, locale: locale)) { showingCache = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
         Button(lindenBalanceLabel) {
@@ -518,25 +523,25 @@ struct ConnectedView: View {
         .buttonStyle(.bordered)
         .controlSize(.large)
         .accessibilityIdentifier("topbar_balance_pill")
-        Button("Groups") { showingGroups = true }
+        Button(AppLocalization.string(.screenGroups, locale: locale)) { showingGroups = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
-        Button("Saved accounts") { showingSavedAccounts = true }
+        Button(AppLocalization.string(.shellActionSavedAccounts, locale: locale)) { showingSavedAccounts = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
-        Button("Chat logs") { showingChatLogs = true }
+        Button(AppLocalization.string(.shellActionChatLogs, locale: locale)) { showingChatLogs = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
-        Button("Inventory") { showingInventory = true }
+        Button(AppLocalization.string(.screenInventory, locale: locale)) { showingInventory = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
-        Button("Upload") { showingAssetUpload = true }
+        Button(AppLocalization.string(.shellActionUpload, locale: locale)) { showingAssetUpload = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
         PendingOffersBannerView()
         ChatComposerView()
         Spacer()
-        Button("Log out", role: .destructive) {
+        Button(AppLocalization.string(.shellActionLogOut, locale: locale), role: .destructive) {
             bridge.logout()
         }
         .buttonStyle(.borderedProminent)
