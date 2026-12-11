@@ -75,17 +75,6 @@ struct MinimapView: View {
     /// The selected marker's id — its name + distance show on the
     /// canvas. Set by tapping a marker row.
     @State private var selectedMarkerId: String?
-    /// The SLurl / region destination input (mirror cycle 74,
-    /// Android MapScreen's destination field): parsed live through
-    /// SlurlParser; the Go button stays disabled until the
-    /// direct-handle teleport verb lands (same verb the Teleport
-    /// to waypoint button waits on).
-    @State private var slurlDestinationInput = ""
-
-    /// The live parse of the destination field, if any.
-    private var parsedSlurlDestination: SlurlDestination? {
-        slurlDestinationInput.isEmpty ? nil : SlurlParser.parse(slurlDestinationInput)
-    }
     /// The 1 s poll timer (§4.7) — started on appear, stopped on
     /// disappear. Never runs in background.
     @State private var pollTimer: Timer?
@@ -148,18 +137,15 @@ struct MinimapView: View {
             }
             .pickerStyle(.segmented)
             .accessibilityLabel("Minimap zoom: close 64 metres, medium 128 metres, far 256 metres")
-            // ROTATE (§4.3, D-U79-4): north-up only in M2. The
-            // toggle is shown DISABLED with the honest line — the
-            // heading source is the M3 claim item (derive a compass
-            // heading from `ViewerSession.bodyYawRadians` :5132 and
-            // record the convention then). The shell never rotates
-            // the minimap by a guessed heading.
-            Toggle("Rotate", isOn: .constant(false))
-                .disabled(true)
-                .accessibilityLabel("Rotate minimap — unavailable: rotate arrives with the 3D view, no heading source yet")
-            Text("Rotate arrives with the 3D view — no heading source yet.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+            // ROTATE (§4.3, D-U79-4): north-up only in M2. Show a
+            // read-only capability notice instead of a permanently
+            // disabled toggle until a verified heading source lands.
+            UnavailableCapabilityRow(
+                title: "Rotate minimap",
+                detail: "North-up only — rotation arrives with the 3D view once a heading source is available.",
+                systemImage: "safari"
+            )
+            .accessibilityIdentifier("minimap_rotate_unavailable")
             // RINGS (mirror cycle 141, pc pass 2): the
             // Whisper/Chat/Shout rings, on by default like the pc's
             // `showRangeRings` (its `JToggleButton("RINGS")`). A
@@ -636,30 +622,22 @@ struct MinimapView: View {
                 Text(row)
                     .font(.body)
                     .accessibilityLabel("Waypoint: \(row)")
-                HStack(spacing: 12) {
-                    Button("Clear waypoint") {
-                        bridge.clearWaypoint()
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.large)
-                    .accessibilityLabel("Clear waypoint")
-                    // TELEPORT TO WAYPOINT (§6.5, D-U79-8): the
-                    // button exists in v1 and is enabled only
-                    // when the claim has landed the direct-handle
-                    // teleport verb. Until then the row never
-                    // offers TELEPORT (the map spec's U-75 M2 rule
-                    // stands — K-U79-3). The shell never
-                    // synthesises it from `teleport(regionName,
-                    // …)` (D-U79-S6).
-                    Button("Teleport to waypoint") {}
-                        .buttonStyle(.bordered)
-                        .controlSize(.large)
-                        .disabled(true)
-                        .accessibilityLabel("Teleport to waypoint — unavailable until the direct-handle teleport verb lands")
+                Button("Clear waypoint") {
+                    bridge.clearWaypoint()
                 }
-                Text("Teleport to waypoint arrives with the direct-handle teleport verb — the waypoint already knows its region handle, so no name lookup is needed.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                .buttonStyle(.bordered)
+                .controlSize(.large)
+                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                .accessibilityLabel("Clear waypoint")
+                // TELEPORT TO WAYPOINT (§6.5, D-U79-8): show a
+                // read-only notice until the direct-handle teleport
+                // verb lands rather than a permanently disabled button.
+                UnavailableCapabilityRow(
+                    title: "Teleport to waypoint",
+                    detail: "Arrives with the direct-handle teleport verb — the waypoint already knows its region handle, so no name lookup is needed.",
+                    systemImage: "location.slash"
+                )
+                .accessibilityIdentifier("minimap_waypoint_teleport_unavailable")
             } else {
                 Text("No waypoint — promote a ping from chat to set one.")
                     .font(.body)
@@ -671,46 +649,16 @@ struct MinimapView: View {
 
     // MARK: - SLurl destination (§6.5, mirror cycle 74)
 
-    /// The "Go to region or SLurl" row: the MapScreen
-    /// destination field in iOS parameters — a text field parsed
-    /// live through SlurlParser, a destination label, and a Go
-    /// button that stays DISABLED until the direct-handle
-    /// teleport verb lands. The field never teleports on its own:
-    /// a Go tap that teleported without the verb would be a lie,
-    /// the same rule the waypoint button follows (D-U79-S6).
+    /// The "Go to region or SLurl" notice: replaces the dead-end
+    /// input field + permanently disabled Go button with a clear
+    /// read-only notice until the direct-handle teleport verb lands.
     private var slurlDestinationRow: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Go to region or SLurl")
-                .font(.headline)
-            HStack(spacing: 12) {
-                TextField("Region/128/128/30 or secondlife://…", text: $slurlDestinationInput)
-                    .textInputAutocapitalization(.never)
-                    .disableAutocorrection(true)
-                    .padding(.horizontal, 12)
-                    .frame(minHeight: 44)
-                    .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
-                    .accessibilityIdentifier("map_destination_input")
-                Button("Go") {}
-                    .buttonStyle(.bordered)
-                    .controlSize(.large)
-                    .disabled(true)
-                    .accessibilityLabel("Go — unavailable until the direct-handle teleport verb lands")
-            }
-            if !slurlDestinationInput.isEmpty {
-                if let dest = parsedSlurlDestination {
-                    Text("Destination: \(dest.toDisplayLabel())")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                } else {
-                    Text("Enter a valid region name, Region/x/y/z, or SLurl")
-                        .font(.footnote)
-                        .foregroundStyle(.red)
-                }
-            }
-            Text("Teleport to a SLurl destination arrives with the direct-handle teleport verb — the same verb the Teleport to waypoint button waits on.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-        }
+        UnavailableCapabilityRow(
+            title: "Go to region or SLurl",
+            detail: "Teleport to a region or SLurl destination arrives with the direct-handle teleport verb — the same verb Teleport to waypoint waits on.",
+            systemImage: "map"
+        )
+        .accessibilityIdentifier("minimap_slurl_teleport_unavailable")
     }
 
     // MARK: - Marker list (§10 text-mode shape)

@@ -147,6 +147,93 @@ struct JoinWebView: UIViewRepresentable {
     }
 }
 
+// MARK: - Shared managed web sheet
+
+/// Shared web-sheet host used by both `AccountCreationSheetView` and
+/// `AccountCreationDocumentView`: shows a `ProgressView` overlay while
+/// loading, clears any stale `errorLine` when a load succeeds, and
+/// recovers from load failures via `Retry` (remounting with a fresh
+/// `reloadToken`) alongside `Close`.
+///
+/// NO-LOG RULE: never logs URLs, credentials, or bridge segments.
+struct ManagedWebSheetView: View {
+    let title: String
+    let url: URL
+    let interceptBridge: Bool
+    let failureMessage: String
+    let onBridgeAction: (AccountCreationAction) -> Void
+    let onBlockedNavigation: () -> Void
+    let onClose: () -> Void
+    @Binding var state: ManagedWebSheetState
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ZStack {
+                JoinWebView(
+                    url: url,
+                    interceptBridge: interceptBridge,
+                    onBridgeAction: onBridgeAction,
+                    onBlockedNavigation: onBlockedNavigation,
+                    onLoadFailed: {
+                        state.handleLoadFailed()
+                    },
+                    onLoadSucceeded: {
+                        state.handleLoadSucceeded()
+                    }
+                )
+                .id(state.reloadToken)
+                .opacity(state.loadFailed ? 0 : 1)
+
+                if state.showsProgressOverlay {
+                    ProgressView()
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(Color(.systemBackground))
+                        .linkpointLoadingStatus("Loading \(title)")
+                }
+
+                if state.loadFailed {
+                    VStack(spacing: 16) {
+                        Text(failureMessage)
+                            .multilineTextAlignment(.center)
+                        Button("Retry") {
+                            state.retry()
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                        .accessibilityIdentifier("web_sheet_retry_button")
+                        Button("Close", action: onClose)
+                            .buttonStyle(.bordered)
+                            .controlSize(.large)
+                            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                            .accessibilityIdentifier("web_sheet_close_button")
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding()
+                    .background(Color(.systemBackground))
+                }
+            }
+
+            if let errorLine = state.errorLine {
+                Text(errorLine)
+                    .font(.subheadline)
+                    .foregroundStyle(.orange)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+                    .accessibilityIdentifier("join-error")
+            }
+        }
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("CLOSE", action: onClose)
+            }
+        }
+    }
+}
+
 // MARK: - Join sheet
 
 /// The CREATE ACCOUNT sheet: the Linden join page in a WKWebView,
@@ -167,10 +254,7 @@ struct AccountCreationSheetView: View {
     let onClose: () -> Void
 
     @State private var document: AccountCreationDocument?
-    @State private var loading = true
-    @State private var loadFailed = false
-    @State private var errorLine: String?
-    @State private var reloadToken = UUID()
+    @State private var webState = ManagedWebSheetState()
 
     /// The honest line for a malformed handoff (Windows U-64 spec
     /// §4.2). It never includes the URL or any segment of it.
@@ -179,77 +263,18 @@ struct AccountCreationSheetView: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
-                // The web view is always mounted: it starts loading
-                // the JoinURL on creation, and the spinner overlays
-                // it until the first load finishes. A load failure
-                // replaces it with RETRY + CLOSE — never a blank
-                // frame. RETRY remounts it (new reloadToken) so it
-                // reloads the JoinURL only.
-                ZStack {
-                    JoinWebView(
-                        url: AccountCreationURLs.join,
-                        interceptBridge: true,
-                        onBridgeAction: handleBridgeAction,
-                        onBlockedNavigation: {
-                            errorLine = Self.leftFlowLine
-                        },
-                        onLoadFailed: {
-                            loading = false
-                            loadFailed = true
-                        },
-                        onLoadSucceeded: {
-                            loading = false
-                        }
-                    )
-                    .id(reloadToken)
-                    .opacity(loadFailed ? 0 : 1)
-
-                    if loading && !loadFailed {
-                        ProgressView()
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .background(Color(.systemBackground))
-                    }
-
-                    if loadFailed {
-                        VStack(spacing: 16) {
-                            Text("Account creation couldn't load the sign-up page.")
-                                .multilineTextAlignment(.center)
-                            Button("Retry") {
-                                loadFailed = false
-                                loading = true
-                                errorLine = nil
-                                reloadToken = UUID()
-                            }
-                            .buttonStyle(.borderedProminent)
-                            .controlSize(.large)
-                            Button("Close", action: onClose)
-                                .buttonStyle(.bordered)
-                                .controlSize(.large)
-                        }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .padding()
-                        .background(Color(.systemBackground))
-                    }
-                }
-
-                if let errorLine {
-                    Text(errorLine)
-                        .font(.subheadline)
-                        .foregroundStyle(.orange)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 8)
-                        .accessibilityIdentifier("join-error")
-                }
-            }
-            .navigationTitle("CREATE ACCOUNT")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("CLOSE", action: onClose)
-                }
-            }
+            ManagedWebSheetView(
+                title: "CREATE ACCOUNT",
+                url: AccountCreationURLs.join,
+                interceptBridge: true,
+                failureMessage: "Account creation couldn't load the sign-up page.",
+                onBridgeAction: handleBridgeAction,
+                onBlockedNavigation: {
+                    webState.handleErrorMessage(Self.leftFlowLine)
+                },
+                onClose: onClose,
+                state: $webState
+            )
             .sheet(item: $document) { document in
                 AccountCreationDocumentView(document: document)
             }
@@ -276,7 +301,7 @@ struct AccountCreationSheetView: View {
             // no error line.
             break
         case .rejected:
-            errorLine = Self.unusableReplyLine
+            webState.handleErrorMessage(Self.unusableReplyLine)
         }
     }
 }
@@ -291,39 +316,20 @@ struct AccountCreationDocumentView: View {
     let document: AccountCreationDocument
 
     @Environment(\.dismiss) private var dismiss
-    @State private var loadFailed = false
+    @State private var webState = ManagedWebSheetState()
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
-                if loadFailed {
-                    VStack(spacing: 16) {
-                        Text("This page couldn't load.")
-                            .multilineTextAlignment(.center)
-                        Button("Close") { dismiss() }
-                            .buttonStyle(.bordered)
-                            .controlSize(.large)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .padding()
-                } else {
-                    JoinWebView(
-                        url: document.url,
-                        interceptBridge: false,
-                        onBridgeAction: { _ in },
-                        onBlockedNavigation: {},
-                        onLoadFailed: { loadFailed = true },
-                        onLoadSucceeded: {}
-                    )
-                }
-            }
-            .navigationTitle(document.title)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("CLOSE") { dismiss() }
-                }
-            }
+            ManagedWebSheetView(
+                title: document.title,
+                url: document.url,
+                interceptBridge: false,
+                failureMessage: "This page couldn't load.",
+                onBridgeAction: { _ in },
+                onBlockedNavigation: {},
+                onClose: { dismiss() },
+                state: $webState
+            )
         }
     }
 }

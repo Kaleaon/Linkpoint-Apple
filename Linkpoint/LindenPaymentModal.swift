@@ -588,6 +588,11 @@ struct LindenPaymentView: View {
     @State private var customInput = ""
     @State private var paymentNote = ""
     @State private var submitError: String?
+    @FocusState private var focusedField: PaymentField?
+
+    private enum PaymentField {
+        case customAmount, note
+    }
 
     private var evaluation: PaymentDraftEvaluation {
         LindenPaymentModalDefaults.evaluateDraft(
@@ -752,6 +757,7 @@ struct LindenPaymentView: View {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 100))], spacing: 8) {
                     ForEach(presets, id: \.self) { amount in
                         Button("L$ \(amount)") {
+                            focusedField = nil
                             selectedPreset = amount
                             customInput = ""
                             submitError = nil
@@ -770,6 +776,8 @@ struct LindenPaymentView: View {
                     .textFieldStyle(.roundedBorder)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
+                    .focused($focusedField, equals: .customAmount)
+                    .numericKeyboardDismissToolbar { focusedField = nil }
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("payment_custom_amount_input")
                     .onChange(of: customInput) { _, newValue in
@@ -783,6 +791,7 @@ struct LindenPaymentView: View {
                 TextField("Payment note (optional)", text: $paymentNote)
                     .textFieldStyle(.roundedBorder)
                     .autocorrectionDisabled()
+                    .focused($focusedField, equals: .note)
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("payment_description_input")
                     .onChange(of: paymentNote) { _, newValue in
@@ -804,6 +813,7 @@ struct LindenPaymentView: View {
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("payment_cancel_button")
                 Button(reviewLabel) {
+                    focusedField = nil
                     submitError = nil
                     step = .confirm
                 }

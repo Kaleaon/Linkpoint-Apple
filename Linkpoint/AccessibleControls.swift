@@ -441,6 +441,84 @@ final class ChatAnnouncementCoalescer {
     }
 }
 
+// MARK: - Shared copy-reset & web-sheet state models (pure Swift)
+
+/// Timing defaults for `TimedCopyButton`.
+enum TimedCopyDefaults {
+    /// Delay before a "Copied" button resets back to "Copy".
+    static let resetDelaySeconds: TimeInterval = 2.0
+    static let resetDelayNanoseconds: UInt64 = 2_000_000_000
+}
+
+/// Pure state machine for a copy button that transiently displays
+/// "Copied" and resets back to "Copy" once its active timer fires.
+/// A monotonic `generation` prevents an earlier cancelled or stale
+/// timer from clearing a newer copy action.
+struct TimedCopyState: Equatable {
+    private(set) var isCopied: Bool = false
+    private(set) var generation: UInt64 = 0
+
+    func label(defaultTitle: String = "Copy", copiedTitle: String = "Copied") -> String {
+        isCopied ? copiedTitle : defaultTitle
+    }
+
+    @discardableResult
+    mutating func markCopied() -> UInt64 {
+        generation &+= 1
+        isCopied = true
+        return generation
+    }
+
+    @discardableResult
+    mutating func resetIfCurrent(generation expectedGeneration: UInt64) -> Bool {
+        guard isCopied, generation == expectedGeneration else { return false }
+        isCopied = false
+        return true
+    }
+
+    mutating func resetImmediately() {
+        generation &+= 1
+        isCopied = false
+    }
+}
+
+/// Pure state machine for managed web sheets (`AccountCreationSheetView`
+/// and `AccountCreationDocumentView`): tracks loading overlay visibility,
+/// failure recovery, retry remount token, and clears stale error banners
+/// whenever a load succeeds.
+struct ManagedWebSheetState: Equatable {
+    var isLoading: Bool = true
+    var loadFailed: Bool = false
+    var errorLine: String? = nil
+    var reloadToken: UUID = UUID()
+
+    var showsProgressOverlay: Bool {
+        isLoading && !loadFailed
+    }
+
+    mutating func handleLoadSucceeded() {
+        isLoading = false
+        loadFailed = false
+        errorLine = nil
+    }
+
+    mutating func handleLoadFailed() {
+        isLoading = false
+        loadFailed = true
+    }
+
+    mutating func handleErrorMessage(_ message: String) {
+        errorLine = message
+    }
+
+    mutating func retry(newToken: UUID = UUID()) {
+        loadFailed = false
+        isLoading = true
+        errorLine = nil
+        reloadToken = newToken
+    }
+}
+
 #if canImport(SwiftUI) && canImport(UIKit)
 
 // MARK: - Live-region announcements (D90.2)
@@ -753,6 +831,113 @@ struct AccessibleLabeledSlider: View {
                 .accessibilityLabel(label)
                 .accessibilityValue(formattedValue)
         }
+    }
+}
+
+// MARK: - Shared interaction guardrails
+
+/// Adds a keyboard-accessory `Done` button above `.numberPad` (or any
+/// numeric keypad lacking a return key) so users can always dismiss the
+/// keyboard in one tap to reach primary action buttons.
+struct NumericKeyboardDismissModifier: ViewModifier {
+    let onDismiss: () -> Void
+
+    func body(content: Content) -> some View {
+        content.toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Done") {
+                    onDismiss()
+                }
+                .accessibilityIdentifier("keyboard_done_button")
+            }
+        }
+    }
+}
+
+extension View {
+    /// Attaches a shared `Done` toolbar button above numeric keypads.
+    func numericKeyboardDismissToolbar(onDismiss: @escaping () -> Void) -> some View {
+        modifier(NumericKeyboardDismissModifier(onDismiss: onDismiss))
+    }
+}
+
+/// Accessible >= 44pt copy button that copies `valueToCopy` to the system
+/// pasteboard, announces the copy politely to VoiceOver, and automatically
+/// resets its label from `copiedTitle` back to `title` after 2 seconds
+/// using a cancellable Swift concurrency `Task`.
+struct TimedCopyButton: View {
+    let valueToCopy: String
+    var title: String = "Copy"
+    var copiedTitle: String = "Copied"
+    var enabled: Bool = true
+    var resetDelayNanoseconds: UInt64 = TimedCopyDefaults.resetDelayNanoseconds
+
+    @State private var copyState = TimedCopyState()
+    @State private var resetTask: Task<Void, Never>?
+
+    var body: some View {
+        Button(copyState.label(defaultTitle: title, copiedTitle: copiedTitle)) {
+            UIPasteboard.general.string = valueToCopy
+            resetTask?.cancel()
+            let generation = copyState.markCopied()
+            LinkpointAccessibilityAnnouncer.announcePolite(copiedTitle)
+            resetTask = Task { @MainActor in
+                try? await Task.sleep(nanoseconds: resetDelayNanoseconds)
+                guard !Task.isCancelled else { return }
+                _ = copyState.resetIfCurrent(generation: generation)
+            }
+        }
+        .buttonStyle(.bordered)
+        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+        .disabled(!enabled)
+        .onChange(of: enabled) { _, isEnabled in
+            if !isEnabled {
+                resetTask?.cancel()
+                resetTask = nil
+                copyState.resetImmediately()
+            }
+        }
+        .onDisappear {
+            resetTask?.cancel()
+            resetTask = nil
+        }
+    }
+}
+
+/// Read-only >= 44pt status row explaining an unavailable capability
+/// without rendering a permanently disabled toggle, dead-end text field,
+/// or non-functional button.
+struct UnavailableCapabilityRow: View {
+    let title: String
+    let detail: String
+    var systemImage: String = "info.circle"
+    var statusLabel: String = "Unavailable"
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: systemImage)
+                .foregroundStyle(.secondary)
+                .padding(.top, 2)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(title)
+                        .font(.subheadline)
+                        .fontWeight(.medium)
+                    Spacer()
+                    Text(statusLabel)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Text(detail)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight, alignment: .leading)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(title), \(statusLabel). \(detail)")
     }
 }
 
