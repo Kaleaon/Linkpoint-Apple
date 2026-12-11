@@ -197,4 +197,18 @@ final class SlurlAndMinimapTests: XCTestCase {
         XCTAssertTrue(serialized.hasPrefix(WaypointStore.formatHeader))
         XCTAssertEqual(WaypointStore.parse(serialized), wp)
     }
+
+    func testMinimapParseClampedCoordinate() {
+        XCTAssertEqual(MinimapGeometry.parseClampedCoordinate("128"), 128)
+        XCTAssertEqual(MinimapGeometry.parseClampedCoordinate("  64.5  "), 64.5)
+        XCTAssertEqual(MinimapGeometry.parseClampedCoordinate("0"), 0)
+        XCTAssertEqual(MinimapGeometry.parseClampedCoordinate("256"), 256)
+        XCTAssertEqual(MinimapGeometry.parseClampedCoordinate("-12.5"), 0)
+        XCTAssertEqual(MinimapGeometry.parseClampedCoordinate("300"), 256)
+        XCTAssertNil(MinimapGeometry.parseClampedCoordinate(""))
+        XCTAssertNil(MinimapGeometry.parseClampedCoordinate("   "))
+        XCTAssertNil(MinimapGeometry.parseClampedCoordinate("abc"))
+        XCTAssertNil(MinimapGeometry.parseClampedCoordinate("nan"))
+        XCTAssertNil(MinimapGeometry.parseClampedCoordinate("inf"))
+    }
 }

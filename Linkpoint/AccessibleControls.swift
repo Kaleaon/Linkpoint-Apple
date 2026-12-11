@@ -756,4 +756,175 @@ struct AccessibleLabeledSlider: View {
     }
 }
 
+/// Accessible >= 44pt action row rendering a native SwiftUI `Button`
+/// with `.buttonStyle(.plain)` for the primary row action and an
+/// optional sibling `Button` for a secondary action (WCAG 2.2
+/// SC 4.1.2, SC 2.1.1, SC 2.5.8). When a secondary action is
+/// provided, it is also exposed via `.accessibilityAction(named:)`
+/// on the primary button for VoiceOver rotor access while keeping
+/// the sibling button independently focusable for Full Keyboard
+/// Access.
+struct AccessibleActionRow<Content: View, SecondaryLabel: View>: View {
+    let accessibilityLabel: String
+    let action: () -> Void
+    let enabled: Bool
+    let spacing: CGFloat
+    let secondaryActionName: String?
+    let secondaryAccessibilityLabel: String?
+    let secondaryUsesBorderedStyle: Bool
+    let secondaryAction: (() -> Void)?
+    let content: Content
+    let secondaryLabel: SecondaryLabel
+
+    init(
+        accessibilityLabel: String,
+        action: @escaping () -> Void,
+        enabled: Bool = true,
+        spacing: CGFloat = 12,
+        secondaryActionName: String,
+        secondaryAccessibilityLabel: String? = nil,
+        secondaryUsesBorderedStyle: Bool = false,
+        secondaryAction: @escaping () -> Void,
+        @ViewBuilder content: () -> Content,
+        @ViewBuilder secondaryLabel: () -> SecondaryLabel
+    ) {
+        self.accessibilityLabel = accessibilityLabel
+        self.action = action
+        self.enabled = enabled
+        self.spacing = spacing
+        self.secondaryActionName = secondaryActionName
+        self.secondaryAccessibilityLabel = secondaryAccessibilityLabel
+        self.secondaryUsesBorderedStyle = secondaryUsesBorderedStyle
+        self.secondaryAction = secondaryAction
+        self.content = content()
+        self.secondaryLabel = secondaryLabel()
+    }
+
+    var body: some View {
+        HStack(spacing: spacing) {
+            primaryButton
+            if let secondaryAction, let secondaryActionName {
+                secondaryButton(
+                    action: secondaryAction,
+                    label: secondaryAccessibilityLabel ?? secondaryActionName
+                )
+            }
+        }
+        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+    }
+
+    @ViewBuilder
+    private var primaryButton: some View {
+        let base = Button(action: action) {
+            HStack(spacing: 0) {
+                content
+                Spacer(minLength: 0)
+            }
+            .frame(
+                maxWidth: .infinity,
+                minHeight: AccessibleControlsDefaults.minControlRowHeight,
+                alignment: .leading
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(accessibilityLabel)
+        .accessibilityAddTraits(.isButton)
+
+        if let secondaryAction, let secondaryActionName {
+            base.accessibilityAction(named: Text(secondaryActionName), secondaryAction)
+        } else {
+            base
+        }
+    }
+
+    @ViewBuilder
+    private func secondaryButton(
+        action: @escaping () -> Void,
+        label: String
+    ) -> some View {
+        if secondaryUsesBorderedStyle {
+            Button(action: action) {
+                secondaryLabel
+            }
+            .buttonStyle(.bordered)
+            .frame(
+                minWidth: AccessibleControlsDefaults.minControlRowHeight,
+                minHeight: AccessibleControlsDefaults.minControlRowHeight
+            )
+            .accessibilityLabel(label)
+        } else {
+            Button(action: action) {
+                secondaryLabel
+                    .frame(
+                        minWidth: AccessibleControlsDefaults.minControlRowHeight,
+                        minHeight: AccessibleControlsDefaults.minControlRowHeight
+                    )
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(label)
+        }
+    }
+}
+
+extension AccessibleActionRow where SecondaryLabel == EmptyView {
+    init(
+        accessibilityLabel: String,
+        action: @escaping () -> Void,
+        enabled: Bool = true,
+        spacing: CGFloat = 12,
+        @ViewBuilder content: () -> Content
+    ) {
+        self.accessibilityLabel = accessibilityLabel
+        self.action = action
+        self.enabled = enabled
+        self.spacing = spacing
+        self.secondaryActionName = nil
+        self.secondaryAccessibilityLabel = nil
+        self.secondaryUsesBorderedStyle = false
+        self.secondaryAction = nil
+        self.content = content()
+        self.secondaryLabel = EmptyView()
+    }
+}
+
+/// Accessible wrapper around a cached panel view (such as the docked
+/// minimap corner) that exposes a native SwiftUI `Button` role and
+/// an explicit accessibility label without rebuilding the cached
+/// panel view (WCAG 2.2 SC 4.1.2, SC 2.1.1, SC 2.5.8).
+struct AccessiblePanelTrigger<Content: View>: View {
+    let accessibilityLabel: String
+    let action: () -> Void
+    let content: Content
+
+    init(
+        accessibilityLabel: String,
+        action: @escaping () -> Void,
+        @ViewBuilder content: () -> Content
+    ) {
+        self.accessibilityLabel = accessibilityLabel
+        self.action = action
+        self.content = content()
+    }
+
+    var body: some View {
+        Button(action: action) {
+            content
+                .allowsHitTesting(false)
+                .frame(
+                    minWidth: AccessibleControlsDefaults.minControlRowHeight,
+                    minHeight: AccessibleControlsDefaults.minControlRowHeight
+                )
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilityLabel)
+        .accessibilityAddTraits(.isButton)
+    }
+}
+
 #endif
