@@ -73,6 +73,7 @@ let package = Package(
                 "AppearanceViews.swift",
                 "AssetStreamingView.swift",
                 "AssetUploadViews.swift",
+                "BackgroundSessionSettingsView.swift",
                 "CameraView.swift",
                 "ChatComposer.swift",
                 "ChatLogHistoryView.swift",

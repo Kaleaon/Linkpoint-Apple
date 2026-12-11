@@ -6,11 +6,12 @@
 //   in this shell (contrast macOS, which gets its own multi-window
 //   shell in Kaleaon/linkpoint-mac — never copied here).
 // - Lifecycle: scenePhase is observed and handed to the session
-//   bridge. The viewer session is NOT torn down on backgrounding in
-//   this milestone — no UIBackgroundModes are declared, so iOS may
-//   suspend the app; on return the bridge re-reads session state and
-//   the login screen re-appears if the session died. Background
-//   keepalive is an open follow-up, not silently assumed.
+//   bridge. When connected and keepConnection is on, backgrounding
+//   requests finite system grace time via beginBackgroundTask (no
+//   fake UIBackgroundModes) and posts local alerts for incoming
+//   messages while alive; after suspension, returning to .active
+//   runs BackgroundSessionPolicy's deferred auto-relogin at "last"
+//   and shows ReconnectingView until connected, MFA, or cancelled.
 // - Safe areas: the root view lets the login screen lay out inside
 //   the safe area (notch / Dynamic Island / Home indicator); only the
 //   background colour extends under it.
@@ -119,13 +120,64 @@ struct ContentView: View {
                     ConnectedView(session: session)
                 }
             default:
-                LoginView()
+                if bridge.isAutoReconnecting {
+                    ReconnectingView(
+                        statusText: bridge.reconnectingStatusText,
+                        attempt: bridge.reconnectingAttempt,
+                        maxAttempts: BackgroundSessionPolicy.maxAutoReloginAttempts,
+                        onCancel: { bridge.logout() }
+                    )
+                } else {
+                    LoginView()
+                }
             }
         }
         // App Store update gate (mirror cycle 76): the throttled
         // launch check + the update alert, attached at the root so
         // it pops on the login screen as well as in session.
         .appUpdateGate(bridge.updates)
+    }
+}
+
+/// Displayed by `ContentView` while `BackgroundSessionPolicy` automatic
+/// relogin is running after iOS suspension or disconnect, instead of
+/// dropping the user straight back to `LoginView`.
+private struct ReconnectingView: View {
+    @Environment(\.linkpointTheme) private var theme
+    let statusText: String
+    let attempt: Int
+    let maxAttempts: Int
+    let onCancel: () -> Void
+
+    var body: some View {
+        VStack(spacing: 20) {
+            Spacer()
+            ProgressView()
+                .controlSize(.large)
+            Text(statusText)
+                .font(.title2.weight(.semibold))
+                .accessibilityIdentifier("reconnecting_status_text")
+            if attempt > 0 {
+                Text("Attempt \(attempt) of \(maxAttempts) — returning to your last location")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            } else {
+                Text("Restoring your session at your last location")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+            Button("Cancel and sign in manually", role: .destructive, action: onCancel)
+                .buttonStyle(.bordered)
+                .controlSize(.large)
+                .frame(minHeight: BackgroundSessionPolicy.minTouchTargetPt)
+                .accessibilityIdentifier("reconnecting_cancel_button")
+            Spacer()
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(theme.scheme.background.color.ignoresSafeArea())
     }
 }
 
@@ -296,6 +348,7 @@ struct ConnectedView: View {
     @State private var showingInventory = false
     @State private var showingAssetUpload = false
     @State private var showingDockedLayout = false
+    @State private var showingBackgroundSession = false
 
     /// The Quick-Prefs sheet (mirror cycle 344, Android
     /// a60b1d1c `WorldScreen` cockpit "Quick" chip,
@@ -498,6 +551,10 @@ struct ConnectedView: View {
         Button("Docked layout") { showingDockedLayout = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
+        Button("Background & notifications") { showingBackgroundSession = true }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
+            .accessibilityIdentifier("session_background_settings_button")
     }
 
     @ViewBuilder
@@ -610,6 +667,10 @@ struct ConnectedView: View {
             .sheet(isPresented: $showingLocalRegion) { LocalRegionView() }
             .sheet(isPresented: $showingDockedLayout) {
                 NavigationStack { DockedLayoutSettingsView() }
+            }
+            .sheet(isPresented: $showingBackgroundSession) {
+                BackgroundSessionSettingsView()
+                    .environmentObject(bridge)
             }
             .sheet(isPresented: $showingAppearance) { AppearanceView() }
             .sheet(isPresented: $showingUpdates) { UpdateSettingsView(controller: bridge.updates) }

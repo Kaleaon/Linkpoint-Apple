@@ -365,6 +365,7 @@ import Foundation
 import Security
 import SwiftUI
 import UIKit
+import UserNotifications
 
 // TODO(first-Xcode-build): confirm the framework module name
 // against the linkpoint-base XCFramework produced from
@@ -507,6 +508,10 @@ final class SessionBridge: ObservableObject {
     /// iOS has no in-app installer — see docs/SELF-UPDATE-IOS.md.
     let updates = AppUpdateController()
     @Published private(set) var state: LoginState = .idle
+    @Published private(set) var backgroundSessionSettings: BackgroundSessionPolicy.Settings = BackgroundSessionSettingsStore.load()
+    @Published private(set) var isAutoReconnecting = false
+    @Published private(set) var reconnectingStatusText = BackgroundSessionPolicy.statusReconnecting
+    @Published private(set) var reconnectingAttempt = 0
     @Published private(set) var lastGridKey: String
     @Published private(set) var rememberedName: String
     @Published private(set) var rememberName: Bool
@@ -975,6 +980,9 @@ final class SessionBridge: ObservableObject {
     private let teleportSessionStore = TeleportSessionStore()
 
     private var session: ViewerSession?
+    private var backgroundTaskID: UIBackgroundTaskIdentifier = .invalid
+    private var backgroundChatPollTask: Task<Void, Never>?
+    private lazy var backgroundController: BackgroundSessionLifecycleController = makeBackgroundController()
     private let http = linkpoint_base.HttpCFNetworkKt.createHttp()
     /// Wall-clock time the current ViewerSession was constructed
     /// (U-58): the core's animation clock (`animationNow()`) is
@@ -1242,6 +1250,7 @@ final class SessionBridge: ObservableObject {
         if AutoBugReporter.shouldAutoUpload() {
             flushBugReports()
         }
+        _ = backgroundController
     }
 
     // MARK: - Grids
@@ -1352,7 +1361,7 @@ final class SessionBridge: ObservableObject {
             guard let self else { return }
             Task { @MainActor in
                 if let result {
-                    self.finishLogin(grid: grid, name: name, start: start, result: result)
+                    self.finishLogin(grid: grid, name: name, password: password, start: start, result: result)
                 } else if let failure = error as? LoginFailure {
                     // TODO(first-Xcode-build): pin the LoginFailure
                     // passthrough against the built framework — see
@@ -1384,7 +1393,7 @@ final class SessionBridge: ObservableObject {
         }
     }
 
-    private func finishLogin(grid: linkpoint_base.Grid, name: String, start: String, result: LoginResult) {
+    private func finishLogin(grid: linkpoint_base.Grid, name: String, password: String, start: String, result: LoginResult) {
         if let hash = result.mfaHash, rememberName {
             saveMfaHash(hash, gridKey: grid.key, name: name)
         }
@@ -1686,6 +1695,17 @@ final class SessionBridge: ObservableObject {
                         displayName: result.fullName,
                         regionName: nil
                     ))
+                    // Background session policy (gap G-426-3): retain
+                    // credentials strictly in memory for deferred
+                    // auto-relogin, seed chat/group freshness so initial
+                    // history never notifies, and request notification
+                    // authorization on demand when alerts are enabled.
+                    self.backgroundController.recordConnectedLogin(
+                        gridKey: grid.key,
+                        name: name,
+                        secret: password
+                    )
+                    self.refreshGroupChat()
                     // Voice gate: read the core's current gate state
                     // for the session UI. The core fetches
                     // SimulatorFeatures asynchronously on region entry,
@@ -1718,6 +1738,8 @@ final class SessionBridge: ObservableObject {
 
     /// Mirrors ViewerHost.logout: session.logout() then back to idle.
     func logout() {
+        backgroundController.clearForLogoutOrAltSwitch()
+        stopBackgroundChatPolling()
         guard let session else {
             state = .idle
             return
@@ -3120,6 +3142,11 @@ final class SessionBridge: ObservableObject {
         // refreshes are recorded at the next one; the id watermark
         // means none are lost, only delayed.
         recordNewChatEntries(chatRows, groupIds: groupIds, membershipNames: membershipNames)
+        evaluateBackgroundNotifications(
+            chatRows: chatRows,
+            groupIds: groupIds,
+            membershipNames: membershipNames
+        )
 
         detachedImPartners = TornOffConversations.prune(
             detachedImPartners,
@@ -3342,6 +3369,8 @@ final class SessionBridge: ObservableObject {
     /// ContentView rebuilds LoginView from these prefs when
     /// the state returns to .idle (LinkpointApp.swift:96).
     func switchToSavedAccount(_ profile: LoginProfile) {
+        backgroundController.clearForLogoutOrAltSwitch()
+        stopBackgroundChatPolling()
         let defaults = UserDefaults.standard
         defaults.set(profile.gridKey, forKey: Prefs.gridKey)
         defaults.set(profile.name, forKey: Prefs.rememberedName)
@@ -3353,6 +3382,8 @@ final class SessionBridge: ObservableObject {
         startLocation = profile.start
         if session != nil {
             logout()
+        } else if state != .idle {
+            state = .idle
         }
     }
 
@@ -9001,17 +9032,285 @@ final class SessionBridge: ObservableObject {
         diagnosticsEndpointOverride = value
     }
 
-    /// Called from LinkpointApp on every scenePhase change. v1 does
-    /// not tear the session down on backgrounding and declares no
-    /// background modes: iOS may suspend the app, and on return the
-    /// bridge re-reads state. If the session died while suspended,
-    /// the next foregrounding surfaces the login screen again.
-    /// Background UDP keepalive is an open follow-up, not assumed.
+    // MARK: - Background session policy (gap G-426-3)
+
+    /// Called from LinkpointApp on every scenePhase change.
+    ///
+    /// - `.background`: when connected and `keepConnection` is on, requests
+    ///   one finite `UIApplication.shared.beginBackgroundTask` grace window
+    ///   (no fake `UIBackgroundModes`) and polls incoming messages for local
+    ///   alerts until expiration or foreground return.
+    /// - `.inactive`: transient overlay (Control Center, call banner) — no
+    ///   background task started, local alerts suppressed, relogin deferred.
+    /// - `.active`: ends any active background grace task, detects if the
+    ///   session dropped while suspended, and runs `BackgroundSessionPolicy`
+    ///   auto-relogin at `"last"` using memory-only `RetainedLogin`.
     func scenePhaseChanged(_ phase: ScenePhase) {
-        // No-op in this milestone beyond the documented contract
-        // above; the hook exists so the lifecycle decision has one
-        // home when the world view lands.
-        _ = phase
+        let activity = Self.sceneActivity(for: phase)
+        switch activity {
+        case .background:
+            backgroundController.handleSceneActivityChanged(.background)
+            if backgroundController.backgroundTaskActive {
+                startBackgroundChatPollingIfNeeded()
+            } else {
+                stopBackgroundChatPolling()
+            }
+        case .inactive:
+            stopBackgroundChatPolling()
+            backgroundController.handleSceneActivityChanged(.inactive)
+        case .active:
+            stopBackgroundChatPolling()
+            let droppedWhileAway: Bool
+            if session != nil, currentCoreConnectionState() == .disconnected {
+                self.session = nil
+                self.sessionCreatedAt = nil
+                droppedWhileAway = true
+            } else {
+                droppedWhileAway = false
+            }
+            backgroundController.handleSceneActivityChanged(.active)
+            if droppedWhileAway, case .connected = state {
+                state = .idle
+            }
+        }
+    }
+
+    func setAutoReconnect(_ value: Bool) {
+        var next = backgroundSessionSettings
+        next.autoReconnect = value
+        applyBackgroundSessionSettings(next)
+    }
+
+    func setNotifyImGroup(_ value: Bool) {
+        var next = backgroundSessionSettings
+        next.notifyImGroup = value
+        applyBackgroundSessionSettings(next)
+    }
+
+    func setNotifyLocalChat(_ value: Bool) {
+        var next = backgroundSessionSettings
+        next.notifyLocalChat = value
+        applyBackgroundSessionSettings(next)
+    }
+
+    func setKeepConnection(_ value: Bool) {
+        var next = backgroundSessionSettings
+        next.keepConnection = value
+        applyBackgroundSessionSettings(next)
+    }
+
+    private func applyBackgroundSessionSettings(_ next: BackgroundSessionPolicy.Settings) {
+        backgroundSessionSettings = next
+        backgroundController.updateSettings(next)
+        if !backgroundController.backgroundTaskActive {
+            stopBackgroundChatPolling()
+        }
+    }
+
+    private static func sceneActivity(for phase: ScenePhase) -> BackgroundSessionPolicy.SceneActivity {
+        switch phase {
+        case .active: return .active
+        case .inactive: return .inactive
+        case .background: return .background
+        @unknown default: return .inactive
+        }
+    }
+
+    private func makeBackgroundController() -> BackgroundSessionLifecycleController {
+        BackgroundSessionLifecycleController(
+            defaults: .standard,
+            beginBackgroundTask: { [weak self] in
+                self?.beginBackgroundGraceTask() ?? false
+            },
+            endBackgroundTask: { [weak self] in
+                self?.endBackgroundGraceTask()
+            },
+            postNotification: { [weak self] payload in
+                self?.postLocalNotification(payload)
+            },
+            requestNotificationAuth: { [weak self] in
+                self?.requestNotificationAuthorizationIfNeeded()
+            },
+            currentConnectionState: { [weak self] in
+                self?.currentCoreConnectionState() ?? .disconnected
+            },
+            isNeedsMfa: { [weak self] in
+                guard let self else { return false }
+                if case .needsMfa = self.state { return true }
+                return false
+            },
+            isLoginFailed: { [weak self] in
+                guard let self else { return false }
+                if case .failed = self.state { return true }
+                return false
+            },
+            performRelogin: { [weak self] gridKey, name, secret, request in
+                guard let self else { return }
+                self.session = nil
+                self.sessionCreatedAt = nil
+                self.state = .idle
+                self.login(
+                    grid: Self.grid(forKey: gridKey),
+                    name: name,
+                    password: secret,
+                    start: request.start,
+                    mfaToken: request.mfaToken
+                )
+            },
+            onReloginStateChanged: { [weak self] active, statusText, attempt in
+                guard let self else { return }
+                self.isAutoReconnecting = active
+                self.reconnectingStatusText = statusText
+                self.reconnectingAttempt = attempt
+            },
+            onReloginGaveUp: { [weak self] in
+                guard let self else { return }
+                if case .connected = self.state { return }
+                if case .needsMfa = self.state { return }
+                self.state = .idle
+            }
+        )
+    }
+
+    private func currentCoreConnectionState() -> BackgroundSessionPolicy.ConnectionState {
+        if let session {
+            if let raw = session.state.value_ {
+                switch String(describing: raw).uppercased() {
+                case "CONNECTED": return .connected
+                case "CONNECTING": return .connecting
+                case "RECONNECTING": return .reconnecting
+                case "LOGGING_OUT": return .loggingOut
+                case "DISCONNECTED": return .disconnected
+                default: break
+                }
+            }
+            if case .connected = state { return .connected }
+            if case .working = state { return .connecting }
+            return .disconnected
+        }
+        switch state {
+        case .working: return .connecting
+        case .connected, .idle, .failed, .needsMfa: return .disconnected
+        }
+    }
+
+    private func beginBackgroundGraceTask() -> Bool {
+        guard backgroundTaskID == .invalid else { return true }
+        let id = UIApplication.shared.beginBackgroundTask(
+            withName: "app.linkpoint.viewer.background-grace"
+        ) { [weak self] in
+            Task { @MainActor in
+                self?.stopBackgroundChatPolling()
+                self?.backgroundController.handleBackgroundTaskExpired()
+            }
+        }
+        guard id != .invalid else { return false }
+        backgroundTaskID = id
+        return true
+    }
+
+    private func endBackgroundGraceTask() {
+        stopBackgroundChatPolling()
+        guard backgroundTaskID != .invalid else { return }
+        let id = backgroundTaskID
+        backgroundTaskID = .invalid
+        UIApplication.shared.endBackgroundTask(id)
+    }
+
+    private func startBackgroundChatPollingIfNeeded() {
+        guard backgroundChatPollTask == nil else { return }
+        backgroundChatPollTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                guard let self, !Task.isCancelled else { break }
+                guard self.backgroundController.sceneActivity == .background,
+                      self.backgroundTaskID != .invalid,
+                      self.session != nil else { break }
+                self.refreshGroupChat()
+            }
+        }
+    }
+
+    private func stopBackgroundChatPolling() {
+        backgroundChatPollTask?.cancel()
+        backgroundChatPollTask = nil
+    }
+
+    private func evaluateBackgroundNotifications(
+        chatRows: [linkpoint_base.ChatEntry],
+        groupIds: Set<UUID>,
+        membershipNames: [String: String]
+    ) {
+        var nonGroupInputs: [BackgroundSessionChatInput] = []
+        var groupedInputs: [String: [BackgroundSessionGroupInput]] = [:]
+
+        for entry in chatRows {
+            if entry.kind == linkpoint_base.ChatKind.im,
+               let sessionId = entry.sessionId,
+               let groupId = UUID(uuidString: "\(sessionId)"),
+               groupIds.contains(groupId) {
+                let gid = groupId.uuidString
+                groupedInputs[gid, default: []].append(BackgroundSessionGroupInput(
+                    groupID: gid,
+                    outgoing: entry.outgoing,
+                    fromName: entry.fromName,
+                    text: entry.text
+                ))
+            } else {
+                let mappedKind: BackgroundSessionPolicy.ChatKind
+                if entry.kind == linkpoint_base.ChatKind.im {
+                    mappedKind = .im
+                } else if entry.kind == linkpoint_base.ChatKind.objectIm {
+                    mappedKind = .objectIm
+                } else if entry.kind == linkpoint_base.ChatKind.local {
+                    mappedKind = .local
+                } else {
+                    mappedKind = .system
+                }
+                let key = entry.sessionId.map { "\($0)" }
+                    ?? entry.fromId.map { "\($0)" }
+                nonGroupInputs.append(BackgroundSessionChatInput(
+                    id: entry.id,
+                    kind: mappedKind,
+                    outgoing: entry.outgoing,
+                    fromName: entry.fromName,
+                    text: entry.text,
+                    sessionKey: key
+                ))
+            }
+        }
+
+        backgroundController.evaluateIncomingMessages(
+            chatEntries: nonGroupInputs,
+            groupEntriesByGroup: groupedInputs,
+            groupNames: membershipNames
+        )
+    }
+
+    func requestNotificationAuthorizationIfNeeded() {
+        guard backgroundSessionSettings.notifyImGroup || backgroundSessionSettings.notifyLocalChat else {
+            return
+        }
+        UNUserNotificationCenter.current().getNotificationSettings { settings in
+            guard settings.authorizationStatus == .notDetermined else { return }
+            UNUserNotificationCenter.current().requestAuthorization(
+                options: [.alert, .sound, .badge]
+            ) { _, _ in }
+        }
+    }
+
+    private func postLocalNotification(_ payload: BackgroundSessionNotificationPayload) {
+        let content = UNMutableNotificationContent()
+        content.title = payload.title
+        content.body = payload.body
+        content.sound = .default
+        content.threadIdentifier = payload.threadIdentifier
+        let request = UNNotificationRequest(
+            identifier: payload.identifier,
+            content: content,
+            trigger: nil
+        )
+        UNUserNotificationCenter.current().add(request, withCompletionHandler: nil)
     }
 
     // MARK: - Device id (Keychain)
