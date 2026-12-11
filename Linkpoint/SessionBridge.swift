@@ -507,6 +507,10 @@ final class SessionBridge: ObservableObject {
     /// iOS has no in-app installer — see docs/SELF-UPDATE-IOS.md.
     let updates = AppUpdateController()
     @Published private(set) var state: LoginState = .idle
+    /// Plain-language disconnect notice surfaced on the login screen
+    /// when foreground reconciliation detects that a backgrounded
+    /// session died or expired.
+    @Published private(set) var sessionDisconnectNotice: String?
     @Published private(set) var lastGridKey: String
     @Published private(set) var rememberedName: String
     @Published private(set) var rememberName: Bool
@@ -973,6 +977,9 @@ final class SessionBridge: ObservableObject {
     @Published private(set) var teleportSession: TeleportSessionState?
     /// The epoch-guarded store behind `teleportSession`.
     private let teleportSessionStore = TeleportSessionStore()
+    /// Coordinator for `scenePhaseChanged(_:)` background/foreground
+    /// reconciliation.
+    private var lifecycleCoordinator = BridgeLifecycleCoordinator()
 
     private var session: ViewerSession?
     private let http = linkpoint_base.HttpCFNetworkKt.createHttp()
@@ -1318,6 +1325,7 @@ final class SessionBridge: ObservableObject {
     /// with the authenticator-code field (see LoginView).
     func login(grid: linkpoint_base.Grid, name: String, password: String, start: String, mfaToken: String) {
         guard case .idle = state, session == nil else { return }
+        sessionDisconnectNotice = nil
         // TPV compliance (mirror cycle 110, Android
         // ViewerHost.login, 41e8d244): never assert agree_to_tos
         // on the user's behalf. Login may proceed only after the
@@ -1716,8 +1724,14 @@ final class SessionBridge: ObservableObject {
         }
     }
 
+    /// Dismisses the session-disconnect notice on the login screen.
+    func dismissSessionDisconnectNotice() {
+        sessionDisconnectNotice = nil
+    }
+
     /// Mirrors ViewerHost.logout: session.logout() then back to idle.
     func logout() {
+        sessionDisconnectNotice = nil
         guard let session else {
             state = .idle
             return
@@ -1726,8 +1740,20 @@ final class SessionBridge: ObservableObject {
         session.logout { [weak self] _ in
             guard let self else { return }
             Task { @MainActor in
-                self.session = nil
-                self.sessionCreatedAt = nil
+                self.clearLiveSessionState()
+                self.state = .idle
+            }
+        }
+    }
+
+    /// Clears all per-session mirrors and bindings without touching
+    /// per-account persisted preferences. Shared by explicit `logout()`
+    /// and dead-session foreground reconciliation in
+    /// `scenePhaseChanged(_:)`.
+    private func clearLiveSessionState() {
+        self.session = nil
+        self.sessionCreatedAt = nil
+        self.lifecycleCoordinator.reset()
                 // Bug reporting (mirror cycle 35): the report
                 // context belongs to the session — grid + avatar
                 // name are cleared with it. The queued reports
@@ -1924,9 +1950,6 @@ final class SessionBridge: ObservableObject {
                 self.omnifilterAccount = nil
                 self.cmdLineAccount = nil
                 self.filterLogEntries = []
-                self.state = .idle
-            }
-        }
     }
 
     // MARK: - Animesh (U-58)
@@ -5248,9 +5271,14 @@ final class SessionBridge: ObservableObject {
     /// The freshly-started INITIATING session is left in place for
     /// the live leg to drive, exactly as `retryTeleport` does.
     func teleportToSlurlDestination(_ dest: SlurlDestination) {
-        teleportSession = teleportSessionStore.startTeleportSession(
+        let started = teleportSessionStore.startTeleportSession(
             destination: dest.toDisplayLabel()
         )
+        teleportSessionStore.failTeleportSession(
+            reason: "SLurl region teleport is not yet supported by the core protocol library.",
+            attemptId: started.attemptId
+        )
+        teleportSession = teleportSessionStore.session
     }
 
     /// Retry the current teleport (mirror cycle 15, session 236).
@@ -5262,16 +5290,22 @@ final class SessionBridge: ObservableObject {
     /// `teleportHome()`); a named-region / landmark retry has no
     /// Swift-side launch yet — no core `teleport(regionName:)` call
     /// from Swift until the export is confirmed at first Xcode
-    /// build — so the freshly-started INITIATING session is left in
-    /// place for the live leg to drive. No-op when no teleport
-    /// session exists. See docs/TELEPORT-SESSION-IOS.md.
+    /// build — so an unbacked retry transitions honestly to `.failed`
+    /// with its attempt id instead of stalling in `.initiating`.
+    /// No-op when no teleport session exists. See
+    /// docs/TELEPORT-SESSION-IOS.md.
     func retryTeleport() {
         let connected: Bool
         if case .connected = state { connected = true } else { connected = false }
-        teleportSessionStore.retryTeleport(isConnected: connected) { [weak self] destination, _ in
+        teleportSessionStore.retryTeleport(isConnected: connected) { [weak self] destination, attemptId in
             guard let self else { return }
             if destination.lowercased() == "home" {
                 self.session?.teleportHome()
+            } else {
+                self.teleportSessionStore.failTeleportSession(
+                    reason: "Direct region or landmark retry is not yet supported by the core protocol library.",
+                    attemptId: attemptId
+                )
             }
         }
         teleportSession = teleportSessionStore.session
@@ -5316,11 +5350,15 @@ final class SessionBridge: ObservableObject {
     /// header.
     func refreshTeleportSession() {
         guard let session else {
-            teleportSession = nil
+            if !TeleportSessionStore.shouldPreserveWhenCoreIsNil(teleportSession) {
+                teleportSession = nil
+            }
             return
         }
         guard let core = session.teleportSession.value_ as? linkpoint_base.TeleportSessionState else {
-            teleportSession = nil
+            if !TeleportSessionStore.shouldPreserveWhenCoreIsNil(teleportSession) {
+                teleportSession = nil
+            }
             return
         }
         let previousPhase = teleportSession?.phase
@@ -9008,10 +9046,39 @@ final class SessionBridge: ObservableObject {
     /// the next foregrounding surfaces the login screen again.
     /// Background UDP keepalive is an open follow-up, not assumed.
     func scenePhaseChanged(_ phase: ScenePhase) {
-        // No-op in this milestone beyond the documented contract
-        // above; the hook exists so the lifecycle decision has one
-        // home when the world view lands.
-        _ = phase
+        switch phase {
+        case .background:
+            lifecycleCoordinator.recordBackground()
+        case .inactive:
+            break
+        case .active:
+            let isConnectedState: Bool
+            if case .connected = state { isConnectedState = true } else { isConnectedState = false }
+            let hasLiveSession = session != nil
+            let hasRegion = session?.region.value_ != nil
+            let hasCapabilities = !((session?.capabilities.value_ as? [String: String])?.isEmpty ?? true)
+            let health = BridgeLifecycleCoordinator.SessionHealthSnapshot(
+                isConnectedState: isConnectedState,
+                hasLiveSession: hasLiveSession,
+                hasActiveSessionSignals: hasRegion || hasCapabilities
+            )
+            switch lifecycleCoordinator.reconcileForeground(health: health) {
+            case .noAction:
+                break
+            case .refreshMirrors:
+                refreshTeleportSession()
+                refreshGroupChat()
+                refreshInventorySnapshot()
+            case .transitionToIdle(let notice):
+                let staleSession = session
+                clearLiveSessionState()
+                staleSession?.logout { _ in }
+                sessionDisconnectNotice = notice
+                state = .idle
+            }
+        @unknown default:
+            break
+        }
     }
 
     // MARK: - Device id (Keychain)

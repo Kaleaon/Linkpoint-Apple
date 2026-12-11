@@ -58,6 +58,7 @@ struct DirectorView: View {
     @State private var newTrackName = ""
     /// The 30 fps tick that drives playback while the sheet is up.
     @State private var tickTimer = Timer.publish(every: 1.0 / 30.0, on: .main, in: .common).autoconnect()
+    @State private var pendingDestructiveAction: PendingDestructiveAction?
 
     var body: some View {
         NavigationStack {
@@ -80,6 +81,7 @@ struct DirectorView: View {
             .onDisappear {
                 bridge.directorStop()
             }
+            .destructiveConfirmation($pendingDestructiveAction)
         }
     }
 
@@ -120,7 +122,15 @@ struct DirectorView: View {
                     Spacer()
                     Button("Delete", role: .destructive) {
                         if let name = bridge.directorTrack?.name {
-                            bridge.directorDeleteTrack(named: name)
+                            pendingDestructiveAction = PendingDestructiveAction(
+                                title: "Delete track \"\(name)\"?",
+                                message: "This permanently deletes the saved Director track \"\(name)\" and all of its keyframes.",
+                                confirmLabel: "Delete",
+                                confirmAccessibilityLabel: "Delete track \(name)",
+                                onConfirm: {
+                                    bridge.directorDeleteTrack(named: name)
+                                }
+                            )
                         }
                     }
                     .buttonStyle(.bordered)

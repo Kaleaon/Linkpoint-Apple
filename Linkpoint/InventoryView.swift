@@ -52,6 +52,7 @@ struct InventoryView: View {
     // exactly as the trunk's inventoryLoadAttempt does.
     @State private var inventoryLoadAttempt = 0
     @State private var canRetryInventoryLoad = false
+    @StateObject private var actionErrorFeedback = ActionErrorFeedbackState()
 
     // Organisation & item action sheets / dialogs.
     @State private var activeSheetTarget: InventoryTarget?
@@ -123,18 +124,25 @@ struct InventoryView: View {
                 searchField
                 filterTabRow
                 if let error {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(error)
-                            .font(.caption)
-                            .foregroundStyle(.red)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        if canRetryInventoryLoad {
-                            Button("Retry") { inventoryLoadAttempt += 1 }
-                                .frame(maxWidth: .infinity, alignment: .trailing)
-                                .frame(minHeight: 44)
-                                .accessibilityIdentifier("inventory_retry_load")
-                        }
-                    }
+                    ActionErrorBanner(
+                        message: error,
+                        onRetry: canRetryInventoryLoad ? { inventoryLoadAttempt += 1 } : nil,
+                        onDismiss: {
+                            self.error = nil
+                            canRetryInventoryLoad = false
+                        },
+                        retryAccessibilityIdentifier: "inventory_retry_load"
+                    )
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 4)
+                }
+                if let actionError = actionErrorFeedback.currentError {
+                    ActionErrorBanner(
+                        message: actionError.message,
+                        retryLabel: actionError.retryLabel,
+                        onRetry: actionErrorFeedback.canRetry ? { actionErrorFeedback.retry() } : nil,
+                        onDismiss: { actionErrorFeedback.dismiss() }
+                    )
                     .padding(.horizontal, 16)
                     .padding(.vertical, 4)
                 }
@@ -225,6 +233,10 @@ struct InventoryView: View {
                 onUnpackBox: { item in
                     activeSheetTarget = nil
                     bridge.unpackBoxItem(item: item)
+                },
+                onPlayGesture: { item in
+                    activeSheetTarget = nil
+                    playGesture(item)
                 })
         }
         .sheet(item: $movingTarget) { target in
@@ -588,13 +600,34 @@ struct InventoryView: View {
 
     private func refreshCurrentFolder() async {
         guard let current else { return }
+        let folderId = current
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            bridge.fetchInventoryFolder(id: current) { _ in
+            bridge.fetchInventoryFolder(id: folderId) { err in
                 Task { @MainActor in
-                    bridge.refreshInventorySnapshot()
+                    if folderId == self.current {
+                        if let err {
+                            error = err.localizedDescription
+                            canRetryInventoryLoad = true
+                        } else {
+                            error = nil
+                            canRetryInventoryLoad = false
+                            bridge.refreshInventorySnapshot()
+                        }
+                    }
                     continuation.resume()
                 }
             }
+        }
+    }
+
+    private func playGesture(_ item: InventoryItemInfo) {
+        if bridge.playGesture(itemId: item.id.uuidString) {
+            actionErrorFeedback.dismiss()
+        } else {
+            actionErrorFeedback.show(
+                "Could not play gesture \"\(item.name)\". Check your connection and try again.",
+                onRetry: { playGesture(item) }
+            )
         }
     }
 
@@ -756,6 +789,7 @@ private struct InventoryActionSheetView: View {
     /// "Unpack Box (Rez & Copy Contents)" row, assetType 6 only).
     let onEditNotecard: (InventoryItemInfo) -> Void
     let onUnpackBox: (InventoryItemInfo) -> Void
+    let onPlayGesture: (InventoryItemInfo) -> Void
 
     @Environment(\.dismiss) private var dismiss
 
@@ -824,8 +858,7 @@ private struct InventoryActionSheetView: View {
                             .accessibilityIdentifier("inventory_sheet_edit_notecard")
                         case InventoryActionLogic.assetGesture:
                             Button {
-                                dismiss()
-                                _ = bridge.playGesture(itemId: item.id.uuidString)
+                                onPlayGesture(item)
                             } label: {
                                 Label("Play Gesture", systemImage: "play")
                             }

@@ -567,6 +567,14 @@ struct LoginView: View {
                     .accessibilityIdentifier("login_tos_checkbox")
                 }
 
+                if let disconnectNotice = bridge.sessionDisconnectNotice {
+                    ActionErrorBanner(
+                        message: disconnectNotice,
+                        onDismiss: { bridge.dismissSessionDisconnectNotice() },
+                        messageAccessibilityIdentifier: "login_disconnect_notice"
+                    )
+                }
+
                 if let failureMessage {
                     Text(failureMessage)
                         .linkpointFont(15)

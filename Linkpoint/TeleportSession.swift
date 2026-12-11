@@ -193,6 +193,17 @@ final class TeleportSessionStore {
         }
     }
 
+    /// Returns `true` when `state` is a shell-stamped `.failed` session
+    /// (`attemptId > 0`) that must not be cleared when the core
+    /// `teleportSession` StateFlow is `nil` (for example, an unbacked
+    /// SLurl teleport whose failure was stamped shell-side). Core-owned
+    /// states carry `attemptId == 0`, so a `nil` core flow still clears
+    /// completed or cancelled core sessions.
+    static func shouldPreserveWhenCoreIsNil(_ state: TeleportSessionState?) -> Bool {
+        guard let state else { return false }
+        return state.phase == .failed && state.attemptId > 0
+    }
+
     /// Mark the session COMPLETED (`ViewerSession.kt:363-375`): 100%,
     /// "Arrived at destination", `completedAt` stamped. The base then
     /// clears the session after a 500 ms delay from its own scope;
