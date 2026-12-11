@@ -77,6 +77,7 @@
 		A1B2C3D4E5F60334 /* RenderStatsHudPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60335 /* RenderStatsHudPolicy.swift */; };
 		A1B2C3D4E5F60338 /* CinematicLookPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60339 /* CinematicLookPolicy.swift */; };
 		A1B2C3D4E5F6033C /* MfaHardeningPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6033D /* MfaHardeningPolicy.swift */; };
+		A1B2C3D4E5F60340 /* VoiceParityPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60341 /* VoiceParityPolicy.swift */; };
 		A1B2C3D4E5F60308 /* RadarScopeStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60309 /* RadarScopeStyle.swift */; };
 		A1B2C3D4E5F60304 /* AppearancePreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60305 /* AppearancePreview.swift */; };
 		A1B2C3D4E5F60300 /* SettingsThemeStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60301 /* SettingsThemeStyle.swift */; };
@@ -154,6 +155,7 @@
 		A1B2C3D4E5F60336 /* RenderStatsHudPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60337 /* RenderStatsHudPolicyTests.swift */; };
 		A1B2C3D4E5F6033A /* CinematicLookPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6033B /* CinematicLookPolicyTests.swift */; };
 		A1B2C3D4E5F6033E /* MfaHardeningPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6033F /* MfaHardeningPolicyTests.swift */; };
+		A1B2C3D4E5F60342 /* VoiceParityPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60343 /* VoiceParityPolicyTests.swift */; };
 		A1B2C3D4E5F60322 /* ThemeData370Tests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60323 /* ThemeData370Tests.swift */; };
 		A1B2C3D4E5F6030A /* RadarScopeStyleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6030B /* RadarScopeStyleTests.swift */; };
 		A1B2C3D4E5F60306 /* AppearancePreviewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60307 /* AppearancePreviewTests.swift */; };
@@ -329,6 +331,7 @@
 		A1B2C3D4E5F60335 /* RenderStatsHudPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenderStatsHudPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60339 /* CinematicLookPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CinematicLookPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6033D /* MfaHardeningPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MfaHardeningPolicy.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60341 /* VoiceParityPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceParityPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60309 /* RadarScopeStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RadarScopeStyle.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60305 /* AppearancePreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppearancePreview.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60301 /* SettingsThemeStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsThemeStyle.swift; sourceTree = "<group>"; };
@@ -406,6 +409,7 @@
 		A1B2C3D4E5F60337 /* RenderStatsHudPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenderStatsHudPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6033B /* CinematicLookPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CinematicLookPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6033F /* MfaHardeningPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MfaHardeningPolicyTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60343 /* VoiceParityPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceParityPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60323 /* ThemeData370Tests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThemeData370Tests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6030B /* RadarScopeStyleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RadarScopeStyleTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60307 /* AppearancePreviewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppearancePreviewTests.swift; sourceTree = "<group>"; };
@@ -595,6 +599,7 @@
 				A1B2C3D4E5F60335 /* RenderStatsHudPolicy.swift */,
 				A1B2C3D4E5F60339 /* CinematicLookPolicy.swift */,
 				A1B2C3D4E5F6033D /* MfaHardeningPolicy.swift */,
+				A1B2C3D4E5F60341 /* VoiceParityPolicy.swift */,
 				A1B2C3D4E5F60309 /* RadarScopeStyle.swift */,
 				A1B2C3D4E5F60305 /* AppearancePreview.swift */,
 				A1B2C3D4E5F60301 /* SettingsThemeStyle.swift */,
@@ -767,6 +772,7 @@
 				A1B2C3D4E5F60337 /* RenderStatsHudPolicyTests.swift */,
 				A1B2C3D4E5F6033B /* CinematicLookPolicyTests.swift */,
 				A1B2C3D4E5F6033F /* MfaHardeningPolicyTests.swift */,
+				A1B2C3D4E5F60343 /* VoiceParityPolicyTests.swift */,
 				A1B2C3D4E5F60323 /* ThemeData370Tests.swift */,
 				A1B2C3D4E5F6030B /* RadarScopeStyleTests.swift */,
 				A1B2C3D4E5F60307 /* AppearancePreviewTests.swift */,
@@ -959,6 +965,7 @@
 				A1B2C3D4E5F60334 /* RenderStatsHudPolicy.swift in Sources */,
 				A1B2C3D4E5F60338 /* CinematicLookPolicy.swift in Sources */,
 				A1B2C3D4E5F6033C /* MfaHardeningPolicy.swift in Sources */,
+				A1B2C3D4E5F60340 /* VoiceParityPolicy.swift in Sources */,
 				A1B2C3D4E5F60308 /* RadarScopeStyle.swift in Sources */,
 				A1B2C3D4E5F60304 /* AppearancePreview.swift in Sources */,
 				A1B2C3D4E5F60300 /* SettingsThemeStyle.swift in Sources */,
@@ -1119,6 +1126,7 @@
 				A1B2C3D4E5F60336 /* RenderStatsHudPolicyTests.swift in Sources */,
 				A1B2C3D4E5F6033A /* CinematicLookPolicyTests.swift in Sources */,
 				A1B2C3D4E5F6033E /* MfaHardeningPolicyTests.swift in Sources */,
+				A1B2C3D4E5F60342 /* VoiceParityPolicyTests.swift in Sources */,
 				A1B2C3D4E5F60322 /* ThemeData370Tests.swift in Sources */,
 				A1B2C3D4E5F6030A /* RadarScopeStyleTests.swift in Sources */,
 				A1B2C3D4E5F60306 /* AppearancePreviewTests.swift in Sources */,
