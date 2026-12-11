@@ -269,15 +269,11 @@ final class AutoBugReporter {
         !isTestHarness && autoUploadEnabled && isValidEndpoint(uploadEndpoint)
     }
 
-    /// The Android `isValidEndpoint`: non-empty, and `https://`
-    /// or loopback `http://`. Anything else is not an endpoint
-    /// this reporter will POST to.
+    /// Validates the endpoint via `DiagnosticsSettings.validatedEndpointURL(from:)`:
+    /// `https` with a non-empty host, or `http` with an exact loopback host
+    /// (`127.0.0.1`, `localhost`, or `::1`), and no embedded credentials.
     static func isValidEndpoint(_ raw: String) -> Bool {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty { return false }
-        return trimmed.hasPrefix("https://")
-            || trimmed.hasPrefix("http://127.0.0.1")
-            || trimmed.hasPrefix("http://localhost")
+        DiagnosticsSettings.validatedEndpointURL(from: raw) != nil
     }
 
     // MARK: - Breadcrumbs
