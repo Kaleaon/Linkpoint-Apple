@@ -434,4 +434,22 @@ extension String {
     func substitutingName(_ name: String) -> String {
         replacingOccurrences(of: "{name}", with: name)
     }
+
+    func substitutingDestination(_ destination: String) -> String {
+        replacingOccurrences(of: "{destination}", with: destination)
+    }
+
+    func substitutingReason(_ reason: String) -> String {
+        replacingOccurrences(of: "{reason}", with: reason)
+    }
+
+    func substitutingStatus(_ status: String) -> String {
+        replacingOccurrences(of: "{status}", with: status)
+    }
+
+    func substitutingPlaceholders(_ values: [String: String]) -> String {
+        values.reduce(self) { result, pair in
+            result.replacingOccurrences(of: "{\(pair.key)}", with: pair.value)
+        }
+    }
 }

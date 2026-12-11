@@ -33,6 +33,8 @@
 		A1B2C3D4E5F60089 /* VoiceModeration.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6008A /* VoiceModeration.swift */; };
 		A1B2C3D4E5F6008B /* VoiceProcessingSettingsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6008C /* VoiceProcessingSettingsStore.swift */; };
 		A1B2C3D4E5F6008D /* VoiceModerationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6008E /* VoiceModerationView.swift */; };
+		A1B2C3D4E5F603DC /* ViewerNotice.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603DD /* ViewerNotice.swift */; };
+		A1B2C3D4E5F603DE /* ViewerNoticeBannerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603DF /* ViewerNoticeBannerView.swift */; };
 		A1B2C3D4E5F60090 /* FilamentLights.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6008F /* FilamentLights.swift */; };
 		A1B2C3D4E5F60091 /* AccountCreation.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60092 /* AccountCreation.swift */; };
 		A1B2C3D4E5F60093 /* AccountCreationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60094 /* AccountCreationView.swift */; };
@@ -363,6 +365,8 @@
 		A1B2C3D4E5F6008A /* VoiceModeration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceModeration.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6008C /* VoiceProcessingSettingsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceProcessingSettingsStore.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6008E /* VoiceModerationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceModerationView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F603DD /* ViewerNotice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewerNotice.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F603DF /* ViewerNoticeBannerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewerNoticeBannerView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6008F /* FilamentLights.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilamentLights.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60092 /* AccountCreation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountCreation.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60094 /* AccountCreationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountCreationView.swift; sourceTree = "<group>"; };
@@ -708,6 +712,8 @@
 				A1B2C3D4E5F6008A /* VoiceModeration.swift */,
 				A1B2C3D4E5F6008C /* VoiceProcessingSettingsStore.swift */,
 				A1B2C3D4E5F6008E /* VoiceModerationView.swift */,
+				A1B2C3D4E5F603DD /* ViewerNotice.swift */,
+				A1B2C3D4E5F603DF /* ViewerNoticeBannerView.swift */,
 				A1B2C3D4E5F60092 /* AccountCreation.swift */,
 				A1B2C3D4E5F60094 /* AccountCreationView.swift */,
 				A1B2C3D4E5F60096 /* RecordingConsent.swift */,
@@ -1150,6 +1156,8 @@
 				A1B2C3D4E5F60089 /* VoiceModeration.swift in Sources */,
 				A1B2C3D4E5F6008B /* VoiceProcessingSettingsStore.swift in Sources */,
 				A1B2C3D4E5F6008D /* VoiceModerationView.swift in Sources */,
+				A1B2C3D4E5F603DC /* ViewerNotice.swift in Sources */,
+				A1B2C3D4E5F603DE /* ViewerNoticeBannerView.swift in Sources */,
 				A1B2C3D4E5F60090 /* FilamentLights.swift in Sources */,
 				A1B2C3D4E5F60091 /* AccountCreation.swift in Sources */,
 				A1B2C3D4E5F60093 /* AccountCreationView.swift in Sources */,

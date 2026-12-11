@@ -2,8 +2,13 @@
 // LocalizationCatalogPolicy. No Xcode here: Apple proof
 // pending, UNVERIFIED-ON-APPLE. Python mirror:
 // LocalizationCatalogVectors.py.
+import Foundation
 import XCTest
+#if canImport(LinkpointCore)
+@testable import LinkpointCore
+#else
 @testable import Linkpoint
+#endif
 
 final class LocalizationCatalogPolicyTests: XCTestCase {
     typealias P = LocalizationCatalogPolicy
@@ -117,5 +122,218 @@ final class LocalizationCatalogPolicyTests: XCTestCase {
             "render_fallback_filament_init_failed")
         XCTAssertEqual(P.androidPseudoLocale, "en-rXA")
         XCTAssertEqual(P.minimumCoverage, 0.95, accuracy: 1e-9)
+    }
+
+    // MARK: - Scoped iOS Shell Localization Checks (U-63)
+
+    private func linkpointSourceDirectory() -> URL {
+        URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Linkpoint")
+    }
+
+    private func loadCatalogStrings() throws -> [String: [String: String]] {
+        let url = linkpointSourceDirectory().appendingPathComponent("Localizable.xcstrings")
+        let data = try Data(contentsOf: url)
+        let root = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: data) as? [String: Any],
+            "Localizable.xcstrings must decode as a JSON dictionary"
+        )
+        let strings = try XCTUnwrap(
+            root["strings"] as? [String: [String: Any]],
+            "Localizable.xcstrings must contain a strings dictionary"
+        )
+        var result: [String: [String: String]] = [:]
+        for (key, entry) in strings {
+            var perLocale: [String: String] = [:]
+            if let localizations = entry["localizations"] as? [String: [String: Any]] {
+                for (lang, locEntry) in localizations {
+                    if let stringUnit = locEntry["stringUnit"] as? [String: Any],
+                       let value = stringUnit["value"] as? String {
+                        perLocale[lang] = value
+                    }
+                }
+            }
+            result[key] = perLocale
+        }
+        return result
+    }
+
+    func testMigratedPrimaryViewsPassCoverageGuardrail() throws {
+        let dir = linkpointSourceDirectory()
+        let migratedFiles = [
+            "LoginView.swift",
+            "LanguageSettingsView.swift",
+            "LinkpointApp.swift",
+            "ViewerNoticeBannerView.swift",
+        ]
+        let sources: [(name: String, text: String)] = try migratedFiles.map { name in
+            let text = try String(
+                contentsOf: dir.appendingPathComponent(name),
+                encoding: .utf8
+            )
+            return (name: name, text: text)
+        }
+        let report = P.coverage(sources: sources)
+        XCTAssertGreaterThan(report.localized, 0)
+        XCTAssertEqual(
+            report.hardcoded,
+            0,
+            "Unexpected hardcoded Text literals in migrated views: \(report.offenders)"
+        )
+        XCTAssertTrue(report.offenders.isEmpty)
+        XCTAssertTrue(report.passes)
+    }
+
+    func testCatalogNamespacesReportedSeparately() throws {
+        let catalog = try loadCatalogStrings()
+        let dottedKeys = Set(catalog.keys.filter { $0.contains(".") })
+        let snakeCaseKeys = Set(catalog.keys.filter { !$0.contains(".") })
+
+        XCTAssertGreaterThanOrEqual(dottedKeys.count, 350)
+        XCTAssertEqual(snakeCaseKeys.count, 746)
+
+        for lang in ["en", "fr", "ja"] {
+            let translatedDotted = Set(dottedKeys.filter { key in
+                guard let value = catalog[key]?[lang] else { return false }
+                return !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            })
+            XCTAssertEqual(
+                P.localeCoverage(translatedKeys: translatedDotted, catalogKeys: dottedKeys),
+                1.0,
+                accuracy: 1e-9,
+                "All dotted keys must have non-empty \(lang) translations"
+            )
+        }
+
+        let translatedSnakeEn = Set(snakeCaseKeys.filter { key in
+            guard let value = catalog[key]?["en"] else { return false }
+            return !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        })
+        XCTAssertEqual(
+            P.localeCoverage(translatedKeys: translatedSnakeEn, catalogKeys: snakeCaseKeys),
+            1.0,
+            accuracy: 1e-9,
+            "All snake_case keys must have non-empty English source strings"
+        )
+    }
+
+    func testLoginViewConsumesAllSixteenLoginKeys() throws {
+        let catalog = try loadCatalogStrings()
+        let loginKeys = catalog.keys.filter { $0.hasPrefix("login.") }.sorted()
+        XCTAssertEqual(loginKeys.count, 16)
+
+        let loginSource = try String(
+            contentsOf: linkpointSourceDirectory().appendingPathComponent("LoginView.swift"),
+            encoding: .utf8
+        )
+        for key in loginKeys {
+            XCTAssertTrue(
+                loginSource.contains("\"\(key)\""),
+                "LoginView.swift must consume catalog key \(key)"
+            )
+        }
+    }
+
+    func testTeleportSessionLocalStatesLocalizedInFrenchAndJapanese() throws {
+        let catalog = try loadCatalogStrings()
+        let resolver: (String, String, Locale) -> String = { key, fallback, locale in
+            let lang = locale.identifier.split(separator: "-").first.map(String.init) ?? "en"
+            return catalog[key]?[lang] ?? fallback
+        }
+
+        for lang in ["fr", "ja"] {
+            let store = TeleportSessionStore()
+            store.localeProvider = { Locale(identifier: lang) }
+            store.stringResolver = resolver
+
+            let expectedResolving = try XCTUnwrap(catalog["session.teleport.resolving"]?[lang])
+                .replacingOccurrences(of: "{destination}", with: "Sandbox")
+            let started = store.startTeleportSession(destination: "Sandbox")
+            XCTAssertEqual(started.statusText, expectedResolving)
+            XCTAssertFalse(started.statusText.contains("Resolving "))
+
+            let expectedFailed = try XCTUnwrap(catalog["session.teleport.failed"]?[lang])
+                .replacingOccurrences(of: "{reason}", with: "Timeout")
+            store.failTeleportSession(reason: "Timeout", attemptId: started.attemptId)
+            XCTAssertEqual(store.session?.statusText, expectedFailed)
+            XCTAssertFalse((store.session?.statusText ?? "").contains("Teleport failed:"))
+
+            let expectedArrived = try XCTUnwrap(catalog["session.teleport.arrived"]?[lang])
+            store.completeTeleportSession(regionName: "Sandbox")
+            XCTAssertEqual(store.session?.statusText, expectedArrived)
+            XCTAssertFalse((store.session?.statusText ?? "").contains("Arrived at destination"))
+
+            store.clearSession()
+            let expectedDestination = try XCTUnwrap(catalog["session.teleport.destination"]?[lang])
+            store.updateTeleportProgress(phase: .contacting, stepPercent: 40, statusText: "...")
+            XCTAssertEqual(store.session?.destination, expectedDestination)
+        }
+    }
+
+    func testAllTwentyViewerNoticeKeysResolveAndRoute() throws {
+        let catalog = try loadCatalogStrings()
+        XCTAssertEqual(ViewerNoticeKey.allCases.count, 20)
+
+        let resolver: (String, Locale) -> String? = { key, locale in
+            let lang = locale.identifier.split(separator: "-").first.map(String.init) ?? "en"
+            return catalog[key]?[lang]
+        }
+
+        let substitutions = [
+            "name": "Orbital",
+            "reason": "timeout",
+            "status": "503",
+        ]
+
+        let queue = ViewerNoticeQueue()
+        for key in ViewerNoticeKey.allCases {
+            for lang in ["en", "fr", "ja"] {
+                let rawTemplate = try XCTUnwrap(
+                    catalog[key.rawValue]?[lang],
+                    "Missing \(lang) translation for ViewerNoticeKey \(key.rawValue)"
+                )
+                XCTAssertFalse(rawTemplate.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+
+                let resolved = key.localizedMessage(
+                    locale: Locale(identifier: lang),
+                    substitutions: substitutions,
+                    resolver: resolver
+                )
+                XCTAssertFalse(resolved.isEmpty)
+                XCTAssertFalse(resolved.contains("{name}"), "Unreplaced {name} in \(key.rawValue) (\(lang))")
+                XCTAssertFalse(resolved.contains("{reason}"), "Unreplaced {reason} in \(key.rawValue) (\(lang))")
+                XCTAssertFalse(resolved.contains("{status}"), "Unreplaced {status} in \(key.rawValue) (\(lang))")
+            }
+
+            let enMessage = key.localizedMessage(
+                locale: Locale(identifier: "en"),
+                substitutions: substitutions,
+                resolver: resolver
+            )
+            queue.enqueue(
+                ViewerNoticeItem(
+                    key: key.rawValue,
+                    category: key.category,
+                    message: enMessage,
+                    isDisconnect: key.isDisconnect
+                )
+            )
+        }
+
+        XCTAssertEqual(queue.items.count, 20)
+        XCTAssertNotNil(queue.latest(in: .camera))
+        XCTAssertNotNil(queue.latest(in: .textMode))
+        XCTAssertNotNil(queue.latest(in: .session))
+        XCTAssertNotNil(queue.latest(in: .chat))
+        XCTAssertNotNil(queue.latest(in: .group))
+
+        queue.dismiss(category: .camera)
+        XCTAssertNil(queue.latest(in: .camera))
+        XCTAssertEqual(queue.items.count, 17)
+
+        queue.clear()
+        XCTAssertTrue(queue.items.isEmpty)
     }
 }
