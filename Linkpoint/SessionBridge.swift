@@ -9008,10 +9008,17 @@ final class SessionBridge: ObservableObject {
     /// the next foregrounding surfaces the login screen again.
     /// Background UDP keepalive is an open follow-up, not assumed.
     func scenePhaseChanged(_ phase: ScenePhase) {
-        // No-op in this milestone beyond the documented contract
-        // above; the hook exists so the lifecycle decision has one
-        // home when the world view lands.
-        _ = phase
+        switch phase {
+        case .background:
+            backgroundCacheEngine?.pause()
+        case .active:
+            backgroundCacheEngine?.resume()
+        case .inactive:
+            // Leave transient system overlays unhandled so timers do not thrash.
+            break
+        @unknown default:
+            break
+        }
     }
 
     // MARK: - Device id (Keychain)
