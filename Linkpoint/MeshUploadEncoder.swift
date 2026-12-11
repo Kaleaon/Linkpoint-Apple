@@ -163,137 +163,21 @@ enum MeshUploadEncoder {
     /// or unit transform), normals NOT renormalized, computed only when the
     /// size mismatches. Distinct from `ColladaToGltfConverter.convert`.
     static func parseCollada(_ xmlBytes: Data, fileName: String = "mesh.dae") throws -> ParsedModel {
-        let headText = String(decoding: xmlBytes.prefix(8192), as: UTF8.self).uppercased()
-        if headText.contains("<!DOCTYPE") || headText.contains("<!ENTITY") {
-            throw AssetUploadError.malformedMesh("Invalid Collada (.dae) XML: DOCTYPE / ENTITY declarations are not allowed")
-        }
-        let doc: XmlElement
-        do {
-            doc = try XmlElement.parse(xmlBytes)
-        } catch {
-            throw AssetUploadError.malformedMesh("Invalid Collada (.dae) XML: \(error.localizedDescription)")
-        }
-        var submeshes: [SubmeshInput] = []
-        let geometries = doc.descendants(named: "geometry")
-        for (gIdx, geomEl) in geometries.enumerated() {
-            let geomName = geomEl.attributes["name"].flatMap { $0.isEmpty ? nil : $0 }
-                ?? geomEl.attributes["id"].flatMap { $0.isEmpty ? nil : $0 }
-                ?? "Geometry #\(gIdx)"
-            guard let meshEl = geomEl.firstChild(named: "mesh") else { continue }
-
-            var floatArrays: [String: (values: [Float], stride: Int)] = [:]
-            for src in meshEl.children(named: "source") {
-                guard let srcId = src.attributes["id"], !srcId.isEmpty,
-                      let fa = src.firstChild(named: "float_array") else { continue }
-                let floats = parseFloatList(fa.text)
-                let accessor = src.firstChild(named: "technique_common")?.firstChild(named: "accessor")
-                let stride = accessor?.attributes["stride"].flatMap(Int.init) ?? 3
-                if !floats.isEmpty { floatArrays[srcId] = (floats, stride) }
-            }
-
-            var vertexPosMap: [String: String] = [:]
-            for vertsEl in meshEl.children(named: "vertices") {
-                guard let vid = vertsEl.attributes["id"], !vid.isEmpty else { continue }
-                for inp in vertsEl.children(named: "input") {
-                    guard inp.attributes["semantic"] == "POSITION",
-                          let refRaw = inp.attributes["source"], !refRaw.isEmpty else { continue }
-                    let ref = refRaw.hasPrefix("#") ? String(refRaw.dropFirst()) : refRaw
-                    vertexPosMap[vid] = ref
-                }
-            }
-
-            let primGroups = meshEl.children(named: "triangles") + meshEl.children(named: "polylist")
-            for (pIdx, pg) in primGroups.enumerated() {
-                let inputs = pg.children(named: "input")
-                guard !inputs.isEmpty else { continue }
-                var maxOffset = 0
-                var posSrcId: String?; var posOffset = -1
-                var normSrcId: String?; var normOffset = -1
-                var uvSrcId: String?; var uvOffset = -1
-                for inp in inputs {
-                    let sem = inp.attributes["semantic"] ?? ""
-                    let off = inp.attributes["offset"].flatMap(Int.init) ?? 0
-                    maxOffset = max(maxOffset, off)
-                    let rawSrcRaw = inp.attributes["source"] ?? ""
-                    let rawSrc = rawSrcRaw.hasPrefix("#") ? String(rawSrcRaw.dropFirst()) : rawSrcRaw
-                    switch sem {
-                    case "VERTEX": posSrcId = vertexPosMap[rawSrc] ?? rawSrc; posOffset = off
-                    case "POSITION": posSrcId = rawSrc; posOffset = off
-                    case "NORMAL": normSrcId = rawSrc; normOffset = off
-                    case "TEXCOORD": if uvSrcId == nil { uvSrcId = rawSrc; uvOffset = off }
-                    default: break
-                    }
-                }
-                guard let posSrcId, let posData = floatArrays[posSrcId] else { continue }
-                let normData = normSrcId.flatMap { floatArrays[$0] }
-                let uvData = uvSrcId.flatMap { floatArrays[$0] }
-                let stride = maxOffset + 1
-
-                let rawIndices = parseIntList(pg.firstChild(named: "p")?.text ?? "")
-                guard rawIndices.count >= stride * 3 else { continue }
-                let vcountList: [Int] = pg.name == "polylist"
-                    ? parseIntList(pg.firstChild(named: "vcount")?.text ?? "") : []
-
-                let cornerCount = rawIndices.count / stride
-                var triCorners: [Int] = []
-                if vcountList.isEmpty {
-                    for c in 0..<(cornerCount - (cornerCount % 3)) { triCorners.append(c) }
-                } else {
-                    var cursor = 0
-                    for vc in vcountList {
-                        if cursor + vc > cornerCount { break }
-                        if vc >= 3 {
-                            for k in 1..<(vc - 1) {
-                                triCorners.append(cursor)
-                                triCorners.append(cursor + k)
-                                triCorners.append(cursor + k + 1)
-                            }
-                        }
-                        cursor += vc
-                    }
-                }
-                guard triCorners.count >= 3 else { continue }
-
-                var vertKeyMap: [String: Int] = [:]
-                var outPos: [Float] = []
-                var outNorm: [Float] = []
-                var outUv: [Float] = []
-                var outIdx: [Int] = Array(repeating: 0, count: triCorners.count)
-
-                for (i, corner) in triCorners.enumerated() {
-                    let base = corner * stride
-                    let pi = rawIndices[base + posOffset]
-                    let ni = normOffset >= 0 ? rawIndices[base + normOffset] : -1
-                    let ui = uvOffset >= 0 ? rawIndices[base + uvOffset] : -1
-                    let key = "\(pi)/\(ni)/\(ui)"
-                    if let mapped = vertKeyMap[key] { outIdx[i] = mapped; continue }
-                    let idx = vertKeyMap.count
-                    vertKeyMap[key] = idx
-                    let pStride = posData.stride
-                    outPos.append(pi * pStride < posData.values.count ? posData.values[pi * pStride] : 0)
-                    outPos.append(pi * pStride + 1 < posData.values.count ? posData.values[pi * pStride + 1] : 0)
-                    outPos.append(pi * pStride + 2 < posData.values.count ? posData.values[pi * pStride + 2] : 0)
-                    if let normData, ni >= 0 {
-                        let nStride = normData.stride
-                        outNorm.append(ni * nStride < normData.values.count ? normData.values[ni * nStride] : 0)
-                        outNorm.append(ni * nStride + 1 < normData.values.count ? normData.values[ni * nStride + 1] : 0)
-                        outNorm.append(ni * nStride + 2 < normData.values.count ? normData.values[ni * nStride + 2] : 1)
-                    }
-                    if let uvData, ui >= 0 {
-                        let uStride = uvData.stride
-                        outUv.append(ui * uStride < uvData.values.count ? uvData.values[ui * uStride] : 0)
-                        outUv.append(ui * uStride + 1 < uvData.values.count ? uvData.values[ui * uStride + 1] : 0)
-                    }
-                    outIdx[i] = idx
-                }
-
-                let posArr = outPos
-                let normArr: [Float] = outNorm.count == posArr.count ? outNorm : computeNormals(posArr, indices: outIdx)
-                let uvArr: [Float] = outUv.count == (posArr.count / 3) * 2
-                    ? outUv : [Float](repeating: 0, count: (posArr.count / 3) * 2)
-                submeshes.append(SubmeshInput(name: "\(geomName) #\(pIdx)", positions: posArr, normals: normArr, uvs: uvArr, indices: outIdx))
-            }
-        }
+        let doc = try ColladaMeshParser.parseXmlDocument(
+            xmlBytes,
+            wrapError: AssetUploadError.malformedMesh
+        )
+        let parseOptions = ColladaMeshParser.Options(
+            scale: 1,
+            rotateZUp: false,
+            rotateXUp: false,
+            mapVertexNormalAndUv: false,
+            renormalizeProvidedNormals: false,
+            zeroNormalFallback: SceneMath.Vec3(0, 0, 1)
+        )
+        let submeshes = ColladaMeshParser
+            .parseGeometries(in: doc, options: parseOptions)
+            .map { $0.submesh }
         let modelName = fileName.split(separator: "/").last
             .map { String($0).split(separator: ".").dropLast().joined(separator: ".") }
             .flatMap { $0.isEmpty ? nil : $0 } ?? "ColladaMesh"
@@ -478,14 +362,6 @@ enum MeshUploadEncoder {
         } catch {
             throw AssetUploadError.malformedMesh("zlib deflate failed")
         }
-    }
-
-    private static func parseFloatList(_ raw: String) -> [Float] {
-        raw.split { $0.isWhitespace }.compactMap { Float($0) }
-    }
-
-    private static func parseIntList(_ raw: String) -> [Int] {
-        raw.split { $0.isWhitespace }.compactMap { Int($0) }
     }
 }
 

@@ -91,18 +91,10 @@ enum ColladaToGltfConverter {
         let started = Date()
         guard !daeBytes.isEmpty else { throw AssetUploadError.emptyPayload }
 
-        // Hardening: reject DOCTYPE / ENTITY declarations before parsing
-        // (trunk: disallow-doctype-decl + external entities disabled).
-        let headText = String(decoding: daeBytes.prefix(8192), as: UTF8.self).uppercased()
-        if headText.contains("<!DOCTYPE") || headText.contains("<!ENTITY") {
-            throw AssetUploadError.conversionFailed("Invalid Collada (.dae) XML: DOCTYPE / ENTITY declarations are not allowed")
-        }
-        let doc: XmlElement
-        do {
-            doc = try XmlElement.parse(daeBytes)
-        } catch {
-            throw AssetUploadError.conversionFailed("Invalid Collada (.dae) XML: \(error.localizedDescription)")
-        }
+        let doc = try ColladaMeshParser.parseXmlDocument(
+            daeBytes,
+            wrapError: AssetUploadError.conversionFailed
+        )
 
         // 1. Parse <asset> metadata.
         let assetEl = doc.descendants(named: "asset").first
@@ -172,156 +164,21 @@ enum ColladaToGltfConverter {
             let submesh: SubmeshInput
             let materialIndex: Int?
         }
-        var primitives: [PrimitiveWithMaterial] = []
-        let geometries = doc.descendants(named: "geometry")
-        for (gIdx, geomEl) in geometries.enumerated() {
-            let geomName = geomEl.attributes["name"].flatMap { $0.isEmpty ? nil : $0 }
-                ?? geomEl.attributes["id"].flatMap { $0.isEmpty ? nil : $0 }
-                ?? "Geometry #\(gIdx)"
-            guard let meshEl = geomEl.firstChild(named: "mesh") else { continue }
-
-            var floatArrays: [String: (values: [Float], stride: Int)] = [:]
-            for src in meshEl.children(named: "source") {
-                guard let srcId = src.attributes["id"], !srcId.isEmpty else { continue }
-                guard let fa = src.firstChild(named: "float_array") else { continue }
-                let floats = parseFloatList(fa.text)
-                let accessor = src.firstChild(named: "technique_common")?.firstChild(named: "accessor")
-                let stride = accessor?.attributes["stride"].flatMap(Int.init) ?? 3
-                if !floats.isEmpty { floatArrays[srcId] = (floats, stride) }
+        let parseOptions = ColladaMeshParser.Options(
+            scale: scale,
+            rotateZUp: rotateZUp,
+            rotateXUp: rotateXUp,
+            mapVertexNormalAndUv: true,
+            renormalizeProvidedNormals: true,
+            zeroNormalFallback: SceneMath.Vec3(0, 1, 0)
+        )
+        let primitives: [PrimitiveWithMaterial] = ColladaMeshParser
+            .parseGeometries(in: doc, options: parseOptions)
+            .map { parsed in
+                let matIdx = symbolToMaterialIdx[parsed.materialSymbol]
+                    ?? materialIndexById[parsed.materialSymbol]
+                return PrimitiveWithMaterial(submesh: parsed.submesh, materialIndex: matIdx)
             }
-
-            var vertexPosMap: [String: String] = [:]
-            var vertexNormMap: [String: String] = [:]
-            var vertexUvMap: [String: String] = [:]
-            for vertsEl in meshEl.children(named: "vertices") {
-                guard let vid = vertsEl.attributes["id"], !vid.isEmpty else { continue }
-                for inp in vertsEl.children(named: "input") {
-                    guard let refRaw = inp.attributes["source"], !refRaw.isEmpty else { continue }
-                    let ref = refRaw.hasPrefix("#") ? String(refRaw.dropFirst()) : refRaw
-                    switch inp.attributes["semantic"] {
-                    case "POSITION": vertexPosMap[vid] = ref
-                    case "NORMAL": vertexNormMap[vid] = ref
-                    case "TEXCOORD": if vertexUvMap[vid] == nil { vertexUvMap[vid] = ref }
-                    default: break
-                    }
-                }
-            }
-
-            let primGroups = meshEl.children(named: "triangles") + meshEl.children(named: "polylist")
-            for (pIdx, pg) in primGroups.enumerated() {
-                let inputs = pg.children(named: "input")
-                guard !inputs.isEmpty else { continue }
-                var maxOffset = 0
-                var posSrcId: String?; var posOffset = -1
-                var normSrcId: String?; var normOffset = -1
-                var uvSrcId: String?; var uvOffset = -1
-                for inp in inputs {
-                    let sem = inp.attributes["semantic"] ?? ""
-                    let off = inp.attributes["offset"].flatMap(Int.init) ?? 0
-                    maxOffset = max(maxOffset, off)
-                    let rawSrcRaw = inp.attributes["source"] ?? ""
-                    let rawSrc = rawSrcRaw.hasPrefix("#") ? String(rawSrcRaw.dropFirst()) : rawSrcRaw
-                    switch sem {
-                    case "VERTEX":
-                        posSrcId = vertexPosMap[rawSrc] ?? rawSrc
-                        posOffset = off
-                        if normSrcId == nil, let mapped = vertexNormMap[rawSrc] {
-                            normSrcId = mapped; normOffset = off
-                        }
-                        if uvSrcId == nil, let mapped = vertexUvMap[rawSrc] {
-                            uvSrcId = mapped; uvOffset = off
-                        }
-                    case "POSITION": posSrcId = rawSrc; posOffset = off
-                    case "NORMAL": normSrcId = rawSrc; normOffset = off
-                    case "TEXCOORD":
-                        if uvSrcId == nil { uvSrcId = rawSrc; uvOffset = off }
-                    default: break
-                    }
-                }
-                guard let posSrcId, let posData = floatArrays[posSrcId] else { continue }
-                let normData = normSrcId.flatMap { floatArrays[$0] }
-                let uvData = uvSrcId.flatMap { floatArrays[$0] }
-                let stride = maxOffset + 1
-
-                let rawIndices = parseIntList(pg.firstChild(named: "p")?.text ?? "")
-                guard rawIndices.count >= stride * 3 else { continue }
-                let vcountList: [Int] = pg.name == "polylist"
-                    ? parseIntList(pg.firstChild(named: "vcount")?.text ?? "") : []
-
-                let cornerCount = rawIndices.count / stride
-                var triCorners: [Int] = []
-                triCorners.reserveCapacity(cornerCount)
-                if vcountList.isEmpty {
-                    for c in 0..<(cornerCount - (cornerCount % 3)) { triCorners.append(c) }
-                } else {
-                    var cursor = 0
-                    for vc in vcountList {
-                        if cursor + vc > cornerCount { break }
-                        if vc >= 3 {
-                            for k in 1..<(vc - 1) {
-                                triCorners.append(cursor)
-                                triCorners.append(cursor + k)
-                                triCorners.append(cursor + k + 1)
-                            }
-                        }
-                        cursor += vc
-                    }
-                }
-                guard triCorners.count >= 3 else { continue }
-
-                var vertKeyMap: [String: Int] = [:]
-                var outPos: [Float] = []
-                var outNorm: [Float] = []
-                var outUv: [Float] = []
-                var outIdx: [Int] = Array(repeating: 0, count: triCorners.count)
-
-                for (i, corner) in triCorners.enumerated() {
-                    let base = corner * stride
-                    let pi = rawIndices[base + posOffset]
-                    let ni = normOffset >= 0 ? rawIndices[base + normOffset] : -1
-                    let ui = uvOffset >= 0 ? rawIndices[base + uvOffset] : -1
-                    let key = "\(pi)/\(ni)/\(ui)"
-                    if let mapped = vertKeyMap[key] {
-                        outIdx[i] = mapped
-                        continue
-                    }
-                    let idx = vertKeyMap.count
-                    vertKeyMap[key] = idx
-                    let pStride = posData.stride
-                    let rx = (pi * pStride < posData.values.count ? posData.values[pi * pStride] : 0) * scale
-                    let ry = (pi * pStride + 1 < posData.values.count ? posData.values[pi * pStride + 1] : 0) * scale
-                    let rz = (pi * pStride + 2 < posData.values.count ? posData.values[pi * pStride + 2] : 0) * scale
-                    transformVec3(rx, ry, rz, rotateZUp: rotateZUp, rotateXUp: rotateXUp, into: &outPos)
-
-                    if let normData, ni >= 0 {
-                        let nStride = normData.stride
-                        let nx = ni * nStride < normData.values.count ? normData.values[ni * nStride] : 0
-                        let ny = ni * nStride + 1 < normData.values.count ? normData.values[ni * nStride + 1] : 0
-                        let nz = ni * nStride + 2 < normData.values.count ? normData.values[ni * nStride + 2] : 1
-                        transformVec3(nx, ny, nz, rotateZUp: rotateZUp, rotateXUp: rotateXUp, into: &outNorm)
-                    }
-                    if let uvData, ui >= 0 {
-                        let uStride = uvData.stride
-                        outUv.append(ui * uStride < uvData.values.count ? uvData.values[ui * uStride] : 0)
-                        outUv.append(ui * uStride + 1 < uvData.values.count ? uvData.values[ui * uStride + 1] : 0)
-                    }
-                    outIdx[i] = idx
-                }
-
-                let posArr = outPos
-                let normArr: [Float] = outNorm.count == posArr.count
-                    ? normalizeVec3Array(outNorm) : computeNormals(posArr, indices: outIdx)
-                let uvArr: [Float] = outUv.count == (posArr.count / 3) * 2
-                    ? outUv : [Float](repeating: 0, count: (posArr.count / 3) * 2)
-
-                let matSym = pg.attributes["material"] ?? ""
-                let matIdx = symbolToMaterialIdx[matSym] ?? materialIndexById[matSym]
-                primitives.append(PrimitiveWithMaterial(
-                    submesh: SubmeshInput(name: "\(geomName) #\(pIdx)", positions: posArr, normals: normArr, uvs: uvArr, indices: outIdx),
-                    materialIndex: matIdx
-                ))
-            }
-        }
 
         guard !primitives.isEmpty else { throw AssetUploadError.noTriangulatedGeometry }
 
@@ -526,8 +383,8 @@ enum ColladaToGltfConverter {
                   let tech = profile.firstChild(named: "technique") else { continue }
             guard let shader = tech.firstChild(named: "phong") ?? tech.firstChild(named: "blinn")
                     ?? tech.firstChild(named: "lambert") ?? tech.firstChild(named: "constant") else { continue }
-            let diffuseColor = shader.firstChild(named: "diffuse")?.firstChild(named: "color").map { parseFloatList($0.text) }
-            let emissionColor = shader.firstChild(named: "emission")?.firstChild(named: "color").map { parseFloatList($0.text) }
+            let diffuseColor = shader.firstChild(named: "diffuse")?.firstChild(named: "color").map { ColladaMeshParser.parseFloatList($0.text) }
+            let emissionColor = shader.firstChild(named: "emission")?.firstChild(named: "color").map { ColladaMeshParser.parseFloatList($0.text) }
             let shininess = shader.firstChild(named: "shininess")?.firstChild(named: "float")
                 .flatMap { Float($0.text.trimmingCharacters(in: .whitespacesAndNewlines)) }
             let baseColor: [Float]
@@ -562,21 +419,6 @@ enum ColladaToGltfConverter {
 
     // MARK: - Vector helpers (trunk spellings kept)
 
-    private static func transformVec3(
-        _ x: Float, _ y: Float, _ z: Float,
-        rotateZUp: Bool, rotateXUp: Bool, into dst: inout [Float]
-    ) {
-        if rotateZUp {
-            // Right-handed Z-up -> Y-up (-90° around X): (x, y, z) -> (x, z, -y)
-            dst.append(contentsOf: [x, z, -y])
-        } else if rotateXUp {
-            // Right-handed X-up -> Y-up (+90° around Z): (x, y, z) -> (-y, x, z)
-            dst.append(contentsOf: [-y, x, z])
-        } else {
-            dst.append(contentsOf: [x, y, z])
-        }
-    }
-
     // Cycle 460: central SceneMath (Android PR #116);
     // Collada fallback is +Y, eps 1e-12, as before.
     static func normalizeVec3Array(_ n: [Float]) -> [Float] {
@@ -593,13 +435,261 @@ enum ColladaToGltfConverter {
     }
 
     private static func clamp01(_ v: Float) -> Float { max(0, min(1, v)) }
+}
 
-    private static func parseFloatList(_ raw: String) -> [Float] {
+// MARK: - Shared COLLADA XML & geometry parser
+
+/// Module-private COLLADA (`.dae`) XML hardening and geometry parser shared by
+/// `ColladaToGltfConverter` and `MeshUploadEncoder`.
+enum ColladaMeshParser {
+
+    struct Options {
+        var scale: Float = 1
+        var rotateZUp: Bool = false
+        var rotateXUp: Bool = false
+        var mapVertexNormalAndUv: Bool = false
+        var renormalizeProvidedNormals: Bool = false
+        var zeroNormalFallback: SceneMath.Vec3 = SceneMath.Vec3(0, 0, 1)
+    }
+
+    struct ParsedPrimitive {
+        let submesh: SubmeshInput
+        let materialSymbol: String
+    }
+
+    /// Pre-scan raw XML bytes for forbidden `<!DOCTYPE` / `<!ENTITY` declarations
+    /// (first 8192 bytes, case-insensitive) and parse into an `XmlElement` tree.
+    static func parseXmlDocument(
+        _ xmlBytes: Data,
+        wrapError: (String) -> Error
+    ) throws -> XmlElement {
+        // Hardening: reject DOCTYPE / ENTITY declarations before parsing
+        // (trunk: disallow-doctype-decl + external entities disabled).
+        let headText = String(decoding: xmlBytes.prefix(8192), as: UTF8.self).uppercased()
+        if headText.contains("<!DOCTYPE") || headText.contains("<!ENTITY") {
+            throw wrapError("Invalid Collada (.dae) XML: DOCTYPE / ENTITY declarations are not allowed")
+        }
+        do {
+            return try XmlElement.parse(xmlBytes)
+        } catch {
+            throw wrapError("Invalid Collada (.dae) XML: \(error.localizedDescription)")
+        }
+    }
+
+    /// Parse all `<geometry>` elements in `doc`, triangulating `<triangles>` and
+    /// `<polylist>` primitives and deduplicating vertices by `pi/ni/ui`.
+    static func parseGeometries(
+        in doc: XmlElement,
+        options: Options = Options()
+    ) -> [ParsedPrimitive] {
+        var primitives: [ParsedPrimitive] = []
+        let geometries = doc.descendants(named: "geometry")
+        for (gIdx, geomEl) in geometries.enumerated() {
+            let geomName = geomEl.attributes["name"].flatMap { $0.isEmpty ? nil : $0 }
+                ?? geomEl.attributes["id"].flatMap { $0.isEmpty ? nil : $0 }
+                ?? "Geometry #\(gIdx)"
+            guard let meshEl = geomEl.firstChild(named: "mesh") else { continue }
+
+            var floatArrays: [String: (values: [Float], stride: Int)] = [:]
+            for src in meshEl.children(named: "source") {
+                guard let srcId = src.attributes["id"], !srcId.isEmpty,
+                      let fa = src.firstChild(named: "float_array") else { continue }
+                let floats = parseFloatList(fa.text)
+                let accessor = src.firstChild(named: "technique_common")?.firstChild(named: "accessor")
+                let stride = accessor?.attributes["stride"].flatMap(Int.init) ?? 3
+                if !floats.isEmpty { floatArrays[srcId] = (floats, stride) }
+            }
+
+            var vertexPosMap: [String: String] = [:]
+            var vertexNormMap: [String: String] = [:]
+            var vertexUvMap: [String: String] = [:]
+            for vertsEl in meshEl.children(named: "vertices") {
+                guard let vid = vertsEl.attributes["id"], !vid.isEmpty else { continue }
+                for inp in vertsEl.children(named: "input") {
+                    guard let refRaw = inp.attributes["source"], !refRaw.isEmpty else { continue }
+                    let ref = refRaw.hasPrefix("#") ? String(refRaw.dropFirst()) : refRaw
+                    switch inp.attributes["semantic"] {
+                    case "POSITION":
+                        vertexPosMap[vid] = ref
+                    case "NORMAL":
+                        if options.mapVertexNormalAndUv {
+                            vertexNormMap[vid] = ref
+                        }
+                    case "TEXCOORD":
+                        if options.mapVertexNormalAndUv && vertexUvMap[vid] == nil {
+                            vertexUvMap[vid] = ref
+                        }
+                    default:
+                        break
+                    }
+                }
+            }
+
+            let primGroups = meshEl.children(named: "triangles") + meshEl.children(named: "polylist")
+            for (pIdx, pg) in primGroups.enumerated() {
+                let inputs = pg.children(named: "input")
+                guard !inputs.isEmpty else { continue }
+                var maxOffset = 0
+                var posSrcId: String?; var posOffset = -1
+                var normSrcId: String?; var normOffset = -1
+                var uvSrcId: String?; var uvOffset = -1
+                for inp in inputs {
+                    let sem = inp.attributes["semantic"] ?? ""
+                    let off = inp.attributes["offset"].flatMap(Int.init) ?? 0
+                    maxOffset = max(maxOffset, off)
+                    let rawSrcRaw = inp.attributes["source"] ?? ""
+                    let rawSrc = rawSrcRaw.hasPrefix("#") ? String(rawSrcRaw.dropFirst()) : rawSrcRaw
+                    switch sem {
+                    case "VERTEX":
+                        posSrcId = vertexPosMap[rawSrc] ?? rawSrc
+                        posOffset = off
+                        if options.mapVertexNormalAndUv {
+                            if normSrcId == nil, let mapped = vertexNormMap[rawSrc] {
+                                normSrcId = mapped; normOffset = off
+                            }
+                            if uvSrcId == nil, let mapped = vertexUvMap[rawSrc] {
+                                uvSrcId = mapped; uvOffset = off
+                            }
+                        }
+                    case "POSITION": posSrcId = rawSrc; posOffset = off
+                    case "NORMAL": normSrcId = rawSrc; normOffset = off
+                    case "TEXCOORD":
+                        if uvSrcId == nil { uvSrcId = rawSrc; uvOffset = off }
+                    default: break
+                    }
+                }
+                guard let posSrcId, let posData = floatArrays[posSrcId] else { continue }
+                let normData = normSrcId.flatMap { floatArrays[$0] }
+                let uvData = uvSrcId.flatMap { floatArrays[$0] }
+                let stride = maxOffset + 1
+
+                let rawIndices = parseIntList(pg.firstChild(named: "p")?.text ?? "")
+                guard rawIndices.count >= stride * 3 else { continue }
+                let vcountList: [Int] = pg.name == "polylist"
+                    ? parseIntList(pg.firstChild(named: "vcount")?.text ?? "") : []
+
+                let cornerCount = rawIndices.count / stride
+                var triCorners: [Int] = []
+                triCorners.reserveCapacity(cornerCount)
+                if vcountList.isEmpty {
+                    for c in 0..<(cornerCount - (cornerCount % 3)) { triCorners.append(c) }
+                } else {
+                    var cursor = 0
+                    for vc in vcountList {
+                        if cursor + vc > cornerCount { break }
+                        if vc >= 3 {
+                            for k in 1..<(vc - 1) {
+                                triCorners.append(cursor)
+                                triCorners.append(cursor + k)
+                                triCorners.append(cursor + k + 1)
+                            }
+                        }
+                        cursor += vc
+                    }
+                }
+                guard triCorners.count >= 3 else { continue }
+
+                var vertKeyMap: [String: Int] = [:]
+                var outPos: [Float] = []
+                var outNorm: [Float] = []
+                var outUv: [Float] = []
+                var outIdx: [Int] = Array(repeating: 0, count: triCorners.count)
+
+                for (i, corner) in triCorners.enumerated() {
+                    let base = corner * stride
+                    let pi = rawIndices[base + posOffset]
+                    let ni = normOffset >= 0 ? rawIndices[base + normOffset] : -1
+                    let ui = uvOffset >= 0 ? rawIndices[base + uvOffset] : -1
+                    let key = "\(pi)/\(ni)/\(ui)"
+                    if let mapped = vertKeyMap[key] {
+                        outIdx[i] = mapped
+                        continue
+                    }
+                    let idx = vertKeyMap.count
+                    vertKeyMap[key] = idx
+                    let pStride = posData.stride
+                    let rx = (pi >= 0 && pi * pStride < posData.values.count ? posData.values[pi * pStride] : 0) * options.scale
+                    let ry = (pi >= 0 && pi * pStride + 1 < posData.values.count ? posData.values[pi * pStride + 1] : 0) * options.scale
+                    let rz = (pi >= 0 && pi * pStride + 2 < posData.values.count ? posData.values[pi * pStride + 2] : 0) * options.scale
+                    transformVec3(rx, ry, rz, rotateZUp: options.rotateZUp, rotateXUp: options.rotateXUp, into: &outPos)
+
+                    if let normData, ni >= 0 {
+                        let nStride = normData.stride
+                        let nx = ni * nStride < normData.values.count ? normData.values[ni * nStride] : 0
+                        let ny = ni * nStride + 1 < normData.values.count ? normData.values[ni * nStride + 1] : 0
+                        let nz = ni * nStride + 2 < normData.values.count ? normData.values[ni * nStride + 2] : 1
+                        transformVec3(nx, ny, nz, rotateZUp: options.rotateZUp, rotateXUp: options.rotateXUp, into: &outNorm)
+                    }
+                    if let uvData, ui >= 0 {
+                        let uStride = uvData.stride
+                        outUv.append(ui * uStride < uvData.values.count ? uvData.values[ui * uStride] : 0)
+                        outUv.append(ui * uStride + 1 < uvData.values.count ? uvData.values[ui * uStride + 1] : 0)
+                    }
+                    outIdx[i] = idx
+                }
+
+                let posArr = outPos
+                let normArr: [Float]
+                if outNorm.count == posArr.count {
+                    if options.renormalizeProvidedNormals {
+                        var normalized = outNorm
+                        SceneMath.normalizeVec3Array(
+                            &normalized,
+                            eps: 1e-12,
+                            fallback: options.zeroNormalFallback
+                        )
+                        normArr = normalized
+                    } else {
+                        normArr = outNorm
+                    }
+                } else {
+                    normArr = SceneMath.computeSmoothNormals(
+                        positions: posArr,
+                        indices: outIdx,
+                        eps: 1e-12,
+                        fallback: options.zeroNormalFallback
+                    )
+                }
+                let uvArr: [Float] = outUv.count == (posArr.count / 3) * 2
+                    ? outUv : [Float](repeating: 0, count: (posArr.count / 3) * 2)
+
+                let matSym = pg.attributes["material"] ?? ""
+                primitives.append(ParsedPrimitive(
+                    submesh: SubmeshInput(
+                        name: "\(geomName) #\(pIdx)",
+                        positions: posArr,
+                        normals: normArr,
+                        uvs: uvArr,
+                        indices: outIdx
+                    ),
+                    materialSymbol: matSym
+                ))
+            }
+        }
+        return primitives
+    }
+
+    static func parseFloatList(_ raw: String) -> [Float] {
         raw.split { $0.isWhitespace }.compactMap { Float($0) }
     }
 
-    private static func parseIntList(_ raw: String) -> [Int] {
+    static func parseIntList(_ raw: String) -> [Int] {
         raw.split { $0.isWhitespace }.compactMap { Int($0) }
+    }
+
+    private static func transformVec3(
+        _ x: Float, _ y: Float, _ z: Float,
+        rotateZUp: Bool, rotateXUp: Bool, into dst: inout [Float]
+    ) {
+        if rotateZUp {
+            // Right-handed Z-up -> Y-up (-90° around X): (x, y, z) -> (x, z, -y)
+            dst.append(contentsOf: [x, z, -y])
+        } else if rotateXUp {
+            // Right-handed X-up -> Y-up (+90° around Z): (x, y, z) -> (-y, x, z)
+            dst.append(contentsOf: [-y, x, z])
+        } else {
+            dst.append(contentsOf: [x, y, z])
+        }
     }
 }
 
