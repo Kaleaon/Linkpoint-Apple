@@ -26,18 +26,40 @@ import SwiftUI
 @main
 struct LinkpointApp: App {
     @StateObject private var bridge = SessionBridge()
+    /// D261 client-side AO (mirror cycle 339, fork (b)): the
+    /// per-account profile store + the live session adapter.
+    /// App-level so the sheet, the world view, and the login
+    /// follow all share one instance.
+    @StateObject private var clientAoStore = ClientAoStore()
+    @StateObject private var clientAoAdapter = ClientAoSessionAdapter()
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
         WindowGroup {
             ContentView()
                 .environmentObject(bridge)
+                .environmentObject(clientAoStore)
+                .environmentObject(clientAoAdapter)
                 // SLurl deep links (mirror cycle 74): the app
                 // opens secondlife://, sl:// and hop:// URLs
                 // (CFBundleURLTypes in Info.plist). A non-SLurl
                 // returns false from the bridge and is ignored.
                 .onOpenURL { url in
                     _ = bridge.handleExternalSlurl(url.absoluteString)
+                }
+                // D261 login follow: point the AO store at the
+                // signed-in account and attach the adapter on
+                // connect; detach + clear back to viewer
+                // defaults on logout. The store never leaks one
+                // account's profile into another's sheet.
+                .onChange(of: bridge.state) { _, state in
+                    if case .connected = state {
+                        clientAoStore.setAccount(bridge.signedInDisplayName)
+                        clientAoAdapter.attach(bridge: bridge)
+                    } else {
+                        clientAoAdapter.detach()
+                        clientAoStore.setAccount(nil)
+                    }
                 }
                 // U-63 live switch (D-LANG-4, mirror cycle 27):
                 // the app renders catalogue strings
@@ -218,6 +240,8 @@ struct DockedSessionHost: View {
 struct ConnectedView: View {
     let session: ConnectedSession
     @EnvironmentObject private var bridge: SessionBridge
+    @EnvironmentObject private var clientAoStore: ClientAoStore
+    @EnvironmentObject private var clientAoAdapter: ClientAoSessionAdapter
     @Environment(\.linkpointTheme) private var theme
     @State private var showingMacroConsole = false
     @State private var showingTextMode = false
@@ -235,6 +259,9 @@ struct ConnectedView: View {
     @State private var showingLanguage = false
     @State private var showingAccessibility = false
     @State private var showingControls = false
+    /// The AO sheet (mirror cycle 339, D261): the Animation
+    /// Overrider sheet, beside Controls in the settings list.
+    @State private var showingClientAo = false
     @State private var showingShadowDetail = false
     @State private var showingGraphicsSettings = false
     @State private var showingGlow = false
@@ -413,6 +440,9 @@ struct ConnectedView: View {
         Button("Controls") { showingControls = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
+        Button("Animation overrider") { showingClientAo = true }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
         Button("Shadow detail") { showingShadowDetail = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
@@ -517,6 +547,9 @@ struct ConnectedView: View {
                         _ = bridge.applyWorldInputConfig(next)
                     }
                 }
+            }
+            .sheet(isPresented: $showingClientAo) {
+                ClientAoSettingsView(store: clientAoStore, adapter: clientAoAdapter)
             }
             .sheet(isPresented: $showingShadowDetail) { SpotShadowView() }
             .sheet(isPresented: $showingGraphicsSettings) {

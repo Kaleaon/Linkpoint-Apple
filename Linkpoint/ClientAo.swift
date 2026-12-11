@@ -1,0 +1,678 @@
+import Foundation
+
+// MARK: - Client-side Animation Overrider (D261) — iOS shell side
+//
+// The Android half (Linkpoint-Android remote main `d7557524`,
+// feature commit `a60b1d1c`, shipped v2.0.0.106 "Linkpoint
+// 2.0.4"): `core/tools/PresenceAndAo.kt` (blob
+// `983ef37b…`, 455 lines) — `AoSlot` / `AoAnimEntry` /
+// `AoSet` / `AoProfile` / `AoLocomotionState` /
+// `AoRuntimeState` / `ClientAoController` / `AoCodec` — plus
+// `ui/WorldAoDrawer.kt` (blob `23e1cdb2…`, 507 lines) for
+// the drawer UI. This file mirrors the MODEL half in Swift
+// and owns only the iOS half: the 13 slots, the named
+// multi-sets, the pure evaluate() state machine, and the
+// AoCodec line-record format. The store lives in
+// `ClientAoStore.swift`; the session adapter in
+// `ClientAoSessionAdapter.swift`; the settings sheet in
+// `ClientAoSettings.swift`.
+//
+// The macOS leg of this same cycle (linkpoint-mac remote
+// `1c5cac4b`, leg `5322db51` fill, record
+// `docs/MIRROR-CYCLE-339.md`, `MacClientAo*.swift`) made
+// the fork call this leg follows: fork (b) — a VERBATIM
+// port of Android's `ClientAoController`, shell-side,
+// SEPARATE from the base U-52 animation-override engine
+// (D-D261-7). The decisions D-D261-1…7 in that record are
+// mirrored here, adapted to iOS (see the per-decision
+// notes below); the controller, codec, slot set, and
+// fallback chain are transcribed line-for-line from the
+// Kotlin, not re-derived from the macOS Swift.
+//
+// THIS IS NOT THE U-52 ANIMATION OVERRIDE. iOS already
+// cites the core's built-in AO (`Poser.swift` cites
+// `BuiltInAnimations`, `AnimationOverride.kt:101-117`,
+// and `CmdLinePreferences.swift` has the `cao` command)
+// but has NO U-52 adapter or pane — only citations.
+// The D261 client-side AO is a SEPARATE, simpler
+// overrider the Android trunk landed in a60b1d1c: 13
+// locomotion slots, named sets, AoCodec line records,
+// folder `ClientAo/`, sheet "Animation Overrider". The
+// two AOs share nothing: different folders, different
+// formats (line records vs the core's LLSD-XML sets),
+// different type names (`ClientAo*` vs the core's
+// `AnimationOverride` / `AoEngine`). Do not merge them;
+// a resident may run either. This leg is iOS's FIRST AO
+// surface.
+//
+// Deltas vs the s509 D261 port spec (see the macOS
+// record, D-D261-*), all verified from the landed trunk
+// code, not from the spec:
+// - Shape: a drawer (`WorldAoDrawer`, `ActiveWorldTool.AO`,
+//   toolbar chip "AO · <slot>"), NOT a layout-registry
+//   floating panel. iOS has no Settings-window tabs and no
+//   toolbar chip: the entry point is a SwiftUI sheet
+//   (`ClientAoSettingsView`) presented from the connected
+//   view's settings buttons, following the
+//   `WorldInputSettingsView` sheet pattern
+//   (`LinkpointApp.swift:516`).
+// - Slots: 13, NOT the design's 9. FALL and TYPING are
+//   deliberately ABSENT from the trunk (s743 §4.2). This
+//   file keeps the trunk's 13 verbatim — it does not add
+//   FALL / TYPING.
+// - Sets: named multi-sets, default "Default AO" with
+//   EMPTY slots (the user assigns animations from their
+//   own inventory); NO ZHAO defaults. Stand-cycle (5–180 s
+//   in the UI; 5–600 s in the codec) + shuffle + override-
+//   sits are landed extras with no design counterpart.
+// - Enabled default OFF (`AoProfile.enabled = false`),
+//   not on.
+// - Notify: NOT done — no `ViewerNotice.Info` on the
+//   trunk; play feedback is inline ("Playing now" in the
+//   row, live subtitle). iOS does the same inline
+//   feedback in its sheet; no notice is invented.
+// - Live apply: DONE on the trunk — `evaluate()` returns
+//   minimal `(assetId, start)` diffs and `ViewerHost`
+//   calls `session.sendAnimations(updates)`. See the
+//   adapter for the iOS send path (D-D261-6): the proven
+//   `SessionBridge.startAnimation` / `stopAnimation` pair.
+// - Attachment link: NOT done — no ZHAO AO HUD tint.
+// - State ownership: app-held + PERSISTED per account
+//   (`Prefs.loadAoProfile` / `saveAoProfile` on Android,
+//   AoCodec line records), not session-scoped.
+//
+// iOS parameters: touch-first single-window UI, SwiftUI
+// sheets instead of a Settings window, no menu bar, the
+// app sandbox's Application Support container (see
+// `ClientAoStore.swift`). No iOS code is copied from the
+// macOS leg: macOS has a menu bar, a Settings window, and
+// `~/Library/Application Support` in its desktop shape.
+// Nothing in this file touches the framework, so it
+// compiles without it; the adapter is the only file that
+// needs the bridge. No Xcode compile on this VM — Apple
+// proof pending.
+
+// MARK: - Slots (trunk verbatim — 13, no FALL, no TYPING)
+
+/// Avatar locomotion slots supported by the trunk's
+/// built-in client-side Animation Overrider (AO).
+/// `AoSlot` in `PresenceAndAo.kt`, labels verbatim.
+/// FALL and TYPING are deliberately absent — the trunk
+/// never landed them (s743 §4.2); this file does not add
+/// them. A profile file naming FALL / TYPING decodes with
+/// those lines skipped (the codec's `fromKey` returns nil
+/// for unknown slots, same as the trunk).
+enum ClientAoSlot: String, CaseIterable, Hashable {
+    case stand = "STAND"
+    case walk = "WALK"
+    case run = "RUN"
+    case fly = "FLY"
+    case hover = "HOVER"
+    case flyUp = "FLY_UP"
+    case flyDown = "FLY_DOWN"
+    case sit = "SIT"
+    case groundSit = "GROUND_SIT"
+    case jump = "JUMP"
+    case crouch = "CROUCH"
+    case turnLeft = "TURN_LEFT"
+    case turnRight = "TURN_RIGHT"
+
+    /// The long label (`AoSlot.label`).
+    var label: String {
+        switch self {
+        case .stand: return "Standing"
+        case .walk: return "Walking"
+        case .run: return "Running"
+        case .fly: return "Flying"
+        case .hover: return "Hovering"
+        case .flyUp: return "Flying Up"
+        case .flyDown: return "Flying Down"
+        case .sit: return "Sitting"
+        case .groundSit: return "Ground Sit"
+        case .jump: return "Jumping"
+        case .crouch: return "Crouching"
+        case .turnLeft: return "Turning Left"
+        case .turnRight: return "Turning Right"
+        }
+    }
+
+    /// The short label (`AoSlot.shortLabel`).
+    var shortLabel: String {
+        switch self {
+        case .stand: return "Stand"
+        case .walk: return "Walk"
+        case .run: return "Run"
+        case .fly: return "Fly"
+        case .hover: return "Hover"
+        case .flyUp: return "Fly Up"
+        case .flyDown: return "Fly Down"
+        case .sit: return "Sit"
+        case .groundSit: return "Ground Sit"
+        case .jump: return "Jump"
+        case .crouch: return "Crouch"
+        case .turnLeft: return "Turn L"
+        case .turnRight: return "Turn R"
+        }
+    }
+
+    /// Case-insensitive key lookup (`AoSlot.fromKey`):
+    /// trims, matches the enum name, unknown → nil.
+    static func fromKey(_ raw: String?) -> ClientAoSlot? {
+        guard let raw = raw?.trimmingCharacters(in: .whitespaces), !raw.isEmpty else { return nil }
+        return allCases.first { $0.rawValue.caseInsensitiveCompare(raw) == .orderedSame }
+    }
+}
+
+// MARK: - Sets + profile
+
+/// Single animation assigned to a slot (`AoAnimEntry`).
+/// `itemId` is the inventory item; `assetId` is the
+/// animation asset that actually plays. When an entry is
+/// added by UUID (the sheet's text-field path, no
+/// inventory item in hand) `itemId == assetId` — the
+/// controller only ever plays `assetId`.
+struct ClientAoAnimEntry: Equatable {
+    var itemId: UUID
+    var assetId: UUID
+    var name: String
+}
+
+/// Named collection of locomotion overrides (`AoSet`).
+/// `id` is a UUID string (lowercase, the trunk's
+/// `UUID.randomUUID().toString()` shape); `name` is the
+/// display name. `standCycleSeconds` is the stand-cycle
+/// interval (UI 5–180 s; codec 5–600 s — see
+/// `ClientAoCodec`).
+struct ClientAoSet: Equatable {
+    var id: String
+    var name: String
+    var slots: [ClientAoSlot: [ClientAoAnimEntry]]
+    var standCycleSeconds: Int
+    var randomizeStands: Bool
+    var overrideSits: Bool
+
+    init(
+        id: String = UUID().uuidString.lowercased(),
+        name: String = "Default AO",
+        slots: [ClientAoSlot: [ClientAoAnimEntry]] = [:],
+        standCycleSeconds: Int = 30,
+        randomizeStands: Bool = false,
+        overrideSits: Bool = false
+    ) {
+        self.id = id
+        self.name = name
+        self.slots = slots
+        self.standCycleSeconds = standCycleSeconds
+        self.randomizeStands = randomizeStands
+        self.overrideSits = overrideSits
+    }
+
+    func animationsFor(_ slot: ClientAoSlot) -> [ClientAoAnimEntry] {
+        slots[slot] ?? []
+    }
+
+    func totalAnimationCount() -> Int {
+        slots.values.reduce(0) { $0 + $1.count }
+    }
+
+    /// Add, deduplicating by asset id (the trunk returns
+    /// `this` unchanged on a duplicate asset).
+    func withAnimationAdded(slot: ClientAoSlot, entry: ClientAoAnimEntry) -> ClientAoSet {
+        let current = slots[slot] ?? []
+        if current.contains(where: { $0.assetId == entry.assetId }) { return self }
+        var next = self
+        next.slots[slot] = current + [entry]
+        return next
+    }
+
+    func withAnimationRemoved(slot: ClientAoSlot, assetId: UUID) -> ClientAoSet {
+        let updated = (slots[slot] ?? []).filter { $0.assetId != assetId }
+        var next = self
+        if updated.isEmpty {
+            next.slots.removeValue(forKey: slot)
+        } else {
+            next.slots[slot] = updated
+        }
+        return next
+    }
+}
+
+/// Persisted client-side AO profile (`AoProfile`):
+/// multiple named sets per account, one active. Enabled
+/// defaults OFF (the trunk's default, D-D261-4).
+struct ClientAoProfile: Equatable {
+    var enabled: Bool
+    var activeSetId: String
+    var sets: [ClientAoSet]
+
+    static let defaultSetId = "default_ao"
+
+    static let viewerDefaults = ClientAoProfile(
+        enabled: false,
+        activeSetId: defaultSetId,
+        sets: [ClientAoSet(id: defaultSetId, name: "Default AO")]
+    )
+
+    init(
+        enabled: Bool = false,
+        activeSetId: String = defaultSetId,
+        sets: [ClientAoSet] = [ClientAoSet(id: defaultSetId, name: "Default AO")]
+    ) {
+        self.enabled = enabled
+        self.activeSetId = activeSetId
+        self.sets = sets
+    }
+
+    func activeSet() -> ClientAoSet {
+        sets.first { $0.id == activeSetId } ?? sets.first ?? ClientAoSet(id: Self.defaultSetId, name: "Default AO")
+    }
+}
+
+// MARK: - Locomotion + runtime
+
+/// Live avatar locomotion snapshot fed into the
+/// controller (`AoLocomotionState`). `forward` / `strafe`
+/// / `up` / `turn` are -1 / 0 / +1 (turn: +1 = left).
+struct ClientAoLocomotionState: Equatable {
+    var forward: Int = 0
+    var strafe: Int = 0
+    var up: Int = 0
+    var turn: Int = 0
+    var isFlying: Bool = false
+    var isRunning: Bool = false
+    var isSeated: Bool = false
+    var isGroundSitting: Bool = false
+
+    /// Slot detection (`detectSlot`), precedence verbatim:
+    /// seated → ground-sit → flying (up / move / hover) →
+    /// jump / crouch → run / walk → turn → stand.
+    func detectSlot() -> ClientAoSlot {
+        if isSeated { return .sit }
+        if isGroundSitting { return .groundSit }
+        if isFlying {
+            if up > 0 { return .flyUp }
+            if up < 0 { return .flyDown }
+            if forward != 0 || strafe != 0 { return .fly }
+            return .hover
+        }
+        if up > 0 { return .jump }
+        if up < 0 { return .crouch }
+        if forward != 0 || strafe != 0 { return isRunning ? .run : .walk }
+        if turn > 0 { return .turnLeft }
+        if turn < 0 { return .turnRight }
+        return .stand
+    }
+
+    /// Build a locomotion snapshot from the world input
+    /// controller's live axes (`WorldInputAxes`,
+    /// `WorldInput.swift:887` — the only motion source
+    /// that exists in the landed tree). Floats collapse
+    /// to -1 / 0 / +1 at the 0.01 deadzone the axes
+    /// themselves use (`hasMotion`, `WorldInput.swift:898`).
+    ///
+    /// HONEST DEGRADATION (no session source exists yet
+    /// for the flagged inputs — see the landing note):
+    /// - `isFlying` has NO session source on iOS (no
+    ///   `isFlying` in `SessionBridge`); pass `false`
+    ///   until the world view supplies flight state, so
+    ///   FLY / HOVER / FLY_UP / FLY_DOWN can never fire
+    ///   yet. Their fallback chain is implemented and
+    ///   tested; it simply never runs until then.
+    /// - `isRunning` has NO source either (`toggleRun` is
+    ///   a discrete action with no held state exposed);
+    ///   pass `false`, so RUN degrades to WALK through
+    ///   the fallback chain until a run source exists.
+    /// - `isSeated` / `isGroundSitting` have no session
+    ///   source; the adapter tracks them from the
+    ///   `sitOnGround` / `standUp` calls the user issues
+    ///   (`ClientAoSessionAdapter.noteSeated` /
+    ///   `noteGroundSitting`) — until the world view
+    ///   wires those calls, SIT / GROUND_SIT can never
+    ///   fire. Nothing here invents a session source.
+    static func from(
+        axes: WorldInputAxes,
+        isFlying: Bool = false,
+        isRunning: Bool = false,
+        isSeated: Bool = false,
+        isGroundSitting: Bool = false
+    ) -> ClientAoLocomotionState {
+        func sign(_ value: Float) -> Int {
+            if value > 0.01 { return 1 }
+            if value < -0.01 { return -1 }
+            return 0
+        }
+        return ClientAoLocomotionState(
+            forward: sign(axes.moveForward),
+            strafe: sign(axes.moveStrafe),
+            up: sign(axes.moveUp),
+            turn: sign(axes.turnYaw),
+            isFlying: isFlying,
+            isRunning: isRunning,
+            isSeated: isSeated,
+            isGroundSitting: isGroundSitting
+        )
+    }
+}
+
+/// Live UI telemetry for the sheet (`AoRuntimeState`).
+struct ClientAoRuntimeState: Equatable {
+    var enabled: Bool = false
+    var activeSetId: String = ClientAoProfile.defaultSetId
+    var activeSetName: String = "Default AO"
+    var detectedSlot: ClientAoSlot = .stand
+    var playingAssetId: UUID? = nil
+    var playingName: String? = nil
+}
+
+// MARK: - Controller (trunk verbatim)
+
+/// Pure state machine for the client-side Animation
+/// Overrider (`ClientAoController`). Translates
+/// locomotion state changes and stand-cycle intervals
+/// into minimal `(assetId, start)` diffs so the adapter
+/// never spams redundant packets or leaks stuck
+/// animations. No framework, no I/O — the adapter owns
+/// the send.
+///
+/// `randomIndex` picks the next stand when shuffling:
+/// the trunk's `Random.nextInt(count)` with the
+/// no-immediate-repeat rule (a pick equal to the current
+/// index advances one). Inject a deterministic closure
+/// for tests; the default is the system RNG.
+final class ClientAoController {
+    private var playingAssetId: UUID? = nil
+    private var playingName: String? = nil
+    /// Written on every evaluate, never read — kept for
+    /// fidelity with the trunk, which does the same.
+    private var lastSlot: ClientAoSlot = .stand
+    private var standIndex: Int = 0
+    private var lastStandSwitchMs: Int64 = 0
+
+    private let randomIndex: (Int) -> Int
+
+    init(randomIndex: @escaping (Int) -> Int = { Int.random(in: 0..<$0) }) {
+        self.randomIndex = randomIndex
+    }
+
+    func currentPlayingAssetId() -> UUID? { playingAssetId }
+
+    /// Evaluate `profile` against `locomotion` at `nowMs`
+    /// (milliseconds) and return the `(assetId, start)`
+    /// diffs plus the updated runtime state. At most two
+    /// diffs: stop the previous asset, start the new one.
+    func evaluate(
+        profile: ClientAoProfile,
+        locomotion: ClientAoLocomotionState,
+        nowMs: Int64,
+        forceNextStand: Bool = false
+    ) -> (updates: [(UUID, Bool)], runtime: ClientAoRuntimeState) {
+        let activeSet = profile.activeSet()
+        let slot = locomotion.detectSlot()
+        lastSlot = slot
+
+        if !profile.enabled {
+            let stopList = stopCurrent()
+            return (stopList, ClientAoRuntimeState(
+                enabled: false,
+                activeSetId: activeSet.id,
+                activeSetName: activeSet.name,
+                detectedSlot: slot,
+                playingAssetId: nil,
+                playingName: nil))
+        }
+
+        // Smart Sit Override: sitting on furniture with
+        // overrideSits off yields to the furniture pose.
+        if slot == .sit && !activeSet.overrideSits {
+            let stopList = stopCurrent()
+            return (stopList, ClientAoRuntimeState(
+                enabled: true,
+                activeSetId: activeSet.id,
+                activeSetName: activeSet.name,
+                detectedSlot: slot,
+                playingAssetId: nil,
+                playingName: nil))
+        }
+
+        let desired = selectAnimationForSlot(activeSet, slot: slot, nowMs: nowMs, forceNextStand: forceNextStand)
+        var updates: [(UUID, Bool)] = []
+        if let desired {
+            if desired.assetId != playingAssetId {
+                if let prev = playingAssetId { updates.append((prev, false)) }
+                updates.append((desired.assetId, true))
+                playingAssetId = desired.assetId
+                playingName = desired.name
+                if slot == .stand {
+                    lastStandSwitchMs = nowMs
+                }
+            }
+        } else {
+            updates += stopCurrent()
+        }
+
+        return (updates, ClientAoRuntimeState(
+            enabled: true,
+            activeSetId: activeSet.id,
+            activeSetName: activeSet.name,
+            detectedSlot: slot,
+            playingAssetId: playingAssetId,
+            playingName: playingName))
+    }
+
+    /// Stop any active override cleanly (e.g. on
+    /// disconnect or logout). The adapter sends the diff
+    /// while a session is still attached; on detach the
+    /// core clears its own animations anyway.
+    func reset() -> [(UUID, Bool)] { stopCurrent() }
+
+    private func stopCurrent() -> [(UUID, Bool)] {
+        guard let prev = playingAssetId else { return [] }
+        playingAssetId = nil
+        playingName = nil
+        return [(prev, false)]
+    }
+
+    private func selectAnimationForSlot(
+        _ set: ClientAoSet,
+        slot: ClientAoSlot,
+        nowMs: Int64,
+        forceNextStand: Bool
+    ) -> ClientAoAnimEntry? {
+        let candidates = resolveFallbackCandidates(set, slot: slot)
+        if candidates.isEmpty { return nil }
+        if slot != .stand || candidates.count == 1 {
+            return candidates[0]
+        }
+
+        let cycleMs = Int64(max(5, min(600, set.standCycleSeconds))) * 1_000
+        let curIdx = candidates.firstIndex { $0.assetId == playingAssetId } ?? -1
+        if curIdx >= 0 && !forceNextStand && (nowMs - lastStandSwitchMs) < cycleMs {
+            return candidates[curIdx]
+        }
+
+        let nextIdx: Int
+        if set.randomizeStands && candidates.count > 1 {
+            var pick = randomIndex(candidates.count)
+            if pick == curIdx { pick = (pick + 1) % candidates.count }
+            nextIdx = pick
+        } else {
+            if curIdx >= 0 {
+                standIndex = (curIdx + 1) % candidates.count
+            } else {
+                standIndex = standIndex % candidates.count
+            }
+            nextIdx = standIndex
+        }
+        lastStandSwitchMs = nowMs
+        return candidates[nextIdx]
+    }
+
+    /// Fallback chain (`resolveFallbackCandidates`):
+    /// RUN → WALK; FLY_UP / FLY_DOWN → FLY else HOVER;
+    /// HOVER → FLY; TURN_LEFT / TURN_RIGHT → STAND.
+    private func resolveFallbackCandidates(_ set: ClientAoSet, slot: ClientAoSlot) -> [ClientAoAnimEntry] {
+        let direct = set.animationsFor(slot)
+        if !direct.isEmpty { return direct }
+        switch slot {
+        case .run:
+            return set.animationsFor(.walk)
+        case .flyUp, .flyDown:
+            let fly = set.animationsFor(.fly)
+            return fly.isEmpty ? set.animationsFor(.hover) : fly
+        case .hover:
+            return set.animationsFor(.fly)
+        case .turnLeft, .turnRight:
+            return set.animationsFor(.stand)
+        default:
+            return []
+        }
+    }
+}
+
+// MARK: - Codec (AoCodec, byte-compatible)
+
+/// Compact, dependency-free wire codec for persisting
+/// `ClientAoProfile` (`AoCodec` in
+/// `PresenceAndAo.kt`). Structured line records:
+///
+///     v=1
+///     enabled=<true|false>
+///     active=<set id>
+///     set|<id>|<name>|<standCycleSeconds>|<randomizeStands>|<overrideSits>
+///     anim|<set id>|<SLOT>|<itemId>|<assetId>|<name>
+///
+/// Escaping is verbatim: `\` → `\\`, `|` → `\p`,
+/// newline → `\n`, carriage return dropped on encode.
+/// The format is IDENTICAL to the trunk's — a profile
+/// file copied from Android decodes as-is (set ids stay
+/// lowercase there; they are opaque strings here), and
+/// a file written here decodes on Android. The iOS home
+/// for the file is Application Support/Linkpoint/
+/// ClientAo/<account>/ao_profile.txt (see
+/// `ClientAoFile`); the trunk keeps the same string in
+/// SharedPreferences under
+/// `ao_profile_<sanitized-account>`.
+///
+/// ENCODE ORDER NOTE: the trunk iterates the set's slot
+/// map in insertion order; this port iterates
+/// `ClientAoSlot.allCases` for a deterministic byte
+/// order. The format is line-based and the decoder is
+/// order-insensitive, so a file written here decodes on
+/// Android (and vice versa) with the same profile — the
+/// `encode`/`decode` round-trips are pinned in
+/// `ClientAoTests`.
+enum ClientAoCodec {
+    private static func esc(_ s: String) -> String {
+        var out = ""
+        out.reserveCapacity(s.count)
+        for ch in s {
+            switch ch {
+            case "\\": out += "\\\\"
+            case "|": out += "\\p"
+            case "\n": out += "\\n"
+            case "\r": break
+            default: out.append(ch)
+            }
+        }
+        return out
+    }
+
+    private static func unesc(_ s: String) -> String {
+        var out = ""
+        out.reserveCapacity(s.count)
+        var idx = s.startIndex
+        while idx < s.endIndex {
+            let ch = s[idx]
+            if ch == "\\" {
+                let next = s.index(after: idx)
+                if next < s.endIndex {
+                    switch s[next] {
+                    case "\\": out.append("\\")
+                    case "p": out.append("|")
+                    case "n": out.append("\n")
+                    default: out.append(s[next])
+                    }
+                    idx = s.index(after: next)
+                } else {
+                    idx = next
+                }
+            } else {
+                out.append(ch)
+                idx = s.index(after: idx)
+            }
+        }
+        return out
+    }
+
+    static func encode(_ profile: ClientAoProfile) -> String {
+        var lines: [String] = []
+        lines.append("v=1")
+        lines.append("enabled=\(profile.enabled)")
+        lines.append("active=\(esc(profile.activeSetId))")
+        for set in profile.sets {
+            lines.append("set|\(esc(set.id))|\(esc(set.name))|\(set.standCycleSeconds)|\(set.randomizeStands)|\(set.overrideSits)")
+            for slot in ClientAoSlot.allCases {
+                for entry in set.animationsFor(slot) {
+                    lines.append("anim|\(esc(set.id))|\(slot.rawValue)|\(entry.itemId.uuidString.lowercased())|\(entry.assetId.uuidString.lowercased())|\(esc(entry.name))")
+                }
+            }
+        }
+        return lines.joined(separator: "\n") + "\n"
+    }
+
+    /// Decode; malformed lines are skipped, never fatal
+    /// (the trunk's rule). Empty / blank input → the
+    /// viewer defaults. Unknown slots are skipped; a set
+    /// id that never appears in a `set|` line drops its
+    /// `anim|` lines.
+    static func decode(_ raw: String?) -> ClientAoProfile {
+        guard let raw, !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return .viewerDefaults
+        }
+        var enabled = false
+        var activeId = ClientAoProfile.defaultSetId
+        var setOrder: [String] = []
+        var setsById: [String: ClientAoSet] = [:]
+
+        for line in raw.split(separator: "\n", omittingEmptySubsequences: false) {
+            let line = String(line)
+            if line.hasPrefix("enabled=") {
+                let value = String(line.dropFirst("enabled=".count)).trimmingCharacters(in: .whitespaces)
+                enabled = (value == "true")
+            } else if line.hasPrefix("active=") {
+                activeId = unesc(String(line.dropFirst("active=".count)))
+            } else if line.hasPrefix("set|") {
+                let parts = line.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+                guard parts.count >= 6 else { continue }
+                let rawId = unesc(parts[1])
+                let id = rawId.trimmingCharacters(in: .whitespaces).isEmpty ? UUID().uuidString.lowercased() : rawId
+                let rawName = unesc(parts[2])
+                let name = rawName.trimmingCharacters(in: .whitespaces).isEmpty ? "AO Set" : rawName
+                let cycle = Int(parts[3]).map { max(5, min(600, $0)) } ?? 30
+                let rand = (parts[4] == "true")
+                let sits = (parts[5] == "true")
+                setsById[id] = ClientAoSet(id: id, name: name, standCycleSeconds: cycle, randomizeStands: rand, overrideSits: sits)
+                setOrder.append(id)
+            } else if line.hasPrefix("anim|") {
+                let parts = line.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+                guard parts.count >= 6 else { continue }
+                let setId = unesc(parts[1])
+                guard let slot = ClientAoSlot.fromKey(parts[2]) else { continue }
+                guard let itemId = UUID(uuidString: parts[3]) else { continue }
+                guard let assetId = UUID(uuidString: parts[4]) else { continue }
+                let rawName = unesc(parts[5])
+                let name = rawName.trimmingCharacters(in: .whitespaces).isEmpty ? "Animation" : rawName
+                guard var existing = setsById[setId] else { continue }
+                existing = existing.withAnimationAdded(slot: slot, entry: ClientAoAnimEntry(itemId: itemId, assetId: assetId, name: name))
+                setsById[setId] = existing
+            }
+        }
+
+        var sets = setOrder.compactMap { setsById[$0] }
+        if sets.isEmpty {
+            sets = [ClientAoSet(id: ClientAoProfile.defaultSetId, name: "Default AO")]
+        }
+        let resolvedActive = sets.contains { $0.id == activeId } ? activeId : sets[0].id
+        return ClientAoProfile(enabled: enabled, activeSetId: resolvedActive, sets: sets)
+    }
+}

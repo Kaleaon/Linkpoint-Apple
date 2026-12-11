@@ -1,0 +1,457 @@
+import Foundation
+import XCTest
+#if canImport(LinkpointCore)
+@testable import LinkpointCore
+#else
+@testable import Linkpoint
+#endif
+
+/// Mirror cycle 339 — D261 client-side AO (Android
+/// `a60b1d1c`, `core/tools/PresenceAndAo.kt` +
+/// `PresenceAndAoTest.kt`).
+///
+/// The controller / codec vectors below are the trunk's
+/// own vectors from `PresenceAndAoTest.kt`
+/// (stand cycle, same-stand silence, RUN→WALK fallback,
+/// smart sit, disable-stop, codec round-trip with
+/// escaped names), cross-checked against an independent
+/// Python re-implementation of the KOTLIN controller +
+/// codec (`/tmp/c339-ios-ao-vectors.py`, written from
+/// the Kotlin source, not from the Swift — 31 vectors,
+/// all passing), plus the fallback / precedence vectors
+/// the trunk test does not cover (FLY_UP→FLY,
+/// HOVER→FLY, TURN→STAND, forceNextStand, shuffle
+/// no-immediate-repeat, empty-STAND stop, FALL-line
+/// skip, bad-UUID skip, empty-decode default).
+///
+/// These tests do NOT run on this VM (no Xcode, no
+/// simulator); they run on the first Xcode build /
+/// Appetize run. No live-socket tests: the controller
+/// and codec are pure, the store test writes only to
+/// the test host's own Application Support container
+/// and removes its directory afterwards.
+final class ClientAoTests: XCTestCase {
+
+    // MARK: - Fixtures (fixed UUIDs, deterministic)
+
+    private func uuid(_ s: String) -> UUID { UUID(uuidString: s)! }
+
+    private var stand1: ClientAoAnimEntry {
+        ClientAoAnimEntry(
+            itemId: uuid("11111111-1111-1111-1111-111111111111"),
+            assetId: uuid("11111111-1111-1111-1111-111111111112"),
+            name: "Stand 1")
+    }
+    private var stand2: ClientAoAnimEntry {
+        ClientAoAnimEntry(
+            itemId: uuid("22222222-2222-2222-2222-222222222222"),
+            assetId: uuid("22222222-2222-2222-2222-222222222223"),
+            name: "Stand 2")
+    }
+    private var walk: ClientAoAnimEntry {
+        ClientAoAnimEntry(
+            itemId: uuid("33333333-3333-3333-3333-333333333333"),
+            assetId: uuid("33333333-3333-3333-3333-333333333334"),
+            name: "Catwalk")
+    }
+    private var sit: ClientAoAnimEntry {
+        ClientAoAnimEntry(
+            itemId: uuid("44444444-4444-4444-4444-444444444444"),
+            assetId: uuid("44444444-4444-4444-4444-444444444445"),
+            name: "Lounge Sit")
+    }
+    private var fly: ClientAoAnimEntry {
+        ClientAoAnimEntry(
+            itemId: uuid("55555555-5555-5555-5555-555555555555"),
+            assetId: uuid("55555555-5555-5555-5555-555555555556"),
+            name: "Fly")
+    }
+
+    /// The trunk test's set: STAND ×2 (10 s cycle),
+    /// WALK ×1, SIT ×1, overrideSits off.
+    private func baseSet(overrideSits: Bool = false) -> ClientAoSet {
+        ClientAoSet(
+            id: "set1", name: "Daily",
+            slots: [.stand: [stand1, stand2], .walk: [walk], .sit: [sit]],
+            standCycleSeconds: 10, randomizeStands: false, overrideSits: overrideSits)
+    }
+    private func baseProfile(overrideSits: Bool = false, enabled: Bool = true) -> ClientAoProfile {
+        ClientAoProfile(enabled: enabled, activeSetId: "set1", sets: [baseSet(overrideSits: overrideSits)])
+    }
+
+    // MARK: - Controller: the trunk's vectors
+
+    func testStandCycleAndSilence() {
+        let controller = ClientAoController()
+        let profile = baseProfile()
+        // Standing starts stand1.
+        let (u1, r1) = controller.evaluate(profile: profile, locomotion: ClientAoLocomotionState(), nowMs: 1_000)
+        XCTAssertEqual(u1.map { $0.0 }, [stand1.assetId])
+        XCTAssertEqual(u1.map { $0.1 }, [true])
+        XCTAssertEqual(r1.playingAssetId, stand1.assetId)
+        // Same stand within the 10 s interval: zero
+        // redundant packets.
+        let (u2, _) = controller.evaluate(profile: profile, locomotion: ClientAoLocomotionState(), nowMs: 5_000)
+        XCTAssertTrue(u2.isEmpty)
+        // After the interval: cycles to stand2.
+        let (u3, r3) = controller.evaluate(profile: profile, locomotion: ClientAoLocomotionState(), nowMs: 12_000)
+        XCTAssertEqual(u3.map { $0.0 }, [stand1.assetId, stand2.assetId])
+        XCTAssertEqual(u3.map { $0.1 }, [false, true])
+        XCTAssertEqual(r3.playingAssetId, stand2.assetId)
+    }
+
+    func testRunFallsBackToWalkAndSmartSit() {
+        let controller = ClientAoController()
+        let profile = baseProfile()
+        _ = controller.evaluate(profile: profile, locomotion: ClientAoLocomotionState(), nowMs: 1_000)
+        _ = controller.evaluate(profile: profile, locomotion: ClientAoLocomotionState(), nowMs: 12_000)
+        // Walking (RUN with no RUN entry) switches from
+        // stand2 to walk.
+        let (u4, r4) = controller.evaluate(
+            profile: profile,
+            locomotion: ClientAoLocomotionState(forward: 1, isRunning: true),
+            nowMs: 13_000)
+        XCTAssertEqual(u4.map { $0.0 }, [stand2.assetId, walk.assetId])
+        XCTAssertEqual(u4.map { $0.1 }, [false, true])
+        XCTAssertEqual(r4.playingAssetId, walk.assetId)
+        // Smart Sit Override OFF: sitting stops walk and
+        // yields to the furniture animation.
+        let (u5, r5) = controller.evaluate(
+            profile: profile,
+            locomotion: ClientAoLocomotionState(isSeated: true),
+            nowMs: 14_000)
+        XCTAssertEqual(u5.map { $0.0 }, [walk.assetId])
+        XCTAssertEqual(u5.map { $0.1 }, [false])
+        XCTAssertNil(r5.playingAssetId)
+        // Smart Sit Override ON: plays our SIT animation.
+        let overrideProfile = baseProfile(overrideSits: true)
+        let (u6, r6) = controller.evaluate(
+            profile: overrideProfile,
+            locomotion: ClientAoLocomotionState(isSeated: true),
+            nowMs: 15_000)
+        XCTAssertEqual(u6.map { $0.0 }, [sit.assetId])
+        XCTAssertEqual(u6.map { $0.1 }, [true])
+        XCTAssertEqual(r6.playingAssetId, sit.assetId)
+        // Disabling AO stops the active animation cleanly.
+        let (u7, r7) = controller.evaluate(
+            profile: baseProfile(overrideSits: true, enabled: false),
+            locomotion: ClientAoLocomotionState(isSeated: true),
+            nowMs: 16_000)
+        XCTAssertEqual(u7.map { $0.0 }, [sit.assetId])
+        XCTAssertEqual(u7.map { $0.1 }, [false])
+        XCTAssertFalse(r7.enabled)
+        XCTAssertNil(r7.playingAssetId)
+    }
+
+    func testForceNextStandCyclesEarly() {
+        let controller = ClientAoController()
+        let profile = baseProfile()
+        _ = controller.evaluate(profile: profile, locomotion: ClientAoLocomotionState(), nowMs: 1_000)
+        let (u, _) = controller.evaluate(
+            profile: profile, locomotion: ClientAoLocomotionState(), nowMs: 2_000, forceNextStand: true)
+        XCTAssertEqual(u.map { $0.0 }, [stand1.assetId, stand2.assetId])
+        XCTAssertEqual(u.map { $0.1 }, [false, true])
+    }
+
+    func testShuffleNoImmediateRepeat() {
+        // Deterministic stub: always "picks" index 0 —
+        // the current stand — so the no-immediate-repeat
+        // rule must advance it to index 1.
+        let controller = ClientAoController(randomIndex: { _ in 0 })
+        let set = ClientAoSet(id: "s7", name: "Shuffle", slots: [.stand: [stand1, stand2]],
+                              standCycleSeconds: 10, randomizeStands: true)
+        let profile = ClientAoProfile(enabled: true, activeSetId: "s7", sets: [set])
+        _ = controller.evaluate(profile: profile, locomotion: ClientAoLocomotionState(), nowMs: 1_000)
+        let (u, r) = controller.evaluate(profile: profile, locomotion: ClientAoLocomotionState(), nowMs: 12_000)
+        XCTAssertEqual(u.map { $0.0 }, [stand1.assetId, stand2.assetId])
+        XCTAssertEqual(r.playingAssetId, stand2.assetId)
+    }
+
+    func testEmptyStandStops() {
+        let controller = ClientAoController()
+        let set = ClientAoSet(id: "s4", name: "Stands", slots: [.stand: [stand1, stand2]])
+        let profile = ClientAoProfile(enabled: true, activeSetId: "s4", sets: [set])
+        _ = controller.evaluate(profile: profile, locomotion: ClientAoLocomotionState(), nowMs: 1_000)
+        // TURN_LEFT falls back to STAND and keeps stand1.
+        let (u1, _) = controller.evaluate(
+            profile: profile, locomotion: ClientAoLocomotionState(turn: 1), nowMs: 2_000)
+        XCTAssertTrue(u1.isEmpty)
+        // Walking with no WALK entry: nothing to play,
+        // so the standing override stops.
+        let (u2, r2) = controller.evaluate(
+            profile: profile, locomotion: ClientAoLocomotionState(forward: 1), nowMs: 3_000)
+        XCTAssertEqual(u2.map { $0.0 }, [stand1.assetId])
+        XCTAssertEqual(u2.map { $0.1 }, [false])
+        XCTAssertNil(r2.playingAssetId)
+    }
+
+    // MARK: - Fallbacks + precedence
+
+    func testFlyUpAndHoverFallBackToFly() {
+        let controller = ClientAoController()
+        let set = ClientAoSet(id: "s3", name: "Fly", slots: [.fly: [fly], .stand: [stand1]])
+        let profile = ClientAoProfile(enabled: true, activeSetId: "s3", sets: [set])
+        // HOVER with no HOVER entry falls back to FLY.
+        let (u1, _) = controller.evaluate(
+            profile: profile, locomotion: ClientAoLocomotionState(isFlying: true), nowMs: 1_000)
+        XCTAssertEqual(u1.map { $0.0 }, [fly.assetId])
+        // FLY_DOWN falls back to FLY too; already playing,
+        // so no diff.
+        let (u2, _) = controller.evaluate(
+            profile: profile, locomotion: ClientAoLocomotionState(isFlying: true, up: -1), nowMs: 2_000)
+        XCTAssertTrue(u2.isEmpty)
+    }
+
+    func testDirectSlotWinsOverFallback() {
+        // Direct HOVER beats the HOVER→FLY fallback.
+        let controller = ClientAoController()
+        let hover = ClientAoAnimEntry(
+            itemId: uuid("66666666-6666-6666-6666-666666666666"),
+            assetId: uuid("66666666-6666-6666-6666-666666666667"),
+            name: "Hover")
+        let set = ClientAoSet(id: "s2", name: "Fly", slots: [.fly: [fly], .hover: [hover], .stand: [stand1]])
+        let profile = ClientAoProfile(enabled: true, activeSetId: "s2", sets: [set])
+        _ = controller.evaluate(
+            profile: profile, locomotion: ClientAoLocomotionState(isFlying: true, up: 1), nowMs: 1_000)
+        let (u, r) = controller.evaluate(
+            profile: profile, locomotion: ClientAoLocomotionState(isFlying: true), nowMs: 2_000)
+        XCTAssertEqual(u.map { $0.0 }, [fly.assetId, hover.assetId])
+        XCTAssertEqual(r.playingAssetId, hover.assetId)
+    }
+
+    func testSlotPrecedence() {
+        let jump = ClientAoAnimEntry(
+            itemId: uuid("77777777-7777-7777-7777-777777777777"),
+            assetId: uuid("77777777-7777-7777-7777-777777777778"),
+            name: "Jump")
+        let crouch = ClientAoAnimEntry(
+            itemId: uuid("88888888-8888-8888-8888-888888888888"),
+            assetId: uuid("88888888-8888-8888-8888-888888888889"),
+            name: "Crouch")
+        let groundSit = ClientAoAnimEntry(
+            itemId: uuid("99999999-9999-9999-9999-999999999999"),
+            assetId: uuid("99999999-9999-9999-9999-99999999999a"),
+            name: "Ground Sit")
+        let set = ClientAoSet(id: "s5", name: "Precedence",
+                              slots: [.sit: [sit], .fly: [fly], .jump: [jump],
+                                      .crouch: [crouch], .groundSit: [groundSit]],
+                              overrideSits: true)
+        let profile = ClientAoProfile(enabled: true, activeSetId: "s5", sets: [set])
+        let controller = ClientAoController()
+        // Sit beats fly.
+        let (_, r1) = controller.evaluate(
+            profile: profile,
+            locomotion: ClientAoLocomotionState(isFlying: true, isSeated: true), nowMs: 1_000)
+        XCTAssertEqual(r1.detectedSlot, .sit)
+        XCTAssertEqual(r1.playingAssetId, sit.assetId)
+        // Ground sit beats fly.
+        let (_, r2) = controller.evaluate(
+            profile: profile,
+            locomotion: ClientAoLocomotionState(isFlying: true, isGroundSitting: true), nowMs: 2_000)
+        XCTAssertEqual(r2.detectedSlot, .groundSit)
+        XCTAssertEqual(r2.playingAssetId, groundSit.assetId)
+        // Jump beats walk.
+        let (_, r3) = controller.evaluate(
+            profile: profile,
+            locomotion: ClientAoLocomotionState(forward: 1, up: 1), nowMs: 3_000)
+        XCTAssertEqual(r3.detectedSlot, .jump)
+        XCTAssertEqual(r3.playingAssetId, jump.assetId)
+        // Crouch beats walk.
+        let (_, r4) = controller.evaluate(
+            profile: profile,
+            locomotion: ClientAoLocomotionState(forward: 1, up: -1), nowMs: 4_000)
+        XCTAssertEqual(r4.detectedSlot, .crouch)
+        XCTAssertEqual(r4.playingAssetId, crouch.assetId)
+        // Turn right with no TURN entry falls back to
+        // STAND — and STAND is empty here, so it stops.
+        let (u5, r5) = controller.evaluate(
+            profile: profile, locomotion: ClientAoLocomotionState(turn: -1), nowMs: 5_000)
+        XCTAssertEqual(r5.detectedSlot, .turnRight)
+        XCTAssertEqual(u5.map { $0.0 }, [crouch.assetId])
+        XCTAssertEqual(u5.map { $0.1 }, [false])
+    }
+
+    func testLocomotionFromAxes() {
+        // The 0.01 deadzone matches `WorldInputAxes.hasMotion`.
+        let axes = WorldInputAxes(moveForward: 0.5, moveStrafe: -0.005, moveUp: 0, turnYaw: -0.9)
+        let state = ClientAoLocomotionState.from(axes: axes)
+        XCTAssertEqual(state.forward, 1)
+        XCTAssertEqual(state.strafe, 0)
+        XCTAssertEqual(state.up, 0)
+        XCTAssertEqual(state.turn, -1)
+        XCTAssertEqual(state.detectSlot(), .walk)
+        XCTAssertEqual(ClientAoLocomotionState.from(axes: WorldInputAxes()).detectSlot(), .stand)
+    }
+
+    // MARK: - Codec
+
+    func testCodecRoundTripWithEscapedNames() {
+        let anim = ClientAoAnimEntry(
+            itemId: uuid("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"),
+            assetId: uuid("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"),
+            name: "Fancy | Stand \\ 1")
+        let setA = ClientAoSet(id: "a", name: "Casual | Everyday",
+                               slots: [.stand: [anim]],
+                               standCycleSeconds: 45, randomizeStands: true, overrideSits: true)
+        let setB = ClientAoSet(id: "b", name: "Dance", standCycleSeconds: 15)
+        let profile = ClientAoProfile(enabled: true, activeSetId: "a", sets: [setA, setB])
+        let encoded = ClientAoCodec.encode(profile)
+        let decoded = ClientAoCodec.decode(encoded)
+        XCTAssertTrue(decoded.enabled)
+        XCTAssertEqual(decoded.activeSetId, "a")
+        XCTAssertEqual(decoded.sets.count, 2)
+        let decodedA = decoded.sets.first { $0.id == "a" }!
+        XCTAssertEqual(decodedA.name, "Casual | Everyday")
+        XCTAssertEqual(decodedA.standCycleSeconds, 45)
+        XCTAssertTrue(decodedA.randomizeStands)
+        XCTAssertTrue(decodedA.overrideSits)
+        XCTAssertEqual(decodedA.animationsFor(.stand), [anim])
+        // Byte-stable: re-encoding the decoded profile
+        // reproduces the same bytes.
+        XCTAssertEqual(ClientAoCodec.encode(decoded), encoded)
+    }
+
+    func testCodecSkipsMalformedLines() {
+        let goodItem = uuid("cccccccc-cccc-cccc-cccc-cccccccccccc")
+        let goodAsset = uuid("dddddddd-dddd-dddd-dddd-dddddddddddd")
+        let raw = """
+        v=1
+        enabled=true
+        active=a
+        set|a|Set A|45|false|false
+        anim|a|FALL|\(goodItem.uuidString)|\(goodAsset.uuidString)|Fall anim
+        anim|a|STAND|not-a-uuid|\(goodAsset.uuidString)|Bad item
+        anim|a|STAND|\(goodItem.uuidString)|not-a-uuid|Bad asset
+        anim|a|STAND|\(goodItem.uuidString)|\(goodAsset.uuidString)|Good
+        set|b|Set B|999|false|false
+        """
+        let decoded = ClientAoCodec.decode(raw)
+        XCTAssertEqual(decoded.sets.count, 2)
+        // FALL line skipped, bad-UUID lines skipped: one
+        // STAND entry survives.
+        XCTAssertEqual(decoded.sets[0].animationsFor(.stand).count, 1)
+        XCTAssertEqual(decoded.sets[0].animationsFor(.stand)[0].name, "Good")
+        // Cycle clamped 999 → 600.
+        XCTAssertEqual(decoded.sets[1].standCycleSeconds, 600)
+    }
+
+    func testCodecEmptyDecodeIsViewerDefaults() {
+        XCTAssertEqual(ClientAoCodec.decode(nil), .viewerDefaults)
+        XCTAssertEqual(ClientAoCodec.decode(""), .viewerDefaults)
+        XCTAssertEqual(ClientAoCodec.decode("  \n  "), .viewerDefaults)
+        let decoded = ClientAoCodec.decode("enabled=true\n")
+        XCTAssertEqual(decoded.sets.count, 1)
+        XCTAssertEqual(decoded.sets[0].id, ClientAoProfile.defaultSetId)
+        XCTAssertEqual(decoded.sets[0].name, "Default AO")
+    }
+
+    func testFromKeyIsCaseInsensitive() {
+        XCTAssertEqual(ClientAoSlot.fromKey("stand"), .stand)
+        XCTAssertEqual(ClientAoSlot.fromKey("  Fly_Up "), .flyUp)
+        XCTAssertNil(ClientAoSlot.fromKey("FALL"))
+        XCTAssertNil(ClientAoSlot.fromKey("TYPING"))
+        XCTAssertNil(ClientAoSlot.fromKey(nil))
+        XCTAssertNil(ClientAoSlot.fromKey("  "))
+    }
+
+    // MARK: - Store
+
+    func testStoreFileRoundTrip() {
+        // Writes only to the test host's own Application
+        // Support container, under a throwaway account,
+        // and removes its directory afterwards.
+        let account = "ClientAo Test Resident"
+        defer {
+            if let dir = ClientAoFile.directory(for: account) {
+                try? FileManager.default.removeItem(at: dir)
+            }
+        }
+        let store = ClientAoStore(account: account)
+        XCTAssertEqual(store.profile, .viewerDefaults)
+        let profile = ClientAoProfile(enabled: true, activeSetId: "a", sets: [
+            ClientAoSet(id: "a", name: "Casual | Everyday",
+                        slots: [.stand: [stand1]], standCycleSeconds: 45,
+                        randomizeStands: true, overrideSits: true),
+            ClientAoSet(id: "b", name: "Dance", standCycleSeconds: 15),
+        ])
+        store.update(profile)
+        XCTAssertNil(store.lastError)
+        // A fresh store for the same account loads the
+        // same profile back.
+        let reloaded = ClientAoStore(account: account)
+        XCTAssertEqual(reloaded.profile, profile)
+        // Switching to another account never leaks the
+        // first account's profile.
+        reloaded.setAccount("Somebody Else")
+        XCTAssertEqual(reloaded.profile, .viewerDefaults)
+        // Sanitiser: path separators and ".." cannot
+        // escape the account directory.
+        XCTAssertEqual(ClientAoFile.sanitizeAccount("../../x"), ".._.._x")
+        XCTAssertEqual(ClientAoFile.sanitizeAccount("First Last"), "First_Last")
+    }
+
+    func testStoreSetMutations() {
+        let store = ClientAoStore(account: nil)
+        XCTAssertEqual(store.profile.sets.count, 1)
+        let id = store.createSet(name: "  Evening  ")
+        XCTAssertNotNil(id)
+        XCTAssertEqual(store.profile.activeSetId, id)
+        XCTAssertEqual(store.profile.sets.count, 2)
+        XCTAssertNil(store.createSet(name: "   "))
+        store.addAnimation(slot: .stand, itemId: nil, assetId: stand1.assetId, name: "Stand 1")
+        XCTAssertEqual(store.profile.activeSet().animationsFor(.stand).count, 1)
+        // Duplicate asset id is ignored.
+        store.addAnimation(slot: .stand, itemId: nil, assetId: stand1.assetId, name: "Stand 1")
+        XCTAssertEqual(store.profile.activeSet().animationsFor(.stand).count, 1)
+        // itemId falls back to the asset id on the UUID path.
+        XCTAssertEqual(store.profile.activeSet().animationsFor(.stand)[0].itemId, stand1.assetId)
+        store.removeAnimation(slot: .stand, assetId: stand1.assetId)
+        XCTAssertTrue(store.profile.activeSet().animationsFor(.stand).isEmpty)
+        store.deleteSet(id: id!)
+        XCTAssertEqual(store.profile.sets.count, 1)
+        // The last set cannot be deleted.
+        store.deleteSet(id: ClientAoProfile.defaultSetId)
+        XCTAssertEqual(store.profile.sets.count, 1)
+        // Options clamp to the sheet's 5–180 s range.
+        store.updateActiveSetOptions(standCycleSeconds: 999)
+        XCTAssertEqual(store.profile.activeSet().standCycleSeconds, 180)
+        store.updateActiveSetOptions(standCycleSeconds: 1)
+        XCTAssertEqual(store.profile.activeSet().standCycleSeconds, 5)
+    }
+
+    // MARK: - Adapter (no session attached)
+
+    func testAdapterDiffMappingWithoutSession() {
+        // With no bridge attached the adapter still
+        // evaluates (the sheet's read-out stays truthful)
+        // and returns the diff — but sends nothing.
+        let adapter = ClientAoSessionAdapter()
+        XCTAssertFalse(adapter.isConnected)
+        let profile = baseProfile()
+        let updates = adapter.evaluate(
+            profile: profile, locomotion: ClientAoLocomotionState(), nowMs: 1_000)
+        XCTAssertEqual(updates.map { $0.0 }, [stand1.assetId])
+        XCTAssertEqual(updates.map { $0.1 }, [true])
+        XCTAssertEqual(adapter.runtime.playingAssetId, stand1.assetId)
+        XCTAssertEqual(adapter.runtime.detectedSlot, .stand)
+        // Re-evaluate with the same snapshot: the wall
+        // clock is far past the 10 s stand cycle, so it
+        // cycles to stand2 — proving reevaluate uses the
+        // last snapshot and real time.
+        adapter.reevaluate(profile: profile)
+        XCTAssertEqual(adapter.runtime.playingAssetId, stand2.assetId)
+        // Sit tracking feeds the next evaluate.
+        adapter.noteSeated(true)
+        XCTAssertTrue(adapter.lastLocomotion.isSeated)
+        adapter.noteStandUp()
+        XCTAssertFalse(adapter.lastLocomotion.isSeated)
+        adapter.noteGroundSitting(true)
+        XCTAssertTrue(adapter.lastLocomotion.isGroundSitting)
+        adapter.noteSeated(true)
+        XCTAssertTrue(adapter.lastLocomotion.isSeated)
+        XCTAssertFalse(adapter.lastLocomotion.isGroundSitting)
+        adapter.detach()
+        XCTAssertFalse(adapter.isConnected)
+        XCTAssertNil(adapter.runtime.playingAssetId)
+    }
+}
