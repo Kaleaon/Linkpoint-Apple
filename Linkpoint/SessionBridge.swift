@@ -6575,13 +6575,19 @@ final class SessionBridge: ObservableObject {
         // until the tile fetch lands (O-U79-4).
         let gridKey = minimapAccount?.gridKey ?? ""
         let isVectorGrid = ["osgrid", "kitely", "mock", "local", "opensim-local"].contains(gridKey)
+        var cameraYawRadians: Float?
+        if let coreCameraState = session.cameraState.value_ as? linkpoint_base.CameraState {
+            let liveCamera = cameraStateValue(from: coreCameraState)
+            cameraYawRadians = MinimapGeometry.cameraYawRadians(from: liveCamera)
+        }
         minimapSnapshot = MinimapSnapshot(
             regionName: regionName,
             regionHandle: regionHandle,
             selfPosition: selfPosition,
             markers: markers,
             waypoint: waypoint,
-            isVectorGrid: isVectorGrid
+            isVectorGrid: isVectorGrid,
+            cameraYawRadians: cameraYawRadians
         )
     }
 
@@ -6590,9 +6596,10 @@ final class SessionBridge: ObservableObject {
     /// Same-region only — the minimap shows only the current
     /// region, so a tap can never set a cross-region waypoint.
     /// Setting replaces the old waypoint (one slot, no queue).
-    func setWaypointFromMapTap(x: Double, y: Double, z: Double) {
-        guard let regionHandle = minimapSnapshot?.regionHandle else { return }
-        waypoint = MinimapWaypoint(
+    @discardableResult
+    func setWaypointFromMapTap(x: Double, y: Double, z: Double) -> MinimapWaypoint? {
+        guard let regionHandle = minimapSnapshot?.regionHandle else { return nil }
+        let newWaypoint = MinimapWaypoint(
             regionHandle: regionHandle,
             regionName: minimapSnapshot?.regionName,
             x: x, y: y, z: z,
@@ -6601,8 +6608,26 @@ final class SessionBridge: ObservableObject {
             pingType: nil,
             createdAtMs: Int64(Date().timeIntervalSince1970 * 1000)
         )
+        waypoint = newWaypoint
         persistWaypoint()
         refreshMinimap()
+        return newWaypoint
+    }
+
+    /// Teleport to a minimap waypoint by constructing a `SlurlDestination`
+    /// from the waypoint's region name (falling back to the current region
+    /// for same-region waypoints) and clamped coordinates, then delegating
+    /// to `teleportToSlurlDestination(_:)`. No-op if no region name can be
+    /// resolved (such as a cross-region waypoint lacking `regionName`).
+    func teleportToWaypoint(_ waypoint: MinimapWaypoint) {
+        let currentHandle = minimapSnapshot?.regionHandle ?? waypoint.regionHandle
+        guard let destination = waypoint.slurlDestination(
+            currentRegionName: minimapSnapshot?.regionName,
+            currentRegionHandle: currentHandle
+        ) else {
+            return
+        }
+        teleportToSlurlDestination(destination)
     }
 
     /// Set the waypoint from a chat SLURL link (§6.2, chat-link
