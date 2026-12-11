@@ -958,6 +958,22 @@ final class SessionBridge: ObservableObject {
     /// names with different object types — see the conformance
     /// note at the end of this file).
     private lazy var preloadSceneSource = SessionBridgePreloadSource(bridge: self)
+    /// Dedicated iOS scene lifecycle coordinator (background diagnostics flush
+    /// with bounded UIKit background task + foreground dead-session recovery).
+    private lazy var lifecycleCoordinator = AppLifecycleCoordinator(
+        checkSessionStatus: { [weak self] in
+            self?.currentLifecycleSessionStatus() ?? .none
+        },
+        onSessionDisconnected: { [weak self] message in
+            self?.clearLiveSessionState(nextState: .failed(message: message))
+        },
+        onSessionStillConnected: { [weak self] in
+            self?.refreshLiveSessionState()
+        },
+        onForegroundAutoUpload: { [weak self] in
+            self?.flushBugReportsIfAutoSend()
+        }
+    )
     /// Decoded (asset, LOD) records currently held, for
     /// diagnostics.
     @Published private(set) var meshLodCount: Int = 0
@@ -1726,207 +1742,215 @@ final class SessionBridge: ObservableObject {
         session.logout { [weak self] _ in
             guard let self else { return }
             Task { @MainActor in
-                self.session = nil
-                self.sessionCreatedAt = nil
-                // Bug reporting (mirror cycle 35): the report
-                // context belongs to the session — grid + avatar
-                // name are cleared with it. The queued reports
-                // themselves survive logout (device-scoped, not
-                // account-scoped) and still go out at the next
-                // launch / login.
-                DiagnosticsReporter.shared.clearContext()
-                // The stored preferences survive logout (per-account,
-                // NOT cleared on connect/disconnect) — only the live
-                // account binding is dropped. The core forgets the
-                // registered callbacks on its own (`macros.clear()`).
-                self.macroAccount = nil
-                self.animeshAccount = nil
-                // U-79: the waypoint file survives logout
-                // (per-account, NOT cleared on connect/disconnect)
-                // — only the live account binding, the in-memory
-                // waypoint and the snapshot are dropped.
-                self.minimapAccount = nil
-                self.waypoint = nil
-                self.minimapSnapshot = nil
-                // E-5: the stored glow preference survives logout
-                // (global, NOT cleared on connect/disconnect)
-                // — only the live binding, the published
-                // options and the post-processing gate are dropped.
-                self.glowBloomOptions = nil
-                self.glowPostProcessingEnabled = false
-                self.appliedGlowBloom = nil
-                self.textModeAccount = nil
-                // The stored camera preset file survives logout
-                // (per-account, NOT cleared on connect/disconnect)
-                // — only the live account binding and the live
-                // camera state are dropped. The core resets its own
-                // camera state on disconnect.
-                self.cameraAccount = nil
-                self.cameraState = nil
-                self.leapCameraReply = nil
-                // U-66: the Director track files survive logout
-                // (per-account, NOT cleared on connect/disconnect)
-                // — only the live account binding, the in-memory
-                // track and the player state are dropped. Playback
-                // ends with the session (the player resets, the
-                // pre-play view is gone with the session).
-                self.directorAccount = nil
-                self.directorPlayer.reset()
-                self.directorTrack = nil
-                self.directorTrackNames = []
-                self.directorPlaybackState = .idle
-                self.directorPlayheadSeconds = 0.0
-                self.directorDenial = nil
-                self.directorValidationErrors = []
-                self.directorIsRecording = false
-                self.directorUndoStack = []
-                self.directorRedoStack = []
-                self.directorCanUndo = false
-                self.directorCanRedo = false
-                // E-3: a light never survives logout into the next
-                // region — the registry is per-session state.
-                self.clearLights()
-                // Script dialogs (mirror cycle 37): unanswered
-                // dialogs never survive logout — the queue is
-                // per-session state, cleared like the trunk's
-                // connect-clear.
-                self.clearScriptDialogs()
-                // Group chat / notices / offers (mirror cycle 82,
-                // PR #5): groups, sessions, notices, invites,
-                // offers, transcript lines and attachment answers
-                // never survive logout.
-                self.clearGroupChat()
-                // Killer Frost water prims (mirror cycle 85): the
-                // marker tracker, parsed settings, plan cache and
-                // pending fetches never survive logout.
-                self.clearWaterPrimPlans()
-                // Reflections cubemap (mirror cycle 93): the
-                // manager, the region-water bind and the sync
-                // throttle never survive logout — a cubemap
-                // built for one region must never rebind into
-                // the next.
-                self.clearEnvironmentState()
-                // L$ payments (mirror cycle 77): balance, notices
-                // and any open payment target never survive logout.
-                self.clearPaymentState()
-                self.inventorySnapshot = InventorySnapshot()
-                // GPU texture eviction (design §6): a texture never
-                // survives logout into the next region — the store
-                // is per-session state.
-                self.clearTextures()
-                // Mesh LOD (design §6): a mesh never survives
-                // logout into the next region — the store is
-                // per-session state.
-                self.clearMeshLods()
-                // LOD UI (design §6, mirror cycle 14): the stored
-                // LOD preferences survive logout (per-account, NOT
-                // cleared on connect/disconnect) — only the live
-                // account binding is dropped. The debug snapshot is
-                // session state, never persisted: on logout it is
-                // gone, and on the next login the overlay starts
-                // at "—" until the first frame.
-                self.lodAccount = nil
-                self.clearLodDebugSnapshot()
-                // Streaming cache (mirror cycle 75): the cached
-                // bytes survive logout (per-account, NOT cleared)
-                // — only the live manager reference, the
-                // controller, the account binding and the
-                // overview are dropped. The next login rebuilds
-                // the manager on the same per-account root and
-                // the scan picks the persisted entries back up.
-                self.cacheAccount = nil
-                self.cacheManager = nil
-                self.streamingCacheController = nil
-                self.cacheOverview = nil
-                // Background asset cache engine (mirror cycle 120):
-                // stop the writer/monitor/prefetch timers; the
-                // cached bytes survive logout (per-account, NOT
-                // cleared) — only the live engine is dropped. The
-                // next login rebuilds it on the same manager root.
-                self.backgroundCacheEngine?.stop()
-                self.backgroundCacheEngine = nil
-                // Retry-teleport race hardening (mirror cycle 15):
-                // a teleport session never survives logout into the
-                // next region — the mirror is per-session state.
-                self.teleportSessionStore.cancelTeleportSession()
-                self.teleportSession = nil
-                // Voice gate: the gate state belongs to the region
-                // just left — a logged-out shell reports unknown,
-                // never the previous region's answer.
-                self.voiceAvailability = .unknown
-                // U-62: moderation state belongs to the session just
-                // left — the menu, the participant list, the self-
-                // mute flag and the last status line are all gone on
-                // logout. The stored settings file survives logout
-                // (per-account, NOT cleared on connect/disconnect)
-                // — only the live account binding is dropped.
-                self.voiceProcessingAccount = nil
-                self.isVoiceModerator = false
-                self.voiceParticipants = []
-                self.selfModeratorMuted = false
-                self.selfModeratorMutedNotice = nil
-                self.voiceModerationStatus = nil
-                // U-67: the session flag is cleared with the
-                // session (T17) — the live binding, the nearby
-                // snapshot and the last push result are all gone
-                // on logout. The stored file survives logout
-                // (per-account, NOT cleared on connect/disconnect)
-                // — only the live account binding is dropped, and
-                // the next login re-pushes the stored value.
-                self.recordingConsentAccount = nil
-                self.recordingConsent = RecordingConsent.defaultConsent
-                self.nearbyRecordingConsent = []
-                self.recordingConsentPush = .noSession
-                // U-63: the stored language file survives logout
-                // (per-account, NOT cleared on connect/disconnect)
-                // — only the live account binding is dropped, and
-                // the next login re-pushes the stored value. The
-                // live preference falls back to the REMEMBERED
-                // account's stored value (D-LANG-5 — a remembered
-                // account is a chosen one), or the viewer default
-                // when there is none, so the login screen never
-                // shows the previous account's language as its
-                // own when nothing was remembered.
-                self.languageAccount = nil
-                self.languagePreference = self.rememberedLanguagePreference()
-                self.languagePush = .noSession
-                // World input (mirror cycle 78): the stored
-                // config file survives logout (per-account, NOT
-                // cleared on connect/disconnect) — only the live
-                // account binding is dropped, and the next login
-                // re-loads the stored value. Held movement keys
-                // are cleared with the session — a key held
-                // across logout must never keep the avatar moving
-                // on the next login.
-                self.worldInputAccount = nil
-                self.worldInputController.clearHeld()
-                // Layout packs + theme (mirror cycle 35): the stored
-                // appearance file survives logout (per-account, NOT
-                // cleared on connect/disconnect) — only the live
-                // account binding is dropped, and the next login
-                // re-loads the stored value. The live appearance
-                // falls back to the REMEMBERED account's stored
-                // value, or the polished / ink defaults when there
-                // is none, so the login screen never wears the
-                // previous account's theme as its own.
-                self.appearanceAccount = nil
-                let rememberedAppearance = self.rememberedAppearance()
-                self.appearanceLayoutKey = rememberedAppearance.layoutKey
-                self.appearancePaletteKey = rememberedAppearance.paletteKey
-                self.glassEffectsEnabled = rememberedAppearance.glassEffectsEnabled
-                // U-65: the stored Omnifilter + CmdLine files survive
-                // logout (per-account, NOT cleared on
-                // connect/disconnect) — only the live account
-                // bindings are dropped, and the next login re-pushes
-                // the stored values. The filter log is session state:
-                // the core clears it on disconnect, and the mirror
-                // is cleared here with it.
-                self.omnifilterAccount = nil
-                self.cmdLineAccount = nil
-                self.filterLogEntries = []
-                self.state = .idle
+                self.clearLiveSessionState(nextState: .idle)
             }
         }
+    }
+
+    /// Resets all live per-session state without touching persisted per-account
+    /// preferences or queued device-scoped diagnostic reports. Shared by explicit
+    /// `logout()` and foreground dead-session recovery in `AppLifecycleCoordinator`
+    /// so both paths clear the exact same fields.
+    func clearLiveSessionState(nextState: LoginState = .idle) {
+        self.session = nil
+        self.sessionCreatedAt = nil
+        // Bug reporting (mirror cycle 35): the report
+        // context belongs to the session — grid + avatar
+        // name are cleared with it. The queued reports
+        // themselves survive logout (device-scoped, not
+        // account-scoped) and still go out at the next
+        // launch / login.
+        DiagnosticsReporter.shared.clearContext()
+        // The stored preferences survive logout (per-account,
+        // NOT cleared on connect/disconnect) — only the live
+        // account binding is dropped. The core forgets the
+        // registered callbacks on its own (`macros.clear()`).
+        self.macroAccount = nil
+        self.animeshAccount = nil
+        // U-79: the waypoint file survives logout
+        // (per-account, NOT cleared on connect/disconnect)
+        // — only the live account binding, the in-memory
+        // waypoint and the snapshot are dropped.
+        self.minimapAccount = nil
+        self.waypoint = nil
+        self.minimapSnapshot = nil
+        // E-5: the stored glow preference survives logout
+        // (global, NOT cleared on connect/disconnect)
+        // — only the live binding, the published
+        // options and the post-processing gate are dropped.
+        self.glowBloomOptions = nil
+        self.glowPostProcessingEnabled = false
+        self.appliedGlowBloom = nil
+        self.textModeAccount = nil
+        // The stored camera preset file survives logout
+        // (per-account, NOT cleared on connect/disconnect)
+        // — only the live account binding and the live
+        // camera state are dropped. The core resets its own
+        // camera state on disconnect.
+        self.cameraAccount = nil
+        self.cameraState = nil
+        self.leapCameraReply = nil
+        // U-66: the Director track files survive logout
+        // (per-account, NOT cleared on connect/disconnect)
+        // — only the live account binding, the in-memory
+        // track and the player state are dropped. Playback
+        // ends with the session (the player resets, the
+        // pre-play view is gone with the session).
+        self.directorAccount = nil
+        self.directorPlayer.reset()
+        self.directorTrack = nil
+        self.directorTrackNames = []
+        self.directorPlaybackState = .idle
+        self.directorPlayheadSeconds = 0.0
+        self.directorDenial = nil
+        self.directorValidationErrors = []
+        self.directorIsRecording = false
+        self.directorUndoStack = []
+        self.directorRedoStack = []
+        self.directorCanUndo = false
+        self.directorCanRedo = false
+        // E-3: a light never survives logout into the next
+        // region — the registry is per-session state.
+        self.clearLights()
+        // Script dialogs (mirror cycle 37): unanswered
+        // dialogs never survive logout — the queue is
+        // per-session state, cleared like the trunk's
+        // connect-clear.
+        self.clearScriptDialogs()
+        // Group chat / notices / offers (mirror cycle 82,
+        // PR #5): groups, sessions, notices, invites,
+        // offers, transcript lines and attachment answers
+        // never survive logout.
+        self.clearGroupChat()
+        // Killer Frost water prims (mirror cycle 85): the
+        // marker tracker, parsed settings, plan cache and
+        // pending fetches never survive logout.
+        self.clearWaterPrimPlans()
+        // Reflections cubemap (mirror cycle 93): the
+        // manager, the region-water bind and the sync
+        // throttle never survive logout — a cubemap
+        // built for one region must never rebind into
+        // the next.
+        self.clearEnvironmentState()
+        // L$ payments (mirror cycle 77): balance, notices
+        // and any open payment target never survive logout.
+        self.clearPaymentState()
+        self.inventorySnapshot = InventorySnapshot()
+        // GPU texture eviction (design §6): a texture never
+        // survives logout into the next region — the store
+        // is per-session state.
+        self.clearTextures()
+        // Mesh LOD (design §6): a mesh never survives
+        // logout into the next region — the store is
+        // per-session state.
+        self.clearMeshLods()
+        // LOD UI (design §6, mirror cycle 14): the stored
+        // LOD preferences survive logout (per-account, NOT
+        // cleared on connect/disconnect) — only the live
+        // account binding is dropped. The debug snapshot is
+        // session state, never persisted: on logout it is
+        // gone, and on the next login the overlay starts
+        // at "—" until the first frame.
+        self.lodAccount = nil
+        self.clearLodDebugSnapshot()
+        // Streaming cache (mirror cycle 75): the cached
+        // bytes survive logout (per-account, NOT cleared)
+        // — only the live manager reference, the
+        // controller, the account binding and the
+        // overview are dropped. The next login rebuilds
+        // the manager on the same per-account root and
+        // the scan picks the persisted entries back up.
+        self.cacheAccount = nil
+        self.cacheManager = nil
+        self.streamingCacheController = nil
+        self.cacheOverview = nil
+        // Background asset cache engine (mirror cycle 120):
+        // stop the writer/monitor/prefetch timers; the
+        // cached bytes survive logout (per-account, NOT
+        // cleared) — only the live engine is dropped. The
+        // next login rebuilds it on the same manager root.
+        self.backgroundCacheEngine?.stop()
+        self.backgroundCacheEngine = nil
+        // Retry-teleport race hardening (mirror cycle 15):
+        // a teleport session never survives logout into the
+        // next region — the mirror is per-session state.
+        self.teleportSessionStore.cancelTeleportSession()
+        self.teleportSession = nil
+        // Voice gate: the gate state belongs to the region
+        // just left — a logged-out shell reports unknown,
+        // never the previous region's answer.
+        self.voiceAvailability = .unknown
+        // U-62: moderation state belongs to the session just
+        // left — the menu, the participant list, the self-
+        // mute flag and the last status line are all gone on
+        // logout. The stored settings file survives logout
+        // (per-account, NOT cleared on connect/disconnect)
+        // — only the live account binding is dropped.
+        self.voiceProcessingAccount = nil
+        self.isVoiceModerator = false
+        self.voiceParticipants = []
+        self.selfModeratorMuted = false
+        self.selfModeratorMutedNotice = nil
+        self.voiceModerationStatus = nil
+        // U-67: the session flag is cleared with the
+        // session (T17) — the live binding, the nearby
+        // snapshot and the last push result are all gone
+        // on logout. The stored file survives logout
+        // (per-account, NOT cleared on connect/disconnect)
+        // — only the live account binding is dropped, and
+        // the next login re-pushes the stored value.
+        self.recordingConsentAccount = nil
+        self.recordingConsent = RecordingConsent.defaultConsent
+        self.nearbyRecordingConsent = []
+        self.recordingConsentPush = .noSession
+        // U-63: the stored language file survives logout
+        // (per-account, NOT cleared on connect/disconnect)
+        // — only the live account binding is dropped, and
+        // the next login re-pushes the stored value. The
+        // live preference falls back to the REMEMBERED
+        // account's stored value (D-LANG-5 — a remembered
+        // account is a chosen one), or the viewer default
+        // when there is none, so the login screen never
+        // shows the previous account's language as its
+        // own when nothing was remembered.
+        self.languageAccount = nil
+        self.languagePreference = self.rememberedLanguagePreference()
+        self.languagePush = .noSession
+        // World input (mirror cycle 78): the stored
+        // config file survives logout (per-account, NOT
+        // cleared on connect/disconnect) — only the live
+        // account binding is dropped, and the next login
+        // re-loads the stored value. Held movement keys
+        // are cleared with the session — a key held
+        // across logout must never keep the avatar moving
+        // on the next login.
+        self.worldInputAccount = nil
+        self.worldInputController.clearHeld()
+        // Layout packs + theme (mirror cycle 35): the stored
+        // appearance file survives logout (per-account, NOT
+        // cleared on connect/disconnect) — only the live
+        // account binding is dropped, and the next login
+        // re-loads the stored value. The live appearance
+        // falls back to the REMEMBERED account's stored
+        // value, or the polished / ink defaults when there
+        // is none, so the login screen never wears the
+        // previous account's theme as its own.
+        self.appearanceAccount = nil
+        let rememberedAppearance = self.rememberedAppearance()
+        self.appearanceLayoutKey = rememberedAppearance.layoutKey
+        self.appearancePaletteKey = rememberedAppearance.paletteKey
+        self.glassEffectsEnabled = rememberedAppearance.glassEffectsEnabled
+        // U-65: the stored Omnifilter + CmdLine files survive
+        // logout (per-account, NOT cleared on
+        // connect/disconnect) — only the live account
+        // bindings are dropped, and the next login re-pushes
+        // the stored values. The filter log is session state:
+        // the core clears it on disconnect, and the mirror
+        // is cleared here with it.
+        self.omnifilterAccount = nil
+        self.cmdLineAccount = nil
+        self.filterLogEntries = []
+        self.state = nextState
     }
 
     // MARK: - Animesh (U-58)
@@ -9001,17 +9025,43 @@ final class SessionBridge: ObservableObject {
         diagnosticsEndpointOverride = value
     }
 
-    /// Called from LinkpointApp on every scenePhase change. v1 does
-    /// not tear the session down on backgrounding and declares no
-    /// background modes: iOS may suspend the app, and on return the
-    /// bridge re-reads state. If the session died while suspended,
-    /// the next foregrounding surfaces the login screen again.
-    /// Background UDP keepalive is an open follow-up, not assumed.
+    /// Called from LinkpointApp on every scenePhase change. Delegates
+    /// `.active`, `.inactive`, and `.background` transitions to
+    /// `AppLifecycleCoordinator`, which handles bounded background
+    /// diagnostics flushes and foreground dead-session recovery without
+    /// declaring `UIBackgroundModes`.
     func scenePhaseChanged(_ phase: ScenePhase) {
-        // No-op in this milestone beyond the documented contract
-        // above; the hook exists so the lifecycle decision has one
-        // home when the world view lands.
-        _ = phase
+        lifecycleCoordinator.handleScenePhase(AppLifecyclePhase(phase))
+    }
+
+    /// Inspects the active `ViewerSession` connection state when returning
+    /// to the foreground so a session that died while suspended is torn down
+    /// cleanly instead of leaving stale UI in place.
+    private func currentLifecycleSessionStatus() -> LifecycleSessionStatus {
+        guard case .connected = state else {
+            return .none
+        }
+        guard let session else {
+            return .disconnected
+        }
+        if let connectionState = session.state.value_ as? linkpoint_base.ConnectionState,
+           connectionState == linkpoint_base.ConnectionState.disconnected {
+            return .disconnected
+        }
+        return .connected
+    }
+
+    /// Refreshes live session mirrors when returning to `.active` with an
+    /// intact `ViewerSession`.
+    private func refreshLiveSessionState() {
+        refreshVoiceAvailability()
+        refreshModerationContext()
+        refreshVoiceParticipants()
+        refreshNearbyRecordingConsent()
+        refreshScriptDialogs()
+        refreshGroupChat()
+        refreshTeleportSession()
+        refreshDiagnosticsState()
     }
 
     // MARK: - Device id (Keychain)
