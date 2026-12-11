@@ -96,6 +96,9 @@
 // Apple build.
 
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 #if canImport(linkpoint_base)
 import linkpoint_base
 #endif
@@ -729,6 +732,28 @@ enum NotecardParser {
             return false
         }
         return true
+    }
+}
+
+/// Ephemeral `URLSession` configuration and request factory for
+/// fetching notecards over the region `ViewerAsset` capability URL.
+/// Disables `URLCache` and cookie storage so bearer capability URLs
+/// and private notecard payloads are never persisted to disk.
+enum NotecardFetchSession {
+    static func makeConfiguration() -> URLSessionConfiguration {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.urlCache = nil
+        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        configuration.httpCookieStorage = nil
+        return configuration
+    }
+
+    static func makeSession() -> URLSession {
+        URLSession(configuration: makeConfiguration())
+    }
+
+    static func makeRequest(url: URL) -> URLRequest {
+        URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
     }
 }
 

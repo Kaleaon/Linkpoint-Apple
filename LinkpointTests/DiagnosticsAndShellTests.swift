@@ -806,7 +806,33 @@ final class DiagnosticsAndShellTests: XCTestCase {
         // Non-SLurl links are ignored cleanly.
         XCTAssertFalse(bridge.handleExternalSlurl("https://example.com/not-a-slurl"))
     }
+
+    @MainActor
+    func testSessionBridgeNotecardSessionUsesEphemeralNoCacheConfiguration() {
+        let bridge = SessionBridge()
+        let config = bridge.notecardSessionConfiguration
+        XCTAssertNil(config.urlCache)
+        XCTAssertNil(config.httpCookieStorage)
+        XCTAssertEqual(config.requestCachePolicy, .reloadIgnoringLocalCacheData)
+    }
     #endif
+
+    // MARK: - Ephemeral URLSession for Notecard Fetches
+
+    func testNotecardFetchSessionUsesEphemeralNoCacheConfiguration() throws {
+        let session = NotecardFetchSession.makeSession()
+        defer { session.invalidateAndCancel() }
+
+        let config = session.configuration
+        XCTAssertNil(config.urlCache)
+        XCTAssertNil(config.httpCookieStorage)
+        XCTAssertEqual(config.requestCachePolicy, .reloadIgnoringLocalCacheData)
+
+        let url = try XCTUnwrap(URL(string: "https://sim.example.com/cap/viewer-asset?notecard_id=11111111-2222-3333-4444-555555555555"))
+        let request = NotecardFetchSession.makeRequest(url: url)
+        XCTAssertEqual(request.url, url)
+        XCTAssertEqual(request.cachePolicy, .reloadIgnoringLocalCacheData)
+    }
 
     // MARK: - TPV 3-gap fix, shell side (mirror cycle 110, Android 41e8d244)
 
