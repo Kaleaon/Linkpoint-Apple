@@ -24,7 +24,7 @@
 //   defaults, never as invented iOS controls.
 // - The trunk's live V-Sync preview (display Hz + power state)
 //   reads the real iOS snapshot (`DevicePowerState.current` +
-//   `UIScreen.maximumFramesPerSecond`) — no invented battery API.
+//   active `UIWindowScene.screen.maximumFramesPerSecond`) — no invented battery API.
 // - Haptics: the toggle is DISABLED with the honest line. The
 //   pref key is persisted (default on, trunk parity) but iOS has
 //   no haptics infra (O115.1) and nothing here performs haptics.
@@ -99,6 +99,7 @@ struct GraphicsSettingsView: View {
         return "Custom (~\(GraphicsPreset.byLevel(sliderLevel).label))"
     }
 
+    @MainActor
     private var liveVSyncDecision: VSyncDecision {
         let power = DevicePowerState.current(appBatterySaver: prefs.batterySaverEnabled)
         return AdaptiveVSyncController().resolve(
@@ -108,6 +109,7 @@ struct GraphicsSettingsView: View {
         )
     }
 
+    @MainActor
     private var livePowerLabel: String {
         let power = DevicePowerState.current(appBatterySaver: prefs.batterySaverEnabled)
         var label = "\(Int(DevicePowerState.currentDisplayRefreshHz().rounded())) Hz display"

@@ -745,11 +745,19 @@ struct DevicePowerState: Equatable {
         )
     }
 
-    /// Live display refresh rate from `UIScreen` (60 Hz, or 120 Hz
-    /// on ProMotion). Sanitized to the trunk's 24–240 Hz window.
+    /// Live display refresh rate from the active `UIWindowScene` screen
+    /// (60 Hz, or 120 Hz on ProMotion), falling back to 60 Hz if no window
+    /// scene is connected. Sanitized to the trunk's 24–240 Hz window.
+    @MainActor
     static func currentDisplayRefreshHz() -> Float {
         #if canImport(UIKit)
-        return AdaptiveVSyncController.sanitizeRefreshHz(Float(UIScreen.main.maximumFramesPerSecond))
+        let windowScenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let activeScene = windowScenes.first { $0.activationState == .foregroundActive }
+            ?? windowScenes.first { $0.activationState == .foregroundInactive }
+            ?? windowScenes.first
+        let rawHz = activeScene.map { Float($0.screen.maximumFramesPerSecond) }
+            ?? AdaptiveVSyncController.defaultRefreshHz
+        return AdaptiveVSyncController.sanitizeRefreshHz(rawHz)
         #else
         // No UIKit (SwiftPM on macOS): no display to query; 60 Hz is the
         // standard fallback and already inside the 24–240 Hz window.

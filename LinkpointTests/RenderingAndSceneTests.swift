@@ -629,4 +629,16 @@ final class RenderingAndSceneTests: XCTestCase {
         XCTAssertNil(manager.skybox)
         XCTAssertEqual(manager.rebuilds, 0)
     }
+
+    // MARK: - DevicePowerState display refresh rate
+
+    @MainActor
+    func testCurrentDisplayRefreshHzWithinValidRange() {
+        let refreshHz = DevicePowerState.currentDisplayRefreshHz()
+        XCTAssertGreaterThanOrEqual(refreshHz, AdaptiveVSyncController.minRefreshHz)
+        XCTAssertLessThanOrEqual(refreshHz, AdaptiveVSyncController.maxRefreshHz)
+        #if !canImport(UIKit)
+        XCTAssertEqual(refreshHz, AdaptiveVSyncController.defaultRefreshHz)
+        #endif
+    }
 }
