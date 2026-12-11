@@ -65,6 +65,9 @@ final class AccessibleHeadingAuditTests: XCTestCase {
             "Text(MoreHubStyle.residentTitle(",
             "Text(theme.header(tile.shortTitle))",
         ],
+        "ShoppingSheetsViews.swift": [
+            "Text(ObjectBuySheetLogic.priceFormatted(",
+        ],
         "TeleportProgressView.swift": [
             "Text(session.phase.displayName)",
         ],
