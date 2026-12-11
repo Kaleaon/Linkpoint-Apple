@@ -1,0 +1,1805 @@
+// Linkpoint for iOS — design-pack shells + Root dispatch + CRT riders (mirror cycle 353, R5).
+//
+// STAGED ONLY — the s896 execution-risk flag is still unresolved
+// (fifteenth consecutive flag-blocked iOS leg). This file is NOT in
+// the repo tree; it lands only when the flag lifts, in landing order
+// 338 → … → 352 → 353 (see LANDING-NOTE.md in this directory).
+//
+// R5 is the fifth and LAST bounded piece of the §1c remainder of
+// Android commit a60b1d1c ("feat(viewer): add new UI layout packs
+// and movement preferences", v2.0.0.106):
+//   - DesignPackShells.kt — NEW file, +991/−0, blob
+//     81229d7db40b39538e3f6b672070401302a99d48 (991 lines, 46,558 B)
+//   - Root.kt — +340/−41, head blob
+//     18fa1635f1171abffbc2b5e452f6180025ac969a (2,401 lines),
+//     parent blob 11a3bd14b40b4e5e97cb753623b5e0200623df77
+//     (2,102 lines); 9 hunks.
+//
+// What R5 IS on Android (pinned from the diff, never the working
+// tree — local HEAD 3616dcf is NOT on the a60b1d1c line):
+//   1. CrtScanlineOverlay (DesignPackShells.kt:45) — the CRT
+//      scanline + phosphor-vignette overlay itself.
+//   2. Four new shells: PipBoyConsoleShell, StargateCommandShell,
+//      LiquidGlassShell, M3ExpressiveShell (DesignPackShells.kt).
+//   3. Root dispatch: Main() gains four NavChrome arms routing
+//      PIP_BOY / STARGATE_COMMAND / LIQUID_GLASS / M3_EXPRESSIVE
+//      to those shells (Root.kt:439+); the other eight chromes keep
+//      their pre-existing shells — NOT part of R5.
+//   4. HeaderActionIcons reworked into three anchors (balance pill,
+//      Theme & Layout button, unified Account Hub) with the
+//      teleport-history buttons moved from the top bar into the hub
+//      sheet (Root.kt:593+); private → internal for
+//      HeaderActionIcons / rememberImeVisible /
+//      keyboardSafeScaffoldBody so the shells can call them.
+//   5. CRT host-pref wiring: LinkpointApp collects
+//      host.crtEffectsEnabled into LinkpointTheme
+//      (Root.kt:76,81); Prefs default TRUE ("crt_effects_enabled"),
+//      ViewerHost.crtEffectsEnabled StateFlow + setCrtEffectsEnabled,
+//      LinkpointTheme crtEffectsEnabled param default true,
+//      LocalCrtEffectsEnabled default true (Theme.kt:56).
+//
+// What R5 is NOT: it consumes NONE of R1–R4 — zero
+// SettingsThemeStyle / AppearancePicker / PeopleScreens /
+// MoreScreens references in DesignPackShells.kt, and zero in the
+// Root.kt added lines (grep-verified). The shells style themselves
+// from raw MaterialTheme / LocalLinkpoint values, same finding as
+// R3. R5 also touches NO forward/back movement dispatch — the only
+// "forward" strings are the teleport-history buttons (moved, not
+// changed) and a "typography-forward" comment; no setMovement /
+// WorldInput / joystick anywhere in either file.
+//
+// iOS translation rules followed here (DIFFERENT PARAMETERS —
+// iOS ≠ macOS, never a copy): touch input, single-window
+// phone/tablet, safe areas from the host sheet, no Android
+// Scaffold/NavigationRail/NavigationBar (rebuilt as plain SwiftUI
+// rows + columns with the same geometry), no Material shapes
+// (fixed CGFloat radii), no FlowRow (three presence chips fit one
+// HStack), keyboard visibility as an explicit host parameter
+// (Android's rememberImeVisible has no SwiftUI equivalent in this
+// file). Colours are scheme roles only — never ARGB, never a hex
+// literal (Android's own test forbids Color(0x...) in this file).
+//
+// Dependencies (land before 353): staged-352 MorePresenceStatus +
+// MoreSectionTitleView (this file reuses both); live NavChrome /
+// LayoutPack / LinkpointTheme (Theme.swift). No other staged file
+// is referenced. The four shells + dispatch host are UNMOUNTED —
+// iOS has no Main() host (LinkpointApp → ContentView →
+// DockedSessionHost; see D353-3).
+//
+// CRT reconciliation (D353-1, closes D350-1 / D351-1 / D352-1):
+// ONE rule on iOS now — default TRUE everywhere, exactly matching
+// Android's three defaults (Prefs true, Theme param true, Local
+// true). CrtEffectsPreference (UserDefaults "crt_effects_enabled",
+// default true) is the host pref; CrtEffectsEnabledKey is the
+// environment value (default true); CrtScanlineOverlayView reads
+// the environment unless given an explicit value. The staged-350
+// card badge default (false) and staged-351 view default (false)
+// flip to the pref at LANDING — this file does not edit them.
+
+import SwiftUI
+
+// MARK: - §0. Tabs
+
+/// The six root tabs — Android `Tab` (Root.kt:62). Labels verbatim;
+/// Material icons translated to SF Symbols (R4 mapping precedent:
+/// Radar → antenna.radiowaves.left.and.right, ViewInAr → cube.fill).
+enum DesignPackTab: String, CaseIterable {
+    case chat
+    case people
+    case radar
+    case map
+    case world
+    case more
+
+    var label: String {
+        switch self {
+        case .chat: return "Chat"
+        case .people: return "People"
+        case .radar: return "Radar"
+        case .map: return "Map"
+        case .world: return "World"
+        case .more: return "More"
+        }
+    }
+
+    /// SF Symbol for the tab icon. Availability is a
+    /// first-Xcode-build check (see LANDING-NOTE.md §8).
+    var systemImage: String {
+        switch self {
+        case .chat: return "message.fill"
+        case .people: return "person.2.fill"
+        case .radar: return "antenna.radiowaves.left.and.right"
+        case .map: return "map.fill"
+        case .world: return "cube.fill"
+        case .more: return "ellipsis"
+        }
+    }
+
+    /// Accessibility identifier for one tab button — Android
+    /// `nav_tab_<name>` testTag (DesignPackShells.kt, all shells).
+    var identifier: String { "nav_tab_\(rawValue)" }
+}
+
+// MARK: - §1. CRT scanline overlay
+
+/// Pure geometry + alphas for the CRT overlay —
+/// Android `CrtScanlineOverlay` (DesignPackShells.kt:45-108).
+/// All numbers verbatim; colours are resolved by the view from the
+/// live scheme (light vs dark via `scheme.isLight`).
+enum CrtScanlineOverlayStyle {
+    /// Horizontal lines every 3 pt, 1 pt stroke.
+    static let lineStep: CGFloat = 3
+    static let lineWidth: CGFloat = 1
+
+    /// Light UI: line = primary @ 0.045; dark UI: line = black @ 0.14.
+    static let lightLineAlpha: CGFloat = 0.045
+    static let darkLineAlpha: CGFloat = 0.14
+
+    /// Phosphor glow: primary @ 0.03 (light) / 0.045 (dark).
+    static let lightGlowAlpha: CGFloat = 0.03
+    static let darkGlowAlpha: CGFloat = 0.045
+
+    /// Bezel vignette: onSurface @ 0.06 (light) / black @ 0.22 (dark).
+    static let lightVignetteAlpha: CGFloat = 0.06
+    static let darkVignetteAlpha: CGFloat = 0.22
+
+    /// Radial gradient stops: glow at 0.0, clear at 0.68, vignette
+    /// at 1.0; centre (0.5w, 0.45h); radius = max(w, h) * 0.78.
+    static let clearStop: CGFloat = 0.68
+    static let gradientCenterX: CGFloat = 0.5
+    static let gradientCenterY: CGFloat = 0.45
+    static let radiusFactor: CGFloat = 0.78
+
+    /// Android testTag (LinkpointDesignExpansionTest asserts it).
+    static let overlayIdentifier = "pipboy_crt_scanline_overlay"
+
+    /// Line y-positions for a canvas of the given height — the
+    /// `while (y < size.height) { drawLine; y += stepPx }` loop.
+    static func lineYs(forHeight height: CGFloat) -> [CGFloat] {
+        guard height > 0 else { return [] }
+        var ys: [CGFloat] = []
+        var y: CGFloat = 0
+        while y < height {
+            ys.append(y)
+            y += lineStep
+        }
+        return ys
+    }
+}
+
+/// The CRT phosphor scanline + subtle vignette overlay — Android
+/// `CrtScanlineOverlay` (DesignPackShells.kt:45). Non-blocking and
+/// pointer-transparent (a pure Canvas draw, no hit testing).
+/// `enabled` defaults to the environment value, exactly like
+/// Android's `enabled: Boolean = LocalCrtEffectsEnabled.current`.
+struct CrtScanlineOverlayView: View {
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.crtEffectsEnabled) private var environmentEnabled
+
+    /// Explicit override; nil reads the environment (default true).
+    var enabled: Bool? = nil
+
+    private var isEnabled: Bool { enabled ?? environmentEnabled }
+
+    var body: some View {
+        if isEnabled {
+            Canvas { context, size in
+                let scheme = theme.scheme
+                let isLight = scheme.isLight
+                let lineColor = (isLight ? scheme.primary.color : .black)
+                    .opacity(isLight
+                        ? CrtScanlineOverlayStyle.lightLineAlpha
+                        : CrtScanlineOverlayStyle.darkLineAlpha)
+                let glowColor = scheme.primary.color.opacity(isLight
+                    ? CrtScanlineOverlayStyle.lightGlowAlpha
+                    : CrtScanlineOverlayStyle.darkGlowAlpha)
+                let vignetteColor = (isLight ? scheme.onSurface.color : .black)
+                    .opacity(isLight
+                        ? CrtScanlineOverlayStyle.lightVignetteAlpha
+                        : CrtScanlineOverlayStyle.darkVignetteAlpha)
+                for y in CrtScanlineOverlayStyle.lineYs(forHeight: size.height) {
+                    var path = Path()
+                    path.move(to: CGPoint(x: 0, y: y))
+                    path.addLine(to: CGPoint(x: size.width, y: y))
+                    context.stroke(
+                        path,
+                        with: .color(lineColor),
+                        lineWidth: CrtScanlineOverlayStyle.lineWidth)
+                }
+                let radius = max(size.width, size.height)
+                    * CrtScanlineOverlayStyle.radiusFactor
+                if radius > 1 {
+                    let center = CGPoint(
+                        x: size.width * CrtScanlineOverlayStyle.gradientCenterX,
+                        y: size.height * CrtScanlineOverlayStyle.gradientCenterY)
+                    let gradient = Gradient(stops: [
+                        .init(color: glowColor, location: 0),
+                        .init(color: .clear, location: CrtScanlineOverlayStyle.clearStop),
+                        .init(color: vignetteColor, location: 1),
+                    ])
+                    context.fill(
+                        Path(CGRect(origin: .zero, size: size)),
+                        with: .radialGradient(
+                            gradient, center: center,
+                            startRadius: 0, endRadius: radius))
+                }
+            }
+            .accessibilityIdentifier(CrtScanlineOverlayStyle.overlayIdentifier)
+        }
+    }
+}
+
+/// The CRT host preference — Android `Prefs.crtEffectsEnabled`
+/// (Prefs.kt:26, default TRUE) + `ViewerHost.crtEffectsEnabled` /
+/// `setCrtEffectsEnabled` (ViewerHost.kt:345,939). UserDefaults key
+/// verbatim ("crt_effects_enabled"); default true, matching all
+/// three Android defaults. This is the pref D350-1 / D351-1 /
+/// D352-1 waited for: at landing, LinkpointApp reads
+/// `CrtEffectsPreference.shared.isEnabled` into the
+/// `crtEffectsEnabled` environment value (the Root.kt:76,81 wiring)
+/// and passes it to the staged-350 preview card.
+final class CrtEffectsPreference: ObservableObject {
+    static let userDefaultsKey = "crt_effects_enabled"
+    static let defaultValue = true
+
+    static let shared = CrtEffectsPreference()
+
+    @Published var isEnabled: Bool {
+        didSet { defaults.set(isEnabled, forKey: Self.userDefaultsKey) }
+    }
+
+    private let defaults: UserDefaults
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        self.isEnabled = defaults.object(forKey: Self.userDefaultsKey)
+            as? Bool ?? Self.defaultValue
+    }
+}
+
+/// The environment value carrying the CRT pref down the view tree —
+/// Android `LocalCrtEffectsEnabled` (Theme.kt:56, default true).
+private struct CrtEffectsEnabledKey: EnvironmentKey {
+    static let defaultValue = true
+}
+
+extension EnvironmentValues {
+    var crtEffectsEnabled: Bool {
+        get { self[CrtEffectsEnabledKey.self] }
+        set { self[CrtEffectsEnabledKey.self] = newValue }
+    }
+}
+
+// MARK: - §2. Shell style tables
+
+/// Pip-Boy console shell geometry — Android `PipBoyConsoleShell`
+/// + `PipBoyTelemetryCell` (DesignPackShells.kt:115-373). All
+/// numbers verbatim (dp → pt 1:1); colours are scheme roles.
+enum PipBoyShellStyle {
+    static let railWidth: CGFloat = 118
+    static let railVerticalPadding: CGFloat = 8
+    static let railHorizontalPadding: CGFloat = 6
+    static let tabSpacing: CGFloat = 4
+    static let headerHorizontalPadding: CGFloat = 6
+    static let headerVerticalPadding: CGFloat = 4
+    static let dividerThickness: CGFloat = 1.5
+    static let dividerAlpha: CGFloat = 0.7
+    static let verticalDividerAlpha: CGFloat = 0.65
+    static let tabMinHeight: CGFloat = 48
+    static let tabCornerRadius: CGFloat = 2
+    static let tabHorizontalPadding: CGFloat = 8
+    static let tabVerticalPadding: CGFloat = 8
+    static let tabIconSize: CGFloat = 16
+    static let tabIconTextSpacing: CGFloat = 6
+    static let activeBackgroundAlpha: CGFloat = 0.65
+    static let activeBorderWidth: CGFloat = 1.5
+    static let inactiveBorderWidth: CGFloat = 0.75
+    static let inactiveBorderAlpha: CGFloat = 0.45
+    static let topBarHorizontalPadding: CGFloat = 10
+    static let topBarTrailingPadding: CGFloat = 4
+    static let topBarTopPadding: CGFloat = 4
+    static let topBarBottomPadding: CGFloat = 2
+    /// Notched top-tab bar (mobile): notch rise 4 pt, tab min
+    /// 56 × 48, baseline 1.5 pt @ 0.75, tab letter-spacing 1.1.
+    static let topTabMinWidth: CGFloat = 56
+    static let topTabMinHeight: CGFloat = 48
+    static let topTabHorizontalPadding: CGFloat = 10
+    static let topTabVerticalPadding: CGFloat = 10
+    static let notchTop: CGFloat = 4
+    static let topTabLetterSpacing: CGFloat = 1.1
+    static let topTabBaselineAlpha: CGFloat = 0.75
+    static let wideDividerAlpha: CGFloat = 0.7
+    /// Bottom telemetry bar (mobile, keyboard hidden): divider
+    /// 1.5 @ 0.8, row padding h8 / v6, cell spacing 6.
+    static let telemetryDividerThickness: CGFloat = 1.5
+    static let telemetryDividerAlpha: CGFloat = 0.8
+    static let telemetryHorizontalPadding: CGFloat = 8
+    static let telemetryVerticalPadding: CGFloat = 6
+    static let telemetrySpacing: CGFloat = 6
+    /// Telemetry cell: primaryContainer @ 0.28, 1 pt border
+    /// primary @ 0.45, corner 2, padding h8 / v5.
+    static let cellBackgroundAlpha: CGFloat = 0.28
+    static let cellBorderWidth: CGFloat = 1
+    static let cellBorderAlpha: CGFloat = 0.45
+    static let cellCornerRadius: CGFloat = 2
+    static let cellHorizontalPadding: CGFloat = 8
+    static let cellVerticalPadding: CGFloat = 5
+
+    static let railHeaderText = "[ PIP-OS ]"
+    static let rootIdentifier = "shell_pipboy_root"
+    static let railIdentifier = "shell_pipboy_rail"
+    static let topTabsIdentifier = "shell_pipboy_top_tabs"
+    static let telemetryBarIdentifier = "shell_pipboy_telemetry_bar"
+
+    /// Title is bracketed: "[ $title ]" (DesignPackShells.kt:229).
+    static func bracketedTitle(_ title: String) -> String { "[ \(title) ]" }
+}
+
+/// Stargate Command shell geometry — Android
+/// `StargateCommandShell` + `StargateChevronStrip`
+/// (DesignPackShells.kt:379-~595). All numbers verbatim.
+enum StargateShellStyle {
+    static let railWidth: CGFloat = 96
+    static let railVerticalPadding: CGFloat = 8
+    static let railHorizontalPadding: CGFloat = 6
+    static let tabSpacing: CGFloat = 6
+    static let headerLetterSpacing: CGFloat = 2
+    static let dividerThickness: CGFloat = 1.25
+    static let railDividerAlpha: CGFloat = 0.55
+    static let verticalDividerAlpha: CGFloat = 0.45
+    static let tabMinHeight: CGFloat = 52
+    static let tabCornerRadius: CGFloat = 4
+    static let activeBackgroundAlpha: CGFloat = 0.72
+    static let activeBorderWidth: CGFloat = 1.5
+    static let inactiveBorderWidth: CGFloat = 1
+    static let inactiveBorderAlpha: CGFloat = 0.6
+    static let tabIconSize: CGFloat = 18
+    /// 7-chevron telemetry strip: 10 pt high, 6 pt gaps, 4 pt tip
+    /// (at most 25% of the segment width).
+    static let chevronStripHeight: CGFloat = 10
+    static let chevronCount = 7
+    static let chevronGap: CGFloat = 6
+    static let chevronTip: CGFloat = 4
+    static let chevronTipMaxFraction: CGFloat = 0.25
+    static let chevronMinSegmentWidth: CGFloat = 8
+    /// Locked chevron = primary; engaged = secondary @ 0.7;
+    /// idle = outlineVariant @ 0.45.
+    static let chevronEngagedAlpha: CGFloat = 0.7
+    static let chevronIdleAlpha: CGFloat = 0.45
+    static let titleLetterSpacing: CGFloat = 1.4
+    static let topBarHorizontalPadding: CGFloat = 12
+    static let topBarTrailingPadding: CGFloat = 4
+    static let topBarTopPadding: CGFloat = 2
+    static let topBarBottomPadding: CGFloat = 6
+    /// Bottom dock (mobile, keyboard hidden): divider 1.25 @ 0.5,
+    /// row padding h6 / v4, tab spacing 4, tab min 52, corner 4,
+    /// active bg @ 0.65, borders 1.25 / 0.75 @ 0.4, indicator bar
+    /// 18 wide when active else 8, 2.5 high, icon 18, label 9 pt.
+    static let dockDividerThickness: CGFloat = 1.25
+    static let dockDividerAlpha: CGFloat = 0.5
+    static let dockHorizontalPadding: CGFloat = 6
+    static let dockVerticalPadding: CGFloat = 4
+    static let dockTabSpacing: CGFloat = 4
+    static let dockTabMinHeight: CGFloat = 52
+    static let dockTabCornerRadius: CGFloat = 4
+    static let dockActiveBackgroundAlpha: CGFloat = 0.65
+    static let dockActiveBorderWidth: CGFloat = 1.25
+    static let dockInactiveBorderWidth: CGFloat = 0.75
+    static let dockInactiveBorderAlpha: CGFloat = 0.4
+    static let dockIndicatorActiveWidth: CGFloat = 18
+    static let dockIndicatorInactiveWidth: CGFloat = 8
+    static let dockIndicatorHeight: CGFloat = 2.5
+    static let dockIconSize: CGFloat = 18
+    static let dockLabelFontSize: CGFloat = 9
+
+    static let railHeaderText = "SGC"
+    static let rootIdentifier = "shell_stargate_root"
+    static let railIdentifier = "shell_stargate_rail"
+    static let dockIdentifier = "shell_stargate_dock"
+
+    /// Chevron state for strip position `index` against the
+    /// active (selected-tab) index — locked / engaged / idle.
+    enum ChevronState { case locked, engaged, idle }
+    static func chevronState(index: Int, activeIndex: Int) -> ChevronState {
+        if index == activeIndex { return .locked }
+        if index < activeIndex { return .engaged }
+        return .idle
+    }
+
+    /// One chevron segment width for a strip of the given total
+    /// width — `(total - gap * (count - 1)) / count`, at least 8.
+    static func segmentWidth(totalWidth: CGFloat) -> CGFloat {
+        let count = CGFloat(chevronCount)
+        return max(
+            (totalWidth - chevronGap * (count - 1)) / count,
+            chevronMinSegmentWidth)
+    }
+
+    /// Subtitle line: "CHEVRON n · SUBTITLE"
+    /// (DesignPackShells.kt, Stargate top bar).
+    static func chevronSubtitle(activeIndex: Int, subtitle: String) -> String {
+        "CHEVRON \(activeIndex + 1) · \(subtitle.uppercased())"
+    }
+}
+
+/// Liquid Glass shell geometry — Android `LiquidGlassShell`
+/// (DesignPackShells.kt:~600-820). All numbers verbatim.
+enum LiquidGlassShellStyle {
+    /// Specular rim: vertical gradient onSurface @ 0.26 →
+    /// primary @ 0.18.
+    static let rimTopAlpha: CGFloat = 0.26
+    static let rimBottomAlpha: CGFloat = 0.18
+    /// Wide rail capsule: corner 28, surfaceContainerHigh @ 0.84,
+    /// 1 pt rim border, elevation 6, width 84, padding
+    /// start 10 / top 10 / bottom 10, column padding v12 / h6,
+    /// tab spacing 6.
+    static let railWidth: CGFloat = 84
+    static let railCornerRadius: CGFloat = 28
+    static let railSurfaceAlpha: CGFloat = 0.84
+    static let railBorderWidth: CGFloat = 1
+    static let railElevation: CGFloat = 6
+    static let railPadding: CGFloat = 10
+    static let railColumnVerticalPadding: CGFloat = 12
+    static let railColumnHorizontalPadding: CGFloat = 6
+    static let railTabSpacing: CGFloat = 6
+    /// Rail pill: corner 20, active bg primaryContainer @ 0.85,
+    /// min height 52, padding v6 / h4, icon 20.
+    static let pillCornerRadius: CGFloat = 20
+    static let pillActiveBackgroundAlpha: CGFloat = 0.85
+    static let pillMinHeight: CGFloat = 52
+    static let pillVerticalPadding: CGFloat = 6
+    static let pillHorizontalPadding: CGFloat = 4
+    static let pillIconSize: CGFloat = 20
+    /// Top canopy: corner 24, surfaceContainerHigh @ 0.86,
+    /// elevation 4, padding h10 / v6, row padding start 16 /
+    /// end 6 / top 4 / bottom 4.
+    static let canopyCornerRadius: CGFloat = 24
+    static let canopySurfaceAlpha: CGFloat = 0.86
+    static let canopyElevation: CGFloat = 4
+    static let canopyHorizontalPadding: CGFloat = 10
+    static let canopyVerticalPadding: CGFloat = 6
+    static let canopyRowStartPadding: CGFloat = 16
+    static let canopyRowEndPadding: CGFloat = 6
+    static let canopyRowVerticalPadding: CGFloat = 4
+    /// Bottom dock island: corner 28, surfaceContainerHigh @ 0.88,
+    /// elevation 6, padding h10 / v6, row padding h6 / v5,
+    /// tab spacing 2, pill corner 22, min height 48, icon 19,
+    /// label 10 pt.
+    static let dockCornerRadius: CGFloat = 28
+    static let dockSurfaceAlpha: CGFloat = 0.88
+    static let dockElevation: CGFloat = 6
+    static let dockHorizontalPadding: CGFloat = 10
+    static let dockVerticalPadding: CGFloat = 6
+    static let dockRowHorizontalPadding: CGFloat = 6
+    static let dockRowVerticalPadding: CGFloat = 5
+    static let dockTabSpacing: CGFloat = 2
+    static let dockPillCornerRadius: CGFloat = 22
+    static let dockPillMinHeight: CGFloat = 48
+    static let dockPillIconSize: CGFloat = 19
+    static let dockPillLabelFontSize: CGFloat = 10
+
+    static let rootIdentifier = "shell_liquid_glass_root"
+    static let railIdentifier = "shell_liquid_glass_rail"
+    static let dockIdentifier = "shell_liquid_glass_dock"
+}
+
+/// Material 3 Expressive shell geometry — Android
+/// `M3ExpressiveShell` (DesignPackShells.kt:~830-991).
+/// NavigationRail / NavigationBar are rebuilt as plain SwiftUI
+/// rows with the same geometry — no Material components on iOS.
+enum M3ShellStyle {
+    /// Content surface: 24 pt top corners, background colour.
+    static let contentTopCornerRadius: CGFloat = 24
+    /// Rail top spacer 8; dock NavigationBar elevation 4.
+    static let railTopSpacing: CGFloat = 8
+    static let dockElevation: CGFloat = 4
+
+    static let rootIdentifier = "shell_m3_expressive_root"
+    static let railIdentifier = "shell_m3_expressive_rail"
+    static let dockIdentifier = "shell_m3_expressive_dock"
+}
+
+// MARK: - §3. Presence chip
+
+/// The presence quick-switch chip — Android `ThemedHudChip`
+/// (ThemedToolChrome.kt:724) as used by the Account Hub presence
+/// strip (Root.kt:765+). Shape / inactive background / border for
+/// the four new packs only; the eight old chromes keep their own
+/// rules (not part of R5). Label casing follows the pack
+/// (`uppercaseHeaders`), via `theme.header(_:)`.
+enum DesignPackPresenceChipStyle {
+    /// PIP_BOY 2 / STARGATE 4 / LIQUID 999 / M3 999.
+    static func cornerRadius(for chrome: NavChrome) -> CGFloat {
+        switch chrome {
+        case .pipBoy: return 2
+        case .stargateCommand: return 4
+        case .liquidGlass, .m3Expressive: return 999
+        default: return 4
+        }
+    }
+
+    /// Inactive background alpha: PIP_BOY background @ 0.88,
+    /// STARGATE surfaceContainerLow @ 0.88, LIQUID
+    /// surfaceContainerHigh @ 0.78, M3 surfaceContainerHigh @ 0.86.
+    static func inactiveBackgroundAlpha(for chrome: NavChrome) -> CGFloat {
+        switch chrome {
+        case .pipBoy, .stargateCommand: return 0.88
+        case .liquidGlass: return 0.78
+        case .m3Expressive: return 0.86
+        default: return 0.86
+        }
+    }
+
+    /// Border width: PIP_BOY 1.5 / STARGATE 1.25 / LIQUID 1 / M3 1.
+    static func borderWidth(for chrome: NavChrome) -> CGFloat {
+        switch chrome {
+        case .pipBoy: return 1.5
+        case .stargateCommand: return 1.25
+        case .liquidGlass, .m3Expressive: return 1
+        default: return 1
+        }
+    }
+
+    /// Inactive border alpha against the accent (PIP_BOY 0.55) or
+    /// the outlineVariant / onSurface role — Android's
+    /// `hudChipColors` inactive branch (ThemedToolChrome.kt:691):
+    /// PIP_BOY accent vs background, STARGATE onSurface vs
+    /// surfaceContainerLow, LIQUID + M3 onSurface vs
+    /// surfaceContainerHigh.
+    enum BorderRole { case accentFaded, outlineVariant, onSurfaceFaded }
+    static func inactiveBorderRole(for chrome: NavChrome) -> BorderRole {
+        switch chrome {
+        case .pipBoy: return .accentFaded
+        case .stargateCommand: return .outlineVariant
+        case .liquidGlass: return .onSurfaceFaded
+        case .m3Expressive: return .outlineVariant
+        default: return .outlineVariant
+        }
+    }
+}
+
+extension MorePresenceStatus {
+    /// Android `PresenceStatus.shortLabel`
+    /// (`core/tools/PresenceAndAo.kt:10`): "Online" / "Away" /
+    /// "Busy" — the chip label, shorter than `.label`
+    /// ("Busy (Do Not Disturb)"). Defined here (not in
+    /// staged-352) because only the Account Hub chips use it.
+    var shortLabel: String {
+        switch self {
+        case .online: return "Online"
+        case .away: return "Away"
+        case .busy: return "Busy"
+        }
+    }
+}
+
+/// One presence chip in the Account Hub strip. Active chips take
+/// the accent background with the matched on-colour
+/// (`theme.onColor(for: .primary)` — the iOS form of Android's
+/// `activeAccentForeground`); inactive chips follow
+/// `DesignPackPresenceChipStyle`.
+struct DesignPackPresenceChip: View {
+    @Environment(\.linkpointTheme) private var theme
+
+    let status: MorePresenceStatus
+    let isActive: Bool
+    let onSelect: () -> Void
+
+    /// Presence icon — Android `PresenceStatus.icon()`
+    /// (PresenceAndLogsUi.kt:60): ONLINE CheckCircle, AWAY
+    /// Schedule, BUSY DoNotDisturbOn.
+    static func systemImage(for status: MorePresenceStatus) -> String {
+        switch status {
+        case .online: return "checkmark.circle.fill"
+        case .away: return "clock.fill"
+        case .busy: return "minus.circle.fill"
+        }
+    }
+
+    var body: some View {
+        let chrome = theme.layout.navChrome
+        let scheme = theme.scheme
+        let background: Color = isActive
+            ? scheme.primary.color
+            : {
+                switch chrome {
+                case .pipBoy: return scheme.background.color.opacity(
+                    DesignPackPresenceChipStyle.inactiveBackgroundAlpha(for: chrome))
+                case .stargateCommand: return scheme.surfaceContainerLow.color.opacity(
+                    DesignPackPresenceChipStyle.inactiveBackgroundAlpha(for: chrome))
+                default: return scheme.surfaceContainerHigh.color.opacity(
+                    DesignPackPresenceChipStyle.inactiveBackgroundAlpha(for: chrome))
+                }
+            }()
+        let foreground: Color = isActive
+            ? theme.onColor(for: .primary).color
+            : {
+                switch chrome {
+                case .pipBoy: return scheme.primary.color
+                default: return scheme.onSurface.color
+                }
+            }()
+        let borderColor: Color = {
+            if isActive { return scheme.primary.color }
+            switch DesignPackPresenceChipStyle.inactiveBorderRole(for: chrome) {
+            case .accentFaded: return scheme.primary.color.opacity(0.55)
+            case .outlineVariant: return scheme.outlineVariant.color
+            case .onSurfaceFaded: return scheme.onSurface.color.opacity(0.22)
+            }
+        }()
+        Button(action: onSelect) {
+            HStack(spacing: 4) {
+                Image(systemName: Self.systemImage(for: status))
+                    .font(.system(size: 14))
+                Text(theme.header(status.shortLabel))
+                    .font(.system(size: 13, weight: .medium, design: theme.layout.bodyDesign))
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .foregroundStyle(foreground)
+            .background(background)
+            .clipShape(RoundedRectangle(
+                cornerRadius: DesignPackPresenceChipStyle.cornerRadius(for: chrome)))
+            .overlay(
+                RoundedRectangle(
+                    cornerRadius: DesignPackPresenceChipStyle.cornerRadius(for: chrome))
+                .stroke(
+                    borderColor,
+                    lineWidth: DesignPackPresenceChipStyle.borderWidth(for: chrome)))
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("account_hub_presence_\(status.rawValue)")
+    }
+}
+
+// MARK: - §4. Header actions + Account Hub
+
+/// The shared header-action row — Android `HeaderActionIcons`
+/// (Root.kt:593+, reworked in R5, now internal). Three anchors:
+/// (1) compact L$ balance pill, (2) Theme & Layout button,
+/// (3) unified Account Hub button (avatar + presence dot).
+/// The teleport-history buttons live in the hub sheet now, NOT in
+/// the top bar — Android moved them there in this same commit
+/// (DeclutterUiContractTest pins the placement).
+///
+/// The hub needs session state iOS does not have live yet, so
+/// every session fact arrives as an explicit host parameter with
+/// NO default (D352-2 pattern): `presenceStatus`, the teleport
+/// flags, the saved-account count, the account/grid labels. The
+/// host supplies the real values once base lands presenceConfig
+/// (standing gap) and SessionBridge exposes teleport history /
+/// saved accounts. Alt-account switching and presence settings
+/// are callbacks — `AltAccountSwitcherDialog` /
+/// `PresenceSettingsDialog` have no iOS equivalent yet (D353-4).
+struct DesignPackHeaderActions: View {
+    @Environment(\.linkpointTheme) private var theme
+
+    let balance: String
+    let presenceStatus: MorePresenceStatus
+    let canGoBack: Bool
+    let canGoForward: Bool
+    let savedAccountCount: Int
+    let accountLabel: String
+    let gridLabel: String
+    let onOpenBalance: () -> Void
+    let onOpenAppearance: () -> Void
+    let onOpenMyProfile: () -> Void
+    let onLogout: () -> Void
+    let onSelectPresence: (MorePresenceStatus) -> Void
+    let onTeleportBack: () -> Void
+    let onTeleportForward: () -> Void
+    let onOpenAltSwitcher: () -> Void
+    let onOpenPresenceSettings: () -> Void
+
+    @State private var showAccountHub = false
+
+    /// Presence dot: 9 pt, 1.5 pt border in the surface colour
+    /// (Root.kt:689).
+    static let presenceDotSize: CGFloat = 9
+    static let presenceDotBorderWidth: CGFloat = 1.5
+
+    var body: some View {
+        let scheme = theme.scheme
+        HStack(spacing: 4) {
+            // Anchor 1: compact L$ balance pill — primaryContainer
+            // @ 0.55, 1 pt border primary @ 0.5, row padding
+            // h10 / v5, labelLarge semibold primary.
+            Button(action: onOpenBalance) {
+                Text(balance)
+                    .font(.system(size: 14, weight: .semibold, design: theme.layout.bodyDesign))
+                    .foregroundStyle(scheme.primary.color)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+            }
+            .background(scheme.primaryContainer.color.opacity(0.55))
+            .clipShape(Capsule())
+            .overlay(Capsule().stroke(scheme.primary.color.opacity(0.5), lineWidth: 1))
+            .accessibilityIdentifier("topbar_balance_pill")
+            .accessibilityLabel("Refresh L$ balance and view payments")
+
+            // Anchor 2: Theme & Layout selector.
+            Button(action: onOpenAppearance) {
+                Image(systemName: "paintpalette.fill")
+                    .font(.system(size: 18))
+                    .foregroundStyle(scheme.onSurfaceVariant.color)
+                    .frame(minWidth: 44, minHeight: 44)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("topbar_appearance_button")
+            .accessibilityLabel("Theme and layout")
+
+            // Anchor 3: unified Account Hub — avatar icon + presence
+            // dot; the sheet holds profile, presence, teleport
+            // history, alts, and Log Out.
+            Button(action: { showAccountHub = true }) {
+                ZStack(alignment: .bottomTrailing) {
+                    Image(systemName: "person.crop.circle.fill")
+                        .font(.system(size: 22))
+                        .foregroundStyle(scheme.onSurfaceVariant.color)
+                    Circle()
+                        .fill(presenceStatus.dotColor(scheme))
+                        .frame(width: Self.presenceDotSize, height: Self.presenceDotSize)
+                        .overlay(Circle().stroke(
+                            scheme.surface.color,
+                            lineWidth: Self.presenceDotBorderWidth))
+                }
+                .frame(minWidth: 44, minHeight: 44)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("topbar_account_hub_button")
+            .accessibilityLabel("Account menu (\(presenceStatus.label))")
+        }
+        .sheet(isPresented: $showAccountHub) {
+            AccountHubSheet(
+                balance: balance,
+                presenceStatus: presenceStatus,
+                canGoBack: canGoBack,
+                canGoForward: canGoForward,
+                savedAccountCount: savedAccountCount,
+                accountLabel: accountLabel,
+                gridLabel: gridLabel,
+                onOpenMyProfile: { showAccountHub = false; onOpenMyProfile() },
+                onLogout: { showAccountHub = false; onLogout() },
+                onSelectPresence: onSelectPresence,
+                onTeleportBack: { showAccountHub = false; onTeleportBack() },
+                onTeleportForward: { showAccountHub = false; onTeleportForward() },
+                onOpenAltSwitcher: { showAccountHub = false; onOpenAltSwitcher() },
+                onOpenPresenceSettings: { showAccountHub = false; onOpenPresenceSettings() })
+        }
+    }
+}
+
+/// The Account Hub sheet — Android `HeaderActionIcons`'s
+/// ModalBottomSheet (Root.kt:700+, `account_hub_sheet`).
+/// Resident header, presence quick-switch strip, teleport history
+/// (only when Back/Forward is available), Switch Alt row, Log Out
+/// footer. All session facts are host parameters (see
+/// `DesignPackHeaderActions`).
+struct AccountHubSheet: View {
+    @Environment(\.linkpointTheme) private var theme
+
+    let balance: String
+    let presenceStatus: MorePresenceStatus
+    let canGoBack: Bool
+    let canGoForward: Bool
+    let savedAccountCount: Int
+    let accountLabel: String
+    let gridLabel: String
+    let onOpenMyProfile: () -> Void
+    let onLogout: () -> Void
+    let onSelectPresence: (MorePresenceStatus) -> Void
+    let onTeleportBack: () -> Void
+    let onTeleportForward: () -> Void
+    let onOpenAltSwitcher: () -> Void
+    let onOpenPresenceSettings: () -> Void
+
+    /// Resident avatar 38 pt, presence dot 11 pt, 1.5 pt border
+    /// in surfaceContainerLow; sheet padding h16 / bottom 24;
+    /// section spacing 12; action min height 48.
+    static let avatarSize: CGFloat = 38
+    static let sheetDotSize: CGFloat = 11
+    static let sheetDotBorderWidth: CGFloat = 1.5
+    static let sheetHorizontalPadding: CGFloat = 16
+    static let sheetBottomPadding: CGFloat = 24
+    static let sectionSpacing: CGFloat = 12
+    static let actionMinHeight: CGFloat = 48
+    static let altRowBackgroundAlpha: CGFloat = 0.65
+    static let logoutBorderAlpha: CGFloat = 0.65
+
+    private var showsTeleportHistory: Bool { canGoBack || canGoForward }
+
+    var body: some View {
+        let scheme = theme.scheme
+        let layout = theme.layout
+        ScrollView {
+            VStack(alignment: .leading, spacing: Self.sectionSpacing) {
+                // Resident header: avatar + dot, name, and
+                // "gridLabel · status · balance".
+                HStack(spacing: 10) {
+                    ZStack(alignment: .bottomTrailing) {
+                        Image(systemName: "person.crop.circle.fill")
+                            .font(.system(size: Self.avatarSize))
+                            .foregroundStyle(scheme.primary.color)
+                        Circle()
+                            .fill(presenceStatus.dotColor(scheme))
+                            .frame(width: Self.sheetDotSize, height: Self.sheetDotSize)
+                            .overlay(Circle().stroke(
+                                scheme.surfaceContainerLow.color,
+                                lineWidth: Self.sheetDotBorderWidth))
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(accountLabel)
+                            .font(.system(size: 16, weight: .semibold, design: layout.displayDesign))
+                            .foregroundStyle(scheme.onSurface.color)
+                            .lineLimit(1)
+                        Text("\(gridLabel) · \(presenceStatus.label) · \(balance)")
+                            .font(.system(size: 12, weight: .regular, design: layout.bodyDesign))
+                            .foregroundStyle(scheme.onSurfaceVariant.color)
+                            .lineLimit(1)
+                    }
+                    Spacer()
+                    Button(action: onOpenMyProfile) {
+                        Text("My Profile")
+                            .font(.system(size: 14, weight: .medium, design: layout.bodyDesign))
+                            .padding(.horizontal, 12)
+                            .frame(minHeight: Self.actionMinHeight)
+                    }
+                    .background(scheme.primaryContainer.color)
+                    .foregroundStyle(scheme.onPrimaryContainer.color)
+                    .clipShape(RoundedRectangle(cornerRadius: layout.cornerSmall))
+                    .accessibilityIdentifier("topbar_my_profile_button")
+                }
+
+                // Presence quick-switch strip.
+                HStack {
+                    MoreSectionTitleView(title: "Presence")
+                    Spacer()
+                    Button(action: onOpenPresenceSettings) {
+                        HStack(spacing: 4) {
+                            Image(systemName: "pencil")
+                                .font(.system(size: 16))
+                            Text("Auto-Reply")
+                                .font(.system(size: 14, weight: .medium, design: layout.bodyDesign))
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(scheme.primary.color)
+                    .accessibilityIdentifier("account_hub_autoreply_button")
+                }
+                HStack(spacing: 6) {
+                    ForEach(MorePresenceStatus.allCases, id: \.self) { status in
+                        DesignPackPresenceChip(
+                            status: status,
+                            isActive: presenceStatus == status,
+                            onSelect: { onSelectPresence(status) })
+                    }
+                }
+
+                // Teleport History — only when Back/Forward is available.
+                if showsTeleportHistory {
+                    MoreSectionTitleView(title: "Teleport History")
+                    HStack(spacing: 8) {
+                        Button(action: onTeleportBack) {
+                            HStack(spacing: 6) {
+                                Image(systemName: "arrow.backward")
+                                    .font(.system(size: 18))
+                                Text("TP Back")
+                                    .font(.system(size: 14, weight: .medium, design: layout.bodyDesign))
+                            }
+                            .frame(maxWidth: .infinity, minHeight: Self.actionMinHeight)
+                        }
+                        .disabled(!canGoBack)
+                        .buttonStyle(.bordered)
+                        .accessibilityIdentifier("topbar_teleport_back_button")
+                        Button(action: onTeleportForward) {
+                            HStack(spacing: 6) {
+                                Text("TP Forward")
+                                    .font(.system(size: 14, weight: .medium, design: layout.bodyDesign))
+                                Image(systemName: "arrow.forward")
+                                    .font(.system(size: 18))
+                            }
+                            .frame(maxWidth: .infinity, minHeight: Self.actionMinHeight)
+                        }
+                        .disabled(!canGoForward)
+                        .buttonStyle(.bordered)
+                        .accessibilityIdentifier("topbar_teleport_forward_button")
+                    }
+                }
+
+                // Switch Alt & Quick Actions.
+                Button(action: onOpenAltSwitcher) {
+                    HStack(spacing: 10) {
+                        Image(systemName: "arrow.triangle.2.circlepath")
+                            .font(.system(size: 18))
+                            .foregroundStyle(scheme.primary.color)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Switch Alt Account")
+                                .font(.system(size: 15, weight: .medium, design: layout.bodyDesign))
+                                .foregroundStyle(scheme.onSurface.color)
+                            Text(savedAccountCount > 1
+                                ? "\(savedAccountCount) saved accounts ready"
+                                : "Manage saved accounts & instant switching")
+                                .font(.system(size: 12, weight: .regular, design: layout.bodyDesign))
+                                .foregroundStyle(scheme.onSurfaceVariant.color)
+                        }
+                        Spacer()
+                    }
+                    .padding(12)
+                }
+                .buttonStyle(.plain)
+                .background(scheme.surfaceContainerHigh.color.opacity(Self.altRowBackgroundAlpha))
+                .clipShape(RoundedRectangle(cornerRadius: layout.cornerMedium))
+                .overlay(
+                    RoundedRectangle(cornerRadius: layout.cornerMedium)
+                        .stroke(
+                            scheme.outlineVariant.color.opacity(0.5),
+                            lineWidth: layout.borderWidth))
+                .accessibilityIdentifier("topbar_alt_switcher_button")
+
+                Divider()
+                    .background(scheme.outlineVariant.color.opacity(0.5))
+
+                // Separated safe Log Out footer — never beside Theme.
+                Button(action: onLogout) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "rectangle.portrait.and.arrow.right")
+                            .font(.system(size: 18))
+                        Text("Log Out")
+                            .font(.system(size: 15, weight: .medium, design: layout.bodyDesign))
+                    }
+                    .frame(maxWidth: .infinity, minHeight: Self.actionMinHeight)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(scheme.error.color)
+                .overlay(
+                    RoundedRectangle(cornerRadius: layout.cornerSmall)
+                        .stroke(
+                            scheme.error.color.opacity(Self.logoutBorderAlpha),
+                            lineWidth: 1))
+                .accessibilityIdentifier("topbar_logout_button")
+            }
+            .padding(.horizontal, Self.sheetHorizontalPadding)
+            .padding(.bottom, Self.sheetBottomPadding)
+        }
+        .background(scheme.surfaceContainerLow.color)
+        .accessibilityIdentifier("account_hub_sheet")
+    }
+}
+
+// MARK: - §5. Shell context
+
+/// Everything a design-pack shell needs from its host — the iOS
+/// form of the shared parameter list every Android shell takes
+/// (`title` / `subtitle` / `balance` / `selectedTab` / `isWide` /
+/// `snack` / `host` / callbacks / `content`). Android's `snack`
+/// (SnackbarHostState) has no iOS equivalent in this file — the
+/// host owns transient messages; `isKeyboardVisible` replaces
+/// Android's `rememberImeVisible()` (the host reads keyboard
+/// notifications). Session facts default to the honest "unknown"
+/// values (presence has NO default — the host must supply it, the
+/// D352-2 rule — so it is the one required field).
+struct DesignPackShellContext {
+    var title: String
+    var subtitle: String
+    var balance: String
+    var selectedTab: DesignPackTab
+    var isWide: Bool
+    var isKeyboardVisible: Bool = false
+    var presenceStatus: MorePresenceStatus
+    var canGoBack: Bool = false
+    var canGoForward: Bool = false
+    var savedAccountCount: Int = 0
+    var accountLabel: String = "Resident"
+    var gridLabel: String = "—"
+    var onSelectTab: (DesignPackTab) -> Void = { _ in }
+    var onOpenBalance: () -> Void = {}
+    var onOpenMyProfile: () -> Void = {}
+    var onOpenAppearance: () -> Void = {}
+    var onLogout: () -> Void = {}
+    var onSelectPresence: (MorePresenceStatus) -> Void = { _ in }
+    var onTeleportBack: () -> Void = {}
+    var onTeleportForward: () -> Void = {}
+    var onOpenAltSwitcher: () -> Void = {}
+    var onOpenPresenceSettings: () -> Void = {}
+}
+
+extension DesignPackHeaderActions {
+    /// Build the header actions from a shell context.
+    init(context: DesignPackShellContext) {
+        self.init(
+            balance: context.balance,
+            presenceStatus: context.presenceStatus,
+            canGoBack: context.canGoBack,
+            canGoForward: context.canGoForward,
+            savedAccountCount: context.savedAccountCount,
+            accountLabel: context.accountLabel,
+            gridLabel: context.gridLabel,
+            onOpenBalance: context.onOpenBalance,
+            onOpenAppearance: context.onOpenAppearance,
+            onOpenMyProfile: context.onOpenMyProfile,
+            onLogout: context.onLogout,
+            onSelectPresence: context.onSelectPresence,
+            onTeleportBack: context.onTeleportBack,
+            onTeleportForward: context.onTeleportForward,
+            onOpenAltSwitcher: context.onOpenAltSwitcher,
+            onOpenPresenceSettings: context.onOpenPresenceSettings)
+    }
+}
+
+// MARK: - §6. Pip-Boy console shell
+
+/// The U-shaped notch border of the active mobile top tab —
+/// Android's `drawBehind` notch (DesignPackShells.kt:270-290):
+/// left, top, and right rising borders, 1.5 pt, top 4 pt down.
+private struct PipBoyNotchBorder: Shape {
+    func path(in rect: CGRect) -> Path {
+        let s = PipBoyShellStyle.dividerThickness
+        let topY = PipBoyShellStyle.notchTop
+        var path = Path()
+        path.move(to: CGPoint(x: s / 2, y: rect.height))
+        path.addLine(to: CGPoint(x: s / 2, y: topY))
+        path.addLine(to: CGPoint(x: rect.width, y: topY))
+        path.addLine(to: CGPoint(x: rect.width - s / 2, y: topY))
+        path.addLine(to: CGPoint(x: rect.width - s / 2, y: rect.height))
+        return path
+    }
+}
+
+/// Pip-Boy wrist-console CRT shell — Android
+/// `PipBoyConsoleShell` (DesignPackShells.kt:115-343). Wide =
+/// 118 pt left rail ("[ PIP-OS ]", tabs, divider); narrow =
+/// notched top tab bar. Bottom telemetry bar (TAB / BAL / STAT)
+/// only when narrow and the keyboard is hidden. The CRT overlay
+/// rides on top whenever the environment enables it (D353-1).
+struct PipBoyConsoleShellView<Content: View>: View {
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.crtEffectsEnabled) private var crtEnabled
+
+    let context: DesignPackShellContext
+    @ViewBuilder let content: () -> Content
+
+    private var telemetryStat: String {
+        // Android uppercases unconditionally here
+        // (DesignPackShells.kt:329,331), not via the pack rule.
+        context.presenceStatus.label.uppercased()
+    }
+
+    var body: some View {
+        let scheme = theme.scheme
+        let layout = theme.layout
+        ZStack {
+            HStack(spacing: 0) {
+                if context.isWide {
+                    VStack(alignment: .leading, spacing: PipBoyShellStyle.tabSpacing) {
+                        Text(PipBoyShellStyle.railHeaderText)
+                            .font(.system(size: 12, weight: .bold, design: layout.displayDesign))
+                            .foregroundStyle(scheme.primary.color)
+                            .padding(.horizontal, PipBoyShellStyle.headerHorizontalPadding)
+                            .padding(.vertical, PipBoyShellStyle.headerVerticalPadding)
+                        Divider()
+                            .background(scheme.primary.color.opacity(PipBoyShellStyle.dividerAlpha))
+                            .frame(height: PipBoyShellStyle.dividerThickness)
+                        ForEach(DesignPackTab.allCases, id: \.self) { tab in
+                            let active = context.selectedTab == tab
+                            Button(action: { context.onSelectTab(tab) }) {
+                                HStack(spacing: PipBoyShellStyle.tabIconTextSpacing) {
+                                    Image(systemName: tab.systemImage)
+                                        .font(.system(size: PipBoyShellStyle.tabIconSize))
+                                    Text(theme.header(tab.label))
+                                        .font(.system(size: 11, weight: active ? .bold : .medium, design: layout.bodyDesign))
+                                        .lineLimit(1)
+                                }
+                                .foregroundStyle(active ? scheme.primary.color : scheme.onSurfaceVariant.color)
+                                .frame(maxWidth: .infinity, minHeight: PipBoyShellStyle.tabMinHeight, alignment: .leading)
+                                .padding(.horizontal, PipBoyShellStyle.tabHorizontalPadding)
+                                .padding(.vertical, PipBoyShellStyle.tabVerticalPadding)
+                            }
+                            .buttonStyle(.plain)
+                            .background(active
+                                ? scheme.primaryContainer.color.opacity(PipBoyShellStyle.activeBackgroundAlpha)
+                                : .clear)
+                            .clipShape(RoundedRectangle(cornerRadius: PipBoyShellStyle.tabCornerRadius))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: PipBoyShellStyle.tabCornerRadius)
+                                    .stroke(
+                                        active ? scheme.primary.color : scheme.outlineVariant.color.opacity(PipBoyShellStyle.inactiveBorderAlpha),
+                                        lineWidth: active ? PipBoyShellStyle.activeBorderWidth : PipBoyShellStyle.inactiveBorderWidth))
+                            .accessibilityIdentifier(tab.identifier)
+                        }
+                        Spacer()
+                    }
+                    .frame(width: PipBoyShellStyle.railWidth)
+                    .padding(.vertical, PipBoyShellStyle.railVerticalPadding)
+                    .padding(.horizontal, PipBoyShellStyle.railHorizontalPadding)
+                    .background(scheme.surface.color)
+                    .accessibilityIdentifier(PipBoyShellStyle.railIdentifier)
+                    Divider()
+                        .background(scheme.primary.color.opacity(PipBoyShellStyle.verticalDividerAlpha))
+                        .frame(width: PipBoyShellStyle.dividerThickness)
+                }
+
+                VStack(spacing: 0) {
+                    // Top phosphor bezel hairline + status row.
+                    VStack(spacing: 0) {
+                        Divider()
+                            .background(scheme.primary.color)
+                            .frame(height: PipBoyShellStyle.dividerThickness)
+                        HStack(alignment: .center) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(PipBoyShellStyle.bracketedTitle(context.title))
+                                    .font(.system(size: 16, weight: .bold, design: layout.displayDesign))
+                                    .foregroundStyle(scheme.primary.color)
+                                    .lineLimit(1)
+                                if !context.subtitle.isEmpty {
+                                    Text(theme.header(context.subtitle))
+                                        .font(.system(size: 11, weight: .regular, design: layout.bodyDesign))
+                                        .foregroundStyle(scheme.onSurfaceVariant.color)
+                                        .lineLimit(1)
+                                }
+                            }
+                            Spacer()
+                            DesignPackHeaderActions(context: context)
+                        }
+                        .padding(.leading, PipBoyShellStyle.topBarHorizontalPadding)
+                        .padding(.trailing, PipBoyShellStyle.topBarTrailingPadding)
+                        .padding(.top, PipBoyShellStyle.topBarTopPadding)
+                        .padding(.bottom, PipBoyShellStyle.topBarBottomPadding)
+                        // Notched top tab bar (narrow) or hairline (wide).
+                        if !context.isWide {
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 2, alignment: .bottom) {
+                                    ForEach(DesignPackTab.allCases, id: \.self) { tab in
+                                        let active = context.selectedTab == tab
+                                        Button(action: { context.onSelectTab(tab) }) {
+                                            Text(theme.header(tab.label))
+                                                .font(.system(size: 12, weight: active ? .bold : .medium, design: layout.bodyDesign))
+                                                .tracking(PipBoyShellStyle.topTabLetterSpacing)
+                                                .foregroundStyle(active ? scheme.primary.color : scheme.onSurfaceVariant.color)
+                                                .lineLimit(1)
+                                                .padding(.horizontal, PipBoyShellStyle.topTabHorizontalPadding)
+                                                .padding(.vertical, PipBoyShellStyle.topTabVerticalPadding)
+                                                .frame(minWidth: PipBoyShellStyle.topTabMinWidth, minHeight: PipBoyShellStyle.topTabMinHeight)
+                                                .background(active ? scheme.background.color : .clear)
+                                                .overlay(active
+                                                    ? PipBoyNotchBorder()
+                                                        .stroke(scheme.primary.color, lineWidth: PipBoyShellStyle.dividerThickness)
+                                                    : nil)
+                                        }
+                                        .buttonStyle(.plain)
+                                        .accessibilityIdentifier(tab.identifier)
+                                    }
+                                }
+                            }
+                            .background(
+                                Divider()
+                                    .background(scheme.primary.color.opacity(PipBoyShellStyle.topTabBaselineAlpha))
+                                    .frame(height: PipBoyShellStyle.dividerThickness),
+                                alignment: .bottom)
+                            .accessibilityIdentifier(PipBoyShellStyle.topTabsIdentifier)
+                        } else {
+                            Divider()
+                                .background(scheme.primary.color.opacity(PipBoyShellStyle.wideDividerAlpha))
+                                .frame(height: PipBoyShellStyle.dividerThickness)
+                        }
+                    }
+                    .background(scheme.surface.color)
+
+                    content()
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                    // Bottom segmented telemetry bar (narrow, keyboard hidden).
+                    if !context.isWide && !context.isKeyboardVisible {
+                        VStack(spacing: 0) {
+                            Divider()
+                                .background(scheme.primary.color.opacity(PipBoyShellStyle.telemetryDividerAlpha))
+                                .frame(height: PipBoyShellStyle.telemetryDividerThickness)
+                            HStack(spacing: PipBoyShellStyle.telemetrySpacing) {
+                                PipBoyTelemetryCellView(
+                                    label: "TAB",
+                                    value: context.selectedTab.label.uppercased())
+                                PipBoyTelemetryCellView(label: "BAL", value: context.balance)
+                                PipBoyTelemetryCellView(label: "STAT", value: telemetryStat)
+                            }
+                            .padding(.horizontal, PipBoyShellStyle.telemetryHorizontalPadding)
+                            .padding(.vertical, PipBoyShellStyle.telemetryVerticalPadding)
+                        }
+                        .background(scheme.surface.color)
+                        .accessibilityIdentifier(PipBoyShellStyle.telemetryBarIdentifier)
+                    }
+                }
+            }
+            CrtScanlineOverlayView(enabled: crtEnabled)
+        }
+        .background(scheme.background.color)
+        .accessibilityIdentifier(PipBoyShellStyle.rootIdentifier)
+    }
+}
+
+/// One telemetry cell — Android `PipBoyTelemetryCell`
+/// (DesignPackShells.kt:345): primaryContainer @ 0.28, 1 pt
+/// border primary @ 0.45, corner 2, padding h8 / v5.
+private struct PipBoyTelemetryCellView: View {
+    @Environment(\.linkpointTheme) private var theme
+    let label: String
+    let value: String
+
+    var body: some View {
+        let scheme = theme.scheme
+        HStack {
+            Text(label)
+                .font(.system(size: 11, weight: .regular, design: theme.layout.bodyDesign))
+                .foregroundStyle(scheme.onSurfaceVariant.color)
+                .lineLimit(1)
+            Spacer()
+            Text(value)
+                .font(.system(size: 11, weight: .bold, design: theme.layout.bodyDesign))
+                .foregroundStyle(scheme.primary.color)
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, PipBoyShellStyle.cellHorizontalPadding)
+        .padding(.vertical, PipBoyShellStyle.cellVerticalPadding)
+        .background(scheme.primaryContainer.color.opacity(PipBoyShellStyle.cellBackgroundAlpha))
+        .clipShape(RoundedRectangle(cornerRadius: PipBoyShellStyle.cellCornerRadius))
+        .overlay(
+            RoundedRectangle(cornerRadius: PipBoyShellStyle.cellCornerRadius)
+                .stroke(
+                    scheme.primary.color.opacity(PipBoyShellStyle.cellBorderAlpha),
+                    lineWidth: PipBoyShellStyle.cellBorderWidth))
+    }
+}
+
+// MARK: - §7. Stargate Command shell
+
+/// Stargate Command shell — Android `StargateCommandShell`
+/// (DesignPackShells.kt:379-~595). Wide = 96 pt left rail
+/// ("SGC", tabs, divider); narrow = 7-chevron telemetry strip
+/// across the top edge + bottom dock. No CRT overlay on this
+/// shell (Android applies it only in the Pip-Boy shell).
+struct StargateCommandShellView<Content: View>: View {
+    @Environment(\.linkpointTheme) private var theme
+
+    let context: DesignPackShellContext
+    @ViewBuilder let content: () -> Content
+
+    private var activeChevronIndex: Int {
+        // Android: selectedTab.ordinal coerced into 0...6.
+        min(max(context.selectedTab.ordinal, 0), StargateShellStyle.chevronCount - 1)
+    }
+
+    var body: some View {
+        let scheme = theme.scheme
+        let layout = theme.layout
+        HStack(spacing: 0) {
+            if context.isWide {
+                VStack(spacing: StargateShellStyle.tabSpacing) {
+                    Text(StargateShellStyle.railHeaderText)
+                        .font(.system(size: 15, weight: .bold, design: layout.displayDesign))
+                        .tracking(StargateShellStyle.headerLetterSpacing)
+                        .foregroundStyle(scheme.primary.color)
+                    Divider()
+                        .background(scheme.primary.color.opacity(StargateShellStyle.railDividerAlpha))
+                        .frame(height: 1)
+                    ForEach(DesignPackTab.allCases, id: \.self) { tab in
+                        let active = context.selectedTab == tab
+                        Button(action: { context.onSelectTab(tab) }) {
+                            VStack(spacing: 2) {
+                                Image(systemName: tab.systemImage)
+                                    .font(.system(size: StargateShellStyle.tabIconSize))
+                                Text(theme.header(tab.label))
+                                    .font(.system(size: 11, weight: active ? .bold : .medium, design: layout.bodyDesign))
+                                    .lineLimit(1)
+                            }
+                            .foregroundStyle(active ? scheme.primary.color : scheme.onSurfaceVariant.color)
+                            .frame(maxWidth: .infinity, minHeight: StargateShellStyle.tabMinHeight)
+                            .padding(.vertical, 6)
+                            .padding(.horizontal, 4)
+                        }
+                        .buttonStyle(.plain)
+                        .background(active
+                            ? scheme.primaryContainer.color.opacity(StargateShellStyle.activeBackgroundAlpha)
+                            : scheme.surfaceContainer.color)
+                        .clipShape(RoundedRectangle(cornerRadius: StargateShellStyle.tabCornerRadius))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: StargateShellStyle.tabCornerRadius)
+                                .stroke(
+                                    active ? scheme.primary.color : scheme.outlineVariant.color.opacity(StargateShellStyle.inactiveBorderAlpha),
+                                    lineWidth: active ? StargateShellStyle.activeBorderWidth : StargateShellStyle.inactiveBorderWidth))
+                        .accessibilityIdentifier(tab.identifier)
+                    }
+                    Spacer()
+                }
+                .frame(width: StargateShellStyle.railWidth)
+                .padding(.vertical, StargateShellStyle.railVerticalPadding)
+                .padding(.horizontal, StargateShellStyle.railHorizontalPadding)
+                .background(scheme.surfaceContainerLow.color)
+                .accessibilityIdentifier(StargateShellStyle.railIdentifier)
+                Divider()
+                    .background(scheme.primary.color.opacity(StargateShellStyle.verticalDividerAlpha))
+                    .frame(width: StargateShellStyle.dividerThickness)
+            }
+
+            VStack(spacing: 0) {
+                VStack(spacing: 0) {
+                    // 7-chevron telemetry strip across the top edge.
+                    StargateChevronStripView(activeChevron: activeChevronIndex)
+                        .frame(height: StargateShellStyle.chevronStripHeight)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 2)
+                    HStack(alignment: .center) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(context.title)
+                                .font(.system(size: 16, weight: .bold, design: layout.displayDesign))
+                                .tracking(StargateShellStyle.titleLetterSpacing)
+                                .foregroundStyle(scheme.primary.color)
+                                .lineLimit(1)
+                            if !context.subtitle.isEmpty {
+                                Text(StargateShellStyle.chevronSubtitle(
+                                    activeIndex: activeChevronIndex,
+                                    subtitle: context.subtitle))
+                                    .font(.system(size: 11, weight: .regular, design: layout.bodyDesign))
+                                    .foregroundStyle(scheme.onSurfaceVariant.color)
+                                    .lineLimit(1)
+                            }
+                        }
+                        Spacer()
+                        DesignPackHeaderActions(context: context)
+                    }
+                    .padding(.leading, StargateShellStyle.topBarHorizontalPadding)
+                    .padding(.trailing, StargateShellStyle.topBarTrailingPadding)
+                    .padding(.top, StargateShellStyle.topBarTopPadding)
+                    .padding(.bottom, StargateShellStyle.topBarBottomPadding)
+                    Divider()
+                        .background(scheme.primary.color.opacity(StargateShellStyle.railDividerAlpha))
+                        .frame(height: StargateShellStyle.dividerThickness)
+                }
+                .background(scheme.surfaceContainerLow.color)
+
+                content()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                // Bottom dock (narrow, keyboard hidden).
+                if !context.isWide && !context.isKeyboardVisible {
+                    VStack(spacing: 0) {
+                        Divider()
+                            .background(scheme.primary.color.opacity(StargateShellStyle.dockDividerAlpha))
+                            .frame(height: StargateShellStyle.dockDividerThickness)
+                        HStack(spacing: StargateShellStyle.dockTabSpacing) {
+                            ForEach(DesignPackTab.allCases, id: \.self) { tab in
+                                let active = context.selectedTab == tab
+                                Button(action: { context.onSelectTab(tab) }) {
+                                    VStack(spacing: 2) {
+                                        Rectangle()
+                                            .fill(active ? scheme.primary.color : scheme.outlineVariant.color.opacity(StargateShellStyle.dockInactiveBorderAlpha))
+                                            .frame(
+                                                width: active ? StargateShellStyle.dockIndicatorActiveWidth : StargateShellStyle.dockIndicatorInactiveWidth,
+                                                height: StargateShellStyle.dockIndicatorHeight)
+                                        Image(systemName: tab.systemImage)
+                                            .font(.system(size: StargateShellStyle.dockIconSize))
+                                        Text(theme.header(tab.label))
+                                            .font(.system(size: StargateShellStyle.dockLabelFontSize, weight: active ? .bold : .medium, design: layout.bodyDesign))
+                                            .lineLimit(1)
+                                    }
+                                    .foregroundStyle(active ? scheme.primary.color : scheme.onSurfaceVariant.color)
+                                    .frame(maxWidth: .infinity, minHeight: StargateShellStyle.dockTabMinHeight)
+                                    .padding(.vertical, 6)
+                                    .padding(.horizontal, 2)
+                                }
+                                .buttonStyle(.plain)
+                                .background(active
+                                    ? scheme.primaryContainer.color.opacity(StargateShellStyle.dockActiveBackgroundAlpha)
+                                    : .clear)
+                                .clipShape(RoundedRectangle(cornerRadius: StargateShellStyle.dockTabCornerRadius))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: StargateShellStyle.dockTabCornerRadius)
+                                        .stroke(
+                                            active ? scheme.primary.color : scheme.outlineVariant.color.opacity(StargateShellStyle.dockInactiveBorderAlpha),
+                                            lineWidth: active ? StargateShellStyle.dockActiveBorderWidth : StargateShellStyle.dockInactiveBorderWidth))
+                                .accessibilityIdentifier(tab.identifier)
+                            }
+                        }
+                        .padding(.horizontal, StargateShellStyle.dockHorizontalPadding)
+                        .padding(.vertical, StargateShellStyle.dockVerticalPadding)
+                    }
+                    .background(scheme.surfaceContainerLow.color)
+                    .accessibilityIdentifier(StargateShellStyle.dockIdentifier)
+                }
+            }
+        }
+        .background(scheme.background.color)
+        .accessibilityIdentifier(StargateShellStyle.rootIdentifier)
+    }
+}
+
+/// The 7-chevron strip — Android `StargateChevronStrip`
+/// (DesignPackShells.kt): 7 segments, 6 pt gaps, 4 pt tip (at
+/// most 25% of the segment width); locked = primary, engaged =
+/// secondary @ 0.7, idle = outlineVariant @ 0.45.
+private struct StargateChevronStripView: View {
+    @Environment(\.linkpointTheme) private var theme
+    let activeChevron: Int
+
+    var body: some View {
+        let scheme = theme.scheme
+        Canvas { context, size in
+            let count = StargateShellStyle.chevronCount
+            let gap = StargateShellStyle.chevronGap
+            let segmentWidth = StargateShellStyle.segmentWidth(totalWidth: size.width)
+            let tip = min(
+                StargateShellStyle.chevronTip,
+                segmentWidth * StargateShellStyle.chevronTipMaxFraction)
+            for i in 0..<count {
+                let left = CGFloat(i) * (segmentWidth + gap)
+                let state = StargateShellStyle.chevronState(index: i, activeIndex: activeChevron)
+                let color: Color = {
+                    switch state {
+                    case .locked: return scheme.primary.color
+                    case .engaged: return scheme.secondary.color.opacity(StargateShellStyle.chevronEngagedAlpha)
+                    case .idle: return scheme.outlineVariant.color.opacity(StargateShellStyle.chevronIdleAlpha)
+                    }
+                }()
+                var path = Path()
+                path.move(to: CGPoint(x: left + tip, y: 0))
+                path.addLine(to: CGPoint(x: left + segmentWidth - tip, y: 0))
+                path.addLine(to: CGPoint(x: left + segmentWidth, y: size.height))
+                path.addLine(to: CGPoint(x: left, y: size.height))
+                path.closeSubpath()
+                context.fill(path, with: .color(color))
+            }
+        }
+    }
+}
+
+extension DesignPackTab {
+    /// Tab ordinal — Android `Tab.ordinal` (Root.kt:62 enum order).
+    var ordinal: Int {
+        switch self {
+        case .chat: return 0
+        case .people: return 1
+        case .radar: return 2
+        case .map: return 3
+        case .world: return 4
+        case .more: return 5
+        }
+    }
+}
+
+// MARK: - §8. Liquid Glass shell
+
+/// Liquid Glass shell — Android `LiquidGlassShell`
+/// (DesignPackShells.kt:~600-820). Wide = 84 pt floating frosted
+/// capsule rail; narrow = floating capsule top canopy + bottom
+/// navigation island. Specular rim = vertical gradient
+/// onSurface @ 0.26 → primary @ 0.18. Android tonal/shadow
+/// elevation (4 / 6) is rendered as a soft black shadow of the
+/// same radius — the value is recorded in the style table.
+struct LiquidGlassShellView<Content: View>: View {
+    @Environment(\.linkpointTheme) private var theme
+
+    let context: DesignPackShellContext
+    @ViewBuilder let content: () -> Content
+
+    private var rimGradient: LinearGradient {
+        let scheme = theme.scheme
+        return LinearGradient(
+            colors: [
+                scheme.onSurface.color.opacity(LiquidGlassShellStyle.rimTopAlpha),
+                scheme.primary.color.opacity(LiquidGlassShellStyle.rimBottomAlpha),
+            ],
+            startPoint: .top, endPoint: .bottom)
+    }
+
+    var body: some View {
+        let scheme = theme.scheme
+        let layout = theme.layout
+        HStack(spacing: 0) {
+            if context.isWide {
+                VStack(spacing: 0) {
+                    VStack(spacing: LiquidGlassShellStyle.railTabSpacing) {
+                        ForEach(DesignPackTab.allCases, id: \.self) { tab in
+                            let active = context.selectedTab == tab
+                            Button(action: { context.onSelectTab(tab) }) {
+                                VStack(spacing: 2) {
+                                    Image(systemName: tab.systemImage)
+                                        .font(.system(size: LiquidGlassShellStyle.pillIconSize))
+                                    Text(tab.label)
+                                        .font(.system(size: 11, weight: active ? .semibold : .regular, design: layout.bodyDesign))
+                                        .lineLimit(1)
+                                }
+                                .foregroundStyle(active ? scheme.onPrimaryContainer.color : scheme.onSurfaceVariant.color)
+                                .frame(maxWidth: .infinity, minHeight: LiquidGlassShellStyle.pillMinHeight)
+                                .padding(.vertical, LiquidGlassShellStyle.pillVerticalPadding)
+                                .padding(.horizontal, LiquidGlassShellStyle.pillHorizontalPadding)
+                            }
+                            .buttonStyle(.plain)
+                            .background(active
+                                ? scheme.primaryContainer.color.opacity(LiquidGlassShellStyle.pillActiveBackgroundAlpha)
+                                : .clear)
+                            .clipShape(RoundedRectangle(cornerRadius: LiquidGlassShellStyle.pillCornerRadius))
+                            .accessibilityIdentifier(tab.identifier)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding(.vertical, LiquidGlassShellStyle.railColumnVerticalPadding)
+                    .padding(.horizontal, LiquidGlassShellStyle.railColumnHorizontalPadding)
+                }
+                .frame(width: LiquidGlassShellStyle.railWidth)
+                .background(scheme.surfaceContainerHigh.color.opacity(LiquidGlassShellStyle.railSurfaceAlpha))
+                .clipShape(RoundedRectangle(cornerRadius: LiquidGlassShellStyle.railCornerRadius))
+                .overlay(
+                    RoundedRectangle(cornerRadius: LiquidGlassShellStyle.railCornerRadius)
+                        .stroke(rimGradient, lineWidth: LiquidGlassShellStyle.railBorderWidth))
+                .shadow(color: .black.opacity(0.18), radius: LiquidGlassShellStyle.railElevation, x: 0, y: 3)
+                .padding(.leading, LiquidGlassShellStyle.railPadding)
+                .padding(.top, LiquidGlassShellStyle.railPadding)
+                .padding(.bottom, LiquidGlassShellStyle.railPadding)
+                .accessibilityIdentifier(LiquidGlassShellStyle.railIdentifier)
+            }
+
+            VStack(spacing: 0) {
+                // Floating frosted capsule canopy.
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(context.title)
+                            .font(.system(size: 16, weight: .semibold, design: layout.displayDesign))
+                            .foregroundStyle(scheme.onSurface.color)
+                            .lineLimit(1)
+                        if !context.subtitle.isEmpty {
+                            Text(context.subtitle)
+                                .font(.system(size: 11, weight: .regular, design: layout.bodyDesign))
+                                .foregroundStyle(scheme.onSurfaceVariant.color)
+                                .lineLimit(1)
+                        }
+                    }
+                    Spacer()
+                    DesignPackHeaderActions(context: context)
+                }
+                .padding(.leading, LiquidGlassShellStyle.canopyRowStartPadding)
+                .padding(.trailing, LiquidGlassShellStyle.canopyRowEndPadding)
+                .padding(.vertical, LiquidGlassShellStyle.canopyRowVerticalPadding)
+                .background(scheme.surfaceContainerHigh.color.opacity(LiquidGlassShellStyle.canopySurfaceAlpha))
+                .clipShape(RoundedRectangle(cornerRadius: LiquidGlassShellStyle.canopyCornerRadius))
+                .overlay(
+                    RoundedRectangle(cornerRadius: LiquidGlassShellStyle.canopyCornerRadius)
+                        .stroke(rimGradient, lineWidth: 1))
+                .shadow(color: .black.opacity(0.18), radius: LiquidGlassShellStyle.canopyElevation, x: 0, y: 3)
+                .padding(.horizontal, LiquidGlassShellStyle.canopyHorizontalPadding)
+                .padding(.vertical, LiquidGlassShellStyle.canopyVerticalPadding)
+
+                content()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                // Bottom navigation island (narrow, keyboard hidden).
+                if !context.isWide && !context.isKeyboardVisible {
+                    HStack(spacing: LiquidGlassShellStyle.dockTabSpacing) {
+                        ForEach(DesignPackTab.allCases, id: \.self) { tab in
+                            let active = context.selectedTab == tab
+                            Button(action: { context.onSelectTab(tab) }) {
+                                VStack(spacing: 2) {
+                                    Image(systemName: tab.systemImage)
+                                        .font(.system(size: LiquidGlassShellStyle.dockPillIconSize))
+                                    Text(tab.label)
+                                        .font(.system(size: LiquidGlassShellStyle.dockPillLabelFontSize, weight: active ? .semibold : .regular, design: layout.bodyDesign))
+                                        .lineLimit(1)
+                                }
+                                .foregroundStyle(active ? scheme.onPrimaryContainer.color : scheme.onSurfaceVariant.color)
+                                .frame(maxWidth: .infinity, minHeight: LiquidGlassShellStyle.dockPillMinHeight)
+                                .padding(.vertical, 6)
+                                .padding(.horizontal, 2)
+                            }
+                            .buttonStyle(.plain)
+                            .background(active
+                                ? scheme.primaryContainer.color.opacity(LiquidGlassShellStyle.pillActiveBackgroundAlpha)
+                                : .clear)
+                            .clipShape(RoundedRectangle(cornerRadius: LiquidGlassShellStyle.dockPillCornerRadius))
+                            .accessibilityIdentifier(tab.identifier)
+                        }
+                    }
+                    .padding(.horizontal, LiquidGlassShellStyle.dockRowHorizontalPadding)
+                    .padding(.vertical, LiquidGlassShellStyle.dockRowVerticalPadding)
+                    .background(scheme.surfaceContainerHigh.color.opacity(LiquidGlassShellStyle.dockSurfaceAlpha))
+                    .clipShape(RoundedRectangle(cornerRadius: LiquidGlassShellStyle.dockCornerRadius))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: LiquidGlassShellStyle.dockCornerRadius)
+                            .stroke(rimGradient, lineWidth: 1))
+                    .shadow(color: .black.opacity(0.18), radius: LiquidGlassShellStyle.dockElevation, x: 0, y: 3)
+                    .padding(.horizontal, LiquidGlassShellStyle.dockHorizontalPadding)
+                    .padding(.vertical, LiquidGlassShellStyle.dockVerticalPadding)
+                    .accessibilityIdentifier(LiquidGlassShellStyle.dockIdentifier)
+                }
+            }
+        }
+        .background(scheme.background.color)
+        .accessibilityIdentifier(LiquidGlassShellStyle.rootIdentifier)
+    }
+}
+
+// MARK: - §9. Material 3 Expressive shell
+
+/// Material 3 Expressive shell — Android `M3ExpressiveShell`
+/// (DesignPackShells.kt:~830-991). NavigationRail / NavigationBar
+/// are rebuilt as plain SwiftUI columns / rows with the same
+/// geometry: rail in surfaceContainer, items with a pill indicator
+/// (primaryContainer, onPrimaryContainer icon, primary label when
+/// active); dock in surfaceContainerHigh with elevation 4; content
+/// on a background surface with 24 pt top corners. Title is
+/// titleLarge bold; subtitle labelSmall primary semibold.
+struct M3ExpressiveShellView<Content: View>: View {
+    @Environment(\.linkpointTheme) private var theme
+
+    let context: DesignPackShellContext
+    @ViewBuilder let content: () -> Content
+
+    private func railItem(_ tab: DesignPackTab) -> some View {
+        let scheme = theme.scheme
+        let layout = theme.layout
+        let active = context.selectedTab == tab
+        return Button(action: { context.onSelectTab(tab) }) {
+            VStack(spacing: 4) {
+                Image(systemName: tab.systemImage)
+                    .font(.system(size: 20))
+                    .foregroundStyle(active ? scheme.onPrimaryContainer.color : scheme.onSurfaceVariant.color)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
+                    .background(active ? scheme.primaryContainer.color : .clear)
+                    .clipShape(Capsule())
+                Text(tab.label)
+                    .font(.system(size: 12, weight: active ? .bold : .medium, design: layout.bodyDesign))
+                    .foregroundStyle(active ? scheme.primary.color : scheme.onSurfaceVariant.color)
+                    .lineLimit(1)
+            }
+            .padding(.vertical, 6)
+            .padding(.horizontal, 8)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(tab.identifier)
+    }
+
+    private func dockItem(_ tab: DesignPackTab) -> some View {
+        let scheme = theme.scheme
+        let layout = theme.layout
+        let active = context.selectedTab == tab
+        return Button(action: { context.onSelectTab(tab) }) {
+            VStack(spacing: 4) {
+                Image(systemName: tab.systemImage)
+                    .font(.system(size: 20))
+                    .foregroundStyle(active ? scheme.onPrimaryContainer.color : scheme.onSurfaceVariant.color)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
+                    .background(active ? scheme.primaryContainer.color : .clear)
+                    .clipShape(Capsule())
+                Text(tab.label)
+                    .font(.system(size: 11, weight: active ? .bold : .medium, design: layout.bodyDesign))
+                    .foregroundStyle(active ? scheme.primary.color : scheme.onSurfaceVariant.color)
+                    .lineLimit(1)
+            }
+            .padding(.vertical, 6)
+            .padding(.horizontal, 2)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(tab.identifier)
+    }
+
+    var body: some View {
+        let scheme = theme.scheme
+        let layout = theme.layout
+        HStack(spacing: 0) {
+            if context.isWide {
+                VStack(spacing: 4) {
+                    Spacer()
+                        .frame(height: M3ShellStyle.railTopSpacing)
+                    ForEach(DesignPackTab.allCases, id: \.self) { railItem($0) }
+                    Spacer()
+                }
+                .frame(width: 80)
+                .background(scheme.surfaceContainer.color)
+                .accessibilityIdentifier(M3ShellStyle.railIdentifier)
+            }
+
+            VStack(spacing: 0) {
+                // Top app bar.
+                HStack(alignment: .center) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(context.title)
+                            .font(.system(size: 22, weight: .bold, design: layout.displayDesign))
+                            .foregroundStyle(scheme.onSurface.color)
+                            .lineLimit(1)
+                        if !context.subtitle.isEmpty {
+                            Text(context.subtitle)
+                                .font(.system(size: 11, weight: .semibold, design: layout.bodyDesign))
+                                .foregroundStyle(scheme.primary.color)
+                                .lineLimit(1)
+                        }
+                    }
+                    Spacer()
+                    DesignPackHeaderActions(context: context)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                .background(scheme.surfaceContainerLow.color)
+
+                // Content on a background surface with 24 pt top corners.
+                content()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(scheme.background.color)
+                    .clipShape(
+                        UnevenRoundedRectangle(
+                            topLeadingRadius: M3ShellStyle.contentTopCornerRadius,
+                            topTrailingRadius: M3ShellStyle.contentTopCornerRadius))
+
+                // Bottom navigation bar (narrow, keyboard hidden).
+                if !context.isWide && !context.isKeyboardVisible {
+                    HStack(spacing: 0) {
+                        ForEach(DesignPackTab.allCases, id: \.self) { dockItem($0) }
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(scheme.surfaceContainerHigh.color)
+                    .shadow(color: .black.opacity(0.18), radius: M3ShellStyle.dockElevation, x: 0, y: -2)
+                    .accessibilityIdentifier(M3ShellStyle.dockIdentifier)
+                }
+            }
+        }
+        .background(scheme.surfaceContainerLow.color)
+        .accessibilityIdentifier(M3ShellStyle.rootIdentifier)
+    }
+}
+
+// MARK: - §10. Root dispatch
+
+/// Which R5 shell a navigation chrome routes to — Android
+/// `Main()`'s `when (layout.navChrome)` (Root.kt:308-~510).
+/// The four new chromes route to their shells; the eight old
+/// chromes return nil — their shells are pre-existing trunk code,
+/// NOT part of R5 (same rule as R4's sub-screens).
+enum DesignPackShellKind: String, CaseIterable {
+    case pipBoy
+    case stargateCommand
+    case liquidGlass
+    case m3Expressive
+}
+
+enum DesignPackShellDispatch {
+    /// Wide layout threshold — Android `isWide = maxWidth >= 680.dp`
+    /// (Root.kt:302). The host measures its own width against this.
+    static let wideWidthThreshold: CGFloat = 680
+
+    static func shellKind(for chrome: NavChrome) -> DesignPackShellKind? {
+        switch chrome {
+        case .pipBoy: return .pipBoy
+        case .stargateCommand: return .stargateCommand
+        case .liquidGlass: return .liquidGlass
+        case .m3Expressive: return .m3Expressive
+        default: return nil
+        }
+    }
+}
+
+/// The Root-dispatch equivalent in iOS parameters: renders the
+/// shell for the given layout pack around the host's content.
+/// UNMOUNTED — iOS has no Main() host yet (LinkpointApp →
+/// ContentView → DockedSessionHost; D353-3). The host measures its
+/// width, sets `context.isWide = width >=
+/// DesignPackShellDispatch.wideWidthThreshold`, supplies the
+/// session facts in the context, and renders this view; legacy
+/// chromes render the content bare until their shells are ported.
+struct DesignPackShellHost<Content: View>: View {
+    let layout: LayoutPack
+    let context: DesignPackShellContext
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        switch DesignPackShellDispatch.shellKind(for: layout.navChrome) {
+        case .pipBoy:
+            PipBoyConsoleShellView(context: context, content: content)
+        case .stargateCommand:
+            StargateCommandShellView(context: context, content: content)
+        case .liquidGlass:
+            LiquidGlassShellView(context: context, content: content)
+        case .m3Expressive:
+            M3ExpressiveShellView(context: context, content: content)
+        case nil:
+            content()
+        }
+    }
+}

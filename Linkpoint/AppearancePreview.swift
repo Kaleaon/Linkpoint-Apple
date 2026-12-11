@@ -68,7 +68,7 @@ import SwiftUI
 struct LiveDesignPreviewCard: View {
     var layout: LayoutPack
     var palette: PaletteDef
-    var crtEffectsEnabled: Bool = false
+    var crtEffectsEnabled: Bool = CrtEffectsPreference.shared.isEnabled
 
     @Environment(\.linkpointTheme) private var theme
 

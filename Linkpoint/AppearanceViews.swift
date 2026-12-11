@@ -83,7 +83,7 @@ struct AppearanceView: View {
                     LiveDesignPreviewCard(
                         layout: theme.layout,
                         palette: activePalette,
-                        crtEffectsEnabled: false
+                        crtEffectsEnabled: CrtEffectsPreference.shared.isEnabled
                     )
                     Text(theme.header("Layout pack"))
                         .font(.headline)

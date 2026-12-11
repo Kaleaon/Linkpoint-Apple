@@ -65,6 +65,7 @@
 		A1B2C3D4E5F600CC /* Palettes.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600CD /* Palettes.swift */; };
 		A1B2C3D4E5F600CE /* AppearanceViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600CF /* AppearanceViews.swift */; };
 		A1B2C3D4E5F6030C /* MoreHubStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6030D /* MoreHubStyle.swift */; };
+		A1B2C3D4E5F60310 /* DesignPackShells.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60311 /* DesignPackShells.swift */; };
 		A1B2C3D4E5F60308 /* RadarScopeStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60309 /* RadarScopeStyle.swift */; };
 		A1B2C3D4E5F60304 /* AppearancePreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60305 /* AppearancePreview.swift */; };
 		A1B2C3D4E5F60300 /* SettingsThemeStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60301 /* SettingsThemeStyle.swift */; };
@@ -131,6 +132,7 @@
 		A1B2C3D4E5F602B4 /* VirtualTouchJoystick.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602B5 /* VirtualTouchJoystick.swift */; };
 		A1B2C3D4E5F602B3 /* AdaptiveOptimizationPipelineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602B2 /* AdaptiveOptimizationPipelineTests.swift */; };
 		A1B2C3D4E5F6030E /* MoreHubStyleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6030F /* MoreHubStyleTests.swift */; };
+		A1B2C3D4E5F60312 /* DesignPackShellsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60313 /* DesignPackShellsTests.swift */; };
 		A1B2C3D4E5F6030A /* RadarScopeStyleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6030B /* RadarScopeStyleTests.swift */; };
 		A1B2C3D4E5F60306 /* AppearancePreviewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60307 /* AppearancePreviewTests.swift */; };
 		A1B2C3D4E5F60302 /* SettingsThemeStyleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60303 /* SettingsThemeStyleTests.swift */; };
@@ -293,6 +295,7 @@
 		A1B2C3D4E5F600CD /* Palettes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Palettes.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600CF /* AppearanceViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppearanceViews.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6030D /* MoreHubStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoreHubStyle.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60311 /* DesignPackShells.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignPackShells.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60309 /* RadarScopeStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RadarScopeStyle.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60305 /* AppearancePreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppearancePreview.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60301 /* SettingsThemeStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsThemeStyle.swift; sourceTree = "<group>"; };
@@ -359,6 +362,7 @@
 		A1B2C3D4E5F602B5 /* VirtualTouchJoystick.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VirtualTouchJoystick.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602B2 /* AdaptiveOptimizationPipelineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdaptiveOptimizationPipelineTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6030F /* MoreHubStyleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoreHubStyleTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60313 /* DesignPackShellsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignPackShellsTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6030B /* RadarScopeStyleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RadarScopeStyleTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60307 /* AppearancePreviewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppearancePreviewTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60303 /* SettingsThemeStyleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsThemeStyleTests.swift; sourceTree = "<group>"; };
@@ -535,6 +539,7 @@
 				A1B2C3D4E5F600CD /* Palettes.swift */,
 				A1B2C3D4E5F600CF /* AppearanceViews.swift */,
 				A1B2C3D4E5F6030D /* MoreHubStyle.swift */,
+				A1B2C3D4E5F60311 /* DesignPackShells.swift */,
 				A1B2C3D4E5F60309 /* RadarScopeStyle.swift */,
 				A1B2C3D4E5F60305 /* AppearancePreview.swift */,
 				A1B2C3D4E5F60301 /* SettingsThemeStyle.swift */,
@@ -696,6 +701,7 @@
 				A1B2C3D4E5F602A2 /* RadarParityTests.swift */,
 				A1B2C3D4E5F602B2 /* AdaptiveOptimizationPipelineTests.swift */,
 				A1B2C3D4E5F6030F /* MoreHubStyleTests.swift */,
+				A1B2C3D4E5F60313 /* DesignPackShellsTests.swift */,
 				A1B2C3D4E5F6030B /* RadarScopeStyleTests.swift */,
 				A1B2C3D4E5F60307 /* AppearancePreviewTests.swift */,
 				A1B2C3D4E5F60303 /* SettingsThemeStyleTests.swift */,
@@ -875,6 +881,7 @@
 				A1B2C3D4E5F600CC /* Palettes.swift in Sources */,
 				A1B2C3D4E5F600CE /* AppearanceViews.swift in Sources */,
 				A1B2C3D4E5F6030C /* MoreHubStyle.swift in Sources */,
+				A1B2C3D4E5F60310 /* DesignPackShells.swift in Sources */,
 				A1B2C3D4E5F60308 /* RadarScopeStyle.swift in Sources */,
 				A1B2C3D4E5F60304 /* AppearancePreview.swift in Sources */,
 				A1B2C3D4E5F60300 /* SettingsThemeStyle.swift in Sources */,
@@ -1024,6 +1031,7 @@
 				A1B2C3D4E5F602A3 /* RadarParityTests.swift in Sources */,
 				A1B2C3D4E5F602B3 /* AdaptiveOptimizationPipelineTests.swift in Sources */,
 				A1B2C3D4E5F6030E /* MoreHubStyleTests.swift in Sources */,
+				A1B2C3D4E5F60312 /* DesignPackShellsTests.swift in Sources */,
 				A1B2C3D4E5F6030A /* RadarScopeStyleTests.swift in Sources */,
 				A1B2C3D4E5F60306 /* AppearancePreviewTests.swift in Sources */,
 				A1B2C3D4E5F60302 /* SettingsThemeStyleTests.swift in Sources */,

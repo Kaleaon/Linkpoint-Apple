@@ -490,7 +490,7 @@ struct RadarScopeOverlayView: View {
     /// statics default `crtEnabled` to `true` (the Android
     /// composition-local default) — the two defaults differ on
     /// purpose; see the file header.
-    var crtEffectsEnabled: Bool = false
+    var crtEffectsEnabled: Bool = CrtEffectsPreference.shared.isEnabled
     /// Body yaw in degrees, same sign as the trunk's `yawDeg`
     /// (`-degrees(bodyYawRadians)`).
     var yawDegrees: CGFloat = 0

@@ -32,6 +32,7 @@ struct LinkpointApp: App {
     /// follow all share one instance.
     @StateObject private var clientAoStore = ClientAoStore()
     @StateObject private var clientAoAdapter = ClientAoSessionAdapter()
+    @ObservedObject private var crtEffects = CrtEffectsPreference.shared
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
@@ -74,6 +75,9 @@ struct LinkpointApp: App {
                 // resolved theme for the bridge's current keys —
                 // re-resolves live on every picker tap.
                 .environment(\.linkpointTheme, bridge.appearanceTheme)
+                // CRT host pref (mirror cycle 353, Root.kt:76,81):
+                // the shared pref feeds the environment value.
+                .environment(\.crtEffectsEnabled, crtEffects.isEnabled)
                 // Accessibility text scale (U-74, mirror cycle
                 // 43): the saved shell multiplier, published
                 // for scaled surfaces to read. System (1.0)
