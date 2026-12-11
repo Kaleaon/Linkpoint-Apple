@@ -56,16 +56,33 @@ struct LoginProfile: Codable, Equatable {
     var gridKey: String
     var customUrl: String
     var start: String
+    /// Last successful login, epoch ms (Android
+    /// `SavedAccountProfile.lastLoginMs`, a60b1d1c). Old blobs
+    /// decode as 0 — they sort last, never first.
+    var lastLoginMs: Int64 = 0
 
-    init(name: String, gridKey: String, customUrl: String = "", start: String = "last") {
+    init(name: String, gridKey: String, customUrl: String = "", start: String = "last", lastLoginMs: Int64 = 0) {
         self.name = name
         self.gridKey = gridKey
         self.customUrl = customUrl
         self.start = start
+        self.lastLoginMs = lastLoginMs
     }
 
     /// The dropdown label: `avatarName (gridKey)` (O3 spec §3).
     var label: String { "\(name) (\(gridKey))" }
+
+    /// Android `SavedAccountProfile.normalizedIdentity()`:
+    /// `gridKey|name`, trimmed + lowercased under en_US (the
+    /// Android form lowercases under Locale.US; pinning en_US
+    /// keeps a device locale from changing the identity).
+    func normalizedIdentity() -> String {
+        let lower = { (value: String) in
+            value.trimmingCharacters(in: .whitespacesAndNewlines)
+                .lowercased(with: Locale(identifier: "en_US"))
+        }
+        return "\(lower(gridKey))|\(lower(name))"
+    }
 
     /// Grid keys a profile may name (O3 spec §6, PC
     /// `PcLoginProfile.KNOWN_GRID_KEYS`); anything else loads
@@ -77,12 +94,13 @@ struct LoginProfile: Codable, Equatable {
     /// normalized (see `sanitizedStart`). A blank name is NOT
     /// repaired here — the store drops it on load and upsert
     /// never saves it, exactly like the PC halves.
-    static func sanitized(name: String, gridKey: String, customUrl: String, start: String) -> LoginProfile {
+    static func sanitized(name: String, gridKey: String, customUrl: String, start: String, lastLoginMs: Int64 = 0) -> LoginProfile {
         LoginProfile(
             name: name.trimmingCharacters(in: .whitespacesAndNewlines),
             gridKey: knownGridKeys.contains(gridKey) ? gridKey : "agni",
             customUrl: customUrl.trimmingCharacters(in: .whitespacesAndNewlines),
-            start: sanitizedStart(start)
+            start: sanitizedStart(start),
+            lastLoginMs: lastLoginMs
         )
     }
 
@@ -106,40 +124,49 @@ struct LoginProfile: Codable, Equatable {
     }
 }
 
-/// Upsert a saved login profile by (name, gridKey) — O3 spec §6,
-/// PC `upsertLoginProfile`: an existing entry with the same name
-/// + grid is replaced in place, a new one appends. Blank names
-/// never save.
+/// Upsert a saved login profile (mirror cycle 341, Android
+/// `Prefs.upsertSavedAccount`, a60b1d1c): the entry with the
+/// same normalized identity is replaced, a new one appends,
+/// and the list comes back most-recent-first by `lastLoginMs`
+/// (the old O3 replace-in-place order is gone — the list is
+/// recency-ordered on every write, like Android's). Blank
+/// names never save.
 func upsertLoginProfile(_ profiles: [LoginProfile], _ profile: LoginProfile) -> [LoginProfile] {
     guard !profile.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return profiles }
-    if let idx = profiles.firstIndex(where: { $0.name == profile.name && $0.gridKey == profile.gridKey }) {
-        var next = profiles
-        next[idx] = profile
-        return next
-    }
-    return profiles + [profile]
+    let id = profile.normalizedIdentity()
+    return (profiles.filter { $0.normalizedIdentity() != id } + [profile])
+        .sorted { $0.lastLoginMs > $1.lastLoginMs }
 }
 
-/// Remove the saved login profile with this exact name + gridKey.
+/// Remove the saved login profile with this normalized
+/// identity (Android `Prefs.removeSavedAccount`): the match is
+/// case-insensitive on grid key + name, like the upsert.
 func removeLoginProfile(_ profiles: [LoginProfile], name: String, gridKey: String) -> [LoginProfile] {
-    profiles.filter { !($0.name == name && $0.gridKey == gridKey) }
+    let id = LoginProfile(name: name, gridKey: gridKey).normalizedIdentity()
+    return profiles.filter { $0.normalizedIdentity() != id }
 }
 
 /// The saved-profiles store: one JSON array in UserDefaults
 /// (the MacroPreferences pattern). No password or token ever
 /// lives here — profiles carry names, grids and starts only.
+/// Mirror cycle 341 (Android a60b1d1c): the list is stored
+/// most-recent-first and capped at 16 (`take(16)` in
+/// `upsertSavedAccount`) — the old 64 cap is gone. Both entry
+/// points take an injectable UserDefaults (default `.standard`)
+/// so the tests can use an isolated suite; production call
+/// sites are unchanged.
 enum LoginProfileStore {
     static let defaultsKey = "linkpoint.loginProfiles"
-    static let maxProfiles = 64
+    static let maxProfiles = 16
 
     /// Load the stored profiles, or none when nothing was ever
     /// stored. Fail-open (V-O3-5): a corrupt blob loads as no
     /// profiles, a blank name drops its entry, an unknown grid
     /// key loads as Agni, an unparsable start loads as `last`
     /// — never a throw, never a crash on a hand-edited store.
-    static func load() -> [LoginProfile] {
+    static func load(from defaults: UserDefaults = .standard) -> [LoginProfile] {
         guard
-            let data = UserDefaults.standard.data(forKey: defaultsKey),
+            let data = defaults.data(forKey: defaultsKey),
             let stored = try? JSONDecoder().decode([LoginProfile].self, from: data)
         else {
             return []
@@ -149,16 +176,19 @@ enum LoginProfileStore {
             .map {
                 LoginProfile.sanitized(
                     name: $0.name, gridKey: $0.gridKey,
-                    customUrl: $0.customUrl, start: $0.start)
+                    customUrl: $0.customUrl, start: $0.start,
+                    lastLoginMs: $0.lastLoginMs)
             }
+            .sorted { $0.lastLoginMs > $1.lastLoginMs }
             .prefix(maxProfiles)
             .map { $0 }
     }
 
-    /// Store these profiles (clamped to the 64-profile cap).
-    static func save(_ profiles: [LoginProfile]) {
-        let capped = Array(profiles.prefix(maxProfiles))
+    /// Store these profiles (most-recent-first, clamped to the
+    /// 16-profile cap).
+    static func save(_ profiles: [LoginProfile], to defaults: UserDefaults = .standard) {
+        let capped = Array(profiles.sorted { $0.lastLoginMs > $1.lastLoginMs }.prefix(maxProfiles))
         guard let data = try? JSONEncoder().encode(capped) else { return }
-        UserDefaults.standard.set(data, forKey: defaultsKey)
+        defaults.set(data, forKey: defaultsKey)
     }
 }

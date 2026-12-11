@@ -1,0 +1,126 @@
+// Linkpoint for iOS — saved accounts sheet (Alt Switcher).
+//
+// Mirror cycle 341 — Android a60b1d1c ("feat(viewer): add new UI
+// layout packs and movement preferences"): the "Saved Accounts"
+// section of PresenceAndLogsUi.kt's alt dialog, re-expressed in
+// iOS parameters — never copied from the Android shell.
+//
+// iOS parameters honoured:
+// - Touch-first: one-tap Switch / Remove at the 44pt floor; no
+//   hover/focus affordances, no keyboard shortcuts.
+// - Single-window phone/tablet form factor: a NavigationStack
+//   sheet, safe-area aware; no desktop window, no maximise
+//   control, no resizable frame.
+// - No saved password exists on iOS (cycle 1: device id + MFA
+//   hash in Keychain, grid/username in UserDefaults; passwords
+//   are never stored) — so Switch can never auto-sign-in the
+//   way Android's does when a Keystore password exists. The iOS
+//   translation is Android's own fallback branch: log out if
+//   connected, then land on the login form pre-filled for that
+//   account. The sheet says so, instead of implying a sign-in
+//   will happen.
+// - The list is the bridge's published saved profiles
+//   (most-recent-first, Android `upsertSavedAccount` order);
+//   Remove deletes the profile only — there is no saved
+//   password to clear on iOS, so Android's `alsoClearPassword`
+//   arm is a no-op here by construction.
+//
+// UNVERIFIED-ON-APPLE: no Xcode exists on this VM. Shape and
+// wiring were checked by careful review against SwiftUI
+// documentation only.
+
+import SwiftUI
+
+/// The in-world saved-accounts sheet: the Alt Switcher.
+/// Presented from the connected view's "Saved accounts" button.
+struct SavedAccountsSheet: View {
+    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if bridge.savedProfiles.isEmpty {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Sign in with Remember checked to add accounts here for quick switching.")
+                            .font(.body)
+                            .foregroundStyle(.secondary)
+                        Text("Switching opens the login form pre-filled for that account — iOS stores no password, so sign-in always asks for it.")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding()
+                } else {
+                    List(bridge.savedProfiles, id: \.label) { profile in
+                        SavedAccountRow(
+                            profile: profile,
+                            gridLabel: SessionBridge.grid(forKey: profile.gridKey).label,
+                            isActive: isActive(profile),
+                            onSwitch: {
+                                dismiss()
+                                bridge.switchToSavedAccount(profile)
+                            },
+                            onRemove: {
+                                bridge.removeSavedAccount(profile)
+                            }
+                        )
+                    }
+                    .listStyle(.plain)
+                }
+            }
+            .navigationTitle("Saved Accounts")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { dismiss() }
+                }
+            }
+        }
+    }
+
+    /// Android's `isActive` rule (PresenceAndLogsUi.kt): the
+    /// row for the account this session signed in as. The
+    /// bridge's `lastGridKey` is set at login; the display
+    /// name is the connected session's full name.
+    private func isActive(_ profile: LoginProfile) -> Bool {
+        profile.gridKey.lowercased() == bridge.lastGridKey.lowercased()
+            && profile.name.lowercased() == (bridge.signedInDisplayName ?? "").lowercased()
+    }
+}
+
+/// One saved-account row: `name · grid label`, an Active mark
+/// for the signed-in account, Switch + Remove at the 44pt
+/// floor. Switch is disabled on the active row — switching to
+/// the account already signed in is a no-op.
+private struct SavedAccountRow: View {
+    let profile: LoginProfile
+    let gridLabel: String
+    let isActive: Bool
+    let onSwitch: () -> Void
+    let onRemove: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(profile.name) · \(gridLabel)")
+                    .font(.body)
+                if isActive {
+                    Text("Active")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Spacer()
+            Button("Switch", action: onSwitch)
+                .buttonStyle(.bordered)
+                .controlSize(.large)
+                .disabled(isActive)
+                .accessibilityIdentifier("saved_account_switch_\(profile.gridKey)_\(profile.name)")
+            Button("Remove", role: .destructive, action: onRemove)
+                .buttonStyle(.bordered)
+                .controlSize(.large)
+                .accessibilityIdentifier("saved_account_remove_\(profile.gridKey)_\(profile.name)")
+        }
+        .frame(minHeight: 44)
+    }
+}

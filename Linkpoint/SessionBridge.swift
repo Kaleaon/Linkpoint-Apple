@@ -1120,6 +1120,9 @@ final class SessionBridge: ObservableObject {
         self.rememberedName = defaults.string(forKey: Prefs.rememberedName) ?? ""
         self.rememberName = defaults.bool(forKey: Prefs.rememberName)
         self.startLocation = defaults.string(forKey: Prefs.startLocation) ?? "last"
+        // Mirror cycle 341: the saved-accounts list loads once
+        // at bridge init, like the remembered name above it.
+        self.savedProfiles = LoginProfileStore.load()
         // U-63 pre-login rule (D-LANG-5, mirror cycle 27): before
         // any account is chosen the shell renders in the system
         // language — but a REMEMBERED account is a chosen one,
@@ -1367,6 +1370,20 @@ final class SessionBridge: ObservableObject {
         self.lastGridKey = grid.key
         self.rememberedName = rememberName ? name : ""
         self.startLocation = start
+
+        // Mirror cycle 341 (saved accounts, Android a60b1d1c
+        // ViewerHost.login): a successful login with Remember
+        // on records the account — most-recent-first, capped
+        // at 16 — so the next login screen offers it as a
+        // one-tap chip and the Alt Switcher lists it. The gate
+        // is the bridge's `rememberName`: the login screen's
+        // toggle now flows through `setRememberName` (O-341-1 —
+        // before this leg the toggle never reached the bridge,
+        // so the MFA-hash save gated on it read a stale value
+        // too).
+        if rememberName, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            recordSavedAccount(gridKey: grid.key, name: name, start: start)
+        }
 
         // Capture the construction time BEFORE the session exists:
         // the core animation clock starts at ViewerSession init.
@@ -2775,6 +2792,15 @@ final class SessionBridge: ObservableObject {
     /// The account the in-memory favourites belong to.
     private var inventoryFavouritesAccount: (gridKey: String, name: String)?
 
+    /// Saved login accounts (mirror cycle 341, Android
+    /// a60b1d1c `ViewerHost.savedAccounts`): the login screen's
+    /// quick-pick chips + the in-world Alt Switcher sheet.
+    /// Published so both surfaces follow a login-time record.
+    /// Loaded once at bridge init from the UserDefaults JSON
+    /// store; the store keeps the list across logout — only
+    /// the live session state clears there, never this list.
+    @Published private(set) var savedProfiles: [LoginProfile] = []
+
     /// The account the chat-log file belongs to (mirror cycle 340,
     /// Android a60b1d1c): set at login, cleared at logout. The file
     /// is per-account, never per-session — the transcript survives
@@ -3140,6 +3166,64 @@ final class SessionBridge: ObservableObject {
         return GroupSnoozeStore.save(
             GroupSnooze.serialize(groupSnoozes),
             gridKey: account.gridKey, name: account.name)
+    }
+
+    // MARK: - Saved accounts (mirror cycle 341, Android a60b1d1c)
+
+    /// Set the Remember toggle's value (mirror cycle 341):
+    /// the login screen's toggle writes through here so the
+    /// bridge — and the login-time saved-account record + the
+    /// MFA-hash save, both gated on `rememberName` — sees the
+    /// user's choice, not the last launch's persisted value.
+    /// O-341-1: before this leg the toggle never reached the
+    /// bridge at all.
+    func setRememberName(_ value: Bool) {
+        rememberName = value
+        UserDefaults.standard.set(value, forKey: Prefs.rememberName)
+    }
+
+    /// Record a successful login as a saved account (Android
+    /// `ViewerHost` upsert arm): stamps now, replaces the same
+    /// identity, sorts most-recent-first, caps at 16. Never a
+    /// password — the profile carries name/grid/start only.
+    func recordSavedAccount(gridKey: String, name: String, start: String) {
+        let profile = LoginProfile.sanitized(
+            name: name, gridKey: gridKey, customUrl: "", start: start,
+            lastLoginMs: Int64(Date().timeIntervalSince1970 * 1000))
+        savedProfiles = upsertLoginProfile(savedProfiles, profile)
+        LoginProfileStore.save(savedProfiles)
+    }
+
+    /// Remove a saved account (Android `removeSavedAccount`).
+    /// iOS has no saved password to clear alongside it — the
+    /// `alsoClearPassword` arm is a no-op here by construction.
+    func removeSavedAccount(_ profile: LoginProfile) {
+        savedProfiles = removeLoginProfile(
+            savedProfiles, name: profile.name, gridKey: profile.gridKey)
+        LoginProfileStore.save(savedProfiles)
+    }
+
+    /// Switch to a saved account (Android
+    /// `switchToSavedAccount`): log out first when connected,
+    /// then land on the login form pre-filled for that account.
+    /// iOS stores no password, so the auto-sign-in arm has no
+    /// iOS form — the pre-filled form IS the Android fallback
+    /// branch (no saved password, or ToS unaccepted).
+    /// ContentView rebuilds LoginView from these prefs when
+    /// the state returns to .idle (LinkpointApp.swift:96).
+    func switchToSavedAccount(_ profile: LoginProfile) {
+        let defaults = UserDefaults.standard
+        defaults.set(profile.gridKey, forKey: Prefs.gridKey)
+        defaults.set(profile.name, forKey: Prefs.rememberedName)
+        defaults.set(true, forKey: Prefs.rememberName)
+        defaults.set(profile.start, forKey: Prefs.startLocation)
+        rememberName = true
+        lastGridKey = profile.gridKey
+        rememberedName = profile.name
+        startLocation = profile.start
+        if session != nil {
+            logout()
+        }
     }
 
     // MARK: - Chat log verbs (mirror cycle 340, Android a60b1d1c)

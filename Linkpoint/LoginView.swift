@@ -247,6 +247,50 @@ struct LoginView: View {
                     .disabled(working)
                 }
 
+                // Saved Accounts quick-pick chips (mirror cycle
+                // 341, Android a60b1d1c LoginScreen.kt:442-491):
+                // a horizontal scroll of one-tap chips above the
+                // profile picker — the Android surface for the
+                // same stored list. A tap applies the profile
+                // through the existing applyProfile path (name /
+                // grid / start, uri: via SlurlParser — never the
+                // password). The chip is active when the form
+                // already shows that account (case-insensitive,
+                // Android's `selected` rule). Disabled while a
+                // login is in flight, like the rest of the form.
+                if !profiles.isEmpty {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Saved Accounts")
+                            .linkpointFont(12)
+                            .foregroundStyle(.secondary)
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 6) {
+                                ForEach(profiles, id: \.label) { profile in
+                                    let selected = profile.gridKey.lowercased() == grid.key.lowercased()
+                                        && profile.name.lowercased() == name.trimmingCharacters(in: .whitespaces).lowercased()
+                                    Button {
+                                        applyProfile(profile)
+                                    } label: {
+                                        HStack(spacing: 4) {
+                                            Image(systemName: "person.crop.circle.badge.checkmark")
+                                            Text("\(profile.name) · \(SessionBridge.grid(forKey: profile.gridKey).label)")
+                                        }
+                                        .padding(.horizontal, 12)
+                                        .frame(minHeight: 44)
+                                        .background(
+                                            selected ? theme.scheme.primary.color : .quaternary,
+                                            in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
+                                        .foregroundStyle(
+                                            selected ? theme.scheme.onPrimary.color : theme.scheme.onSurface.color)
+                                    }
+                                    .disabled(working)
+                                    .accessibilityIdentifier("login_saved_account_\(profile.gridKey)_\(profile.name)")
+                                }
+                            }
+                        }
+                    }
+                }
+
                 // Saved profiles (O3 spec §3/§6, mirror cycle
                 // 137, pc e044a841): the picker sits above the
                 // avatar-name row. Selecting a profile fills
@@ -632,6 +676,17 @@ struct LoginView: View {
         // Equatable conformance to hang onChange on.
         .onChange(of: grid.key) { _, newGridKey in
             tosAccepted = TosAcceptance.isAccepted(gridKey: newGridKey)
+        }
+        // Mirror cycle 341: the login list follows the bridge's
+        // published saved profiles (a login-time record lands
+        // here), and the Remember toggle flows into the bridge
+        // so the login-time record + MFA-hash save gate on the
+        // user's choice (O-341-1).
+        .onChange(of: bridge.savedProfiles) { _, next in
+            profiles = next
+        }
+        .onChange(of: remember) { _, next in
+            bridge.setRememberName(next)
         }
         // Layout packs + theme (mirror cycle 35): the login screen
         // wears the current theme — background from the scheme,

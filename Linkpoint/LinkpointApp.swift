@@ -281,6 +281,10 @@ struct ConnectedView: View {
     @State private var showingUpdates = false
     @State private var showingBalance = false
     @State private var showingGroups = false
+    /// The Saved Accounts sheet (mirror cycle 341, Android
+    /// a60b1d1c): the Alt Switcher — switch/remove saved
+    /// accounts from inside the session.
+    @State private var showingSavedAccounts = false
     /// The Chat Logs sheet (mirror cycle 340, Android a60b1d1c):
     /// the "Logs" chip's iOS translation — a button beside
     /// "Groups" opening the searchable transcript history.
@@ -498,6 +502,9 @@ struct ConnectedView: View {
         Button("Groups") { showingGroups = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
+        Button("Saved accounts") { showingSavedAccounts = true }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
         Button("Chat logs") { showingChatLogs = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
@@ -586,6 +593,10 @@ struct ConnectedView: View {
             .sheet(isPresented: $showingBalance) { BalanceAndPaymentsView() }
             .sheet(isPresented: $showingGroups) {
                 GroupChatView()
+                    .environmentObject(bridge)
+            }
+            .sheet(isPresented: $showingSavedAccounts) {
+                SavedAccountsSheet()
                     .environmentObject(bridge)
             }
             .sheet(isPresented: $showingChatLogs) {
