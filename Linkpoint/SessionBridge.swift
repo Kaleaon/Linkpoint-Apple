@@ -4961,6 +4961,36 @@ final class SessionBridge: ObservableObject {
         unpackProgress = .idle
     }
 
+    /// Cycle 463 (#117B): manually delete a temporary rezzed
+    /// box kept in-world after an unconfirmed unpack (Android
+    /// ViewerHost.deleteUnpackedBox: delete if connected, then
+    /// Idle). D342.1: base has no deleteObject verb on iOS, so
+    /// this reports the honest pending error (box local id in
+    /// the reason) instead of pretending the box is gone.
+    func deleteUnpackedBox(localId: Int64) {
+        guard case .unconfirmed(let name, _, _) = unpackProgress else {
+            unpackProgress = .idle
+            return
+        }
+        unpackProgress = .error(
+            itemName: name,
+            reason: "Deleting the kept box (local id \(localId)) needs the base deleteObject verb — not yet available on iOS. The box is still in-world.")
+    }
+
+    /// Cycle 463 (#117B): Rez in World row (Android
+    /// session.rezInventoryItem, 2 m in front of avatar).
+    /// D342.1: no base rezInventoryItem verb on iOS — honest
+    /// pending error through the banner, never a fake rez.
+    func rezInventoryItemInWorld(item: InventoryItemInfo) {
+        guard case .connected = state, session != nil else {
+            unpackProgress = .error(itemName: item.name, reason: UnpackStepLabels.notConnected)
+            return
+        }
+        unpackProgress = .error(
+            itemName: item.name,
+            reason: "Rez in World needs the base rezInventoryItem verb — not yet available on iOS.")
+    }
+
     /// Unpacks a boxed Inventory object (`assetType == 6`).
     /// D342.1: STUB — the live flow needs the base unpack verbs
     /// (see the hunk header). Until they land this reports the
