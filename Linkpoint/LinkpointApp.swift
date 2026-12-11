@@ -62,14 +62,14 @@ struct LinkpointApp: App {
                         clientAoStore.setAccount(nil)
                     }
                 }
-                // U-63 live switch (D-LANG-4, mirror cycle 27):
-                // the app renders catalogue strings
-                // (`Text` with a Localizable key,
-                // `String(localized:)`) in the resolved
-                // language — no restart. The Language sheet is
-                // the first catalogue-rendered surface; the
-                // rest of the chrome is still hardcoded
-                // English literals (O-U63-5).
+                // U-63 live switch (D-LANG-4): the root injects
+                // `.environment(\.locale, bridge.appLocale)` so
+                // SwiftUI controls using `LocalizedStringKey`
+                // (`L10n.*.key`) and computed strings using
+                // `LocalizedStrings.resolve(_:locale:)` (via
+                // `LocalizedStringResource`) re-render live with
+                // no app restart. Bare `String(localized:)` does
+                // NOT follow `.environment(\.locale)`.
                 .environment(\.locale, bridge.appLocale)
                 // Layout packs + theme (mirror cycle 35): the
                 // resolved theme for the bridge's current keys —
@@ -221,8 +221,8 @@ struct DockedSessionHost: View {
         [
             "world_3d": {
                 AnyView(
-                    Text("The 3D world view lands in a later milestone — this cycle is the login milestone.")
-                        .accessibilityLabel("3D world view not available yet"))
+                    Text(L10n.Shell.Connected.the3dWorldViewLands.key)
+                        .accessibilityLabel(L10n.Shell.Connected.worldPlaceholderA11y.key))
             },
             "chat": { AnyView(ChatComposerView()) },
             "map": { AnyView(MinimapView()) },
@@ -247,6 +247,7 @@ struct ConnectedView: View {
     @EnvironmentObject private var clientAoStore: ClientAoStore
     @EnvironmentObject private var clientAoAdapter: ClientAoSessionAdapter
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.locale) private var locale
     @State private var showingMacroConsole = false
     @State private var showingTextMode = false
     /// The Gestures sheet (mirror cycle 151, Android b5d51ec9):
@@ -320,9 +321,12 @@ struct ConnectedView: View {
     /// MoneyBalanceReply — never a guessed number.
     private var lindenBalanceLabel: String {
         if let balance = bridge.lindenBalance {
-            return "L$ Balance — L$ \(balance)"
+            return L10n.Shell.Connected.lindenBalance.formatted(
+                in: locale,
+                ["amount": "\(balance)"]
+            )
         }
-        return "L$ Balance — L$ —"
+        return L10n.Shell.Connected.lindenBalanceUnknown.localized(in: locale)
     }
 
     var body: some View {
@@ -362,14 +366,29 @@ struct ConnectedView: View {
         // before and Large / Extra Large scale the whole
         // header. The buttons below keep their default
         // fonts until the K19 token pass (O-U74-IOS-1).
-        Text("Logged in as \(session.displayName)")
+        Text(
+            L10n.Shell.Connected.loggedInAs.formatted(
+                in: locale,
+                ["name": session.displayName]
+            )
+        )
             .linkpointFont(22)
         if let region = session.regionName {
-            Text("Region: \(region)")
+            Text(
+                L10n.Shell.Connected.regionValue.formatted(
+                    in: locale,
+                    ["region": region]
+                )
+            )
                 .linkpointFont(17)
                 .foregroundStyle(.secondary)
         }
-        Text("Session \(session.sessionId.prefix(8))…")
+        Text(
+            L10n.Shell.Connected.sessionValue.formatted(
+                in: locale,
+                ["id": String(session.sessionId.prefix(8))]
+            )
+        )
             .linkpointFont(12)
             .foregroundStyle(.secondary)
         Text(bridge.voiceAvailability.statusText)
@@ -380,7 +399,7 @@ struct ConnectedView: View {
                 .linkpointFont(13)
                 .foregroundStyle(.secondary)
         }
-        Text("Voice calls are not wired yet — this line reports the region's voice availability only.")
+        Text(L10n.Shell.Connected.voiceCallsAreNotWired.key)
             .linkpointFont(13)
             .foregroundStyle(.secondary)
         // Mirror cycle 177: the world placeholder is keyed by the
@@ -389,20 +408,23 @@ struct ConnectedView: View {
         // world view lands, the same key tears the old engine down
         // and mounts the new one on a backend change.
         Group {
-            Text("The 3D world view lands in a later milestone — this cycle is the login milestone.")
+            Text(L10n.Shell.Connected.the3dWorldViewLands.key)
                 .linkpointFont(13)
                 .foregroundStyle(.secondary)
             if bridge.renderBackendStatus.showFallbackBanner {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(bridge.renderBackendStatus.fallbackReason ?? "Running on Reduced Metal.")
+                    Text(
+                        bridge.renderBackendStatus.fallbackReason
+                            ?? L10n.Shell.Connected.reducedMetalFallback.localized(in: locale)
+                    )
                         .linkpointFont(13)
                         .foregroundStyle(.secondary)
                     HStack(spacing: 12) {
-                        Button("Dismiss") { bridge.dismissRenderFallbackNotice() }
+                        Button(L10n.Common.dismiss.key) { bridge.dismissRenderFallbackNotice() }
                             .buttonStyle(.bordered)
                             .controlSize(.small)
                             .accessibilityIdentifier("render_fallback_dismiss_button")
-                        Button("Open Graphics Settings") {
+                        Button(L10n.Shell.Connected.openGraphicsSettings.key) {
                             bridge.dismissRenderFallbackNotice()
                             showingGraphicsSettings = true
                         }
@@ -419,96 +441,96 @@ struct ConnectedView: View {
 
     @ViewBuilder
     private var primaryFeatureButtons: some View {
-        Button("Automation (/lua)") { showingMacroConsole = true }
+        Button(L10n.Shell.Connected.automationLua.key) { showingMacroConsole = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
-        Button("Text mode") { showingTextMode = true }
+        Button(L10n.Shell.Connected.textMode.key) { showingTextMode = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
-        Button("Gestures") { showingGestures = true }
+        Button(L10n.Shell.Connected.gestures.key) { showingGestures = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
             .accessibilityIdentifier("session_gestures_button")
-        Button("Minimap") { showingMinimap = true }
+        Button(L10n.Shell.Connected.minimap.key) { showingMinimap = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
-        Button("Camera") { showingCamera = true }
+        Button(L10n.Shell.Connected.camera.key) { showingCamera = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
-        Button("Quick-Prefs") { showingQuickPrefs = true }
+        Button(L10n.Shell.Connected.quickPrefs.key) { showingQuickPrefs = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
             .accessibilityIdentifier("world_quick_prefs_chip")
-        Button("Director") { showingDirector = true }
+        Button(L10n.Shell.Connected.director.key) { showingDirector = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
         Button("LOD") { showingLodSettings = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
-        Button("Voice moderation") { showingVoiceModeration = true }
+        Button(L10n.Shell.Connected.voiceModeration.key) { showingVoiceModeration = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
-        Button("Privacy") { showingPrivacy = true }
+        Button(L10n.Shell.Connected.privacy.key) { showingPrivacy = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
     }
 
     @ViewBuilder
     private var settingsFeatureButtons: some View {
-        Button("Motion smoothing") { showingMotionSmoothing = true }
+        Button(L10n.Shell.Connected.motionSmoothing.key) { showingMotionSmoothing = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
-        Button("Language") { showingLanguage = true }
+        Button(L10n.Shell.Language.title.key) { showingLanguage = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
-        Button("Accessibility") { showingAccessibility = true }
+        Button(L10n.Shell.Connected.accessibility.key) { showingAccessibility = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
-        Button("Controls") { showingControls = true }
+        Button(L10n.Shell.Connected.controls.key) { showingControls = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
-        Button("Animation overrider") { showingClientAo = true }
+        Button(L10n.Shell.Ao.animationOverrider.key) { showingClientAo = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
-        Button("Shadow detail") { showingShadowDetail = true }
+        Button(L10n.Shell.Connected.shadowDetail.key) { showingShadowDetail = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
-        Button("Graphics") { showingGraphicsSettings = true }
+        Button(L10n.Shell.Glow.graphics.key) { showingGraphicsSettings = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
-        Button("Glow / bloom") { showingGlow = true }
+        Button(L10n.Shell.Glow.glowBloom.key) { showingGlow = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
-        Button("Asset streaming") { showingAssetStreaming = true }
+        Button(L10n.Shell.Connected.assetStreaming.key) { showingAssetStreaming = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
-        Button("Message rules") { showingOmnifilter = true }
+        Button(L10n.Shell.Connected.messageRules.key) { showingOmnifilter = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
-        Button("Bug reports") { showingBugReports = true }
+        Button(L10n.Shell.Connected.bugReports.key) { showingBugReports = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
-        Button("Diagnostics") { showingDiagnostics = true }
+        Button(L10n.Screen.diagnostics.key) { showingDiagnostics = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
             .accessibilityIdentifier("session_diagnostics_button")
-        Button("Local Region") { showingLocalRegion = true }
+        Button(L10n.Shell.Connected.localRegion.key) { showingLocalRegion = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
-        Button("Docked layout") { showingDockedLayout = true }
+        Button(L10n.Shell.Connected.dockedLayout.key) { showingDockedLayout = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
     }
 
     @ViewBuilder
     private var commerceAndFooterSection: some View {
-        Button("Appearance") { showingAppearance = true }
+        Button(L10n.Shell.Connected.appearance.key) { showingAppearance = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
-        Button("Updates") { showingUpdates = true }
+        Button(L10n.Shell.Connected.updates.key) { showingUpdates = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
-        Button("Cache") { showingCache = true }
+        Button(L10n.Screen.cache.key) { showingCache = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
         Button(lindenBalanceLabel) {
@@ -518,25 +540,25 @@ struct ConnectedView: View {
         .buttonStyle(.bordered)
         .controlSize(.large)
         .accessibilityIdentifier("topbar_balance_pill")
-        Button("Groups") { showingGroups = true }
+        Button(L10n.Screen.groups.key) { showingGroups = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
-        Button("Saved accounts") { showingSavedAccounts = true }
+        Button(L10n.Shell.Connected.savedAccounts.key) { showingSavedAccounts = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
-        Button("Chat logs") { showingChatLogs = true }
+        Button(L10n.Shell.Connected.chatLogs.key) { showingChatLogs = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
-        Button("Inventory") { showingInventory = true }
+        Button(L10n.Screen.inventory.key) { showingInventory = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
-        Button("Upload") { showingAssetUpload = true }
+        Button(L10n.Shell.Crash.upload.key) { showingAssetUpload = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
         PendingOffersBannerView()
         ChatComposerView()
         Spacer()
-        Button("Log out", role: .destructive) {
+        Button(L10n.Shell.Connected.logOut.key, role: .destructive) {
             bridge.logout()
         }
         .buttonStyle(.borderedProminent)
@@ -670,18 +692,18 @@ struct ConnectedView: View {
                 LindenPaymentView(target: target, onDismiss: { bridge.dismissPaymentModal() })
             }
             .alert(
-                "Teleport to SLurl?",
+                L10n.Shell.Connected.teleportSlurlTitle.key,
                 isPresented: Binding(
                     get: { bridge.pendingTeleportPrompt != nil },
                     set: { showing in if !showing { bridge.dismissPendingTeleport() } }
                 ),
                 presenting: bridge.pendingTeleportPrompt
             ) { dest in
-                Button("Cancel", role: .cancel) {
+                Button(L10n.Common.cancel.key, role: .cancel) {
                     bridge.dismissPendingTeleport()
                 }
                 .accessibilityIdentifier("external_teleport_cancel")
-                Button("Teleport") {
+                Button(L10n.Screen.teleport.key) {
                     bridge.confirmPendingTeleport()
                 }
                 .accessibilityIdentifier("external_teleport_confirm")
@@ -696,9 +718,14 @@ struct ConnectedView: View {
     private func externalTeleportMessage(for dest: SlurlDestination) -> String {
         var parts = [dest.toDisplayLabel()]
         if let host = dest.gridHost, !host.isEmpty {
-            parts.append("Grid host: \(host)")
+            parts.append(
+                L10n.Shell.Connected.gridHostValue.formatted(
+                    in: locale,
+                    ["host": host]
+                )
+            )
         }
-        parts.append("An external link requested an in-world teleport to this region and coordinates. Confirm to teleport now.")
+        parts.append(L10n.Shell.Connected.externalTeleportConfirm.localized(in: locale))
         return parts.joined(separator: "\n")
     }
 }

@@ -485,7 +485,7 @@ struct DetachedConversationSheet: View {
                         .textFieldStyle(.roundedBorder)
                         .submitLabel(.send)
                         .onSubmit { send() }
-                    Button("Send") { send() }
+                    Button(L10n.Common.send.key) { send() }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.large)
                         .frame(minHeight: 48)
@@ -498,7 +498,7 @@ struct DetachedConversationSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Reattach") {
+                    Button(L10n.Shell.Chat.reattach.key) {
                         bridge.reattachImConversation(partnerId: partnerId)
                         dismiss()
                     }

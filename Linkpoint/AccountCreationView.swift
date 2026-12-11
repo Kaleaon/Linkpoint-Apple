@@ -213,9 +213,9 @@ struct AccountCreationSheetView: View {
 
                     if loadFailed {
                         VStack(spacing: 16) {
-                            Text("Account creation couldn't load the sign-up page.")
+                            Text(L10n.Shell.Account.accountCreationCouldnTLoad.key)
                                 .multilineTextAlignment(.center)
-                            Button("Retry") {
+                            Button(L10n.Common.retry.key) {
                                 loadFailed = false
                                 loading = true
                                 errorLine = nil
@@ -223,7 +223,7 @@ struct AccountCreationSheetView: View {
                             }
                             .buttonStyle(.borderedProminent)
                             .controlSize(.large)
-                            Button("Close", action: onClose)
+                            Button(L10n.Common.close.key, action: onClose)
                                 .buttonStyle(.bordered)
                                 .controlSize(.large)
                         }
@@ -243,7 +243,7 @@ struct AccountCreationSheetView: View {
                         .accessibilityIdentifier("join-error")
                 }
             }
-            .navigationTitle("CREATE ACCOUNT")
+            .navigationTitle(L10n.Shell.Login.createAccount.key)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -298,9 +298,9 @@ struct AccountCreationDocumentView: View {
             VStack(spacing: 0) {
                 if loadFailed {
                     VStack(spacing: 16) {
-                        Text("This page couldn't load.")
+                        Text(L10n.Shell.Account.thisPageCouldnTLoad.key)
                             .multilineTextAlignment(.center)
-                        Button("Close") { dismiss() }
+                        Button(L10n.Common.close.key) { dismiss() }
                             .buttonStyle(.bordered)
                             .controlSize(.large)
                     }

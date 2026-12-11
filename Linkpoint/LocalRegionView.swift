@@ -39,34 +39,34 @@ struct LocalRegionView: View {
         NavigationStack {
             Form {
                 Section {
-                    Text("A compact, single-region OpenSim-compatible sandbox with terrain, objects, local chat and a starter inventory. Resident names and inventory identities are saved on this device. After starting it, choose On-device Local Region on the login screen. Public-internet hosting, scripts and physics are not available in this first runtime.")
+                    Text(L10n.Shell.LocalRegion.aCompactSingleRegionOpensim.key)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 } header: {
-                    Text("Your Local Region")
+                    Text(L10n.Shell.LocalRegion.yourLocalRegion.key)
                 } footer: {
                     if runtime.status == .stopped {
-                        Text("On-device hosting arrives in the next chunk — the embedded server engine is not in this build yet. You can already visit a region hosted by another Linkpoint on this Wi-Fi network: choose On-device Local Region on the login screen and enter the invite code as the password.")
+                        Text(L10n.Shell.LocalRegion.onDeviceHostingArrivesIn.key)
                     }
                 }
 
-                Section("Hosting") {
+                Section(L10n.Shell.LocalRegion.hosting.key) {
                     // Disabled until BF-180-2 (the embedded
                     // server engine) lands: a Run switch that
                     // reports Hosting with no socket behind it
                     // would be a fake.
-                    Toggle("Run local region", isOn: .constant(false))
+                    Toggle(L10n.Shell.LocalRegion.runLocalRegion.key, isOn: .constant(false))
                         .disabled(true)
                         .accessibilityIdentifier("settings_local_region_toggle")
-                    Text("Hosting runs only while the app is in the foreground — iOS has no Android-style foreground service to keep a region listening in the background.")
+                    Text(L10n.Shell.LocalRegion.hostingRunsOnlyWhileThe.key)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
 
-                Section("Access") {
-                    Picker("Access", selection: $shareable) {
-                        Text("Device only").tag(false)
-                        Text("Share on Wi-Fi/LAN").tag(true)
+                Section(L10n.Shell.LocalRegion.access.key) {
+                    Picker(L10n.Shell.LocalRegion.access.key, selection: $shareable) {
+                        Text(L10n.Shell.LocalRegion.deviceOnly.key).tag(false)
+                        Text(L10n.Shell.LocalRegion.shareOnWiFiLan.key).tag(true)
                     }
                     .pickerStyle(.segmented)
                     .accessibilityIdentifier("settings_local_region_access")
@@ -80,7 +80,7 @@ struct LocalRegionView: View {
                         .foregroundStyle(.secondary)
                 }
 
-                Section("Join") {
+                Section(L10n.Shell.Groups.join.key) {
                     HStack {
                         Text(runtime.pendingLoginURL)
                             .font(.footnote)
@@ -104,17 +104,17 @@ struct LocalRegionView: View {
                             }
                             .accessibilityIdentifier("settings_local_region_copy_code")
                         }
-                        Text("Add this login URL as a custom grid on the visiting Linkpoint, then use the invite code as its password. Anyone with the shared code can choose a resident name. Use trusted Wi-Fi only; traffic is not encrypted.")
+                        Text(L10n.Shell.LocalRegion.addThisLoginUrlAs.key)
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     } else {
-                        Text("The share address appears after the server starts. Visitors enter it as a custom grid login URL.")
+                        Text(L10n.Shell.LocalRegion.theShareAddressAppearsAfter.key)
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
                 }
             }
-            .navigationTitle("Local Region")
+            .navigationTitle(L10n.Shell.Connected.localRegion.key)
             .navigationBarTitleDisplayMode(.inline)
         }
     }

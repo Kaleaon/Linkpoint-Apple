@@ -95,7 +95,7 @@ struct DiagnosticsSummaryView: View {
                     }
                 }
             }
-            .navigationTitle("Diagnostics")
+            .navigationTitle(L10n.Screen.diagnostics.key)
             .onAppear {
                 bridge.refreshDiagnosticsState()
             }

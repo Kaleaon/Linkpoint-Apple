@@ -119,7 +119,7 @@ struct AssetUploadView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button("Close") { dismiss() }
+                Button(L10n.Common.close.key) { dismiss() }
             }
         }
         .accessibilityIdentifier("asset_upload_screen")
@@ -164,13 +164,13 @@ struct AssetUploadView: View {
     private var rightPane: some View {
         VStack(alignment: .leading, spacing: 12) {
             if let fileName {
-                LabeledContent("File", value: fileName)
+                LabeledContent(L10n.Shell.Upload.file.key, value: fileName)
                 if let rawBytes {
-                    LabeledContent("Size", value: AssetUploadLogic.formatByteSize(rawBytes.count))
+                    LabeledContent(L10n.Shell.Common.size.key, value: AssetUploadLogic.formatByteSize(rawBytes.count))
                 }
             }
             if kind == .mesh, meshStage == .colladaLoadedPendingConversion {
-                Text("Tap Convert .dae → glTF 2.0 to prepare this model for upload.")
+                Text(L10n.Shell.Upload.tapConvertDaeGltf2.key)
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
@@ -216,7 +216,7 @@ struct AssetUploadView: View {
     private var pickButtons: some View {
         HStack(spacing: 12) {
             if kind == .image {
-                Button("Pick Photo") { showPhotoPicker = true }
+                Button(L10n.Shell.Upload.pickPhoto.key) { showPhotoPicker = true }
                     .buttonStyle(.borderedProminent)
                     .accessibilityIdentifier("upload_pick_photo_btn")
             }
@@ -228,13 +228,13 @@ struct AssetUploadView: View {
 
     private var nameAndDescription: some View {
         VStack(alignment: .leading, spacing: 8) {
-            TextField("Name", text: $nameText)
+            TextField(L10n.Shell.Common.name.key, text: $nameText)
                 .textFieldStyle(.roundedBorder)
                 .accessibilityIdentifier("upload_name_input")
-            TextField("Description", text: $descriptionText)
+            TextField(L10n.Shell.Upload.description.key, text: $descriptionText)
                 .textFieldStyle(.roundedBorder)
                 .accessibilityIdentifier("upload_desc_input")
-            Text("Name is limited to 63 characters; description to 127.")
+            Text(L10n.Shell.Upload.nameIsLimitedTo63.key)
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -242,17 +242,17 @@ struct AssetUploadView: View {
 
     private var permissionsRow: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Next-owner permissions").font(.headline)
-            Toggle("Modify", isOn: $permModify).accessibilityIdentifier("upload_perm_modify")
-            Toggle("Copy", isOn: $permCopy).accessibilityIdentifier("upload_perm_copy")
-            Toggle("Transfer", isOn: $permTransfer).accessibilityIdentifier("upload_perm_transfer")
+            Text(L10n.Shell.Upload.nextOwnerPermissions.key).font(.headline)
+            Toggle(L10n.Shell.Upload.modify.key, isOn: $permModify).accessibilityIdentifier("upload_perm_modify")
+            Toggle(L10n.Shell.Common.copy.key, isOn: $permCopy).accessibilityIdentifier("upload_perm_copy")
+            Toggle(L10n.Shell.Upload.transfer.key, isOn: $permTransfer).accessibilityIdentifier("upload_perm_transfer")
         }
     }
 
     private var folderRow: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Destination folder").font(.headline)
-            Toggle("Use current folder", isOn: $useCurrentFolder)
+            Text(L10n.Shell.Upload.destinationFolder.key).font(.headline)
+            Toggle(L10n.Shell.Upload.useCurrentFolder.key, isOn: $useCurrentFolder)
                 .accessibilityIdentifier("upload_folder_current")
             if !useCurrentFolder {
                 Text("Default: \(kind.defaultFolderLabel) (type \(kind.defaultFolderType))")
@@ -459,14 +459,14 @@ struct ColladaToGltfPipelineCard: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
-            Toggle("Convert to Y-Up", isOn: $convertToYUp)
-            Toggle("Apply unit scale", isOn: $applyUnitScale)
+            Toggle(L10n.Shell.Upload.convertToYUp.key, isOn: $convertToYUp)
+            Toggle(L10n.Shell.Upload.applyUnitScale.key, isOn: $applyUnitScale)
             HStack(spacing: 12) {
                 Button(stage == .gltfReady ? "Re-convert" : "Convert .dae → glTF 2.0", action: onConvert)
                     .buttonStyle(.bordered)
                     .disabled(mesh.conversionResult == nil && stage != .colladaLoadedPendingConversion && stage != .conversionFailed)
                 if mesh.glbBytes != nil {
-                    Button("Save .glb", action: onSaveGlb)
+                    Button(L10n.Shell.Upload.saveGlb.key, action: onSaveGlb)
                         .buttonStyle(.bordered)
                 }
             }
@@ -498,13 +498,13 @@ struct ColladaToGltfPipelineCard: View {
 
     private func telemetryRows(_ result: ColladaConversionResult) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            LabeledContent("Source axis / unit", value: "\(result.sourceUpAxis) / \(result.unitMeterScale)")
-            LabeledContent("glTF binary", value: AssetUploadLogic.formatByteSize(result.glbBytes.count))
-            LabeledContent("Materials", value: "\(result.materials.count)")
-            LabeledContent("Conversion", value: "\(result.conversionMs) ms")
-            LabeledContent("Geometry", value: "\(result.totalTriangles) tris · \(result.totalVertices) verts")
+            LabeledContent(L10n.Shell.Upload.sourceAxisUnit.key, value: "\(result.sourceUpAxis) / \(result.unitMeterScale)")
+            LabeledContent(L10n.Shell.Upload.gltfBinary.key, value: AssetUploadLogic.formatByteSize(result.glbBytes.count))
+            LabeledContent(L10n.Shell.Upload.materials.key, value: "\(result.materials.count)")
+            LabeledContent(L10n.Shell.Upload.conversion.key, value: "\(result.conversionMs) ms")
+            LabeledContent(L10n.Shell.Upload.geometry.key, value: "\(result.totalTriangles) tris · \(result.totalVertices) verts")
             if let glbSize = result.glbBytes.count as Int? {
-                LabeledContent("LLMesh payload", value: AssetUploadLogic.formatByteSize(glbSize))
+                LabeledContent(L10n.Shell.Upload.llmeshPayload.key, value: AssetUploadLogic.formatByteSize(glbSize))
             }
         }
         .font(.callout)
@@ -519,7 +519,7 @@ struct NonMeshAssetInspectionCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Pre-flight").font(.headline)
+            Text(L10n.Shell.Upload.preFlight.key).font(.headline)
             switch inspection {
             case let .image(img):
                 if let preview = imagePreview {
@@ -528,38 +528,38 @@ struct NonMeshAssetInspectionCard: View {
                         .scaledToFit()
                         .frame(maxHeight: 160)
                 }
-                LabeledContent("Format", value: img.formatLabel)
-                LabeledContent("Dimensions", value: "\(img.widthPx) × \(img.heightPx)")
-                LabeledContent("Size", value: AssetUploadLogic.formatByteSize(img.byteSize))
+                LabeledContent(L10n.Shell.Common.format.key, value: img.formatLabel)
+                LabeledContent(L10n.Shell.Upload.dimensions.key, value: "\(img.widthPx) × \(img.heightPx)")
+                LabeledContent(L10n.Shell.Common.size.key, value: AssetUploadLogic.formatByteSize(img.byteSize))
                 if !img.isPowerOfTwo {
-                    Text("Dimensions are not power-of-two — the grid will rescale this texture.")
+                    Text(L10n.Shell.Upload.dimensionsAreNotPowerOf.key)
                         .font(.callout)
                         .foregroundStyle(.orange)
                 }
             case let .animation(anim):
-                LabeledContent("Format", value: anim.formatLabel)
-                if let joints = anim.jointCount { LabeledContent("Joints", value: "\(joints)") }
-                if let frames = anim.frameCount { LabeledContent("Frames", value: "\(frames)") }
-                if let priority = anim.priority { LabeledContent("Priority", value: "\(priority)") }
-                LabeledContent("Duration", value: AssetUploadLogic.formatDuration(anim.durationSec))
+                LabeledContent(L10n.Shell.Common.format.key, value: anim.formatLabel)
+                if let joints = anim.jointCount { LabeledContent(L10n.Shell.Upload.joints.key, value: "\(joints)") }
+                if let frames = anim.frameCount { LabeledContent(L10n.Shell.Upload.frames.key, value: "\(frames)") }
+                if let priority = anim.priority { LabeledContent(L10n.Shell.Upload.priority.key, value: "\(priority)") }
+                LabeledContent(L10n.Shell.Common.duration.key, value: AssetUploadLogic.formatDuration(anim.durationSec))
                 if let warning = anim.warning { warningText(warning) }
             case let .sound(sound):
-                LabeledContent("Format", value: sound.formatLabel)
-                if let channels = sound.channels { LabeledContent("Channels", value: "\(channels)") }
-                if let rate = sound.sampleRateHz { LabeledContent("Sample rate", value: "\(rate) Hz") }
-                if let bits = sound.bitsPerSample { LabeledContent("Bit depth", value: "\(bits)-bit") }
-                LabeledContent("Duration", value: AssetUploadLogic.formatDuration(sound.durationSec))
+                LabeledContent(L10n.Shell.Common.format.key, value: sound.formatLabel)
+                if let channels = sound.channels { LabeledContent(L10n.Shell.Upload.channels.key, value: "\(channels)") }
+                if let rate = sound.sampleRateHz { LabeledContent(L10n.Shell.Upload.sampleRate.key, value: "\(rate) Hz") }
+                if let bits = sound.bitsPerSample { LabeledContent(L10n.Shell.Upload.bitDepth.key, value: "\(bits)-bit") }
+                LabeledContent(L10n.Shell.Common.duration.key, value: AssetUploadLogic.formatDuration(sound.durationSec))
                 if let warning = sound.warning { warningText(warning) }
             case let .material(mat):
-                LabeledContent("Base color", value: mat.parsed.baseColorFactor.map { String(format: "%.2f", $0) }.joined(separator: ", "))
-                LabeledContent("Metallic", value: String(format: "%.2f", mat.parsed.metallicFactor))
-                LabeledContent("Roughness", value: String(format: "%.2f", mat.parsed.roughnessFactor))
-                LabeledContent("Alpha mode", value: mat.parsed.alphaMode)
-                LabeledContent("Size", value: AssetUploadLogic.formatByteSize(mat.byteSize))
+                LabeledContent(L10n.Shell.Upload.baseColor.key, value: mat.parsed.baseColorFactor.map { String(format: "%.2f", $0) }.joined(separator: ", "))
+                LabeledContent(L10n.Shell.Upload.metallic.key, value: String(format: "%.2f", mat.parsed.metallicFactor))
+                LabeledContent(L10n.Shell.Upload.roughness.key, value: String(format: "%.2f", mat.parsed.roughnessFactor))
+                LabeledContent(L10n.Shell.Upload.alphaMode.key, value: mat.parsed.alphaMode)
+                LabeledContent(L10n.Shell.Common.size.key, value: AssetUploadLogic.formatByteSize(mat.byteSize))
             case let .text(text):
-                LabeledContent("Kind", value: text.isLslScript ? "LSL Script" : "Notecard")
-                LabeledContent("Lines", value: "\(text.lineCount)")
-                LabeledContent("Characters", value: "\(text.charCount)")
+                LabeledContent(L10n.Shell.Upload.kind.key, value: text.isLslScript ? "LSL Script" : "Notecard")
+                LabeledContent(L10n.Shell.Upload.lines.key, value: "\(text.lineCount)")
+                LabeledContent(L10n.Shell.Upload.characters.key, value: "\(text.charCount)")
                 Text(text.previewSnippet)
                     .font(.system(size: 12, design: .monospaced))
                     .lineLimit(6)
@@ -585,7 +585,7 @@ struct UploadReceiptsCard: View {
     var body: some View {
         if !receipts.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Upload receipts").font(.headline)
+                Text(L10n.Shell.Upload.uploadReceipts.key).font(.headline)
                 ForEach(receipts) { receipt in
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
@@ -594,11 +594,11 @@ struct UploadReceiptsCard: View {
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                             if receipt.convertedFromCollada {
-                                Text("Converted from Collada").font(.caption).foregroundStyle(.secondary)
+                                Text(L10n.Shell.Upload.convertedFromCollada.key).font(.caption).foregroundStyle(.secondary)
                             }
                         }
                         Spacer()
-                        Button("Copy UUID") {
+                        Button(L10n.Shell.Upload.copyUuid.key) {
                             UIPasteboard.general.string = receipt.assetId.uuidString
                         }
                         .buttonStyle(.bordered)

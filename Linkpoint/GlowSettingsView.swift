@@ -70,7 +70,7 @@ struct GlowSettingsView: View {
                         set: { bridge.setGlowOn($0) }
                     )) {
                         VStack(alignment: .leading) {
-                            Text("Glow / bloom")
+                            Text(L10n.Shell.Glow.glowBloom.key)
                             Text(
                                 bridge.glowOn
                                     ? "Glowing faces bloom — bright faces soften into the scene"
@@ -81,7 +81,7 @@ struct GlowSettingsView: View {
                         }
                     }
                 } header: {
-                    Text("Graphics")
+                    Text(L10n.Shell.Glow.graphics.key)
                 } footer: {
                     // The honest mismatch, in the user's face, not
                     // in a doc: the bloom threshold fires on any
@@ -89,10 +89,10 @@ struct GlowSettingsView: View {
                     // materials stay at or below 1.0 without glow,
                     // so in practice this blooms glowing faces —
                     // on-device tuning is still owed.
-                    Text("Bloom fires on any pixel brighter than 1.0 — in practice, glowing faces. The viewer's own glow pass is alpha-driven; Filament has no equivalent, so the threshold is the selection mechanism.")
+                    Text(L10n.Shell.Glow.bloomFiresOnAnyPixel.key)
                 }
             }
-            .navigationTitle("Glow / bloom")
+            .navigationTitle(L10n.Shell.Glow.glowBloom.key)
             .navigationBarTitleDisplayMode(.inline)
         }
     }

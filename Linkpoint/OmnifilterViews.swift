@@ -72,7 +72,7 @@ struct OmnifilterSettingsView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                Picker("Section", selection: $tab) {
+                Picker(L10n.Shell.Omnifilter.section.key, selection: $tab) {
                     ForEach(Tab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
                 .pickerStyle(.segmented)
@@ -87,7 +87,7 @@ struct OmnifilterSettingsView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
+                    Button(L10n.Common.close.key) { dismiss() }
                 }
             }
             .onAppear {
@@ -122,7 +122,7 @@ struct OmnifilterSettingsView: View {
     private var masterToggleSection: some View {
         Section {
             if let draft {
-                Toggle("Message rules (Omnifilter)", isOn: Binding(
+                Toggle(L10n.Shell.Omnifilter.messageRulesOmnifilter.key, isOn: Binding(
                     get: { draft.enabled },
                     set: { newValue in
                         var copy = draft
@@ -132,26 +132,26 @@ struct OmnifilterSettingsView: View {
                     }
                 ))
                 if draft.enabled {
-                    Text("Rules run on incoming chat, IMs, dialogs and offers. First enabled rule in user order wins; one reply per message.")
+                    Text(L10n.Shell.Omnifilter.rulesRunOnIncomingChat.key)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 } else {
-                    Text("Off: every message is delivered unfiltered and no rule fires.")
+                    Text(L10n.Shell.Omnifilter.offEveryMessageIsDelivered.key)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
             }
         } header: {
-            Text("Omnifilter")
+            Text(L10n.Shell.Omnifilter.omnifilter.key)
         } footer: {
-            Text("Rules ship OFF. An auto-reply fires only on a rule you wrote or imported by hand — there is no suggested rule, no built-in rule, no rule imported silently.")
+            Text(L10n.Shell.Omnifilter.rulesShipOffAnAuto.key)
         }
     }
 
     private var ruleSetSection: some View {
-        Section("Rule set") {
+        Section(L10n.Shell.Omnifilter.ruleSet.key) {
             if let draft {
-                Picker("Rule set", selection: Binding(
+                Picker(L10n.Shell.Omnifilter.ruleSet.key, selection: Binding(
                     get: { draft.selectedRuleSet },
                     set: { newValue in
                         var copy = draft
@@ -167,8 +167,8 @@ struct OmnifilterSettingsView: View {
                     }
                 }
                 HStack {
-                    TextField("New set name", text: $newSetName)
-                    Button("Add set") {
+                    TextField(L10n.Shell.Ao.newSetName.key, text: $newSetName)
+                    Button(L10n.Shell.Omnifilter.addSet.key) {
                         let name = newSetName.trimmingCharacters(in: .whitespaces)
                         guard !name.isEmpty else {
                             errorText = "A rule set needs a name."
@@ -198,7 +198,7 @@ struct OmnifilterSettingsView: View {
                         bridge.updateOmnifilterPreferences(copy)
                     }
                 } else {
-                    Text("\"Default\" always exists and cannot be removed.")
+                    Text(L10n.Shell.Omnifilter.defaultAlwaysExistsAndCannot.key)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
@@ -211,7 +211,7 @@ struct OmnifilterSettingsView: View {
             if let draft {
                 let rules = draft.selectedRules()
                 if rules.isEmpty {
-                    Text("No rules in this set yet — add one.")
+                    Text(L10n.Shell.Omnifilter.noRulesInThisSet.key)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
@@ -246,18 +246,18 @@ struct OmnifilterSettingsView: View {
                         .buttonStyle(.plain)
                         Spacer()
                         if rule.order > 0 {
-                            Button("Up") { moveRule(rule, by: -1) }
+                            Button(L10n.Shell.Common.up.key) { moveRule(rule, by: -1) }
                                 .buttonStyle(.bordered)
                                 .controlSize(.small)
                         }
                         if rule.order < rules.count - 1 {
-                            Button("Down") { moveRule(rule, by: 1) }
+                            Button(L10n.Shell.Common.down.key) { moveRule(rule, by: 1) }
                                 .buttonStyle(.bordered)
                                 .controlSize(.small)
                         }
                     }
                 }
-                Button("Add rule") {
+                Button(L10n.Shell.Omnifilter.addRule.key) {
                     let order = (draft.selectedRules().map { $0.order }.max() ?? -1) + 1
                     let fresh = OmnifilterRuleValue.fresh(order: order)
                     ruleDraft = fresh
@@ -279,9 +279,9 @@ struct OmnifilterSettingsView: View {
                 }
             }
         } header: {
-            Text("Rules")
+            Text(L10n.Shell.Omnifilter.rules.key)
         } footer: {
-            Text("The list IS the priority order — first enabled rule in user order wins. Reorder with Up / Down; drag-and-drop is a follow-up.")
+            Text(L10n.Shell.Omnifilter.theListIsThePriority.key)
         }
     }
 
@@ -338,12 +338,12 @@ struct OmnifilterSettingsView: View {
     // MARK: - Rule editor pane (one rule)
 
     private func ruleEditorSection() -> some View {
-        Section("Edit rule") {
-            TextField("Name", text: Binding(
+        Section(L10n.Shell.Omnifilter.editRule.key) {
+            TextField(L10n.Shell.Common.name.key, text: Binding(
                 get: { ruleDraft?.name ?? "" },
                 set: { ruleDraft?.name = $0 }
             ))
-            Toggle("Enabled", isOn: Binding(
+            Toggle(L10n.Shell.Common.enabled.key, isOn: Binding(
                 get: { ruleDraft?.enabled ?? false },
                 set: { ruleDraft?.enabled = $0 }
             ))
@@ -351,57 +351,57 @@ struct OmnifilterSettingsView: View {
             // checked (K-U65-3): the stored flag is case_insensitive,
             // so the checkbox is its negation. Sender regex is a FULL
             // match (K-U65-4).
-            TextField("Sender", text: Binding(
+            TextField(L10n.Shell.Omnifilter.sender.key, text: Binding(
                 get: { ruleDraft?.sender ?? "" },
                 set: { ruleDraft?.sender = $0 }
             ))
-            Picker("Sender match", selection: Binding(
+            Picker(L10n.Shell.Omnifilter.senderMatch.key, selection: Binding(
                 get: { ruleDraft?.senderMatch ?? .substring },
                 set: { ruleDraft?.senderMatch = $0 }
             )) {
                 ForEach(OmnifilterMatchKind.allCases, id: \.self) { Text($0.displayName).tag($0) }
             }
-            Toggle("Aa — case sensitive", isOn: Binding(
+            Toggle(L10n.Shell.Omnifilter.aaCaseSensitive.key, isOn: Binding(
                 get: { !(ruleDraft?.senderCaseInsensitive ?? true) },
                 set: { ruleDraft?.senderCaseInsensitive = !$0 }
             ))
-            Text("Regex matches the whole sender name.")
+            Text(L10n.Shell.Omnifilter.regexMatchesTheWholeSender.key)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
             // Content — content regex is a partial/search match (K-U65-4).
-            TextField("Content", text: Binding(
+            TextField(L10n.Shell.Omnifilter.content.key, text: Binding(
                 get: { ruleDraft?.content ?? "" },
                 set: { ruleDraft?.content = $0 }
             ))
-            Picker("Content match", selection: Binding(
+            Picker(L10n.Shell.Omnifilter.contentMatch.key, selection: Binding(
                 get: { ruleDraft?.contentMatch ?? .substring },
                 set: { ruleDraft?.contentMatch = $0 }
             )) {
                 ForEach(OmnifilterMatchKind.allCases, id: \.self) { Text($0.displayName).tag($0) }
             }
-            Toggle("Aa — case sensitive", isOn: Binding(
+            Toggle(L10n.Shell.Omnifilter.aaCaseSensitive.key, isOn: Binding(
                 get: { !(ruleDraft?.contentCaseInsensitive ?? true) },
                 set: { ruleDraft?.contentCaseInsensitive = !$0 }
             ))
-            Text("Regex matches anywhere in the message. Empty content matches anything.")
+            Text(L10n.Shell.Omnifilter.regexMatchesAnywhereInThe.key)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
-            TextField("Region (exact, empty = any)", text: Binding(
+            TextField(L10n.Shell.Omnifilter.regionExactEmptyAny.key, text: Binding(
                 get: { ruleDraft?.region ?? "" },
                 set: { ruleDraft?.region = $0 }
             ))
-            TextField("Owner UUID (empty = any)", text: Binding(
+            TextField(L10n.Shell.Omnifilter.ownerUuidEmptyAny.key, text: Binding(
                 get: { ruleDraft?.ownerId ?? "" },
                 set: { ruleDraft?.ownerId = $0 }
             ))
             .autocorrectionDisabled()
             .textInputAutocapitalization(.never)
             if !(ruleDraft?.isOwnerValid ?? true) {
-                Text("Owner must be a UUID or empty.")
+                Text(L10n.Shell.Omnifilter.ownerMustBeAUuid.key)
                     .font(.footnote)
                     .foregroundStyle(.red)
             }
-            Text("The owner needle matches the dialog/offer's ownerId, never fromId (K-U65-7).")
+            Text(L10n.Shell.Omnifilter.theOwnerNeedleMatchesThe.key)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
             // Source types — the 13 live types, in Firestorm's order.
@@ -421,62 +421,62 @@ struct OmnifilterSettingsView: View {
                     }
                 ))
             }
-            Text("No type checked means any type. At least one should be checked for a rule that means anything — saving with none checked is allowed but matches everything of every type; the warning below says so.")
+            Text(L10n.Shell.Omnifilter.noTypeCheckedMeansAny.key)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
-            Picker("Action", selection: $ruleAction) {
+            Picker(L10n.Shell.Omnifilter.action.key, selection: $ruleAction) {
                 ForEach(RuleAction.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }
             switch ruleAction {
             case .chatReplace:
-                TextField("Replacement text (empty drops the message)", text: Binding(
+                TextField(L10n.Shell.Omnifilter.replacementTextEmptyDropsThe.key, text: Binding(
                     get: { ruleDraft?.chatReplace ?? "" },
                     set: { ruleDraft?.chatReplace = $0 }
                 ))
-                Text("Empty replacement drops the message. A non-empty replacement rewrites the delivered line as “Omnifilter Replacement: [text]”.")
+                Text(L10n.Shell.Omnifilter.emptyReplacementDropsTheMessage.key)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             case .buttonReply:
-                TextField("Button label (e.g. Ignore)", text: Binding(
+                TextField(L10n.Shell.Omnifilter.buttonLabelEGIgnore.key, text: Binding(
                     get: { ruleDraft?.buttonReply ?? "" },
                     set: { ruleDraft?.buttonReply = $0 }
                 ))
-                Text("Answers the dialog button with this label, by label — never by assuming button 0 (K-U65-8). A label that matches no button answers nothing and the dialog surfaces normally.")
+                Text(L10n.Shell.Omnifilter.answersTheDialogButtonWith.key)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             case .textReply:
-                TextField("Reply text (empty submits blank)", text: Binding(
+                TextField(L10n.Shell.Omnifilter.replyTextEmptySubmitsBlank.key, text: Binding(
                     get: { ruleDraft?.textBoxReply ?? "" },
                     set: { ruleDraft?.textBoxReply = $0 }
                 ), axis: .vertical)
-                Text("Empty submits blank (not Ignore) — the wire carries it as boolean true, so submitted-blank differs from ignored.")
+                Text(L10n.Shell.Omnifilter.emptySubmitsBlankNotIgnore.key)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
             if ruleAction != .chatReplace {
                 HStack {
-                    Text("Reply delay")
+                    Text(L10n.Shell.Omnifilter.replyDelay.key)
                     Slider(value: $delaySeconds, in: 0...3, step: 0.1)
                     Text(String(format: "%.1f s", delaySeconds))
                         .font(.footnote)
                         .monospacedDigit()
                 }
-                Text("A Chat Replace has no delay — the rewrite is synchronous with delivery.")
+                Text(L10n.Shell.Omnifilter.aChatReplaceHasNo.key)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
             if let draft = ruleDraft, draft.matchesEverything {
-                Text("This rule matches everything.")
+                Text(L10n.Shell.Omnifilter.thisRuleMatchesEverything.key)
                     .font(.footnote)
                     .foregroundStyle(.red)
             }
             if let draft = ruleDraft,
                draft.types.contains(.tpLure) && ruleAction == .buttonReply {
-                Text("This rule can teleport you.")
+                Text(L10n.Shell.Omnifilter.thisRuleCanTeleportYou.key)
                     .font(.footnote)
                     .foregroundStyle(.red)
             }
-            Button("Save rule") {
+            Button(L10n.Shell.Omnifilter.saveRule.key) {
                 saveRuleDraft()
             }
             .disabled(!(ruleDraft?.isOwnerValid ?? false))
@@ -526,8 +526,8 @@ struct OmnifilterSettingsView: View {
     // MARK: - Import / export (notecards)
 
     private var importExportSection: some View {
-        Section("Import / export") {
-            Text("Rule sets travel as inventory notecards named “[Omnifilter] <name>” (header + version ≤ 4 validated on import; duplicate names rejected). The inventory write itself is a follow-up — no notecard-create verb exists in the core yet — so export shows the notecard body text to copy, and import pastes a body.")
+        Section(L10n.Shell.Omnifilter.importExport.key) {
+            Text(L10n.Shell.Omnifilter.ruleSetsTravelAsInventory.key)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
             if let draft {
@@ -546,13 +546,13 @@ struct OmnifilterSettingsView: View {
                     ShareLink("Share notecard text", item: exportBody)
                 }
             }
-            TextField("Import as rule set named", text: $importName)
+            TextField(L10n.Shell.Omnifilter.importAsRuleSetNamed.key, text: $importName)
             TextEditor(text: $importBody)
                 .frame(minHeight: 120)
                 .font(.caption)
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
-            Button("Import notecard") {
+            Button(L10n.Shell.Omnifilter.importNotecard.key) {
                 let name = importName.trimmingCharacters(in: .whitespaces)
                 guard !name.isEmpty else {
                     errorText = "Name the rule set to import as."
@@ -579,15 +579,15 @@ struct OmnifilterSettingsView: View {
     private var filterLogTab: some View {
         Form {
             Section {
-                Text("Every rule action is logged here, visibly: drop, replace, button reply, text-box reply. A dropped line appears here even though it never reaches chat history — the log is the audit trail for drops. A replaced line's original text is NOT logged.")
+                Text(L10n.Shell.Omnifilter.everyRuleActionIsLogged.key)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
-                Button("Refresh") { bridge.refreshFilterLog() }
-                Button("Clear log", role: .destructive) { bridge.clearFilterLog() }
+                Button(L10n.Shell.Common.refresh.key) { bridge.refreshFilterLog() }
+                Button(L10n.Shell.Omnifilter.clearLog.key, role: .destructive) { bridge.clearFilterLog() }
             }
-            Section("Entries (newest last, 200 max)") {
+            Section(L10n.Shell.Omnifilter.entriesNewestLast200Max.key) {
                 if bridge.filterLogEntries.isEmpty {
-                    Text("No filter actions yet this session.")
+                    Text(L10n.Shell.Omnifilter.noFilterActionsYetThis.key)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
@@ -612,7 +612,7 @@ struct OmnifilterSettingsView: View {
         Form {
             Section {
                 if let cmdLineDraft {
-                    Toggle("Chat commands (CmdLine)", isOn: Binding(
+                    Toggle(L10n.Shell.Omnifilter.chatCommandsCmdline.key, isOn: Binding(
                         get: { cmdLineDraft.enabled },
                         set: { newValue in
                             var copy = cmdLineDraft
@@ -622,21 +622,21 @@ struct OmnifilterSettingsView: View {
                         }
                     ))
                     if cmdLineDraft.enabled {
-                        Text("The chat bar is a command line: the first word of a line is looked up in the word table below. A match consumes the line and reports as a local chat line; an unknown word is sent as chat.")
+                        Text(L10n.Shell.Omnifilter.theChatBarIsA.key)
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     } else {
-                        Text("Off: the composer skips the command step entirely — every line goes to chat. The /lua check still runs (U-59 is independent of this toggle).")
+                        Text(L10n.Shell.Omnifilter.offTheComposerSkipsThe.key)
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
                 }
             } header: {
-                Text("CmdLine")
+                Text(L10n.Shell.Omnifilter.cmdline.key)
             } footer: {
-                Text("Ships ON. In M2 this row was visible-but-disabled with the honest line “Chat commands arrive with the U-65 core.” — live since the U-65 core landed (base 679aebeb).")
+                Text(L10n.Shell.Omnifilter.shipsOnInM2This.key)
             }
-            Section("Words (shipped defaults — Firestorm 7.2.5)") {
+            Section(L10n.Shell.Omnifilter.wordsShippedDefaultsFirestorm7.key) {
                 ForEach(CmdLineCommandValue.allCases, id: \.self) { command in
                     if let cmdLineDraft {
                         HStack {
@@ -651,12 +651,12 @@ struct OmnifilterSettingsView: View {
                         }
                     }
                 }
-                Text("Renaming a word is a follow-up — the shell renders the defaults; the words are user-configurable settings in Firestorm and the rename UI lands with them.")
+                Text(L10n.Shell.Omnifilter.renamingAWordIsA.key)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
-            Section("Not in v1") {
-                Text("rezplat, /media, /music, /zoffset*, trkpos and the take/package family are not commands in v1 (D65.14) — each waits on a core verb that does not exist yet. Typed, they are sent as chat.")
+            Section(L10n.Shell.Omnifilter.notInV1.key) {
+                Text(L10n.Shell.Omnifilter.rezplatMediaMusicZoffsetTrkpos.key)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }

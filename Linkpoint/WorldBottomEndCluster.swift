@@ -340,7 +340,7 @@ struct WorldBottomEndCluster: View {
                 Button(action: {
                     actions.onSetHoverHeight(0, true)
                 }) {
-                    Text("Reset")
+                    Text(L10n.Shell.Common.reset.key)
                 }
                 .buttonStyle(.bordered)
                 .frame(minHeight: 48)
@@ -398,7 +398,7 @@ struct WorldBottomEndCluster: View {
     private var bottomRow: some View {
         HStack(spacing: 6) {
             Button(action: { state.toggleCam() }) {
-                Label("Cam", systemImage: "video.fill")
+                Label(L10n.Shell.World.cam.key, systemImage: "video.fill")
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
@@ -406,7 +406,7 @@ struct WorldBottomEndCluster: View {
             .frame(minHeight: 48)
             .accessibilityIdentifier("world_cam_controls_toggle")
             Button(action: { actions.onToggleFly(!state.isFlying) }) {
-                Text("Fly")
+                Text(L10n.Shell.World.fly.key)
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
@@ -427,7 +427,7 @@ struct WorldBottomEndCluster: View {
                 }
             }
             Button(action: { actions.onSelectHud(nil) }) {
-                Text("None")
+                Text(L10n.Shell.Common.none.key)
             }
         } label: {
             Text("HUD")

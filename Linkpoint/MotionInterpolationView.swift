@@ -67,7 +67,7 @@ struct MotionInterpolationView: View {
                 Section {
                     // VelocityInterpolate — Toggle, default ON (1).
                     VStack(alignment: .leading, spacing: 4) {
-                        Toggle("Velocity interpolate", isOn: .constant(settings.velocityInterpolate))
+                        Toggle(L10n.Shell.Motion.velocityInterpolate.key, isOn: .constant(settings.velocityInterpolate))
                             .disabled(true)
                             .accessibilityLabel("Velocity interpolate, disabled")
                         Text(MotionInterpolation.velocityInterpolateHelpLine)
@@ -76,10 +76,10 @@ struct MotionInterpolationView: View {
                     }
                     // PingInterpolate — Toggle, default OFF (0).
                     VStack(alignment: .leading, spacing: 4) {
-                        Toggle("Ping interpolate", isOn: .constant(settings.pingInterpolate))
+                        Toggle(L10n.Shell.Motion.pingInterpolate.key, isOn: .constant(settings.pingInterpolate))
                             .disabled(true)
                             .accessibilityLabel("Ping interpolate, disabled")
-                        Text("Advances a freshly received position along its velocity by ping delay. Off by default — the viewer never enables it silently.")
+                        Text(L10n.Shell.Motion.advancesAFreshlyReceivedPosition.key)
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
@@ -87,7 +87,7 @@ struct MotionInterpolationView: View {
                     // default 3.
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
-                            Text("Interpolation time")
+                            Text(L10n.Shell.Motion.interpolationTime.key)
                             Spacer()
                             Text("\(MotionInterpolation.jsonNumber(settings.interpolationTime)) s")
                                 .font(.body.monospacedDigit())
@@ -101,7 +101,7 @@ struct MotionInterpolationView: View {
                         )
                         .disabled(true)
                         .accessibilityLabel("Interpolation time, disabled")
-                        Text("How long to extrapolate object motion after the last packet. Extrapolation tapers from 1 s and stops at 3 s — the intended mapping, not the shipped viewers' crossed one.")
+                        Text(L10n.Shell.Motion.howLongToExtrapolateObject2.key)
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
@@ -109,7 +109,7 @@ struct MotionInterpolationView: View {
                     // 1 decimal, default 1.
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
-                            Text("Interpolation phase out")
+                            Text(L10n.Shell.Motion.interpolationPhaseOut.key)
                             Spacer()
                             Text("\(MotionInterpolation.jsonNumber(settings.phaseOut)) s")
                                 .font(.body.monospacedDigit())
@@ -123,7 +123,7 @@ struct MotionInterpolationView: View {
                         )
                         .disabled(true)
                         .accessibilityLabel("Interpolation phase out, disabled")
-                        Text("Seconds to phase out interpolated motion. The taper curve between 1 s and 3 s is pinned by the core claim, not by this view.")
+                        Text(L10n.Shell.Motion.secondsToPhaseOutInterpolated.key)
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
@@ -131,7 +131,7 @@ struct MotionInterpolationView: View {
                     // seconds, 1 decimal, default 1.
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
-                            Text("Region crossing interpolation time")
+                            Text(L10n.Shell.Motion.regionCrossingInterpolationTime.key)
                             Spacer()
                             Text("\(MotionInterpolation.jsonNumber(settings.regionCrossingTime)) s")
                                 .font(.body.monospacedDigit())
@@ -145,20 +145,20 @@ struct MotionInterpolationView: View {
                         )
                         .disabled(true)
                         .accessibilityLabel("Region crossing interpolation time, disabled")
-                        Text("How long to extrapolate object motion after crossing regions — never longer than this, even if the interpolation time would allow more.")
+                        Text(L10n.Shell.Motion.howLongToExtrapolateObject.key)
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
                 } header: {
-                    Text("MOTION SMOOTHING")
+                    Text(L10n.Shell.Motion.motionSmoothing.key)
                 } footer: {
                     Text("\(MotionInterpolation.m2HonestLine) The five rows show the shipped defaults as display values only — nothing here is saved, and no settings file is written. Capability `\(MotionInterpolation.capabilityKey)`: \(bridge.motionInterpolationAvailable ? "available" : "not available").")
                 }
                 Section {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("Frame tick")
+                        Text(L10n.Shell.Motion.frameTick.key)
                             .font(.headline)
-                        Text("One motion tick per rendered frame, from the Filament render loop — the tick takes no time argument; the core owns the clock. No 3D view exists yet, so no tick is running: this is the call site the world view will drive, not a live tick.")
+                        Text(L10n.Shell.Motion.oneMotionTickPerRendered.key)
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                         Text("Tick state: \(bridge.motionTickStateLabel)")
@@ -166,9 +166,9 @@ struct MotionInterpolationView: View {
                             .foregroundStyle(.secondary)
                     }
                 } header: {
-                    Text("RENDER LOOP")
+                    Text(L10n.Shell.Motion.renderLoop.key)
                 } footer: {
-                    Text("Own avatar is never predicted — it moves only on the simulator's echo. Forward extrapolation only, no snapshot buffer, no render delay.")
+                    Text(L10n.Shell.Motion.ownAvatarIsNeverPredicted.key)
                 }
             }
             .navigationTitle("Motion Smoothing")

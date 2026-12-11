@@ -30,7 +30,7 @@ struct BugReportsView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("Status") {
+                Section(L10n.Shell.Common.status.key) {
                     Text("\(bridge.diagnosticsPendingCount) report(s) queued on this device")
                     Text(bridge.diagnosticsLastFlush)
                         .foregroundStyle(.secondary)
@@ -38,7 +38,7 @@ struct BugReportsView: View {
                     // deployed yet, so sends fail and reports stay
                     // queued on this device — nothing has been sent
                     // yet. This line stays until the deploy lands.
-                    Text("Reports are sent to Tinker only when the collector is reachable. The Vercel endpoint is not deployed yet, so sends fail and reports stay queued on this device — nothing has been sent yet.")
+                    Text(L10n.Shell.Diagnostics.reportsAreSentToTinker.key)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                     if let githubNotice {
@@ -47,7 +47,7 @@ struct BugReportsView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-                Section("Automatic sending") {
+                Section(L10n.Shell.Diagnostics.automaticSending.key) {
                     // Mirror cycle 90 (PR #12): the trunk's bug-
                     // report switch is a ThemedSwitchRow — one
                     // merged Role.Switch stop. The iOS row is the
@@ -57,19 +57,19 @@ struct BugReportsView: View {
                         get: { bridge.diagnosticsAutoSend },
                         set: { bridge.setDiagnosticsAutoSend($0) }
                     ))
-                    Text("Default ON (Joe's order). Off means reports queue on this device until you send them from here.")
+                    Text(L10n.Shell.Diagnostics.defaultOnJoeSOrder.key)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
-                    TextField("Endpoint override (empty = default)", text: Binding(
+                    TextField(L10n.Shell.Diagnostics.endpointOverrideEmptyDefault.key, text: Binding(
                         get: { bridge.diagnosticsEndpointOverride },
                         set: { bridge.setDiagnosticsEndpointOverride($0) }
                     ))
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
                 }
-                Section("Queued reports") {
+                Section(L10n.Shell.Diagnostics.queuedReports.key) {
                     if bridge.diagnosticsPendingReports.isEmpty {
-                        Text("No reports queued.")
+                        Text(L10n.Shell.Diagnostics.noReportsQueued.key)
                             .foregroundStyle(.secondary)
                     } else {
                         ForEach(bridge.diagnosticsPendingReports) { report in
@@ -80,7 +80,7 @@ struct BugReportsView: View {
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                                 if bridge.diagnosticsSentReportIds.contains(report.id) {
-                                    Text("Sent to GitHub")
+                                    Text(L10n.Shell.Diagnostics.sentToGithub.key)
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                 }
@@ -92,14 +92,14 @@ struct BugReportsView: View {
                                 Button {
                                     sendReportToGitHub(report)
                                 } label: {
-                                    Label("Send bug report", systemImage: "ladybug")
+                                    Label(L10n.Shell.Crash.sendBugReport.key, systemImage: "ladybug")
                                         .frame(maxWidth: .infinity, minHeight: 44)
                                 }
                                 .buttonStyle(.borderedProminent)
                                 .accessibilityLabel("Send bug report \(report.title) to GitHub")
                                 .accessibilityIdentifier("bug_card_send_github_\(report.id)")
                                 if report.kind == .crash {
-                                    Button("Details") {
+                                    Button(L10n.Shell.Common.details.key) {
                                         bridge.reopenCrashPrompt(reportId: report.id)
                                     }
                                     .frame(minHeight: 44)
@@ -108,13 +108,13 @@ struct BugReportsView: View {
                             }
                         }
                     }
-                    Button("Send now") {
+                    Button(L10n.Shell.Diagnostics.sendNow.key) {
                         bridge.flushBugReports()
                     }
                     .disabled(bridge.diagnosticsPendingCount == 0)
                 }
-                Section("Report a problem manually") {
-                    TextField("Title", text: $manualTitle)
+                Section(L10n.Shell.Diagnostics.reportAProblemManually.key) {
+                    TextField(L10n.Shell.Common.title.key, text: $manualTitle)
                     TextEditor(text: $manualDetail)
                         .frame(minHeight: 120)
                     if let message = manualSentMessage {
@@ -150,13 +150,13 @@ struct BugReportsView: View {
                         manualTitle = ""
                         manualDetail = ""
                     } label: {
-                        Label("Send bug report", systemImage: "ladybug")
+                        Label(L10n.Shell.Crash.sendBugReport.key, systemImage: "ladybug")
                             .frame(maxWidth: .infinity, minHeight: 44)
                     }
                     .buttonStyle(.borderedProminent)
                     .accessibilityLabel("Send bug report to GitHub")
                     .accessibilityIdentifier("manual_bug_send_github")
-                    Button("Save Local Snapshot") {
+                    Button(L10n.Shell.Diagnostics.saveLocalSnapshot.key) {
                         guard !manualTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                             manualSentMessage = "Give the report a title first."
                             return
@@ -170,7 +170,7 @@ struct BugReportsView: View {
                     .accessibilityIdentifier("manual_bug_submit")
                 }
             }
-            .navigationTitle("Bug reports")
+            .navigationTitle(L10n.Shell.Connected.bugReports.key)
             .onAppear {
                 bridge.refreshDiagnosticsState()
             }

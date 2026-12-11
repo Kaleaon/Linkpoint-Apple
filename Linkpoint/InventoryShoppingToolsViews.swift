@@ -162,7 +162,7 @@ struct InventoryTexturePreviewView: View {
                         Button {
                             showCheckerboard.toggle()
                         } label: {
-                            Label("Alpha", systemImage: "grid")
+                            Label(L10n.Shell.Inventory.alpha.key, systemImage: "grid")
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
@@ -202,14 +202,14 @@ struct InventoryTexturePreviewView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { onDismiss() }
+                    Button(L10n.Common.close.key) { onDismiss() }
                 }
                 if error != nil && !loading && item.assetId != nil {
                     ToolbarItem(placement: .confirmationAction) {
                         Button {
                             reloadNonce += 1
                         } label: {
-                            Label("Retry", systemImage: "arrow.clockwise")
+                            Label(L10n.Common.retry.key, systemImage: "arrow.clockwise")
                         }
                         .accessibilityIdentifier("texture_preview_retry")
                     }
@@ -290,7 +290,7 @@ struct NotecardEditorView: View {
         NavigationStack {
             VStack(spacing: 8) {
                 if mode.isCreate {
-                    TextField("Notecard title", text: $title)
+                    TextField(L10n.Shell.Inventory.notecardTitle.key, text: $title)
                         .textFieldStyle(.roundedBorder)
                         .disabled(saving)
                         .accessibilityIdentifier("notecard_editor_title_input")
@@ -327,7 +327,7 @@ struct NotecardEditorView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { if !saving { onDismiss() } }
+                    Button(L10n.Common.cancel.key) { if !saving { onDismiss() } }
                         .disabled(saving)
                 }
                 ToolbarItem(placement: .confirmationAction) {

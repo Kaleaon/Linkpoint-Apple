@@ -804,7 +804,7 @@ struct MoreHubView: View {
                             .font(.caption)
                             .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                     }
-                    Text("My profile · Bio, picks, classifieds & notes")
+                    Text(L10n.Shell.More.myProfileBioPicksClassifieds.key)
                         .font(.subheadline)
                         .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                         .lineLimit(1)

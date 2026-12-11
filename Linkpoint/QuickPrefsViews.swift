@@ -340,11 +340,11 @@ struct QuickPrefsView: View {
                 }
                 .padding()
             }
-            .navigationTitle("Quick-Prefs")
+            .navigationTitle(L10n.Shell.Connected.quickPrefs.key)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Done") { dismiss() }
+                    Button(L10n.Shell.Common.done.key) { dismiss() }
                         .accessibilityIdentifier("tool_panel_close")
                 }
             }
@@ -363,7 +363,7 @@ struct QuickPrefsView: View {
 
     private var presenceSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Presence")
+            Text(L10n.Shell.QuickPrefs.presence.key)
                 .font(.headline)
             HStack(spacing: 8) {
                 ForEach(PresenceStatus.allCases, id: \.self) { status in
@@ -378,7 +378,7 @@ struct QuickPrefsView: View {
             }
             // T9: the drawer flips status only — the Away/Busy
             // auto-reply texts live in PresenceSettingsView (343).
-            Text("Status only — auto-reply texts are edited in Presence settings.")
+            Text(L10n.Shell.QuickPrefs.statusOnlyAutoReplyTexts.key)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }
@@ -388,7 +388,7 @@ struct QuickPrefsView: View {
 
     private var movementSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Movement & Controls")
+            Text(L10n.Shell.QuickPrefs.movementControls.key)
                 .font(.headline)
             HStack(spacing: 8) {
                 ForEach(MovementControlStyle.allCases, id: \.self) { style in
@@ -417,12 +417,12 @@ struct QuickPrefsView: View {
                     }
                 }
             }
-            Toggle("Always Run", isOn: Binding(
+            Toggle(L10n.Shell.QuickPrefs.alwaysRun.key, isOn: Binding(
                 get: { bridge.quickPrefsAlwaysRun },
                 set: { bridge.setQuickPrefsAlwaysRun($0) }
             ))
             .accessibilityIdentifier("quick_prefs_always_run")
-            Toggle("Flight Mode", isOn: Binding(
+            Toggle(L10n.Shell.QuickPrefs.flightMode.key, isOn: Binding(
                 get: { bridge.quickPrefsIsFlying },
                 set: { bridge.setQuickPrefsFlying($0) }
             ))
@@ -431,7 +431,7 @@ struct QuickPrefsView: View {
             HStack {
                 Text(QuickPrefsMath.hoverLabel(Float(hoverDraft)))
                 Spacer()
-                Button("Reset 0.00m") {
+                Button(L10n.Shell.QuickPrefs.reset000m.key) {
                     hoverDraft = 0
                     bridge.setQuickPrefsHoverHeight(0, syncImmediately: true)
                 }
@@ -465,10 +465,10 @@ struct QuickPrefsView: View {
     private var cameraSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Camera Presets")
+                Text(L10n.Shell.QuickPrefs.cameraPresets.key)
                     .font(.headline)
                 Spacer()
-                Button("Reset") {
+                Button(L10n.Shell.Common.reset.key) {
                     // T2: Reset is NOT Rear — it applies the Rear
                     // View preset and forces the highlight to Rear.
                     _ = bridge.applyQuickCameraPreset(.rear)
@@ -498,7 +498,7 @@ struct QuickPrefsView: View {
             // Overhead / Mouselook have no iOS application path yet —
             // say so in the UI rather than shipping a silent no-op.
             if bridge.quickPrefsCameraPreset == .overhead || bridge.quickPrefsCameraPreset == .mouselook {
-                Text("This preset is recorded for now — it applies once the camera rig leg lands.")
+                Text(L10n.Shell.QuickPrefs.thisPresetIsRecordedFor.key)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -509,7 +509,7 @@ struct QuickPrefsView: View {
 
     private var skySection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Sky & Lighting")
+            Text(L10n.Shell.QuickPrefs.skyLighting.key)
                 .font(.headline)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
@@ -528,7 +528,7 @@ struct QuickPrefsView: View {
             // fixed environment exists yet (U-67 in flight). The
             // numbers in QuickSkyPreset are the application payload
             // for that verb when it lands.
-            Text("Sky choice is saved for now — it applies once the environment verb lands.")
+            Text(L10n.Shell.QuickPrefs.skyChoiceIsSavedFor.key)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }
@@ -538,7 +538,7 @@ struct QuickPrefsView: View {
 
     private var graphicsSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Graphics & Performance")
+            Text(L10n.Settings.graphicsAndPerformance.key)
                 .font(.headline)
             HStack {
                 Text("Draw Distance")
@@ -562,7 +562,7 @@ struct QuickPrefsView: View {
             .accessibilityIdentifier("quick_prefs_draw_distance")
             .accessibilityValue("\(Int(drawDistanceDraft.rounded())) metres")
             HStack {
-                Text("Max Avatar Complexity")
+                Text(L10n.Shell.QuickPrefs.maxAvatarComplexity.key)
                 Spacer()
                 Text(QuickPrefsMath.complexityLabel(Int(complexityDraft)))
                     .foregroundStyle(.secondary)
@@ -581,12 +581,12 @@ struct QuickPrefsView: View {
             )
             .accessibilityIdentifier("quick_prefs_max_complexity")
             .accessibilityValue(QuickPrefsMath.complexityLabel(Int(complexityDraft)))
-            Toggle("Glow / Bloom", isOn: Binding(
+            Toggle(L10n.Shell.QuickPrefs.glowBloom.key, isOn: Binding(
                 get: { bridge.glowOn },
                 set: { bridge.setGlowOn($0) }
             ))
             .accessibilityIdentifier("quick_prefs_glow")
-            Toggle("Battery Saver (30 FPS)", isOn: Binding(
+            Toggle(L10n.Shell.QuickPrefs.batterySaver30Fps.key, isOn: Binding(
                 get: { bridge.graphicsRenderPreferences.batterySaverEnabled },
                 set: { bridge.setQuickPrefsBatterySaver($0) }
             ))

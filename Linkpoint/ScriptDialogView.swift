@@ -61,11 +61,11 @@ struct ScriptDialogView: View {
                         Text(dialog.message)
                     }
                     if dialog.isTextBox {
-                        TextField("Your reply", text: $text)
+                        TextField(L10n.Shell.ScriptDialog.yourReply.key, text: $text)
                             .textFieldStyle(.roundedBorder)
                             .autocorrectionDisabled()
                             .textInputAutocapitalization(.never)
-                        Button("Submit") {
+                        Button(L10n.Shell.Common.submit.key) {
                             submitText(dialog: dialog)
                         }
                         .buttonStyle(.borderedProminent)
@@ -96,7 +96,7 @@ struct ScriptDialogView: View {
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Button("Ignore", role: .cancel) {
+                    Button(L10n.Shell.Common.ignore.key, role: .cancel) {
                         bridge.dismissScriptDialog(dialog)
                         reset()
                     }

@@ -276,7 +276,7 @@ struct WorldInputSettingsView: View {
 
     var body: some View {
         Form {
-            Section("Keyboard & controller") {
+            Section(L10n.Shell.Controls.keyboardController.key) {
                 inputToggle(
                     title: "Hardware Keyboard",
                     subtitle: "World keys (WASD, arrows, E/C, F, Space) drive the avatar and camera.",
@@ -291,14 +291,14 @@ struct WorldInputSettingsView: View {
                     hint: "Off means the controller feeds nothing — the keyboard and touch stay the only inputs.")
             }
 
-            Section("Controller mapping") {
+            Section(L10n.Shell.Controls.controllerMapping.key) {
                 NavigationLink {
                     GamepadMappingDiagramView(controller: controller) { next in
                         applyConfig(next)
                     }
                 } label: {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Visual Controller Mapping")
+                        Text(L10n.Shell.Controls.visualControllerMapping.key)
                         Text("\(config.matchingGamepadPreset()?.label ?? "Custom") Gamepad · Jump \(config.boundButton(for: .jumpFlyUp)?.displayLabel ?? "Unbound") · Fly \(config.boundButton(for: .toggleFly)?.displayLabel ?? "Unbound")")
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -309,7 +309,7 @@ struct WorldInputSettingsView: View {
                 .accessibilityHint("Opens the gamepad diagram: tap a controller button to rebind it, pick a preset, or restore SL Standard.")
             }
 
-            Section("Sensitivity & axes") {
+            Section(L10n.Shell.Controls.sensitivityAxes.key) {
                 inputSlider(
                     name: "Stick Deadzone",
                     value: binding(\.stickDeadzone),
@@ -345,8 +345,8 @@ struct WorldInputSettingsView: View {
                     hint: "Reverses the left/right look direction.")
             }
 
-            Section("Touch joystick") {
-                Picker("Control style", selection: $controlStyle) {
+            Section(L10n.Shell.Controls.touchJoystick.key) {
+                Picker(L10n.Shell.Controls.controlStyle.key, selection: $controlStyle) {
                     ForEach(MovementControlStyle.allCases, id: \.self) { style in
                         Text(style.label).tag(style)
                     }
@@ -355,7 +355,7 @@ struct WorldInputSettingsView: View {
                 .frame(minHeight: 48)
                 .accessibilityLabel("Movement control style")
                 .accessibilityHint("D-Pad is the on-screen directional pad; Touch Joystick is the draggable thumbstick.")
-                Picker("Joystick direction", selection: $horizontalMode) {
+                Picker(L10n.Shell.Controls.joystickDirection.key, selection: $horizontalMode) {
                     ForEach(JoystickHorizontalMode.allCases, id: \.self) { mode in
                         Text(mode.label).tag(mode)
                     }
@@ -366,12 +366,12 @@ struct WorldInputSettingsView: View {
                 .accessibilityLabel("Joystick horizontal direction")
                 .accessibilityHint("Turn steers left and right; Strafe sidesteps left and right. Only used when the control style is Touch Joystick.")
             } footer: {
-                Text("The touch joystick is the on-screen strafe control: Strafe mode sidesteps, Turn mode steers. It drives the same movement axes as the keyboard and controller; the world view applies them when it lands.")
+                Text(L10n.Shell.Controls.theTouchJoystickIsThe.key)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
 
-            Section("Key bindings") {
+            Section(L10n.Shell.Controls.keyBindings.key) {
                 ForEach(Self.categories, id: \.self) { category in
                     Section(category.rawValue) {
                         ForEach(WorldAction.allCases.filter { $0.category == category }, id: \.self) { action in
@@ -382,19 +382,19 @@ struct WorldInputSettingsView: View {
             }
 
             Section {
-                Button("Reset controls to viewer defaults") {
+                Button(L10n.Shell.Controls.resetControlsToViewerDefaults.key) {
                     let next = WorldInputConfig.default
                     applyConfig(next)
                 }
                 .frame(minHeight: 48)
                 .accessibilityHint("Restores the viewer defaults: keyboard and controller on, deadzone 15%, sensitivity 1.00×, turn speed 2.1 rad/s, no inversion, standard Second Life keys.")
             } footer: {
-                Text("Key bindings are captured on this pane, not in the Accessibility remap editor — that table is a separate, older mapping. The touch joystick (Control style → Touch Joystick) is the on-screen strafe control: Strafe mode sidesteps, Turn mode steers. Bare Tab can be bound deliberately; Shift+Tab always moves focus and can never be bound. The settings persist now; the world view applies them when it lands.")
+                Text(L10n.Shell.Controls.keyBindingsAreCapturedOn.key)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
         }
-        .navigationTitle("Controls")
+        .navigationTitle(L10n.Shell.Connected.controls.key)
         .onChange(of: controlStyle) { _, next in
             MovementPreferences.setControlStyle(next)
         }
@@ -406,9 +406,9 @@ struct WorldInputSettingsView: View {
         }
         .alert(item: $conflict) { conflict in
             Alert(
-                title: Text("Binding already in use"),
+                title: Text(L10n.Shell.Controls.bindingAlreadyInUse.key),
                 message: Text("\(conflict.chord.displayLabel) is already bound to \(conflict.conflictingAction.label). Overwrite it?"),
-                primaryButton: .default(Text("Overwrite")) {
+                primaryButton: .default(Text(L10n.Shell.Controls.overwrite.key)) {
                     let next = config.withKeyBinding(
                         action: conflict.action, chord: conflict.chord,
                         slot: conflict.slot, replaceConflict: true)
@@ -469,7 +469,7 @@ struct WorldInputSettingsView: View {
                     Text("Press a key for \(action.label) (\(capture.slot == 0 ? "Primary" : "Alternate")).")
                         .font(.headline)
                 }
-                Text("Press Esc to cancel or Tab to navigate dialog actions.")
+                Text(L10n.Shell.Controls.pressEscToCancelOr.key)
                     .font(.callout)
                     .foregroundStyle(.secondary)
                 if let captured = capture.captured {
@@ -483,14 +483,14 @@ struct WorldInputSettingsView: View {
                     }
                 }
                 HStack(spacing: 12) {
-                    Button("Bind Esc") {
+                    Button(L10n.Shell.Controls.bindEsc.key) {
                         bindExemptKey(.escape)
                     }
                     .buttonStyle(.bordered)
                     .frame(minHeight: 48)
                     .focused($captureButtonFocus, equals: .bindEsc)
                     .accessibilityHint("Binds Escape to this action. Escape stays the in-world camera reset by default and stays rebindable.")
-                    Button("Bind Tab") {
+                    Button(L10n.Shell.Controls.bindTab.key) {
                         bindExemptKey(.tab)
                     }
                     .buttonStyle(.bordered)
@@ -499,13 +499,13 @@ struct WorldInputSettingsView: View {
                     .accessibilityHint("Binds Tab to this action. Shift+Tab still moves focus and can never be bound.")
                 }
                 HStack(spacing: 12) {
-                    Button("Clear Binding") {
+                    Button(L10n.Shell.Controls.clearBinding.key) {
                         clearBinding()
                     }
                     .buttonStyle(.bordered)
                     .frame(minHeight: 48)
                     .focused($captureButtonFocus, equals: .clearBinding)
-                    Button("Cancel") {
+                    Button(L10n.Common.cancel.key) {
                         cancelCapture()
                     }
                     .buttonStyle(.bordered)
@@ -513,7 +513,7 @@ struct WorldInputSettingsView: View {
                     .focused($captureButtonFocus, equals: .cancel)
                 }
                 Spacer()
-                Text("Gamepad capture has no Esc cancel — only this Cancel button (the trunk's trap T9). Modifier-only keys are never captured.")
+                Text(L10n.Shell.Controls.gamepadCaptureHasNoEsc.key)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

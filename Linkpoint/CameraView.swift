@@ -188,14 +188,14 @@ struct CameraView: View {
                     }
                 }
             }
-            .navigationTitle("Camera")
+            .navigationTitle(L10n.Shell.Connected.camera.key)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                    Button(L10n.Shell.Common.done.key) { dismiss() }
                 }
                 ToolbarItem(placement: .primaryAction) {
-                    Button("Refresh") { refresh() }
+                    Button(L10n.Shell.Common.refresh.key) { refresh() }
                         .accessibilityLabel("Refresh camera presets and the camera read-out")
                 }
             }
@@ -204,16 +204,16 @@ struct CameraView: View {
                 "Replace \"\(selectedPreset.name)\"?",
                 isPresented: $showingReplaceConfirm
             ) {
-                Button("Replace", role: .destructive) {
+                Button(L10n.Shell.Camera.replace.key, role: .destructive) {
                     saveDraftConfirmed(applyAfter: pendingSaveShouldApply)
                 }
-                Button("Cancel", role: .cancel) {}
+                Button(L10n.Common.cancel.key, role: .cancel) {}
             } message: {
                 // The official Save floater replaces a built-in
                 // silently; this shell confirms, because the
                 // replace is silent in the file and destroys the
                 // built-in's values until Reset.
-                Text("Saving under a built-in's name replaces it. Reset restores the defaults.")
+                Text(L10n.Shell.Camera.savingUnderABuiltIn.key)
             }
         }
     }
@@ -233,18 +233,18 @@ struct CameraView: View {
                     }
                     Spacer()
                     if preset.name == bridge.cameraPresetSettings.activeName {
-                        Text("Active")
+                        Text(L10n.Shell.Common.active.key)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .accessibilityLabel("\(preset.name), active preset")
                     }
                     if preset.name == selectedPreset.name {
-                        Text("Editing")
+                        Text(L10n.Shell.Camera.editing.key)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .accessibilityLabel("\(preset.name), selected for editing")
                     }
-                    Button("Apply") {
+                    Button(L10n.Shell.Common.apply.key) {
                         apply(preset)
                     }
                     .buttonStyle(.bordered)
@@ -257,9 +257,9 @@ struct CameraView: View {
                 .accessibilityLabel(accessibilityLabel(for: preset))
             }
         } header: {
-            Text("Camera presets")
+            Text(L10n.Shell.Camera.cameraPresets.key)
         } footer: {
-            Text("Tap a preset to edit it below — selecting never makes it active. Apply makes it active. Presets resolve against your avatar: the camera sits behind, beside, or in front of you and looks at the focus point.")
+            Text(L10n.Shell.Camera.tapAPresetToEdit.key)
         }
     }
 
@@ -282,7 +282,7 @@ struct CameraView: View {
                 .font(.headline)
                 .accessibilityLabel("Editing preset \(selectedPreset.name)")
             if hasUnsavedEdits {
-                Text("Unsaved edits — Save persists them, Discard restores the saved values.")
+                Text(L10n.Shell.Camera.unsavedEditsSavePersistsThem.key)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -299,7 +299,7 @@ struct CameraView: View {
                     in: CameraFloaterSliderRanges.zoomFraction,
                     step: 0.001
                 ) {
-                    Text("Zoom")
+                    Text(L10n.Shell.Camera.zoom.key)
                 } onEditingChanged: { _ in
                     hasUnsavedEdits = true
                 }
@@ -314,32 +314,32 @@ struct CameraView: View {
                     in: CameraFloaterSliderRanges.fovDegrees,
                     step: 0.1
                 ) {
-                    Text("Field of view")
+                    Text(L10n.Shell.Camera.fieldOfView.key)
                 } onEditingChanged: { _ in
                     hasUnsavedEdits = true
                 }
                 .accessibilityLabel("Field of view, \(draftFovDegrees, specifier: "%.1f") degrees")
                 .accessibilityHint("Edits the selected preset's field of view. Save persists it.")
             }
-            Button("Save") {
+            Button(L10n.Common.save.key) {
                 saveDraft(applyAfter: false)
             }
             .buttonStyle(.bordered)
             .disabled(!hasUnsavedEdits)
             .accessibilityLabel("Save edited preset \(selectedPreset.name)")
-            Button("Save & Apply") {
+            Button(L10n.Shell.Camera.saveApply.key) {
                 saveDraft(applyAfter: true)
             }
             .buttonStyle(.bordered)
             .disabled(!hasUnsavedEdits)
             .accessibilityLabel("Save and apply edited preset \(selectedPreset.name)")
-            Button("Discard edits", role: .destructive) {
+            Button(L10n.Shell.Camera.discardEdits.key, role: .destructive) {
                 discardEdits()
             }
             .disabled(!hasUnsavedEdits)
             .accessibilityLabel("Discard unsaved slider edits for \(selectedPreset.name)")
         } header: {
-            Text("Preset editor")
+            Text(L10n.Shell.Camera.presetEditor.key)
         } footer: {
             // Edit-cancel, iOS translation of the Windows spec's Esc
             // snap (K10): there is no Esc on iOS. The draft lives
@@ -348,7 +348,7 @@ struct CameraView: View {
             // restores the saved values without leaving the sheet.
             // Selecting another preset also discards unsaved edits
             // — no silent save, no dirty-check dialog.
-            Text("Sliders edit the selected preset in memory only — nothing is written until Save. Discard restores the saved values; swiping the sheet down discards them too. FoV is stored per preset in radians (the label shows degrees); the zoom slider writes the preset-file zoomFraction, never the 0.9 settings default. Slider ranges are a provisional bracket — see CameraFloaterSliderRanges.")
+            Text(L10n.Shell.Camera.slidersEditTheSelectedPreset.key)
         }
     }
 
@@ -372,23 +372,23 @@ struct CameraView: View {
             } else {
                 // No fabricated origin pose: "—" until the first
                 // real camera state arrives (Windows spec T8).
-                Text("Position —")
+                Text(L10n.Shell.Camera.position.key)
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Text("Focus —")
+                Text(L10n.Shell.Camera.focus.key)
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Text("FoV —")
+                Text(L10n.Shell.Camera.fov.key)
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Text("Mode —")
+                Text(L10n.Shell.Camera.mode.key)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
         } header: {
-            Text("Current pose")
+            Text(L10n.Shell.Camera.currentPose.key)
         } footer: {
-            Text("The live camera state of record, read-only. Shown as-is from the avatar root — the viewer's head-height refinement (mThirdPersonHeadOffset) is M3 work, never faked here.")
+            Text(L10n.Shell.Camera.theLiveCameraStateOf.key)
         }
     }
 
@@ -408,7 +408,7 @@ struct CameraView: View {
                 }
             }
         } header: {
-            Text("Camera mode")
+            Text(L10n.Shell.Camera.cameraMode.key)
         } footer: {
             // Windows spec §6, translated: mode display is live
             // once a camera state exists; switching needs the 3D
@@ -416,7 +416,7 @@ struct CameraView: View {
             // (Orbit), so the switcher stays disabled with the
             // honest line. ThirdPerson is the preset-resolvable
             // mode — the preset list above is its switcher.
-            Text("Mode switching needs the 3D view — Mouselook and Flycam have no render effect yet, and Orbit is U-66. The preset list above drives Third Person.")
+            Text(L10n.Shell.Camera.modeSwitchingNeedsThe3d.key)
         }
     }
 
@@ -424,7 +424,7 @@ struct CameraView: View {
 
     private var saveSection: some View {
         Section {
-            TextField("Preset name", text: $newPresetName)
+            TextField(L10n.Shell.Camera.presetName.key, text: $newPresetName)
                 .accessibilityLabel("New preset name")
             Stepper("Camera X \(newCameraX, specifier: "%.2f")", value: $newCameraX, in: -10...10, step: 0.1)
             Stepper("Camera Y \(newCameraY, specifier: "%.2f")", value: $newCameraY, in: -10...10, step: 0.1)
@@ -432,13 +432,13 @@ struct CameraView: View {
             Stepper("Focus X \(newFocusX, specifier: "%.2f")", value: $newFocusX, in: -10...10, step: 0.1)
             Stepper("Focus Y \(newFocusY, specifier: "%.2f")", value: $newFocusY, in: -10...10, step: 0.1)
             Stepper("Focus Z \(newFocusZ, specifier: "%.2f")", value: $newFocusZ, in: -10...10, step: 0.1)
-            Button("Save preset") {
+            Button(L10n.Shell.Camera.savePreset.key) {
                 saveCustom()
             }
             .buttonStyle(.bordered)
             .disabled(newPresetName.trimmingCharacters(in: .whitespaces).isEmpty)
             .accessibilityLabel("Save custom preset")
-            Button("Copy active preset into the form") {
+            Button(L10n.Shell.Camera.copyActivePresetIntoThe.key) {
                 copyActiveIntoForm()
             }
             .accessibilityLabel("Copy the active preset's offsets into the save form")
@@ -452,9 +452,9 @@ struct CameraView: View {
                 .accessibilityLabel("Delete custom preset \(newPresetName)")
             }
         } header: {
-            Text("Save a custom preset")
+            Text(L10n.Shell.Camera.saveACustomPreset.key)
         } footer: {
-            Text("Offsets are in your avatar's frame: X is forward (negative is behind you), Y is side (positive is left), Z is up. Saving under a built-in's name replaces it — Reset restores it. The file is per account; the format is the core's `# linkpoint-camera-presets v1`.")
+            Text(L10n.Shell.Camera.offsetsAreInYourAvatar.key)
         }
     }
 
@@ -462,14 +462,14 @@ struct CameraView: View {
 
     private var resetSection: some View {
         Section {
-            Button("Reset to defaults", role: .destructive) {
+            Button(L10n.Shell.Camera.resetToDefaults.key, role: .destructive) {
                 bridge.resetCameraPresets()
                 refresh()
                 status = "Presets reset — Rear View active, custom presets removed."
             }
             .accessibilityLabel("Reset camera presets to defaults")
         } footer: {
-            Text("Reset restores Rear View as the active preset and drops every custom preset.")
+            Text(L10n.Shell.Camera.resetRestoresRearViewAs.key)
         }
     }
 
@@ -490,18 +490,18 @@ struct CameraView: View {
                 Text("Focus \(formatVec(reply.focusPosition))")
                     .font(.caption)
                     .monospaced()
-                Text("LEAP getCamera — READ-ONLY · NO TRANSPORT")
+                Text(L10n.Shell.Camera.leapGetcameraReadOnlyNo.key)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             } else {
-                Text("No camera state yet — apply a preset first.")
+                Text(L10n.Shell.Camera.noCameraStateYetApply.key)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
         } header: {
-            Text("Camera read-out (LEAP getCamera)")
+            Text(L10n.Shell.Camera.cameraReadOutLeapGetcamera.key)
         } footer: {
-            Text("The official viewer's LLAgent/getCamera reply, read-only: position, rotation, field of view, and focus in agent coordinates. The LEAP transport itself does not exist in this shell — this is the read-out, not a live script channel.")
+            Text(L10n.Shell.Camera.theOfficialViewerSLlagent.key)
         }
     }
 

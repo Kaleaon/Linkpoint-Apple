@@ -33,8 +33,7 @@ struct DockedLayoutSettingsView: View {
     var body: some View {
         Form {
             Section {
-                Toggle(
-                    "Docked layout (experimental) — takes effect at next login",
+                Toggle(L10n.Shell.Docked.dockedLayoutExperimentalTakesEffect.key,
                     isOn: $dockedEnabled
                 )
                 .onChange(of: dockedEnabled) { _, next in
@@ -44,7 +43,7 @@ struct DockedLayoutSettingsView: View {
                         : "Docked layout off — the tabbed window returns at your next login."
                 }
                 .accessibilityLabel("Docked layout (experimental)")
-                Text("Replaces the session window's tab strip with docked panels around the 3D view — Chat at the bottom, Friends left, Nearby right, minimap corner, floating dialogs for Offers, Settings, Camera and Voice. Panels that have not migrated yet stay in a MORE · LEGACY strip. Off by default.")
+                Text(L10n.Shell.Docked.replacesTheSessionWindowS.key)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                 if let statusText {
@@ -53,7 +52,7 @@ struct DockedLayoutSettingsView: View {
                 }
             }
         }
-        .navigationTitle("Docked layout")
+        .navigationTitle(L10n.Shell.Connected.dockedLayout.key)
         .navigationBarTitleDisplayMode(.inline)
     }
 }

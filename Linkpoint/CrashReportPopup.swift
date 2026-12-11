@@ -481,14 +481,14 @@ struct CrashDetectedDialog: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("Linkpoint crashed during your previous session. Passwords, auth tokens, session IDs, capability URLs, and public IPs were redacted automatically.")
+                    Text(L10n.Shell.Crash.linkpointCrashedDuringYourPrevious.key)
                         .font(.subheadline)
                     Text(report.title)
                         .font(.headline)
                     Text("\(report.kind.rawValue) · \(Self.dateString(epochMs: report.epochMs))")
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                    TextField("What were you doing when it crashed? (optional)", text: $notes, axis: .vertical)
+                    TextField(L10n.Shell.Crash.whatWereYouDoingWhen.key, text: $notes, axis: .vertical)
                         .lineLimit(1...4)
                         .padding(.horizontal, 12)
                         .frame(minHeight: 44)
@@ -507,7 +507,7 @@ struct CrashDetectedDialog: View {
                             .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
                     }
                     if githubPreview.isTruncated {
-                        Text("Long stack trace will be trimmed to fit GitHub URL limits; the full sanitized report will also be copied to your clipboard automatically.")
+                        Text(L10n.Shell.Crash.longStackTraceWillBe.key)
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                             .accessibilityIdentifier("crash_dialog_truncation_notice")
@@ -520,7 +520,7 @@ struct CrashDetectedDialog: View {
                     Button {
                         sendToGitHub()
                     } label: {
-                        Label("Send bug report", systemImage: "ladybug")
+                        Label(L10n.Shell.Crash.sendBugReport.key, systemImage: "ladybug")
                             .frame(maxWidth: .infinity, minHeight: 44)
                     }
                     .buttonStyle(.borderedProminent)
@@ -531,7 +531,7 @@ struct CrashDetectedDialog: View {
                         Button {
                             sharePayload = githubPreview
                         } label: {
-                            Label("Share", systemImage: "square.and.arrow.up")
+                            Label(L10n.Shell.Common.share.key, systemImage: "square.and.arrow.up")
                                 .frame(maxWidth: .infinity, minHeight: 44)
                         }
                         .buttonStyle(.bordered)
@@ -542,14 +542,14 @@ struct CrashDetectedDialog: View {
                             bridge.refreshDiagnosticsState()
                             onClose()
                         } label: {
-                            Label("Upload", systemImage: "icloud.and.arrow.up")
+                            Label(L10n.Shell.Crash.upload.key, systemImage: "icloud.and.arrow.up")
                                 .frame(maxWidth: .infinity, minHeight: 44)
                         }
                         .buttonStyle(.bordered)
                         .accessibilityIdentifier("crash_dialog_upload")
                     }
                     HStack(spacing: 8) {
-                        Button("Copy Markdown") {
+                        Button(L10n.Shell.Crash.copyMarkdown.key) {
                             UIPasteboard.general.string = githubPreview.fullMarkdown
                             AutoBugReporter.shared.dismissCrashPrompt(report.id)
                             bridge.refreshDiagnosticsState()
@@ -558,7 +558,7 @@ struct CrashDetectedDialog: View {
                         .frame(minHeight: 44)
                         .accessibilityIdentifier("crash_dialog_copy")
                         Spacer()
-                        Button("Not now") {
+                        Button(L10n.Shell.Common.notNow.key) {
                             AutoBugReporter.shared.dismissCrashPrompt(report.id)
                             bridge.refreshDiagnosticsState()
                             onClose()
@@ -568,7 +568,7 @@ struct CrashDetectedDialog: View {
                         .accessibilityIdentifier("crash_dialog_dismiss")
                     }
                     if launchFailed {
-                        Text("Couldn't open GitHub — the full report is on your clipboard. Use Share to send it another way.")
+                        Text(L10n.Shell.Crash.couldnTOpenGithubThe.key)
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
@@ -579,7 +579,7 @@ struct CrashDetectedDialog: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") {
+                    Button(L10n.Common.close.key) {
                         AutoBugReporter.shared.dismissCrashPrompt(report.id)
                         bridge.refreshDiagnosticsState()
                         onClose()

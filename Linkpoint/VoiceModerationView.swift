@@ -76,7 +76,7 @@ struct VoiceModerationView: View {
                             Text(notice)
                                 .font(.callout)
                             Spacer()
-                            Button("Dismiss") {
+                            Button(L10n.Common.dismiss.key) {
                                 bridge.dismissSelfModeratorMuteNotice()
                             }
                             .buttonStyle(.bordered)
@@ -85,12 +85,12 @@ struct VoiceModerationView: View {
                     }
                 }
 
-                Section("Nearby voice") {
+                Section(L10n.Shell.Voice.nearbyVoice.key) {
                     if bridge.voiceParticipants.isEmpty {
-                        Text("No one is in voice range.")
+                        Text(L10n.Shell.Voice.noOneIsInVoice.key)
                             .font(.body)
                             .foregroundStyle(.secondary)
-                        Text("Voice calls are not wired yet — this list fills when a voice session joins the spatial channel.")
+                        Text(L10n.Shell.Voice.voiceCallsAreNotWired.key)
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     } else {
@@ -106,7 +106,7 @@ struct VoiceModerationView: View {
                 // Stored per account, applied at join and on update.
                 // The APM itself is the engine's (U-32) — these
                 // controls set the stored values, they do not run DSP.
-                Section("Voice processing") {
+                Section(L10n.Shell.Voice.voiceProcessing.key) {
                     // Mirror cycle 90 (PR #12): the trunk's voice
                     // switches are ThemedSwitchRow — one merged
                     // Role.Switch stop, >= 48dp. The iOS rows are
@@ -128,7 +128,7 @@ struct VoiceModerationView: View {
                         ),
                         in: VoiceProcessingSettingsValue.nsNone...VoiceProcessingSettingsValue.nsVeryHigh
                     )
-                    Text("Viewer defaults: on, on, Very High. The audio processing itself is the voice engine's (Apple VoiceProcessingIO) — these settings are stored per account and applied when voice joins and when they change.")
+                    Text(L10n.Shell.Voice.viewerDefaultsOnOnVery.key)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
@@ -142,10 +142,10 @@ struct VoiceModerationView: View {
                     }
                 }
             }
-            .navigationTitle("Voice moderation")
+            .navigationTitle(L10n.Shell.Connected.voiceModeration.key)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                    Button(L10n.Shell.Common.done.key) { dismiss() }
                 }
             }
             .onAppear {
@@ -206,12 +206,12 @@ private struct VoiceParticipantRowView: View {
             // (K3), so no on/off state can be read back honestly —
             // both directions are always offered, the D-VMM-4
             // no-toggle rule applied to the personal affordance.
-            Button("Mute for me only") {
+            Button(L10n.Shell.Voice.muteForMeOnly.key) {
                 bridge.setPeerMuted(agentId: row.id, muted: true)
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
-            Button("Unmute for me") {
+            Button(L10n.Shell.Voice.unmuteForMe.key) {
                 bridge.setPeerMuted(agentId: row.id, muted: false)
             }
             .buttonStyle(.bordered)
@@ -225,19 +225,19 @@ private struct VoiceParticipantRowView: View {
         // avatar and its trust rank (display-only).
         .contextMenu {
             if bridge.isVoiceModerator {
-                Menu("Moderation options") {
+                Menu(L10n.Shell.Voice.moderationOptions.key) {
                     Text("\(row.displayName) — \(rankLabel)")
-                    Button("Mute voice") {
+                    Button(L10n.Shell.Voice.muteVoice.key) {
                         bridge.moderateMute(agentId: row.id, displayName: row.displayName)
                     }
-                    Button("Unmute voice") {
+                    Button(L10n.Shell.Voice.unmuteVoice.key) {
                         bridge.moderateUnmute(agentId: row.id, displayName: row.displayName)
                     }
                     Divider()
-                    Button("Mute all voices") {
+                    Button(L10n.Shell.Voice.muteAllVoices.key) {
                         bridge.moderateMuteAll()
                     }
-                    Button("Unmute all voices") {
+                    Button(L10n.Shell.Voice.unmuteAllVoices.key) {
                         bridge.moderateUnmuteAll()
                     }
                 }

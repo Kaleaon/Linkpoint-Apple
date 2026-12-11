@@ -413,25 +413,17 @@ enum LanguagePushResult: Equatable {
     case failed
 }
 
-/// `{name}` substitution, shell-side (D-LANG-9, mirror cycle
+/// `{var}` substitution, shell-side (D-LANG-9, mirror cycle
 /// 27): the core's `lp_language_string` renders placeholders
 /// INTACT and the shell substitutes them at render time
-/// (D-U63-C6). Five catalogue keys carry a `{name}` today
-/// (`camera.preset.not_found`, `friends.is_online`,
-/// `groups.member_joined`, `inventory.offer_received`,
-/// `teleport.offer_received`) — their values pass through the
-/// xcstrings catalogue untouched, and whatever renders one
-/// calls this. Only `{name}` is substituted: an unknown
-/// variable stays literal, never blank, never dropped. The
-/// Language section's own copy contains no `{name}` — its
-/// status line is composed in Swift, not from a catalogue
-/// template — so the section never shows an unsubstituted
-/// placeholder. No caller in this chunk renders one of the
-/// five keys yet (O-U63-5, the 20-key surface gap); the
-/// helper is the render-time utility those consumers call,
-/// pinned by the cycle-27 vectors.
+/// (D-U63-C6). General single-pass `{var}` substitution lives
+/// in `String.substitutingPlaceholders(_:)` in
+/// `LocalizedStrings.swift`, supporting all 18 placeholder keys
+/// in `Localizable.xcstrings` while keeping unknown variables
+/// literal. `substitutingName(_:)` remains as the `{name}`
+/// convenience wrapper.
 extension String {
     func substitutingName(_ name: String) -> String {
-        replacingOccurrences(of: "{name}", with: name)
+        substitutingPlaceholders(["name": name])
     }
 }

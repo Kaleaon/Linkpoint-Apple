@@ -162,14 +162,14 @@ struct ChatComposerView: View {
             // Presence & Auto-Response settings.
             PresenceStatusChip { showingPresenceSettings = true }
             HStack(spacing: 8) {
-                TextField("Say something…", text: $text, onCommit: submit)
+                TextField(L10n.Shell.Chat.saySomething.key, text: $text, onCommit: submit)
                     .textFieldStyle(.roundedBorder)
                     .focused($fieldFocused)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.sentences)
-                    .accessibilityLabel("Chat message")
+                    .accessibilityLabel(L10n.Chat.messagePlaceholder.key)
                     .accessibilityHint("Type a message, a /lua macro line, or a chat command such as gtp or calc.")
-                Button("Send") { submit() }
+                Button(L10n.Common.send.key) { submit() }
                     .buttonStyle(.borderedProminent)
                     .disabled(text.trimmingCharacters(in: .whitespaces).isEmpty)
                     .accessibilityLabel("Send chat message")
@@ -196,7 +196,7 @@ struct ChatComposerView: View {
                 // The honest line while the composer has sent nothing
                 // yet: commands are listed, not hidden, and the
                 // `/lua` precedence is stated where the user types.
-                Text("Chat commands: gtp, gth, flr, tph, mapto, dd, key2name, offertp, calc, cpcampos, pstcampos, rolld, bw, cao, clrchat, tp2cam, tp2, /touch, /siton, /standup. Lines starting with /lua run as macros, never as chat.")
+                Text(L10n.Shell.Chat.chatCommandsGtpGthFlr.key)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

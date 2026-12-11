@@ -55,14 +55,14 @@ struct MacroConsoleView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Automation script") {
+                Section(L10n.Shell.Macro.automationScript.key) {
                     TextEditor(text: $scriptText)
                         .font(.system(.body, design: .monospaced))
                         .frame(minHeight: 180)
                         .autocapitalization(.none)
                         .disableAutocorrection(true)
                     HStack {
-                        Button("Save script") {
+                        Button(L10n.Shell.Macro.saveScript.key) {
                             saveScript()
                         }
                         .buttonStyle(.bordered)
@@ -80,17 +80,17 @@ struct MacroConsoleView: View {
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
                     .disabled(isRunning || scriptText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    Text("Runs once, as the automation-script file (LOCAL_FILE). The script also runs once at login when a file is saved.")
+                    Text(L10n.Shell.Macro.runsOnceAsTheAutomation.key)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
 
-                Section("One command") {
+                Section(L10n.Shell.Macro.oneCommand.key) {
                     HStack {
                         TextField("/lua say \"Hello\"", text: $commandLine)
                             .autocapitalization(.none)
                             .disableAutocorrection(true)
-                        Button("Run") {
+                        Button(L10n.Shell.Macro.run.key) {
                             runCommandLine()
                         }
                         .buttonStyle(.bordered)
@@ -101,9 +101,9 @@ struct MacroConsoleView: View {
                         .foregroundStyle(.secondary)
                 }
 
-                Section("Output") {
+                Section(L10n.Shell.Macro.output.key) {
                     if outputLines.isEmpty {
-                        Text("Nothing run yet. `print` lines, the outcome, and errors with line numbers appear here.")
+                        Text(L10n.Shell.Macro.nothingRunYetPrintLines.key)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     } else {
@@ -114,15 +114,15 @@ struct MacroConsoleView: View {
                         }
                     }
                     if !outputLines.isEmpty {
-                        Button("Clear output", role: .destructive) {
+                        Button(L10n.Shell.Macro.clearOutput.key, role: .destructive) {
                             outputLines = []
                         }
                     }
                 }
 
-                Section("Callbacks") {
+                Section(L10n.Shell.Macro.callbacks.key) {
                     if callbacks.isEmpty {
-                        Text("No `on chat` / `on im` callbacks registered. Register one from a script or a command line — the core fires it for inbound chat/IM only (never outbound, SYSTEM, or history rows).")
+                        Text(L10n.Shell.Macro.noOnChatOnIm.key)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     } else {
@@ -136,17 +136,17 @@ struct MacroConsoleView: View {
                             }
                         }
                     }
-                    Button("Refresh") {
+                    Button(L10n.Shell.Common.refresh.key) {
                         refreshCallbacks()
                     }
                     .buttonStyle(.bordered)
                 }
 
-                Section("Settings") {
-                    TextField("Command prefix", text: $settings.commandPrefix)
+                Section(L10n.Screen.settings.key) {
+                    TextField(L10n.Shell.Macro.commandPrefix.key, text: $settings.commandPrefix)
                         .autocapitalization(.none)
                         .disableAutocorrection(true)
-                    TextField("Script file name", text: $settings.automationScriptName)
+                    TextField(L10n.Shell.Macro.scriptFileName.key, text: $settings.automationScriptName)
                         .autocapitalization(.none)
                         .disableAutocorrection(true)
                     Stepper("Max steps per run: \(settings.maxStepsPerRun)", value: $settings.maxStepsPerRun, in: MacroPreferences.maxStepsRange)
@@ -156,19 +156,19 @@ struct MacroConsoleView: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     } else {
-                        Text("OFF is the safe default: another resident's object cannot drive your viewer. LSL lines are refused while this is off.")
+                        Text(L10n.Shell.Macro.offIsTheSafeDefault.key)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
-                    TextField("LSL prefix", text: $settings.lslCommandPrefix)
+                    TextField(L10n.Shell.Macro.lslPrefix.key, text: $settings.lslCommandPrefix)
                         .autocapitalization(.none)
                         .disableAutocorrection(true)
-                    Button("Save settings") {
+                    Button(L10n.Shell.Macro.saveSettings.key) {
                         bridge.updateMacroPreferences(settings.clamped())
                         settings = bridge.macroPreferences
                     }
                     .buttonStyle(.bordered)
-                    Text("Enforcement: no RLVa gate exists yet — macros run with AllowAll until U-42 lands. Every macro action still goes through the same enforcement point as the equivalent manual action, so the gate will apply automatically when it exists.")
+                    Text(L10n.Shell.Macro.enforcementNoRlvaGateExists.key)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Text("Settings file (core format): \(settings.coreFormatText)")
@@ -181,10 +181,10 @@ struct MacroConsoleView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
+                    Button(L10n.Common.close.key) { dismiss() }
                 }
                 ToolbarItem(placement: .keyboard) {
-                    Button("Done") { dismissKeyboard() }
+                    Button(L10n.Shell.Common.done.key) { dismissKeyboard() }
                 }
             }
         }

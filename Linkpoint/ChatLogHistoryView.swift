@@ -131,8 +131,8 @@ struct ChatLogHistoryView: View {
                     set: { bridge.setChatLogsEnabled($0) }
                 )) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Record Local Chat, IMs & Group Chat")
-                        Text("Saved privately on this device per resident account")
+                        Text(L10n.Shell.Chat.recordLocalChatImsGroup.key)
+                        Text(L10n.Shell.Chat.savedPrivatelyOnThisDevice.key)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -158,16 +158,16 @@ struct ChatLogHistoryView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
+                    Button(L10n.Common.close.key) { dismiss() }
                 }
             }
             .alert("Clear Chat Logs?", isPresented: $confirmClear) {
-                Button("Clear", role: .destructive) {
+                Button(L10n.Common.clear.key, role: .destructive) {
                     bridge.clearChatLogs()
                     allRecords = []
                     statusMessage = "Cleared saved logs."
                 }
-                Button("Cancel", role: .cancel) {}
+                Button(L10n.Common.cancel.key, role: .cancel) {}
             } message: {
                 Text("Delete all stored local chat, IM, and group transcripts for \(bridge.chatLogAccountLabel)? This cannot be undone.")
             }
@@ -205,14 +205,13 @@ struct ChatLogHistoryView: View {
                     .lineLimit(1)
             }
             Spacer()
-            Button("Save") { showingSaveExporter = true }
+            Button(L10n.Common.save.key) { showingSaveExporter = true }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
                 .disabled(filteredChronological.isEmpty)
                 .accessibilityIdentifier("chat_logs_save_button")
                 .accessibilityLabel("Save logs as text file")
-            ShareLink(
-                "Share",
+            ShareLink(L10n.Shell.Common.share.key,
                 item: exportText,
                 subject: Text("Linkpoint Chat Log — \(bridge.chatLogAccountLabel)")
             )
@@ -221,7 +220,7 @@ struct ChatLogHistoryView: View {
             .disabled(filteredChronological.isEmpty)
             .accessibilityIdentifier("chat_logs_share_button")
             .accessibilityLabel("Share chat logs")
-            Button("Clear", role: .destructive) { confirmClear = true }
+            Button(L10n.Common.clear.key, role: .destructive) { confirmClear = true }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
                 .disabled(allRecords.isEmpty)
@@ -235,15 +234,14 @@ struct ChatLogHistoryView: View {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
-            TextField(
-                "Filter by resident, channel, or keyword…",
+            TextField(L10n.Shell.Chat.filterByResidentChannelOr.key,
                 text: $searchQuery
             )
             .textFieldStyle(.plain)
             .accessibilityIdentifier("chat_logs_search_input")
             .accessibilityLabel("Search transcripts")
             if !searchQuery.isEmpty {
-                Button("Clear search") { searchQuery = "" }
+                Button(L10n.Inventory.clearSearch.key) { searchQuery = "" }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Clear log search")
             }

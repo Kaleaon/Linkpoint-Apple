@@ -54,7 +54,7 @@ struct LodSettingsView: View {
                     // lodFactor — RenderVolumeLODFactor (spec §3.1).
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
-                            Text("LOD factor")
+                            Text(L10n.Shell.Lod.lodFactor.key)
                             Spacer()
                             Text(LodDebugFormat.lodFactorText(lodFactorDraft))
                                 .font(.body.monospacedDigit())
@@ -68,11 +68,11 @@ struct LodSettingsView: View {
                         )
                         .accessibilityLabel("L O D factor")
                         .accessibilityValue(LodDebugFormat.lodFactorText(lodFactorDraft))
-                        Text("Raises how long objects hold higher detail as you move away. Cap 4.0 is a Linkpoint choice — the viewer's upper clamp is unpinned.")
+                        Text(L10n.Shell.Lod.raisesHowLongObjectsHold.key)
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
-                    Button("RESET") {
+                    Button(L10n.Shell.Lod.reset.key) {
                         lodFactorDraft = LodPreferences.defaultLodFactor
                         bridge.setLodFactor(lodFactorDraft)
                     }
@@ -83,7 +83,7 @@ struct LodSettingsView: View {
                     // lodFactor.
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
-                            Text("Avatar LOD factor")
+                            Text(L10n.Shell.Lod.avatarLodFactor.key)
                             Spacer()
                             Text(LodDebugFormat.lodFactorText(LodPreferences.defaultAvatarLodFactor))
                                 .font(.body.monospacedDigit())
@@ -92,7 +92,7 @@ struct LodSettingsView: View {
                         Slider(value: .constant(Double(LodPreferences.defaultAvatarLodFactor)), in: 0.01...4.0)
                             .disabled(true)
                             .accessibilityLabel("Avatar L O D factor, disabled")
-                        Text("Avatar LOD is not modelled yet — no avatar LOD resolver exists (design §6).")
+                        Text(L10n.Shell.Lod.avatarLodIsNotModelled.key)
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
@@ -100,7 +100,7 @@ struct LodSettingsView: View {
                     // distance cull, NOT lodFactor (K-LOD-2).
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
-                            Text("Draw distance")
+                            Text(L10n.Settings.drawDistance.key)
                             Spacer()
                             Text("\(Int(drawDistanceDraft)) m")
                                 .font(.body.monospacedDigit())
@@ -112,24 +112,24 @@ struct LodSettingsView: View {
                             step: 1,
                             onEditingChanged: { _ in bridge.setDrawDistance(Int(drawDistanceDraft)) }
                         )
-                        .accessibilityLabel("Draw distance")
+                        .accessibilityLabel(L10n.Settings.drawDistance.key)
                         .accessibilityValue("\(Int(drawDistanceDraft)) metres")
-                        Text("Distance cull only — frustum culling is a later chunk. Draw distance removes objects; LOD factor degrades them.")
+                        Text(L10n.Shell.Lod.distanceCullOnlyFrustumCulling.key)
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
                 } header: {
                     Text("LOD")
                 } footer: {
-                    Text("Settings · 4030. No Quality Preset, no texture-discards control, no per-object LOD override — the viewer has none of those for mesh LOD (spec §3.4).")
+                    Text(L10n.Shell.Lod.settings4030NoQualityPreset.key)
                 }
                 Section {
-                    Toggle("Show LOD debug", isOn: $showLodDebugDraft)
+                    Toggle(L10n.Shell.Lod.showLodDebug.key, isOn: $showLodDebugDraft)
                         .onChange(of: showLodDebugDraft) { _, newValue in
                             bridge.setShowLodDebug(newValue)
                         }
                         .accessibilityLabel("Show L O D debug overlay")
-                    Text("A debug overlay, not a default HUD element. Telemetry verbosity does not toggle it — the two are independent.")
+                    Text(L10n.Shell.Lod.aDebugOverlayNotA.key)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
@@ -137,9 +137,9 @@ struct LodSettingsView: View {
                     Section {
                         LodDebugOverlayView()
                     } header: {
-                        Text("LOD debug")
+                        Text(L10n.Shell.Lod.lodDebug.key)
                     } footer: {
-                        Text("The overlay is shown here until the Filament world view lands — it is not attached to a live 3D view yet.")
+                        Text(L10n.Shell.Lod.theOverlayIsShownHere.key)
                     }
                 }
             }

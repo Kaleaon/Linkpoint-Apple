@@ -107,26 +107,26 @@ struct CacheSettingsView: View {
                     // trunk's "Cache Budget & Location" panel
                     // minus the location half (D75.3).
                     HStack {
-                        Text("Used")
+                        Text(L10n.Shell.Cache.used.key)
                         Spacer()
                         Text(usedText)
                             .font(.body.monospacedDigit())
                     }
                     HStack {
-                        Text("Free space")
+                        Text(L10n.Shell.Cache.freeSpace.key)
                         Spacer()
                         Text(freeText)
                             .font(.body.monospacedDigit())
                             .foregroundStyle(.secondary)
                     }
                     if cacheExceedsFreeSpace {
-                        Text("Note: Configured cap exceeds current free space — LRU eviction trims caches automatically to keep space safe.")
+                        Text(L10n.Shell.Cache.noteConfiguredCapExceedsCurrent.key)
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
-                            Text("Max Total")
+                            Text(L10n.Shell.Cache.maxTotal.key)
                             Spacer()
                             Text(AssetCacheManager.formatMbBudget(sliderMb))
                                 .font(.body.monospacedDigit())
@@ -145,7 +145,7 @@ struct CacheSettingsView: View {
                         .accessibilityLabel("Maximum total cache size")
                         .accessibilityValue(AssetCacheManager.formatMbBudget(sliderMb))
                         .disabled(!bridge.cacheReady)
-                        Text("256 MB to 100 GB. The cache never grows past this cap — least-recently-used entries are evicted first.")
+                        Text(L10n.Shell.Cache.v256MbTo100Gb.key)
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
@@ -160,7 +160,7 @@ struct CacheSettingsView: View {
                                 Text(preset.label)
                                 Spacer()
                                 if sliderMb == preset.mb {
-                                    Text("Active").foregroundStyle(.secondary)
+                                    Text(L10n.Shell.Common.active.key).foregroundStyle(.secondary)
                                 }
                             }
                         }
@@ -170,23 +170,23 @@ struct CacheSettingsView: View {
                     // Global enable / disable (iOS addition — the
                     // trunk has per-bucket toggles only; the global
                     // switch applies a 0-byte total limit).
-                    Toggle("Enable disk cache", isOn: Binding(
+                    Toggle(L10n.Shell.Cache.enableDiskCache.key, isOn: Binding(
                         get: { isEnabled },
                         set: { bridge.setCacheEnabled($0) }
                     ))
                     .disabled(!bridge.cacheReady)
-                    Button("Clear All Caches") {
+                    Button(L10n.Shell.Cache.clearAllCaches.key) {
                         confirmClearAll = true
                     }
                     .accessibilityIdentifier("settings_cache_clear_all")
                     .disabled(!bridge.cacheReady)
-                    Text("Per-account cache in the iOS Caches directory — never backed up to iCloud, never shared with another account. Cached bytes are asset data only; no password, token, or session key is ever cached.")
+                    Text(L10n.Shell.Cache.perAccountCacheInThe.key)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 } header: {
-                    Text("Cache Budget")
+                    Text(L10n.Shell.Cache.cacheBudget.key)
                 } footer: {
-                    Text("Cache · 5010 — the persistent cache the U-69 streaming sheet pointed at as its §5.3 follow-up. Fetchers still download fresh until they are wired to it; the store is live, the fetch paths are not.")
+                    Text(L10n.Shell.Cache.cache5010ThePersistentCache.key)
                 }
 
                 Section {
@@ -202,7 +202,7 @@ struct CacheSettingsView: View {
                                 ))
                                 .accessibilityIdentifier("settings_cache_toggle_\(bucket.dirName)")
                                 .disabled(!bridge.cacheReady)
-                                Button("Clear") {
+                                Button(L10n.Common.clear.key) {
                                     bridge.clearCacheBucket(bucket)
                                 }
                                 .accessibilityIdentifier("settings_cache_clear_\(bucket.dirName)")
@@ -218,24 +218,24 @@ struct CacheSettingsView: View {
                         }
                     }
                 } header: {
-                    Text("Cache Buckets")
+                    Text(L10n.Shell.Cache.cacheBuckets.key)
                 } footer: {
-                    Text("Local sounds, streaming media, textures, meshes & downloads. Disabling a bucket gives its share of the budget to the rest; clearing a bucket deletes its cached bytes immediately.")
+                    Text(L10n.Shell.Cache.localSoundsStreamingMediaTextures.key)
                 }
             }
-            .navigationTitle("Cache")
+            .navigationTitle(L10n.Screen.cache.key)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Refresh") { bridge.refreshCacheOverview() }
+                    Button(L10n.Shell.Common.refresh.key) { bridge.refreshCacheOverview() }
                         .accessibilityIdentifier("settings_cache_refresh")
                         .disabled(!bridge.cacheReady)
                 }
             }
             .alert("Clear all caches?", isPresented: $confirmClearAll) {
-                Button("Clear All", role: .destructive) {
+                Button(L10n.Settings.clearAll.key, role: .destructive) {
                     bridge.clearAllCaches()
                 }
-                Button("Cancel", role: .cancel) { }
+                Button(L10n.Common.cancel.key, role: .cancel) { }
             } message: {
                 Text("This deletes cached local sounds, streaming segments, textures, meshes, animations, and downloads (\(usedText)).")
             }

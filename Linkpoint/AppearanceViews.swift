@@ -104,7 +104,7 @@ struct AppearanceView: View {
                         .font(.headline)
                         .fontWeight(.semibold)
                         .foregroundStyle(theme.scheme.primary.color)
-                    Text("Structural geometry and navigation chrome — pairs independently with any colour pack.")
+                    Text(L10n.Shell.Appearance.structuralGeometryAndNavigationChrome.key)
                         .font(.caption)
                         .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                     LazyVGrid(
@@ -188,7 +188,7 @@ struct AppearanceView: View {
                     // in the world view) arrive with the renderer —
                     // the picker changes geometry, type and colour
                     // on the screens that exist today.
-                    Text("The layout pack changes geometry, type and colour on the login and connected screens now; the full navigation shells arrive with the 3D world view.")
+                    Text(L10n.Shell.Appearance.theLayoutPackChangesGeometry.key)
                         .font(.footnote)
                         .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                 }

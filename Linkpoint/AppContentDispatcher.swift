@@ -328,8 +328,8 @@ struct AppContentDispatcherView: View {
         case .map:
             MinimapView()
         case .world:
-            Text("The 3D world view lands in a later milestone — this cycle is the login milestone.")
-                .accessibilityLabel("3D world view not available yet")
+            Text(L10n.Shell.Connected.the3dWorldViewLands.key)
+                .accessibilityLabel(L10n.Shell.Connected.worldPlaceholderA11y.key)
         case .more:
             MoreHubView(
                 accountLabel: more.accountLabel,

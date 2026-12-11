@@ -925,7 +925,7 @@ public struct DockedSessionView: View {
     @ViewBuilder
     private func headerRow() -> some View {
         HStack(spacing: 8) {
-            Menu("PANELS") {
+            Menu(L10n.Shell.Docked.panels.key) {
                 ForEach(window.panelLauncherEntries(), id: \.self) { id in
                     let title = LpLayoutModel.def(id)?.title ?? id
                     Button(
@@ -944,7 +944,7 @@ public struct DockedSessionView: View {
             .buttonStyle(.bordered)
             .frame(minHeight: 44)
             .accessibilityLabel(window.state.zen ? "Exit Zen" : "Enter Zen")
-            Picker("Layout pack", selection: Binding(
+            Picker(L10n.Settings.layoutPack.key, selection: Binding(
                 get: { window.state.packKey },
                 set: { bridge.setLayout($0) }
             )) {
@@ -954,11 +954,11 @@ public struct DockedSessionView: View {
             }
             .pickerStyle(.menu)
             .frame(minHeight: 44)
-            .accessibilityLabel("Layout pack")
+            .accessibilityLabel(L10n.Settings.layoutPack.key)
             .accessibilityHint(
                 LayoutPacks.byKey(window.state.packKey).subtitle)
             if window.state.zen {
-                Text("Layout applies when Zen is off")
+                Text(L10n.Shell.Docked.layoutAppliesWhenZenIs.key)
                     .font(.caption)
                     .accessibilityLabel(
                         "Layout \(LayoutPacks.byKey(window.state.packKey).name) applies when Zen is off")
@@ -1027,7 +1027,7 @@ public struct DockedSessionView: View {
 
                     // MORE · LEGACY — the unmigrated panels.
                     if !window.legacyStripIds.isEmpty {
-                        Button("MORE · LEGACY") { showingLegacyList = true }
+                        Button(L10n.Shell.Docked.moreLegacy.key) { showingLegacyList = true }
                             .buttonStyle(.bordered)
                             .frame(minHeight: 44)
                             .offset(
@@ -1067,14 +1067,14 @@ public struct DockedSessionView: View {
            let rect = LpLayoutModel.panelRect(window.state, def),
            window.state.panels["chat"]?.open == true {
             VStack(spacing: 0) {
-                Picker("Chat mode", selection: $window.chatMode) {
-                    Text("LOCAL").tag(DockedChatMode.local)
+                Picker(L10n.Shell.Docked.chatMode.key, selection: $window.chatMode) {
+                    Text(L10n.Shell.Docked.local.key).tag(DockedChatMode.local)
                     Text("IM").tag(DockedChatMode.im)
-                    Text("GROUP").tag(DockedChatMode.group)
+                    Text(L10n.Shell.Docked.group.key).tag(DockedChatMode.group)
                 }
                 .pickerStyle(.segmented)
                 .frame(minHeight: 44)
-                .accessibilityLabel("Chat mode")
+                .accessibilityLabel(L10n.Shell.Docked.chatMode.key)
                 switch window.chatMode {
                 case .local:
                     window.panelView(id: "chat")
@@ -1082,7 +1082,7 @@ public struct DockedSessionView: View {
                     window.panelView(id: "chat.im")
                 case .group:
                     HStack {
-                        Text("Group chat lives in the Groups panel — pick a group there.")
+                        Text(L10n.Shell.Docked.groupChatLivesInThe.key)
                         Spacer()
                         Button("GROUPS") { window.raiseGroups() }
                             .buttonStyle(.bordered)
@@ -1111,7 +1111,7 @@ public struct DockedSessionView: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Close") { window.closeFloating(id) }
+                        Button(L10n.Common.close.key) { window.closeFloating(id) }
                             .frame(minHeight: 44)
                     }
                 }
@@ -1133,11 +1133,11 @@ public struct DockedSessionView: View {
                 }
                 .frame(minHeight: 44)
             }
-            .navigationTitle("MORE · LEGACY")
+            .navigationTitle(L10n.Shell.Docked.moreLegacy.key)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { showingLegacyList = false }
+                    Button(L10n.Common.close.key) { showingLegacyList = false }
                         .frame(minHeight: 44)
                 }
             }

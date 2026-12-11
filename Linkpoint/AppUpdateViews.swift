@@ -69,15 +69,15 @@ struct AppUpdateGateModifier: ViewModifier {
                 ),
                 presenting: availableRelease
             ) { release in
-                Button("Update now") {
+                Button(L10n.Shell.Updates.updateNow.key) {
                     controller.openAppStore()
                 }
                 .accessibilityIdentifier("update_now_button")
-                Button("Skip this version") {
+                Button(L10n.Shell.Updates.skipThisVersion.key) {
                     controller.skip(release: release)
                 }
                 .accessibilityIdentifier("update_skip_button")
-                Button("Later", role: .cancel) {
+                Button(L10n.Shell.Common.later.key, role: .cancel) {
                     controller.dismiss()
                 }
                 .accessibilityIdentifier("update_later_button")
@@ -94,11 +94,11 @@ struct AppUpdateGateModifier: ViewModifier {
                 ),
                 presenting: failedMessage
             ) { _ in
-                Button("Retry") {
+                Button(L10n.Common.retry.key) {
                     controller.retry()
                 }
                 .accessibilityIdentifier("update_retry_button")
-                Button("Dismiss", role: .cancel) {
+                Button(L10n.Common.dismiss.key, role: .cancel) {
                     controller.dismiss()
                 }
                 .accessibilityIdentifier("update_dismiss_button")
@@ -164,13 +164,13 @@ struct UpdateSettingsView: View {
                             .font(.body)
                             .foregroundStyle(.secondary)
                     }
-                    Button("Open App Store") {
+                    Button(L10n.Shell.Updates.openAppStore.key) {
                         controller.openAppStore()
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
                     .accessibilityIdentifier("update_now_button")
-                    Button("Skip this version") {
+                    Button(L10n.Shell.Updates.skipThisVersion.key) {
                         controller.skip(release: release)
                     }
                     .buttonStyle(.bordered)
@@ -180,14 +180,14 @@ struct UpdateSettingsView: View {
                     Text(message)
                         .font(.body)
                         .foregroundStyle(.red)
-                    Button("Retry") {
+                    Button(L10n.Common.retry.key) {
                         controller.retry()
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.large)
                     .accessibilityIdentifier("update_retry_button")
                 default:
-                    Button("Check for updates") {
+                    Button(L10n.Shell.Updates.checkForUpdates.key) {
                         controller.checkManual()
                     }
                     .buttonStyle(.bordered)
@@ -195,7 +195,7 @@ struct UpdateSettingsView: View {
                     .disabled(controller.state == .checking)
                     .accessibilityIdentifier("settings_check_updates")
                     if controller.state == .checking {
-                        Text("Checking for updates…")
+                        Text(L10n.Shell.Updates.checkingForUpdates.key)
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     } else if case .upToDate(let version) = controller.state {
