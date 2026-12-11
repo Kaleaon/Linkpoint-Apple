@@ -1,0 +1,432 @@
+// Linkpoint for iOS — full Chat screen with Local, Messages, and Groups
+// segments, live local chat transcript, channel selector, Whisper/Say/Shout
+// modes, `/me` trigger, and mention highlighting (Requirements 1 & 2).
+//
+// iOS parameters honoured:
+// - 48 pt minimum touch targets on interactive controls.
+// - Dynamic Type honest (no fixed row heights).
+// - Reduced-motion scroll behaviour (`UIAccessibility.isReduceMotionEnabled`).
+// - Safe-area aware; no desktop window or hover assumptions.
+// - `/lua` macros and consumed CmdLine commands never go to public chat.
+// - Group chat sessions are NEVER auto-joined at login.
+
+import SwiftUI
+import UIKit
+
+enum ChatScreenSegment: String, CaseIterable, Identifiable {
+    case local = "Local"
+    case messages = "Messages"
+    case groups = "Groups"
+
+    var id: String { rawValue }
+}
+
+struct ChatScreenView: View {
+    @EnvironmentObject private var bridge: SessionBridge
+    @State private var selectedSegment: ChatScreenSegment = .local
+    @State private var showingPresenceSettings = false
+    @State private var showingChatLogs = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            headerBar
+            Picker("Chat Section", selection: $selectedSegment) {
+                ForEach(ChatScreenSegment.allCases) { segment in
+                    Text(segment.rawValue).tag(segment)
+                }
+            }
+            .pickerStyle(.segmented)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .accessibilityIdentifier("chat_screen_segment_picker")
+
+            Divider()
+
+            switch selectedSegment {
+            case .local:
+                LocalChatPaneView()
+            case .messages:
+                MessagesView()
+            case .groups:
+                GroupChatView()
+            }
+        }
+        .accessibilityIdentifier("chat_screen_view")
+        .onAppear {
+            bridge.refreshGroupChat()
+        }
+        .onChange(of: bridge.imTargetPartner?.id) { _, targetId in
+            if targetId != nil {
+                selectedSegment = .messages
+            }
+        }
+        .onChange(of: bridge.groupTarget) { _, target in
+            if target != nil {
+                selectedSegment = .groups
+            }
+        }
+        .sheet(isPresented: $showingPresenceSettings) {
+            PresenceSettingsView(config: bridge.presenceConfig)
+                .environmentObject(bridge)
+        }
+        .sheet(isPresented: $showingChatLogs) {
+            ChatLogHistoryView()
+                .environmentObject(bridge)
+        }
+    }
+
+    private var headerBar: some View {
+        HStack(spacing: 8) {
+            PresenceStatusChip { showingPresenceSettings = true }
+            Spacer()
+            Button {
+                showingChatLogs = true
+            } label: {
+                Label("Logs", systemImage: "doc.text.magnifyingglass")
+                    .font(.subheadline)
+            }
+            .buttonStyle(.bordered)
+            .frame(minHeight: 48)
+            .accessibilityIdentifier("chat_screen_logs_button")
+            .accessibilityLabel("Chat logs")
+
+            NotificationBellButton()
+        }
+        .padding(.horizontal, 12)
+        .padding(.top, 6)
+    }
+}
+
+// MARK: - Local chat transcript + enhanced composer
+
+private struct LocalChatPaneView: View {
+    @EnvironmentObject private var bridge: SessionBridge
+    @State private var draft = ""
+    @State private var chatMode: LocalChatMode = .say
+    @State private var channel: Int32 = 0
+    @State private var customChannelText = "0"
+    @State private var showingChannelPopover = false
+    @State private var lastOutcome: String?
+    @FocusState private var composerFocused: Bool
+
+    private var mentionCandidates: [String] {
+        guard let prefix = MentionCompletion.trailingMentionPrefix(in: draft) else {
+            return []
+        }
+        return MentionCompletion.candidates(
+            prefix: prefix,
+            names: bridge.mentionCandidateNames,
+            excluding: bridge.signedInDisplayName
+        )
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            PendingOffersBannerView()
+            LocalChatTranscriptView(lines: bridge.localChatEntries)
+            Divider()
+            composerArea
+        }
+    }
+
+    private var composerArea: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if !mentionCandidates.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(mentionCandidates, id: \.self) { name in
+                            Button("@\(name)") {
+                                draft = MentionCompletion.completed(text: draft, fullName: name)
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .frame(minHeight: 44)
+                            .accessibilityLabel("Mention \(name)")
+                        }
+                    }
+                    .padding(.horizontal, 12)
+                }
+            }
+
+            // Mode (Whisper / Say / Shout), Channel selector, and `/me` trigger.
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    Menu {
+                        ForEach(LocalChatMode.allCases) { mode in
+                            Button {
+                                chatMode = mode
+                            } label: {
+                                Label("\(mode.label) (\(mode.rangeDescription))",
+                                      systemImage: chatMode == mode ? "checkmark" : "speaker.wave.2")
+                            }
+                        }
+                    } label: {
+                        Label(chatMode.label, systemImage: "waveform")
+                            .font(.subheadline)
+                            .fontWeight(.medium)
+                    }
+                    .buttonStyle(.bordered)
+                    .frame(minHeight: 48)
+                    .accessibilityIdentifier("local_chat_mode_menu")
+                    .accessibilityLabel("Chat range: \(chatMode.label), \(chatMode.rangeDescription)")
+
+                    Button {
+                        customChannelText = String(channel)
+                        showingChannelPopover = true
+                    } label: {
+                        Label("Ch \(channel)", systemImage: "number")
+                            .font(.subheadline)
+                    }
+                    .buttonStyle(.bordered)
+                    .frame(minHeight: 48)
+                    .accessibilityIdentifier("local_chat_channel_button")
+                    .accessibilityLabel("Chat channel \(channel)")
+                    .popover(isPresented: $showingChannelPopover) {
+                        ChannelSelectorSheet(
+                            channel: $channel,
+                            customChannelText: $customChannelText,
+                            onDismiss: { showingChannelPopover = false }
+                        )
+                    }
+
+                    Button {
+                        draft = LocalChatInputParser.applyEmotePrefix(to: draft)
+                        composerFocused = true
+                    } label: {
+                        Text("/me")
+                            .font(.subheadline)
+                            .fontWeight(.semibold)
+                    }
+                    .buttonStyle(.bordered)
+                    .frame(minWidth: 48, minHeight: 48)
+                    .accessibilityIdentifier("local_chat_emote_button")
+                    .accessibilityLabel("Insert emote prefix slash me")
+                }
+                .padding(.horizontal, 12)
+            }
+
+            HStack(spacing: 8) {
+                TextField(placeholderText, text: $draft)
+                    .textFieldStyle(.roundedBorder)
+                    .focused($composerFocused)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.sentences)
+                    .submitLabel(.send)
+                    .onSubmit { submit() }
+                    .accessibilityIdentifier("local_chat_input_field")
+                    .accessibilityLabel("Local chat message")
+                    .accessibilityHint("Type a message, /me emote, /shout, /whisper, /channel, /lua macro, or command.")
+
+                Button("Send") { submit() }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .frame(minWidth: 64, minHeight: 48)
+                    .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .accessibilityIdentifier("local_chat_send_button")
+                    .accessibilityLabel("Send local chat message")
+            }
+            .padding(.horizontal, 12)
+
+            if let lastOutcome {
+                Text(lastOutcome)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 12)
+            }
+        }
+        .padding(.vertical, 8)
+    }
+
+    private var placeholderText: String {
+        if channel != 0 {
+            return "\(chatMode.label) on channel \(channel)…"
+        }
+        return "\(chatMode.label) to nearby chat…"
+    }
+
+    private func submit() {
+        let line = draft
+        bridge.sendChatLine(line, mode: chatMode, channel: channel) { outcome in
+            switch outcome {
+            case .sent:
+                draft = ""
+                composerFocused = false
+                lastOutcome = nil
+            case .consumed:
+                draft = ""
+                composerFocused = false
+                lastOutcome = "Command ran — see local chat for output."
+            case .macro:
+                draft = ""
+                composerFocused = false
+                lastOutcome = "Macro ran — see Automation console."
+            case .notConnected:
+                lastOutcome = "Not connected to Second Life."
+            case .empty:
+                break
+            }
+        }
+    }
+}
+
+private struct ChannelSelectorSheet: View {
+    @Binding var channel: Int32
+    @Binding var customChannelText: String
+    let onDismiss: () -> Void
+
+    private let quickChannels: [Int32] = [0, 1, 2, 9, 99]
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Quick Channels") {
+                    HStack(spacing: 8) {
+                        ForEach(quickChannels, id: \.self) { ch in
+                            Button("\(ch)") {
+                                channel = ch
+                                customChannelText = String(ch)
+                                onDismiss()
+                            }
+                            .buttonStyle(.bordered)
+                            .frame(minWidth: 48, minHeight: 48)
+                        }
+                    }
+                }
+                Section("Custom Channel") {
+                    TextField("Channel number (e.g. 0, 1, -42)", text: $customChannelText)
+                        .keyboardType(.numbersAndPunctuation)
+                        .accessibilityIdentifier("local_chat_custom_channel_field")
+                    Button("Apply Channel") {
+                        if let parsed = Int32(customChannelText.trimmingCharacters(in: .whitespaces)) {
+                            channel = parsed
+                            onDismiss()
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .frame(minHeight: 48)
+                }
+            }
+            .navigationTitle("Chat Channel")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { onDismiss() }
+                }
+            }
+        }
+        .presentationDetents([.medium])
+    }
+}
+
+// MARK: - Live local chat transcript
+
+private struct LocalChatTranscriptView: View {
+    @EnvironmentObject private var bridge: SessionBridge
+    let lines: [LocalChatEntry]
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 6) {
+                    if lines.isEmpty {
+                        Text("Nearby local chat appears here while you are connected.")
+                            .foregroundStyle(.secondary)
+                            .padding(14)
+                    } else {
+                        ForEach(lines) { line in
+                            LocalChatRowView(line: line)
+                                .id(line.id)
+                                .padding(.horizontal, 12)
+                        }
+                    }
+                }
+                .padding(.vertical, 8)
+            }
+            .accessibilityIdentifier("local_chat_transcript")
+            .onAppear {
+                if let last = lines.last {
+                    proxy.scrollTo(last.id, anchor: .bottom)
+                }
+            }
+            .onChange(of: lines.count) { _, _ in
+                if let last = lines.last {
+                    if UIAccessibility.isReduceMotionEnabled {
+                        proxy.scrollTo(last.id, anchor: .bottom)
+                    } else {
+                        withAnimation {
+                            proxy.scrollTo(last.id, anchor: .bottom)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct LocalChatRowView: View {
+    @EnvironmentObject private var bridge: SessionBridge
+    let line: LocalChatEntry
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            if line.kind == .system {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(line.text)
+                        .font(.footnote)
+                        .italic()
+                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 4)
+                    timestampView
+                }
+            } else {
+                HStack(spacing: 8) {
+                    Button {
+                        bridge.openResidentProfile(named: line.fromName, knownId: line.fromId)
+                    } label: {
+                        Text(line.fromName.isEmpty ? "Resident" : line.fromName)
+                            .fontWeight(.bold)
+                            .foregroundStyle(line.outgoing || line.isMention ? Color.accentColor : Color.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Open profile for \(line.fromName.isEmpty ? "Resident" : line.fromName)")
+
+                    if line.kind == .objectIm {
+                        Text("Object")
+                            .font(.caption2)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1)
+                            .background(Color.secondary.opacity(0.18))
+                            .clipShape(RoundedRectangle(cornerRadius: 4))
+                    }
+                    timestampView
+                }
+
+                Text(line.displayText)
+                    .fontWeight(line.isMention ? .bold : .regular)
+                    .italic(line.isEmote)
+                    .padding(line.isMention ? 6 : 0)
+                    .background(line.isMention ? Color.accentColor.opacity(0.15) : Color.clear)
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
+
+                if line.isMention {
+                    Button {
+                        bridge.openResidentProfile(named: line.fromName, knownId: line.fromId)
+                    } label: {
+                        Text("\(line.fromName) mentioned you")
+                            .font(.caption)
+                            .fontWeight(.bold)
+                            .foregroundStyle(Color.accentColor)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(line.fromName) mentioned you. Tap to open profile.")
+                }
+            }
+        }
+    }
+
+    private var timestampView: some View {
+        Text(Date(timeIntervalSince1970: TimeInterval(line.timestampMs) / 1000), format: .dateTime.hour().minute())
+            .font(.caption)
+            .foregroundStyle(.secondary)
+    }
+}

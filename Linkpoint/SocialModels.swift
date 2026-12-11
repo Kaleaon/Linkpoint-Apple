@@ -1,0 +1,639 @@
+// Linkpoint for iOS — pure-Swift social suite models and policies.
+//
+// Included in `LinkpointCore` (Package.swift) so every parser, thread
+// grouper, friend/nearby sorter, profile builder, notification store,
+// and snooze/DND filter is unit-testable via `swift test` without
+// UIKit or `linkpoint_base`.
+
+import Foundation
+
+// MARK: - Local chat models & composer trigger parsing
+
+/// Kind of a local chat transcript line (mirrors base `ChatKind`
+/// without importing `linkpoint_base`).
+public enum LocalChatKind: String, Equatable, Codable {
+    case local
+    case objectIm
+    case system
+}
+
+/// Wire chat type for local chat (`ChatFromViewer.ChatData.Type`):
+/// 0 = Whisper (10 m), 1 = Say (20 m), 2 = Shout (100 m).
+public enum LocalChatMode: Int32, CaseIterable, Equatable, Codable, Identifiable {
+    case whisper = 0
+    case say = 1
+    case shout = 2
+
+    public var id: Int32 { rawValue }
+
+    public var label: String {
+        switch self {
+        case .whisper: return "Whisper"
+        case .say: return "Say"
+        case .shout: return "Shout"
+        }
+    }
+
+    public var shortLabel: String {
+        switch self {
+        case .whisper: return "W"
+        case .say: return "Say"
+        case .shout: return "S"
+        }
+    }
+
+    public var rangeDescription: String {
+        switch self {
+        case .whisper: return "10 m"
+        case .say: return "20 m"
+        case .shout: return "100 m"
+        }
+    }
+}
+
+/// One live local chat transcript line published by `SessionBridge`
+/// from `session.chat`. Mention highlighting applies ONLY to
+/// non-system lines (`kind != .system`, F139.9 / D139.7).
+public struct LocalChatEntry: Identifiable, Equatable {
+    public let id: Int64
+    public let fromId: UUID?
+    public let fromName: String
+    public let text: String
+    public let kind: LocalChatKind
+    public let outgoing: Bool
+    public let timestampMs: Int64
+    public let history: Bool
+    public let isMention: Bool
+
+    public init(
+        id: Int64,
+        fromId: UUID?,
+        fromName: String,
+        text: String,
+        kind: LocalChatKind,
+        outgoing: Bool,
+        timestampMs: Int64,
+        history: Bool,
+        isMention: Bool
+    ) {
+        self.id = id
+        self.fromId = fromId
+        self.fromName = fromName
+        self.text = text
+        self.kind = kind
+        self.outgoing = outgoing
+        self.timestampMs = timestampMs
+        self.history = history
+        // Guardrail (F139.9): system lines never highlight as mentions.
+        self.isMention = (kind == .system) ? false : isMention
+    }
+
+    /// True when the line is a `/me` emote (leading "/me " or "/me").
+    public var isEmote: Bool {
+        let lower = text.lowercased()
+        return lower == "/me" || lower.hasPrefix("/me ")
+    }
+
+    /// Formatted display text: `/me waves` renders as `<fromName> waves`
+    /// in local chat; regular lines render verbatim.
+    public var displayText: String {
+        guard isEmote else { return text }
+        let body = String(text.dropFirst(3)).trimmingCharacters(in: .whitespaces)
+        if body.isEmpty { return text }
+        return "\(fromName.isEmpty ? "Resident" : fromName) \(body)"
+    }
+}
+
+/// Result of parsing one local chat composer submission, preserving
+/// the exact dispatch order from `ChatComposer.swift` (U-65 §6.1):
+/// 1. Trim -> `.empty`
+/// 2. `/lua` prefix -> `.macro` (never sent to public chat)
+/// 3. Chat-type triggers (`/me`, `/shout`, `/whisper`, `/<ch>`)
+/// 4. Gesture expansion (reserved)
+/// 5. CmdLine eligibility (channel-0 only, D65.15)
+/// 6. Chat send (`text`, `mode`, `channel`)
+public enum LocalChatParsedInput: Equatable {
+    case empty
+    case macro(line: String)
+    case chat(text: String, mode: LocalChatMode, channel: Int32, allowCmdLine: Bool)
+}
+
+public enum LocalChatInputParser {
+    /// Parse raw composer text with the selected mode, channel, and
+    /// configured macro prefix (default `"/lua"`).
+    public static func parse(
+        line: String,
+        selectedMode: LocalChatMode = .say,
+        selectedChannel: Int32 = 0,
+        luaPrefix: String = "/lua"
+    ) -> LocalChatParsedInput {
+        let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty { return .empty }
+
+        // Step 2: `/lua` prefix always wins — never sent to public chat.
+        if !luaPrefix.isEmpty, trimmed.hasPrefix(luaPrefix) {
+            return .macro(line: trimmed)
+        }
+
+        // Step 3: Chat-type triggers run before CmdLine.
+        let lower = trimmed.lowercased()
+
+        // `/me` emote trigger — sent verbatim on selected channel, never CmdLine.
+        if lower == "/me" || lower.hasPrefix("/me ") {
+            return .chat(
+                text: trimmed,
+                mode: selectedMode,
+                channel: selectedChannel,
+                allowCmdLine: false
+            )
+        }
+
+        // `/shout <text>` trigger
+        if lower.hasPrefix("/shout ") {
+            let body = String(trimmed.dropFirst(7)).trimmingCharacters(in: .whitespaces)
+            if body.isEmpty { return .empty }
+            return .chat(
+                text: body,
+                mode: .shout,
+                channel: selectedChannel,
+                allowCmdLine: false
+            )
+        }
+
+        // `/whisper <text>` trigger
+        if lower.hasPrefix("/whisper ") {
+            let body = String(trimmed.dropFirst(9)).trimmingCharacters(in: .whitespaces)
+            if body.isEmpty { return .empty }
+            return .chat(
+                text: body,
+                mode: .whisper,
+                channel: selectedChannel,
+                allowCmdLine: false
+            )
+        }
+
+        // `/<channel> <text>` trigger (e.g. `/1 open`, `/-42 ping`).
+        if trimmed.hasPrefix("/"), let spaceIdx = trimmed.firstIndex(of: " ") {
+            let token = String(trimmed[trimmed.index(after: trimmed.startIndex)..<spaceIdx])
+            if let parsedChannel = Int32(token) {
+                let body = String(trimmed[trimmed.index(after: spaceIdx)...])
+                    .trimmingCharacters(in: .whitespaces)
+                if body.isEmpty { return .empty }
+                return .chat(
+                    text: body,
+                    mode: selectedMode,
+                    channel: parsedChannel,
+                    allowCmdLine: parsedChannel == 0
+                )
+            }
+        }
+
+        // Step 5/6: Ordinary chat; CmdLine only intercepts channel 0 (D65.15).
+        return .chat(
+            text: trimmed,
+            mode: selectedMode,
+            channel: selectedChannel,
+            allowCmdLine: selectedChannel == 0
+        )
+    }
+
+    /// Inserts or prepends `/me ` in the composer draft without duplicating it.
+    public static func applyEmotePrefix(to draft: String) -> String {
+        let trimmed = draft.trimmingCharacters(in: .whitespaces)
+        if trimmed.lowercased() == "/me" || trimmed.lowercased().hasPrefix("/me ") {
+            return draft
+        }
+        return trimmed.isEmpty ? "/me " : "/me \(trimmed)"
+    }
+}
+
+// MARK: - 1-to-1 IM thread grouping
+
+/// Lightweight descriptor of one IM line so `ImThreadBuilder` is
+/// testable in `LinkpointCore` without importing `ChatModernisation`.
+public struct ImMessageDescriptor: Equatable {
+    public let id: Int64
+    public let partnerId: UUID
+    public let fromName: String
+    public let text: String
+    public let outgoing: Bool
+    public let timestampMs: Int64
+    public let isMention: Bool
+
+    public init(
+        id: Int64,
+        partnerId: UUID,
+        fromName: String,
+        text: String,
+        outgoing: Bool,
+        timestampMs: Int64,
+        isMention: Bool
+    ) {
+        self.id = id
+        self.partnerId = partnerId
+        self.fromName = fromName
+        self.text = text
+        self.outgoing = outgoing
+        self.timestampMs = timestampMs
+        self.isMention = isMention
+    }
+}
+
+/// Summary row for one 1-to-1 IM conversation in `MessagesView`.
+public struct ImThreadSummary: Identifiable, Equatable {
+    public let id: UUID
+    public let partnerName: String
+    public let lastMessageText: String
+    public let lastFromName: String
+    public let lastTimestampMs: Int64
+    public let messageCount: Int
+    public let hasUnreadMention: Bool
+    public let isDetached: Bool
+
+    public init(
+        id: UUID,
+        partnerName: String,
+        lastMessageText: String,
+        lastFromName: String,
+        lastTimestampMs: Int64,
+        messageCount: Int,
+        hasUnreadMention: Bool,
+        isDetached: Bool
+    ) {
+        self.id = id
+        self.partnerName = partnerName
+        self.lastMessageText = lastMessageText
+        self.lastFromName = lastFromName
+        self.lastTimestampMs = lastTimestampMs
+        self.messageCount = messageCount
+        self.hasUnreadMention = hasUnreadMention
+        self.isDetached = isDetached
+    }
+}
+
+public enum ImThreadBuilder {
+    /// Group IM messages by `partnerId`, resolve each partner's best
+    /// display name from known names or incoming message headers, and
+    /// sort newest-first (tie-break by partner name, then UUID).
+    public static func buildThreads(
+        messages: [ImMessageDescriptor],
+        knownNames: [UUID: String] = [:],
+        detachedPartners: Set<UUID> = []
+    ) -> [ImThreadSummary] {
+        var grouped: [UUID: [ImMessageDescriptor]] = [:]
+        for msg in messages {
+            grouped[msg.partnerId, default: []].append(msg)
+        }
+        return grouped.compactMap { partnerId, lines in
+            guard let last = lines.max(by: {
+                if $0.timestampMs != $1.timestampMs { return $0.timestampMs < $1.timestampMs }
+                return $0.id < $1.id
+            }) else { return nil }
+            let resolvedName: String = {
+                if let known = knownNames[partnerId], !known.trimmingCharacters(in: .whitespaces).isEmpty {
+                    return known
+                }
+                if let incoming = lines.last(where: { !$0.outgoing && !$0.fromName.isEmpty }) {
+                    return incoming.fromName
+                }
+                if !last.fromName.isEmpty && !last.outgoing {
+                    return last.fromName
+                }
+                return "Resident"
+            }()
+            return ImThreadSummary(
+                id: partnerId,
+                partnerName: resolvedName,
+                lastMessageText: last.text,
+                lastFromName: last.fromName,
+                lastTimestampMs: last.timestampMs,
+                messageCount: lines.count,
+                hasUnreadMention: lines.contains(where: { $0.isMention }),
+                isDetached: detachedPartners.contains(partnerId)
+            )
+        }.sorted { lhs, rhs in
+            if lhs.lastTimestampMs != rhs.lastTimestampMs {
+                return lhs.lastTimestampMs > rhs.lastTimestampMs
+            }
+            let cmp = lhs.partnerName.localizedCaseInsensitiveCompare(rhs.partnerName)
+            if cmp != .orderedSame { return cmp == .orderedAscending }
+            return lhs.id.uuidString < rhs.id.uuidString
+        }
+    }
+}
+
+// MARK: - Friends & Nearby typed lists
+
+/// One resident from `session.friends`.
+public struct FriendEntry: Identifiable, Equatable {
+    public let id: UUID
+    public let name: String
+    public let isOnline: Bool
+
+    public init(id: UUID, name: String, isOnline: Bool) {
+        self.id = id
+        self.name = name
+        self.isOnline = isOnline
+    }
+
+    public var displayName: String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? "Resident" : trimmed
+    }
+}
+
+/// One nearby avatar from `session.nearby`.
+public struct NearbyResidentEntry: Identifiable, Equatable {
+    public let id: UUID
+    public let name: String
+    public let distanceMeters: Double?
+
+    public init(id: UUID, name: String, distanceMeters: Double?) {
+        self.id = id
+        self.name = name
+        self.distanceMeters = distanceMeters
+    }
+
+    public var displayName: String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? "Resident" : trimmed
+    }
+
+    public var distanceLabel: String {
+        guard let d = distanceMeters, d.isFinite, d >= 0 else { return "—" }
+        return "\(Int(d.rounded())) m"
+    }
+}
+
+public enum PeopleListHelper {
+    /// Online friends first, then offline, each alphabetically by displayName.
+    public static func sortedFriends(_ friends: [FriendEntry]) -> [FriendEntry] {
+        friends.sorted { lhs, rhs in
+            if lhs.isOnline != rhs.isOnline { return lhs.isOnline && !rhs.isOnline }
+            let cmp = lhs.displayName.localizedCaseInsensitiveCompare(rhs.displayName)
+            if cmp != .orderedSame { return cmp == .orderedAscending }
+            return lhs.id.uuidString < rhs.id.uuidString
+        }
+    }
+
+    /// Nearby residents sorted closest-first (nil distances last), then alphabetically.
+    public static func sortedNearby(_ nearby: [NearbyResidentEntry]) -> [NearbyResidentEntry] {
+        nearby.sorted { lhs, rhs in
+            switch (lhs.distanceMeters, rhs.distanceMeters) {
+            case let (l?, r?) where l != r:
+                return l < r
+            case (_?, nil):
+                return true
+            case (nil, _?):
+                return false
+            default:
+                let cmp = lhs.displayName.localizedCaseInsensitiveCompare(rhs.displayName)
+                if cmp != .orderedSame { return cmp == .orderedAscending }
+                return lhs.id.uuidString < rhs.id.uuidString
+            }
+        }
+    }
+
+    /// Build the deduplicated, sorted mention-candidate name list from
+    /// typed friends, nearby avatars, and additional seen senders,
+    /// excluding the signed-in resident themself (O-139-2).
+    public static func mentionCandidates(
+        friends: [FriendEntry],
+        nearby: [NearbyResidentEntry],
+        extraNames: [String],
+        excluding selfName: String?
+    ) -> [String] {
+        var names = Set<String>()
+        for f in friends where !f.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            names.insert(f.name)
+        }
+        for n in nearby where !n.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            names.insert(n.name)
+        }
+        for extra in extraNames where !extra.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            names.insert(extra)
+        }
+        if let selfName {
+            let lowerSelf = selfName.lowercased()
+            names = names.filter { $0.lowercased() != lowerSelf }
+        }
+        return names.sorted {
+            $0.localizedCaseInsensitiveCompare($1) == .orderedAscending
+        }
+    }
+}
+
+// MARK: - Resident profile model (honest pending-base state)
+
+/// Load state for grid-fetched profile details (bio, born-on, groups).
+/// Never fabricates grid data before Layer B `linkpoint-base` profile
+/// verbs land.
+public enum ResidentProfileLoadState: Equatable {
+    /// Local facts (name, friend/online, nearby distance) are shown;
+    /// simulator-fetched bio/picks await the `linkpoint-base` profile verb.
+    case pendingBaseVerb
+    /// Simulator profile details were returned by the bridge.
+    case loaded
+    /// Profile fetch could not run (e.g. disconnected).
+    case unavailable(String)
+}
+
+public struct ResidentProfile: Identifiable, Equatable {
+    public let id: UUID
+    public let displayName: String
+    public let isFriend: Bool
+    public let isOnline: Bool?
+    public let distanceMeters: Double?
+    public let sharedGroups: [String]
+    public let bio: String?
+    public let loadState: ResidentProfileLoadState
+
+    public init(
+        id: UUID,
+        displayName: String,
+        isFriend: Bool,
+        isOnline: Bool?,
+        distanceMeters: Double?,
+        sharedGroups: [String],
+        bio: String? = nil,
+        loadState: ResidentProfileLoadState = .pendingBaseVerb
+    ) {
+        self.id = id
+        self.displayName = displayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? "Resident"
+            : displayName
+        self.isFriend = isFriend
+        self.isOnline = isOnline
+        self.distanceMeters = distanceMeters
+        self.sharedGroups = sharedGroups
+        self.bio = bio
+        self.loadState = loadState
+    }
+}
+
+public enum ResidentProfileBuilder {
+    /// Assemble an honest `ResidentProfile` from live bridge data
+    /// (friends, nearby avatars, and optional grid bio).
+    public static func build(
+        id: UUID,
+        fallbackName: String,
+        friends: [FriendEntry],
+        nearby: [NearbyResidentEntry],
+        sharedGroups: [String] = [],
+        bio: String? = nil,
+        loadState: ResidentProfileLoadState = .pendingBaseVerb
+    ) -> ResidentProfile {
+        let friend = friends.first(where: { $0.id == id })
+        let nearbyAvatar = nearby.first(where: { $0.id == id })
+        let name: String = {
+            if let f = friend, !f.name.isEmpty { return f.name }
+            if let n = nearbyAvatar, !n.name.isEmpty { return n.name }
+            return fallbackName
+        }()
+        return ResidentProfile(
+            id: id,
+            displayName: name,
+            isFriend: friend != nil,
+            isOnline: friend?.isOnline,
+            distanceMeters: nearbyAvatar?.distanceMeters,
+            sharedGroups: sharedGroups,
+            bio: bio,
+            loadState: loadState
+        )
+    }
+}
+
+// MARK: - Script permission prompt model
+
+public struct ScriptPermissionPrompt: Identifiable, Equatable {
+    public let id: String
+    public let taskId: String
+    public let itemId: String
+    public let objectName: String
+    public let objectOwner: String
+    public let questions: Int
+    public let receivedAtMs: Int64
+
+    public init(
+        id: String? = nil,
+        taskId: String,
+        itemId: String,
+        objectName: String,
+        objectOwner: String,
+        questions: Int,
+        receivedAtMs: Int64
+    ) {
+        self.taskId = taskId
+        self.itemId = itemId
+        self.objectName = objectName
+        self.objectOwner = objectOwner
+        self.questions = questions
+        self.receivedAtMs = receivedAtMs
+        self.id = id ?? NotificationCenterPolicy.scriptPermissionRefId(
+            taskId: taskId, itemId: itemId, questions: questions)
+    }
+
+    public var referenceId: String {
+        NotificationCenterPolicy.scriptPermissionRefId(
+            taskId: taskId, itemId: itemId, questions: questions)
+    }
+
+    public var requiresCaution: Bool {
+        NotificationCenterPolicy.requiresCaution(questions: questions)
+    }
+
+    public var isDebitRequest: Bool {
+        NotificationCenterPolicy.isDebitRequest(questions: questions)
+    }
+
+    public var permissionLabels: [String] {
+        NotificationCenterPolicy.permissionLabels(questions: questions)
+    }
+}
+
+// MARK: - Notification center per-account persistence store
+
+public enum NotificationCenterStore {
+    /// Load persisted notifications for `agentId`, expiring any active
+    /// session-bound items from a previous session and saving back
+    /// when any item transitioned to `.expired`.
+    public static func restoreForLogin(
+        agentId: String,
+        defaults: UserDefaults = .standard
+    ) -> PersistedNotifications {
+        let key = NotificationCenterPolicy.storageKey(agentId: agentId)
+        guard let raw = defaults.string(forKey: key),
+              let decoded = NotificationCenterPolicy.decode(raw) else {
+            return PersistedNotifications()
+        }
+        let expired = NotificationCenterPolicy.expireSessionBound(
+            decoded.items,
+            summary: "Expired (previous session)")
+        let restored = PersistedNotifications(items: expired, doNotDisturb: decoded.doNotDisturb)
+        if expired != decoded.items {
+            save(restored, agentId: agentId, defaults: defaults)
+        }
+        return restored
+    }
+
+    /// Persist notifications + Do Not Disturb flag under the
+    /// account-isolated key `notifications_<agentId>`.
+    public static func save(
+        _ state: PersistedNotifications,
+        agentId: String,
+        defaults: UserDefaults = .standard
+    ) {
+        let key = NotificationCenterPolicy.storageKey(agentId: agentId)
+        guard let encoded = NotificationCenterPolicy.encode(state) else { return }
+        defaults.set(encoded, forKey: key)
+    }
+
+    /// Expire active session-bound notifications on disconnect, logout,
+    /// or account switch, persist the expired state, and return the
+    /// persisted snapshot (caller resets in-memory feed/unread/DND).
+    @discardableResult
+    public static func expireAndPersistOnLogout(
+        _ state: PersistedNotifications,
+        agentId: String,
+        defaults: UserDefaults = .standard
+    ) -> PersistedNotifications {
+        let expired = NotificationCenterPolicy.expireSessionBound(
+            state.items,
+            summary: "Expired (logged out)")
+        let updated = PersistedNotifications(items: expired, doNotDisturb: state.doNotDisturb)
+        save(updated, agentId: agentId, defaults: defaults)
+        return updated
+    }
+}
+
+// MARK: - Group snooze & DND notification filter (Requirement 8)
+
+public enum GroupSnoozeNotificationFilter {
+    /// Visible unread badge count for a group row: suppressed to 0
+    /// while the group is snoozed (O-139-1), otherwise `rawUnread`.
+    public static func visibleUnreadCount(rawUnread: Int, isSnoozed: Bool) -> Int {
+        guard !isSnoozed, rawUnread > 0 else { return 0 }
+        return rawUnread
+    }
+
+    /// Whether a group chat notification banner should surface.
+    /// Suppressed when the group is snoozed or Do Not Disturb is on.
+    public static func shouldShowGroupBanner(isSnoozed: Bool, doNotDisturb: Bool) -> Bool {
+        !isSnoozed && !doNotDisturb
+    }
+
+    /// Whether non-caution banners (offers / dialogs / non-caution
+    /// permissions) should surface. Caution modals ALWAYS remain
+    /// visible via `NotificationCenterPolicy.showCautionModal`.
+    public static func shouldShowOfferBanner(doNotDisturb: Bool, zen: Bool = false) -> Bool {
+        NotificationCenterPolicy.showOffersBanner(doNotDisturb: doNotDisturb, zen: zen)
+    }
+
+    public static func shouldShowScriptDialog(doNotDisturb: Bool, zen: Bool = false) -> Bool {
+        NotificationCenterPolicy.showScriptDialogCard(doNotDisturb: doNotDisturb, zen: zen)
+    }
+
+    public static func shouldShowScriptCautionModal(hasCautionPrompt: Bool) -> Bool {
+        NotificationCenterPolicy.showCautionModal(hasCautionPrompt: hasCautionPrompt)
+    }
+}

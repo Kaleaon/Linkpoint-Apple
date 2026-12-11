@@ -192,6 +192,41 @@ struct DockedSessionHost: View {
                     _ = window.switchPack(key)
                 }
             }
+            .onChange(of: bridge.imTargetPartner?.id) { _, targetId in
+                if targetId != nil {
+                    window.raisePanel("chat.im")
+                }
+            }
+            .sheet(isPresented: $bridge.showingNotificationDrawer) {
+                NotificationCenterDrawerView()
+                    .environmentObject(bridge)
+            }
+            .sheet(item: $bridge.residentProfileTarget) { profile in
+                ResidentProfileView(profile: profile)
+                    .environmentObject(bridge)
+            }
+            .sheet(item: Binding(
+                get: { bridge.pendingWebLinkModal.map { IdentifiableNotificationRecord(record: $0) } },
+                set: { wrapper in if wrapper == nil { bridge.pendingWebLinkModal = nil } }
+            )) { wrapper in
+                LoadUrlModalView(record: wrapper.record)
+                    .environmentObject(bridge)
+            }
+            .sheet(item: Binding(
+                get: {
+                    GroupSnoozeNotificationFilter.shouldShowScriptCautionModal(
+                        hasCautionPrompt: bridge.firstCautionPermissionPrompt != nil
+                    ) ? bridge.firstCautionPermissionPrompt : nil
+                },
+                set: { prompt in
+                    if prompt == nil, let current = bridge.firstCautionPermissionPrompt {
+                        bridge.answerScriptPermission(current, grant: false)
+                    }
+                }
+            )) { prompt in
+                ScriptDebitCautionModalView(prompt: prompt)
+                    .environmentObject(bridge)
+            }
     }
 
     /// The builders map (the `Main.kt:2892` step, iOS form):
@@ -224,7 +259,9 @@ struct DockedSessionHost: View {
                     Text("The 3D world view lands in a later milestone — this cycle is the login milestone.")
                         .accessibilityLabel("3D world view not available yet"))
             },
-            "chat": { AnyView(ChatComposerView()) },
+            "chat": { AnyView(ChatScreenView()) },
+            "chat.im": { AnyView(MessagesView()) },
+            "people": { AnyView(FriendsScreenView()) },
             "map": { AnyView(MinimapView()) },
             "offers": { AnyView(PendingOffersBannerView()) },
             "groups": { AnyView(GroupChatView()) },
@@ -284,6 +321,9 @@ struct ConnectedView: View {
     @State private var showingAppearance = false
     @State private var showingUpdates = false
     @State private var showingBalance = false
+    @State private var showingChatScreen = false
+    @State private var showingMessages = false
+    @State private var showingFriends = false
     @State private var showingGroups = false
     /// The Saved Accounts sheet (mirror cycle 341, Android
     /// a60b1d1c): the Alt Switcher — switch/remove saved
@@ -338,10 +378,20 @@ struct ConnectedView: View {
             }
             .background(theme.scheme.background.color)
             .navigationTitle(theme.header("Linkpoint"))
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    NotificationBellButton()
+                }
+            }
             .onAppear(perform: refreshSessionStateOnAppear)
             .onChange(of: bridge.groupTarget) { _, target in
                 if target != nil {
                     showingGroups = true
+                }
+            }
+            .onChange(of: bridge.imTargetPartner?.id) { _, targetId in
+                if targetId != nil {
+                    showingMessages = true
                 }
             }
         }
@@ -518,6 +568,18 @@ struct ConnectedView: View {
         .buttonStyle(.bordered)
         .controlSize(.large)
         .accessibilityIdentifier("topbar_balance_pill")
+        Button("Chat") { showingChatScreen = true }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .accessibilityIdentifier("session_chat_button")
+        Button("Messages") { showingMessages = true }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
+            .accessibilityIdentifier("session_messages_button")
+        Button("People (Friends & Nearby)") { showingFriends = true }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
+            .accessibilityIdentifier("session_people_button")
         Button("Groups") { showingGroups = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
@@ -614,6 +676,45 @@ struct ConnectedView: View {
             .sheet(isPresented: $showingAppearance) { AppearanceView() }
             .sheet(isPresented: $showingUpdates) { UpdateSettingsView(controller: bridge.updates) }
             .sheet(isPresented: $showingBalance) { BalanceAndPaymentsView() }
+            .sheet(isPresented: $showingChatScreen) {
+                NavigationStack {
+                    ChatScreenView()
+                        .navigationTitle("Chat")
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button("Close") { showingChatScreen = false }
+                            }
+                        }
+                }
+                .environmentObject(bridge)
+            }
+            .sheet(isPresented: $showingMessages) {
+                NavigationStack {
+                    MessagesView()
+                        .navigationTitle("Messages")
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button("Close") { showingMessages = false }
+                            }
+                        }
+                }
+                .environmentObject(bridge)
+            }
+            .sheet(isPresented: $showingFriends) {
+                NavigationStack {
+                    FriendsScreenView()
+                        .navigationTitle("People")
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button("Close") { showingFriends = false }
+                            }
+                        }
+                }
+                .environmentObject(bridge)
+            }
             .sheet(isPresented: $showingGroups) {
                 GroupChatView()
                     .environmentObject(bridge)
@@ -656,12 +757,46 @@ struct ConnectedView: View {
                 }
             }
             .sheet(isPresented: Binding(
-                get: { bridge.scriptDialogs.first != nil },
+                get: {
+                    GroupSnoozeNotificationFilter.shouldShowScriptDialog(
+                        doNotDisturb: bridge.notificationDoNotDisturb
+                    ) && bridge.scriptDialogs.first != nil
+                },
                 set: { showing in if !showing, let dialog = bridge.scriptDialogs.first { bridge.dismissScriptDialog(dialog) } }
             )) {
                 if bridge.scriptDialogs.first != nil {
                     ScriptDialogView()
                 }
+            }
+            .sheet(isPresented: $bridge.showingNotificationDrawer) {
+                NotificationCenterDrawerView()
+                    .environmentObject(bridge)
+            }
+            .sheet(item: $bridge.residentProfileTarget) { profile in
+                ResidentProfileView(profile: profile)
+                    .environmentObject(bridge)
+            }
+            .sheet(item: Binding(
+                get: { bridge.pendingWebLinkModal.map { IdentifiableNotificationRecord(record: $0) } },
+                set: { wrapper in if wrapper == nil { bridge.pendingWebLinkModal = nil } }
+            )) { wrapper in
+                LoadUrlModalView(record: wrapper.record)
+                    .environmentObject(bridge)
+            }
+            .sheet(item: Binding(
+                get: {
+                    GroupSnoozeNotificationFilter.shouldShowScriptCautionModal(
+                        hasCautionPrompt: bridge.firstCautionPermissionPrompt != nil
+                    ) ? bridge.firstCautionPermissionPrompt : nil
+                },
+                set: { prompt in
+                    if prompt == nil, let current = bridge.firstCautionPermissionPrompt {
+                        bridge.answerScriptPermission(current, grant: false)
+                    }
+                }
+            )) { prompt in
+                ScriptDebitCautionModalView(prompt: prompt)
+                    .environmentObject(bridge)
             }
             .sheet(item: Binding(
                 get: { bridge.paymentTarget },
@@ -701,4 +836,12 @@ struct ConnectedView: View {
         parts.append("An external link requested an in-world teleport to this region and coordinates. Confirm to teleport now.")
         return parts.joined(separator: "\n")
     }
+}
+
+/// Thin `Identifiable` wrapper for `NotificationRecord` so SwiftUI
+/// `.sheet(item:)` can present `LoadUrlModalView` without modifying
+/// `NotificationRecord`'s protocol conformances.
+private struct IdentifiableNotificationRecord: Identifiable {
+    let record: NotificationRecord
+    var id: String { record.id }
 }

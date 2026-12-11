@@ -172,10 +172,10 @@ struct RadarScreenView: View {
 /// WORLD→worldViewport, MORE→MoreScreen), translated to the
 /// live iOS surfaces that exist today:
 ///
-/// - CHAT → `ChatComposerView` (live — the in-session local-chat
-///   composer; a full ChatScreen lands in a later milestone).
-/// - PEOPLE → `GroupChatView` (live — the nearest live people
-///   surface; a FriendsScreen does NOT exist on iOS yet, D357-3).
+/// - CHAT → `ChatScreenView` (live local chat transcript +
+///   enhanced composer + Messages / Groups segments).
+/// - PEOPLE → `FriendsScreenView` (typed Friends and Nearby lists
+///   with tap-to-open-profile and direct IM actions).
 /// - RADAR → `RadarScreenView` (NEW this leg — the staged-351
 ///   scope, D-MOUNT-2).
 /// - MAP → `MinimapView` (live — untouched by this leg; the MAP
@@ -273,6 +273,7 @@ enum AppContentDispatcher {
 /// the bridge, which are the standing base gaps, so no
 /// ContentView patch is staged here and no bridge API is
 /// invented.
+#if canImport(UIKit)
 struct AppContentDispatcherView: View {
     var layout: LayoutPack
     var radar: RadarMountInputs = RadarMountInputs()
@@ -320,9 +321,9 @@ struct AppContentDispatcherView: View {
     private var activeContent: some View {
         switch selectedTab {
         case .chat:
-            ChatComposerView()
+            ChatScreenView()
         case .people:
-            GroupChatView()
+            FriendsScreenView()
         case .radar:
             RadarScreenView(layout: layout, inputs: radar)
         case .map:
@@ -340,3 +341,4 @@ struct AppContentDispatcherView: View {
         }
     }
 }
+#endif
