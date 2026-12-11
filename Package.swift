@@ -91,6 +91,7 @@ let package = Package(
                 "GroupChatView.swift",
                 "InventoryShoppingToolsViews.swift",
                 "InventoryView.swift",
+                "IosWebRtcVoiceEngine.swift",
                 "LanguagePreference.swift",
                 "LanguageSettingsView.swift",
                 "LinkpointApp.swift",

@@ -324,6 +324,10 @@
 		A1B2C3D4E5F60252 /* DockedLayoutSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60251 /* DockedLayoutSettingsView.swift */; };
 		A1B2C3D4E5F6024E /* GamepadVisualMappingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6024D /* GamepadVisualMappingTests.swift */; };
 		A1B2C3D4E5F60254 /* AnimSlerp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60253 /* AnimSlerp.swift */; };
+		A1B2C3D4E5F603E2 /* WebRTC in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D4E5F603E1 /* WebRTC */; };
+		A1B2C3D4E5F603E3 /* IosWebRtcVoiceEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603E4 /* IosWebRtcVoiceEngine.swift */; };
+		A1B2C3D4E5F603E5 /* VoiceSessionCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603E6 /* VoiceSessionCoordinator.swift */; };
+		A1B2C3D4E5F603E7 /* VoiceEngineIntegrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603E8 /* VoiceEngineIntegrationTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -657,6 +661,9 @@
 		A1B2C3D4E5F60251 /* DockedLayoutSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DockedLayoutSettingsView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6024D /* GamepadVisualMappingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GamepadVisualMappingTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60253 /* AnimSlerp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnimSlerp.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F603E4 /* IosWebRtcVoiceEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IosWebRtcVoiceEngine.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F603E6 /* VoiceSessionCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceSessionCoordinator.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F603E8 /* VoiceEngineIntegrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceEngineIntegrationTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -665,6 +672,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A1B2C3D4E5F600D2 /* linkpoint_base.xcframework in Frameworks */,
+				A1B2C3D4E5F603E2 /* WebRTC in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -811,6 +819,8 @@
 				A1B2C3D4E5F60132 /* XrRuntimeProbe.swift */,
 				A1B2C3D4E5F60134 /* XrSessionController.swift */,
 				A1B2C3D4E5F60136 /* WebRtcVoiceAdapter.swift */,
+				A1B2C3D4E5F603E4 /* IosWebRtcVoiceEngine.swift */,
+				A1B2C3D4E5F603E6 /* VoiceSessionCoordinator.swift */,
 				A1B2C3D4E5F60138 /* AutoBugReporter.swift */,
 				A1B2C3D4E5F6013A /* SlurlParser.swift */,
 				A1B2C3D4E5F6013C /* StreamingCache.swift */,
@@ -963,6 +973,7 @@
 				A1B2C3D4E5F6033B /* CinematicLookPolicyTests.swift */,
 				A1B2C3D4E5F6033F /* MfaHardeningPolicyTests.swift */,
 				A1B2C3D4E5F60343 /* VoiceParityPolicyTests.swift */,
+				A1B2C3D4E5F603E8 /* VoiceEngineIntegrationTests.swift */,
 				A1B2C3D4E5F60347 /* WearableResolutionPolicyTests.swift */,
 				A1B2C3D4E5F6034B /* AgentWearablesCofSyncPolicyTests.swift */,
 				A1B2C3D4E5F6034F /* AgentWearablesFoundationPolicyTests.swift */,
@@ -1045,6 +1056,9 @@
 			dependencies = (
 			);
 			name = Linkpoint;
+			packageProductDependencies = (
+				A1B2C3D4E5F603E1 /* WebRTC */,
+			);
 			productName = Linkpoint;
 			productReference = A1B2C3D4E5F60021 /* Linkpoint.app */;
 			productType = "com.apple.product-type.application";
@@ -1090,6 +1104,9 @@
 				en,
 			);
 			mainGroup = A1B2C3D4E5F60043;
+			packageReferences = (
+				A1B2C3D4E5F603E0 /* XCRemoteSwiftPackageReference "WebRTC" */,
+			);
 			productRefGroup = A1B2C3D4E5F60042 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
@@ -1254,6 +1271,8 @@
 				A1B2C3D4E5F60131 /* XrRuntimeProbe.swift in Sources */,
 				A1B2C3D4E5F60133 /* XrSessionController.swift in Sources */,
 				A1B2C3D4E5F60135 /* WebRtcVoiceAdapter.swift in Sources */,
+				A1B2C3D4E5F603E3 /* IosWebRtcVoiceEngine.swift in Sources */,
+				A1B2C3D4E5F603E5 /* VoiceSessionCoordinator.swift in Sources */,
 				A1B2C3D4E5F60137 /* AutoBugReporter.swift in Sources */,
 				A1B2C3D4E5F60139 /* SlurlParser.swift in Sources */,
 				A1B2C3D4E5F6013B /* StreamingCache.swift in Sources */,
@@ -1445,6 +1464,7 @@
 				A1B2C3D4E5F602D0 /* ChatLogStoreTests.swift in Sources */,
 				A1B2C3D4E5F602CA /* ClientAoTests.swift in Sources */,
 				A1B2C3D4E5F602B6 /* VirtualTouchJoystickTests.swift in Sources */,
+				A1B2C3D4E5F603E7 /* VoiceEngineIntegrationTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1723,6 +1743,25 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		A1B2C3D4E5F603E0 /* XCRemoteSwiftPackageReference "WebRTC" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/stasel/WebRTC";
+			requirement = {
+				kind = exactVersion;
+				version = 159.0.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		A1B2C3D4E5F603E1 /* WebRTC */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1B2C3D4E5F603E0 /* XCRemoteSwiftPackageReference "WebRTC" */;
+			productName = WebRTC;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = A1B2C3D4E5F60052 /* Project object */;
 }

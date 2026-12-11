@@ -87,9 +87,10 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
-	<!-- No UIBackgroundModes are declared in this milestone: the
-	     session is not kept alive in the background, and no
-	     background fetch / audio / VoIP mode is claimed. See
-	     docs/LOGIN-IOS.md. -->
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Linkpoint uses your microphone for Second Life spatial voice chat when you join a voice channel.</string>
+	<!-- No UIBackgroundModes are declared in this milestone: voice
+	     runs in foreground-only mode, pausing spatial updates and
+	     closing the peer connection on background suspension. -->
 </dict>
 </plist>

@@ -375,14 +375,72 @@ struct ConnectedView: View {
         Text(bridge.voiceAvailability.statusText)
             .linkpointFont(13)
             .foregroundStyle(.secondary)
+        Text(bridge.voiceSessionState.statusText)
+            .linkpointFont(13)
+            .foregroundStyle(.secondary)
+            .accessibilityIdentifier("voice_session_status")
+        if let failure = bridge.voiceFailureMessage, !failure.isEmpty {
+            Text(failure)
+                .linkpointFont(13)
+                .foregroundStyle(.red)
+                .accessibilityIdentifier("voice_failure_message")
+        }
         if let notice = bridge.selfModeratorMutedNotice {
             Text(notice)
                 .linkpointFont(13)
                 .foregroundStyle(.secondary)
         }
-        Text("Voice calls are not wired yet — this line reports the region's voice availability only.")
-            .linkpointFont(13)
-            .foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
+                if bridge.voiceSessionState.isActive {
+                    Button("Leave voice") {
+                        bridge.leaveVoice()
+                    }
+                    .buttonStyle(.bordered)
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("voice_leave_button")
+                } else {
+                    Button("Join spatial voice") {
+                        bridge.joinSpatialVoice()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!bridge.voiceAvailability.permitsJoin)
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("voice_join_button")
+                }
+                Button(bridge.microphoneMuted ? "Unmute mic" : "Mute mic") {
+                    bridge.toggleMicrophoneMute()
+                }
+                .buttonStyle(.bordered)
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("voice_mute_button")
+            }
+            Text(bridge.isPushToTalkActive ? "Talking (release to mute)" : "Hold to talk")
+                .font(.callout.weight(.medium))
+                .padding(.horizontal, 16)
+                .frame(minWidth: 140, minHeight: 44)
+                .background(
+                    RoundedRectangle(cornerRadius: 10)
+                        .fill(bridge.isPushToTalkActive ? Color.accentColor : Color.secondary.opacity(0.18))
+                )
+                .foregroundStyle(bridge.isPushToTalkActive ? Color.white : Color.primary)
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { _ in
+                            if !bridge.isPushToTalkActive {
+                                bridge.setPushToTalk(true)
+                            }
+                        }
+                        .onEnded { _ in
+                            bridge.setPushToTalk(false)
+                        }
+                )
+                .accessibilityAddTraits(.isButton)
+                .accessibilityLabel("Push to talk")
+                .accessibilityValue(bridge.isPushToTalkActive ? "Active" : "Inactive")
+                .accessibilityIdentifier("voice_ptt_button")
+        }
         // Mirror cycle 177: the world placeholder is keyed by the
         // selected render backend (the trunk's
         // `key(renderEngineBackend)` in Root.kt) — when the Metal
