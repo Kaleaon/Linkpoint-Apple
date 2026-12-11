@@ -404,6 +404,75 @@ final class DiagnosticsAndShellTests: XCTestCase {
         XCTAssertEqual(store.session?.phase, .failed)
     }
 
+    func testTeleportSessionTypedTargetsRetryAndCoreSync() {
+        let store = TeleportSessionStore()
+
+        // 1. Landmark target is preserved across progress, core sync, failure, and retry.
+        let landmarkTarget = TeleportTarget.landmark(
+            id: "11111111-2222-3333-4444-555555555555",
+            name: "Sandbox Plaza"
+        )
+        let started = store.startTeleportSession(target: landmarkTarget)
+        XCTAssertEqual(started.destination, "Sandbox Plaza")
+        XCTAssertEqual(started.target, landmarkTarget)
+
+        // Core refresh with no target retains the stored landmark UUID.
+        let coreFailure = TeleportSessionState(
+            active: true,
+            destination: "Sandbox Plaza",
+            regionName: "Sandbox",
+            phase: .failed,
+            stepPercent: 40,
+            statusText: "Teleport failed: Region busy",
+            error: "Region busy",
+            attemptId: 0
+        )
+        let synced = store.syncFromCore(coreFailure)
+        XCTAssertEqual(synced?.phase, .failed)
+        XCTAssertEqual(synced?.error, "Region busy")
+        XCTAssertEqual(synced?.regionName, "Sandbox")
+        XCTAssertEqual(synced?.target, landmarkTarget)
+
+        // Disconnected retry fails synchronously with deterministic message and keeps target.
+        var disconnectedLaunched = false
+        store.retryTeleport(isConnected: false) { _, _ in disconnectedLaunched = true }
+        XCTAssertFalse(disconnectedLaunched)
+        XCTAssertEqual(store.session?.phase, .failed)
+        XCTAssertEqual(store.session?.error, "Not connected to Second Life")
+        XCTAssertEqual(store.session?.target, landmarkTarget)
+
+        // Connected retry dispatches the exact landmark target with a fresh attempt id.
+        var retriedTarget: TeleportTarget?
+        var retriedAttempt: Int64 = 0
+        store.retryTeleport(isConnected: true) { target, attempt in
+            retriedTarget = target
+            retriedAttempt = attempt
+        }
+        XCTAssertEqual(retriedTarget, landmarkTarget)
+        XCTAssertGreaterThan(retriedAttempt, started.attemptId)
+        XCTAssertEqual(store.session?.phase, .initiating)
+        XCTAssertEqual(store.session?.target, landmarkTarget)
+
+        // 2. SLurl target dispatches region and coordinates on retry.
+        let slurl = SlurlDestination(region: "Ahern", x: 128, y: 64, z: 30)
+        let slurlTarget = TeleportTarget.slurl(slurl)
+        _ = store.startTeleportSession(target: slurlTarget)
+        store.failTeleportSession(reason: "Timeout")
+        retriedTarget = nil
+        store.retryTeleport(isConnected: true) { target, _ in retriedTarget = target }
+        XCTAssertEqual(retriedTarget, slurlTarget)
+        XCTAssertEqual(store.session?.destination, "Ahern (128, 64, 30)")
+
+        // 3. Home target dispatches .home on retry and clears on nil core sync.
+        _ = store.startTeleportSession(target: .home)
+        store.failTeleportSession(reason: "Offline")
+        retriedTarget = nil
+        store.retryTeleport(isConnected: true) { target, _ in retriedTarget = target }
+        XCTAssertEqual(retriedTarget, .home)
+        XCTAssertNil(store.syncFromCore(nil))
+        XCTAssertNil(store.session)
+    }
+
     func testAccessibilityRemapConflictDetection() {
         let forward = AccessibilityRemapAction.avatarActions[0]
         let backward = AccessibilityRemapAction.avatarActions[1]

@@ -315,6 +315,13 @@ struct ConnectedView: View {
         return false
     }
 
+    /// Whether periodic teleport session polling should be active.
+    /// Flipping to `false` (on disconnect, cancel, or core auto-clear)
+    /// cancels the sheet's structured `.task(id:)` polling loop.
+    private var teleportPollActive: Bool {
+        isConnected && bridge.teleportSession != nil
+    }
+
     /// The L$ balance button's label (mirror cycle 77): the balance
     /// when the core has reported one, "L$ —" until the first
     /// MoneyBalanceReply — never a guessed number.
@@ -650,8 +657,20 @@ struct ConnectedView: View {
                         onCancel: { bridge.cancelTeleportSession() },
                         onDismiss: { bridge.cancelTeleportSession() }
                     )
-                    .onAppear {
+                    .task(id: teleportPollActive) {
+                        guard teleportPollActive else { return }
                         bridge.refreshTeleportSession()
+                        while !Task.isCancelled && isConnected && bridge.teleportSession != nil {
+                            do {
+                                try await Task.sleep(for: .milliseconds(250))
+                            } catch {
+                                break
+                            }
+                            guard !Task.isCancelled && isConnected && bridge.teleportSession != nil else {
+                                break
+                            }
+                            bridge.refreshTeleportSession()
+                        }
                     }
                 }
             }
