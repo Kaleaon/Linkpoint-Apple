@@ -71,6 +71,20 @@ struct AppearanceView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
+                    // The live preview card (cycle 350, R2): Android
+                    // mounts `LiveDesignPreviewCard` first in the
+                    // appearance panel, above the layout-pack
+                    // section (`AppearancePicker.kt:175-180`). iOS
+                    // mounts it here, above the "Layout pack"
+                    // header. The CRT state is `false` until R5
+                    // lands the CRT pref (D350-1) — there is no
+                    // `crtEffectsEnabled` on iOS yet and no
+                    // `CrtScanlineOverlay` to mount.
+                    LiveDesignPreviewCard(
+                        layout: theme.layout,
+                        palette: activePalette,
+                        crtEffectsEnabled: false
+                    )
                     Text(theme.header("Layout pack"))
                         .font(.headline)
                         .fontWeight(.semibold)
@@ -225,7 +239,10 @@ private struct LayoutPackTile: View {
 
 /// Miniature schematic showing where navigation & chrome live for
 /// each layout pack — the Android Canvas preview in SwiftUI shapes.
-private struct LayoutWireframePreview: View {
+// (Cycle 350: internal, not private — the R2
+// `LiveDesignPreviewCard` in `AppearancePreview.swift` renders
+// the same preview at 72x48. Nothing else changes.)
+struct LayoutWireframePreview: View {
     var chrome: NavChrome
     var selected: Bool
 
@@ -242,9 +259,29 @@ private struct LayoutWireframePreview: View {
     private var muted: Color { theme.scheme.outlineVariant.color }
     private var surface: Color { theme.scheme.surfaceVariant.color }
 
+    /// The Android `LayoutWireframePreview` corner-radius table
+    /// (`AppearancePicker.kt:819-827`): BOTTOM_DOCK 6,
+    /// ORBITAL_HUD / LIQUID_GLASS 10, M3 9, LCARS 8,
+    /// COMPACT_DOCK / STARGATE 3, TOP_PIVOT / BOTTOM_EDITORIAL 0,
+    /// else 2. (V-907.3: the cycle-337 frame was 6 for bottomDock /
+    /// lcars / orbitalHud and 0 otherwise — wrong for LCARS,
+    /// ORBITAL_HUD, LIQUID_GLASS, M3, COMPACT_DOCK / STARGATE and
+    /// BOTTOM_TERMINAL.)
+    private var wireframeCornerRadius: CGFloat {
+        switch chrome {
+        case .bottomDock: return 6
+        case .orbitalHud, .liquidGlass: return 10
+        case .m3Expressive: return 9
+        case .lcarsSplitFrame: return 8
+        case .compactDock, .stargateCommand: return 3
+        case .topPivot, .bottomEditorial: return 0
+        default: return 2
+        }
+    }
+
     var body: some View {
         ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: chrome == .bottomDock || chrome == .lcarsSplitFrame || chrome == .orbitalHud ? 6 : 0)
+            RoundedRectangle(cornerRadius: wireframeCornerRadius)
                 .fill(frameBackground)
             switch chrome {
             case .bottomDock:
@@ -328,54 +365,126 @@ private struct LayoutWireframePreview: View {
                 }
                 .padding(2)
             case .pipBoy:
-                // CRT wrist console: notched top tabs over a
-                // telemetry bar with a scanline accent.
-                VStack(spacing: 2) {
-                    HStack(spacing: 2) {
-                        Rectangle().fill(accent).frame(width: 8, height: 4)
-                        Rectangle().fill(muted).frame(width: 8, height: 4)
-                        Rectangle().fill(accent).frame(width: 8, height: 4)
-                    }
-                    Rectangle().fill(surface)
-                    Rectangle().fill(accent).frame(height: 3)
-                }
-                .padding(2)
-            case .stargateCommand:
-                // 7-chevron telemetry strip over an angular frame.
-                VStack(spacing: 2) {
-                    HStack(spacing: 1) {
-                        ForEach(0..<7, id: \.self) { _ in
-                            Rectangle().fill(accent).frame(width: 3, height: 4)
+                // Android `LayoutWireframePreview` PIP_BOY arm
+                // (`AppearancePicker.kt:901-916`): notched top CRT
+                // tab bar + 2 scanlines at 42%/58% α0.25 + 3
+                // segmented telemetry blocks, first accent.
+                // (V-907.2: the cycle-337 arm drew 3 top tabs + a
+                // full-width accent bar and had no scanlines and
+                // no segmented footer.)
+                GeometryReader { geo in
+                    let w = geo.size.width
+                    let h = geo.size.height
+                    let segW = (w - 8) / 3
+                    ZStack(alignment: .topLeading) {
+                        // Notched tab bar: accent rule + accent
+                        // tab (28% wide).
+                        Rectangle()
+                            .fill(accent)
+                            .frame(width: w - 4, height: 1.5)
+                            .offset(x: 2, y: 6.25)
+                        Rectangle()
+                            .fill(accent)
+                            .frame(width: w * 0.28, height: 4)
+                            .offset(x: 4, y: 3)
+                        // Phosphor screen.
+                        Rectangle()
+                            .fill(surface)
+                            .frame(width: w - 4, height: h - 16)
+                            .offset(x: 2, y: 9)
+                        // Scanlines at 42% / 58% of the frame
+                        // height, α0.25.
+                        Rectangle()
+                            .fill(accent.opacity(0.25))
+                            .frame(width: w - 6, height: 1)
+                            .offset(x: 3, y: h * 0.42)
+                        Rectangle()
+                            .fill(accent.opacity(0.25))
+                            .frame(width: w - 6, height: 1)
+                            .offset(x: 3, y: h * 0.58)
+                        // Segmented telemetry footer: first
+                        // segment accent, rest muted.
+                        ForEach(0..<3, id: \.self) { i in
+                            Rectangle()
+                                .fill(i == 0 ? accent : muted)
+                                .frame(width: segW, height: 3)
+                                .offset(x: 2 + CGFloat(i) * (segW + 2), y: h - 5)
                         }
                     }
-                    Rectangle().fill(surface)
-                    Rectangle().fill(muted).frame(height: 3)
                 }
-                .padding(2)
+            case .stargateCommand:
+                // Android `:917-925`: 7-chevron strip at top,
+                // index 2 accent, rest muted; surface viewport;
+                // accent bottom dock. (V-907.2: the cycle-337
+                // arm accented all 7 chevrons and drew the
+                // bottom bar muted.)
+                GeometryReader { geo in
+                    let w = geo.size.width
+                    let h = geo.size.height
+                    let segW = (w - 10) / 7
+                    ZStack(alignment: .topLeading) {
+                        ForEach(0..<7, id: \.self) { i in
+                            Rectangle()
+                                .fill(i == 2 ? accent : muted)
+                                .frame(width: segW, height: 3)
+                                .offset(x: 2 + CGFloat(i) * (segW + 1), y: 2)
+                        }
+                        Rectangle()
+                            .fill(surface)
+                            .frame(width: w - 4, height: h - 14)
+                            .offset(x: 2, y: 7)
+                        Rectangle()
+                            .fill(accent)
+                            .frame(width: w - 4, height: 3)
+                            .offset(x: 2, y: h - 5)
+                    }
+                }
             case .liquidGlass:
-                // Frosted floating capsule dock, airy pill radii.
-                VStack(spacing: 2) {
-                    Rectangle().fill(surface)
-                    Capsule()
-                        .fill(accent)
-                        .frame(height: 5)
-                        .padding(.horizontal, 6)
-                    Capsule()
-                        .fill(muted)
-                        .frame(height: 3)
-                        .padding(.horizontal, 10)
+                // Android `:926-931`: α0.45 canopy + surface +
+                // accent dock pill (radius 8). (V-907.2: the
+                // cycle-337 arm had no canopy and drew a muted
+                // capsule the trunk does not draw.)
+                GeometryReader { geo in
+                    let w = geo.size.width
+                    let h = geo.size.height
+                    ZStack(alignment: .topLeading) {
+                        RoundedRectangle(cornerRadius: 6)
+                            .fill(accent.opacity(0.45))
+                            .frame(width: w - 10, height: 5)
+                            .offset(x: 5, y: 2)
+                        RoundedRectangle(cornerRadius: 6)
+                            .fill(surface)
+                            .frame(width: w - 6, height: h - 17)
+                            .offset(x: 3, y: 9)
+                        RoundedRectangle(cornerRadius: 8)
+                            .fill(accent)
+                            .frame(width: w - 12, height: 5)
+                            .offset(x: 6, y: h - 7)
+                    }
                 }
-                .padding(3)
             case .m3Expressive:
-                // Bold pill indicator over expressive type bars.
-                VStack(alignment: .leading, spacing: 2) {
-                    Capsule()
-                        .fill(accent)
-                        .frame(width: 24, height: 5)
-                    Rectangle().fill(surface)
-                    Rectangle().fill(muted).frame(width: 18, height: 3)
+                // Android `:932-937`: surface viewport + muted
+                // bar + accent pill at the BOTTOM (0.16w, 0.28w
+                // wide, 3.5 tall). (V-907.2: the cycle-337 arm
+                // put the accent pill on TOP.)
+                GeometryReader { geo in
+                    let w = geo.size.width
+                    let h = geo.size.height
+                    ZStack(alignment: .topLeading) {
+                        RoundedRectangle(cornerRadius: 6)
+                            .fill(surface)
+                            .frame(width: w - 4, height: h - 11)
+                            .offset(x: 2, y: 3)
+                        Rectangle()
+                            .fill(muted.opacity(0.5))
+                            .frame(width: w - 4, height: 5)
+                            .offset(x: 2, y: h - 7)
+                        RoundedRectangle(cornerRadius: 4)
+                            .fill(accent)
+                            .frame(width: w * 0.28, height: 3.5)
+                            .offset(x: w * 0.16, y: h - 6)
+                    }
                 }
-                .padding(2)
             }
         }
     }

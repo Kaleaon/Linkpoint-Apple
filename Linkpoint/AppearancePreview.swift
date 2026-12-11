@@ -1,0 +1,213 @@
+// AppearancePreview.swift — Mirror cycle 350 (STAGED, not landed)
+//
+// The Android `LiveDesignPreviewCard` (`AppearancePicker.kt:273-356`,
+// blob `5e08c1e3…` at Android `d7557524`, commit `a60b1d1c`,
+// v2.0.0.106) as SwiftUI: the live card showing the currently
+// selected Layout Pack × Colour Pack, with the 72x48 wireframe
+// preview, the chrome-formatted title, the pack subtitle, and the
+// palette-family + status badges. This leg (R2) is the second bounded
+// piece of the §1c remainder (R1 SettingsThemeStyle staged cycle
+// 349; R3 PeopleScreens, R4 MoreScreens, R5 DesignPackShells + Root
+// dispatch + CRT riders follow).
+//
+// iOS PARAMETERS (translation, never a copy of Android code):
+// - dp == pt for layout (1:1). The card is a SwiftUI view in the
+//   `AppearanceView` sheet (NavigationStack + ScrollView), not a
+//   ModalBottomSheet; touch-first, single-window phone/tablet.
+// - `MaterialTheme.shapes.medium` is the pack `cornerMedium`
+//   (the same mapping `LayoutPackTile` already uses).
+// - `SettingsThemeStyle.formatTitle` does not exist on iOS (R1
+//   staged only the tables + header mark), so the title rule is
+//   inlined here as `previewTitle`: uppercase iff
+//   `layout.uppercaseHeaders` — the trunk rule
+//   (`SettingsThemeStyle.kt:83-84`). If a later leg ports
+//   `formatTitle` to `SettingsThemeStyle`, this card should call
+//   it instead (D350-2, optional follow-up, not required).
+// - The badge is the Android `SettingsAccentBadge`
+//   (`SettingsThemeStyle.kt:189-216`) translated with the iOS
+//   `ColorContrast` helpers (`blend` / `ensureMinContrast`, both
+//   present in `Theme.swift`): bg blends `surfaceContainerHigh`
+//   toward the accent by 0.24, fg is contrast-enforced to WCAG AA,
+//   border 1 pt accent α0.55 except TOP_PIVOT, shape from the
+//   staged-349 `SettingsThemeStyle.badgeShape` (cycle 349 lands
+//   before this leg, so the symbol resolves at landing).
+// - CRT (D350-1, R5 rider): the card takes `crtEffectsEnabled`
+//   only for the PIP_BOY badge ("CRT ON" / "CRT OFF"). There is
+//   no `CrtScanlineOverlay` on iOS and no `crtEffectsEnabled` host
+//   pref (s904 Q3, still open), so the overlay mount Android does
+//   (`AppearancePicker.kt:348-353`) is NOT included here — the
+//   mount site passes `false` until R5 lands the CRT pref. The
+//   badge then truthfully reads "CRT OFF".
+// - No movement, no dispatch, no `setMovement`: this piece touches
+//   no input path. Forward/back behaviour is unchanged — there is
+//   none on iOS to change (see LANDING-NOTE §5). V-910.1 is held:
+//   no chat-bar geometry is defined or touched here.
+// - No chat-bar geometry lives here. The V-910.1 correction from
+//   cycle 348 (LCARS chat-bar inputShape 20/10/20/10, feed
+//   16/8/8/8) is untouched by this piece and is NOT redefined:
+//   the staged `WorldChatBarGeometry.swift` (cycle 348) already
+//   carries the source values. Do not regress it.
+//
+// SOURCE PINS (fresh this leg, gh.py reads only):
+// - `AppearancePicker.kt` blob
+//   `5e08c1e3db9d14006bd766f0f0c3ff9b43d85c47` (42,958 B, 954
+//   lines; git-blob SHA recomputed locally, match). Diff
+//   `cea65f1a...a60b1d1c`: +279/−5 in this file (the compare is
+//   authoritative).
+// - `LayoutWireframePreview` arms reconciled against the same blob
+//   in `AppearanceViews.swift.patch` (this directory): V-907.2
+//   (four approximation deltas) and V-907.3 (frame-radius table)
+//   are closed by that patch, not by this file.
+
+import SwiftUI
+
+/// The live Layout Pack × Colour Pack preview card — the Android
+/// `LiveDesignPreviewCard`, in iOS parameters. Mounted first in the
+/// appearance sheet, above the layout-pack section (see the mount
+/// hunk in `AppearanceViews.swift.patch`).
+struct LiveDesignPreviewCard: View {
+    var layout: LayoutPack
+    var palette: PaletteDef
+    var crtEffectsEnabled: Bool = false
+
+    @Environment(\.linkpointTheme) private var theme
+
+    private var isPipBoy: Bool { layout.navChrome == .pipBoy }
+
+    /// The card title — `SettingsThemeStyle.formatTitle` applied
+    /// to the trunk's PIP_BOY-bracketed form
+    /// (`AppearancePicker.kt:313-317`): `"[ <layout> · <palette> ]"`
+    /// for PIP_BOY, `"<layout> · <palette>"` otherwise, uppercased
+    /// iff `layout.uppercaseHeaders`.
+    static func previewTitle(layout: LayoutPack, palette: PaletteDef) -> String {
+        let raw = layout.navChrome == .pipBoy
+            ? "[ \(layout.name) · \(palette.name) ]"
+            : "\(layout.name) · \(palette.name)"
+        return layout.uppercaseHeaders ? raw.uppercased() : raw
+    }
+
+    /// The card border width — `activeLayout.borderWidth`
+    /// coerced to at least 1 (`AppearancePicker.kt:288`).
+    static func cardBorderWidth(layout: LayoutPack) -> CGFloat {
+        max(layout.borderWidth, 1)
+    }
+
+    /// The badge texts, in render order: the palette-family badge,
+    /// then the PIP_BOY-only CRT badge ("CRT ON" / "CRT OFF") or
+    /// the Daylight / Dark badge for every other chrome
+    /// (`AppearancePicker.kt:336-346`).
+    static func badgeLabels(
+        layout: LayoutPack,
+        palette: PaletteDef,
+        crtEffectsEnabled: Bool
+    ) -> [String] {
+        var labels = [palette.family.label]
+        if layout.navChrome == .pipBoy {
+            labels.append(crtEffectsEnabled ? "CRT ON" : "CRT OFF")
+        } else {
+            labels.append(palette.light ? "Daylight" : "Dark")
+        }
+        return labels
+    }
+
+    var body: some View {
+        let borderWidth = Self.cardBorderWidth(layout: layout)
+        HStack(spacing: 12) {
+            LayoutWireframePreview(
+                chrome: layout.navChrome,
+                selected: true
+            )
+            .frame(width: 72, height: 48)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(Self.previewTitle(layout: layout, palette: palette))
+                    .font(.subheadline)
+                    .fontWeight(.bold)
+                    .foregroundStyle(theme.scheme.primary.color)
+                    .lineLimit(1)
+                Text(layout.subtitle)
+                    .font(.caption)
+                    .foregroundStyle(theme.scheme.onSurfaceVariant.color)
+                    .lineLimit(2)
+                HStack(spacing: 6) {
+                    AppearancePreviewBadge(
+                        text: palette.family.label,
+                        accent: theme.scheme.secondary,
+                        layout: layout
+                    )
+                    if isPipBoy {
+                        AppearancePreviewBadge(
+                            text: crtEffectsEnabled ? "CRT ON" : "CRT OFF",
+                            accent: crtEffectsEnabled
+                                ? theme.scheme.ok
+                                : theme.scheme.onSurfaceVariant,
+                            layout: layout
+                        )
+                    } else {
+                        AppearancePreviewBadge(
+                            text: palette.light ? "Daylight" : "Dark",
+                            accent: theme.scheme.info,
+                            layout: layout
+                        )
+                    }
+                }
+            }
+        }
+        .padding(12)
+        .background(
+            theme.scheme.surfaceContainer.color,
+            in: RoundedRectangle(cornerRadius: layout.cornerMedium)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: layout.cornerMedium)
+                .stroke(theme.scheme.primary.color.opacity(0.65), lineWidth: borderWidth)
+        )
+        .accessibilityIdentifier("appearance_live_preview_card")
+    }
+}
+
+/// The Android `SettingsAccentBadge` (`SettingsThemeStyle.kt:189-216`)
+/// in iOS parameters: shape from the staged-349
+/// `SettingsThemeStyle.badgeShape`, bg blends
+/// `surfaceContainerHigh` toward the accent by 0.24, fg is
+/// contrast-enforced to WCAG AA text, border 1 pt accent α0.55
+/// except TOP_PIVOT (which has no border), label text semibold
+/// with the pack's header letter-spacing rule.
+private struct AppearancePreviewBadge: View {
+    var text: String
+    var accent: LinkpointRGB
+    var layout: LayoutPack
+
+    @Environment(\.linkpointTheme) private var theme
+
+    private var shape: SettingsShape { SettingsThemeStyle.badgeShape(layout) }
+
+    var body: some View {
+        let bg = ColorContrast.blend(theme.scheme.surfaceContainerHigh, accent, 0.24)
+        let fg = ColorContrast.ensureMinContrast(fg: accent, bg: bg)
+        Text(layout.uppercaseHeaders ? text.uppercased() : text)
+            .font(.caption)
+            .fontWeight(.semibold)
+            .tracking(layout.uppercaseHeaders ? 0.9 : 0.2)
+            .foregroundStyle(fg.color)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 4)
+            .background(bg.color)
+            .clipToSettingsShape(shape)
+            .overlay(badgeBorder)
+    }
+
+    @ViewBuilder
+    private var badgeBorder: some View {
+        if layout.navChrome != .topPivot {
+            switch shape {
+            case .rectangle:
+                Rectangle().stroke(accent.color.opacity(0.55), lineWidth: 1)
+            case .rounded(let radius):
+                RoundedRectangle(cornerRadius: radius)
+                    .stroke(accent.color.opacity(0.55), lineWidth: 1)
+            case .pill:
+                Capsule().stroke(accent.color.opacity(0.55), lineWidth: 1)
+            }
+        }
+    }
+}
