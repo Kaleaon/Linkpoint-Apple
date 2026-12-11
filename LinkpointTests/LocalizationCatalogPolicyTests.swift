@@ -3,7 +3,11 @@
 // pending, UNVERIFIED-ON-APPLE. Python mirror:
 // LocalizationCatalogVectors.py.
 import XCTest
+#if canImport(LinkpointCore)
+@testable import LinkpointCore
+#else
 @testable import Linkpoint
+#endif
 
 final class LocalizationCatalogPolicyTests: XCTestCase {
     typealias P = LocalizationCatalogPolicy
