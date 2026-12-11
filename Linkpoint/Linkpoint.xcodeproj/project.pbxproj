@@ -324,6 +324,12 @@
 		A1B2C3D4E5F60252 /* DockedLayoutSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60251 /* DockedLayoutSettingsView.swift */; };
 		A1B2C3D4E5F6024E /* GamepadVisualMappingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6024D /* GamepadVisualMappingTests.swift */; };
 		A1B2C3D4E5F60254 /* AnimSlerp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60253 /* AnimSlerp.swift */; };
+		A1B2C3D4E5F603E2 /* WebRTC in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D4E5F603E1 /* WebRTC */; };
+		A1B2C3D4E5F603E3 /* IosWebRtcVoiceEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603E4 /* IosWebRtcVoiceEngine.swift */; };
+		A1B2C3D4E5F603E5 /* SoundAudioSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603E6 /* SoundAudioSettings.swift */; };
+		A1B2C3D4E5F603E7 /* VoiceMixerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603E8 /* VoiceMixerView.swift */; };
+		A1B2C3D4E5F603E9 /* SoundSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603EA /* SoundSettingsView.swift */; };
+		A1B2C3D4E5F603EB /* VoiceMixerAndAudioSettingsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603EC /* VoiceMixerAndAudioSettingsTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -657,6 +663,11 @@
 		A1B2C3D4E5F60251 /* DockedLayoutSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DockedLayoutSettingsView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6024D /* GamepadVisualMappingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GamepadVisualMappingTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60253 /* AnimSlerp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnimSlerp.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F603E4 /* IosWebRtcVoiceEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IosWebRtcVoiceEngine.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F603E6 /* SoundAudioSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundAudioSettings.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F603E8 /* VoiceMixerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceMixerView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F603EA /* SoundSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundSettingsView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F603EC /* VoiceMixerAndAudioSettingsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceMixerAndAudioSettingsTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -665,6 +676,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A1B2C3D4E5F600D2 /* linkpoint_base.xcframework in Frameworks */,
+				A1B2C3D4E5F603E2 /* WebRTC in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -919,6 +931,10 @@
 				A1B2C3D4E5F6038B /* weather_precip.mat */,
 				A1B2C3D4E5F60014 /* Info.plist */,
 				A1B2C3D4E5F600D1 /* linkpoint_base.xcframework */,
+				A1B2C3D4E5F603E4 /* IosWebRtcVoiceEngine.swift */,
+				A1B2C3D4E5F603E6 /* SoundAudioSettings.swift */,
+				A1B2C3D4E5F603E8 /* VoiceMixerView.swift */,
+				A1B2C3D4E5F603EA /* SoundSettingsView.swift */,
 			);
 			name = Linkpoint;
 			sourceTree = "<group>";
@@ -1015,6 +1031,7 @@
 				A1B2C3D4E5F602D1 /* ChatLogStoreTests.swift */,
 				A1B2C3D4E5F602CB /* ClientAoTests.swift */,
 				A1B2C3D4E5F602B7 /* VirtualTouchJoystickTests.swift */,
+				A1B2C3D4E5F603EC /* VoiceMixerAndAudioSettingsTests.swift */,
 			);
 			name = LinkpointTests;
 			path = ../LinkpointTests;
@@ -1045,6 +1062,9 @@
 			dependencies = (
 			);
 			name = Linkpoint;
+			packageProductDependencies = (
+				A1B2C3D4E5F603E1 /* WebRTC */,
+			);
 			productName = Linkpoint;
 			productReference = A1B2C3D4E5F60021 /* Linkpoint.app */;
 			productType = "com.apple.product-type.application";
@@ -1090,6 +1110,9 @@
 				en,
 			);
 			mainGroup = A1B2C3D4E5F60043;
+			packageReferences = (
+				A1B2C3D4E5F603E0 /* XCRemoteSwiftPackageReference "WebRTC" */,
+			);
 			productRefGroup = A1B2C3D4E5F60042 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
@@ -1358,6 +1381,10 @@
 				A1B2C3D4E5F602C4 /* ClientAoStore.swift in Sources */,
 				A1B2C3D4E5F602C2 /* ClientAo.swift in Sources */,
 				A1B2C3D4E5F602B4 /* VirtualTouchJoystick.swift in Sources */,
+				A1B2C3D4E5F603E3 /* IosWebRtcVoiceEngine.swift in Sources */,
+				A1B2C3D4E5F603E5 /* SoundAudioSettings.swift in Sources */,
+				A1B2C3D4E5F603E7 /* VoiceMixerView.swift in Sources */,
+				A1B2C3D4E5F603E9 /* SoundSettingsView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1445,6 +1472,7 @@
 				A1B2C3D4E5F602D0 /* ChatLogStoreTests.swift in Sources */,
 				A1B2C3D4E5F602CA /* ClientAoTests.swift in Sources */,
 				A1B2C3D4E5F602B6 /* VirtualTouchJoystickTests.swift in Sources */,
+				A1B2C3D4E5F603EB /* VoiceMixerAndAudioSettingsTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1723,6 +1751,25 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		A1B2C3D4E5F603E0 /* XCRemoteSwiftPackageReference "WebRTC" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/stasel/WebRTC.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 125.0.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		A1B2C3D4E5F603E1 /* WebRTC */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1B2C3D4E5F603E0 /* XCRemoteSwiftPackageReference "WebRTC" */;
+			productName = WebRTC;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = A1B2C3D4E5F60052 /* Project object */;
 }

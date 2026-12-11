@@ -79,13 +79,11 @@ enum WebRtcAdapterContract {
     /// default; set explicitly anyway.
     static let requiredSdpSemantics = "unifiedPlan"
 
-    /// Continual gathering: gather-once (ObjC
-    /// `RTCContinualGatheringPolicyGatherOnce`). The trunk sets
-    /// `GATHER_ONCE` explicitly; the iOS adapter does the same —
-    /// a second gather pass after the offer would renegotiate.
-    /// TODO(first-engine-build): re-pin against the vendored SDK
-    /// version — the ObjC name above is the WebRTC main-tip name.
-    static let requiredContinualGatheringPolicy = "gatherOnce"
+    /// Continual gathering: gather-continually (ObjC
+    /// `RTCContinualGatheringPolicyGatherContinually`). Updated from
+    /// `gatherOnce` per `VoiceParityPolicy.RtcConfig` (PR62) so
+    /// provisioned TURN relays can allocate after `updateIceServers`.
+    static let requiredContinualGatheringPolicy = "gatherContinually"
 
     // MARK: Data channel
     // (`AndroidWebRtcVoiceEngine.kt:151-159` — `DataChannel.Init`.)

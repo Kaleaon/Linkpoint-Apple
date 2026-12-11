@@ -234,7 +234,7 @@ struct DockedSessionHost: View {
             "automation": { AnyView(MacroConsoleView()) },
             "text_mode": { AnyView(TextModeView()) },
             "camera": { AnyView(CameraView()) },
-            "voice": { AnyView(VoiceModerationView()) },
+            "voice": { AnyView(VoiceMixerView()) },
         ]
     }
 }
@@ -257,7 +257,8 @@ struct ConnectedView: View {
     @State private var showingMinimap = false
     @State private var showingCamera = false
     @State private var showingLodSettings = false
-    @State private var showingVoiceModeration = false
+    @State private var showingVoiceMixer = false
+    @State private var showingSoundSettings = false
     @State private var showingPrivacy = false
     @State private var showingMotionSmoothing = false
     @State private var showingLanguage = false
@@ -380,9 +381,15 @@ struct ConnectedView: View {
                 .linkpointFont(13)
                 .foregroundStyle(.secondary)
         }
-        Text("Voice calls are not wired yet — this line reports the region's voice availability only.")
-            .linkpointFont(13)
-            .foregroundStyle(.secondary)
+        if bridge.voiceConnected {
+            Text("Voice: \(bridge.voiceChannelLabel) · \(bridge.microphoneMuted ? "Muted" : "Mic live")")
+                .linkpointFont(13)
+                .foregroundStyle(.secondary)
+        } else if let voiceStatus = bridge.voiceStatusMessage {
+            Text(voiceStatus)
+                .linkpointFont(13)
+                .foregroundStyle(.secondary)
+        }
         // Mirror cycle 177: the world placeholder is keyed by the
         // selected render backend (the trunk's
         // `key(renderEngineBackend)` in Root.kt) — when the Metal
@@ -445,9 +452,10 @@ struct ConnectedView: View {
         Button("LOD") { showingLodSettings = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
-        Button("Voice moderation") { showingVoiceModeration = true }
+        Button("Voice") { showingVoiceMixer = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
+            .accessibilityIdentifier("session_voice_button")
         Button("Privacy") { showingPrivacy = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
@@ -455,6 +463,10 @@ struct ConnectedView: View {
 
     @ViewBuilder
     private var settingsFeatureButtons: some View {
+        Button("Sound & voice") { showingSoundSettings = true }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
+            .accessibilityIdentifier("session_sound_settings_button")
         Button("Motion smoothing") { showingMotionSmoothing = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
@@ -569,7 +581,14 @@ struct ConnectedView: View {
             .sheet(isPresented: $showingCamera) { CameraView() }
             .sheet(isPresented: $showingDirector) { DirectorView() }
             .sheet(isPresented: $showingLodSettings) { LodSettingsView() }
-            .sheet(isPresented: $showingVoiceModeration) { VoiceModerationView() }
+            .sheet(isPresented: $showingVoiceMixer) {
+                VoiceMixerView()
+                    .environmentObject(bridge)
+            }
+            .sheet(isPresented: $showingSoundSettings) {
+                SoundSettingsView()
+                    .environmentObject(bridge)
+            }
             .sheet(isPresented: $showingPrivacy) { RecordingConsentView() }
             .sheet(isPresented: $showingMotionSmoothing) { MotionInterpolationView() }
     }

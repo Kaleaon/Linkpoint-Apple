@@ -87,9 +87,11 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
-	<!-- No UIBackgroundModes are declared in this milestone: the
-	     session is not kept alive in the background, and no
-	     background fetch / audio / VoIP mode is claimed. See
-	     docs/LOGIN-IOS.md. -->
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Linkpoint uses the microphone for spatial and group voice chat with nearby residents.</string>
+	<!-- No UIBackgroundModes are declared in this milestone: voice calls
+	     are foreground-only, the session is not kept alive in the background,
+	     and no background fetch / audio / VoIP mode is claimed. See
+	     VoiceEngineContract.backgroundAudioDecision and docs/LOGIN-IOS.md. -->
 </dict>
 </plist>

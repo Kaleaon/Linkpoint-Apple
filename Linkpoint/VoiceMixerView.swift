@@ -1,0 +1,338 @@
+// Linkpoint for iOS — unified WebRTC voice mixer & moderation view.
+//
+// Opened from `ConnectedView`, `DockedSessionHost` ("voice"),
+// `WorldEssentialsCockpit` ("Voice"), and `SoundSettingsView`.
+//
+// Guardrails honoured:
+// - Single-source reactive mute: observes `bridge.microphoneMuted` directly
+//   with no per-view copy (`VoiceParityPolicy`).
+// - Moderation separation (D-VMM-3 / D-VMM-4 / D-VMM-5): personal mute
+//   ("Mute for me only" / "Unmute for me") and per-speaker volume sliders
+//   stay on the participant row; moderator actions live ONLY inside the
+//   "Moderation options" context menu, shown ONLY when `bridge.isVoiceModerator`.
+// - Listen-only recovery: clearly surfaces listen-only mode when iOS
+//   microphone permission is denied, with a direct link to iOS Settings.
+
+import SwiftUI
+import UIKit
+
+struct VoiceMixerView: View {
+    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(\.dismiss) private var dismiss
+    @State private var showingSoundSettings = false
+
+    var body: some View {
+        NavigationStack {
+            List {
+                // Self-moderator-mute banner (VoiceEvent.SelfModeratorMuted):
+                // carries NO moderator name (O-B8.12-7) and never re-enables mic.
+                if let notice = bridge.selfModeratorMutedNotice {
+                    Section {
+                        HStack(alignment: .top) {
+                            Text(notice)
+                                .font(.callout)
+                            Spacer()
+                            Button("Dismiss") {
+                                bridge.dismissSelfModeratorMuteNotice()
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        }
+                    }
+                }
+
+                // Voice channel connection & reactive mute controls.
+                Section("Voice channel") {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Label(
+                                bridge.voiceConnected ? bridge.voiceChannelLabel : "Not connected",
+                                systemImage: bridge.voiceConnected ? "waveform.circle.fill" : "waveform.circle"
+                            )
+                            .font(.headline)
+                            Spacer()
+                            if bridge.voiceListenOnly {
+                                Text("Listen-only")
+                                    .font(.caption.weight(.semibold))
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 3)
+                                    .background(Color.orange.opacity(0.18))
+                                    .clipShape(Capsule())
+                            }
+                        }
+
+                        Text(bridge.voiceAvailability.statusText)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+
+                        if let status = bridge.voiceStatusMessage {
+                            Text(status)
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+
+                    // Join / Leave controls
+                    HStack(spacing: 10) {
+                        if bridge.voiceConnected || bridge.voiceConnecting {
+                            Button(role: .destructive) {
+                                bridge.leaveVoice(userInitiated: true)
+                            } label: {
+                                Label(
+                                    bridge.voiceConnecting ? "Cancel join" : "Leave voice",
+                                    systemImage: "phone.down.fill"
+                                )
+                                .frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .accessibilityIdentifier("voice_mixer_leave_button")
+                        } else {
+                            Button {
+                                bridge.joinSpatialVoice()
+                            } label: {
+                                Label("Join spatial voice", systemImage: "mic.fill")
+                                    .frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(!bridge.voiceAvailability.permitsJoin)
+                            .accessibilityIdentifier("voice_mixer_join_spatial_button")
+                        }
+                    }
+
+                    // Single-source reactive mute button observing bridge.microphoneMuted
+                    Button {
+                        bridge.toggleMicrophoneMute()
+                    } label: {
+                        HStack {
+                            Label(
+                                bridge.microphoneMuted ? "Microphone muted" : "Microphone live",
+                                systemImage: bridge.microphoneMuted ? "mic.slash.fill" : "mic.fill"
+                            )
+                            Spacer()
+                            Text(bridge.microphoneMuted ? "Unmute" : "Mute")
+                                .font(.subheadline.weight(.semibold))
+                        }
+                    }
+                    .tint(bridge.microphoneMuted ? .secondary : .green)
+                    .disabled(bridge.voiceListenOnly && bridge.voiceMicrophonePermissionDenied)
+                    .accessibilityIdentifier("voice_mixer_mute_button")
+
+                    if bridge.voiceMicrophonePermissionDenied {
+                        HStack {
+                            Text("Microphone access is off in iOS Settings. Voice runs in listen-only mode.")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Button("Settings") {
+                                if let url = URL(string: UIApplication.openSettingsURLString) {
+                                    UIApplication.shared.open(url)
+                                }
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        }
+                    }
+                }
+
+                // Group voice join (multi-agent channels)
+                if !bridge.groupMemberships.isEmpty {
+                    Section("Group voice") {
+                        ForEach(bridge.groupMemberships) { group in
+                            HStack {
+                                Text(group.name)
+                                    .font(.body)
+                                Spacer()
+                                Button("Join") {
+                                    bridge.joinGroupVoice(groupId: group.id, groupName: group.name)
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                                .disabled(bridge.voiceConnecting || !bridge.voiceAvailability.permitsJoin)
+                            }
+                        }
+                    }
+                }
+
+                // Nearby speakers with speaking meters, per-speaker gain sliders,
+                // personal mute buttons, and separated moderator context menu.
+                Section("Nearby speakers") {
+                    if bridge.voiceParticipants.isEmpty {
+                        Text(
+                            bridge.voiceConnected
+                                ? "No other speakers in voice range right now."
+                                : "Join spatial or group voice to see active speakers and adjust volumes."
+                        )
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(bridge.voiceParticipants) { row in
+                            VoiceMixerParticipantRow(row: row)
+                        }
+                    }
+                }
+
+                // Embedded moderation status line (D-VMM-7)
+                if let moderationStatus = bridge.voiceModerationStatus {
+                    Section("Moderation") {
+                        Text(moderationStatus)
+                            .font(.callout)
+                    }
+                }
+
+                // Quick voice-processing settings + SoundSettingsView entry
+                Section("Voice processing") {
+                    AccessibleSwitchRow(title: "Echo cancellation", isOn: Binding(
+                        get: { bridge.voiceProcessingSettings.echoCancellation },
+                        set: { bridge.setEchoCancellation($0) }
+                    ))
+                    AccessibleSwitchRow(title: "Automatic gain control", isOn: Binding(
+                        get: { bridge.voiceProcessingSettings.automaticGainControl },
+                        set: { bridge.setAutomaticGainControl($0) }
+                    ))
+                    Stepper(
+                        "Noise suppression: \(bridge.voiceProcessingSettings.noiseSuppressionName)",
+                        value: Binding(
+                            get: { bridge.voiceProcessingSettings.noiseSuppressionLevel },
+                            set: { bridge.setNoiseSuppressionLevel($0) }
+                        ),
+                        in: VoiceProcessingSettingsValue.nsNone...VoiceProcessingSettingsValue.nsVeryHigh
+                    )
+                    Button {
+                        showingSoundSettings = true
+                    } label: {
+                        Label("All sound & audio settings", systemImage: "speaker.wave.2.fill")
+                    }
+                    .accessibilityIdentifier("voice_mixer_open_sound_settings")
+                }
+            }
+            .navigationTitle("Voice Mixer")
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+            .sheet(isPresented: $showingSoundSettings) {
+                SoundSettingsView()
+                    .environmentObject(bridge)
+            }
+            .onAppear {
+                // D-VMM-6: refresh moderation eligibility and participants fresh
+                // every time the mixer opens.
+                bridge.refreshVoiceAvailability()
+                bridge.refreshModerationContext()
+                bridge.refreshVoiceParticipants()
+            }
+        }
+    }
+}
+
+/// One participant row in `VoiceMixerView`: speaking indicator, level meter,
+/// per-speaker gain slider (server-side `"ug"` gain map), separate personal
+/// mute buttons (D-VMM-5), and moderator-only context menu (D-VMM-3/D-VMM-4).
+private struct VoiceMixerParticipantRow: View {
+    @EnvironmentObject private var bridge: SessionBridge
+    let row: VoiceParticipantRow
+
+    private var rankLabel: String {
+        bridge.trustRankLabel(for: row.id)
+    }
+
+    private var gainBinding: Binding<Float> {
+        Binding(
+            get: { bridge.peerGain(for: row.id) },
+            set: { bridge.setPeerGain(agentId: row.id, gain: $0) }
+        )
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Image(systemName: row.speaking ? "waveform" : "person.fill")
+                            .foregroundStyle(row.speaking ? .green : .secondary)
+                        Text(row.displayName)
+                            .font(.body.weight(.medium))
+                    }
+                    HStack(spacing: 8) {
+                        if let speaking = row.speakingText {
+                            Text(speaking)
+                                .font(.caption)
+                                .foregroundStyle(.green)
+                        }
+                        Text("Level \(row.levelPercent)%")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        if let muted = row.mutedTag {
+                            Text(muted)
+                                .font(.caption)
+                                .foregroundStyle(.orange)
+                        }
+                    }
+                }
+                Spacer()
+                Text("\(VoiceSpeakerGain.percent(for: bridge.peerGain(for: row.id)))%")
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+
+            // Speaking level meter
+            ProgressView(value: Double(min(max(row.level, 0), 1)))
+                .tint(row.speaking ? .green : .secondary)
+
+            // Per-speaker volume slider (server-side gain map, 0%–200%)
+            HStack(spacing: 8) {
+                Image(systemName: "speaker.fill")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Slider(
+                    value: gainBinding,
+                    in: VoiceSpeakerGain.minGain...VoiceSpeakerGain.maxGain,
+                    step: 0.05
+                )
+                .accessibilityLabel("Volume for \(row.displayName)")
+                Image(systemName: "speaker.wave.3.fill")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            // Personal mute buttons (D-VMM-5): strictly separate from moderator
+            // actions; plain buttons (D-VMM-4 no-toggle rule).
+            HStack(spacing: 8) {
+                Button("Mute for me only") {
+                    bridge.setPeerMuted(agentId: row.id, muted: true)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                Button("Unmute for me") {
+                    bridge.setPeerMuted(agentId: row.id, muted: false)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            }
+        }
+        .padding(.vertical, 4)
+        // Moderator context menu (D-VMM-3 / D-VMM-4 / D-VMM-5): present ONLY
+        // when the local user is currently a moderator.
+        .contextMenu {
+            if bridge.isVoiceModerator {
+                Menu("Moderation options") {
+                    Text("\(row.displayName) — \(rankLabel)")
+                    Button("Mute voice") {
+                        bridge.moderateMute(agentId: row.id, displayName: row.displayName)
+                    }
+                    Button("Unmute voice") {
+                        bridge.moderateUnmute(agentId: row.id, displayName: row.displayName)
+                    }
+                    Divider()
+                    Button("Mute all voices") {
+                        bridge.moderateMuteAll()
+                    }
+                    Button("Unmute all voices") {
+                        bridge.moderateUnmuteAll()
+                    }
+                }
+            }
+        }
+    }
+}
