@@ -380,6 +380,21 @@ enum LoginState: Equatable {
     case needsMfa(message: String)
     case failed(message: String)
     case connected(ConnectedSession)
+
+    var attemptPhase: LoginAttemptPhase {
+        switch self {
+        case .idle:
+            return .idle
+        case .working:
+            return .working
+        case .needsMfa:
+            return .needsMfa
+        case .failed:
+            return .failed
+        case .connected:
+            return .connected
+        }
+    }
 }
 
 /// What the connected screen needs from a LoginResult. The full
@@ -1316,8 +1331,9 @@ final class SessionBridge: ObservableObject {
     /// the request, run LoginClient.login, then start the session
     /// with the result. The MFA branch re-presents the login screen
     /// with the authenticator-code field (see LoginView).
-    func login(grid: linkpoint_base.Grid, name: String, password: String, start: String, mfaToken: String) {
-        guard case .idle = state, session == nil else { return }
+    func login(grid: linkpoint_base.Grid, name: String, password: String, start: String, mfaToken: String, rememberName: Bool) {
+        let phase = state.attemptPhase
+        guard canAttemptLogin(phase: phase, hasActiveSession: session != nil) else { return }
         // TPV compliance (mirror cycle 110, Android
         // ViewerHost.login, 41e8d244): never assert agree_to_tos
         // on the user's behalf. Login may proceed only after the
@@ -1328,6 +1344,7 @@ final class SessionBridge: ObservableObject {
             state = .failed(message: "Please read and accept \(grid.label)'s Terms of Service on the login screen before logging in.")
             return
         }
+        let resolvedMfaToken = effectiveLoginMfaToken(phase: phase, mfaToken: mfaToken)
         state = .working
         // TPV compliance (mirror cycle 110): the request carries
         // no viewerVersion / tosAccepted / criticalRead yet —
@@ -1342,7 +1359,7 @@ final class SessionBridge: ObservableObject {
             username: name,
             password: password,
             start: start,
-            mfaToken: mfaToken,
+            mfaToken: resolvedMfaToken,
             mfaHash: mfaHash(gridKey: grid.key, name: name),
             deviceId: deviceId,
             platformVersion: "iOS \(UIDevice.current.systemVersion)",
@@ -1352,7 +1369,7 @@ final class SessionBridge: ObservableObject {
             guard let self else { return }
             Task { @MainActor in
                 if let result {
-                    self.finishLogin(grid: grid, name: name, start: start, result: result)
+                    self.finishLogin(grid: grid, name: name, start: start, rememberName: rememberName, result: result)
                 } else if let failure = error as? LoginFailure {
                     // TODO(first-Xcode-build): pin the LoginFailure
                     // passthrough against the built framework — see
@@ -1384,7 +1401,8 @@ final class SessionBridge: ObservableObject {
         }
     }
 
-    private func finishLogin(grid: linkpoint_base.Grid, name: String, start: String, result: LoginResult) {
+    private func finishLogin(grid: linkpoint_base.Grid, name: String, start: String, rememberName: Bool, result: LoginResult) {
+        self.rememberName = rememberName
         if let hash = result.mfaHash, rememberName {
             saveMfaHash(hash, gridKey: grid.key, name: name)
         }
