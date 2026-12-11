@@ -373,13 +373,27 @@ import UIKit
 import linkpoint_base
 
 /// The login state machine, mirroring Android's LoginUi
-/// (Idle / Working / NeedsMfa / Failed) plus the connected state.
+/// (Idle / Working / NeedsMfa / Failed) plus the connected and
+/// recoverable disconnected states.
 enum LoginState: Equatable {
     case idle
     case working
     case needsMfa(message: String)
     case failed(message: String)
     case connected(ConnectedSession)
+    case disconnected(DisconnectedSession)
+}
+
+/// Recoverable disconnected session state shown when iOS suspends
+/// the app and the UDP circuit expires. Keeps the connected shell
+/// mounted while presenting a localized reconnect banner.
+struct DisconnectedSession: Equatable {
+    let session: ConnectedSession
+    let reasonKey: String?
+    let isReconnecting: Bool
+    let needsPassword: Bool
+    let needsMfa: Bool
+    let errorMessage: String?
 }
 
 /// What the connected screen needs from a LoginResult. The full
@@ -975,6 +989,15 @@ final class SessionBridge: ObservableObject {
     private let teleportSessionStore = TeleportSessionStore()
 
     private var session: ViewerSession?
+    /// Tracks the finite iOS background task grace window and
+    /// foreground health checks (no UIBackgroundModes required).
+    private var backgroundTaskTracker = BackgroundGraceReconnectPolicy.BackgroundTaskTracker()
+    /// RAM-only reconnect parameters for the active session. Never
+    /// persisted to UserDefaults, Keychain, or disk; cleared on
+    /// explicit logout, fatal auth failure, or process termination.
+    private var reconnectContext: BackgroundGraceReconnectPolicy.InMemoryReconnectContext?
+    /// Delayed post-foreground watchdog health re-check task.
+    private var foregroundWatchdogTask: Task<Void, Never>?
     private let http = linkpoint_base.HttpCFNetworkKt.createHttp()
     /// Wall-clock time the current ViewerSession was constructed
     /// (U-58): the core's animation clock (`animationNow()`) is
@@ -1225,6 +1248,19 @@ final class SessionBridge: ObservableObject {
                 self.evictTexturesForMemoryWarning()
             }
         }
+        // Clear any volatile in-memory reconnect credential and end
+        // any active background task immediately when the process
+        // terminates (no password ever survives process lifetime).
+        NotificationCenter.default.addObserver(
+            forName: UIApplication.willTerminateNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            guard let self else { return }
+            Task { @MainActor in
+                self.clearReconnectContextAndBackgroundTask()
+            }
+        }
         // Bug reporting (mirror cycle 35): restore the on-device
         // queue (a crashed run's reports go out first) and flush
         // on a background Task when automatic sending is on.
@@ -1312,6 +1348,21 @@ final class SessionBridge: ObservableObject {
 
     // MARK: - Login / logout
 
+    /// The session backing the connected shell, preserved across
+    /// `.connected` and `.disconnected` recovery states so SwiftUI
+    /// keeps `ConnectedView` / `DockedSessionHost` mounted without
+    /// tearing down view identity.
+    var activeShellSession: ConnectedSession? {
+        switch state {
+        case .connected(let session):
+            return session
+        case .disconnected(let disconnected):
+            return disconnected.session
+        default:
+            return nil
+        }
+    }
+
     /// Mirrors ViewerHost.login: guard against a double login, build
     /// the request, run LoginClient.login, then start the session
     /// with the result. The MFA branch re-presents the login screen
@@ -1352,7 +1403,7 @@ final class SessionBridge: ObservableObject {
             guard let self else { return }
             Task { @MainActor in
                 if let result {
-                    self.finishLogin(grid: grid, name: name, start: start, result: result)
+                    self.finishLogin(grid: grid, name: name, start: start, password: password, result: result)
                 } else if let failure = error as? LoginFailure {
                     // TODO(first-Xcode-build): pin the LoginFailure
                     // passthrough against the built framework — see
@@ -1384,7 +1435,150 @@ final class SessionBridge: ObservableObject {
         }
     }
 
-    private func finishLogin(grid: linkpoint_base.Grid, name: String, start: String, result: LoginResult) {
+    /// Re-establishes a dropped session from the recoverable
+    /// `.disconnected` state using the active session's grid, avatar
+    /// name, start location, device ID, and Keychain MFA hash. Uses
+    /// the RAM-only in-memory credential when available and prompts
+    /// for a password only when none is held in memory.
+    func reconnectSession(password: String? = nil, mfaToken: String = "") {
+        guard case .disconnected(let disconnected) = state, !disconnected.isReconnecting else { return }
+        guard var context = reconnectContext else {
+            state = .disconnected(DisconnectedSession(
+                session: disconnected.session,
+                reasonKey: disconnected.reasonKey,
+                isReconnecting: false,
+                needsPassword: true,
+                needsMfa: false,
+                errorMessage: "Session details are no longer available. Please log out and sign in again."
+            ))
+            return
+        }
+        let providedPassword = (password?.isEmpty == false) ? password : nil
+        if let providedPassword {
+            context.updatePassword(providedPassword)
+            reconnectContext = context
+        }
+        guard let effectivePassword = providedPassword ?? context.password, !effectivePassword.isEmpty else {
+            state = .disconnected(DisconnectedSession(
+                session: disconnected.session,
+                reasonKey: disconnected.reasonKey,
+                isReconnecting: false,
+                needsPassword: true,
+                needsMfa: disconnected.needsMfa,
+                errorMessage: disconnected.errorMessage
+            ))
+            return
+        }
+        let grid = Self.grid(forKey: context.gridKey)
+        guard TosAcceptance.isAccepted(gridKey: grid.key) else {
+            state = .disconnected(DisconnectedSession(
+                session: disconnected.session,
+                reasonKey: disconnected.reasonKey,
+                isReconnecting: false,
+                needsPassword: !context.hasPassword,
+                needsMfa: false,
+                errorMessage: "Please accept \(grid.label)'s Terms of Service before reconnecting."
+            ))
+            return
+        }
+        foregroundWatchdogTask?.cancel()
+        foregroundWatchdogTask = nil
+        session = nil
+        sessionCreatedAt = nil
+        state = .disconnected(DisconnectedSession(
+            session: disconnected.session,
+            reasonKey: disconnected.reasonKey,
+            isReconnecting: true,
+            needsPassword: false,
+            needsMfa: false,
+            errorMessage: nil
+        ))
+        let request = LoginRequest(
+            grid: grid,
+            username: context.avatarName,
+            password: effectivePassword,
+            start: context.startLocation,
+            mfaToken: mfaToken,
+            mfaHash: mfaHash(gridKey: grid.key, name: context.avatarName),
+            deviceId: deviceId,
+            platformVersion: "iOS \(UIDevice.current.systemVersion)",
+            platform: "iOS"
+        )
+        LoginClient.shared.login(http: http, req: request) { [weak self] result, error in
+            guard let self else { return }
+            Task { @MainActor in
+                // If the user explicitly logged out while reconnect was in flight, abort cleanly.
+                guard case .disconnected = self.state else { return }
+                if let result {
+                    self.finishLogin(
+                        grid: grid,
+                        name: context.avatarName,
+                        start: context.startLocation,
+                        password: effectivePassword,
+                        result: result,
+                        reconnectingFrom: disconnected
+                    )
+                } else if let failure = error as? LoginFailure {
+                    if failure.code == "critical_message" {
+                        self.criticalMessageSeenGridKey = grid.key
+                    }
+                    let outcome = BackgroundGraceReconnectPolicy.handleReconnectFailure(
+                        code: failure.code,
+                        mfaRequired: failure.mfaRequired,
+                        message: failure.message,
+                        context: &self.reconnectContext
+                    )
+                    self.state = .disconnected(DisconnectedSession(
+                        session: disconnected.session,
+                        reasonKey: disconnected.reasonKey,
+                        isReconnecting: false,
+                        needsPassword: outcome.needsPassword,
+                        needsMfa: outcome.needsMfa,
+                        errorMessage: outcome.errorMessage
+                    ))
+                } else if let error {
+                    let outcome = BackgroundGraceReconnectPolicy.handleReconnectFailure(
+                        code: nil,
+                        mfaRequired: false,
+                        message: "Could not connect: \(error.localizedDescription)",
+                        context: &self.reconnectContext
+                    )
+                    self.state = .disconnected(DisconnectedSession(
+                        session: disconnected.session,
+                        reasonKey: disconnected.reasonKey,
+                        isReconnecting: false,
+                        needsPassword: outcome.needsPassword,
+                        needsMfa: outcome.needsMfa,
+                        errorMessage: outcome.errorMessage
+                    ))
+                } else {
+                    let outcome = BackgroundGraceReconnectPolicy.handleReconnectFailure(
+                        code: nil,
+                        mfaRequired: false,
+                        message: "Reconnection failed",
+                        context: &self.reconnectContext
+                    )
+                    self.state = .disconnected(DisconnectedSession(
+                        session: disconnected.session,
+                        reasonKey: disconnected.reasonKey,
+                        isReconnecting: false,
+                        needsPassword: outcome.needsPassword,
+                        needsMfa: outcome.needsMfa,
+                        errorMessage: outcome.errorMessage
+                    ))
+                }
+            }
+        }
+    }
+
+    private func finishLogin(
+        grid: linkpoint_base.Grid,
+        name: String,
+        start: String,
+        password: String,
+        result: LoginResult,
+        reconnectingFrom: DisconnectedSession? = nil
+    ) {
         if let hash = result.mfaHash, rememberName {
             saveMfaHash(hash, gridKey: grid.key, name: name)
         }
@@ -1461,8 +1655,28 @@ final class SessionBridge: ObservableObject {
                 if let error {
                     self.session = nil
                     self.sessionCreatedAt = nil
-                    self.state = .failed(message: "Could not connect: \(error.localizedDescription)")
+                    if let disconnected = reconnectingFrom {
+                        self.state = .disconnected(DisconnectedSession(
+                            session: disconnected.session,
+                            reasonKey: disconnected.reasonKey,
+                            isReconnecting: false,
+                            needsPassword: !(self.reconnectContext?.hasPassword ?? false),
+                            needsMfa: false,
+                            errorMessage: "Could not connect: \(error.localizedDescription)"
+                        ))
+                    } else {
+                        self.reconnectContext = nil
+                        self.state = .failed(message: "Could not connect: \(error.localizedDescription)")
+                    }
                 } else {
+                    // Retain session reconnect metadata strictly in
+                    // RAM for foreground recovery; never persisted.
+                    self.reconnectContext = BackgroundGraceReconnectPolicy.InMemoryReconnectContext(
+                        gridKey: grid.key,
+                        avatarName: name,
+                        startLocation: start,
+                        password: password
+                    )
                     // U-58: load this account's animesh preferences
                     // and push them into the core before the world
                     // view can meet an animesh.
@@ -1718,14 +1932,21 @@ final class SessionBridge: ObservableObject {
 
     /// Mirrors ViewerHost.logout: session.logout() then back to idle.
     func logout() {
+        clearReconnectContextAndBackgroundTask()
         guard let session else {
-            state = .idle
+            resetSessionStateAfterLogout()
             return
         }
         state = .working
         session.logout { [weak self] _ in
             guard let self else { return }
             Task { @MainActor in
+                self.resetSessionStateAfterLogout()
+            }
+        }
+    }
+
+    private func resetSessionStateAfterLogout() {
                 self.session = nil
                 self.sessionCreatedAt = nil
                 // Bug reporting (mirror cycle 35): the report
@@ -1925,8 +2146,6 @@ final class SessionBridge: ObservableObject {
                 self.cmdLineAccount = nil
                 self.filterLogEntries = []
                 self.state = .idle
-            }
-        }
     }
 
     // MARK: - Animesh (U-58)
@@ -9001,17 +9220,160 @@ final class SessionBridge: ObservableObject {
         diagnosticsEndpointOverride = value
     }
 
-    /// Called from LinkpointApp on every scenePhase change. v1 does
-    /// not tear the session down on backgrounding and declares no
-    /// background modes: iOS may suspend the app, and on return the
-    /// bridge re-reads state. If the session died while suspended,
-    /// the next foregrounding surfaces the login screen again.
-    /// Background UDP keepalive is an open follow-up, not assumed.
+    /// Called from LinkpointApp on every scenePhase change.
+    ///
+    /// - On `.background` while `.connected`, requests a finite named
+    ///   `UIApplication` background task grace window (with no
+    ///   `UIBackgroundModes` declared in Info.plist) so brief app
+    ///   switches keep the UDP circuit alive.
+    /// - On `.active`, ends any active background task cleanly and
+    ///   checks the live `ViewerSession` connection state and UDP
+    ///   watchdog health. If still healthy, refreshes live session
+    ///   surfaces with zero UI reset; if the session dropped while
+    ///   suspended, transitions `LoginState` into `.disconnected` so
+    ///   the connected shell stays mounted with a localized reconnect
+    ///   banner instead of resetting to `LoginView`.
     func scenePhaseChanged(_ phase: ScenePhase) {
-        // No-op in this milestone beyond the documented contract
-        // above; the hook exists so the lifecycle decision has one
-        // home when the world view lands.
-        _ = phase
+        switch phase {
+        case .background:
+            foregroundWatchdogTask?.cancel()
+            foregroundWatchdogTask = nil
+            guard case .connected = state, session != nil else { return }
+            beginSessionBackgroundTask()
+        case .active:
+            let snapshot = backgroundTaskTracker.handleBecomeActive(now: Date())
+            if let taskId = snapshot.taskIdToEnd {
+                UIApplication.shared.endBackgroundTask(UIBackgroundTaskIdentifier(rawValue: taskId))
+            }
+            guard case .connected(let connectedSession) = state else { return }
+            evaluateForegroundSessionHealth(
+                connectedSession: connectedSession,
+                elapsedBackgroundSeconds: snapshot.elapsedBackgroundSeconds,
+                didExpire: snapshot.didExpire
+            )
+        case .inactive:
+            break
+        @unknown default:
+            break
+        }
+    }
+
+    private func beginSessionBackgroundTask() {
+        guard backgroundTaskTracker.prepareForBackground(isConnected: true, now: Date()) else { return }
+        let taskId = UIApplication.shared.beginBackgroundTask(
+            withName: BackgroundGraceReconnectPolicy.backgroundTaskName
+        ) { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.handleBackgroundTaskExpiration()
+            }
+        }
+        let rawId = taskId == .invalid
+            ? BackgroundGraceReconnectPolicy.invalidTaskIdentifier
+            : taskId.rawValue
+        if let previousId = backgroundTaskTracker.recordStartedTask(id: rawId) {
+            UIApplication.shared.endBackgroundTask(UIBackgroundTaskIdentifier(rawValue: previousId))
+        }
+    }
+
+    private func handleBackgroundTaskExpiration() {
+        if let taskId = backgroundTaskTracker.handleExpiration() {
+            UIApplication.shared.endBackgroundTask(UIBackgroundTaskIdentifier(rawValue: taskId))
+        }
+    }
+
+    private func clearReconnectContextAndBackgroundTask() {
+        reconnectContext = nil
+        foregroundWatchdogTask?.cancel()
+        foregroundWatchdogTask = nil
+        if let taskId = backgroundTaskTracker.resetForLogoutOrTermination() {
+            UIApplication.shared.endBackgroundTask(UIBackgroundTaskIdentifier(rawValue: taskId))
+        }
+    }
+
+    private var isCoreSessionConnected: Bool {
+        guard let session else { return false }
+        if let connectionState = session.state.value_ as? linkpoint_base.ConnectionState {
+            return connectionState == linkpoint_base.ConnectionState.connected
+        }
+        return true
+    }
+
+    private func evaluateForegroundSessionHealth(
+        connectedSession: ConnectedSession,
+        elapsedBackgroundSeconds: TimeInterval?,
+        didExpire: Bool
+    ) {
+        foregroundWatchdogTask?.cancel()
+        foregroundWatchdogTask = nil
+
+        let decision = BackgroundGraceReconnectPolicy.evaluateForegroundHealth(
+            coreIsConnected: isCoreSessionConnected,
+            elapsedBackgroundSeconds: elapsedBackgroundSeconds,
+            didExpire: didExpire
+        )
+        switch decision {
+        case .stayConnectedAndRefresh(let scheduleWatchdogRecheck):
+            refreshLiveSessionSurfaces()
+            if scheduleWatchdogRecheck {
+                scheduleForegroundWatchdogRecheck(connectedSession: connectedSession)
+            }
+        case .transitionToDisconnected(let reasonKey):
+            transitionToRecoverableDisconnected(
+                connectedSession: connectedSession,
+                reasonKey: reasonKey
+            )
+        }
+    }
+
+    private func scheduleForegroundWatchdogRecheck(connectedSession: ConnectedSession) {
+        let delayNs = UInt64(BackgroundGraceReconnectPolicy.watchdogRecheckDelaySeconds * 1_000_000_000)
+        foregroundWatchdogTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: delayNs)
+            guard let self, !Task.isCancelled else { return }
+            guard case .connected(let current) = self.state, current == connectedSession else { return }
+            if !self.isCoreSessionConnected {
+                self.transitionToRecoverableDisconnected(
+                    connectedSession: current,
+                    reasonKey: BackgroundGraceReconnectPolicy.disconnectedNoResponseKey
+                )
+            }
+        }
+    }
+
+    private func transitionToRecoverableDisconnected(
+        connectedSession: ConnectedSession,
+        reasonKey: String
+    ) {
+        foregroundWatchdogTask?.cancel()
+        foregroundWatchdogTask = nil
+        if let liveSession = session {
+            // Release the dead core session without resetting bridge
+            // state to `.idle` or clearing `reconnectContext`.
+            liveSession.logout { _ in }
+            session = nil
+            sessionCreatedAt = nil
+        }
+        state = .disconnected(DisconnectedSession(
+            session: connectedSession,
+            reasonKey: reasonKey,
+            isReconnecting: false,
+            needsPassword: !(reconnectContext?.hasPassword ?? false),
+            needsMfa: false,
+            errorMessage: nil
+        ))
+    }
+
+    /// Refreshes live in-session surfaces after returning to `.active`
+    /// within the background grace window.
+    func refreshLiveSessionSurfaces() {
+        guard case .connected = state else { return }
+        refreshVoiceAvailability()
+        refreshModerationContext()
+        refreshVoiceParticipants()
+        refreshNearbyRecordingConsent()
+        refreshScriptDialogs()
+        refreshGroupChat()
+        refreshTeleportSession()
     }
 
     // MARK: - Device id (Keychain)

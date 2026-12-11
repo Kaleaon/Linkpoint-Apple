@@ -83,6 +83,7 @@
 		A1B2C3D4E5F6034C /* AgentWearablesFoundationPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6034D /* AgentWearablesFoundationPolicy.swift */; };
 		A1B2C3D4E5F60350 /* NetworkHandoverRecoveryPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60351 /* NetworkHandoverRecoveryPolicy.swift */; };
 		A1B2C3D4E5F60356 /* BackgroundSessionPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60357 /* BackgroundSessionPolicy.swift */; };
+		A1B2C3D4E5F603D8 /* BackgroundGraceReconnect.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603D9 /* BackgroundGraceReconnect.swift */; };
 		A1B2C3D4E5F6035A /* RendererCrashSafetyPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6035B /* RendererCrashSafetyPolicy.swift */; };
 		A1B2C3D4E5F6035E /* SafeListRowPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6035F /* SafeListRowPolicy.swift */; };
 		A1B2C3D4E5F60362 /* GpuSkinningPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60363 /* GpuSkinningPolicy.swift */; };
@@ -198,6 +199,7 @@
 		A1B2C3D4E5F60352 /* NetworkHandoverRecoveryPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60353 /* NetworkHandoverRecoveryPolicyTests.swift */; };
 		A1B2C3D4E5F60354 /* NotecardCodecBC1Tests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60355 /* NotecardCodecBC1Tests.swift */; };
 		A1B2C3D4E5F60358 /* BackgroundSessionPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60359 /* BackgroundSessionPolicyTests.swift */; };
+		A1B2C3D4E5F603DA /* BackgroundGraceReconnectTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603DB /* BackgroundGraceReconnectTests.swift */; };
 		A1B2C3D4E5F6035C /* RendererCrashSafetyPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6035D /* RendererCrashSafetyPolicyTests.swift */; };
 		A1B2C3D4E5F60360 /* SafeListRowPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60361 /* SafeListRowPolicyTests.swift */; };
 		A1B2C3D4E5F60364 /* GpuSkinningPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60365 /* GpuSkinningPolicyTests.swift */; };
@@ -411,6 +413,7 @@
 		A1B2C3D4E5F6034D /* AgentWearablesFoundationPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentWearablesFoundationPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60351 /* NetworkHandoverRecoveryPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkHandoverRecoveryPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60357 /* BackgroundSessionPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundSessionPolicy.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F603D9 /* BackgroundGraceReconnect.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundGraceReconnect.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6035B /* RendererCrashSafetyPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RendererCrashSafetyPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6035F /* SafeListRowPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SafeListRowPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60363 /* GpuSkinningPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GpuSkinningPolicy.swift; sourceTree = "<group>"; };
@@ -526,6 +529,7 @@
 		A1B2C3D4E5F60353 /* NetworkHandoverRecoveryPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkHandoverRecoveryPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60355 /* NotecardCodecBC1Tests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotecardCodecBC1Tests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60359 /* BackgroundSessionPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundSessionPolicyTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F603DB /* BackgroundGraceReconnectTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundGraceReconnectTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6035D /* RendererCrashSafetyPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RendererCrashSafetyPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60361 /* SafeListRowPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SafeListRowPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60365 /* GpuSkinningPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GpuSkinningPolicyTests.swift; sourceTree = "<group>"; };
@@ -753,6 +757,7 @@
 				A1B2C3D4E5F6034D /* AgentWearablesFoundationPolicy.swift */,
 				A1B2C3D4E5F60351 /* NetworkHandoverRecoveryPolicy.swift */,
 				A1B2C3D4E5F60357 /* BackgroundSessionPolicy.swift */,
+				A1B2C3D4E5F603D9 /* BackgroundGraceReconnect.swift */,
 				A1B2C3D4E5F6035B /* RendererCrashSafetyPolicy.swift */,
 				A1B2C3D4E5F6035F /* SafeListRowPolicy.swift */,
 				A1B2C3D4E5F60363 /* GpuSkinningPolicy.swift */,
@@ -964,6 +969,7 @@
 				A1B2C3D4E5F60353 /* NetworkHandoverRecoveryPolicyTests.swift */,
 				A1B2C3D4E5F60355 /* NotecardCodecBC1Tests.swift */,
 				A1B2C3D4E5F60359 /* BackgroundSessionPolicyTests.swift */,
+				A1B2C3D4E5F603DB /* BackgroundGraceReconnectTests.swift */,
 				A1B2C3D4E5F6035D /* RendererCrashSafetyPolicyTests.swift */,
 				A1B2C3D4E5F60361 /* SafeListRowPolicyTests.swift */,
 				A1B2C3D4E5F60365 /* GpuSkinningPolicyTests.swift */,
@@ -1194,6 +1200,7 @@
 				A1B2C3D4E5F6034C /* AgentWearablesFoundationPolicy.swift in Sources */,
 				A1B2C3D4E5F60350 /* NetworkHandoverRecoveryPolicy.swift in Sources */,
 				A1B2C3D4E5F60356 /* BackgroundSessionPolicy.swift in Sources */,
+				A1B2C3D4E5F603D8 /* BackgroundGraceReconnect.swift in Sources */,
 				A1B2C3D4E5F6035A /* RendererCrashSafetyPolicy.swift in Sources */,
 				A1B2C3D4E5F6035E /* SafeListRowPolicy.swift in Sources */,
 				A1B2C3D4E5F60362 /* GpuSkinningPolicy.swift in Sources */,
@@ -1392,6 +1399,7 @@
 				A1B2C3D4E5F60352 /* NetworkHandoverRecoveryPolicyTests.swift in Sources */,
 				A1B2C3D4E5F60354 /* NotecardCodecBC1Tests.swift in Sources */,
 				A1B2C3D4E5F60358 /* BackgroundSessionPolicyTests.swift in Sources */,
+				A1B2C3D4E5F603DA /* BackgroundGraceReconnectTests.swift in Sources */,
 				A1B2C3D4E5F6035C /* RendererCrashSafetyPolicyTests.swift in Sources */,
 				A1B2C3D4E5F60360 /* SafeListRowPolicyTests.swift in Sources */,
 				A1B2C3D4E5F60364 /* GpuSkinningPolicyTests.swift in Sources */,
