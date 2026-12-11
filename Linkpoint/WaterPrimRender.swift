@@ -137,7 +137,7 @@ struct WaterPrimParams: Equatable {
 /// normals only). `indices` triangulates the face (fan for the
 /// caps, quads for the sides); empty means vertex order, exactly
 /// as the trunk's `surfaceFootprint` falls back.
-struct WaterPrimMeshFace {
+struct WaterPrimMeshFace: Equatable {
     var faceIndex: Int
     /// Flat xyz triples, one per vertex.
     var positions: [Float]
@@ -150,7 +150,7 @@ struct WaterPrimMeshFace {
 }
 
 /// A prim's local-frame mesh — the trunk's `PrimMesh`.
-struct WaterPrimMesh {
+struct WaterPrimMesh: Equatable {
     var faces: [WaterPrimMeshFace]
 
     /// Axis-aligned bounds as (minX, minY, minZ, maxX, maxY, maxZ),
@@ -195,18 +195,22 @@ struct WaterPrimMesh {
     /// real mesh vertices. An empty index list falls back to
     /// vertex order, exactly as the trunk does.
     func triangulated() -> WaterPrimMesh {
+        var estimatedTriangles = 0
+        for face in faces {
+            let count = face.indices.isEmpty ? face.vertexCount : face.indices.count
+            estimatedTriangles += count / 3
+        }
         var out: [WaterPrimMeshFace] = []
+        out.reserveCapacity(estimatedTriangles)
         var next = 0
         for face in faces {
-            let idx = face.indices.isEmpty ? Array(0..<face.vertexCount) : face.indices
-            var i = 0
-            while i + 2 < idx.count {
-                let a = idx[i]
-                let b = idx[i + 1]
-                let c = idx[i + 2]
-                if (0..<face.vertexCount).contains(a)
-                    && (0..<face.vertexCount).contains(b)
-                    && (0..<face.vertexCount).contains(c) {
+            let vCount = face.vertexCount
+            if face.indices.isEmpty {
+                var i = 0
+                while i + 2 < vCount {
+                    let a = i
+                    let b = i + 1
+                    let c = i + 2
                     out.append(WaterPrimMeshFace(
                         faceIndex: next,
                         positions: [
@@ -221,8 +225,35 @@ struct WaterPrimMesh {
                         ],
                         indices: [0, 1, 2]))
                     next += 1
+                    i += 3
                 }
-                i += 3
+            } else {
+                let idx = face.indices
+                var i = 0
+                while i + 2 < idx.count {
+                    let a = idx[i]
+                    let b = idx[i + 1]
+                    let c = idx[i + 2]
+                    if a >= 0 && a < vCount
+                        && b >= 0 && b < vCount
+                        && c >= 0 && c < vCount {
+                        out.append(WaterPrimMeshFace(
+                            faceIndex: next,
+                            positions: [
+                                face.positions[a * 3], face.positions[a * 3 + 1], face.positions[a * 3 + 2],
+                                face.positions[b * 3], face.positions[b * 3 + 1], face.positions[b * 3 + 2],
+                                face.positions[c * 3], face.positions[c * 3 + 1], face.positions[c * 3 + 2],
+                            ],
+                            normals: [
+                                face.normals[a * 3], face.normals[a * 3 + 1], face.normals[a * 3 + 2],
+                                face.normals[b * 3], face.normals[b * 3 + 1], face.normals[b * 3 + 2],
+                                face.normals[c * 3], face.normals[c * 3 + 1], face.normals[c * 3 + 2],
+                            ],
+                            indices: [0, 1, 2]))
+                        next += 1
+                    }
+                    i += 3
+                }
             }
         }
         return WaterPrimMesh(faces: out)
@@ -816,23 +847,68 @@ enum WaterPrimRender {
         waterLevel: Float,
         worldPosition: CameraVec3,
         worldRotation: CameraQuat,
-        scale: CameraVec3
+        scale: CameraVec3,
+        localBounds: [Float]? = nil
     ) -> Bool {
         if eye.z >= waterLevel { return false }
-        let dir = CameraVec3(x: 1, y: 0.317, z: 0.113).normalized()
+        if abs(scale.x) < 1e-6 || abs(scale.y) < 1e-6 || abs(scale.z) < 1e-6 { return false }
+
+        // Transform eye and ray direction into the prim's local space once.
+        // Keep `localDir` unnormalized so the ray parameter `t` stays in world
+        // meters and `t > 1e-4` remains mathematically identical to world space.
+        let invScale = CameraVec3(x: 1 / scale.x, y: 1 / scale.y, z: 1 / scale.z)
+        let relEye = worldRotation.unrotate(eye - worldPosition)
+        let localEye = CameraVec3(
+            x: relEye.x * invScale.x,
+            y: relEye.y * invScale.y,
+            z: relEye.z * invScale.z
+        )
+
+        guard let b = localBounds ?? mesh.bounds(), b.count >= 6 else { return false }
+        if localEye.x < b[0] || localEye.x > b[3]
+            || localEye.y < b[1] || localEye.y > b[4]
+            || localEye.z < b[2] || localEye.z > b[5] {
+            return false
+        }
+
+        let worldDir = CameraVec3(x: 1, y: 0.317, z: 0.113).normalized()
+        let rotDir = worldRotation.unrotate(worldDir)
+        let localDir = CameraVec3(
+            x: rotDir.x * invScale.x,
+            y: rotDir.y * invScale.y,
+            z: rotDir.z * invScale.z
+        )
+
         var crossings = 0
         for face in mesh.faces {
-            let idx = face.indices.isEmpty ? Array(0..<face.vertexCount) : face.indices
-            var i = 0
-            while i + 2 < idx.count {
-                let a = worldVertex(face: face, vi: idx[i], scale: scale,
-                                    worldPosition: worldPosition, worldRotation: worldRotation)
-                let b = worldVertex(face: face, vi: idx[i + 1], scale: scale,
-                                    worldPosition: worldPosition, worldRotation: worldRotation)
-                let c = worldVertex(face: face, vi: idx[i + 2], scale: scale,
-                                    worldPosition: worldPosition, worldRotation: worldRotation)
-                if rayHitsTriangle(origin: eye, dir: dir, a: a, b: b, c: c) { crossings += 1 }
-                i += 3
+            let positions = face.positions
+            let vCount = face.vertexCount
+            if face.indices.isEmpty {
+                var i = 0
+                while i + 2 < vCount {
+                    let a = CameraVec3(x: positions[i * 3], y: positions[i * 3 + 1], z: positions[i * 3 + 2])
+                    let bIdx = i + 1
+                    let b = CameraVec3(x: positions[bIdx * 3], y: positions[bIdx * 3 + 1], z: positions[bIdx * 3 + 2])
+                    let cIdx = i + 2
+                    let c = CameraVec3(x: positions[cIdx * 3], y: positions[cIdx * 3 + 1], z: positions[cIdx * 3 + 2])
+                    if rayHitsTriangle(origin: localEye, dir: localDir, a: a, b: b, c: c) { crossings += 1 }
+                    i += 3
+                }
+            } else {
+                let idx = face.indices
+                var i = 0
+                while i + 2 < idx.count {
+                    let ai = idx[i]
+                    let bi = idx[i + 1]
+                    let ci = idx[i + 2]
+                    if ai >= 0 && ai < vCount && bi >= 0 && bi < vCount && ci >= 0 && ci < vCount {
+                        let a = CameraVec3(x: positions[ai * 3], y: positions[ai * 3 + 1], z: positions[ai * 3 + 2])
+                        let b = CameraVec3(x: positions[bi * 3], y: positions[bi * 3 + 1], z: positions[bi * 3 + 2])
+                        let c = CameraVec3(x: positions[ci * 3], y: positions[ci * 3 + 1], z: positions[ci * 3 + 2])
+                        if rayHitsTriangle(origin: localEye, dir: localDir, a: a, b: b, c: c) { crossings += 1 }
+                    }
+                    i += 3
+                }
             }
         }
         return crossings % 2 == 1
