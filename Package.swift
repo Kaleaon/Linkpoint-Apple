@@ -90,6 +90,7 @@ let package = Package(
                 "GraphicsSettingsView.swift",
                 "GroupChatView.swift",
                 "InventoryShoppingToolsViews.swift",
+                "ShoppingSheetsViews.swift",
                 "InventoryView.swift",
                 "LanguagePreference.swift",
                 "LanguageSettingsView.swift",
