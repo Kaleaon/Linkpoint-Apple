@@ -1,0 +1,672 @@
+// Linkpoint for iOS — RLVa #RLV shared folders, gates,
+// camera clamp, vision sphere (mirror cycle 456, STAGED).
+//
+// Swift translation of Android PR #114 FEATURE commit
+// ec4793eb2e0bc27dc6c1676d71b1fb5962c3d902 (17 files
+// +1417/-74, parent abbdd3dd77388387cfc8e0e6d4cbae73919d3254;
+// merge ed89d920). HEAD form checked at Android 5cec0993:
+// RlvaEngine.kt blob 42c63547 identical to the feature
+// commit; CameraRig/ViewerSession later touches are CI fixes
+// (052ce1a2, c92c46c3, 4bb38177), not RLVa. Landing BLOCKED
+// on s896 execution-risk flag — staged only, not landed to
+// Kaleaon/Linkpoint-Apple, NOT re-asked. No Xcode — Apple
+// proof pending, UNVERIFIED-ON-APPLE, honestly unwired:
+// iOS today has NO RlvaEngine (Director/MacroConsole gate is
+// AllowAll until U-42), so this is the pure policy half; the
+// live session seam (owner-say intake, effect dispatch,
+// rez/detach verbs) is base-candidate work (U-67) plus
+// SessionBridge wiring at landing — see LANDING-NOTE.md.
+//
+// Exact Android contract mirrored:
+// - normalizeOption: trim, trim '/', lowercase; restriction
+//   keys are "behaviour" or "behaviour:normalizedOption".
+// - hasException: explicit "behaviour:option" key present
+//   (fixes tplure/sendim/recvim: a bare restriction plus a
+//   per-sender exception now allows that sender; previously
+//   isRestricted's bare-key match made exceptions dead).
+// - New effects: findfolder (channel>0), attach/attachover/
+//   attachall/attachallover=force (recursive x replaceExisting
+//   matrix; non-force records an "attach" restriction),
+//   detach/detachall=force (non-force "detach" restriction).
+//   force matching is now case-insensitive (also sit/unsit/
+//   tpto/setrot).
+// - setsphere=n/add activates per-object sphere state, option
+//   "distMin/distMax" or single "distMax" (>=0.1); =y/rem
+//   clears. setsphere_distmin/distmax/valuemin/valuemax/
+//   tint/mode accept force/n/add only, values clamped
+//   (dist >=0, value/tint 0...1, mode 0...2, tint needs 3
+//   components). @clear and releaseObject/clearAll drop
+//   sphere state. Aggregate: distMin=min, distMax=min
+//   (>=distMin), valueMin=max, valueMax=max, tint/mode from
+//   the last config. Overlay alpha: inactive 0; else lerp
+//   valueMin->valueMax over distMin...distMax (distMax at
+//   least distMin+0.01), clamped 0...0.94.
+// - Folder locks: canAttachSharedFolder = no bare
+//   "sharedwear" and no exact attach/sharedwear lock on the
+//   folder or any ancestor prefix; detach mirrors with
+//   sharedunwear/detach. isFolderLocked = either denied.
+// - Camera: camdistmin/camzoommin floor = MAX of values
+//   >=0; camdistmax/camzoommax ceiling = MIN (floor lowered
+//   from 0.25 to 0). CameraRig effective min/max clamp into
+//   [0, MAX_DISTANCE], min never above max; zoom clamps,
+//   mouselook entry only when no floor above MIN_DISTANCE,
+//   mouselook exit only when ceiling > 0.05, exit distance
+//   2.5 clamped; focus/preset/bookmark/reset/resolve clamp.
+// - #RLV tree: root is a direct child of inventory root
+//   named "#RLV" case-insensitively; resolve ignores/rejects
+//   dot-folders at every segment; visible children are
+//   non-blank, non-dot, name-sorted (snapshot children()).
+//   getinv reply = child names comma-joined; getinvworn =
+//   "|<selfMask>,<child>|<mask>,..." with 2-digit masks
+//   (direct, descendant; 0 none, 1 none worn, 2 some, 3 all)
+//   over effective asset types {5,13,6,49}, worn via item id
+//   or link target. findfolder: &&-keywords all contained in
+//   the lowercase relative path, BFS, dot subtrees excluded.
+//   collect: BFS, relative lowercase paths, recursive flag.
+// - Session gates: setenv blocks environment apply (error
+//   notice), tplure accept gate, teleport-home needs both
+//   tploc+tplm, fartouch touch gate (HUD/self-attached
+//   exempt; dist > max + 0.001 refused), worn snapshot =
+//   wearables + session attachments + COF items and targets.
+//   Attach dispatch: attachmentPt 0 replace / 0x80 add;
+//   wearable slot gates canAddOutfit (+canRemoveOutfit when
+//   replacing); object types 6/49 rez; detach never removes
+//   body parts, object detach needs canDetach.
+// - UI gates: inventory/world-map locked placeholders with
+//   emergency-clear + disable always reachable, hide names/
+//   location, lure accept blocked, EEP/env locked, status
+//   chips. Opt-in: disabled RLVa restricts nothing.
+//
+// iOS PARAMETERS (translation, never a macOS copy):
+// - Touch, single-window: locked placeholders are full-screen
+//   replacements inside the one window with safe-area insets;
+//   emergency controls stay thumb-reachable and are never
+//   gated. Vision sphere is a non-interactive overlay above
+//   the Metal view, below HUD controls, alpha from policy.
+// - Strict lifecycle: restriction/sphere state is session
+//   state only — cleared on logout/disable, never persisted
+//   across backgrounding into a stale lock.
+// - InventorySnapshot lacks effective-asset-type/link-target
+//   (base record fields), so those arrive as closures with
+//   identity defaults — the bridge supplies real ones at
+//   landing; nothing is invented shell-side.
+
+import Foundation
+
+/// Active `@setsphere` vision-sphere state (Android
+/// `RlvaVisionSphereState`, Firestorm `RlvSphereEffect`).
+struct RlvaVisionSphereState: Equatable {
+    var active: Bool = false
+    var distMinMeters: Float = 0
+    var distMaxMeters: Float = 10
+    var valueMin: Float = 0
+    var valueMax: Float = 1
+    var tintRed: Float = 0
+    var tintGreen: Float = 0
+    var tintBlue: Float = 0
+    var mode: Int = 0
+
+    static let inactive = RlvaVisionSphereState(active: false)
+
+    /// Vignette alpha in [0, 0.94]; 0 when inactive.
+    func overlayAlpha(cameraDistanceMeters: Float) -> Float {
+        guard active else { return 0 }
+        let dMin = max(distMinMeters, 0)
+        let dMax = max(distMaxMeters, dMin + 0.01)
+        let t = min(max((cameraDistanceMeters - dMin) / (dMax - dMin), 0), 1)
+        let vMin = min(max(valueMin, 0), 1)
+        let vMax = min(max(valueMax, 0), 1)
+        return min(max(vMin + (vMax - vMin) * t, 0), 0.94)
+    }
+}
+
+/// Effects added by PR #114 (existing reply/force effects
+/// stay with the base engine seam).
+enum RlvaSharedEffect: Equatable {
+    case findSharedFolder(channel: Int, criteria: String)
+    case attachSharedFolder(subPath: String, recursive: Bool, replaceExisting: Bool)
+    case detachSharedFolder(subPath: String, recursive: Bool)
+}
+
+/// Pure restriction store + gates (Android `RlvaEngine`
+/// PR #114 delta). Value type: the session owns one copy.
+struct RlvaRestrictionStore: Equatable {
+    var enabled: Bool = false
+    private(set) var byObject: [UUID: Set<String>] = [:]
+    private(set) var sphereByObject: [UUID: RlvaVisionSphereState] = [:]
+
+    static func normalizeOption(_ option: String) -> String {
+        option.trimmingCharacters(in: .whitespaces)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            .lowercased()
+    }
+
+    private mutating func applyRestriction(object: UUID, behaviour: String,
+                                           option: String, param: String) {
+        let norm = Self.normalizeOption(option)
+        let key = norm.isEmpty ? behaviour : "\(behaviour):\(norm)"
+        switch param.lowercased() {
+        case "n", "add":
+            byObject[object, default: []].insert(key)
+        case "y", "rem":
+            byObject[object]?.remove(key)
+            if byObject[object]?.isEmpty == true { byObject[object] = nil }
+        default:
+            break
+        }
+    }
+
+    /// Handle one parsed `@behaviour:option=param` command for
+    /// the PR #114 surface; returns effects to dispatch.
+    /// Other behaviours fall through to plain restriction.
+    mutating func handle(object: UUID, behaviour rawBehaviour: String,
+                         option: String, param: String) -> [RlvaSharedEffect] {
+        let behaviour = rawBehaviour.lowercased()
+        let force = param.caseInsensitiveCompare("force") == .orderedSame
+        switch behaviour {
+        case "clear":
+            if option.isEmpty {
+                byObject[object] = nil
+                sphereByObject[object] = nil
+            } else {
+                byObject[object] = byObject[object]?.filter {
+                    $0.range(of: option, options: .caseInsensitive) == nil
+                }
+                if byObject[object]?.isEmpty == true { byObject[object] = nil }
+                if option.range(of: "setsphere", options: .caseInsensitive) != nil
+                    || option.range(of: "sphere", options: .caseInsensitive) != nil {
+                    sphereByObject[object] = nil
+                }
+            }
+        case "findfolder":
+            if let ch = Int(param), ch > 0 {
+                return [.findSharedFolder(channel: ch, criteria: option)]
+            }
+        case "attach", "attachover", "attachall", "attachallover":
+            if force {
+                return [.attachSharedFolder(
+                    subPath: option,
+                    recursive: behaviour.hasPrefix("attachall"),
+                    replaceExisting: !behaviour.hasSuffix("over"))]
+            }
+            applyRestriction(object: object, behaviour: "attach",
+                             option: option, param: param)
+        case "detach", "detachall":
+            if force {
+                return [.detachSharedFolder(subPath: option,
+                                             recursive: behaviour == "detachall")]
+            }
+            applyRestriction(object: object, behaviour: "detach",
+                             option: option, param: param)
+        case "setsphere":
+            handleSetSphere(object: object, option: option, param: param)
+        case "setsphere_distmin", "setsphere_distmax",
+             "setsphere_valuemin", "setsphere_valuemax",
+             "setsphere_tint", "setsphere_mode":
+            handleSetSphereParam(object: object, behaviour: behaviour,
+                                 option: option, param: param)
+        default:
+            applyRestriction(object: object, behaviour: behaviour,
+                             option: option, param: param)
+        }
+        return []
+    }
+
+    private mutating func handleSetSphere(object: UUID, option: String, param: String) {
+        switch param.lowercased() {
+        case "n", "add":
+            applyRestriction(object: object, behaviour: "setsphere",
+                             option: "", param: "n")
+            var updated = sphereByObject[object] ?? RlvaVisionSphereState(active: true)
+            updated.active = true
+            if !option.isEmpty {
+                let parts = option.split(separator: "/").compactMap { Float($0) }
+                if parts.count >= 2 {
+                    updated.distMinMeters = max(parts[0], 0)
+                    updated.distMaxMeters = max(parts[1], max(parts[0], 0))
+                } else if parts.count == 1 {
+                    updated.distMaxMeters = max(parts[0], 0.1)
+                }
+            }
+            sphereByObject[object] = updated
+        case "y", "rem":
+            byObject[object] = byObject[object]?.filter {
+                $0 != "setsphere" && !$0.hasPrefix("setsphere:")
+            }
+            if byObject[object]?.isEmpty == true { byObject[object] = nil }
+            sphereByObject[object] = nil
+        default:
+            break
+        }
+    }
+
+    private mutating func handleSetSphereParam(object: UUID, behaviour: String,
+                                               option: String, param: String) {
+        let p = param.lowercased()
+        guard p == "force" || p == "n" || p == "add" else { return }
+        var cur = sphereByObject[object] ?? RlvaVisionSphereState(active: true)
+        switch behaviour {
+        case "setsphere_distmin":
+            if let v = Float(option) { cur.distMinMeters = max(v, 0) }
+        case "setsphere_distmax":
+            if let v = Float(option) { cur.distMaxMeters = max(v, 0) }
+        case "setsphere_valuemin":
+            if let v = Float(option) { cur.valueMin = min(max(v, 0), 1) }
+        case "setsphere_valuemax":
+            if let v = Float(option) { cur.valueMax = min(max(v, 0), 1) }
+        case "setsphere_mode":
+            if let v = Int(option) { cur.mode = min(max(v, 0), 2) }
+        case "setsphere_tint":
+            let rgb = option.split(separator: "/").compactMap { Float($0) }
+            if rgb.count >= 3 {
+                cur.tintRed = min(max(rgb[0], 0), 1)
+                cur.tintGreen = min(max(rgb[1], 0), 1)
+                cur.tintBlue = min(max(rgb[2], 0), 1)
+            }
+        default:
+            break
+        }
+        sphereByObject[object] = cur
+    }
+
+    mutating func releaseObject(_ object: UUID) {
+        byObject[object] = nil
+        sphereByObject[object] = nil
+    }
+
+    mutating func clearAll() {
+        byObject.removeAll()
+        sphereByObject.removeAll()
+    }
+
+    func isRestricted(_ behaviour: String, option: String = "") -> Bool {
+        guard enabled else { return false }
+        let b = behaviour.lowercased()
+        let norm = Self.normalizeOption(option)
+        let exact = norm.isEmpty ? b : "\(b):\(norm)"
+        return byObject.values.contains { $0.contains(b) || $0.contains(exact) }
+    }
+
+    /// Explicit per-option exception (`@behaviour:option=add`).
+    func hasException(_ behaviour: String, option: String) -> Bool {
+        guard enabled else { return false }
+        let norm = Self.normalizeOption(option)
+        guard !norm.isEmpty else { return false }
+        let exact = "\(behaviour.lowercased()):\(norm)"
+        return byObject.values.contains { $0.contains(exact) }
+    }
+
+    private func isRestrictedExact(_ behaviour: String, option: String) -> Bool {
+        let norm = Self.normalizeOption(option)
+        guard !norm.isEmpty else { return false }
+        let exact = "\(behaviour.lowercased()):\(norm)"
+        return byObject.values.contains { $0.contains(exact) }
+    }
+
+    // MARK: Gates (PR #114 delta + corrected exceptions)
+
+    func canSetEnvironment() -> Bool { !isRestricted("setenv") }
+    func canOpenInventory() -> Bool { !isRestricted("showinv") }
+    func canOpenWorldMap() -> Bool { !isRestricted("showworldmap") }
+    func canShowNames() -> Bool {
+        !isRestricted("shownames") && !isRestricted("shownametags")
+    }
+    func canShowLocation() -> Bool { !isRestricted("showloc") }
+    func canAcceptTeleportLure(senderId: UUID? = nil) -> Bool {
+        !isRestricted("tplure")
+            || (senderId != nil && hasException("tplure", option: senderId!.uuidString))
+    }
+    func canSendIm(targetId: UUID? = nil) -> Bool {
+        !isRestricted("sendim")
+            || (targetId != nil && hasException("sendim", option: targetId!.uuidString))
+    }
+    func canReceiveIm(senderId: UUID? = nil) -> Bool {
+        !isRestricted("recvim")
+            || (senderId != nil && hasException("recvim", option: senderId!.uuidString))
+    }
+    /// Teleport-home needs both location and landmark allowed.
+    func canTeleportHome() -> Bool {
+        !isRestricted("tploc") && !isRestricted("tplm")
+    }
+
+    private func folderPathPrefixes(_ folderPath: String) -> [String] {
+        let segments = Self.normalizeOption(folderPath)
+            .split(separator: "/").filter { !$0.isEmpty }
+        var out: [String] = []
+        var acc = ""
+        for seg in segments {
+            acc = acc.isEmpty ? String(seg) : "\(acc)/\(seg)"
+            out.append(acc)
+        }
+        return out
+    }
+
+    func canAttachSharedFolder(_ folderPath: String) -> Bool {
+        guard enabled else { return true }
+        if isRestricted("sharedwear") { return false }
+        return !folderPathPrefixes(folderPath).contains {
+            isRestrictedExact("attach", option: $0)
+                || isRestrictedExact("sharedwear", option: $0)
+        }
+    }
+
+    func canDetachSharedFolder(_ folderPath: String) -> Bool {
+        guard enabled else { return true }
+        if isRestricted("sharedunwear") { return false }
+        return !folderPathPrefixes(folderPath).contains {
+            isRestrictedExact("detach", option: $0)
+                || isRestrictedExact("sharedunwear", option: $0)
+        }
+    }
+
+    func isFolderLocked(_ folderPath: String) -> Bool {
+        !canAttachSharedFolder(folderPath) || !canDetachSharedFolder(folderPath)
+    }
+
+    // MARK: Camera distance limits
+
+    /// `@camdistmax`/`@camzoommax` ceiling: min of values >= 0.
+    func maxCameraDistanceMeters() -> Float? {
+        guard enabled else { return nil }
+        var limit: Float? = nil
+        for set in byObject.values {
+            for k in set where k.hasPrefix("camdistmax:") || k.hasPrefix("camzoommax:") {
+                if let d = Float(k.drop(while: { $0 != ":" }).dropFirst()), d >= 0 {
+                    limit = min(limit ?? d, d)
+                }
+            }
+        }
+        return limit
+    }
+
+    /// `@camdistmin`/`@camzoommin` floor: max of values >= 0.
+    func minCameraDistanceMeters() -> Float? {
+        guard enabled else { return nil }
+        var limit: Float? = nil
+        for set in byObject.values {
+            for k in set where k.hasPrefix("camdistmin:") || k.hasPrefix("camzoommin:") {
+                if let d = Float(k.drop(while: { $0 != ":" }).dropFirst()), d >= 0 {
+                    limit = max(limit ?? d, d)
+                }
+            }
+        }
+        return limit
+    }
+
+    /// Aggregated vision-sphere state across issuing objects.
+    func visionSphereState() -> RlvaVisionSphereState {
+        guard enabled, isRestricted("setsphere") else { return .inactive }
+        let configs = byObject
+            .filter { $0.value.contains("setsphere") }
+            .map { sphereByObject[$0.key] ?? RlvaVisionSphereState(active: true) }
+        guard let first = configs.first else {
+            return RlvaVisionSphereState(active: true)
+        }
+        var agg = first
+        for cfg in configs.dropFirst() {
+            agg.distMinMeters = min(agg.distMinMeters, cfg.distMinMeters)
+            agg.distMaxMeters = min(agg.distMaxMeters, cfg.distMaxMeters)
+            agg.valueMin = max(agg.valueMin, cfg.valueMin)
+            agg.valueMax = max(agg.valueMax, cfg.valueMax)
+            agg.tintRed = cfg.tintRed
+            agg.tintGreen = cfg.tintGreen
+            agg.tintBlue = cfg.tintBlue
+            agg.mode = cfg.mode
+        }
+        agg.active = true
+        agg.distMaxMeters = max(agg.distMaxMeters, agg.distMinMeters)
+        return agg
+    }
+}
+
+/// CameraRig distance-clamp decisions (Android CameraRig
+/// PR #114). MIN/MAX are the rig's own constants, passed in.
+enum RlvaCameraClampPolicy {
+    static func effectiveMax(maxLimit: Float?, rigMax: Float) -> Float {
+        maxLimit.map { min(max($0, 0), rigMax) } ?? rigMax
+    }
+
+    static func effectiveMin(minLimit: Float?, maxLimit: Float?,
+                             rigMin: Float, rigMax: Float) -> Float {
+        let hi = effectiveMax(maxLimit: maxLimit, rigMax: rigMax)
+        let lo = minLimit.map { min(max($0, 0), rigMax) } ?? rigMin
+        return min(lo, hi)
+    }
+
+    static func clamp(_ distance: Float, minLimit: Float?, maxLimit: Float?,
+                      rigMin: Float, rigMax: Float) -> Float {
+        let lo = effectiveMin(minLimit: minLimit, maxLimit: maxLimit,
+                              rigMin: rigMin, rigMax: rigMax)
+        let hi = effectiveMax(maxLimit: maxLimit, rigMax: rigMax)
+        return min(max(distance, lo), hi)
+    }
+
+    /// Mouselook entry on zoom-in is blocked by a floor above
+    /// the rig minimum; exit needs a ceiling above 0.05 and
+    /// lands at 2.5 m clamped.
+    static func allowsMouselookEntry(minLimit: Float?, rigMin: Float) -> Bool {
+        minLimit == nil || minLimit! <= rigMin
+    }
+
+    static func mouselookExitDistance(minLimit: Float?, maxLimit: Float?,
+                                      rigMin: Float, rigMax: Float) -> Float? {
+        guard effectiveMax(maxLimit: maxLimit, rigMax: rigMax) > 0.05 else {
+            return nil
+        }
+        return clamp(2.5, minLimit: minLimit, maxLimit: maxLimit,
+                     rigMin: rigMin, rigMax: rigMax)
+    }
+}
+
+/// #RLV shared-folder tree queries over the shell snapshot.
+/// `effectiveAssetType`/`linkTargetId` are base-record fields
+/// the snapshot does not carry; identity defaults until the
+/// bridge supplies them.
+enum RlvaSharedFolderPolicy {
+    static let sharedRootName = "#RLV"
+    static let wearableAssetTypes: Set<Int> = [5, 13, 6, 49]
+
+    static func findSharedRoot(in inv: InventorySnapshot) -> InventoryFolderInfo? {
+        guard let rootId = inv.rootId else { return nil }
+        return inv.folders.values.first {
+            $0.parentId == rootId
+                && $0.name.caseInsensitiveCompare(sharedRootName) == .orderedSame
+        }
+    }
+
+    static func visibleSubfolders(in inv: InventorySnapshot,
+                                  folderId: UUID) -> [InventoryFolderInfo] {
+        inv.children(of: folderId).filter {
+            !$0.name.trimmingCharacters(in: .whitespaces).isEmpty
+                && !$0.name.hasPrefix(".")
+        }
+    }
+
+    /// Resolve `#RLV/<subPath>`; dot segments never resolve.
+    static func resolve(in inv: InventorySnapshot,
+                        subPath: String) -> InventoryFolderInfo? {
+        guard var current = findSharedRoot(in: inv) else { return nil }
+        let segments = subPath.split(separator: "/")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        for seg in segments {
+            if seg.hasPrefix(".") { return nil }
+            guard let next = inv.folders.values.first(where: {
+                $0.parentId == current.id && !$0.name.hasPrefix(".")
+                    && $0.name.caseInsensitiveCompare(seg) == .orderedSame
+            }) else { return nil }
+            current = next
+        }
+        return current
+    }
+
+    private static func wearableItems(
+        in inv: InventorySnapshot, folderId: UUID,
+        effectiveAssetType: (InventoryItemInfo) -> Int
+    ) -> [InventoryItemInfo] {
+        (inv.items[folderId] ?? []).filter {
+            wearableAssetTypes.contains(effectiveAssetType($0))
+        }
+    }
+
+    private static func descendantItems(
+        in inv: InventorySnapshot, folderId: UUID,
+        effectiveAssetType: (InventoryItemInfo) -> Int
+    ) -> [InventoryItemInfo] {
+        var out: [InventoryItemInfo] = []
+        var visited: Set<UUID> = []
+        var queue = visibleSubfolders(in: inv, folderId: folderId)
+        while !queue.isEmpty {
+            let folder = queue.removeFirst()
+            guard visited.insert(folder.id).inserted else { continue }
+            out += wearableItems(in: inv, folderId: folder.id,
+                                 effectiveAssetType: effectiveAssetType)
+            queue += visibleSubfolders(in: inv, folderId: folder.id)
+        }
+        return out
+    }
+
+    private static func wornDigit(
+        _ items: [InventoryItemInfo], wornItemIds: Set<UUID>,
+        linkTargetId: (InventoryItemInfo) -> UUID
+    ) -> Int {
+        guard !items.isEmpty else { return 0 }
+        let worn = items.filter {
+            wornItemIds.contains($0.id) || wornItemIds.contains(linkTargetId($0))
+        }.count
+        if worn == 0 { return 1 }
+        return worn == items.count ? 3 : 2
+    }
+
+    /// 2-digit `@getinvworn` mask: direct digit, descendant digit.
+    static func wornMask(
+        in inv: InventorySnapshot, folderId: UUID, wornItemIds: Set<UUID>,
+        effectiveAssetType: (InventoryItemInfo) -> Int = { $0.assetType },
+        linkTargetId: (InventoryItemInfo) -> UUID = { $0.id }
+    ) -> String {
+        let direct = wornDigit(
+            wearableItems(in: inv, folderId: folderId,
+                          effectiveAssetType: effectiveAssetType),
+            wornItemIds: wornItemIds, linkTargetId: linkTargetId)
+        let descendant = wornDigit(
+            descendantItems(in: inv, folderId: folderId,
+                            effectiveAssetType: effectiveAssetType),
+            wornItemIds: wornItemIds, linkTargetId: linkTargetId)
+        return "\(direct)\(descendant)"
+    }
+
+    /// `@getinv` / `@getinvworn` reply; "" when unresolvable.
+    static func queryReply(
+        in inv: InventorySnapshot, subPath: String,
+        includeWornState: Bool, wornItemIds: Set<UUID>,
+        effectiveAssetType: (InventoryItemInfo) -> Int = { $0.assetType },
+        linkTargetId: (InventoryItemInfo) -> UUID = { $0.id }
+    ) -> String {
+        guard let target = resolve(in: inv, subPath: subPath) else { return "" }
+        let children = visibleSubfolders(in: inv, folderId: target.id)
+        guard includeWornState else {
+            return children.map(\.name).joined(separator: ",")
+        }
+        var entries = ["|\(wornMask(in: inv, folderId: target.id,
+                                    wornItemIds: wornItemIds,
+                                    effectiveAssetType: effectiveAssetType,
+                                    linkTargetId: linkTargetId))"]
+        for child in children {
+            entries.append("\(child.name)|\(wornMask(
+                in: inv, folderId: child.id, wornItemIds: wornItemIds,
+                effectiveAssetType: effectiveAssetType,
+                linkTargetId: linkTargetId))")
+        }
+        return entries.joined(separator: ",")
+    }
+
+    /// `@findfolder`: &&-keywords all in the relative path, BFS.
+    static func findPath(in inv: InventorySnapshot, criteria: String) -> String {
+        guard let root = findSharedRoot(in: inv) else { return "" }
+        let keywords = criteria.components(separatedBy: "&&")
+            .map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
+            .filter { !$0.isEmpty }
+        guard !keywords.isEmpty else { return "" }
+        var queue: [(InventoryFolderInfo, String)] =
+            visibleSubfolders(in: inv, folderId: root.id).map { ($0, $0.name) }
+        var visited: Set<UUID> = []
+        while !queue.isEmpty {
+            let (folder, relPath) = queue.removeFirst()
+            guard visited.insert(folder.id).inserted else { continue }
+            let lower = relPath.lowercased()
+            if keywords.allSatisfy({ lower.contains($0) }) { return relPath }
+            for child in visibleSubfolders(in: inv, folderId: folder.id) {
+                queue.append((child, "\(relPath)/\(child.name)"))
+            }
+        }
+        return ""
+    }
+
+    /// Wearable/attachable items with relative lowercase paths.
+    static func collectItems(
+        in inv: InventorySnapshot, subPath: String, recursive: Bool,
+        effectiveAssetType: (InventoryItemInfo) -> Int = { $0.assetType }
+    ) -> [(path: String, item: InventoryItemInfo)] {
+        guard let target = resolve(in: inv, subPath: subPath) else { return [] }
+        var out: [(String, InventoryItemInfo)] = []
+        var visited: Set<UUID> = []
+        var queue: [(InventoryFolderInfo, String)] =
+            [(target, RlvaRestrictionStore.normalizeOption(subPath))]
+        while !queue.isEmpty {
+            let (folder, relPath) = queue.removeFirst()
+            guard visited.insert(folder.id).inserted else { continue }
+            for item in wearableItems(in: inv, folderId: folder.id,
+                                      effectiveAssetType: effectiveAssetType) {
+                out.append((relPath, item))
+            }
+            if recursive {
+                for child in visibleSubfolders(in: inv, folderId: folder.id) {
+                    let next = relPath.isEmpty
+                        ? child.name.lowercased()
+                        : "\(relPath)/\(child.name.lowercased())"
+                    queue.append((child, next))
+                }
+            }
+        }
+        return out
+    }
+}
+
+/// UI/session gate decisions for the shell (Android app half
+/// of PR #114). Emergency clear/disable are NEVER gated.
+struct RlvaUiGateDecision: Equatable {
+    var inventoryLocked: Bool
+    var worldMapLocked: Bool
+    var hideNames: Bool
+    var hideLocation: Bool
+    var environmentLocked: Bool
+    var lureAcceptBlocked: Bool
+    var emergencyControlsAvailable: Bool = true
+
+    static func decide(store: RlvaRestrictionStore,
+                       lureSenderId: UUID? = nil) -> RlvaUiGateDecision {
+        let on = store.enabled
+        return RlvaUiGateDecision(
+            inventoryLocked: on && !store.canOpenInventory(),
+            worldMapLocked: on && !store.canOpenWorldMap(),
+            hideNames: on && !store.canShowNames(),
+            hideLocation: on && !store.canShowLocation(),
+            environmentLocked: on && !store.canSetEnvironment(),
+            lureAcceptBlocked: on && !store.canAcceptTeleportLure(senderId: lureSenderId))
+    }
+
+    /// `@fartouch` touch gate: HUD/self-attached exempt;
+    /// unknown positions never block (Android behaviour).
+    static func touchAllowed(maxTouchMeters: Float?,
+                             isHudOrSelfAttached: Bool,
+                             distanceMeters: Float?) -> Bool {
+        guard let maxTouch = maxTouchMeters, !isHudOrSelfAttached,
+              let distance = distanceMeters else { return true }
+        return distance <= maxTouch + 0.001
+    }
+
+    /// Rez attachment point: replace = 0, add-over = 0x80.
+    static func attachmentPoint(replaceExisting: Bool) -> Int {
+        replaceExisting ? 0 : 0x80
+    }
+}
