@@ -35,7 +35,7 @@ import SwiftUI
 import linkpoint_base
 
 struct LoginView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     /// External-browser opener for FORGOT PASSWORD? (U-64 core:
     /// the official viewer opens it via LLWeb::loadURLExternal —
     /// never in a floater, never in the WKWebView sheet).
@@ -275,6 +275,7 @@ struct LoginView: View {
                     Text(LocalizedStringKey("shell.login.grid"))
                         .linkpointFont(12)
                         .foregroundStyle(.secondary)
+                        .linkpointHeading(.h2)
                     Menu {
                         ForEach(SessionBridge.grids, id: \.key) { candidate in
                             Button(candidate.label) { grid = candidate }
@@ -304,6 +305,7 @@ struct LoginView: View {
                             Text(LocalizedStringKey("shell.login.saved_accounts"))
                                 .linkpointFont(12)
                                 .foregroundStyle(.secondary)
+                                .linkpointHeading(.h2)
                             ScrollView(.horizontal, showsIndicators: false) {
                                 HStack(spacing: 6) {
                                     ForEach(profiles, id: \.label) { profile in
@@ -472,6 +474,7 @@ struct LoginView: View {
                     Text(LocalizedStringKey("shell.login.start_at"))
                         .linkpointFont(12)
                         .foregroundStyle(.secondary)
+                        .linkpointHeading(.h2)
                     Menu {
                         Button(LocalizedStringKey("shell.login.start_last_location")) {
                             customStartMode = false
@@ -750,7 +753,8 @@ struct LoginView: View {
                         Image(systemName: "ellipsis.circle")
                         if bridge.diagnosticsCrashCount > 0 {
                             Text(verbatim: "\(bridge.diagnosticsCrashCount)")
-                                .font(.caption2.bold())
+                                .linkpointFont(.caption2)
+                                .fontWeight(.bold)
                                 .padding(.horizontal, 5)
                                 .padding(.vertical, 2)
                                 .background(.red, in: Capsule())

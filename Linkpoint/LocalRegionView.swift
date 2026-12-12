@@ -26,7 +26,6 @@ import UIKit
 ///   hosting starts (the engine picks the private Wi-Fi
 ///   address then).
 struct LocalRegionView: View {
-    @Environment(\.dismiss) private var dismiss
     @StateObject private var runtime = LocalRegionRuntime()
     @State private var shareable: Bool
 
@@ -35,11 +34,10 @@ struct LocalRegionView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
+        Form {
                 Section {
                     Text("A compact, single-region OpenSim-compatible sandbox with terrain, objects, local chat and a starter inventory. Resident names and inventory identities are saved on this device. After starting it, choose On-device Local Region on the login screen. Public-internet hosting, scripts and physics are not available in this first runtime.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 } header: {
                     Text("Your Local Region")
@@ -101,7 +99,7 @@ struct LocalRegionView: View {
                     Text(shareable
                          ? "Other Linkpoint viewers on the same local network can visit."
                          : "Only this app on this device can connect.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 } header: {
                     Text("Access")
@@ -112,7 +110,7 @@ struct LocalRegionView: View {
                     if case .hosting(let loginURL, let hostingShareable, let inviteCode) = runtime.status {
                         HStack {
                             Text(loginURL)
-                                .font(.footnote)
+                                .linkpointFont(.footnote)
                                 .textSelection(.enabled)
                             Spacer()
                             TimedCopyButton(valueToCopy: loginURL, subject: "login URL")
@@ -122,18 +120,18 @@ struct LocalRegionView: View {
                             let resolvedCode = inviteCode ?? runtime.settings.inviteCode
                             HStack {
                                 Text("Invite code: \(resolvedCode)")
-                                    .font(.footnote)
+                                    .linkpointFont(.footnote)
                                     .textSelection(.enabled)
                                 Spacer()
                                 TimedCopyButton(valueToCopy: resolvedCode, subject: "invite code")
                                     .accessibilityIdentifier("settings_local_region_copy_code")
                             }
                             Text("Add this login URL as a custom grid on the visiting Linkpoint, then use the invite code as its password. Anyone with the shared code can choose a resident name. Use trusted Wi-Fi only; traffic is not encrypted.")
-                                .font(.footnote)
+                                .linkpointFont(.footnote)
                                 .foregroundStyle(.secondary)
                         } else {
                             Text("Device-only mode is active. Switch Access to Share on Wi-Fi/LAN to invite other viewers on this network.")
-                                .font(.footnote)
+                                .linkpointFont(.footnote)
                                 .foregroundStyle(.secondary)
                         }
                     } else {
@@ -151,13 +149,6 @@ struct LocalRegionView: View {
                         .accessibilityAddTraits(.isHeader)
                 }
             }
-            .navigationTitle("Local Region")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
-                }
-            }
-        }
+            .linkpointSheetChrome(title: "Local Region")
     }
 }

@@ -738,6 +738,92 @@ extension View {
             .accessibilityAddTraits(.updatesFrequently)
             .linkpointPoliteStatus(description)
     }
+
+    /// Semantic section or panel heading (WCAG 2.2 SC 1.3.1, 2.4.6, 4.1.2).
+    /// Always pairs `.accessibilityAddTraits(.isHeader)` (so VoiceOver's
+    /// Headings rotor discovers the heading across iOS configurations) with
+    /// `.accessibilityHeading(level)` (for heading level hierarchy).
+    func linkpointHeading(_ level: AccessibilityHeadingLevel = .h2) -> some View {
+        self
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityHeading(level)
+    }
+
+    /// Semantic container landmark region (WCAG 2.2 SC 1.3.1 — H101, ARIA11).
+    /// Groups child elements into a named VoiceOver container with an explicit
+    /// sort priority for predictable multi-region navigation order.
+    func linkpointLandmarkRegion(
+        _ label: String,
+        sortPriority: Double = 0
+    ) -> some View {
+        self
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(label)
+            .accessibilitySortPriority(sortPriority)
+    }
+}
+
+/// Shared semantic section header (WCAG 2.2 SC 1.3.1, 2.4.6, 4.1.2).
+/// Supports optional `theme.header(_:)` casing, shell-scaled `.linkpointFont`
+/// sizing or semantic SwiftUI `Font` styles, and always attaches
+/// `.linkpointHeading(level)`.
+struct AccessibleSectionHeader: View {
+    @Environment(\.linkpointTheme) private var theme
+
+    let title: String
+    var level: AccessibilityHeadingLevel = .h2
+    var useThemeHeaderCasing: Bool = false
+    var font: LinkpointTextStyle? = .headline
+    var fontWeight: Font.Weight? = nil
+    var basePointSize: CGFloat? = nil
+    var foregroundColor: Color? = nil
+
+    init(
+        _ title: String,
+        level: AccessibilityHeadingLevel = .h2,
+        useThemeHeaderCasing: Bool = false,
+        font: LinkpointTextStyle? = .headline,
+        fontWeight: Font.Weight? = nil,
+        basePointSize: CGFloat? = nil,
+        foregroundColor: Color? = nil
+    ) {
+        self.title = title
+        self.level = level
+        self.useThemeHeaderCasing = useThemeHeaderCasing
+        self.font = font
+        self.fontWeight = fontWeight
+        self.basePointSize = basePointSize
+        self.foregroundColor = foregroundColor
+    }
+
+    private var displayTitle: String {
+        useThemeHeaderCasing ? theme.header(title) : title
+    }
+
+    @ViewBuilder
+    private var styledText: some View {
+        if let basePointSize {
+            Text(displayTitle)
+                .linkpointFont(basePointSize)
+                .fontWeight(fontWeight)
+        } else {
+            Text(displayTitle)
+                .linkpointFont(font ?? .headline)
+                .fontWeight(fontWeight)
+        }
+    }
+
+    @ViewBuilder
+    var body: some View {
+        if let foregroundColor {
+            styledText
+                .foregroundStyle(foregroundColor)
+                .linkpointHeading(level)
+        } else {
+            styledText
+                .linkpointHeading(level)
+        }
+    }
 }
 
 // MARK: - Shared status banners & loading rows (WCAG 2.2 SC 4.1.3 / 3.3.1)
@@ -775,13 +861,13 @@ enum AccessibleStatusBannerRole {
 struct AccessibleStatusBanner: View {
     let message: String
     let role: AccessibleStatusBannerRole
-    let font: Font
+    let font: LinkpointTextStyle
     let announcement: String?
 
     init(
         _ message: String,
         role: AccessibleStatusBannerRole = .status,
-        font: Font = .footnote,
+        font: LinkpointTextStyle = .footnote,
         announcement: String? = nil
     ) {
         self.message = message
@@ -806,11 +892,11 @@ struct AccessibleStatusBanner: View {
     var body: some View {
         let row = HStack(alignment: .firstTextBaseline, spacing: 6) {
             Image(systemName: role.iconName)
-                .font(font)
+                .linkpointFont(font)
                 .foregroundStyle(foregroundColor)
                 .accessibilityHidden(true)
             Text(message)
-                .font(font)
+                .linkpointFont(font)
                 .foregroundStyle(foregroundColor)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -829,9 +915,9 @@ struct AccessibleStatusBanner: View {
 /// politely announcing progress to VoiceOver without moving focus.
 struct AccessibleLoadingRow: View {
     let message: String
-    let font: Font
+    let font: LinkpointTextStyle
 
-    init(_ message: String, font: Font = .body) {
+    init(_ message: String, font: LinkpointTextStyle = .body) {
         self.message = message
         self.font = font
     }
@@ -841,7 +927,7 @@ struct AccessibleLoadingRow: View {
             ProgressView()
                 .accessibilityHidden(true)
             Text(message)
-                .font(font)
+                .linkpointFont(font)
                 .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1123,9 +1209,10 @@ struct AccessibleSwitchRow: View {
         Toggle(isOn: $isOn) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
+                    .linkpointFont(.body)
                 if let summary {
                     Text(summary)
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                 }
             }
@@ -1171,9 +1258,10 @@ struct AccessibleCheckboxRow: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
+                        .linkpointFont(.body)
                     if let summary {
                         Text(summary)
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -1223,10 +1311,11 @@ struct AccessibleRadioRow: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
+                        .linkpointFont(.body)
                         .fontWeight(isSelected ? .bold : .regular)
                     if let summary {
                         Text(summary)
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -1284,16 +1373,16 @@ struct AccessibleLabeledSlider: View {
         VStack(alignment: .leading, spacing: 2) {
             HStack {
                 Text(label)
-                    .font(.subheadline)
+                    .linkpointFont(.subheadline)
                 Spacer()
                 Text(formattedValue)
-                    .font(.subheadline)
+                    .linkpointFont(.subheadline)
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
             }
             if let summary {
                 Text(summary)
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             }
             if let step {
@@ -1381,11 +1470,12 @@ struct AccessibleFilterChip: View {
             HStack(spacing: 6) {
                 if isSelected {
                     Image(systemName: "checkmark")
-                        .font(.caption.weight(.bold))
+                        .linkpointFont(.caption)
+                        .fontWeight(.bold)
                         .accessibilityHidden(true)
                 }
                 Text(label)
-                    .font(.subheadline)
+                    .linkpointFont(.subheadline)
                     .fontWeight(isSelected ? .semibold : .regular)
             }
             .padding(.horizontal, 12)
@@ -1476,7 +1566,7 @@ struct AccessibleErrorBanner: View {
                 .foregroundStyle(tint)
                 .accessibilityHidden(true)
             Text(bannerText)
-                .font(.footnote)
+                .linkpointFont(.footnote)
                 .foregroundStyle(tint)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -1598,15 +1688,15 @@ struct UnavailableCapabilityRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(title)
-                        .font(.subheadline)
+                        .linkpointFont(.subheadline)
                         .fontWeight(.medium)
                     Spacer()
                     Text(statusLabel)
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                 }
                 Text(detail)
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             }
         }

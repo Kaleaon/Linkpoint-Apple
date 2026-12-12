@@ -283,7 +283,7 @@ struct WorldInputSettingsView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Visual Controller Mapping")
                         Text("\(config.matchingGamepadPreset()?.label ?? "Custom") Gamepad · Jump \(config.boundButton(for: .jumpFlyUp)?.displayLabel ?? "Unbound") · Fly \(config.boundButton(for: .toggleFly)?.displayLabel ?? "Unbound")")
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -350,7 +350,7 @@ struct WorldInputSettingsView: View {
                 .accessibilityHint("Turn steers left and right; Strafe sidesteps left and right. Only used when the control style is Touch Joystick.")
             } footer: {
                 Text("The touch joystick is the on-screen strafe control: Strafe mode sidesteps, Turn mode steers. It drives the same movement axes as the keyboard and controller; the world view applies them when it lands.")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             }
 
@@ -373,7 +373,7 @@ struct WorldInputSettingsView: View {
                 .accessibilityHint("Restores the viewer defaults: keyboard and controller on, deadzone 15%, sensitivity 1.00×, turn speed 2.1 rad/s, no inversion, standard Second Life keys.")
             } footer: {
                 Text("Key bindings are captured on this pane, not in the Accessibility remap editor — that table is a separate, older mapping. The touch joystick (Control style → Touch Joystick) is the on-screen strafe control: Strafe mode sidesteps, Turn mode steers. Bare Tab can be bound deliberately; Shift+Tab always moves focus and can never be bound. The settings persist now; the world view applies them when it lands.")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             }
         }
@@ -416,7 +416,7 @@ struct WorldInputSettingsView: View {
     private func bindingRow(action: WorldAction) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(action.label)
-                .font(.callout)
+                .linkpointFont(.callout)
             HStack {
                 bindingSlotButton(action: action, slot: 0)
                 Spacer()
@@ -454,19 +454,20 @@ struct WorldInputSettingsView: View {
             VStack(alignment: .leading, spacing: 16) {
                 if let action = capture.action {
                     Text("Press a key for \(action.label) (\(capture.slot == 0 ? "Primary" : "Alternate")).")
-                        .font(.headline)
+                        .linkpointFont(.headline)
+                        .linkpointHeading(.h2)
                 }
                 Text("Press Esc to cancel or Tab to navigate dialog actions.")
-                    .font(.callout)
+                    .linkpointFont(.callout)
                     .foregroundStyle(.secondary)
                 if let captured = capture.captured {
                     switch captured {
                     case .keyboard(let chord):
                         Text("Captured: \(chord.displayLabel)")
-                            .font(.callout)
+                            .linkpointFont(.callout)
                     case .gamepad(let button):
                         Text("Captured: \(button.displayLabel)")
-                            .font(.callout)
+                            .linkpointFont(.callout)
                     }
                 }
                 HStack(spacing: 12) {
@@ -501,7 +502,7 @@ struct WorldInputSettingsView: View {
                 }
                 Spacer()
                 Text("Gamepad capture has no Esc cancel — only this Cancel button (the trunk's trap T9). Modifier-only keys are never captured.")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             }
             .padding()
@@ -633,7 +634,7 @@ struct WorldInputSettingsView: View {
                 Text(title)
                 if let subtitle {
                     Text(subtitle)
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                 }
             }
@@ -655,7 +656,7 @@ struct WorldInputSettingsView: View {
     ) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("\(name): \(valueText)")
-                .font(.callout)
+                .linkpointFont(.callout)
                 .accessibilityHidden(true)
             Slider(value: value, in: range)
                 .frame(minHeight: 48)

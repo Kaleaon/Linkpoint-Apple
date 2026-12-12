@@ -77,7 +77,9 @@
 
 import Foundation
 import SwiftUI
+#if canImport(UIKit)
 import UIKit
+#endif
 
 /// Text size (Windows spec §2.1, O347.2 iOS reading):
 /// `system` follows Dynamic Type (the default — what the
@@ -184,11 +186,16 @@ struct AccessibilitySettingsValue: Equatable {
     /// The system setting is never re-read over a stored
     /// value.
     static func freshInstall() -> AccessibilitySettingsValue {
-        AccessibilitySettingsValue(
+        #if canImport(UIKit)
+        let systemReduceMotion = UIAccessibility.isReduceMotionEnabled
+        #else
+        let systemReduceMotion = false
+        #endif
+        return AccessibilitySettingsValue(
             textScale: .system,
             colourblind: .off,
             highContrast: false,
-            reduceMotion: UIAccessibility.isReduceMotionEnabled,
+            reduceMotion: systemReduceMotion,
             captionsMode: .unavailable
         )
     }
