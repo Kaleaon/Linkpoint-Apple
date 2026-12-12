@@ -56,6 +56,7 @@ import SwiftUI
 /// `testTag` verbatim (carried as `accessibilityIdentifier`).
 enum WorldToolsMenuItem: Equatable, CaseIterable {
     case photo
+    case eepEditor
     case gestures
     case search
     case camera
@@ -66,6 +67,7 @@ enum WorldToolsMenuItem: Equatable, CaseIterable {
     var testTag: String {
         switch self {
         case .photo: return "world_phototools_chip"
+        case .eepEditor: return "world_eep_editor_chip"
         case .gestures: return "world_gestures_chip"
         case .search: return "world_area_search_chip"
         case .camera: return "world_camera_mode_chip"
@@ -80,6 +82,7 @@ enum WorldToolsMenuItem: Equatable, CaseIterable {
     var label: String {
         switch self {
         case .photo: return "Photo"
+        case .eepEditor: return "Environment"
         case .gestures: return "Gestures"
         case .search: return "Search"
         case .camera: return "Camera"
@@ -92,6 +95,7 @@ enum WorldToolsMenuItem: Equatable, CaseIterable {
     var systemImage: String {
         switch self {
         case .photo: return "camera.fill"
+        case .eepEditor: return "sun.max.fill"
         case .gestures: return "hand.wave.fill"
         case .search: return "magnifyingglass"
         case .camera: return "video.fill"
@@ -136,7 +140,9 @@ struct WorldToolsMenu: View {
     /// when `rlvaEnabled`; Inspect 3D only when
     /// `developerMode && !diagnosticPickMode`.
     var visibleItems: [WorldToolsMenuItem] {
-        var items: [WorldToolsMenuItem] = [.photo, .gestures, .search, .camera, .quickTouch]
+        var items: [WorldToolsMenuItem] = [.photo]
+        if cockpit.canOpenEepEditor { items.append(.eepEditor) }
+        items.append(contentsOf: [.gestures, .search, .camera, .quickTouch])
         if cockpit.rlvaEnabled { items.append(.rlva) }
         if cockpit.developerMode && !cockpit.diagnosticPickMode { items.append(.inspect3D) }
         return items

@@ -170,6 +170,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     var quickPrefsHoverHeight: Float = 0
     var quickPrefsIsFlying: Bool = false
     var quickPrefsSkyPreset: QuickSkyPreset = .region
+    private(set) var eepLocalPreview: EepLocalPreviewPayload? = nil
     var quickPrefsCameraPreset: QuickCameraPreset = .rear
     var quickPrefsMaxAvatarComplexity: Int = QuickPrefsMath.complexityDefault
 
@@ -885,6 +886,23 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         quickPrefsSkyPreset = preset
     }
 
+    func applyEepLocalPreview(_ payload: EepLocalPreviewPayload) {
+        eepLocalPreview = payload
+        let water = payload.water
+        waterFogSettings = WaterFogSettings(
+            fogColor: [Double(water.fogR), Double(water.fogG), Double(water.fogB)],
+            fogDensity: Double(water.waterFogDensity),
+            fogMod: Double(water.underwaterFogMod),
+            waterHeight: waterFogSettings.waterHeight,
+            blurMultiplier: Double(water.blurMultiplier)
+        )
+    }
+
+    func clearEepLocalPreview() {
+        eepLocalPreview = nil
+        waterFogSettings = .default
+    }
+
     @discardableResult
     func applyQuickCameraPreset(_ preset: QuickCameraPreset) -> Bool {
         quickPrefsCameraPreset = preset
@@ -1211,6 +1229,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         waterUnderwater = false
         waterPrimPlans = [:]
         waterPrimDrawCount = 0
+        clearEepLocalPreview()
         textureStore.clear()
         textureCount = 0
         textureBytesUsed = 0

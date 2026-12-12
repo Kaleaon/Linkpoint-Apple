@@ -21,6 +21,7 @@ import SwiftUI
 final class WorldViewportHostController: ObservableObject {
     @Published var cockpit = WorldCockpitState()
     @Published var bottomEnd = WorldBottomEndState()
+    @Published var eepSession = EepEditorSessionState()
     @Published var selectedPick: WorldPickResult?
     @Published var initErrorMessage: String?
 
@@ -184,9 +185,13 @@ struct WorldViewportHostView: View {
                 aoStore: clientAoStore,
                 aoAdapter: clientAoAdapter
             )
+            syncEepConnectionState()
         }
         .onDisappear {
             controller.detach()
+        }
+        .onChange(of: lifecycleStore.state) { _, _ in
+            syncEepConnectionState()
         }
         .onChange(of: scenePhase) { _, phase in
             controller.handleScenePhase(phase)
@@ -342,6 +347,51 @@ struct WorldViewportHostView: View {
                     }
                     Spacer(minLength: 0)
                 }
+
+                // Trailing-edge EEP Environment Studio side drawer — hidden in Zen or while pick is open
+                VStack {
+                    HStack {
+                        Spacer(minLength: 0)
+                        WorldTrailingDrawerMount(
+                            cockpit: $controller.cockpit,
+                            eepSession: $controller.eepSession,
+                            worldInput: renderingSettingsStore.worldInputController,
+                            isPickOpen: controller.selectedPick != nil,
+                            bottomClearance: bottomClearance,
+                            onPreviewLocal: { payload in
+                                renderingSettingsStore.applyEepLocalPreview(payload)
+                            },
+                            onRevert: {
+                                renderingSettingsStore.clearEepLocalPreview()
+                                controller.eepSession.revert(to: currentRegionEnvironmentSnapshot)
+                            },
+                            onApplyToGrid: { scope, draftSnapshot in
+                                let updated = EepEnvironmentSnapshot(
+                                    sky: draftSnapshot.buildSky(),
+                                    water: draftSnapshot.buildWater(),
+                                    dayLengthSeconds: draftSnapshot.dayLengthSeconds,
+                                    regionName: controller.eepSession.regionName,
+                                    parcelLocalId: controller.eepSession.parcelLocalId,
+                                    parcelName: controller.eepSession.parcelName
+                                )
+                                renderingSettingsStore.clearEepLocalPreview()
+                                controller.eepSession.completeGridApply(
+                                    scope: scope,
+                                    updatedRegionEnvironment: updated
+                                )
+                            },
+                            onSaveAsset: { draftSnapshot in
+                                let resolvedName = draftSnapshot.assetName.isEmpty
+                                    ? "Linkpoint EEP"
+                                    : draftSnapshot.assetName
+                                controller.eepSession.errorMessage = nil
+                                controller.eepSession.statusMessage =
+                                    "Prepared \(draftSnapshot.saveTarget.label) asset \"\(resolvedName)\""
+                            }
+                        )
+                    }
+                    Spacer(minLength: 0)
+                }
             }
 
             // Selected object pick banner (hides drawers while open)
@@ -425,6 +475,10 @@ struct WorldViewportHostView: View {
     private func handleToolsMenuItem(_ item: WorldToolsMenuItem) {
         controller.cockpit.closeTool()
         switch item {
+        case .eepEditor:
+            if controller.cockpit.canOpenEepEditor {
+                controller.cockpit.activeTool = .eepEditor
+            }
         case .gestures:
             showingGesturesSheet = true
         case .camera:
@@ -433,6 +487,38 @@ struct WorldViewportHostView: View {
             showingDiagnosticsSheet = true
         case .photo, .search, .quickTouch, .rlva:
             break
+        }
+    }
+
+    private var currentRegionEnvironmentSnapshot: EepEnvironmentSnapshot {
+        EepEnvironmentSnapshot(
+            regionName: activeRegionName.isEmpty ? nil : activeRegionName,
+            parcelLocalId: controller.eepSession.parcelLocalId,
+            parcelName: controller.eepSession.parcelName
+        )
+    }
+
+    private func syncEepConnectionState() {
+        let connected: Bool
+        let region: String?
+        if case .connected(let session) = lifecycleStore.state {
+            connected = true
+            region = session.regionName
+        } else {
+            connected = false
+            region = nil
+        }
+        controller.cockpit.isConnected = connected
+        if connected {
+            controller.eepSession.isConnected = true
+            controller.eepSession.regionName = region
+            controller.eepSession.rlvaEnabled = controller.cockpit.rlvaEnabled
+            controller.eepSession.rlvaCanSetEnvironment = controller.cockpit.rlvaCanSetEnvironment
+            controller.cockpit.closeEepEditorIfRestricted()
+        } else {
+            controller.cockpit.closeEepEditorIfRestricted()
+            renderingSettingsStore.clearEepLocalPreview()
+            controller.eepSession.resetForDisconnectOrLogout()
         }
     }
 
