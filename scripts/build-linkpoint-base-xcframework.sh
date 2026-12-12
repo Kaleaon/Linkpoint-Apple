@@ -48,8 +48,24 @@ command -v xcodebuild >/dev/null 2>&1 || { echo "FAIL: xcodebuild not found — 
 cd "$BASE"
 ./gradlew --no-daemon :linkReleaseFrameworkIosSimulatorArm64
 
-FW="$(find "$BASE/build/bin/iosSimulatorArm64" -name '*.framework' -type d | head -1)"
-[ -n "$FW" ] || { echo "FAIL: Gradle produced no .framework under $BASE/build/bin/iosSimulatorArm64" >&2; exit 1; }
+FW_MATCHES="$(find "$BASE/build/bin/iosSimulatorArm64" -name '*.framework' -type d)"
+FW=""
+FW_COUNT=0
+while IFS= read -r cand; do
+  [ -n "$cand" ] || continue
+  FW_COUNT=$((FW_COUNT + 1))
+  FW="$cand"
+done <<EOF
+$FW_MATCHES
+EOF
+if [ "$FW_COUNT" -eq 0 ]; then
+  echo "FAIL: Gradle produced no .framework under $BASE/build/bin/iosSimulatorArm64" >&2
+  exit 1
+elif [ "$FW_COUNT" -gt 1 ]; then
+  echo "FAIL: expected exactly 1 .framework under $BASE/build/bin/iosSimulatorArm64, found $FW_COUNT:" >&2
+  printf '%s\n' "$FW_MATCHES" >&2
+  exit 1
+fi
 echo "Built framework: $FW"
 
 rm -rf "$OUT"

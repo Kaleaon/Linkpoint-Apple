@@ -15,6 +15,7 @@
 #   sh scripts/local-ci-check.sh
 #   sh scripts/local-ci-check.sh --simulator [../linkpoint-base]
 set -eu
+# shellcheck disable=SC3040
 if (set -o pipefail) 2>/dev/null; then
   set -o pipefail
 fi
