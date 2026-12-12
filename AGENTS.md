@@ -22,13 +22,16 @@ This sets `git config core.hooksPath .githooks` and marks `.githooks/*` and `scr
 Mirrors `.github/workflows/lint.yml` (`ShellCheck and actionlint`). Run these before committing changes to `scripts/*.sh` or `.github/workflows/*.yml`:
 
 ```sh
-# 1. POSIX shell syntax check
+# 1. Shell syntax check (respecting each script's shebang)
 for script in scripts/*.sh; do
-  sh -n "$script"
+  case "$(head -n 1 "$script")" in
+    *bash*) bash -n "$script" ;;
+    *) sh -n "$script" ;;
+  esac
 done
 
-# 2. ShellCheck (strict warning threshold, POSIX sh dialect)
-shellcheck -s sh -S warning scripts/*.sh
+# 2. ShellCheck (strict warning threshold, respecting each script's shebang)
+shellcheck -S warning scripts/*.sh
 
 # 3. GitHub Actions workflow linter (runs ShellCheck on inline run: blocks too)
 actionlint -shellcheck shellcheck

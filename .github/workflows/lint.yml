@@ -22,14 +22,18 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Check POSIX shell syntax (sh -n)
+      - name: Check shell syntax (sh -n / bash -n)
         run: |
           for script in scripts/*.sh; do
-            sh -n "$script"
+            shebang="$(head -n 1 "$script")"
+            case "$shebang" in
+              *bash*) bash -n "$script" ;;
+              *) sh -n "$script" ;;
+            esac
           done
 
       - name: Run ShellCheck on scripts
-        run: shellcheck -s sh -S warning scripts/*.sh
+        run: shellcheck -S warning scripts/*.sh
 
       - name: Install actionlint
         env:
