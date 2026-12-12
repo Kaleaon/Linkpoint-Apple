@@ -16342,6 +16342,144 @@
         }
       }
     },
+    "shell.connected.voice_interrupted": {
+      "comment": "Shell-owned voice call audio interruption notice",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voice audio interrupted by system audio session."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’audio vocal a été interrompu par la session audio du système."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "システムオーディオセッションにより音声が中断されました。"
+          }
+        }
+      }
+    },
+    "shell.connected.voice_join": {
+      "comment": "Shell-owned join voice button label",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Join voice"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rejoindre la voix"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ボイスに参加"
+          }
+        }
+      }
+    },
+    "shell.connected.voice_leave": {
+      "comment": "Shell-owned leave voice button label",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leave voice"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitter la voix"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ボイスから退出"
+          }
+        }
+      }
+    },
+    "shell.connected.voice_listen_only_suffix": {
+      "comment": "Shell-owned voice call listen-only status line with {status} placeholder",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{status} (Listen-only — microphone access denied)"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{status} (Écoute seule — accès au micro refusé)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{status}（聴取のみ — マイクへのアクセスが拒否されました）"
+          }
+        }
+      }
+    },
+    "shell.connected.voice_mute_mic": {
+      "comment": "Shell-owned mute microphone button label",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mute mic"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couper le micro"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "マイクをミュート"
+          }
+        }
+      }
+    },
+    "shell.connected.voice_unmute_mic": {
+      "comment": "Shell-owned unmute microphone button label",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unmute mic"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réactiver le micro"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ミュート解除"
+          }
+        }
+      }
+    },
     "shell.connected.world_placeholder": {
       "comment": "Shell-owned (iOS primary view label — no core key). fr/ja shell-owned first-pass.",
       "localizations": {

@@ -323,7 +323,7 @@ struct ConnectedView: View {
         return false
     }
 
-    /// The L$ balance button's label (mirror cycle 77): the balance
+    /// The L$ balance label (mirror cycle 77): the balance
     /// when the core has reported one, "L$ —" until the first
     /// MoneyBalanceReply — never a guessed number.
     private var lindenBalanceLabel: String {
@@ -378,7 +378,6 @@ struct ConnectedView: View {
             locale: locale
         )
     }
-
     var body: some View {
         let baseStack = NavigationStack {
             ScrollView {
@@ -392,7 +391,30 @@ struct ConnectedView: View {
                 .padding()
             }
             .background(theme.scheme.background.color)
+            .background(
+                WorldKeyCommandHostView(focusController: bridge.worldInputFocusController)
+                    .frame(width: 0, height: 0)
+            )
             .navigationTitle(theme.header("Linkpoint"))
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        bridge.refreshLindenBalance()
+                        showingBalance = true
+                    } label: {
+                        Text(LindenPaymentModalDefaults.balancePillLabel(for: bridge.lindenBalance))
+                            .font(.subheadline.weight(.semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(theme.scheme.primary.color)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(theme.scheme.primaryContainer.color.opacity(0.55), in: Capsule())
+                            .overlay(Capsule().stroke(theme.scheme.primary.color.opacity(0.5), lineWidth: 1))
+                    }
+                    .accessibilityIdentifier("topbar_balance_pill")
+                    .accessibilityLabel(lindenBalanceLabel)
+                }
+            }
             .onAppear(perform: refreshSessionStateOnAppear)
             .onChange(of: bridge.groupTarget) { _, target in
                 if target != nil {
@@ -435,9 +457,7 @@ struct ConnectedView: View {
                 .linkpointFont(13)
                 .foregroundStyle(.secondary)
         }
-        Text(LocalizedStringKey("shell.connected.voice_note"))
-            .linkpointFont(13)
-            .foregroundStyle(.secondary)
+        voiceCallControlsSection
         // Mirror cycle 177: the world placeholder is keyed by the
         // selected render backend (the trunk's
         // `key(renderEngineBackend)` in Root.kt) — when the Metal
@@ -470,6 +490,60 @@ struct ConnectedView: View {
             }
         }
         .id(bridge.renderBackend)
+    }
+
+    @ViewBuilder
+    private var voiceCallControlsSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(voiceCallStatusLine)
+                .linkpointFont(13)
+                .foregroundStyle(.secondary)
+                .accessibilityIdentifier("voice_call_status_text")
+            if bridge.voiceAudioInterrupted {
+                Text(LocalizedStringKey("shell.connected.voice_interrupted"))
+                    .linkpointFont(12)
+                    .foregroundStyle(.secondary)
+            }
+            HStack(spacing: 12) {
+                if bridge.voiceCallState.isActive {
+                    Button(LocalizedStringKey("shell.connected.voice_leave")) {
+                        bridge.leaveVoice()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .accessibilityIdentifier("voice_leave_button")
+
+                    Button(LocalizedStringKey(bridge.voiceMicrophoneMuted ? "shell.connected.voice_unmute_mic" : "shell.connected.voice_mute_mic")) {
+                        bridge.toggleVoiceMicrophoneMute()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(bridge.voiceListenOnly)
+                    .accessibilityIdentifier("voice_mute_button")
+                } else {
+                    Button(LocalizedStringKey("shell.connected.voice_join")) {
+                        bridge.joinLocalVoice()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(bridge.voiceAvailability != .webRTC || bridge.voiceCallState == .connecting)
+                    .accessibilityIdentifier("voice_join_button")
+                }
+            }
+        }
+    }
+
+    private var voiceCallStatusLine: String {
+        let base = bridge.voiceCallState.statusText
+        if bridge.voiceListenOnly && bridge.voiceCallState.isActive {
+            return String(
+                localized: "shell.connected.voice_listen_only_suffix",
+                defaultValue: "{status} (Listen-only — microphone access denied)",
+                bundle: .main,
+                locale: locale
+            ).substitutingStatus(base)
+        }
+        return base
     }
 
     @ViewBuilder
@@ -566,13 +640,6 @@ struct ConnectedView: View {
         Button(LocalizedStringKey("screen.cache")) { showingCache = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
-        Button(lindenBalanceLabel) {
-            bridge.refreshLindenBalance()
-            showingBalance = true
-        }
-        .buttonStyle(.bordered)
-        .controlSize(.large)
-        .accessibilityIdentifier("topbar_balance_pill")
         Button(LocalizedStringKey("screen.groups")) { showingGroups = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
@@ -606,6 +673,7 @@ struct ConnectedView: View {
         bridge.refreshNearbyRecordingConsent()
         bridge.refreshScriptDialogs()
         bridge.refreshGroupChat()
+        bridge.refreshLindenBalance()
     }
 
     private func applyPrimarySheets<V: View>(to content: V) -> some View {
