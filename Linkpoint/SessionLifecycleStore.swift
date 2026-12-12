@@ -20,6 +20,21 @@ enum LoginState: Equatable {
     case needsMfa(message: String)
     case failed(message: String)
     case connected(ConnectedSession)
+
+    var attemptPhase: LoginAttemptPhase {
+        switch self {
+        case .idle:
+            return .idle
+        case .working:
+            return .working
+        case .needsMfa:
+            return .needsMfa
+        case .failed:
+            return .failed
+        case .connected:
+            return .connected
+        }
+    }
 }
 
 /// What the connected screen needs from a LoginResult.
@@ -173,7 +188,7 @@ final class SessionLifecycleStore {
     @ObservationIgnored var onScenePhaseChanged: ((ScenePhase) -> Void)?
     @ObservationIgnored var onCapabilitiesChanged: (([String: String]) -> Void)?
 #if canImport(linkpoint_base)
-    @ObservationIgnored var onLoginRequested: ((linkpoint_base.Grid, String, String, String, String) -> Void)?
+    @ObservationIgnored var onLoginRequested: ((linkpoint_base.Grid, String, String, String, String, Bool) -> Void)?
 #endif
 
     /// Whether a live connected session is active right now.
@@ -269,8 +284,15 @@ final class SessionLifecycleStore {
     }
 
 #if canImport(linkpoint_base)
-    func login(grid: linkpoint_base.Grid, name: String, password: String, start: String, mfaToken: String) {
-        onLoginRequested?(grid, name, password, start, mfaToken)
+    func login(
+        grid: linkpoint_base.Grid,
+        name: String,
+        password: String,
+        start: String,
+        mfaToken: String,
+        rememberName: Bool? = nil
+    ) {
+        onLoginRequested?(grid, name, password, start, mfaToken, rememberName ?? self.rememberName)
     }
 #endif
 

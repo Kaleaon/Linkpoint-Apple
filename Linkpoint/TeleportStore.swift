@@ -65,6 +65,9 @@ final class TeleportStore {
     @ObservationIgnored var onTeleportToLandmarkRequested: ((String) -> Bool)?
     @ObservationIgnored var onCancelCoreTeleportRequested: (() -> Void)?
     @ObservationIgnored var onRegionNameChanged: ((String?) -> Void)?
+    /// Invoked when a radar resident teleport starts so `RenderingSettingsStore`
+    /// cancels any active AutoPilot follow session.
+    @ObservationIgnored var onRadarTeleportStarted: (() -> Void)?
 
     // MARK: - Session Binding
 
@@ -163,6 +166,88 @@ final class TeleportStore {
 
     func teleportToSlurlDestination(_ dest: SlurlDestination) {
         _ = startTeleportSession(destination: dest.toDisplayLabel())
+    }
+
+    // MARK: - Radar Resident Actions
+
+    func radarActionAvailability(
+        for resident: RadarResident,
+        isConnected: Bool,
+        movementAutoPilotState: AutoPilotState
+    ) -> RadarActionAvailability {
+        let isFollowingTarget: Bool
+        if case .following(let targetId, _, _) = movementAutoPilotState,
+           let residentId = resident.uuid {
+            isFollowingTarget = targetId == residentId
+        } else {
+            isFollowingTarget = false
+        }
+        return RadarActionAvailability(
+            isConnected: isConnected,
+            hasSelfPosition: minimapSnapshot?.selfPosition != nil,
+            hasValidUUID: resident.uuid != nil,
+            directTeleportSupported: true,
+            profileLookupSupported: false,
+            avatarMuteSupported: false,
+            isFollowingTarget: isFollowingTarget
+        )
+    }
+
+    @discardableResult
+    func teleportToAvatar(
+        isConnected: Bool,
+        targetId: UUID? = nil,
+        targetName: String?,
+        targetPosition: (x: Float, y: Float, z: Float),
+        targetIsCoarse: Bool = true
+    ) -> RadarActionDispatchResult {
+        _ = targetId
+        guard isConnected else {
+            return .disabled(reason: "Not connected to a session.")
+        }
+        guard let selfPos = minimapSnapshot?.selfPosition else {
+            return .disabled(reason: "Current region position is not available yet.")
+        }
+        let dest = RadarMapGeometry.teleportToAvatarDestination(
+            target: targetPosition,
+            myPosition: (x: Float(selfPos.x), y: Float(selfPos.y), z: Float(selfPos.z)),
+            targetIsCoarse: targetIsCoarse
+        )
+        onRadarTeleportStarted?()
+        let regionLabel = minimapSnapshot?.regionName?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let targetLabel = targetName?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let prefix: String
+        if let regionLabel, !regionLabel.isEmpty {
+            prefix = regionLabel
+        } else if let targetLabel, !targetLabel.isEmpty {
+            prefix = targetLabel
+        } else {
+            prefix = "Resident"
+        }
+        let destination = "\(prefix) (\(Int(dest.x.rounded())), \(Int(dest.y.rounded())), \(Int(dest.z.rounded())))"
+        _ = startTeleportSession(destination: destination)
+        return .startedTeleport(
+            destination: destination,
+            coords: RadarCoords(x: dest.x, y: dest.y, z: dest.z)
+        )
+    }
+
+    @discardableResult
+    func requestResidentProfile(isConnected: Bool, agentId: UUID, name: String?) -> RadarActionDispatchResult {
+        _ = (agentId, name)
+        guard isConnected else {
+            return .disabled(reason: "Not connected to a session.")
+        }
+        return .disabled(reason: RadarActionAvailability.profileMissingExportReason)
+    }
+
+    @discardableResult
+    func muteAvatar(isConnected: Bool, agentId: UUID, name: String?) -> RadarActionDispatchResult {
+        _ = (agentId, name)
+        guard isConnected else {
+            return .disabled(reason: "Not connected to a session.")
+        }
+        return .disabled(reason: RadarActionAvailability.muteMissingExportReason)
     }
 
     // MARK: - Reactive Minimap & Waypoint State

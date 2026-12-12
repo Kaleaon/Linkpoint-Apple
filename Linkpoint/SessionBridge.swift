@@ -18,7 +18,6 @@
 // self-mute banners are delivered without loss.
 
 import Foundation
-import Security
 import SwiftUI
 import UIKit
 import linkpoint_base
@@ -98,6 +97,10 @@ final class SessionBridge {
 
     var state: LoginState { lifecycleStore.state }
     var worldInputController: WorldInputController { renderingSettingsStore.worldInputController }
+    /// Exposes the active ephemeral notecard URLSession configuration for unit tests.
+    var notecardSessionConfiguration: URLSessionConfiguration {
+        commerceInventoryStore.notecardSessionConfiguration
+    }
     var worldInputFocusController: WorldInputFocusController { renderingSettingsStore.worldInputFocusController }
     var pendingLoginDestination: SlurlDestination? { lifecycleStore.pendingLoginDestination }
     var startLocation: String { lifecycleStore.startLocation }
@@ -145,8 +148,15 @@ final class SessionBridge {
 
     private func wireStoreCallbacks() {
         // Lifecycle callbacks
-        lifecycleStore.onLoginRequested = { [weak self] grid, name, password, start, mfaToken in
-            self?.login(grid: grid, name: name, password: password, start: start, mfaToken: mfaToken)
+        lifecycleStore.onLoginRequested = { [weak self] grid, name, password, start, mfaToken, rememberName in
+            self?.login(
+                grid: grid,
+                name: name,
+                password: password,
+                start: start,
+                mfaToken: mfaToken,
+                rememberName: rememberName
+            )
         }
         lifecycleStore.onLogoutRequested = { [weak self] in
             self?.logout()
@@ -195,6 +205,9 @@ final class SessionBridge {
         }
         teleportStore.onRegionNameChanged = { [weak self] regionName in
             self?.lifecycleStore.updateConnectedRegionName(regionName)
+        }
+        teleportStore.onRadarTeleportStarted = { [weak self] in
+            self?.renderingSettingsStore.noteRadarTeleport()
         }
 
         // Voice wiring
@@ -408,7 +421,53 @@ final class SessionBridge {
                 Task { @MainActor in completion(error) }
             }
         }
-        commerceInventoryStore.onFetchNotecardText = { assetId, capUrl, completion in
+        commerceInventoryStore.onPurgeInventoryFolder = { [weak self] folderId, completion in
+            guard let session = self?.session, let folder = Uuid.companion.parse(text: folderId.uuidString) else {
+                completion(InventoryBridgeError.noSession)
+                return
+            }
+            session.purgeInventoryFolder(folderId: folder) { error in
+                Task { @MainActor in completion(error) }
+            }
+        }
+        commerceInventoryStore.onAttachInventoryItem = { [weak self] itemId, attachPoint, replace, completion in
+            guard let session = self?.session, let item = Uuid.companion.parse(text: itemId.uuidString) else {
+                completion(InventoryBridgeError.noSession)
+                return
+            }
+            session.attachInventoryItem(itemId: item, attachPoint: Int32(attachPoint), replace: replace) { error in
+                Task { @MainActor in completion(error) }
+            }
+        }
+        commerceInventoryStore.onRezInventoryItem = { [weak self] itemId, distanceMeters, completion in
+            guard let session = self?.session, let item = Uuid.companion.parse(text: itemId.uuidString) else {
+                completion(InventoryBridgeError.noSession)
+                return
+            }
+            session.rezInventoryItem(itemId: item, distanceMeters: distanceMeters) { error in
+                Task { @MainActor in completion(error) }
+            }
+        }
+        commerceInventoryStore.onSetGestureActive = { [weak self] itemId, active, completion in
+            guard let session = self?.session, let item = Uuid.companion.parse(text: itemId.uuidString) else {
+                completion(InventoryBridgeError.noSession)
+                return
+            }
+            session.activateGesture(itemId: item, active: active) { error in
+                Task { @MainActor in completion(error) }
+            }
+        }
+        commerceInventoryStore.onCreateInventoryFolderReturningId = { [weak self] parentId, name, completion in
+            guard let session = self?.session, let parent = Uuid.companion.parse(text: parentId.uuidString) else {
+                completion(nil, InventoryBridgeError.noSession)
+                return
+            }
+            session.createInventoryFolder(parentId: parent, name: name, typeDefault: -1) { createdId, error in
+                let createdUUID = createdId.flatMap { UUID(uuidString: "\($0)") }
+                Task { @MainActor in completion(createdUUID, error) }
+            }
+        }
+        commerceInventoryStore.onFetchNotecardText = { assetId, capUrl, notecardSession, completion in
             guard var components = URLComponents(string: capUrl) else {
                 completion(nil, InventoryBridgeError.badCapUrl(capUrl))
                 return
@@ -420,9 +479,10 @@ final class SessionBridge {
                 completion(nil, InventoryBridgeError.badCapUrl(capUrl))
                 return
             }
+            let request = NotecardFetchSession.makeRequest(url: url)
             Task {
                 do {
-                    let (data, response) = try await URLSession.shared.data(from: url)
+                    let (data, response) = try await notecardSession.data(for: request)
                     let status = (response as? HTTPURLResponse)?.statusCode ?? 0
                     guard (200..<300).contains(status) else {
                         await MainActor.run { completion(nil, InventoryBridgeError.notecardFetchFailed(status)) }
@@ -698,21 +758,31 @@ final class SessionBridge {
 
     // MARK: - Login / Logout Coordination
 
-    func login(grid: linkpoint_base.Grid, name: String, password: String, start: String, mfaToken: String) {
-        guard case .idle = lifecycleStore.state, session == nil else { return }
+    func login(
+        grid: linkpoint_base.Grid,
+        name: String,
+        password: String,
+        start: String,
+        mfaToken: String,
+        rememberName: Bool? = nil
+    ) {
+        let phase = lifecycleStore.state.attemptPhase
+        guard canAttemptLogin(phase: phase, hasActiveSession: session != nil) else { return }
         guard TosAcceptance.isAccepted(gridKey: grid.key) else {
             lifecycleStore.updateState(.failed(
                 message: "Please read and accept \(grid.label)'s Terms of Service on the login screen before logging in."
             ))
             return
         }
+        let resolvedRememberName = rememberName ?? lifecycleStore.rememberName
+        let resolvedMfaToken = effectiveLoginMfaToken(phase: phase, mfaToken: mfaToken)
         lifecycleStore.updateState(.working)
         let request = LoginRequest(
             grid: grid,
             username: name,
             password: password,
             start: start,
-            mfaToken: mfaToken,
+            mfaToken: resolvedMfaToken,
             mfaHash: mfaHash(gridKey: grid.key, name: name),
             deviceId: deviceId,
             platformVersion: "iOS \(UIDevice.current.systemVersion)",
@@ -722,7 +792,13 @@ final class SessionBridge {
             guard let self else { return }
             Task { @MainActor in
                 if let result {
-                    self.finishLogin(grid: grid, name: name, start: start, result: result)
+                    self.finishLogin(
+                        grid: grid,
+                        name: name,
+                        start: start,
+                        rememberName: resolvedRememberName,
+                        result: result
+                    )
                 } else if let failure = error as? LoginFailure {
                     if failure.code == "critical_message" {
                         self.lifecycleStore.noteCriticalMessageSeen(forGridKey: grid.key)
@@ -741,8 +817,15 @@ final class SessionBridge {
         }
     }
 
-    private func finishLogin(grid: linkpoint_base.Grid, name: String, start: String, result: LoginResult) {
-        if let hash = result.mfaHash, lifecycleStore.rememberName {
+    private func finishLogin(
+        grid: linkpoint_base.Grid,
+        name: String,
+        start: String,
+        rememberName: Bool,
+        result: LoginResult
+    ) {
+        lifecycleStore.setRememberName(rememberName)
+        if let hash = result.mfaHash, rememberName {
             saveMfaHash(hash, gridKey: grid.key, name: name)
         }
         lifecycleStore.persistLoginSuccessPrefs(gridKey: grid.key, name: name, start: start)
@@ -811,6 +894,7 @@ final class SessionBridge {
                         displayName: result.fullName,
                         regionName: nil
                     )))
+                    self.commerceInventoryStore.refreshLindenBalance()
 
                     // Run saved automation script once per login.
                     if let script = self.socialChatStore.loadAutomationScriptText(),
@@ -1260,6 +1344,15 @@ final class SessionBridge {
         }
 
         FlowBridge.collectStateFlow(
+            session.activeGestureIds,
+            as: Set<AnyHashable>.self,
+            in: flowSubscriptions
+        ) { [weak commerceInventoryStore] rawGestures in
+            let parsed = Set((rawGestures ?? []).compactMap { UUID(uuidString: "\($0)") })
+            commerceInventoryStore?.applyActiveGestureIds(parsed)
+        }
+
+        FlowBridge.collectStateFlow(
             session.capabilities,
             as: [String: String].self,
             in: flowSubscriptions
@@ -1376,52 +1469,19 @@ final class SessionBridge {
     // MARK: - Device ID & MFA Hash (Keychain)
 
     private var deviceId: String {
-        if let existing = keychainRead(service: "linkpoint.device-id", account: "device") {
+        if let existing = KeychainStore.read(service: "linkpoint.device-id", account: "device") {
             return existing
         }
         let fresh = UUID().uuidString
-        keychainWrite(fresh, service: "linkpoint.device-id", account: "device")
+        KeychainStore.write(fresh, service: "linkpoint.device-id", account: "device")
         return fresh
     }
 
     private func mfaHash(gridKey: String, name: String) -> String {
-        keychainRead(service: "linkpoint.mfa-hash", account: "\(gridKey):\(name)") ?? ""
+        KeychainStore.read(service: "linkpoint.mfa-hash", account: "\(gridKey):\(name)") ?? ""
     }
 
     private func saveMfaHash(_ hash: String, gridKey: String, name: String) {
-        keychainWrite(hash, service: "linkpoint.mfa-hash", account: "\(gridKey):\(name)")
-    }
-
-    private func keychainRead(service: String, account: String) -> String? {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
-            kSecReturnData as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne,
-        ]
-        var item: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
-              let data = item as? Data,
-              let value = String(data: data, encoding: .utf8) else {
-            return nil
-        }
-        return value
-    }
-
-    private func keychainWrite(_ value: String, service: String, account: String) {
-        guard let data = value.data(using: .utf8) else { return }
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
-        ]
-        if SecItemCopyMatching(query as CFDictionary, nil) == errSecSuccess {
-            SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
-        } else {
-            var attributes = query
-            attributes[kSecValueData as String] = data
-            SecItemAdd(attributes as CFDictionary, nil)
-        }
+        KeychainStore.write(hash, service: "linkpoint.mfa-hash", account: "\(gridKey):\(name)")
     }
 }

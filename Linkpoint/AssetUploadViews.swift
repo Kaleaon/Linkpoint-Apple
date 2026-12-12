@@ -81,8 +81,7 @@ struct AssetUploadView: View {
                     kindHint
                     pickButtons
                     if let parseError {
-                        Text(parseError)
-                            .foregroundStyle(.red)
+                        AccessibleErrorBanner(message: parseError)
                             .accessibilityIdentifier("upload_parse_error")
                     }
                     if wide {
@@ -103,11 +102,11 @@ struct AssetUploadView: View {
                     uploadRow
                     if let statusNotice {
                         Text(statusNotice)
+                            .linkpointPoliteStatus(statusNotice)
                             .accessibilityIdentifier("upload_status_notice")
                     }
                     if let errorText {
-                        Text(errorText)
-                            .foregroundStyle(.red)
+                        AccessibleErrorBanner(message: errorText)
                             .accessibilityIdentifier("upload_error_text")
                     }
                 }
@@ -182,11 +181,13 @@ struct AssetUploadView: View {
         HStack(spacing: 6) {
             Image(systemName: commerceInventoryStore.hasUploadCapability ? "checkmark.circle.fill" : "xmark.circle.fill")
                 .foregroundStyle(commerceInventoryStore.hasUploadCapability ? .green : .orange)
+                .accessibilityHidden(true)
             Text(commerceInventoryStore.hasUploadCapability
                  ? "Grid upload capability available"
                  : "This region does not advertise NewFileAgentInventory — uploads are disabled")
                 .font(.callout)
         }
+        .accessibilityElement(children: .combine)
         .accessibilityIdentifier("upload_grid_capability_pill")
     }
 
@@ -194,12 +195,13 @@ struct AssetUploadView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 ForEach(UploadAssetKind.allCases) { k in
-                    Button(k.shortLabel) {
+                    AccessibleFilterChip(
+                        label: k.shortLabel,
+                        isSelected: kind == k
+                    ) {
                         kind = k
                         resetForKindChange()
                     }
-                    .buttonStyle(.bordered)
-                    .tint(kind == k ? .accentColor : .secondary)
                     .accessibilityIdentifier("upload_kind_\(k.rawValue)")
                 }
             }
@@ -208,7 +210,9 @@ struct AssetUploadView: View {
 
     private var kindHint: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(kind.title).font(.headline)
+            Text(kind.title)
+                .font(.headline)
+                .accessibilityAddTraits(.isHeader)
             Text(kind.extensionsLabel).font(.subheadline).foregroundStyle(.secondary)
             Text(kind.hint).font(.callout).foregroundStyle(.secondary)
         }
@@ -219,10 +223,12 @@ struct AssetUploadView: View {
             if kind == .image {
                 Button("Pick Photo") { showPhotoPicker = true }
                     .buttonStyle(.borderedProminent)
+                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                     .accessibilityIdentifier("upload_pick_photo_btn")
             }
             Button(kind == .image ? "Pick File…" : "Pick File") { showDocumentPicker = true }
                 .buttonStyle(.bordered)
+                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                 .accessibilityIdentifier("upload_pick_file_btn")
         }
     }
@@ -231,9 +237,13 @@ struct AssetUploadView: View {
         VStack(alignment: .leading, spacing: 8) {
             TextField("Name", text: $nameText)
                 .textFieldStyle(.roundedBorder)
+                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                .accessibilityLabel("Asset name")
                 .accessibilityIdentifier("upload_name_input")
             TextField("Description", text: $descriptionText)
                 .textFieldStyle(.roundedBorder)
+                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                .accessibilityLabel("Asset description")
                 .accessibilityIdentifier("upload_desc_input")
             Text("Name is limited to 63 characters; description to 127.")
                 .font(.caption)
@@ -243,17 +253,24 @@ struct AssetUploadView: View {
 
     private var permissionsRow: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Next-owner permissions").font(.headline)
-            Toggle("Modify", isOn: $permModify).accessibilityIdentifier("upload_perm_modify")
-            Toggle("Copy", isOn: $permCopy).accessibilityIdentifier("upload_perm_copy")
-            Toggle("Transfer", isOn: $permTransfer).accessibilityIdentifier("upload_perm_transfer")
+            Text("Next-owner permissions")
+                .font(.headline)
+                .accessibilityAddTraits(.isHeader)
+            AccessibleSwitchRow(title: "Modify", isOn: $permModify)
+                .accessibilityIdentifier("upload_perm_modify")
+            AccessibleSwitchRow(title: "Copy", isOn: $permCopy)
+                .accessibilityIdentifier("upload_perm_copy")
+            AccessibleSwitchRow(title: "Transfer", isOn: $permTransfer)
+                .accessibilityIdentifier("upload_perm_transfer")
         }
     }
 
     private var folderRow: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Destination folder").font(.headline)
-            Toggle("Use current folder", isOn: $useCurrentFolder)
+            Text("Destination folder")
+                .font(.headline)
+                .accessibilityAddTraits(.isHeader)
+            AccessibleSwitchRow(title: "Use current folder", isOn: $useCurrentFolder)
                 .accessibilityIdentifier("upload_folder_current")
             if !useCurrentFolder {
                 Text("Default: \(kind.defaultFolderLabel) (type \(kind.defaultFolderType))")
@@ -268,9 +285,13 @@ struct AssetUploadView: View {
         HStack(spacing: 12) {
             Button("Upload (\(costLabel))") { Task { await runUpload() } }
                 .buttonStyle(.borderedProminent)
+                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                 .disabled(!payloadReady || uploading || !commerceInventoryStore.hasUploadCapability)
                 .accessibilityIdentifier("upload_submit_btn")
-            if uploading { ProgressView() }
+            if uploading {
+                ProgressView()
+                    .linkpointLoadingStatus("Uploading asset")
+            }
         }
     }
 
@@ -443,7 +464,9 @@ struct ColladaToGltfPipelineCard: View {
                 stepPill(3, label: "Grid LLMesh", active: stage == .gltfReady || stage == .directGltfReady)
             }
             HStack {
-                Text(stage.badgeLabel).font(.headline)
+                Text(stage.badgeLabel)
+                    .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
                 Spacer()
                 if let result = mesh.conversionResult {
                     Text("\(result.totalTriangles) tris · \(result.totalVertices) verts")
@@ -460,15 +483,17 @@ struct ColladaToGltfPipelineCard: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
-            Toggle("Convert to Y-Up", isOn: $convertToYUp)
-            Toggle("Apply unit scale", isOn: $applyUnitScale)
+            AccessibleSwitchRow(title: "Convert to Y-Up", isOn: $convertToYUp)
+            AccessibleSwitchRow(title: "Apply unit scale", isOn: $applyUnitScale)
             HStack(spacing: 12) {
                 Button(stage == .gltfReady ? "Re-convert" : "Convert .dae → glTF 2.0", action: onConvert)
                     .buttonStyle(.bordered)
+                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                     .disabled(mesh.conversionResult == nil && stage != .colladaLoadedPendingConversion && stage != .conversionFailed)
                 if mesh.glbBytes != nil {
                     Button("Save .glb", action: onSaveGlb)
                         .buttonStyle(.bordered)
+                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                 }
             }
             if let result = mesh.conversionResult {
@@ -482,6 +507,7 @@ struct ColladaToGltfPipelineCard: View {
             }
             Button(showGltfJson ? "Hide glTF JSON" : "Show glTF JSON") { showGltfJson.toggle() }
                 .font(.caption)
+                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
         }
         .padding(12)
         .background(Color(.secondarySystemBackground))
@@ -495,6 +521,8 @@ struct ColladaToGltfPipelineCard: View {
             .padding(.vertical, 4)
             .background(active ? Color.accentColor.opacity(0.2) : Color(.tertiarySystemBackground))
             .clipShape(Capsule())
+            .accessibilityLabel("Step \(n), \(label)")
+            .accessibilityValue(active ? "Ready" : "Pending")
     }
 
     private func telemetryRows(_ result: ColladaConversionResult) -> some View {
@@ -520,7 +548,9 @@ struct NonMeshAssetInspectionCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Pre-flight").font(.headline)
+            Text("Pre-flight")
+                .font(.headline)
+                .accessibilityAddTraits(.isHeader)
             switch inspection {
             case let .image(img):
                 if let preview = imagePreview {
@@ -528,6 +558,7 @@ struct NonMeshAssetInspectionCard: View {
                         .resizable()
                         .scaledToFit()
                         .frame(maxHeight: 160)
+                        .accessibilityLabel("Image preview, \(img.widthPx) by \(img.heightPx) pixels")
                 }
                 LabeledContent("Format", value: img.formatLabel)
                 LabeledContent("Dimensions", value: "\(img.widthPx) × \(img.heightPx)")
@@ -586,7 +617,9 @@ struct UploadReceiptsCard: View {
     var body: some View {
         if !receipts.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Upload receipts").font(.headline)
+                Text("Upload receipts")
+                    .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
                 ForEach(receipts) { receipt in
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
@@ -599,10 +632,12 @@ struct UploadReceiptsCard: View {
                             }
                         }
                         Spacer()
-                        Button("Copy UUID") {
-                            UIPasteboard.general.string = receipt.assetId.uuidString
-                        }
-                        .buttonStyle(.bordered)
+                        AccessibleCopyButton(
+                            title: "Copy UUID",
+                            copiedTitle: "Copied",
+                            subject: "UUID for \(receipt.name)",
+                            valueToCopy: receipt.assetId.uuidString
+                        )
                         .controlSize(.small)
                         .accessibilityIdentifier("upload_copy_uuid_\(receipt.assetId.uuidString)")
                     }

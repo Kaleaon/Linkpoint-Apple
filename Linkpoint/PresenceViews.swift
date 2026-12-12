@@ -92,6 +92,36 @@ enum PresenceStatus: String, CaseIterable, Codable, Equatable {
     /// Standard Second Life built-in Busy animation UUID
     /// (`ANIM_AGENT_BUSY`) — same, for the future base surface.
     static let busyAnimId = UUID(uuidString: "efcf670c-2d18-8128-973a-034ebc806b67")!
+
+    /// Lossless conversion to the More-hub / design-pack shell presence enum.
+    var morePresenceStatus: MorePresenceStatus {
+        switch self {
+        case .online: return .online
+        case .away: return .away
+        case .busy: return .busy
+        }
+    }
+
+    /// Lossless conversion from the More-hub / design-pack shell presence enum.
+    init(_ moreStatus: MorePresenceStatus) {
+        switch moreStatus {
+        case .online: self = .online
+        case .away: self = .away
+        case .busy: self = .busy
+        }
+    }
+}
+
+extension MorePresenceStatus {
+    /// Lossless conversion to the bridge/settings `PresenceStatus` enum.
+    var presenceStatus: PresenceStatus {
+        PresenceStatus(self)
+    }
+
+    /// Lossless conversion from `PresenceStatus`.
+    init(_ status: PresenceStatus) {
+        self = status.morePresenceStatus
+    }
 }
 
 /// Editable presence configuration, persisted locally

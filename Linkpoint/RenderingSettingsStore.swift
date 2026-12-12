@@ -151,6 +151,9 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
 
     var movementLocomotion = MovementLocomotionState()
     var movementAutoPilotState = AutoPilotState.idle
+    /// Pure AutoPilot state machine backing `followAvatar` /
+    /// `stopFollowingAvatar` from the radar resident action sheet.
+    @ObservationIgnored private var radarAutoPilotEngine = AutoPilotEngine()
     var movementWireState = MovementWireState.pendingBaseGapB346_1
     private(set) var lastDispatchedMovement: MovementControlState?
     var movementControlStyle: MovementControlStyle = MovementPreferences.controlStyle()
@@ -438,11 +441,41 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     // MARK: - Streaming Cache
 
     func loadCachePreferences(gridKey: String, name: String) {
+        let prefs = CachePreferences.load(gridKey: gridKey, name: name)
         cacheAccount = (gridKey: gridKey, name: name)
-        cachePreferences = CachePreferences.load(gridKey: gridKey, name: name)
-        let manager = AssetCacheManager(gridKey: gridKey, name: name, preferences: cachePreferences)
+        cachePreferences = prefs
+        let key = CacheDirectory.accountKey(gridKey: gridKey, name: name)
+        let root = CacheDirectory.rootURL(accountKey: key)
+        var controller: StreamingCacheController?
+        let initialBucketEnabled = Dictionary(
+            uniqueKeysWithValues: CacheBucket.allCases.map { ($0, prefs.isBucketEnabled($0)) }
+        )
+        let manager = AssetCacheManager(
+            rootDir: root,
+            totalLimitBytes: prefs.isEnabled
+                ? Int64(prefs.totalLimitMb) * AssetCacheManager.bytesPerMib
+                : 0,
+            bucketEnabled: initialBucketEnabled,
+            externalBytesProvider: { bucket in
+                guard bucket == .streaming else { return 0 }
+                return controller?.streamingBytesUsed() ?? 0
+            },
+            externalEntryCountProvider: { bucket in
+                guard bucket == .streaming else { return 0 }
+                return controller?.streamingCache?.entryCount() ?? 0
+            },
+            externalClearer: { bucket in
+                guard bucket == .streaming else { return }
+                controller?.clearStreamingCache()
+            })
+        controller = StreamingCacheController(
+            rootDir: root,
+            streamingLimitBytes: manager.bucketLimitBytes(.streaming),
+            downloadsLimitBytes: manager.bucketLimitBytes(.downloads),
+            streamingEnabled: prefs.isEnabled && prefs.isBucketEnabled(.streaming),
+            downloadsEnabled: prefs.isEnabled && prefs.isBucketEnabled(.downloads))
+        streamingCacheController = controller
         cacheManager = manager
-        streamingCacheController = StreamingCacheController(manager: manager)
         refreshCacheOverview()
     }
 
@@ -451,11 +484,24 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     }
 
     func updateCachePreferences(_ preferences: CachePreferences) {
-        cachePreferences = preferences
+        let clamped = preferences.clamped()
+        cachePreferences = clamped
         if let account = cacheAccount {
-            preferences.save(gridKey: account.gridKey, name: account.name)
+            clamped.save(gridKey: account.gridKey, name: account.name)
         }
-        cacheManager?.updatePreferences(preferences)
+        guard let manager = cacheManager else { return }
+        manager.setTotalLimitBytes(clamped.isEnabled
+            ? Int64(clamped.totalLimitMb) * AssetCacheManager.bytesPerMib
+            : 0)
+        for bucket in CacheBucket.allCases {
+            manager.setBucketEnabled(bucket, enabled: clamped.isBucketEnabled(bucket))
+        }
+        streamingCacheController?.reconfigure(
+            newRootDir: manager.rootDirectory(),
+            newStreamingLimitBytes: manager.bucketLimitBytes(.streaming),
+            newDownloadsLimitBytes: manager.bucketLimitBytes(.downloads),
+            newStreamingEnabled: clamped.isEnabled && clamped.isBucketEnabled(.streaming),
+            newDownloadsEnabled: clamped.isEnabled && clamped.isBucketEnabled(.downloads))
         refreshCacheOverview()
     }
 
@@ -467,7 +513,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
 
     func setCacheEnabled(_ enabled: Bool) {
         var prefs = cachePreferences
-        prefs.enabled = enabled
+        prefs.isEnabled = enabled
         updateCachePreferences(prefs)
     }
 
@@ -477,7 +523,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
 
     func setCacheBucketEnabled(_ bucket: CacheBucket, enabled: Bool) {
         var prefs = cachePreferences
-        prefs.setBucket(bucket, enabled: enabled)
+        prefs.bucketEnabled[bucket.dirName] = enabled
         updateCachePreferences(prefs)
     }
 
@@ -629,9 +675,57 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
             isSeated: movementLocomotion.isSeated
         )
         movementAutoPilotState = applied.autoPilot
+        if applied.autoPilot == .idle {
+            radarAutoPilotEngine.stop()
+        }
         movementLocomotion = applied.locomotion
         movementBodyYaw = applied.bodyYaw
         lastDispatchedMovement = state
+    }
+
+    /// Cancels any active radar AutoPilot follow session when a teleport starts.
+    func noteRadarTeleport() {
+        radarAutoPilotEngine.noteTeleport()
+        movementAutoPilotState = radarAutoPilotEngine.state
+    }
+
+    /// Start following a nearby resident via `AutoPilotEngine`.
+    @discardableResult
+    func followAvatar(
+        isConnected: Bool,
+        selfPosition: (x: Double, y: Double, z: Double)?,
+        targetId: UUID,
+        targetName: String?,
+        targetPosition: (x: Float, y: Float, z: Float)?
+    ) -> RadarActionDispatchResult {
+        guard isConnected else {
+            return .disabled(reason: "Not connected to a session.")
+        }
+        guard let selfPos = selfPosition else {
+            return .disabled(reason: "Current region position is not available yet.")
+        }
+        let started = radarAutoPilotEngine.startFollowing(
+            targetId: targetId,
+            targetName: targetName,
+            targetPosition: targetPosition,
+            from: (x: Float(selfPos.x), y: Float(selfPos.y), z: Float(selfPos.z))
+        )
+        movementAutoPilotState = radarAutoPilotEngine.state
+        guard started else {
+            let label = targetName?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let resolved = (label?.isEmpty == false) ? label! : "Resident"
+            return .failed(reason: "\(resolved) is not nearby to follow.")
+        }
+        if case .following(let id, let resolvedName, _) = radarAutoPilotEngine.state {
+            return .startedFollow(targetId: id, targetName: resolvedName)
+        }
+        return .startedFollow(targetId: targetId, targetName: targetName ?? "Resident")
+    }
+
+    /// Stop any active AutoPilot / follow-avatar session.
+    func stopFollowingAvatar() {
+        radarAutoPilotEngine.stop()
+        movementAutoPilotState = .idle
     }
 
     func startMovementDispatch() {
@@ -835,6 +929,8 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         streamingSnapshot = nil
         worldInputAccount = nil
         worldInputController.clearHeld()
+        radarAutoPilotEngine.stop()
+        movementAutoPilotState = .idle
         stopMovementDispatch()
         appearanceAccount = nil
         languageAccount = nil

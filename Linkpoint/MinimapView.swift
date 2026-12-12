@@ -386,7 +386,7 @@ struct MinimapView: View {
                             .foregroundStyle(.white)
                             .padding(.horizontal, 4)
                             .background(Color.black.opacity(0.6))
-                            .cornerRadius(4)
+                            .clipShape(RoundedRectangle(cornerRadius: 4))
                             .offset(y: -20)
                     }
                     if let distance = marker.distanceMetres {
@@ -478,7 +478,7 @@ struct MinimapView: View {
                         .foregroundStyle(.white)
                         .padding(.horizontal, 4)
                         .background(Color.black.opacity(0.6))
-                        .cornerRadius(4)
+                        .clipShape(RoundedRectangle(cornerRadius: 4))
                         .offset(y: -20)
                 } else if point.clamped, let distance = marker.distanceMetres {
                     // Edge arrow (§5.5): the triangle + the
@@ -569,7 +569,7 @@ struct MinimapView: View {
                 .foregroundStyle(.white)
                 .padding(.horizontal, 4)
                 .background(Color.black.opacity(0.6))
-                .cornerRadius(4)
+                .clipShape(RoundedRectangle(cornerRadius: 4))
         }
         .position(x: point.x, y: point.y)
         .accessibilityHidden(true)
