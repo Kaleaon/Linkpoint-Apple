@@ -226,6 +226,39 @@ struct MinimapWaypoint: Codable, Equatable {
     func isCrossRegion(currentHandle: Int64) -> Bool {
         regionHandle != currentHandle
     }
+
+    /// Resolve this waypoint to a `SlurlDestination` with coordinates clamped
+    /// to SLurl bounds (`x`/`y` in `0...255`, `z` in `0...4095`).
+    ///
+    /// For cross-region waypoints, `regionName` must be present on the waypoint
+    /// itself (never falling back to the current region). For same-region
+    /// waypoints, `currentRegionName` is used as a fallback when `regionName`
+    /// is nil or blank.
+    func slurlDestination(currentRegionName: String?, currentRegionHandle: Int64) -> SlurlDestination? {
+        let resolvedRegion: String?
+        if let ownName = regionName?.trimmingCharacters(in: .whitespacesAndNewlines), !ownName.isEmpty {
+            resolvedRegion = ownName
+        } else if !isCrossRegion(currentHandle: currentRegionHandle),
+                  let fallback = currentRegionName?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !fallback.isEmpty {
+            resolvedRegion = fallback
+        } else {
+            resolvedRegion = nil
+        }
+        guard let region = resolvedRegion else { return nil }
+        return SlurlDestination(
+            region: region,
+            x: Self.clampCoordinate(x, min: SlurlParser.minXY, max: SlurlParser.maxXY),
+            y: Self.clampCoordinate(y, min: SlurlParser.minXY, max: SlurlParser.maxXY),
+            z: Self.clampCoordinate(z, min: SlurlParser.minZ, max: SlurlParser.maxZ)
+        )
+    }
+
+    private static func clampCoordinate(_ value: Double, min minVal: Int, max maxVal: Int) -> Int {
+        guard value.isFinite else { return minVal }
+        let rounded = value.rounded()
+        return Int(Swift.min(Swift.max(rounded, Double(minVal)), Double(maxVal)))
+    }
 }
 
 // MARK: - Markers
@@ -311,17 +344,59 @@ enum MinimapGeometry {
     /// Altitude-mark threshold, PROPOSED 10 m (O353.3, G-U79-2).
     static let altitudeThresholdMetres: Double = 10
 
-    /// North-up mapping: `px = centre + dx*scale`, `py = centre −
-    /// dy*scale` (north is +y, screen y flips). Rotate mode (M3)
-    /// rotates the offset by −heading so facing is up (survey T2)
-    /// — NOT wired here (no heading source in M2).
+    /// North-up or heading-rotated mapping: `px = centre + rotDx*scale`,
+    /// `py = centre − rotDy*scale` (north is +y, screen y flips). When
+    /// `headingDegrees` is non-zero, rotates the offset by `-headingDegrees`
+    /// in compass coordinates so the active heading points up (survey T2).
     static func point(
         offsetDx: Double, offsetDy: Double,
-        spanMetres: Double, canvasSize: Double
+        spanMetres: Double, canvasSize: Double,
+        headingDegrees: Double = 0
     ) -> (x: Double, y: Double) {
         let scale = canvasSize / spanMetres
         let centre = canvasSize / 2
-        return (centre + offsetDx * scale, centre - offsetDy * scale)
+        let rotated = rotateOffset(dx: offsetDx, dy: offsetDy, headingDegrees: headingDegrees)
+        return (centre + rotated.dx * scale, centre - rotated.dy * scale)
+    }
+
+    /// Rotate a region-local `(dx, dy)` offset so `headingDegrees` (clockwise
+    /// from north) aligns with +y (up on canvas).
+    private static func rotateOffset(dx: Double, dy: Double, headingDegrees: Double) -> (dx: Double, dy: Double) {
+        guard headingDegrees != 0 else { return (dx, dy) }
+        let radians = headingDegrees * Double.pi / 180
+        let cosH = cos(radians)
+        let sinH = sin(radians)
+        return (
+            dx: dx * cosH - dy * sinH,
+            dy: dx * sinH + dy * cosH
+        )
+    }
+
+    /// Convert a canvas tap point back into clamped region-local `(x, y)`
+    /// coordinates (`0...regionSizeMetres`), inverting any active heading
+    /// rotation.
+    static func regionCoordinates(
+        forCanvasPoint canvasPoint: (x: Double, y: Double),
+        selfPosition: (x: Double, y: Double),
+        spanMetres: Double,
+        canvasSize: Double,
+        headingDegrees: Double = 0
+    ) -> (x: Double, y: Double) {
+        guard canvasSize > 0, spanMetres > 0 else {
+            return (
+                x: min(max(selfPosition.x, 0), regionSizeMetres),
+                y: min(max(selfPosition.y, 0), regionSizeMetres)
+            )
+        }
+        let scale = canvasSize / spanMetres
+        let centre = canvasSize / 2
+        let rotDx = (canvasPoint.x - centre) / scale
+        let rotDy = (centre - canvasPoint.y) / scale
+        let offset = rotateOffset(dx: rotDx, dy: rotDy, headingDegrees: -headingDegrees)
+        return (
+            x: min(max(selfPosition.x + offset.dx, 0), regionSizeMetres),
+            y: min(max(selfPosition.y + offset.dy, 0), regionSizeMetres)
+        )
     }
 
     /// Bearing is `atan2(dx, dy)` from north, clockwise, in
@@ -372,9 +447,16 @@ enum MinimapGeometry {
     /// the clamped point and whether it clamped.
     static func clampedPoint(
         offsetDx: Double, offsetDy: Double,
-        spanMetres: Double, canvasSize: Double
+        spanMetres: Double, canvasSize: Double,
+        headingDegrees: Double = 0
     ) -> (x: Double, y: Double, clamped: Bool) {
-        let point = point(offsetDx: offsetDx, offsetDy: offsetDy, spanMetres: spanMetres, canvasSize: canvasSize)
+        let point = point(
+            offsetDx: offsetDx,
+            offsetDy: offsetDy,
+            spanMetres: spanMetres,
+            canvasSize: canvasSize,
+            headingDegrees: headingDegrees
+        )
         let centre = canvasSize / 2
         let radius = canvasSize / 2
         let rx = point.x - centre
@@ -498,6 +580,18 @@ extension MinimapGeometry {
         return degrees
     }
 
+    /// Derive the camera yaw in radians from `CameraStateValue.focus` minus
+    /// `CameraStateValue.position` using the same convention as
+    /// `cameraBearingDegrees(yawRadians:)` (`forward2d = (-sin yaw, cos yaw)`).
+    /// Returns `nil` when the camera looks nearly straight up or down
+    /// (`hypot(dx, dy) < 1e-4`).
+    static func cameraYawRadians(from cameraState: CameraStateValue) -> Float? {
+        let dx = Double(cameraState.focus.x - cameraState.position.x)
+        let dy = Double(cameraState.focus.y - cameraState.position.y)
+        guard hypot(dx, dy) >= 1e-4 else { return nil }
+        return Float(atan2(-dx, dy))
+    }
+
     /// A point on the canvas at `bearingDegrees` and `radiusPx`
     /// from the centre (north-up). Pc `minimapBearingPoint`
     /// (`Minimap.kt:348-351`), verbatim.
@@ -561,14 +655,16 @@ struct MinimapSnapshot {
     var cameraYawRadians: Float? = nil
 
     /// The status line (§2): real text only. `live minimap ·
-    /// span 128 m · north-up` when live; `vector grid — no map
-    /// tiles on this grid` on OpenSim; never a mock count.
-    func statusLine(zoom: MinimapZoom) -> String {
+    /// span 128 m · north-up` (or `rotated` when map rotation is
+    /// active) when live; `vector grid — no map tiles on this grid`
+    /// on OpenSim; never a mock count.
+    func statusLine(zoom: MinimapZoom, rotated: Bool = false) -> String {
         let span = Int(zoom.spanMetres)
+        let orientation = rotated ? "rotated" : "north-up"
         if isVectorGrid {
-            return "live minimap · span \(span) m · north-up · vector grid — no map tiles on this grid"
+            return "live minimap · span \(span) m · \(orientation) · vector grid — no map tiles on this grid"
         }
-        return "live minimap · span \(span) m · north-up · tile image not fetched yet"
+        return "live minimap · span \(span) m · \(orientation) · tile image not fetched yet"
     }
 
     /// The WAYPOINT row (§2/§6.5): the own-waypoint row, shared
