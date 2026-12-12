@@ -152,6 +152,7 @@ final class ActionErrorFeedbackState: ObservableObject {
     }
 }
 
+#if canImport(UIKit)
 /// Shared inline / sheet-level error banner with assertive VoiceOver
 /// announcements, Dynamic Type support, and 48 pt minimum touch targets
 /// for optional Retry and Dismiss actions.
@@ -238,3 +239,4 @@ struct ActionErrorBanner: View {
         }
     }
 }
+#endif
