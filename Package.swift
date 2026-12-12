@@ -131,6 +131,7 @@ let package = Package(
                 "ResidentProfileSheet.swift",
                 "ResidentProfileView.swift",
                 "SavedAccountsSheet.swift",
+                "ShapeStudioSheet.swift",
                 "ScriptDialog.swift",
                 "ScriptDialogView.swift",
                 "SessionBridge.swift",

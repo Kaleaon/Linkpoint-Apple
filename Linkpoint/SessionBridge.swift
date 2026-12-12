@@ -1931,6 +1931,8 @@ final class SessionBridge {
                 }
             }
             renderingSettingsStore.backgroundCacheEngine?.pause()
+            commerceInventoryStore.cancelAppearanceSyncForLifecycleBoundary()
+            renderingSettingsStore.handleHoverSyncDisconnectOrBackground()
             foregroundWatchdogTask?.cancel()
             foregroundWatchdogTask = nil
             lifecycleCoordinator.handleScenePhase(.background)
@@ -2248,6 +2250,8 @@ final class SessionBridge {
     ) {
         foregroundWatchdogTask?.cancel()
         foregroundWatchdogTask = nil
+        commerceInventoryStore.cancelAppearanceSyncForLifecycleBoundary()
+        renderingSettingsStore.handleHoverSyncDisconnectOrBackground()
         flowSubscriptions.cancelAll()
         clearCoreCaches()
         if let liveSession = session {
