@@ -567,6 +567,26 @@ final class RenderingAndSceneTests: XCTestCase {
         XCTAssertEqual(cubemap.faceBuffer(level: 0, face: DynamicCubemap.facePosX).count, 16)
         XCTAssertEqual(cubemap.levelBuffer(level: 2).count, 6)
 
+        // Word offsets index levelBuffer directly across every mip level,
+        // and faceBytes reports 4 bytes per packed R11F_G11F_B10F word.
+        for level in 0..<cubemap.levels {
+            let s = cubemap.levelSize(level)
+            let faceWords = s * s
+            let offsets = cubemap.faceWordOffsets(level: level)
+            XCTAssertEqual(offsets, (0..<DynamicCubemap.faceCount).map { $0 * faceWords })
+            XCTAssertEqual(cubemap.faceBytes(level), 4 * faceWords)
+
+            let levelWords = cubemap.levelBuffer(level: level)
+            XCTAssertEqual(levelWords.count, DynamicCubemap.faceCount * faceWords)
+            for face in 0..<DynamicCubemap.faceCount {
+                let start = offsets[face]
+                let slice = Array(levelWords[start..<(start + faceWords)])
+                XCTAssertEqual(slice, cubemap.faceBuffer(level: level, face: face))
+            }
+        }
+        XCTAssertEqual(cubemap.faceWordOffsets(level: cubemap.levels - 1), [0, 1, 2, 3, 4, 5])
+        XCTAssertEqual(cubemap.faceBytes(cubemap.levels - 1), 4)
+
         // ReflectionsManager fingerprint gating, retired-texture lifecycle, uninstall, and forget.
         final class Handle {}
         var destroyedTextures: [ObjectIdentifier] = []
@@ -1135,5 +1155,57 @@ final class RenderingAndSceneTests: XCTestCase {
             cachedElapsed, baselineElapsed,
             "Expected cached steady-state sync (\(cachedElapsed)s) to be faster than baseline (\(baselineElapsed)s)"
         )
+    }
+
+    // MARK: - MeshUploadEncoder (LLMesh binary encoding + Foundation zlib deflate)
+
+    func testMeshUploadEncoderEncodesMinimalModelToValidLlMesh() throws {
+        let submesh = SubmeshInput(
+            name: "Triangle",
+            positions: [
+                0, 0, 0,
+                1, 0, 0,
+                0, 1, 0,
+            ],
+            normals: [
+                0, 0, 1,
+                0, 0, 1,
+                0, 0, 1,
+            ],
+            uvs: [
+                0, 0,
+                1, 0,
+                0, 1,
+            ],
+            indices: [0, 1, 2]
+        )
+        let model = ParsedModel(name: "MinimalTriangle", submeshes: [submesh])
+
+        let encoded = try MeshUploadEncoder.encodeToLlMesh(model)
+        XCTAssertEqual(encoded.first, UInt8(ascii: "{"))
+
+        let placeholderHeader = LlsdBinary.encode(.map([
+            ("version", .int(1)),
+            ("creator", .string("Linkpoint Mesh Uploader")),
+            ("high_lod", .map([("offset", .int(0)), ("size", .int(0))])),
+        ]))
+        XCTAssertGreaterThan(encoded.count, placeholderHeader.count)
+
+        let highBlock = encoded.subdata(in: placeholderHeader.count..<encoded.count)
+        let expectedHeader = LlsdBinary.encode(.map([
+            ("version", .int(1)),
+            ("creator", .string("Linkpoint Mesh Uploader")),
+            ("high_lod", .map([("offset", .int(0)), ("size", .int(highBlock.count))])),
+        ]))
+        XCTAssertEqual(encoded.prefix(expectedHeader.count), expectedHeader)
+
+        let inflated = try (highBlock as NSData).decompressed(using: .zlib) as Data
+        XCTAssertEqual(inflated.first, UInt8(ascii: "["))
+        XCTAssertEqual(inflated.last, UInt8(ascii: "]"))
+        for key in ["PositionDomain", "Position", "Normal", "TexCoord0Domain", "TexCoord0", "TriangleList"] {
+            XCTAssertNotNil(inflated.range(of: Data(key.utf8)), "Expected LLMesh submesh key \(key)")
+        }
+
+        XCTAssertThrowsError(try MeshUploadEncoder.encodeToLlMesh(ParsedModel(name: "Empty", submeshes: [])))
     }
 }
