@@ -184,6 +184,7 @@ struct SessionShellContainer<Content: View>: View {
         bridge.refreshNearbyRecordingConsent()
         bridge.refreshScriptDialogs()
         bridge.refreshGroupChat()
+        bridge.refreshLindenBalance()
     }
 
     private func applySessionPrompts<V: View>(to content: V) -> some View {
@@ -462,16 +463,6 @@ struct ConnectedView: View {
     /// does not change.
     @State private var showingQuickPrefs = false
 
-    /// The L$ balance button's label (mirror cycle 77): the balance
-    /// when the core has reported one, "L$ —" until the first
-    /// MoneyBalanceReply — never a guessed number.
-    private var lindenBalanceLabel: String {
-        if let balance = bridge.lindenBalance {
-            return "L$ Balance — L$ \(balance)"
-        }
-        return "L$ Balance — L$ —"
-    }
-
     var body: some View {
         let baseStack = NavigationStack {
             ScrollView {
@@ -489,6 +480,25 @@ struct ConnectedView: View {
                     .frame(width: 0, height: 0)
             )
             .navigationTitle(theme.header("Linkpoint"))
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        bridge.refreshLindenBalance()
+                        showingBalance = true
+                    } label: {
+                        Text(LindenPaymentModalDefaults.balancePillLabel(for: bridge.lindenBalance))
+                            .font(.subheadline.weight(.semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(theme.scheme.primary.color)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(theme.scheme.primaryContainer.color.opacity(0.55), in: Capsule())
+                            .overlay(Capsule().stroke(theme.scheme.primary.color.opacity(0.5), lineWidth: 1))
+                    }
+                    .accessibilityIdentifier("topbar_balance_pill")
+                    .accessibilityLabel("L$ Balance, \(LindenPaymentModalDefaults.balancePillLabel(for: bridge.lindenBalance))")
+                }
+            }
         }
         return applySettingsSheets(
             to: applyPrimarySheets(to: baseStack)
@@ -701,13 +711,6 @@ struct ConnectedView: View {
         Button("Cache") { showingCache = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
-        Button(lindenBalanceLabel) {
-            bridge.refreshLindenBalance()
-            showingBalance = true
-        }
-        .buttonStyle(.bordered)
-        .controlSize(.large)
-        .accessibilityIdentifier("topbar_balance_pill")
         Button("Groups") { showingGroups = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
