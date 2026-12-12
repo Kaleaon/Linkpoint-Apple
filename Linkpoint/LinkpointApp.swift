@@ -712,6 +712,7 @@ struct ConnectedView: View {
     @EnvironmentObject private var clientAoStore: ClientAoStore
     @EnvironmentObject private var clientAoAdapter: ClientAoSessionAdapter
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.locale) private var locale
 
     @State private var selectedTab: ConnectedTab = .world
     @State private var activeToolSheet: ActiveToolSheet?
@@ -740,7 +741,7 @@ struct ConnectedView: View {
 
                 inventoryTab
                     .tabItem {
-                        Label("Inventory", systemImage: "shippingbox")
+                        Label(AppLocalization.string(.screenInventory, locale: locale), systemImage: "shippingbox")
                     }
                     .tag(ConnectedTab.inventory)
 
@@ -807,19 +808,19 @@ struct ConnectedView: View {
                     } label: {
                         Image(systemName: "map")
                     }
-                    .accessibilityLabel("Minimap")
+                    .accessibilityLabel(AppLocalization.string(.shellActionMinimap, locale: locale))
                     Button {
                         activeToolSheet = .camera
                     } label: {
                         Image(systemName: "camera")
                     }
-                    .accessibilityLabel("Camera")
+                    .accessibilityLabel(AppLocalization.string(.shellActionCamera, locale: locale))
                     Button {
                         activeToolSheet = .quickPrefs
                     } label: {
                         Image(systemName: "slider.horizontal.3")
                     }
-                    .accessibilityLabel("Quick-Prefs")
+                    .accessibilityLabel(AppLocalization.string(.shellActionQuickPrefs, locale: locale))
                     .accessibilityIdentifier("world_quick_prefs_chip")
                     Menu {
                         Button("Radar", systemImage: "dot.radiowaves.left.and.right") {
@@ -828,19 +829,19 @@ struct ConnectedView: View {
                         Button("Outfits", systemImage: "tshirt") {
                             activeToolSheet = .outfits
                         }
-                        Button("Director", systemImage: "film") {
+                        Button(AppLocalization.string(.shellActionDirector, locale: locale), systemImage: "film") {
                             activeToolSheet = .director
                         }
-                        Button("Text mode", systemImage: "doc.plaintext") {
+                        Button(AppLocalization.string(.shellActionTextMode, locale: locale), systemImage: "doc.plaintext") {
                             activeToolSheet = .textMode
                         }
-                        Button("Gestures", systemImage: "hand.wave") {
+                        Button(AppLocalization.string(.shellActionGestures, locale: locale), systemImage: "hand.wave") {
                             activeToolSheet = .gestures
                         }
-                        Button("Automation (/lua)", systemImage: "terminal") {
+                        Button(AppLocalization.string(.shellActionAutomation, locale: locale), systemImage: "terminal") {
                             activeToolSheet = .macroConsole
                         }
-                        Button("Local Region", systemImage: "server.rack") {
+                        Button(AppLocalization.string(.shellActionLocalRegion, locale: locale), systemImage: "server.rack") {
                             activeToolSheet = .localRegion
                         }
                     } label: {
@@ -864,19 +865,19 @@ struct ConnectedView: View {
                         .buttonStyle(.bordered)
                         .controlSize(.small)
                         .accessibilityIdentifier("session_radar_button")
-                    Button("Minimap") { activeToolSheet = .minimap }
+                    Button(AppLocalization.string(.shellActionMinimap, locale: locale)) { activeToolSheet = .minimap }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
-                    Button("Camera") { activeToolSheet = .camera }
+                    Button(AppLocalization.string(.shellActionCamera, locale: locale)) { activeToolSheet = .camera }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
-                    Button("Director") { activeToolSheet = .director }
+                    Button(AppLocalization.string(.shellActionDirector, locale: locale)) { activeToolSheet = .director }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
-                    Button("Text mode") { activeToolSheet = .textMode }
+                    Button(AppLocalization.string(.shellActionTextMode, locale: locale)) { activeToolSheet = .textMode }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
-                    Button("Gestures") { activeToolSheet = .gestures }
+                    Button(AppLocalization.string(.shellActionGestures, locale: locale)) { activeToolSheet = .gestures }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
                         .accessibilityIdentifier("session_gestures_button")
@@ -884,10 +885,10 @@ struct ConnectedView: View {
                         .buttonStyle(.bordered)
                         .controlSize(.small)
                         .accessibilityIdentifier("more_item_outfits")
-                    Button("Automation (/lua)") { activeToolSheet = .macroConsole }
+                    Button(AppLocalization.string(.shellActionAutomation, locale: locale)) { activeToolSheet = .macroConsole }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
-                    Button("Local Region") { activeToolSheet = .localRegion }
+                    Button(AppLocalization.string(.shellActionLocalRegion, locale: locale)) { activeToolSheet = .localRegion }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
                 }
@@ -927,10 +928,10 @@ struct ConnectedView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Logs") {
+                    Button(AppLocalization.string(.shellActionChatLogs, locale: locale)) {
                         activeToolSheet = .chatLogs
                     }
-                    .accessibilityLabel("Chat logs")
+                    .accessibilityLabel(AppLocalization.string(.shellActionChatLogs, locale: locale))
                 }
             }
         }
@@ -1006,11 +1007,11 @@ struct ConnectedView: View {
                         .linkpointFont(13)
                         .foregroundStyle(.secondary)
                     HStack(spacing: 12) {
-                        Button("Dismiss") { bridge.dismissRenderFallbackNotice() }
+                        Button(AppLocalization.string(.commonDismiss, locale: locale)) { bridge.dismissRenderFallbackNotice() }
                             .buttonStyle(.bordered)
                             .controlSize(.small)
                             .accessibilityIdentifier("render_fallback_dismiss_button")
-                        Button("Open Graphics Settings") {
+                        Button(AppLocalization.string(.shellActionOpenGraphicsSettings, locale: locale)) {
                             bridge.dismissRenderFallbackNotice()
                             settingsPath = [.graphicsQuality]
                             selectedTab = .settings
@@ -1087,7 +1088,7 @@ struct ConnectedView: View {
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
-                            Button("Done") { activeToolSheet = nil }
+                            Button(AppLocalization.string(.commonDone, locale: locale)) { activeToolSheet = nil }
                         }
                     }
             }
@@ -1141,6 +1142,7 @@ struct ConnectedSettingsHubView: View {
     @Environment(SessionBridge.self) private var bridge
     @EnvironmentObject private var clientAoStore: ClientAoStore
     @EnvironmentObject private var clientAoAdapter: ClientAoSessionAdapter
+    @Environment(\.locale) private var locale
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -1150,68 +1152,68 @@ struct ConnectedSettingsHubView: View {
                         Label("Graphics & Quality", systemImage: "sparkles.tv")
                     }
                     NavigationLink(value: SettingsDestination.assetStreaming) {
-                        Label("Asset Streaming", systemImage: "arrow.down.circle")
+                        Label(AppLocalization.string(.shellActionAssetStreaming, locale: locale), systemImage: "arrow.down.circle")
                     }
                     NavigationLink(value: SettingsDestination.cache) {
-                        Label("Cache", systemImage: "internaldrive")
+                        Label(AppLocalization.string(.screenCache, locale: locale), systemImage: "internaldrive")
                     }
                 }
 
                 Section("World & Input") {
                     NavigationLink(value: SettingsDestination.controls) {
-                        Label("Controls", systemImage: "gamecontroller")
+                        Label(AppLocalization.string(.shellActionControls, locale: locale), systemImage: "gamecontroller")
                     }
                     NavigationLink(value: SettingsDestination.clientAo) {
-                        Label("Animation Overrider", systemImage: "figure.walk")
+                        Label(AppLocalization.string(.shellActionAnimationOverrider, locale: locale), systemImage: "figure.walk")
                     }
                     NavigationLink(value: SettingsDestination.accessibility) {
-                        Label("Accessibility", systemImage: "accessibility")
+                        Label(AppLocalization.string(.shellActionAccessibility, locale: locale), systemImage: "accessibility")
                     }
                     NavigationLink(value: SettingsDestination.language) {
-                        Label("Language", systemImage: "globe")
+                        Label(AppLocalization.string(.shellLanguageTitle, locale: locale), systemImage: "globe")
                     }
                 }
 
                 Section("Audio & Privacy") {
                     NavigationLink(value: SettingsDestination.voiceModeration) {
-                        Label("Voice Moderation", systemImage: "mic")
+                        Label(AppLocalization.string(.shellActionVoiceModeration, locale: locale), systemImage: "mic")
                     }
                     NavigationLink(value: SettingsDestination.privacy) {
-                        Label("Privacy", systemImage: "hand.raised")
+                        Label(AppLocalization.string(.shellActionPrivacy, locale: locale), systemImage: "hand.raised")
                     }
                     NavigationLink(value: SettingsDestination.omnifilter) {
-                        Label("Message Rules", systemImage: "line.3.horizontal.decrease.circle")
+                        Label(AppLocalization.string(.shellActionMessageRules, locale: locale), systemImage: "line.3.horizontal.decrease.circle")
                     }
                 }
 
                 Section("Diagnostics & System") {
                     NavigationLink(value: SettingsDestination.diagnostics) {
-                        Label("Diagnostics", systemImage: "stethoscope")
+                        Label(AppLocalization.string(.screenDiagnostics, locale: locale), systemImage: "stethoscope")
                     }
                     .accessibilityIdentifier("session_diagnostics_button")
                     NavigationLink(value: SettingsDestination.bugReports) {
-                        Label("Bug Reports", systemImage: "ladybug")
+                        Label(AppLocalization.string(.shellActionBugReports, locale: locale), systemImage: "ladybug")
                     }
                     NavigationLink(value: SettingsDestination.updates) {
-                        Label("Updates", systemImage: "arrow.triangle.2.circlepath")
+                        Label(AppLocalization.string(.shellActionUpdates, locale: locale), systemImage: "arrow.triangle.2.circlepath")
                     }
                 }
 
                 Section("Account & Layout") {
                     NavigationLink(value: SettingsDestination.appearance) {
-                        Label("Appearance", systemImage: "paintbrush")
+                        Label(AppLocalization.string(.shellAppearanceTitle, locale: locale), systemImage: "paintbrush")
                     }
                     NavigationLink(value: SettingsDestination.dockedLayout) {
-                        Label("Docked Layout", systemImage: "rectangle.split.2x2")
+                        Label(AppLocalization.string(.shellActionDockedLayout, locale: locale), systemImage: "rectangle.split.2x2")
                     }
                     NavigationLink(value: SettingsDestination.backgroundSession) {
                         Label("Background & Notifications", systemImage: "bell.badge")
                     }
                     .accessibilityIdentifier("session_background_settings_button")
                     NavigationLink(value: SettingsDestination.savedAccounts) {
-                        Label("Saved Accounts", systemImage: "person.2")
+                        Label(AppLocalization.string(.shellActionSavedAccounts, locale: locale), systemImage: "person.2")
                     }
-                    Button("Log out", role: .destructive) {
+                    Button(AppLocalization.string(.shellActionLogOut, locale: locale), role: .destructive) {
                         bridge.logout()
                     }
                     .accessibilityIdentifier("settings_logout_button")
