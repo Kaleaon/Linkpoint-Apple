@@ -1,0 +1,295 @@
+// Mirror cycle 487 (iOS): behaviour tests for the PR #192
+// shape editor + categorized visual params policy.
+// UNVERIFIED-ON-APPLE (no Xcode on the VM; Appetize owed).
+
+import XCTest
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
+
+final class BodyShapeEditorPolicyTests: XCTestCase {
+    typealias P = BodyShapeEditorPolicy
+
+    private func spec(
+        id: Int = 646, index: Int = 102, category: String = "Head",
+        min: Double = 0, max: Double = 1
+    ) -> ShapeSliderSpec {
+        ShapeSliderSpec(
+            id: id, paramIndex: index, label: "Egg Head",
+            category: category, valueMin: min, valueMax: max
+        )
+    }
+
+    func testCategoriesPinnedNineInOrder() {
+        XCTAssertEqual(P.shapeCategories, [
+            "Body", "Torso", "Legs", "Head", "Eyes",
+            "Ears", "Nose", "Mouth", "Chin",
+        ])
+        XCTAssertEqual(P.sliderCategories, P.shapeCategories)
+        XCTAssertEqual(P.idxEggHead, 102)
+        XCTAssertEqual(P.eggHeadParamId, 646)
+        XCTAssertEqual(P.standardParamCount, 249)
+        XCTAssertEqual(P.editableSliderCountFloor, 80)
+        XCTAssertEqual(P.editableSliderCountComment, 83)
+    }
+
+    func testSlidersForCategoryExactMatchAndLabelKeys() {
+        let sliders = [spec(), spec(id: 1, index: 0, category: "Body")]
+        XCTAssertEqual(P.slidersForCategory("Head", in: sliders).count, 1)
+        XCTAssertEqual(P.slidersForCategory("head", in: sliders).count, 0)
+        XCTAssertEqual(P.slidersForCategory("Arms", in: sliders).count, 0)
+        XCTAssertEqual(P.categoryLabelKey("Head"),
+                       "settings_outfits_appearance_shape_cat_head")
+        // Android falls back to Body; iOS returns nil (defect).
+        XCTAssertNil(P.categoryLabelKey("Arms"))
+        XCTAssertNil(P.categoryLabelKey("Extremities"))
+        XCTAssertNil(P.categoryLabelKey("Bogus"))
+    }
+
+    func testWearableParamIdDefaultsToId() {
+        XCTAssertEqual(spec().resolvedWearableParamId, 646)
+        var s = spec()
+        s.wearableParamId = 999
+        XCTAssertEqual(s.resolvedWearableParamId, 999)
+    }
+
+    func testFloatConversionClampsAndPreservesNegativeRange() {
+        let s = spec(min: -2, max: 2)
+        XCTAssertEqual(
+            P.normalizedToWearableFloat(spec: s, normalized: 0.5),
+            0, accuracy: 0.0001
+        )
+        XCTAssertEqual(
+            P.normalizedToWearableFloat(spec: s, normalized: 2),
+            2, accuracy: 0.0001
+        )
+        XCTAssertEqual(
+            P.normalizedToWearableFloat(spec: s, normalized: -1),
+            -2, accuracy: 0.0001
+        )
+        XCTAssertEqual(
+            P.wearableFloatToNormalized(spec: s, value: 0),
+            0.5, accuracy: 0.0001
+        )
+        XCTAssertEqual(
+            P.wearableFloatToNormalized(spec: s, value: 99),
+            1, accuracy: 0.0001
+        )
+        // Degenerate span / non-finite -> defaultNormalized.
+        let flat = spec(min: 1, max: 1)
+        XCTAssertEqual(
+            P.wearableFloatToNormalized(spec: flat, value: 1), 0.5
+        )
+        XCTAssertEqual(
+            P.wearableFloatToNormalized(spec: s, value: .nan), 0.5
+        )
+        XCTAssertEqual(
+            P.wearableFloatToNormalized(spec: s, value: .infinity),
+            0.5
+        )
+    }
+
+    func testDirtyTracksEditableBytesOnlyOobMinusOne() {
+        let sliders = [spec()]
+        var baseline = [UInt8](repeating: 128, count: 249)
+        XCTAssertFalse(P.hasUnsavedChanges(
+            current: baseline, savedBaseline: baseline,
+            sliders: sliders
+        ))
+        var edited = baseline
+        edited[102] = 217 // 0.85 * 255
+        XCTAssertTrue(P.hasUnsavedChanges(
+            current: edited, savedBaseline: baseline,
+            sliders: sliders
+        ))
+        // Non-slider byte change is not dirty.
+        var other = baseline
+        other[0] = 0
+        XCTAssertFalse(P.hasUnsavedChanges(
+            current: other, savedBaseline: baseline,
+            sliders: sliders
+        ))
+        // OOB (-1) vs present byte is dirty; both OOB is not.
+        baseline = []
+        XCTAssertTrue(P.hasUnsavedChanges(
+            current: edited, savedBaseline: baseline,
+            sliders: sliders
+        ))
+        XCTAssertFalse(P.hasUnsavedChanges(
+            current: [], savedBaseline: [], sliders: sliders
+        ))
+        XCTAssertEqual(P.readSlider(visualParams: [], spec: spec()), 0.5)
+        XCTAssertEqual(
+            P.readSlider(visualParams: edited, spec: spec()),
+            217.0 / 255.0, accuracy: 0.0001
+        )
+    }
+
+    func testSaveEnableAndHighlightRules() {
+        XCTAssertTrue(P.canSaveInPlace(
+            hasUnsavedChanges: true, canModifyWornShape: true,
+            saving: false
+        ))
+        XCTAssertFalse(P.canSaveInPlace(
+            hasUnsavedChanges: false, canModifyWornShape: true,
+            saving: false
+        ))
+        XCTAssertFalse(P.canSaveInPlace(
+            hasUnsavedChanges: true, canModifyWornShape: false,
+            saving: false
+        ))
+        XCTAssertFalse(P.canSaveInPlace(
+            hasUnsavedChanges: true, canModifyWornShape: true,
+            saving: true
+        ))
+        XCTAssertTrue(P.shouldHighlightSaveAs(
+            canModifyWornShape: false, hasUnsavedChanges: true
+        ))
+        XCTAssertTrue(P.shouldHighlightSaveAs(
+            canModifyWornShape: true, hasUnsavedChanges: false
+        ))
+        XCTAssertFalse(P.shouldHighlightSaveAs(
+            canModifyWornShape: true, hasUnsavedChanges: true
+        ))
+    }
+
+    func testSaveAsNamesAndDescriptionCaps() {
+        XCTAssertEqual(P.defaultSaveAsName("Classic Female Shape"),
+                       "Classic Female Shape Copy")
+        XCTAssertEqual(P.defaultSaveAsName(nil), "Custom Shape")
+        XCTAssertEqual(P.defaultSaveAsName("   "), "Custom Shape")
+        let long = String(repeating: "A", count: 100)
+        XCTAssertEqual(P.defaultSaveAsName(long).count, 56 + 5)
+        XCTAssertNil(P.sanitizeSaveAsName("   "))
+        XCTAssertEqual(P.sanitizeSaveAsName("  My Shape  "), "My Shape")
+        XCTAssertEqual(P.sanitizeSaveAsName(long)?.count, 63)
+        XCTAssertEqual(
+            P.sanitizeSaveAsDescription(
+                String(repeating: "B", count: 200)
+            ).count, 127
+        )
+    }
+
+    func testTabSwitchPromptAndPendingLeave() {
+        XCTAssertTrue(P.shouldPromptOnTabSwitch(
+            currentTab: 2, targetTab: 0, bodyShapeTabIndex: 2,
+            hasUnsavedChanges: true
+        ))
+        XCTAssertFalse(P.shouldPromptOnTabSwitch(
+            currentTab: 2, targetTab: 2, bodyShapeTabIndex: 2,
+            hasUnsavedChanges: true
+        ))
+        XCTAssertFalse(P.shouldPromptOnTabSwitch(
+            currentTab: 2, targetTab: 1, bodyShapeTabIndex: 2,
+            hasUnsavedChanges: false
+        ))
+        XCTAssertFalse(P.shouldPromptOnTabSwitch(
+            currentTab: 0, targetTab: 2, bodyShapeTabIndex: 2,
+            hasUnsavedChanges: true
+        ))
+        let pending = PendingShapeLeaveAction.switchTab(targetTab: 0)
+        XCTAssertEqual(
+            P.pendingLeaveOutcome(pending: pending, saveSucceeded: true),
+            pending
+        )
+        XCTAssertNil(P.pendingLeaveOutcome(
+            pending: pending, saveSucceeded: false
+        ))
+        XCTAssertNil(P.pendingLeaveOutcome(
+            pending: nil, saveSucceeded: true
+        ))
+    }
+
+    func testGatingOrderAndExactReasons() {
+        XCTAssertTrue(P.rlvaBlocksShape(
+            canModifyOutfit: false, canAddShape: true,
+            canRemoveShape: true
+        ))
+        XCTAssertTrue(P.rlvaBlocksShape(
+            canModifyOutfit: true, canAddShape: false,
+            canRemoveShape: true
+        ))
+        XCTAssertTrue(P.rlvaBlocksShape(
+            canModifyOutfit: true, canAddShape: true,
+            canRemoveShape: false
+        ))
+        XCTAssertFalse(P.rlvaBlocksShape(
+            canModifyOutfit: true, canAddShape: true,
+            canRemoveShape: true
+        ))
+        // RLVa first, even with no worn shape.
+        XCTAssertEqual(
+            P.inPlacePreflight(
+                rlvaBlocked: true, hasWornShape: false,
+                canModify: false
+            ),
+            .blockedByRlva(reason: "Shape changes are restricted by RLVa")
+        )
+        XCTAssertEqual(
+            P.inPlacePreflight(
+                rlvaBlocked: false, hasWornShape: false,
+                canModify: true
+            ),
+            .error(reason: P.noWornShapeReason)
+        )
+        XCTAssertEqual(
+            P.inPlacePreflight(
+                rlvaBlocked: false, hasWornShape: true,
+                canModify: false
+            ),
+            .notModifiable(reason: P.notModifiableReason)
+        )
+        XCTAssertNil(P.inPlacePreflight(
+            rlvaBlocked: false, hasWornShape: true, canModify: true
+        ))
+        XCTAssertEqual(
+            P.saveAsPreflight(rlvaBlocked: false, hasBodyPartsFolder: false),
+            .error(reason: P.noBodyPartsFolderReason)
+        )
+        XCTAssertNil(P.saveAsPreflight(
+            rlvaBlocked: false, hasBodyPartsFolder: true
+        ))
+    }
+
+    func testUploadRoutesAndKeys() {
+        XCTAssertEqual(P.uploadRoute(hasUpdateCap: true),
+                       .updateAgentInventoryTwoStep)
+        XCTAssertEqual(P.uploadRoute(hasUpdateCap: false),
+                       .legacyUdpFallback)
+        XCTAssertEqual(P.assetUploadRequestLow, 333)
+        XCTAssertEqual(P.assetUploadCompleteLow, 334)
+        XCTAssertEqual(P.updateInventoryItemLow, 266)
+        XCTAssertEqual(P.udpUploadTimeoutMs, 4_000)
+        XCTAssertEqual(P.saveAsAssetTypeCode, 13)
+        XCTAssertEqual(P.saveAsInventoryTypeCode, 18)
+        XCTAssertEqual(P.wearableCacheKey(assetId: "abc"),
+                       "wearable_abc")
+        XCTAssertEqual(P.viewerAssetQuery(assetId: "abc"),
+                       "bodypart_id=abc")
+        XCTAssertEqual(P.minTouchTargetPt, 44)
+    }
+
+    func testTableContract() {
+        // 80 unique specs across the 9 categories validate.
+        var sliders: [ShapeSliderSpec] = []
+        for i in 0 ..< 80 {
+            sliders.append(ShapeSliderSpec(
+                id: 1000 + i, paramIndex: i, label: "S\(i)",
+                category: P.shapeCategories[i % 9]
+            ))
+        }
+        XCTAssertTrue(P.tableIsValid(sliders))
+        XCTAssertFalse(P.tableIsValid(Array(sliders.dropLast())))
+        var dup = sliders
+        dup[1].paramIndex = dup[0].paramIndex
+        XCTAssertFalse(P.tableIsValid(dup))
+        var badCat = sliders
+        badCat[0].category = "Arms"
+        XCTAssertFalse(P.tableIsValid(badCat))
+        var flat = sliders
+        flat[0].valueMax = flat[0].valueMin
+        XCTAssertFalse(P.tableIsValid(flat))
+    }
+}

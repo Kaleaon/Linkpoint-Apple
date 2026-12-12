@@ -60,7 +60,7 @@ final class FilamentRenderPolicyTests: XCTestCase {
         XCTAssertEqual(FilamentRenderPolicy.maxFilamentBloomStrength, 0.28, accuracy: 0.0001)
         XCTAssertEqual(FilamentRenderPolicy.maxFilamentGodRaysStrength, 0.45, accuracy: 0.0001)
         XCTAssertEqual(FilamentRenderPolicy.safeFilamentBloomLevels, 3)
-        XCTAssertEqual(FilamentRenderPolicy.skyDomeRadiusMeters, 1050, accuracy: 0.001)
+        XCTAssertEqual(FilamentRenderPolicy.skyDomeRadiusMeters, 1060, accuracy: 0.001)
         XCTAssertEqual(FilamentRenderPolicy.cameraFarMeters, 1100, accuracy: 0.001)
     }
 
