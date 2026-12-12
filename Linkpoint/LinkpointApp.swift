@@ -639,6 +639,7 @@ struct DockedSessionHost: View {
     let session: ConnectedSession
     @StateObject private var window: DockedSessionWindow
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
+    @Environment(SocialChatStore.self) private var socialChatStore
     let groupTargetTrigger: Int
 
     init(session: ConnectedSession, layoutPackKey: String, groupTargetTrigger: Int = 0) {
@@ -686,6 +687,19 @@ struct DockedSessionHost: View {
             .onChange(of: groupTargetTrigger) { _, _ in
                 window.raiseGroups()
             }
+            .onChange(of: socialChatStore.imTarget) { _, target in
+                if target != nil {
+                    window.chatMode = .im
+                    window.raisePanel("chat")
+                }
+            }
+            .sheet(item: Binding(
+                get: { socialChatStore.profileTarget },
+                set: { target in if target == nil { socialChatStore.dismissProfile() } }
+            )) { target in
+                ResidentProfileSheet(target: target)
+                    .linkpointScreenSurface()
+            }
     }
 
     /// The builders map (the `Main.kt:2892` step, iOS form):
@@ -719,10 +733,13 @@ struct DockedSessionHost: View {
                 AnyView(KeyedWorldViewportHost().linkpointScreenSurface())
             },
             "chat": DockedPanelBuilder(ownsNavigationStack: false) {
-                AnyView(LocalChatPanelView().linkpointScreenSurface())
+                AnyView(LocalChatView().linkpointScreenSurface())
             },
-            "chat.im": DockedPanelBuilder(ownsNavigationStack: false) {
-                AnyView(MessagesPanelView().linkpointScreenSurface())
+            "chat.im": DockedPanelBuilder(ownsNavigationStack: true) {
+                AnyView(MessagesView().linkpointScreenSurface())
+            },
+            "friends": DockedPanelBuilder(ownsNavigationStack: true) {
+                AnyView(FriendsView().linkpointScreenSurface())
             },
             "radar": DockedPanelBuilder(ownsNavigationStack: false) {
                 AnyView(RadarScreenView().linkpointScreenSurface())
@@ -1487,6 +1504,7 @@ private enum ChatWorkspaceSection: String, CaseIterable, Hashable {
     case local = "Local Chat"
     case messages = "Messages"
     case groups = "Groups"
+    case friends = "Friends"
 }
 
 /// Sub-sections grouped inside the Inventory tab.
@@ -1747,11 +1765,23 @@ struct ConnectedView: View {
                     selectedTab = .chat
                 }
             }
+            .onChange(of: socialChatStore.imTarget) { _, target in
+                if target != nil {
+                    chatSection = .messages
+                    selectedTab = .chat
+                }
+            }
             .sheet(item: $activeToolSheet, onDismiss: {
                 isWaitingForToolSheetDismiss = false
             }) { tool in
                 toolSheetContent(for: tool)
             }
+        }
+        .sheet(item: Binding(
+            get: { socialChatStore.profileTarget },
+            set: { target in if target == nil { socialChatStore.dismissProfile() } }
+        )) { target in
+            ResidentProfileSheet(target: target)
         }
     }
 
@@ -1919,11 +1949,13 @@ struct ConnectedView: View {
 
                 switch chatSection {
                 case .local:
-                    LocalChatPanelView()
+                    LocalChatView()
                 case .messages:
-                    MessagesPanelView()
+                    MessagesView(embeddedInNavigationStack: true)
                 case .groups:
                     GroupChatView(embeddedInNavigationStack: true)
+                case .friends:
+                    FriendsView(embeddedInNavigationStack: true)
                 }
             }
             .background(theme.scheme.background.color)
