@@ -48,10 +48,10 @@ final class SettingsThemeStyleTests: XCTestCase {
     }
 
     func testListSpacingFourNewPacks() {
-        XCTAssertEqual(SettingsThemeStyle.listSpacing(.pipBoy), 10)
-        XCTAssertEqual(SettingsThemeStyle.listSpacing(.stargate), 12)
-        XCTAssertEqual(SettingsThemeStyle.listSpacing(.liquidGlass), 14)
-        XCTAssertEqual(SettingsThemeStyle.listSpacing(.m3Expressive), 14)
+        XCTAssertEqual(SettingsThemeStyle.listSpacing(LayoutPacks.pipBoy), 10)
+        XCTAssertEqual(SettingsThemeStyle.listSpacing(LayoutPacks.stargate), 12)
+        XCTAssertEqual(SettingsThemeStyle.listSpacing(LayoutPacks.liquidGlass), 14)
+        XCTAssertEqual(SettingsThemeStyle.listSpacing(LayoutPacks.m3Expressive), 14)
     }
 
     // MARK: - buttonShape (SettingsThemeStyle.kt:95)

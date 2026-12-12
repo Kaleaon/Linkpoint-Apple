@@ -109,8 +109,8 @@ final class NavigationCoordinatorTests: XCTestCase {
         XCTAssertEqual(coordinator.teleportSession?.target, .landmark(id: "lm-uuid-123", name: "Sandbox Plaza"))
 
         let failedLandmark = TeleportSessionState(
-            destination: "Sandbox Plaza", target: .landmark(id: "lm-uuid-123", name: "Sandbox Plaza"),
-            phase: .failed, error: "Timed out", attemptId: coordinator.teleportSession?.attemptId ?? 1
+            destination: "Sandbox Plaza", target: .landmark(id: "lm-uuid-123", name: "Sandbox Plaza"), phase: .failed,
+            error: "Timed out", attemptId: coordinator.teleportSession?.attemptId ?? 1
         )
         coordinator.observeTeleportUpdate(failedLandmark)
         coordinator.retryTeleport()
@@ -122,8 +122,8 @@ final class NavigationCoordinatorTests: XCTestCase {
         XCTAssertEqual(driver.namedRegionCalls.count, 1)
         coordinator.observeTeleportUpdate(TeleportSessionState(
             destination: dest.toDisplayLabel(),
-            target: .namedRegion(regionName: "Morris", x: 100, y: 150, z: 30, gridHost: nil),
-            phase: .failed, error: "Region offline", attemptId: coordinator.teleportSession?.attemptId ?? 2
+            target: .namedRegion(regionName: "Morris", x: 100, y: 150, z: 30, gridHost: nil), phase: .failed,
+            error: "Region offline", attemptId: coordinator.teleportSession?.attemptId ?? 2
         ))
         coordinator.retryTeleport()
         XCTAssertEqual(driver.namedRegionCalls.count, 2)
@@ -169,8 +169,8 @@ final class NavigationCoordinatorTests: XCTestCase {
         let coordinator = NavigationCoordinator(driver: driver)
         coordinator.teleportToLandmark(id: "lm-1", name: "Plaza")
         coordinator.observeTeleportUpdate(TeleportSessionState(
-            destination: "Plaza", target: .landmark(id: "lm-1", name: "Plaza"),
-            phase: .failed, error: "Timeout", attemptId: coordinator.teleportSession?.attemptId ?? 1
+            destination: "Plaza", target: .landmark(id: "lm-1", name: "Plaza"), phase: .failed,
+            error: "Timeout", attemptId: coordinator.teleportSession?.attemptId ?? 1
         ))
         driver.isConnected = false
         coordinator.retryTeleport()
