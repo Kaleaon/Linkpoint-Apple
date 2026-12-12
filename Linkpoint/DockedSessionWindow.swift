@@ -143,6 +143,45 @@ public struct DockedFloatingSheet: Identifiable {
     public init(id: String) { self.id = id }
 }
 
+/// Unified active sheet identity for `DockedSessionView`.
+/// Backing both floating panel sheets and the MORE · LEGACY list
+/// with a single `.sheet(item:onDismiss:)` avoids SwiftUI's
+/// sibling-sheet presentation conflict and allows legacy selections
+/// to hand off cleanly to floating sheets inside `onDismiss`.
+public enum DockedActiveSheet: Identifiable, Equatable {
+    case floating(String)
+    case legacyList
+
+    public var id: String {
+        switch self {
+        case .floating(let panelId):
+            return "floating:\(panelId)"
+        case .legacyList:
+            return "legacyList"
+        }
+    }
+}
+
+/// Registration entry for a docked panel view builder, pairing its
+/// lazy builder closure with metadata describing whether the built
+/// view already owns a root `NavigationStack` (and whether a bare
+/// view already supplies its own Close toolbar item).
+public struct DockedPanelBuilder {
+    public let ownsNavigationStack: Bool
+    public let hasCloseToolbarItem: Bool
+    public let build: () -> AnyView
+
+    public init(
+        ownsNavigationStack: Bool = false,
+        hasCloseToolbarItem: Bool = false,
+        build: @escaping () -> AnyView
+    ) {
+        self.ownsNavigationStack = ownsNavigationStack
+        self.hasCloseToolbarItem = hasCloseToolbarItem
+        self.build = build
+    }
+}
+
 // MARK: - The O2 docked session window
 
 /// The O2 docked session window (spec §2/§4).
@@ -211,6 +250,8 @@ public final class DockedSessionWindow: ObservableObject {
     private var built: [String: AnyView] = [:]
 
     private let panelBuilders: [String: () -> AnyView]
+    private let navigationStackOwners: Set<String>
+    private let closeToolbarProviders: Set<String>
     private let titles: [String: String]
     private let onStateChange: (LpLayoutState) -> Void
     private let onRaiseGroups: () -> Void
@@ -218,17 +259,56 @@ public final class DockedSessionWindow: ObservableObject {
     public init(
         initialState: LpLayoutState,
         panelBuilders: [String: () -> AnyView],
+        navigationStackOwners: Set<String> = [],
+        closeToolbarProviders: Set<String> = [],
         titles: [String: String] = [:],
         onStateChange: @escaping (LpLayoutState) -> Void = { _ in },
         onRaiseGroups: @escaping () -> Void = {}
     ) {
         self.state = initialState
         self.panelBuilders = panelBuilders
+        self.navigationStackOwners = navigationStackOwners
+        self.closeToolbarProviders = closeToolbarProviders
         self.titles = titles
         self.onStateChange = onStateChange
         self.onRaiseGroups = onRaiseGroups
         rebuildLegacyStrip()
         syncFloatingPresentation()
+    }
+
+    public convenience init(
+        initialState: LpLayoutState,
+        panelBuilders: [String: DockedPanelBuilder],
+        titles: [String: String] = [:],
+        onStateChange: @escaping (LpLayoutState) -> Void = { _ in },
+        onRaiseGroups: @escaping () -> Void = {}
+    ) {
+        self.init(
+            initialState: initialState,
+            panelBuilders: panelBuilders.mapValues(\.build),
+            navigationStackOwners: Set(
+                panelBuilders.compactMap { $0.value.ownsNavigationStack ? $0.key : nil }
+            ),
+            closeToolbarProviders: Set(
+                panelBuilders.compactMap { $0.value.hasCloseToolbarItem ? $0.key : nil }
+            ),
+            titles: titles,
+            onStateChange: onStateChange,
+            onRaiseGroups: onRaiseGroups
+        )
+    }
+
+    /// Whether the registered panel view for `id` already wraps its
+    /// own root `NavigationStack` (false for bare views and
+    /// placeholders).
+    public func panelOwnsNavigationStack(_ id: String) -> Bool {
+        navigationStackOwners.contains(id)
+    }
+
+    /// Whether a bare panel view for `id` already defines a
+    /// cancellation Close toolbar item of its own.
+    public func panelProvidesCloseButton(_ id: String) -> Bool {
+        closeToolbarProviders.contains(id)
     }
 
     // ---- The 25 tab slots (V-O2-4) ----
@@ -883,24 +963,36 @@ public struct DockedSessionView: View {
     @ObservedObject public var window: DockedSessionWindow
     @Environment(SessionBridge.self) private var bridge
     @State private var showingLegacyList = false
+    @State private var pendingLegacyPanelId: String?
 
     public init(window: DockedSessionWindow) {
         self.window = window
     }
 
-    /// The sheet binding. SwiftUI sets nil on ANY dismissal, so
-    /// the setter only closes the panel when the window still
-    /// presents it — a programmatic hide clears
+    /// Unified sheet binding backing both floating panel sheets and
+    /// the MORE · LEGACY list. SwiftUI sets nil on ANY dismissal, so
+    /// the setter closes either the legacy list or the currently
+    /// presented floating panel — a programmatic hide clears
     /// `presentedFloatingId` first and the setter never fires
     /// (D-O2-IOS-9; see `sheetDismissed(_:)`).
-    private var floatingSheetBinding: Binding<DockedFloatingSheet?> {
+    private var activeSheetBinding: Binding<DockedActiveSheet?> {
         Binding(
             get: {
-                window.presentedFloatingId.map { DockedFloatingSheet(id: $0) }
+                if showingLegacyList {
+                    return .legacyList
+                }
+                if let id = window.presentedFloatingId {
+                    return .floating(id)
+                }
+                return nil
             },
             set: { newValue in
-                if newValue == nil, let id = window.presentedFloatingId {
-                    window.sheetDismissed(id)
+                if newValue == nil {
+                    if showingLegacyList {
+                        showingLegacyList = false
+                    } else if let id = window.presentedFloatingId {
+                        window.sheetDismissed(id)
+                    }
                 }
             }
         )
@@ -951,7 +1043,7 @@ public struct DockedSessionView: View {
                     }
                 } label: {
                     Text("PANELS")
-                        .font(.caption.weight(.semibold))
+                        .linkpointFont(.caption, weight: .semibold)
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
                         .frame(minHeight: 44)
@@ -964,7 +1056,7 @@ public struct DockedSessionView: View {
                     window.toggleZen()
                 } label: {
                     Text(window.state.zen ? "Exit Zen" : "Zen")
-                        .font(.caption.weight(.semibold))
+                        .linkpointFont(.caption, weight: .semibold)
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
                         .frame(minWidth: 44, minHeight: 44)
@@ -991,9 +1083,9 @@ public struct DockedSessionView: View {
                             .lineLimit(1)
                             .truncationMode(.tail)
                         Image(systemName: "chevron.down")
-                            .font(.caption2)
+                            .linkpointFont(.caption2)
                     }
-                    .font(.caption.weight(.medium))
+                    .linkpointFont(.caption, weight: .medium)
                     .frame(minWidth: 44, minHeight: 44)
                 }
                 .buttonStyle(.bordered)
@@ -1009,7 +1101,7 @@ public struct DockedSessionView: View {
                         showingLegacyList = true
                     } label: {
                         Text("MORE · LEGACY")
-                            .font(.caption2.weight(.semibold))
+                            .linkpointFont(.caption2, weight: .semibold)
                             .lineLimit(1)
                             .fixedSize(horizontal: true, vertical: false)
                             .frame(minHeight: 44)
@@ -1018,13 +1110,14 @@ public struct DockedSessionView: View {
                     .controlSize(.small)
                     .accessibilityLabel(
                         "More panels — \(window.legacyStripIds.count) not yet docked")
+                    .accessibilityIdentifier("docked_more_legacy_button")
                 }
 
                 Button(role: .destructive) {
                     bridge.logout()
                 } label: {
                     Text("Log out")
-                        .font(.caption.weight(.semibold))
+                        .linkpointFont(.caption, weight: .semibold)
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
                         .frame(minWidth: 44, minHeight: 44)
@@ -1073,6 +1166,7 @@ public struct DockedSessionView: View {
                         if let def = LpLayoutModel.def(id),
                            let rect = LpLayoutModel.panelRect(window.state, def) {
                             window.panelView(id: id)
+                                .environment(\.linkpointSheetPresentationContext, .dockedPanel)
                                 .frame(
                                     width: CGFloat(rect.widthDp),
                                     height: CGFloat(rect.heightDp),
@@ -1127,11 +1221,18 @@ public struct DockedSessionView: View {
             topToolbar()
                 .linkpointLandmarkRegion("Session toolbar", sortPriority: 5)
         }
-        .sheet(item: floatingSheetBinding) { sheet in
-            floatingSheetView(id: sheet.id)
-        }
-        .sheet(isPresented: $showingLegacyList) {
-            legacyListView()
+        .sheet(item: activeSheetBinding, onDismiss: {
+            if let id = pendingLegacyPanelId {
+                pendingLegacyPanelId = nil
+                window.raisePanel(id)
+            }
+        }) { sheet in
+            switch sheet {
+            case .floating(let id):
+                floatingSheetView(id: id)
+            case .legacyList:
+                legacyListView()
+            }
         }
     }
 
@@ -1176,30 +1277,54 @@ public struct DockedSessionView: View {
         }
     }
 
-    /// One floating panel's sheet: the panel view with a title
-    /// and a close button. Closing hides the sheet and moves the
-    /// panel to HIDDEN (D-O2-10); reopening re-shows the same
-    /// panel at its saved rect.
+    /// One floating panel's sheet: views that already own a root
+    /// `NavigationStack` are presented directly (avoiding nested
+    /// navigation bars), while bare views and placeholders are wrapped
+    /// in a single `NavigationStack` with title and Close action.
+    /// Closing hides the sheet and moves the panel to HIDDEN
+    /// (D-O2-10); reopening re-shows the same panel at its saved rect.
     @ViewBuilder
     private func floatingSheetView(id: String) -> some View {
-        NavigationStack {
+        if window.panelOwnsNavigationStack(id) {
             window.panelView(id: id)
-                .navigationTitle(
-                    LpLayoutModel.def(id)?.title ?? id)
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("Close") { window.closeFloating(id) }
-                            .frame(minHeight: 44)
-                    }
+                .linkpointScreenSurface()
+                .linkpointFont(.body)
+                .environment(\.linkpointSheetPresentationContext, .modalSheet)
+        } else {
+            NavigationStack {
+                if window.panelProvidesCloseButton(id) {
+                    window.panelView(id: id)
+                        .linkpointScreenSurface()
+                        .linkpointFont(.body)
+                        .environment(\.linkpointSheetPresentationContext, .modalSheet)
+                        .navigationTitle(
+                            LpLayoutModel.def(id)?.title ?? id)
+                        .navigationBarTitleDisplayMode(.inline)
+                } else {
+                    window.panelView(id: id)
+                        .linkpointScreenSurface()
+                        .linkpointFont(.body)
+                        .environment(\.linkpointSheetPresentationContext, .modalSheet)
+                        .navigationTitle(
+                            LpLayoutModel.def(id)?.title ?? id)
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button("Close") { window.closeFloating(id) }
+                                    .frame(minHeight: 44)
+                            }
+                        }
                 }
+            }
         }
     }
 
     /// The MORE · LEGACY list: every unmigrated panel, grouped by
     /// builder availability so users can clearly see which panels are
     /// wired in this build and which are not yet available. Tapping an
-    /// available row raises the panel and closes the list.
+    /// available row stores `pendingLegacyPanelId` and dismisses the
+    /// list so the unified sheet's `onDismiss` raises the target panel
+    /// cleanly after dismissal completes.
     @ViewBuilder
     private func legacyListView() -> some View {
         let availableIds = window.legacyStripIds.filter { window.hasBuilder(for: $0) }
@@ -1210,14 +1335,14 @@ public struct DockedSessionView: View {
                     Section("Available") {
                         ForEach(availableIds, id: \.self) { id in
                             Button {
+                                pendingLegacyPanelId = id
                                 showingLegacyList = false
-                                window.raisePanel(id)
                             } label: {
                                 HStack {
                                     Text(LpLayoutModel.def(id)?.title ?? id)
                                     Spacer()
                                     Text("Ready")
-                                        .font(.caption)
+                                        .linkpointFont(.caption)
                                         .foregroundStyle(.secondary)
                                 }
                                 .frame(minHeight: 44)
@@ -1233,7 +1358,7 @@ public struct DockedSessionView: View {
                                     .foregroundStyle(.secondary)
                                 Spacer()
                                 Text("Not wired")
-                                    .font(.caption)
+                                    .linkpointFont(.caption)
                                     .foregroundStyle(.tertiary)
                             }
                             .frame(minHeight: 44)
@@ -1242,6 +1367,8 @@ public struct DockedSessionView: View {
                     }
                 }
             }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
             .navigationTitle("MORE · LEGACY")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

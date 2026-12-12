@@ -98,6 +98,8 @@ struct DiagnosticsSummaryView: View {
                     .accessibilityAddTraits(.isHeader)
             }
         }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
         .linkpointPoliteStatus("Diagnostics summary loaded, \(lines.count) items")
         .onAppear {
             bridge.refreshDiagnosticsState()

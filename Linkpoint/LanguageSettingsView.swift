@@ -230,6 +230,8 @@ struct LanguageSettingsView: View {
                     }
                 }
             }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
             .navigationTitle(AppLocalization.string(.shellLanguageTitle, locale: locale))
             .toolbar {
                 if !embeddedInNavigationStack {
