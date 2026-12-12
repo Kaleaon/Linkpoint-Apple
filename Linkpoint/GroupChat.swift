@@ -75,6 +75,12 @@
 // Apple build.
 
 import Foundation
+#if canImport(CoreTransferable)
+    import CoreTransferable
+#endif
+#if canImport(UniformTypeIdentifiers)
+    import UniformTypeIdentifiers
+#endif
 
 // MARK: - Trunk bounds (documented, NOT enforced here)
 
@@ -138,7 +144,7 @@ struct GroupChatSessionRow: Identifiable, Equatable {
 /// shell-local (SessionBridge keeps the accepted/declined notice
 /// ids; the trunk's NoticeAttachmentState is the same three
 /// values, trunk-side).
-enum GroupNoticeAttachmentState: Equatable {
+enum GroupNoticeAttachmentState: Equatable, Sendable {
     case available
     case accepted
     case declined
@@ -152,7 +158,7 @@ enum GroupNoticeAttachmentState: Equatable {
 /// list, "—" when the group is unknown; `timestampMs` is the
 /// base's `timestampSec` × 1000 (the trunk's GroupNotice carries
 /// milliseconds).
-struct GroupNoticeRow: Identifiable, Equatable {
+struct GroupNoticeRow: Identifiable, Equatable, Sendable {
     /// The notice id (the IM session id).
     let id: UUID
     let groupId: UUID
@@ -407,7 +413,7 @@ enum PendingOfferRow: Identifiable, Equatable {
 /// the iOS translation keeps the values and the RFC 5545 output
 /// byte-for-byte where the format pins them (PRODID, VALARM,
 /// 75-octet fold, CRLF).
-struct GroupNoticeIcsEvent: Equatable {
+struct GroupNoticeIcsEvent: Equatable, Sendable {
     let uid: String
     let summary: String
     let start: Date
@@ -601,14 +607,21 @@ enum GroupIcs {
         return ampm.lowercased() == "pm" ? h + 12 : h
     }
 
-    /// The UTC `yyyyMMdd'T'HHmmss'Z'` stamp, verbatim from the
-    /// trunk's `FORMAT`.
-    static func dateString(_ date: Date) -> String {
+    private static let icsDateFormatterLock = NSLock()
+    private static let icsDateFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyyMMdd'T'HHmmss'Z'"
         formatter.timeZone = TimeZone(secondsFromGMT: 0)
         formatter.locale = Locale(identifier: "en_US_POSIX")
-        return formatter.string(from: date)
+        return formatter
+    }()
+
+    /// The UTC `yyyyMMdd'T'HHmmss'Z'` stamp, verbatim from the
+    /// trunk's `FORMAT`, backed by a thread-safe cached formatter.
+    static func dateString(_ date: Date) -> String {
+        icsDateFormatterLock.lock()
+        defer { icsDateFormatterLock.unlock() }
+        return icsDateFormatter.string(from: date)
     }
 
     /// Escape one content value, verbatim from the trunk's
@@ -736,6 +749,63 @@ enum GroupIcs {
         return String(text[swiftRange])
     }
 }
+
+#if canImport(CoreTransferable) && canImport(UniformTypeIdentifiers)
+    enum GroupNoticeIcsExportError: Error {
+        case unbuildableEvent
+    }
+
+    /// Lazy `Transferable` wrapper for exporting a `GroupNoticeRow` as
+    /// an RFC 5545 `.ics` calendar file via `ShareLink`. Neither `.ics`
+    /// text generation nor temporary file writes occur during SwiftUI
+    /// view evaluation — both run only inside the `FileRepresentation`
+    /// export closure when the user invokes Share.
+    struct GroupNoticeIcsTransferable: Transferable, Sendable, Equatable {
+        let notice: GroupNoticeRow
+
+        /// Mirrors `GroupIcs.build(_:)`'s buildability guard without
+        /// generating `.ics` text or touching the filesystem.
+        var canExport: Bool {
+            let uid = "\(notice.id.uuidString)@linkpoint"
+            return !uid.isEmpty && !uid.contains("\r") && !uid.contains("\n")
+        }
+
+        /// Suggested share filename matching `GroupIcs.fileName(summary:)`.
+        var suggestedFileName: String {
+            let summary = notice.subject.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                ? (notice.groupName != "—" && !notice.groupName.isEmpty ? notice.groupName : "Second Life group notice")
+                : notice.subject
+            return GroupIcs.fileName(summary: summary)
+        }
+
+        /// Build the `.ics` text and write the temporary file on demand.
+        /// Throws `GroupNoticeIcsExportError.unbuildableEvent` when
+        /// `GroupIcs.build` returns `nil`.
+        func writeTemporaryIcsFile(
+            now: Date = Date(),
+            defaultTimeZone: TimeZone = .current,
+            directory: URL = FileManager.default.temporaryDirectory
+        ) throws -> URL {
+            let event = GroupIcs.event(for: notice, now: now, defaultTimeZone: defaultTimeZone)
+            guard let text = GroupIcs.build(event) else {
+                throw GroupNoticeIcsExportError.unbuildableEvent
+            }
+            let url = directory.appendingPathComponent(GroupIcs.fileName(summary: event.summary))
+            try text.write(to: url, atomically: true, encoding: .utf8)
+            return url
+        }
+
+        static var transferRepresentation: some TransferRepresentation {
+            FileRepresentation(exportedContentType: .calendarEvent) { item in
+                let url = try item.writeTemporaryIcsFile()
+                return SentTransferredFile(url)
+            }
+            .suggestedFileName { item in
+                item.suggestedFileName
+            }
+        }
+    }
+#endif
 
 private extension NSRegularExpression {
     /// The first match in `text`, or nil — the trunk's

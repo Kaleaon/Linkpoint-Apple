@@ -198,24 +198,29 @@ enum SlurlParser {
     /// grid list (SessionBridge.grids: agni / aditi / osgrid /
     /// kitely), so a match always resolves on this shell.
     static func matchKnownGridKey(_ gridHost: String?) -> String? {
-        guard let host = gridHost?.split(separator: ":", maxSplits: 1).first
+        guard var host = gridHost?
+            .split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false).first
             .map(String.init)?
             .trimmingCharacters(in: .whitespaces)
             .lowercased(),
             !host.isEmpty
         else { return nil }
-        switch host {
-        case "osgrid.org":
-            return "osgrid"
-        case "kitely.com":
-            return "kitely"
-        default:
-            if host.hasSuffix(".osgrid.org") { return "osgrid" }
-            if host.hasSuffix(".kitely.com") { return "kitely" }
-            if host.contains("aditi.lindenlab.com") { return "aditi" }
-            if host.contains("agni.lindenlab.com") || host.hasSuffix(".secondlife.com") { return "agni" }
-            return nil
+        if host.hasSuffix(".") {
+            host.removeLast()
         }
+        guard !host.isEmpty,
+              !host.split(separator: ".", omittingEmptySubsequences: false).contains(where: { $0.isEmpty })
+        else { return nil }
+
+        if matchesDomain(host, "osgrid.org") { return "osgrid" }
+        if matchesDomain(host, "kitely.com") { return "kitely" }
+        if matchesDomain(host, "aditi.lindenlab.com") { return "aditi" }
+        if matchesDomain(host, "agni.lindenlab.com") || matchesDomain(host, "secondlife.com") { return "agni" }
+        return nil
+    }
+
+    private static func matchesDomain(_ host: String, _ domain: String) -> Bool {
+        host == domain || host.hasSuffix(".\(domain)")
     }
 
     private static func parseViewerScheme(_ body: String) -> SlurlDestination? {

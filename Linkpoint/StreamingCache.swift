@@ -591,8 +591,10 @@ final class DiskByteCache {
         guard bytesUsedValue > limit else { return PurgeResult() }
         var removed = 0
         var freed: Int64 = 0
-        while bytesUsedValue > limit, let oldest = order.first {
-            order.removeFirst()
+        var evictedCount = 0
+        while bytesUsedValue > limit, evictedCount < order.count {
+            let oldest = order[evictedCount]
+            evictedCount += 1
             guard let entry = entries.removeValue(forKey: oldest) else { continue }
             try? FileManager.default.removeItem(
                 at: dir.appendingPathComponent(oldest)
@@ -600,6 +602,9 @@ final class DiskByteCache {
             bytesUsedValue = max(0, bytesUsedValue - entry.sizeBytes)
             removed += 1
             freed += entry.sizeBytes
+        }
+        if evictedCount > 0 {
+            order.removeFirst(evictedCount)
         }
         return PurgeResult(filesRemoved: removed, bytesFreed: freed)
     }
@@ -670,6 +675,7 @@ final class AssetCacheManager {
     init(
         rootDir: URL,
         totalLimitBytes: Int64 = Int64(defaultTotalCacheMb) * bytesPerMib,
+        bucketEnabled: [CacheBucket: Bool] = [:],
         externalBytesProvider: @escaping (CacheBucket) -> Int64 = { _ in 0 },
         externalEntryCountProvider: @escaping (CacheBucket) -> Int = { _ in 0 },
         externalClearer: @escaping (CacheBucket) -> Void = { _ in },
@@ -681,28 +687,62 @@ final class AssetCacheManager {
         try? FileManager.default.createDirectory(
             at: rootDir, withIntermediateDirectories: true
         )
-        self.totalLimitBytesValue = min(max(0, totalLimitBytes), Self.maxTotalCacheBytes)
+        let clampedTotalLimitBytes = min(max(0, totalLimitBytes), Self.maxTotalCacheBytes)
+        self.totalLimitBytesValue = clampedTotalLimitBytes
         self.externalBytesProvider = externalBytesProvider
         self.externalEntryCountProvider = externalEntryCountProvider
         self.externalClearer = externalClearer
         self.freeSpaceProvider = freeSpaceProvider
-        for bucket in CacheBucket.allCases { bucketEnabled[bucket] = true }
+        var resolvedBucketEnabled: [CacheBucket: Bool] = [:]
+        for bucket in CacheBucket.allCases {
+            resolvedBucketEnabled[bucket] = bucketEnabled[bucket] ?? true
+        }
+        self.bucketEnabled = resolvedBucketEnabled
         self.sounds = DiskByteCache(
-            directory: rootDir.appendingPathComponent(CacheBucket.sounds.dirName), maxBytes: 1
+            directory: rootDir.appendingPathComponent(CacheBucket.sounds.dirName),
+            maxBytes: Self.computeBucketLimitBytes(
+                .sounds,
+                totalLimitBytes: clampedTotalLimitBytes,
+                bucketEnabled: resolvedBucketEnabled
+            ),
+            enabled: resolvedBucketEnabled[.sounds] ?? true
         )
         self.textures = DiskByteCache(
-            directory: rootDir.appendingPathComponent(CacheBucket.textures.dirName), maxBytes: 1
+            directory: rootDir.appendingPathComponent(CacheBucket.textures.dirName),
+            maxBytes: Self.computeBucketLimitBytes(
+                .textures,
+                totalLimitBytes: clampedTotalLimitBytes,
+                bucketEnabled: resolvedBucketEnabled
+            ),
+            enabled: resolvedBucketEnabled[.textures] ?? true
         )
         self.meshesAssets = DiskByteCache(
-            directory: rootDir.appendingPathComponent(CacheBucket.meshesAssets.dirName), maxBytes: 1
+            directory: rootDir.appendingPathComponent(CacheBucket.meshesAssets.dirName),
+            maxBytes: Self.computeBucketLimitBytes(
+                .meshesAssets,
+                totalLimitBytes: clampedTotalLimitBytes,
+                bucketEnabled: resolvedBucketEnabled
+            ),
+            enabled: resolvedBucketEnabled[.meshesAssets] ?? true
         )
         self.gltfAssets = DiskByteCache(
-            directory: rootDir.appendingPathComponent(CacheBucket.gltfAssets.dirName), maxBytes: 1
+            directory: rootDir.appendingPathComponent(CacheBucket.gltfAssets.dirName),
+            maxBytes: Self.computeBucketLimitBytes(
+                .gltfAssets,
+                totalLimitBytes: clampedTotalLimitBytes,
+                bucketEnabled: resolvedBucketEnabled
+            ),
+            enabled: resolvedBucketEnabled[.gltfAssets] ?? true
         )
         self.downloads = DiskByteCache(
-            directory: rootDir.appendingPathComponent(CacheBucket.downloads.dirName), maxBytes: 1
+            directory: rootDir.appendingPathComponent(CacheBucket.downloads.dirName),
+            maxBytes: Self.computeBucketLimitBytes(
+                .downloads,
+                totalLimitBytes: clampedTotalLimitBytes,
+                bucketEnabled: resolvedBucketEnabled
+            ),
+            enabled: resolvedBucketEnabled[.downloads] ?? true
         )
-        recomputeLimits()
     }
 
     func rootDirectory() -> URL { rootDir }
@@ -766,14 +806,26 @@ final class AssetCacheManager {
         recomputeLimits()
     }
 
-    func bucketLimitBytes(_ bucket: CacheBucket) -> Int64 {
-        if bucketEnabled[bucket] == false || totalLimitBytesValue <= 0 { return 0 }
+    static func computeBucketLimitBytes(
+        _ bucket: CacheBucket,
+        totalLimitBytes: Int64,
+        bucketEnabled: [CacheBucket: Bool]
+    ) -> Int64 {
+        if bucketEnabled[bucket] == false || totalLimitBytes <= 0 { return 0 }
         let activeWeight = CacheBucket.allCases
             .filter { bucketEnabled[$0] != false }
             .reduce(0.0) { $0 + $1.weight }
         guard activeWeight > 0 else { return 0 }
-        let raw = (Double(totalLimitBytesValue) * bucket.weight) / activeWeight
-        return min(max(Int64(raw.rounded(.toNearestOrAwayFromZero)), 0), totalLimitBytesValue)
+        let raw = (Double(totalLimitBytes) * bucket.weight) / activeWeight
+        return min(max(Int64(raw.rounded(.toNearestOrAwayFromZero)), 0), totalLimitBytes)
+    }
+
+    func bucketLimitBytes(_ bucket: CacheBucket) -> Int64 {
+        Self.computeBucketLimitBytes(
+            bucket,
+            totalLimitBytes: totalLimitBytesValue,
+            bucketEnabled: bucketEnabled
+        )
     }
 
     func clearBucket(_ bucket: CacheBucket) {
@@ -1085,32 +1137,38 @@ struct CachePreferences: Codable, Equatable {
 
     // MARK: - Per-account persistence (UserDefaults)
 
+    private static let prefsDomain = "cache"
+
     /// One key per account: the grid key and the avatar name
     /// the bridge logged in with. No password or token ever
     /// lives here — the cache holds asset bytes only (D75.4).
     static func prefsKey(gridKey: String, name: String) -> String {
-        "linkpoint.cache.\(gridKey):\(name)"
+        AccountUserDefaults.key(domain: prefsDomain, gridKey: gridKey, name: name)
     }
 
     /// Load the stored preferences for an account, or the
     /// defaults when nothing was ever stored. A stored value
     /// outside its range is clamped, never trusted as-is.
-    static func load(gridKey: String, name: String) -> CachePreferences {
-        let key = prefsKey(gridKey: gridKey, name: name)
-        guard
-            let data = UserDefaults.standard.data(forKey: key),
-            let stored = try? JSONDecoder().decode(CachePreferences.self, from: data)
-        else {
-            return .default
-        }
-        return stored.clamped()
+    static func load(gridKey: String, name: String, defaults: UserDefaults = .standard) -> CachePreferences {
+        AccountUserDefaults.loadJSON(
+            CachePreferences.self,
+            domain: prefsDomain,
+            gridKey: gridKey,
+            name: name,
+            defaultValue: .default,
+            defaults: defaults
+        ).clamped()
     }
 
     /// Store these preferences for an account.
-    func save(gridKey: String, name: String) {
-        let key = Self.prefsKey(gridKey: gridKey, name: name)
-        guard let data = try? JSONEncoder().encode(self) else { return }
-        UserDefaults.standard.set(data, forKey: key)
+    func save(gridKey: String, name: String, defaults: UserDefaults = .standard) {
+        AccountUserDefaults.saveJSON(
+            self,
+            domain: Self.prefsDomain,
+            gridKey: gridKey,
+            name: name,
+            defaults: defaults
+        )
     }
 }
 

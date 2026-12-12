@@ -1,10 +1,14 @@
-@testable import Linkpoint
-
 // Mirror cycle 457A (STAGED) — XCTest for
 // LocalizationCatalogPolicy. No Xcode here: Apple proof
 // pending, UNVERIFIED-ON-APPLE. Python mirror:
 // LocalizationCatalogVectors.py.
+import Foundation
 import XCTest
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
 
 final class LocalizationCatalogPolicyTests: XCTestCase {
     typealias P = LocalizationCatalogPolicy
@@ -122,5 +126,97 @@ final class LocalizationCatalogPolicyTests: XCTestCase {
             "render_fallback_filament_init_failed")
         XCTAssertEqual(P.androidPseudoLocale, "en-rXA")
         XCTAssertEqual(P.minimumCoverage, 0.95, accuracy: 1e-9)
+    }
+
+    func testLoginViewLocalizationCoverage() throws {
+        let repoRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let loginViewURL = repoRoot.appendingPathComponent("Linkpoint/LoginView.swift")
+        let loginPackChromeURL = repoRoot.appendingPathComponent("Linkpoint/LoginPackChrome.swift")
+
+        let loginViewSource = try String(contentsOf: loginViewURL, encoding: .utf8)
+        let loginResult = P.coverage(sources: [(name: "LoginView.swift", text: loginViewSource)])
+        XCTAssertEqual(loginResult.hardcoded, 0, "Unexpected hardcoded Text literals in LoginView.swift: \(loginResult.offenders)")
+        XCTAssertTrue(loginResult.offenders.isEmpty, "Unexpected offenders in LoginView.swift: \(loginResult.offenders)")
+        XCTAssertGreaterThan(loginResult.localized, 0)
+        XCTAssertTrue(loginResult.passes)
+
+        let packChromeSource = try String(contentsOf: loginPackChromeURL, encoding: .utf8)
+        let packResult = P.coverage(sources: [(name: "LoginPackChrome.swift", text: packChromeSource)])
+        XCTAssertEqual(packResult.hardcoded, 0, "Unexpected hardcoded Text literals in LoginPackChrome.swift: \(packResult.offenders)")
+        XCTAssertTrue(packResult.offenders.isEmpty, "Unexpected offenders in LoginPackChrome.swift: \(packResult.offenders)")
+        XCTAssertGreaterThanOrEqual(packResult.localized, 4)
+        XCTAssertTrue(packResult.passes)
+    }
+
+    func testLoginViewCatalogKeysHaveEnFrJaTranslations() throws {
+        let repoRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let loginViewSource = try String(
+            contentsOf: repoRoot.appendingPathComponent("Linkpoint/LoginView.swift"),
+            encoding: .utf8
+        )
+        let packChromeSource = try String(
+            contentsOf: repoRoot.appendingPathComponent("Linkpoint/LoginPackChrome.swift"),
+            encoding: .utf8
+        )
+
+        let loginKeys = Self.extractLocalizationKeys(from: loginViewSource)
+        let packKeys = Self.extractLocalizationKeys(from: packChromeSource)
+        XCTAssertGreaterThanOrEqual(loginKeys.count, 25, "Expected LoginView.swift to reference login catalog keys")
+        XCTAssertEqual(packKeys.count, 4, "Expected LoginPackChrome.swift to reference all 4 pack header keys")
+
+        let catalogData = try Data(contentsOf: repoRoot.appendingPathComponent("Linkpoint/Localizable.xcstrings"))
+        let root = try XCTUnwrap(JSONSerialization.jsonObject(with: catalogData) as? [String: Any])
+        let strings = try XCTUnwrap(root["strings"] as? [String: Any])
+
+        let requiredLocales = ["en", "fr", "ja"]
+        for key in loginKeys.union(packKeys).sorted() {
+            let entry = try XCTUnwrap(strings[key] as? [String: Any], "Missing key '\(key)' in Localizable.xcstrings")
+            let localizations = try XCTUnwrap(entry["localizations"] as? [String: Any], "Missing localizations for '\(key)'")
+            for locale in requiredLocales {
+                let localeObj = try XCTUnwrap(localizations[locale] as? [String: Any], "Missing '\(locale)' localization for '\(key)'")
+                let stringUnit = try XCTUnwrap(localeObj["stringUnit"] as? [String: Any], "Missing stringUnit for '\(key)' (\(locale))")
+                let value = try XCTUnwrap(stringUnit["value"] as? String, "Missing value for '\(key)' (\(locale))")
+                XCTAssertFalse(
+                    value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                    "Empty '\(locale)' value for '\(key)' in Localizable.xcstrings"
+                )
+            }
+        }
+    }
+
+    private static func extractLocalizationKeys(from source: String) -> Set<String> {
+        var keys: Set<String> = []
+        let patterns = ["LocalizedStringKey(\"", "String(localized: \""]
+        let chars = Array(source)
+        for pattern in patterns {
+            let marker = Array(pattern)
+            var i = 0
+            while i + marker.count <= chars.count {
+                if Array(chars[i ..< (i + marker.count)]) == marker {
+                    var j = i + marker.count
+                    var key = ""
+                    while j < chars.count, chars[j] != "\"" {
+                        if chars[j] == "\\", j + 1 < chars.count {
+                            key.append(chars[j + 1])
+                            j += 2
+                        } else {
+                            key.append(chars[j])
+                            j += 1
+                        }
+                    }
+                    if !key.isEmpty {
+                        keys.insert(key)
+                    }
+                    i = j + 1
+                } else {
+                    i += 1
+                }
+            }
+        }
+        return keys
     }
 }

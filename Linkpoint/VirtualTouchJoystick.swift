@@ -330,8 +330,8 @@ struct VirtualTouchJoystick: View {
         )
         .accessibilityHint("Drag to move; release to stop.")
         .accessibilityIdentifier("world_touch_joystick")
-        .sensoryFeedback(.impact, trigger: pressHapticCount)
-        .sensoryFeedback(.selection, trigger: detentHapticCount)
+        .gatedSensoryFeedback(.impact, trigger: pressHapticCount)
+        .gatedSensoryFeedback(.selection, trigger: detentHapticCount)
         .gesture(
             DragGesture(minimumDistance: 0, coordinateSpace: .local)
                 .onChanged { value in

@@ -1,0 +1,563 @@
+// RadarScreenModel.swift — Pure-Swift model, projection, hit-testing,
+// action routing, and VoiceOver spatial summary for RadarScreenView.
+//
+// Keeps all geometry delegated to `RadarMapGeometry` (no duplicated
+// coordinate math) and stays free of UIKit / linkpoint_base /
+// SessionBridge dependencies so both SwiftPM (`LinkpointCore`) and
+// Xcode (`Linkpoint`) unit tests exercise the exact same code.
+
+import CoreGraphics
+import Foundation
+
+// MARK: - Resident row & canvas dot models
+
+/// One nearby resident shown on the radar scope and in the
+/// distance-sorted resident list below it.
+struct RadarResident: Identifiable, Equatable {
+    let id: String
+    let uuid: UUID?
+    let name: String?
+    let kind: MinimapMarkerKind
+    let x: Double
+    let y: Double
+    let z: Double
+    let distanceMetres: Double?
+    let bearingDegrees: Double?
+    let altitudeMark: MinimapAltitudeMark
+
+    init(
+        id: String,
+        name: String?,
+        kind: MinimapMarkerKind,
+        x: Double,
+        y: Double,
+        z: Double,
+        distanceMetres: Double?,
+        bearingDegrees: Double?,
+        altitudeMark: MinimapAltitudeMark
+    ) {
+        self.id = id
+        self.uuid = UUID(uuidString: id)
+        self.name = name
+        self.kind = kind
+        self.x = x
+        self.y = y
+        self.z = z
+        self.distanceMetres = distanceMetres
+        self.bearingDegrees = bearingDegrees
+        self.altitudeMark = altitudeMark
+    }
+
+    init(marker: MinimapMarker) {
+        self.init(
+            id: marker.id,
+            name: marker.name,
+            kind: marker.kind,
+            x: marker.x,
+            y: marker.y,
+            z: marker.z,
+            distanceMetres: marker.distanceMetres,
+            bearingDegrees: marker.bearingDegrees,
+            altitudeMark: marker.altitudeMark
+        )
+    }
+
+    var isFriend: Bool { kind == .friend }
+    var isParty: Bool { kind == .party }
+
+    /// Display name with a safe fallback when the grid has not
+    /// resolved the resident's name yet.
+    var displayName: String {
+        let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return trimmed.isEmpty ? "Unknown resident" : trimmed
+    }
+
+    /// Rounded metre label for the row, or "—" when unknown.
+    var distanceText: String {
+        guard let distanceMetres, distanceMetres.isFinite, distanceMetres >= 0 else {
+            return "—"
+        }
+        return "\(Int(distanceMetres.rounded())) m"
+    }
+
+    /// 8-point compass direction when bearing is known.
+    var bearingWord: String? {
+        guard let bearingDegrees, bearingDegrees.isFinite else { return nil }
+        return MinimapGeometry.directionWord(bearingDegrees: bearingDegrees)
+    }
+
+    /// Relative altitude glyph (`^` above, `v` below, empty within ±10 m).
+    var altitudeGlyph: String { altitudeMark.glyph }
+
+    /// Spoken altitude phrase for VoiceOver.
+    var altitudeSpoken: String? {
+        switch altitudeMark {
+        case .none: return nil
+        case .above: return "above"
+        case .below: return "below"
+        }
+    }
+
+    /// Accessible button label for the resident row: name, friend/party
+    /// indicator, distance, bearing, and relative altitude.
+    var accessibilityLabel: String {
+        var parts: [String] = [displayName]
+        if isFriend {
+            parts.append("Friend")
+        } else if isParty {
+            parts.append("Party")
+        }
+        if let distanceMetres, distanceMetres.isFinite, distanceMetres >= 0 {
+            let meters = Int(distanceMetres.rounded())
+            let unit = meters == 1 ? "meter" : "meters"
+            parts.append("\(meters) \(unit)")
+        } else {
+            parts.append("distance unknown")
+        }
+        if let bearingWord {
+            parts.append(bearingWord)
+        }
+        if let altitudeSpoken {
+            parts.append(altitudeSpoken)
+        }
+        return parts.joined(separator: ", ")
+    }
+}
+
+/// A resident projected onto the radar scope canvas via
+/// `RadarMapGeometry.regionCoordsToCanvasOffset`.
+struct RadarCanvasDot: Identifiable, Equatable {
+    var id: String { resident.id }
+    let resident: RadarResident
+    let canvasX: Float
+    let canvasY: Float
+}
+
+/// Value-typed 3D coordinates for equatable action results.
+struct RadarCoords: Equatable {
+    let x: Float
+    let y: Float
+    let z: Float
+}
+
+// MARK: - Resident actions & availability
+
+/// Social and spatial actions available from the radar resident
+/// action sheet.
+enum RadarActionKind: String, CaseIterable, Equatable, Hashable {
+    case instantMessage
+    case pay
+    case teleportToAvatar
+    case follow
+    case profile
+    case mute
+
+    var title: String {
+        switch self {
+        case .instantMessage: return "Send IM"
+        case .pay: return "Pay L$"
+        case .teleportToAvatar: return "Teleport to Avatar"
+        case .follow: return "Follow"
+        case .profile: return "View Profile"
+        case .mute: return "Mute"
+        }
+    }
+}
+
+/// Runtime availability for each resident action. When a base
+/// framework export for profile, mute, or direct teleport is absent
+/// at runtime, `disabledReason(for:)` returns an explicit user-facing
+/// explanation rather than failing silently.
+struct RadarActionAvailability: Equatable {
+    var isConnected: Bool
+    var hasSelfPosition: Bool
+    var hasValidUUID: Bool
+    var directTeleportSupported: Bool
+    var profileLookupSupported: Bool
+    var avatarMuteSupported: Bool
+    var isFollowingTarget: Bool
+
+    static let profileMissingExportReason =
+        "Resident profile lookup is unavailable in this build (linkpoint_base profile export not yet available)."
+    static let muteMissingExportReason =
+        "Avatar mute is unavailable in this build (linkpoint_base resident mute-list export not yet available)."
+    static let directTeleportMissingExportReason =
+        "Direct teleport to avatar is unavailable in this build (linkpoint_base direct teleport export not yet available)."
+
+    func isEnabled(_ action: RadarActionKind) -> Bool {
+        disabledReason(for: action) == nil
+    }
+
+    func disabledReason(for action: RadarActionKind) -> String? {
+        guard isConnected else {
+            return "Not connected to a session."
+        }
+        switch action {
+        case .instantMessage:
+            return hasValidUUID ? nil : "Resident ID is unavailable for instant messaging."
+        case .pay:
+            return hasValidUUID ? nil : "Resident ID is unavailable for L$ payments."
+        case .teleportToAvatar:
+            if !directTeleportSupported {
+                return Self.directTeleportMissingExportReason
+            }
+            return hasSelfPosition ? nil : "Current region position is not available yet."
+        case .follow:
+            if isFollowingTarget { return nil }
+            guard hasValidUUID else {
+                return "Resident ID is unavailable for following."
+            }
+            return hasSelfPosition ? nil : "Current region position is not available yet."
+        case .profile:
+            if !profileLookupSupported {
+                return Self.profileMissingExportReason
+            }
+            return hasValidUUID ? nil : "Resident ID is unavailable for profile lookup."
+        case .mute:
+            if !avatarMuteSupported {
+                return Self.muteMissingExportReason
+            }
+            return hasValidUUID ? nil : "Resident ID is unavailable for muting."
+        }
+    }
+}
+
+/// Result of routing a resident action from the radar action sheet.
+enum RadarActionDispatchResult: Equatable {
+    case sentInstantMessage(partnerId: UUID, text: String)
+    case openedPayment(PaymentTarget)
+    case startedTeleport(destination: String, coords: RadarCoords)
+    case startedFollow(targetId: UUID, targetName: String)
+    case stoppedFollow
+    case requestedProfile(agentId: UUID)
+    case mutedAvatar(agentId: UUID)
+    case disabled(reason: String)
+    case failed(reason: String)
+}
+
+/// Pure closure table used by `RadarScreenModel.routeAction` so
+/// unit tests can verify action sheet routing without UIKit or
+/// `SessionBridge`.
+struct RadarActionHandlers {
+    var sendInstantMessage: (UUID, String) -> Bool
+    var openPaymentModal: (PaymentTarget) -> Void
+    var teleportToAvatar: (RadarResident, RadarCoords) -> String?
+    var followAvatar: (UUID, String?, (x: Float, y: Float, z: Float)) -> Bool
+    var stopFollowing: () -> Void
+    var requestProfile: (UUID, String?) -> RadarActionDispatchResult
+    var muteAvatar: (UUID, String?) -> RadarActionDispatchResult
+
+    init(
+        sendInstantMessage: @escaping (UUID, String) -> Bool = { _, _ in false },
+        openPaymentModal: @escaping (PaymentTarget) -> Void = { _ in },
+        teleportToAvatar: @escaping (RadarResident, RadarCoords) -> String? = { _, _ in nil },
+        followAvatar: @escaping (UUID, String?, (x: Float, y: Float, z: Float)) -> Bool = { _, _, _ in false },
+        stopFollowing: @escaping () -> Void = {},
+        requestProfile: @escaping (UUID, String?) -> RadarActionDispatchResult = { _, _ in
+            .disabled(reason: RadarActionAvailability.profileMissingExportReason)
+        },
+        muteAvatar: @escaping (UUID, String?) -> RadarActionDispatchResult = { _, _ in
+            .disabled(reason: RadarActionAvailability.muteMissingExportReason)
+        }
+    ) {
+        self.sendInstantMessage = sendInstantMessage
+        self.openPaymentModal = openPaymentModal
+        self.teleportToAvatar = teleportToAvatar
+        self.followAvatar = followAvatar
+        self.stopFollowing = stopFollowing
+        self.requestProfile = requestProfile
+        self.muteAvatar = muteAvatar
+    }
+}
+
+// MARK: - Pure RadarScreenModel helpers
+
+enum RadarScreenModel {
+    /// Default touch hit radius on the radar canvas (22 pt radius =
+    /// 44 pt diameter, meeting iOS minimum touch target guidelines).
+    static let defaultHitRadiusPx: Float = 22
+
+    /// Avatar marker kinds shown on the radar (excludes self, ping
+    /// pins, and waypoint flags).
+    private static let residentKinds: Set<MinimapMarkerKind> = [.friend, .other, .party]
+
+    private static let compassDirections = [
+        "North", "North-East", "East", "South-East",
+        "South", "South-West", "West", "North-West",
+    ]
+
+    /// Extract nearby residents from a `MinimapSnapshot`, sorted by
+    /// distance ascending (nearest first; nil distance last; name/id
+    /// tie-breaker for deterministic ordering).
+    static func residents(from snapshot: MinimapSnapshot) -> [RadarResident] {
+        snapshot.markers
+            .filter { residentKinds.contains($0.kind) }
+            .map(RadarResident.init(marker:))
+            .sorted { lhs, rhs in
+                let ld = lhs.distanceMetres ?? .greatestFiniteMagnitude
+                let rd = rhs.distanceMetres ?? .greatestFiniteMagnitude
+                if ld != rd { return ld < rd }
+                if lhs.displayName != rhs.displayName {
+                    return lhs.displayName.localizedCaseInsensitiveCompare(rhs.displayName) == .orderedAscending
+                }
+                return lhs.id < rhs.id
+            }
+    }
+
+    /// Project the self position to unit canvas coordinates (0...1)
+    /// for `RadarScopeOverlayView.selfPoint` via
+    /// `RadarMapGeometry.regionCoordsToCanvasOffset`.
+    static func selfCanvasUnitPoint(
+        from snapshot: MinimapSnapshot?,
+        fallback: CGPoint = CGPoint(x: 0.5, y: 0.5)
+    ) -> CGPoint {
+        guard let selfPos = snapshot?.selfPosition,
+              selfPos.x.isFinite, selfPos.y.isFinite else {
+            return fallback
+        }
+        let offset = RadarMapGeometry.regionCoordsToCanvasOffset(
+            regionX: Float(selfPos.x),
+            regionY: Float(selfPos.y),
+            canvasWidth: 1,
+            canvasHeight: 1
+        )
+        return CGPoint(x: CGFloat(offset.x), y: CGFloat(offset.y))
+    }
+
+    /// Project the self position onto a radar canvas of the given
+    /// pixel dimensions via `RadarMapGeometry.regionCoordsToCanvasOffset`.
+    static func selfCanvasPoint(
+        from snapshot: MinimapSnapshot?,
+        canvasWidth: Float,
+        canvasHeight: Float
+    ) -> (x: Float, y: Float)? {
+        guard let selfPos = snapshot?.selfPosition,
+              selfPos.x.isFinite, selfPos.y.isFinite,
+              canvasWidth > 0, canvasHeight > 0 else {
+            return nil
+        }
+        return RadarMapGeometry.regionCoordsToCanvasOffset(
+            regionX: Float(selfPos.x),
+            regionY: Float(selfPos.y),
+            canvasWidth: canvasWidth,
+            canvasHeight: canvasHeight
+        )
+    }
+
+    /// Project every nearby resident onto the radar canvas using
+    /// `RadarMapGeometry.regionCoordsToCanvasOffset`.
+    static func projectedDots(
+        from residents: [RadarResident],
+        canvasWidth: Float,
+        canvasHeight: Float
+    ) -> [RadarCanvasDot] {
+        guard canvasWidth > 0, canvasHeight > 0 else { return [] }
+        return residents.map { resident in
+            let offset = RadarMapGeometry.regionCoordsToCanvasOffset(
+                regionX: Float(resident.x),
+                regionY: Float(resident.y),
+                canvasWidth: canvasWidth,
+                canvasHeight: canvasHeight
+            )
+            return RadarCanvasDot(
+                resident: resident,
+                canvasX: offset.x,
+                canvasY: offset.y
+            )
+        }
+    }
+
+    /// Hit-test a canvas tap against nearby residents using
+    /// `RadarMapGeometry.hitTestAvatarOnCanvas`.
+    static func hitTestResident(
+        tapX: Float,
+        tapY: Float,
+        canvasWidth: Float,
+        canvasHeight: Float,
+        residents: [RadarResident],
+        hitRadiusPx: Float = defaultHitRadiusPx
+    ) -> RadarResident? {
+        guard canvasWidth > 0, canvasHeight > 0, !residents.isEmpty else {
+            return nil
+        }
+        var lookup: [UUID: RadarResident] = [:]
+        var nearby: [RadarNearbyAvatar] = []
+        nearby.reserveCapacity(residents.count)
+        for resident in residents {
+            let key = resident.uuid ?? UUID()
+            lookup[key] = resident
+            nearby.append(RadarNearbyAvatar(
+                id: key,
+                name: resident.name,
+                x: Int(resident.x.rounded()),
+                y: Int(resident.y.rounded()),
+                z: Int(resident.z.rounded())
+            ))
+        }
+        guard let hit = RadarMapGeometry.hitTestAvatarOnCanvas(
+            tapX: tapX,
+            tapY: tapY,
+            canvasWidth: canvasWidth,
+            canvasHeight: canvasHeight,
+            nearby: nearby,
+            hitRadiusPx: hitRadiusPx
+        ) else {
+            return nil
+        }
+        return lookup[hit.id]
+    }
+
+    /// Compute a teleport-to-avatar destination exclusively via
+    /// `RadarMapGeometry.teleportToAvatarDestination`.
+    static func teleportDestination(
+        for resident: RadarResident,
+        myPosition: (x: Double, y: Double, z: Double),
+        targetIsCoarse: Bool = true
+    ) -> RadarCoords {
+        let dest = RadarMapGeometry.teleportToAvatarDestination(
+            target: (x: Float(resident.x), y: Float(resident.y), z: Float(resident.z)),
+            myPosition: (x: Float(myPosition.x), y: Float(myPosition.y), z: Float(myPosition.z)),
+            targetIsCoarse: targetIsCoarse
+        )
+        return RadarCoords(x: dest.x, y: dest.y, z: dest.z)
+    }
+
+    /// Route a resident action sheet selection through availability
+    /// checks and the supplied session handlers.
+    static func routeAction(
+        _ action: RadarActionKind,
+        for resident: RadarResident,
+        availability: RadarActionAvailability,
+        myPosition: (x: Double, y: Double, z: Double)? = nil,
+        messageText: String = "",
+        targetIsCoarse: Bool = true,
+        handlers: RadarActionHandlers
+    ) -> RadarActionDispatchResult {
+        if let reason = availability.disabledReason(for: action) {
+            return .disabled(reason: reason)
+        }
+        switch action {
+        case .instantMessage:
+            guard let uuid = resident.uuid else {
+                return .disabled(reason: "Resident ID is unavailable for instant messaging.")
+            }
+            let trimmed = messageText.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else {
+                return .failed(reason: "Enter a message before sending.")
+            }
+            if handlers.sendInstantMessage(uuid, trimmed) {
+                return .sentInstantMessage(partnerId: uuid, text: trimmed)
+            }
+            return .failed(reason: "Could not send instant message.")
+
+        case .pay:
+            guard let uuid = resident.uuid else {
+                return .disabled(reason: "Resident ID is unavailable for L$ payments.")
+            }
+            let target = PaymentTarget.resident(id: uuid, name: resident.displayName)
+            handlers.openPaymentModal(target)
+            return .openedPayment(target)
+
+        case .teleportToAvatar:
+            guard let myPosition else {
+                return .disabled(reason: "Current region position is not available yet.")
+            }
+            let coords = teleportDestination(
+                for: resident,
+                myPosition: myPosition,
+                targetIsCoarse: targetIsCoarse
+            )
+            if let destination = handlers.teleportToAvatar(resident, coords) {
+                return .startedTeleport(destination: destination, coords: coords)
+            }
+            return .failed(reason: "Could not start teleport to \(resident.displayName).")
+
+        case .follow:
+            if availability.isFollowingTarget {
+                handlers.stopFollowing()
+                return .stoppedFollow
+            }
+            guard let uuid = resident.uuid else {
+                return .disabled(reason: "Resident ID is unavailable for following.")
+            }
+            let targetPos = (x: Float(resident.x), y: Float(resident.y), z: Float(resident.z))
+            if handlers.followAvatar(uuid, resident.name, targetPos) {
+                return .startedFollow(targetId: uuid, targetName: resident.displayName)
+            }
+            return .failed(reason: "\(resident.displayName) is not nearby to follow.")
+
+        case .profile:
+            guard let uuid = resident.uuid else {
+                return .disabled(reason: "Resident ID is unavailable for profile lookup.")
+            }
+            return handlers.requestProfile(uuid, resident.name)
+
+        case .mute:
+            guard let uuid = resident.uuid else {
+                return .disabled(reason: "Resident ID is unavailable for muting.")
+            }
+            return handlers.muteAvatar(uuid, resident.name)
+        }
+    }
+
+    /// VoiceOver spatial summary matching `RadarAccessibility.summarizeMinimap`
+    /// verbatim (pure Swift, no UIKit dependency so `LinkpointCore`
+    /// tests can verify it directly alongside iOS).
+    static func spatialSummary(from snapshot: MinimapSnapshot?) -> String {
+        guard let snapshot else {
+            return "Region radar: not connected"
+        }
+        let avatars = snapshot.markers.filter {
+            [.selfMarker, .friend, .other, .party].contains($0.kind)
+        }
+        if avatars.isEmpty {
+            return "Region radar: 0 other avatars nearby"
+        }
+        let countLabel = avatars.count == 1
+            ? "1 avatar nearby"
+            : "\(avatars.count) avatars nearby"
+        let selfKnown: (x: Double, y: Double, z: Double)? = {
+            guard let s = snapshot.selfPosition, s.x.isFinite, s.y.isFinite else { return nil }
+            return s
+        }()
+
+        func effectiveDistance(_ marker: MinimapMarker) -> Double? {
+            if let d = marker.distanceMetres, d.isFinite, d >= 0 { return d }
+            guard let s = selfKnown else { return nil }
+            let dx = marker.x - s.x
+            let dy = marker.y - s.y
+            if s.z.isFinite {
+                let dz = marker.z - s.z
+                return hypot(hypot(dx, dy), dz)
+            }
+            return hypot(dx, dy)
+        }
+
+        guard let nearest = avatars.min(
+            by: { (effectiveDistance($0) ?? Double.greatestFiniteMagnitude)
+                < (effectiveDistance($1) ?? Double.greatestFiniteMagnitude)
+            }
+        ) else {
+            return "Region radar: \(countLabel)"
+        }
+        let nearestDistance = effectiveDistance(nearest)
+        guard let s = selfKnown else {
+            guard let d = nearestDistance else {
+                return "Region radar: \(countLabel)"
+            }
+            let meters = Int(d.rounded())
+            return "Region radar: \(countLabel), nearest \(meters) \(meters == 1 ? "meter" : "meters")"
+        }
+        let dx = nearest.x - s.x
+        let dy = nearest.y - s.y
+        let meters = Int((nearestDistance ?? hypot(dx, dy)).rounded())
+        let unit = meters == 1 ? "meter" : "meters"
+        if dx == 0 && dy == 0 {
+            return "Region radar: \(countLabel), nearest \(meters) \(unit) at current position"
+        }
+        let deg = atan2(dx, dy) * 180 / Double.pi
+        let normalized = ((deg.truncatingRemainder(dividingBy: 360)) + 360).truncatingRemainder(dividingBy: 360)
+        let sector = Int(floor((normalized + 22.5) / 45.0)) % 8
+        return "Region radar: \(countLabel), nearest \(meters) \(unit) \(compassDirections[sector])"
+    }
+}

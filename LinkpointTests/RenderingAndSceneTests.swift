@@ -202,11 +202,12 @@ final class RenderingAndSceneTests: XCTestCase {
         XCTAssertEqual(parsed.volumetricLighting, true)
         XCTAssertEqual(parsed.dynamicWaves, false)
 
+        let unitBox = PrimVolume.build(params: PrimParams())
         let displacer = WaterPrim.parseDescription("d xr k4.5")
         XCTAssertTrue(displacer.isDisplacer)
         XCTAssertEqual(displacer.displacerCut, .region)
         XCTAssertEqual(
-            WaterPrimRender.planFor(WaterPrimObjectInput(), settings: displacer, mesh: .unitBox(), eep: .defaultWater),
+            WaterPrimRender.planFor(WaterPrimObjectInput(), settings: displacer, mesh: unitBox, eep: .defaultWater),
             .displacer(cut: .region, wakeStrength: 4.5)
         )
 
@@ -224,7 +225,7 @@ final class RenderingAndSceneTests: XCTestCase {
             rotation: .identity,
             face0Color: [0.1, 0.4, 0.6, 0.2]
         )
-        let plan = WaterPrimRender.planFor(input, settings: parsed, mesh: .unitBox(), eep: .defaultWater)
+        let plan = WaterPrimRender.planFor(input, settings: parsed, mesh: unitBox, eep: .defaultWater)
         guard case .water(let id, let surfaceFaces, let level, let params, let isFiniteBox, let bounds, _) = plan else {
             return XCTFail("Expected .water plan, got \(plan)")
         }
@@ -239,34 +240,34 @@ final class RenderingAndSceneTests: XCTestCase {
 
         // A sculpt prim reaches the plan with the triangulated supply (Mirror Cycle 104,
         // Android sculptPrimIsWaterFromTriangulatedMesh): it IS water — only the
-        // finite-box rule stays parametric. The unit box triangulates to 14 triangles;
-        // the 3 top-cap triangles are the surface, the level is the box top, and a
+        // finite-box rule stays parametric. The unit box triangulates to 16 triangles;
+        // the 4 top-cap triangles are the surface, the level is the box top, and a
         // sculpt is never a finite box (its shape is the asset, not the parametric volume).
         var sculptInput = input
         sculptInput.hasSculpt = true
         let sculptPlan = WaterPrimRender.planFor(
-            sculptInput, settings: parsed, mesh: .unitBox().triangulated(), eep: .defaultWater
+            sculptInput, settings: parsed, mesh: unitBox.triangulated(), eep: .defaultWater
         )
         guard case .water(let sculptId, let sculptFaces, let sculptLevel, _,
                           let sculptFinite, let sculptBounds, _) = sculptPlan else {
             return XCTFail("Expected .water plan for sculpt prim, got \(sculptPlan)")
         }
         XCTAssertEqual(sculptId, primId)
-        XCTAssertEqual(sculptFaces, [0, 1, 2])
+        XCTAssertEqual(sculptFaces, [0, 1, 2, 3])
         XCTAssertEqual(sculptLevel, 24.0, accuracy: 1e-4)
         XCTAssertFalse(sculptFinite)
         XCTAssertNil(sculptBounds)
 
-        // Surface footprint projects top face to world XY at z = 0 (3 fan triangles = 9 vertices).
+        // Surface footprint projects top face to world XY at z = 0 (4 fan triangles = 12 vertices).
         let footprint = WaterPrimRender.surfaceFootprint(
             plan: plan,
-            mesh: .unitBox(),
+            mesh: unitBox,
             worldPosition: input.position,
             worldRotation: .identity,
             scale: input.scale
         )
-        XCTAssertEqual(footprint.indexCount, 9)
-        XCTAssertEqual(footprint.positions.count, 27)
+        XCTAssertEqual(footprint.indexCount, 12)
+        XCTAssertEqual(footprint.positions.count, 36)
         for i in stride(from: 2, to: footprint.positions.count, by: 3) {
             XCTAssertEqual(footprint.positions[i], 0, accuracy: 1e-6)
         }
@@ -274,7 +275,7 @@ final class RenderingAndSceneTests: XCTestCase {
         // Mirror Cycle 88: finite-box side walls (4 walls * 2 triangles * 3 vertices = 24 vertices).
         let walls = WaterPrimRender.wallGeometry(
             plan: plan,
-            mesh: .unitBox(),
+            mesh: unitBox,
             worldPosition: input.position,
             worldRotation: .identity,
             scale: input.scale
@@ -286,7 +287,7 @@ final class RenderingAndSceneTests: XCTestCase {
         XCTAssertEqual(
             WaterPrimRender.wallGeometry(
                 plan: .notWater,
-                mesh: .unitBox(),
+                mesh: unitBox,
                 worldPosition: input.position,
                 worldRotation: .identity,
                 scale: input.scale
@@ -302,7 +303,7 @@ final class RenderingAndSceneTests: XCTestCase {
                 position: CameraVec3(x: 128, y: 128, z: 23)
             ),
             settings: primCutSettings,
-            mesh: .unitBox()
+            mesh: unitBox
         )!
         let highCut = WaterPrimRender.displacerCut(
             input: WaterPrimObjectInput(
@@ -310,7 +311,7 @@ final class RenderingAndSceneTests: XCTestCase {
                 position: CameraVec3(x: 128, y: 128, z: 30)
             ),
             settings: primCutSettings,
-            mesh: .unitBox()
+            mesh: unitBox
         )!
         let selectedPrimCuts = WaterPrimRender.cutsForLevel(
             cuts: [straddlingCut, highCut],
@@ -325,7 +326,7 @@ final class RenderingAndSceneTests: XCTestCase {
                 position: CameraVec3(x: 100, y: 100, z: 20)
             ),
             settings: WaterPrim.parseDescription("d xb k1.5"),
-            mesh: .unitBox()
+            mesh: unitBox
         )!
         regionDisplacers.set([straddlingCut, bothCut])
         XCTAssertEqual(regionDisplacers.uniforms(waterHeight: 20.0).count, 1)
@@ -350,7 +351,7 @@ final class RenderingAndSceneTests: XCTestCase {
 
         // Mirror Cycle 92: ray-parity "camera inside" volume check + strict waterLevel gate.
         XCTAssertTrue(WaterPrimRender.isEyeInsideVolume(
-            mesh: .unitBox(),
+            mesh: unitBox,
             eye: CameraVec3(x: 128, y: 128, z: 22),
             waterLevel: 24.0,
             worldPosition: input.position,
@@ -359,7 +360,7 @@ final class RenderingAndSceneTests: XCTestCase {
         ))
         // Eye at or above waterLevel is never underwater.
         XCTAssertFalse(WaterPrimRender.isEyeInsideVolume(
-            mesh: .unitBox(),
+            mesh: unitBox,
             eye: CameraVec3(x: 128, y: 128, z: 24.0),
             waterLevel: 24.0,
             worldPosition: input.position,
@@ -368,7 +369,7 @@ final class RenderingAndSceneTests: XCTestCase {
         ))
         // Eye outside horizontal footprint is not inside volume.
         XCTAssertFalse(WaterPrimRender.isEyeInsideVolume(
-            mesh: .unitBox(),
+            mesh: unitBox,
             eye: CameraVec3(x: 140, y: 128, z: 22),
             waterLevel: 24.0,
             worldPosition: input.position,
@@ -438,7 +439,7 @@ final class RenderingAndSceneTests: XCTestCase {
         let swoPlan = WaterPrimRender.planFor(
             input,
             settings: WaterPrim.parseDescription("w1,0 O90 W2 S0.5"),
-            mesh: .unitBox(),
+            mesh: unitBox,
             eep: .defaultWater
         )
         let swoUniforms = WaterPrimRenderer.resolveUniforms(
@@ -490,7 +491,7 @@ final class RenderingAndSceneTests: XCTestCase {
         let turbPlan = WaterPrimRender.planFor(
             input,
             settings: WaterPrim.parseDescription("T0.75"),
-            mesh: .unitBox(),
+            mesh: unitBox,
             eep: .defaultWater
         )
         let turbUniforms = WaterPrimRenderer.resolveUniforms(
@@ -518,7 +519,7 @@ final class RenderingAndSceneTests: XCTestCase {
         let u0Plan = WaterPrimRender.planFor(
             input,
             settings: WaterPrim.parseDescription("U0 u0.8"),
-            mesh: .unitBox(),
+            mesh: unitBox,
             eep: .defaultWater
         )
         XCTAssertFalse(WaterPrimRenderer.isUnderwaterEffect(entry: WaterPrimRendererEntry(
@@ -565,6 +566,26 @@ final class RenderingAndSceneTests: XCTestCase {
         XCTAssertEqual(cubemap.levelSize(2), 1)
         XCTAssertEqual(cubemap.faceBuffer(level: 0, face: DynamicCubemap.facePosX).count, 16)
         XCTAssertEqual(cubemap.levelBuffer(level: 2).count, 6)
+
+        // Word offsets index levelBuffer directly across every mip level,
+        // and faceBytes reports 4 bytes per packed R11F_G11F_B10F word.
+        for level in 0 ..< cubemap.levels {
+            let s = cubemap.levelSize(level)
+            let faceWords = s * s
+            let offsets = cubemap.faceWordOffsets(level: level)
+            XCTAssertEqual(offsets, (0 ..< DynamicCubemap.faceCount).map { $0 * faceWords })
+            XCTAssertEqual(cubemap.faceBytes(level), 4 * faceWords)
+
+            let levelWords = cubemap.levelBuffer(level: level)
+            XCTAssertEqual(levelWords.count, DynamicCubemap.faceCount * faceWords)
+            for face in 0 ..< DynamicCubemap.faceCount {
+                let start = offsets[face]
+                let slice = Array(levelWords[start ..< (start + faceWords)])
+                XCTAssertEqual(slice, cubemap.faceBuffer(level: level, face: face))
+            }
+        }
+        XCTAssertEqual(cubemap.faceWordOffsets(level: cubemap.levels - 1), [0, 1, 2, 3, 4, 5])
+        XCTAssertEqual(cubemap.faceBytes(cubemap.levels - 1), 4)
 
         // ReflectionsManager fingerprint gating, retired-texture lifecycle, uninstall, and forget.
         final class Handle {}
@@ -628,5 +649,583 @@ final class RenderingAndSceneTests: XCTestCase {
         manager.forget()
         XCTAssertNil(manager.skybox)
         XCTAssertEqual(manager.rebuilds, 0)
+    }
+
+    // MARK: - Water Prim Memoization, Sync Cache & Local-Space Ray Culling
+
+    func testWaterPrimMeshSupplyMemoizationAndInvalidation() {
+        let supply = WaterPrimMeshSupply()
+        let assetId = UUID()
+        let box = PrimVolume.build(params: PrimParams())
+        let expectedBoxTri = box.triangulated()
+
+        XCTAssertTrue(supply.request(assetId: assetId))
+        XCTAssertFalse(supply.request(assetId: assetId))
+        XCTAssertNil(supply.peekTriangulated(assetId: assetId))
+        XCTAssertNil(supply.peekLocalBounds(assetId: assetId))
+        XCTAssertNil(supply.revision(for: assetId))
+
+        supply.noteSupplied(assetId: assetId, mesh: box)
+        let rev1 = supply.revision(for: assetId)
+        XCTAssertNotNil(rev1)
+
+        // Repeated reads return the exact same triangulated mesh without re-running triangulated().
+        let firstRead = supply.peekTriangulated(assetId: assetId)
+        let secondRead = supply.peekTriangulated(assetId: assetId)
+        let thirdRead = supply.peekTriangulated(assetId: assetId)
+        XCTAssertEqual(firstRead, expectedBoxTri)
+        XCTAssertEqual(secondRead, expectedBoxTri)
+        XCTAssertEqual(thirdRead, expectedBoxTri)
+        XCTAssertEqual(supply.triangulationBuildCount, 1)
+
+        let bounds = supply.peekLocalBounds(assetId: assetId)
+        XCTAssertEqual(bounds, [-0.5, -0.5, -0.5, 0.5, 0.5, 0.5])
+        XCTAssertEqual(supply.triangulationBuildCount, 1)
+
+        // Supplying a new mesh invalidates cached triangulation and bounds, and bumps revision.
+        let cylinder = PrimVolume.build(params: PrimParams(profileCurve: 0), detail: 12)
+        supply.noteSupplied(assetId: assetId, mesh: cylinder)
+        let rev2 = supply.revision(for: assetId)
+        XCTAssertNotNil(rev2)
+        XCTAssertNotEqual(rev1, rev2)
+        let cylRead1 = supply.peekTriangulated(assetId: assetId)
+        let cylRead2 = supply.peekTriangulated(assetId: assetId)
+        XCTAssertEqual(cylRead1, cylinder.triangulated())
+        XCTAssertEqual(cylRead2, cylinder.triangulated())
+        XCTAssertEqual(supply.triangulationBuildCount, 2)
+
+        // Marking failed invalidates reads until re-supplied or cleared.
+        supply.noteFailed(assetId: assetId)
+        XCTAssertNil(supply.peekTriangulated(assetId: assetId))
+        XCTAssertNil(supply.peekLocalBounds(assetId: assetId))
+        XCTAssertNil(supply.revision(for: assetId))
+
+        // clear() drops all state and resets build counter.
+        supply.clear()
+        XCTAssertEqual(supply.suppliedCount, 0)
+        XCTAssertEqual(supply.requestedCount, 0)
+        XCTAssertEqual(supply.failedCount, 0)
+        XCTAssertEqual(supply.triangulationBuildCount, 0)
+        XCTAssertNil(supply.peekTriangulated(assetId: assetId))
+
+        // Verify triangulated() with empty indices (vertex-order fallback) and out-of-range indices.
+        let unindexedFace = MeshFace(
+            faceIndex: 0,
+            positions: [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 1, 0, 1, 1],
+            normals: [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1],
+            uvs: [],
+            indices: []
+        )
+        let unindexedTri = PrimMesh(faces: [unindexedFace]).triangulated()
+        XCTAssertEqual(unindexedTri.faces.count, 2)
+        XCTAssertEqual(unindexedTri.faces[0].faceIndex, 0)
+        XCTAssertEqual(unindexedTri.faces[1].faceIndex, 1)
+        XCTAssertEqual(unindexedTri.faces[0].indices, [0, 1, 2])
+        XCTAssertEqual(unindexedTri.faces[1].positions, [0, 0, 1, 1, 0, 1, 0, 1, 1])
+
+        let badIndexedFace = MeshFace(
+            faceIndex: 0,
+            positions: [0, 0, 0, 1, 0, 0, 0, 1, 0],
+            normals: [0, 0, 1, 0, 0, 1, 0, 0, 1],
+            uvs: [],
+            indices: [0, 1, 2, 0, 1, 99, -1, 0, 1]
+        )
+        let filteredTri = PrimMesh(faces: [badIndexedFace]).triangulated()
+        XCTAssertEqual(filteredTri.faces.count, 1)
+    }
+
+    func testCameraQuatUnrotateAndIsEyeInsideVolumeParity() {
+        // Verify CameraQuat.conjugated and unrotate(_:) invert rotate(_:) for unit quaternions.
+        let axis = CameraVec3(x: 0.4, y: -0.7, z: 0.5).normalized()
+        let angle: Float = 1.15
+        let s = sin(angle / 2)
+        let q = CameraQuat(x: axis.x * s, y: axis.y * s, z: axis.z * s, w: cos(angle / 2))
+        let probe = CameraVec3(x: 3.25, y: -1.75, z: 4.5)
+        let roundTrip = q.unrotate(q.rotate(probe))
+        XCTAssertEqual(roundTrip.x, probe.x, accuracy: 1e-5)
+        XCTAssertEqual(roundTrip.y, probe.y, accuracy: 1e-5)
+        XCTAssertEqual(roundTrip.z, probe.z, accuracy: 1e-5)
+
+        // Reference world-space Möller–Trumbore ray parity for equivalence checks.
+        func referenceWorldIsEyeInside(
+            mesh: PrimMesh,
+            eye: CameraVec3,
+            waterLevel: Float,
+            worldPosition: CameraVec3,
+            worldRotation: CameraQuat,
+            scale: CameraVec3
+        ) -> Bool {
+            if eye.z >= waterLevel { return false }
+            let dir = CameraVec3(x: 1, y: 0.317, z: 0.113).normalized()
+            var crossings = 0
+            for face in mesh.faces {
+                let idx = face.indices.isEmpty ? Array(0 ..< face.vertexCount) : face.indices
+                var i = 0
+                while i + 2 < idx.count {
+                    func wv(_ vi: Int) -> CameraVec3 {
+                        let local = CameraVec3(
+                            x: face.positions[vi * 3] * scale.x,
+                            y: face.positions[vi * 3 + 1] * scale.y,
+                            z: face.positions[vi * 3 + 2] * scale.z
+                        )
+                        return worldPosition + worldRotation.rotate(local)
+                    }
+                    let a = wv(idx[i])
+                    let b = wv(idx[i + 1])
+                    let c = wv(idx[i + 2])
+                    let e1 = b - a
+                    let e2 = c - a
+                    let p = dir.cross(e2)
+                    let det = e1.dot(p)
+                    if abs(det) >= 1e-8 {
+                        let invDet = 1 / det
+                        let tv = eye - a
+                        let u = tv.dot(p) * invDet
+                        if u >= 0 && u <= 1 {
+                            let qv = tv.cross(e1)
+                            let v = dir.dot(qv) * invDet
+                            if v >= 0 && u + v <= 1 && e2.dot(qv) * invDet > 1e-4 {
+                                crossings += 1
+                            }
+                        }
+                    }
+                    i += 3
+                }
+            }
+            return crossings % 2 == 1
+        }
+
+        // Closed unit box mesh for strict parity testing across arbitrary 3D rotations.
+        func makeClosedBox(halfExtent h: Float) -> PrimMesh {
+            let corners: [(Float, Float, Float)] = [
+                (-h, -h, -h), (h, -h, -h), (h, h, -h), (-h, h, -h),
+                (-h, -h, h), (h, -h, h), (h, h, h), (-h, h, h),
+            ]
+            var pos: [Float] = []
+            var norm: [Float] = []
+            for c in corners {
+                pos += [c.0, c.1, c.2]
+                norm += [0, 0, 1]
+            }
+            let tris: [Int] = [
+                4, 5, 6, 4, 6, 7, // +Z
+                0, 2, 1, 0, 3, 2, // -Z
+                0, 1, 5, 0, 5, 4, // -Y
+                2, 3, 7, 2, 7, 6, // +Y
+                1, 2, 6, 1, 6, 5, // +X
+                3, 0, 4, 3, 4, 7, // -X
+            ]
+            return PrimMesh(faces: [
+                MeshFace(faceIndex: 0, positions: pos, normals: norm, uvs: [], indices: tris),
+            ])
+        }
+
+        let boxMesh = makeClosedBox(halfExtent: 0.5)
+        let boxBounds = boxMesh.bounds()
+        let origin = CameraVec3(x: 120, y: 80, z: 30)
+
+        // 1. Rotated / tilted + non-uniformly scaled prim.
+        let nonUniformScale = CameraVec3(x: 12, y: 3, z: 6)
+        let waterLevel: Float = 36.0
+        let sampleOffsets: [CameraVec3] = [
+            CameraVec3(x: 0, y: 0, z: 0),
+            CameraVec3(x: 2, y: 0.5, z: -1),
+            CameraVec3(x: -5, y: 0, z: 0),
+            CameraVec3(x: 0, y: 5, z: 0),
+            CameraVec3(x: 0, y: 0, z: 6.0), // at waterLevel
+            CameraVec3(x: 0, y: 0, z: 7.0), // above waterLevel
+            CameraVec3(x: 50, y: 50, z: -2), // distant
+        ]
+        for offset in sampleOffsets {
+            let eye = origin + offset
+            let expected = referenceWorldIsEyeInside(
+                mesh: boxMesh, eye: eye, waterLevel: waterLevel,
+                worldPosition: origin, worldRotation: q, scale: nonUniformScale
+            )
+            let actual = WaterPrimRender.isEyeInsideVolume(
+                mesh: boxMesh, eye: eye, waterLevel: waterLevel,
+                worldPosition: origin, worldRotation: q, scale: nonUniformScale,
+                localBounds: boxBounds
+            )
+            XCTAssertEqual(actual, expected, "Mismatch for rotated non-uniform prim at offset \(offset)")
+        }
+
+        // 2. Negatively scaled (mirrored) prim.
+        let mirroredScale = CameraVec3(x: -10, y: 8, z: -4)
+        for offset in sampleOffsets {
+            let eye = origin + offset
+            let expected = referenceWorldIsEyeInside(
+                mesh: boxMesh, eye: eye, waterLevel: waterLevel,
+                worldPosition: origin, worldRotation: q, scale: mirroredScale
+            )
+            let actual = WaterPrimRender.isEyeInsideVolume(
+                mesh: boxMesh, eye: eye, waterLevel: waterLevel,
+                worldPosition: origin, worldRotation: q, scale: mirroredScale,
+                localBounds: boxBounds
+            )
+            XCTAssertEqual(actual, expected, "Mismatch for mirrored prim at offset \(offset)")
+        }
+        // Center of mirrored box below waterLevel must be inside.
+        XCTAssertTrue(WaterPrimRender.isEyeInsideVolume(
+            mesh: boxMesh, eye: origin, waterLevel: waterLevel,
+            worldPosition: origin, worldRotation: q, scale: mirroredScale,
+            localBounds: boxBounds
+        ))
+
+        // 3. Zero-scaled prims must be rejected immediately.
+        XCTAssertFalse(WaterPrimRender.isEyeInsideVolume(
+            mesh: boxMesh, eye: origin, waterLevel: waterLevel,
+            worldPosition: origin, worldRotation: .identity, scale: CameraVec3(x: 0, y: 10, z: 4)
+        ))
+        XCTAssertFalse(WaterPrimRender.isEyeInsideVolume(
+            mesh: boxMesh, eye: origin, waterLevel: waterLevel,
+            worldPosition: origin, worldRotation: .identity, scale: CameraVec3(x: 10, y: 0, z: 4)
+        ))
+        XCTAssertFalse(WaterPrimRender.isEyeInsideVolume(
+            mesh: boxMesh, eye: origin, waterLevel: waterLevel,
+            worldPosition: origin, worldRotation: .identity, scale: CameraVec3(x: 10, y: 10, z: 0)
+        ))
+
+        // 4. Hollow prim: outer box [-0.5, 0.5] + inner cavity [-0.25, 0.25].
+        let innerCavity = makeClosedBox(halfExtent: 0.25)
+        let hollowMesh = PrimMesh(faces: boxMesh.faces + innerCavity.faces)
+        let hollowScale = CameraVec3(x: 10, y: 10, z: 10)
+        // Center is inside the hollow core (even crossings) -> outside water volume.
+        XCTAssertFalse(WaterPrimRender.isEyeInsideVolume(
+            mesh: hollowMesh, eye: origin, waterLevel: 40,
+            worldPosition: origin, worldRotation: .identity, scale: hollowScale
+        ))
+        // Point inside the solid shell between inner and outer walls -> inside water volume.
+        let shellEye = origin + CameraVec3(x: 3.5, y: 0, z: 0)
+        XCTAssertTrue(WaterPrimRender.isEyeInsideVolume(
+            mesh: hollowMesh, eye: shellEye, waterLevel: 40,
+            worldPosition: origin, worldRotation: .identity, scale: hollowScale
+        ))
+
+        // 5. Distant prim rejected cleanly with precomputed localBounds.
+        XCTAssertFalse(WaterPrimRender.isEyeInsideVolume(
+            mesh: boxMesh,
+            eye: CameraVec3(x: 250, y: 250, z: 10),
+            waterLevel: 40,
+            worldPosition: origin,
+            worldRotation: q,
+            scale: nonUniformScale,
+            localBounds: boxBounds
+        ))
+    }
+
+    func testWaterPrimSyncCacheAndRendererGenerationSkipping() throws {
+        let cache = WaterPrimSyncCache()
+        let meshSupply = WaterPrimMeshSupply()
+        let primId = UUID()
+        let primId2 = UUID()
+        let assetId = UUID()
+
+        let unitBox = PrimVolume.build(params: PrimParams())
+        meshSupply.noteSupplied(assetId: assetId, mesh: unitBox)
+        let triMesh = try XCTUnwrap(meshSupply.peekTriangulated(assetId: assetId))
+        let rev1 = meshSupply.revision(for: assetId)
+
+        let baseInput = WaterPrimObjectInput(
+            objectId: primId,
+            scale: CameraVec3(x: 10, y: 10, z: 4),
+            position: CameraVec3(x: 128, y: 128, z: 22),
+            rotation: .identity,
+            hasSculpt: false,
+            face0Color: [0.1, 0.4, 0.6, 0.2]
+        )
+        var supply = WaterPrimDrawSupply(
+            input: baseInput,
+            mesh: unitBox,
+            isAvatar: false,
+            isAttachment: false,
+            worldPosition: baseInput.position,
+            worldRotation: .identity,
+            meshRevision: nil
+        )
+        let settings = WaterPrim.parseDescription("u0.8")
+
+        // First resolve builds plan + geometry; second unchanged tick reuses cache.
+        let first = cache.resolve(objectId: primId, supply: supply, settings: settings, eep: .defaultWater)
+        XCTAssertEqual(cache.rebuildCount, 1)
+        XCTAssertEqual(cache.cacheHitCount, 0)
+        XCTAssertEqual(first.localBounds, [-0.5, -0.5, -0.5, 0.5, 0.5, 0.5])
+
+        let second = cache.resolve(objectId: primId, supply: supply, settings: settings, eep: .defaultWater)
+        XCTAssertEqual(cache.rebuildCount, 1)
+        XCTAssertEqual(cache.cacheHitCount, 1)
+        XCTAssertEqual(second.geometryGeneration, first.geometryGeneration)
+        XCTAssertEqual(second.plan, first.plan)
+        XCTAssertEqual(second.geometry, first.geometry)
+        XCTAssertEqual(second.walls, first.walls)
+
+        // Transform change invalidates cache and bumps geometryGeneration.
+        supply.worldPosition = CameraVec3(x: 130, y: 128, z: 22)
+        supply.input.position = supply.worldPosition
+        let moved = cache.resolve(objectId: primId, supply: supply, settings: settings, eep: .defaultWater)
+        XCTAssertEqual(cache.rebuildCount, 2)
+        XCTAssertNotEqual(moved.geometryGeneration, first.geometryGeneration)
+
+        // Scale change invalidates cache.
+        supply.input.scale = CameraVec3(x: 12, y: 10, z: 4)
+        _ = cache.resolve(objectId: primId, supply: supply, settings: settings, eep: .defaultWater)
+        XCTAssertEqual(cache.rebuildCount, 3)
+
+        // Settings change invalidates cache.
+        let newSettings = WaterPrim.parseDescription("u0.5 T0.4")
+        _ = cache.resolve(objectId: primId, supply: supply, settings: newSettings, eep: .defaultWater)
+        XCTAssertEqual(cache.rebuildCount, 4)
+
+        // EEP water change invalidates cache.
+        var customEep = WaterPrimEepWater.defaultWater
+        customEep.fogMod = 0.75
+        _ = cache.resolve(objectId: primId, supply: supply, settings: newSettings, eep: customEep)
+        XCTAssertEqual(cache.rebuildCount, 5)
+
+        // Mesh change (with revision) invalidates cache; steady-state with same revision hits cache.
+        supply.input.hasSculpt = true
+        supply.mesh = triMesh
+        supply.meshRevision = rev1
+        _ = cache.resolve(objectId: primId, supply: supply, settings: newSettings, eep: customEep)
+        XCTAssertEqual(cache.rebuildCount, 6)
+        _ = cache.resolve(objectId: primId, supply: supply, settings: newSettings, eep: customEep)
+        XCTAssertEqual(cache.rebuildCount, 6)
+        XCTAssertEqual(cache.cacheHitCount, 2)
+
+        meshSupply.noteSupplied(assetId: assetId, mesh: PrimVolume.build(params: PrimParams(profileCurve: 0), detail: 12))
+        supply.mesh = try XCTUnwrap(meshSupply.peekTriangulated(assetId: assetId))
+        supply.meshRevision = meshSupply.revision(for: assetId)
+        _ = cache.resolve(objectId: primId, supply: supply, settings: newSettings, eep: customEep)
+        XCTAssertEqual(cache.rebuildCount, 7)
+
+        // Pruning removes departed prims, clear() empties all entries.
+        _ = cache.resolve(objectId: primId2, supply: supply, settings: newSettings, eep: customEep)
+        XCTAssertEqual(cache.count, 2)
+        cache.prune(keeping: [primId])
+        XCTAssertEqual(cache.count, 1)
+        cache.remove(objectId: primId)
+        XCTAssertEqual(cache.count, 0)
+        cache.clear()
+        XCTAssertEqual(cache.rebuildCount, 0)
+        XCTAssertEqual(cache.cacheHitCount, 0)
+
+        // WaterPrimRenderer.sync skips O(V) comparisons when geometryGeneration matches,
+        // while still refreshing live uniforms (timeSeconds) and underwater state.
+        let light = EnvironmentLight(
+            sunDirection: [0, 0, 1],
+            moonDirection: [0, 0, -1],
+            sunDiffuse: [0.8, 0.8, 0.7],
+            moonDiffuse: [0.1, 0.1, 0.15],
+            sunAmbient: [0.25, 0.25, 0.25],
+            moonAmbient: [0.05, 0.05, 0.08]
+        )
+        let renderer = WaterPrimRenderer()
+        let entry1 = WaterPrimRendererEntry(
+            plan: first.plan,
+            geometry: first.geometry,
+            walls: first.walls,
+            rotation: .identity,
+            underwater: false,
+            geometryGeneration: first.geometryGeneration
+        )
+        renderer.sync(entries: [entry1], light: light, camera: [128, 128, 30], timeSeconds: 1.0, pixelAngle: 0.001)
+        XCTAssertEqual(renderer.geometryComparisonSkipCount, 0)
+        XCTAssertEqual(renderer.drawCommands()[0].uniforms.timeSeconds, 1.0, accuracy: 1e-4)
+
+        let entry2 = WaterPrimRendererEntry(
+            plan: first.plan,
+            geometry: first.geometry,
+            walls: first.walls,
+            rotation: .identity,
+            underwater: true,
+            geometryGeneration: first.geometryGeneration
+        )
+        renderer.sync(entries: [entry2], light: light, camera: [128, 128, 22], timeSeconds: 2.5, pixelAngle: 0.001)
+        XCTAssertEqual(renderer.geometryComparisonSkipCount, 1)
+        XCTAssertEqual(renderer.drawCommands()[0].uniforms.timeSeconds, 2.5, accuracy: 1e-4)
+        XCTAssertTrue(renderer.drawCommands()[0].underwater)
+        XCTAssertEqual(renderer.wallDrawCommands().count, 1)
+
+        // Bumping geometryGeneration runs geometry update without incrementing skip count.
+        let entry3 = WaterPrimRendererEntry(
+            plan: moved.plan,
+            geometry: moved.geometry,
+            walls: moved.walls,
+            rotation: .identity,
+            underwater: false,
+            geometryGeneration: moved.geometryGeneration
+        )
+        renderer.sync(entries: [entry3], light: light, camera: [130, 128, 30], timeSeconds: 3.0, pixelAngle: 0.001)
+        XCTAssertEqual(renderer.geometryComparisonSkipCount, 1)
+        XCTAssertEqual(renderer.drawCommands()[0].bounds[0], 130, accuracy: 1e-4)
+    }
+
+    func testWaterPrimSteadyStateSyncBenchmark() {
+        let primCount = 24
+        let ticks = 40
+        let assetId = UUID()
+        let rawMesh = PrimVolume.build(params: PrimParams(profileCurve: 0), detail: 48)
+        let light = EnvironmentLight(
+            sunDirection: [0, 0, 1],
+            moonDirection: [0, 0, -1],
+            sunDiffuse: [0.8, 0.8, 0.7],
+            moonDiffuse: [0.1, 0.1, 0.15],
+            sunAmbient: [0.25, 0.25, 0.25],
+            moonAmbient: [0.05, 0.05, 0.08]
+        )
+        let settings = WaterPrim.parseDescription("u0.7 T0.3")
+        let camera: [Float] = [10, 10, 15]
+        let eye = CameraVec3(x: camera[0], y: camera[1], z: camera[2])
+
+        let prims: [(UUID, WaterPrimObjectInput)] = (0 ..< primCount).map { idx in
+            let id = UUID()
+            let pos = CameraVec3(x: Float(60 + (idx % 6) * 20), y: Float(60 + (idx / 6) * 20), z: 22)
+            let input = WaterPrimObjectInput(
+                objectId: id,
+                scale: CameraVec3(x: 8, y: 8, z: 4),
+                position: pos,
+                rotation: CameraQuat.aroundZ(Float(idx) * 0.2),
+                hasSculpt: true,
+                face0Color: [0.1, 0.4, 0.6, 0.2]
+            )
+            return (id, input)
+        }
+
+        // Baseline (uncached): re-triangulate, re-plan, rebuild footprint & walls,
+        // unculled per-triangle world transform, and O(V) renderer array comparison each tick.
+        let baselineRenderer = WaterPrimRenderer()
+        let baselineStart = Date().timeIntervalSinceReferenceDate
+        for tick in 0 ..< ticks {
+            var entries: [WaterPrimRendererEntry] = []
+            entries.reserveCapacity(primCount)
+            for (_, input) in prims {
+                let tri = rawMesh.triangulated()
+                let plan = WaterPrimRender.planFor(input, settings: settings, mesh: tri, eep: .defaultWater)
+                guard case let .water(_, _, waterLevel: level, _, _, _, _) = plan else { continue }
+                let geom = WaterPrimRender.surfaceFootprint(
+                    plan: plan, mesh: tri,
+                    worldPosition: input.position, worldRotation: input.rotation, scale: input.scale
+                )
+                let walls = WaterPrimRender.wallGeometry(
+                    plan: plan, mesh: tri,
+                    worldPosition: input.position, worldRotation: input.rotation, scale: input.scale
+                )
+                let underwater = WaterPrimRender.isEyeInsideVolume(
+                    mesh: tri, eye: eye, waterLevel: level,
+                    worldPosition: input.position, worldRotation: input.rotation, scale: input.scale
+                )
+                entries.append(WaterPrimRendererEntry(
+                    plan: plan, geometry: geom, walls: walls,
+                    rotation: input.rotation, underwater: underwater
+                ))
+            }
+            baselineRenderer.sync(
+                entries: entries, light: light, camera: camera,
+                timeSeconds: Float(tick) * 0.5, pixelAngle: 0.001
+            )
+        }
+        let baselineElapsed = Date().timeIntervalSinceReferenceDate - baselineStart
+
+        // Optimized (cached): memoized triangulated mesh, per-object sync cache,
+        // O(1) local AABB culling, and geometryGeneration-gated renderer sync.
+        let meshSupply = WaterPrimMeshSupply()
+        meshSupply.noteSupplied(assetId: assetId, mesh: rawMesh)
+        let syncCache = WaterPrimSyncCache()
+        let cachedRenderer = WaterPrimRenderer()
+        let cachedStart = Date().timeIntervalSinceReferenceDate
+        for tick in 0 ..< ticks {
+            var entries: [WaterPrimRendererEntry] = []
+            entries.reserveCapacity(primCount)
+            let tri = meshSupply.peekTriangulated(assetId: assetId)!
+            let rev = meshSupply.revision(for: assetId)
+            for (id, input) in prims {
+                let supply = WaterPrimDrawSupply(
+                    input: input, mesh: tri, isAvatar: false, isAttachment: false,
+                    worldPosition: input.position, worldRotation: input.rotation,
+                    meshRevision: rev
+                )
+                let cached = syncCache.resolve(
+                    objectId: id, supply: supply, settings: settings, eep: .defaultWater
+                )
+                guard case let .water(_, _, waterLevel: level, _, _, _, _) = cached.plan else { continue }
+                let underwater = WaterPrimRender.isEyeInsideVolume(
+                    mesh: tri, eye: eye, waterLevel: level,
+                    worldPosition: input.position, worldRotation: input.rotation, scale: input.scale,
+                    localBounds: cached.localBounds
+                )
+                entries.append(WaterPrimRendererEntry(
+                    plan: cached.plan, geometry: cached.geometry, walls: cached.walls,
+                    rotation: input.rotation, underwater: underwater,
+                    geometryGeneration: cached.geometryGeneration
+                ))
+            }
+            cachedRenderer.sync(
+                entries: entries, light: light, camera: camera,
+                timeSeconds: Float(tick) * 0.5, pixelAngle: 0.001
+            )
+        }
+        let cachedElapsed = Date().timeIntervalSinceReferenceDate - cachedStart
+
+        XCTAssertEqual(meshSupply.triangulationBuildCount, 1)
+        XCTAssertEqual(syncCache.rebuildCount, primCount)
+        XCTAssertEqual(syncCache.cacheHitCount, primCount * (ticks - 1))
+        XCTAssertEqual(cachedRenderer.geometryComparisonSkipCount, primCount * (ticks - 1))
+        XCTAssertEqual(cachedRenderer.drawCommands(), baselineRenderer.drawCommands())
+        XCTAssertLessThan(
+            cachedElapsed, baselineElapsed,
+            "Expected cached steady-state sync (\(cachedElapsed)s) to be faster than baseline (\(baselineElapsed)s)"
+        )
+    }
+
+    // MARK: - MeshUploadEncoder (LLMesh binary encoding + Foundation zlib deflate)
+
+    func testMeshUploadEncoderEncodesMinimalModelToValidLlMesh() throws {
+        let submesh = SubmeshInput(
+            name: "Triangle",
+            positions: [
+                0, 0, 0,
+                1, 0, 0,
+                0, 1, 0,
+            ],
+            normals: [
+                0, 0, 1,
+                0, 0, 1,
+                0, 0, 1,
+            ],
+            uvs: [
+                0, 0,
+                1, 0,
+                0, 1,
+            ],
+            indices: [0, 1, 2]
+        )
+        let model = ParsedModel(name: "MinimalTriangle", submeshes: [submesh])
+
+        let encoded = try MeshUploadEncoder.encodeToLlMesh(model)
+        XCTAssertEqual(encoded.first, UInt8(ascii: "{"))
+
+        let placeholderHeader = LlsdBinary.encode(.map([
+            ("version", .int(1)),
+            ("creator", .string("Linkpoint Mesh Uploader")),
+            ("high_lod", .map([("offset", .int(0)), ("size", .int(0))])),
+        ]))
+        XCTAssertGreaterThan(encoded.count, placeholderHeader.count)
+
+        let highBlock = encoded.subdata(in: placeholderHeader.count ..< encoded.count)
+        let expectedHeader = LlsdBinary.encode(.map([
+            ("version", .int(1)),
+            ("creator", .string("Linkpoint Mesh Uploader")),
+            ("high_lod", .map([("offset", .int(0)), ("size", .int(highBlock.count))])),
+        ]))
+        XCTAssertEqual(encoded.prefix(expectedHeader.count), expectedHeader)
+
+        let inflated = try (highBlock as NSData).decompressed(using: .zlib) as Data
+        XCTAssertEqual(inflated.first, UInt8(ascii: "["))
+        XCTAssertEqual(inflated.last, UInt8(ascii: "]"))
+        for key in ["PositionDomain", "Position", "Normal", "TexCoord0Domain", "TexCoord0", "TriangleList"] {
+            XCTAssertNotNil(inflated.range(of: Data(key.utf8)), "Expected LLMesh submesh key \(key)")
+        }
+
+        XCTAssertThrowsError(try MeshUploadEncoder.encodeToLlMesh(ParsedModel(name: "Empty", submeshes: [])))
     }
 }

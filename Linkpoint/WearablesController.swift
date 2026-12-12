@@ -1,0 +1,1236 @@
+// Linkpoint for iOS — WearablesController, WearablesCofCoordinator,
+// and WearablesTransport.
+//
+// Reconciles the three staged wearable policies:
+// - WearableResolutionPolicy (cycle 420 + d5c1e82b): 17 slots,
+//   AT_LINK chain resolution, guarded fallback, mandatory body-part
+//   protection, COF stale decision, save-outfit link plan.
+// - AgentWearablesCofSyncPolicy (cycle 422 / PR #69): serial reset
+//   to 1 on login & disconnect, COF mutex/actor serialization,
+//   detach-to-take-off routing, save-outfit supplement link.
+// - AgentWearablesFoundationPolicy (cycle 423 / PR #59): COF folder
+//   types (46 / 48), inbound AgentWearablesUpdate replacement,
+//   one-shot AgentWearablesRequest, sorted transmit order, RLVa
+//   gates, and touch-row helpers.
+//
+// Pure Swift (Foundation + Combine) so LinkpointCore SwiftPM unit
+// tests run without UIKit or linkpoint_base. Wire serialization
+// belongs in linkpoint-base commonMain — this coordinator never
+// encodes raw UDP packets.
+
+import Combine
+import Foundation
+
+// MARK: - Transport contract
+
+/// Session transport adapter for live wearable packet verbs, RLVa
+/// gates, and inventory/COF operations. Conformed to by
+/// `SessionBridge` on iOS and mocked in unit tests.
+@MainActor
+protocol WearablesTransport: AnyObject {
+    var isConnected: Bool { get }
+    var hasCircuit: Bool { get }
+    /// True only when `linkpoint-base` exposes live wearable packet
+    /// verbs (`AgentWearablesRequest`, `AgentWearablesUpdate`,
+    /// `AgentIsNowWearing`, `AgentSetAppearance`,
+    /// `RezSingleAttachmentFromInv`, `ObjectDetach`). When false,
+    /// live packet-backed mutations are gated cleanly while COF
+    /// inspection and save-outfit creation still use existing
+    /// inventory verbs.
+    var supportsLiveWearablePackets: Bool { get }
+    var currentInventorySnapshot: InventorySnapshot { get }
+
+    // RLVa gates
+    func canAddOutfit(layer: String?) -> Bool
+    func canRemoveOutfit(layer: String?) -> Bool
+    func canDetach(itemId: UUID) -> Bool
+
+    // Live wearable packet verbs (delegated to linkpoint-base)
+    func sendAgentWearablesRequest() async -> Bool
+    func sendAgentWearablesUpdate(
+        serial: Int64,
+        wearables: [WearableResolutionPolicy.Worn]
+    ) async -> Bool
+    func sendAgentIsNowWearing(
+        wearables: [WearableResolutionPolicy.Worn]
+    ) async -> Bool
+    func sendAgentSetAppearance() async -> Bool
+    func rezSingleAttachmentFromInv(
+        itemId: UUID,
+        name: String,
+        description: String,
+        attachPoint: Int
+    ) async -> Bool
+    func detachObject(itemId: UUID) async -> Bool
+
+    // Existing inventory verbs (COF inspection, link cleanup, save outfit)
+    func fetchInventoryFolder(id: UUID) async throws
+    func createInventoryFolder(parentId: UUID, name: String) async throws -> UUID
+    func createInventoryLink(
+        folderId: UUID,
+        targetId: UUID,
+        assetType: Int,
+        invType: Int,
+        name: String,
+        description: String
+    ) async -> UUID
+    func deleteInventoryItem(itemId: UUID) async -> Bool
+    func refreshInventorySnapshot() async -> InventorySnapshot
+}
+
+// MARK: - Inbound update payload (decoded by base / test fixture)
+
+struct InboundWearableEntry: Equatable, Sendable {
+    let slotCode: Int
+    let itemId: UUID
+    let assetId: UUID
+    let name: String
+
+    init(slotCode: Int, itemId: UUID, assetId: UUID, name: String = "") {
+        self.slotCode = slotCode
+        self.itemId = itemId
+        self.assetId = assetId
+        self.name = name
+    }
+}
+
+// MARK: - Save-outfit result
+
+struct SaveOutfitResult: Equatable {
+    let succeeded: Bool
+    let folderId: UUID?
+    let sentLinkCount: Int
+    let supplementedLinkCount: Int
+    let message: String
+}
+
+// MARK: - Inventory action-sheet specification
+
+/// Pure decision model for `InventoryActionSheetView` wearable &
+/// attachment rows. Keeps UI logic testable under `LinkpointCore`.
+struct InventoryWearableActionSpec: Equatable {
+    let resolvedSlot: WearableResolutionPolicy.Slot?
+    let isWearable: Bool
+    let isAttachment: Bool
+    let isMandatoryBodyPart: Bool
+    let isCurrentlyWorn: Bool
+    let isInCurrentOutfit: Bool
+
+    var showsWearRow: Bool { isWearable }
+    var showsTakeOffRow: Bool { isWearable && (isCurrentlyWorn || isInCurrentOutfit || isMandatoryBodyPart) }
+    var takeOffEnabled: Bool {
+        AgentWearablesFoundationPolicy.takeOffRowEnabled(isMandatory: isMandatoryBodyPart)
+    }
+
+    var showsAttachRow: Bool { isAttachment && !isWearable }
+    var showsDetachRow: Bool { isAttachment && !isWearable }
+
+    var wearSubtitle: String? {
+        resolvedSlot?.label
+    }
+
+    var takeOffSubtitle: String {
+        if isMandatoryBodyPart {
+            return "Required body part cannot be removed without a replacement"
+        }
+        if let slot = resolvedSlot {
+            return "Remove from \(slot.label)"
+        }
+        return "Remove wearable"
+    }
+
+    var mandatoryRefusalNotice: String {
+        WearableResolutionPolicy.bodyPartRemovalNotice(slot: resolvedSlot)
+    }
+
+    static func evaluate(
+        item: InventoryItemInfo,
+        snapshot: InventorySnapshot,
+        worn: [WearableResolutionPolicy.Worn]
+    ) -> InventoryWearableActionSpec {
+        let policyInv = snapshot.toWearablePolicyInventory()
+        let policyItem = item.toWearablePolicyItem()
+        let slot = WearableResolutionPolicy.resolveWearableSlot(
+            policyItem, inventory: policyInv, worn: worn
+        )
+        let isWearable = WearableResolutionPolicy.isWearableItem(
+            policyItem, inventory: policyInv, worn: worn
+        )
+        let isMandatory = WearableResolutionPolicy.isBodyPartItem(
+            policyItem, inventory: policyInv, worn: worn
+        )
+        let eff = policyInv.effectiveAssetType(policyItem)
+        let isAttachment = !isWearable && (
+            eff == WearableResolutionPolicy.assetObject
+                || eff == WearableResolutionPolicy.assetMesh
+        )
+        let targetId = policyInv.linkTargetId(policyItem)
+        let isWorn = worn.contains { $0.itemId == item.id || $0.itemId == targetId }
+        let cofItems: [InventoryItemInfo]
+        if let cofId = snapshot.currentOutfitFolderId() {
+            cofItems = snapshot.items[cofId] ?? []
+        } else {
+            cofItems = []
+        }
+        let inCof = cofItems.contains { entry in
+            AgentWearablesFoundationPolicy.alreadyLinked(
+                entryIdIsTarget: entry.id == item.id || entry.id == targetId,
+                entryIsLink: entry.assetType == WearableResolutionPolicy.assetLink,
+                entryAssetIdIsTarget: entry.assetId == targetId || entry.assetId == item.id
+            )
+        }
+        return InventoryWearableActionSpec(
+            resolvedSlot: slot,
+            isWearable: isWearable,
+            isAttachment: isAttachment,
+            isMandatoryBodyPart: isMandatory,
+            isCurrentlyWorn: isWorn,
+            isInCurrentOutfit: inCof
+        )
+    }
+}
+
+// MARK: - Single-actor COF serializer (Requirement 5)
+
+/// Serializes all COF link removals, outfit sweeps, COF add syncs,
+/// take-off cleanups, and detach cleanups inside a single Swift actor
+/// queue matching `AgentWearablesCofSyncPolicy.swift:L144-L164`.
+actor WearablesCofCoordinator {
+    struct SweepOutcome: Equatable, Sendable {
+        let detachedTargetIds: [UUID]
+        let removedLinkIds: [UUID]
+    }
+
+    struct SyncOutcome: Equatable, Sendable {
+        let removedStaleLinkIds: [UUID]
+        let createdLinkIds: [UUID]
+    }
+
+    /// Best-effort deletion of COF link items. Empty list is a no-op
+    /// without invoking the delete closure.
+    func removeCofLinks(
+        itemIds: [UUID],
+        deleteItem: @Sendable (UUID) async -> Bool
+    ) async -> [UUID] {
+        let lockDecision = AgentWearablesCofSyncPolicy.cofLocking(
+            .removeLinks(count: itemIds.count), alreadyHoldingLock: false
+        )
+        guard lockDecision.locks else { return [] }
+        return await removeCofLinksLocked(itemIds: itemIds, deleteItem: deleteItem)
+    }
+
+    /// Internal locked variant called by actor-isolated compound
+    /// operations (syncCof, takeOffStaleCleanup, outfitReplaceSweep).
+    private func removeCofLinksLocked(
+        itemIds: [UUID],
+        deleteItem: @Sendable (UUID) async -> Bool
+    ) async -> [UUID] {
+        guard !AgentWearablesFoundationPolicy.removeCofNoOps(count: itemIds.count) else {
+            return []
+        }
+        var removed: [UUID] = []
+        for id in itemIds {
+            _ = await deleteItem(id)
+            removed.append(id)
+        }
+        return removed
+    }
+
+    /// Computes stale COF entries INSIDE the actor lock and removes
+    /// them (matches `AgentWearablesCofSyncPolicy.swift:L144-L176`).
+    func takeOffStaleCleanup(
+        cofItems: [InventoryItemInfo],
+        removedItemId: UUID,
+        deleteItem: @Sendable (UUID) async -> Bool
+    ) async -> [UUID] {
+        let staleIds = cofItems.compactMap { entry -> UUID? in
+            let isStale = AgentWearablesCofSyncPolicy.isStaleCofEntry(
+                entryIsLink: entry.assetType == AgentWearablesCofSyncPolicy.assetLink,
+                entryIdInSet: entry.id == removedItemId,
+                entryAssetIdInSet: entry.assetId == removedItemId
+            )
+            return isStale ? entry.id : nil
+        }
+        return await removeCofLinksLocked(itemIds: staleIds, deleteItem: deleteItem)
+    }
+
+    /// Computes stale COF entries for a detached attachment
+    /// (`{itemId, targetId}`) inside the actor and removes them.
+    func detachStaleCleanup(
+        cofItems: [InventoryItemInfo],
+        itemId: UUID,
+        targetId: UUID,
+        deleteItem: @Sendable (UUID) async -> Bool
+    ) async -> [UUID] {
+        let ids: Set<UUID> = [itemId, targetId]
+        let staleIds = cofItems.compactMap { entry -> UUID? in
+            let isStale = AgentWearablesCofSyncPolicy.isStaleCofEntry(
+                entryIsLink: entry.assetType == AgentWearablesCofSyncPolicy.assetLink,
+                entryIdInSet: ids.contains(entry.id),
+                entryAssetIdInSet: entry.assetId.map { ids.contains($0) } ?? false
+            )
+            return isStale ? entry.id : nil
+        }
+        return await removeCofLinksLocked(itemIds: staleIds, deleteItem: deleteItem)
+    }
+
+    /// Runs the `wearOutfit(replace: true)` COF sweep inside the
+    /// actor using `WearableResolutionPolicy.cofStaleDecision`.
+    func outfitReplaceSweep(
+        cofItems: [InventoryItemInfo],
+        inventory: WearableResolutionPolicy.Inventory,
+        worn: [WearableResolutionPolicy.Worn],
+        incomingTargetIds: Set<UUID>,
+        detachItem: @Sendable (UUID) async -> Bool,
+        deleteItem: @Sendable (UUID) async -> Bool
+    ) async -> SweepOutcome {
+        var detached: [UUID] = []
+        var staleLinkIds: [UUID] = []
+
+        for entry in cofItems {
+            let policyEntry = entry.toWearablePolicyItem()
+            let decision = WearableResolutionPolicy.cofStaleDecision(
+                policyEntry,
+                inventory: inventory,
+                worn: worn,
+                incomingTargetIds: incomingTargetIds
+            )
+            switch decision {
+            case .keep:
+                continue
+            case .staleLink:
+                staleLinkIds.append(entry.id)
+            case .detachAndStale:
+                let targetId = inventory.linkTargetId(policyEntry)
+                _ = await detachItem(targetId)
+                detached.append(targetId)
+                staleLinkIds.append(entry.id)
+            }
+        }
+
+        let removed = await removeCofLinksLocked(itemIds: staleLinkIds, deleteItem: deleteItem)
+        return SweepOutcome(detachedTargetIds: detached, removedLinkIds: removed)
+    }
+
+    /// Synchronizes COF links after wearing items or applying an outfit
+    /// inside the single actor lock.
+    func syncCofAddItems(
+        cofFolderId: UUID,
+        existingCofItems: [InventoryItemInfo],
+        itemsToLink: [WearableResolutionPolicy.Item],
+        replacedItemIds: Set<UUID>,
+        baseOutfitFolder: (id: UUID, name: String)?,
+        inventory: WearableResolutionPolicy.Inventory,
+        deleteItem: @Sendable (UUID) async -> Bool,
+        createLink: @Sendable (UUID, UUID, Int, Int, String, String) async -> UUID
+    ) async -> SyncOutcome {
+        // 1. Remove stale links for replaced items.
+        var staleIds: [UUID] = []
+        if !replacedItemIds.isEmpty {
+            for entry in existingCofItems {
+                let isStale = AgentWearablesFoundationPolicy.isStaleForReplaced(
+                    entryIdInSet: replacedItemIds.contains(entry.id),
+                    entryIsLink: entry.assetType == AgentWearablesFoundationPolicy.assetLink,
+                    entryAssetIdInSet: entry.assetId.map { replacedItemIds.contains($0) } ?? false
+                )
+                if isStale {
+                    staleIds.append(entry.id)
+                }
+            }
+        }
+        // In replace-outfit mode with a base folder, remove old AT_LINK_FOLDER entries.
+        if baseOutfitFolder != nil {
+            for entry in existingCofItems where entry.assetType == AgentWearablesFoundationPolicy.assetLinkFolder {
+                if !staleIds.contains(entry.id) {
+                    staleIds.append(entry.id)
+                }
+            }
+        }
+
+        let removed = await removeCofLinksLocked(itemIds: staleIds, deleteItem: deleteItem)
+        let staleSet = Set(removed)
+        let preAddCof = existingCofItems.filter { !staleSet.contains($0.id) }
+
+        // 2. Link incoming items not already linked in pre-add COF snapshot.
+        var created: [UUID] = []
+        for item in itemsToLink {
+            let targetId = inventory.linkTargetId(item)
+            let already = preAddCof.contains { entry in
+                AgentWearablesFoundationPolicy.alreadyLinked(
+                    entryIdIsTarget: entry.id == targetId,
+                    entryIsLink: entry.assetType == AgentWearablesFoundationPolicy.assetLink,
+                    entryAssetIdIsTarget: entry.assetId == targetId
+                )
+            }
+            if already { continue }
+            let resolved = inventory.resolveItem(item)
+            let invType = WearableResolutionPolicy.linkInvType(item, inventory: inventory)
+            let name = AgentWearablesCofSyncPolicy.linkNameTruncated(
+                WearableResolutionPolicy.isBlank(resolved.name) ? item.name : resolved.name
+            )
+            let linkId = await createLink(
+                cofFolderId,
+                targetId,
+                AgentWearablesCofSyncPolicy.assetLink,
+                invType,
+                name,
+                resolved.description
+            )
+            created.append(linkId)
+        }
+
+        // 3. Add base outfit folder link (AT_LINK_FOLDER / invType 8) in replace mode.
+        if let base = baseOutfitFolder {
+            let linkId = await createLink(
+                cofFolderId,
+                base.id,
+                AgentWearablesFoundationPolicy.assetLinkFolder,
+                AgentWearablesFoundationPolicy.invTypeFolder,
+                AgentWearablesCofSyncPolicy.linkNameTruncated(base.name),
+                ""
+            )
+            created.append(linkId)
+        }
+
+        return SyncOutcome(removedStaleLinkIds: removed, createdLinkIds: created)
+    }
+}
+
+// MARK: - WearablesController
+
+/// Single-source coordinator for worn wearables, COF synchronization,
+/// outfit switching, save-outfit creation, and inventory wear actions.
+@MainActor
+final class WearablesController: ObservableObject {
+    static let nullUUID = UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
+    static let liveWearablesUnavailableNotice =
+        "Live wearable updates are not yet available in linkpoint-base. You can still inspect Currently Worn and save outfits."
+
+    @Published private(set) var wornBySlot: [WearableResolutionPolicy.Slot: WearableResolutionPolicy.Worn] = [:]
+    @Published private(set) var wearableSerial: Int64 = AgentWearablesCofSyncPolicy.serialResetValue
+    @Published private(set) var wearablesSyncedFromServer: Bool = false
+    @Published private(set) var lastNotice: String?
+    @Published private(set) var isBusy: Bool = false
+
+    private weak var transport: (any WearablesTransport)?
+    let cofCoordinator = WearablesCofCoordinator()
+
+    init(transport: (any WearablesTransport)? = nil) {
+        self.transport = transport
+    }
+
+    func attachTransport(_ transport: any WearablesTransport) {
+        self.transport = transport
+    }
+
+    /// Deterministic worn-item order sorted by slot code ascending
+    /// (0...16), addressing gap G-420-3 in `docs/WEARABLE-RESOLUTION-IOS.md`.
+    var wornSorted: [WearableResolutionPolicy.Worn] {
+        wornBySlot.values.sorted { $0.slot.code < $1.slot.code }
+    }
+
+    var supportsLiveWearablePackets: Bool {
+        transport?.supportsLiveWearablePackets ?? false
+    }
+
+    func clearNotice() {
+        lastNotice = nil
+    }
+
+    // MARK: - Lifecycle resets (Constraint 4 / PR #69)
+
+    func resetForLogin() {
+        wearableSerial = AgentWearablesCofSyncPolicy.serialAfterReset(.login)
+        wornBySlot = [:]
+        wearablesSyncedFromServer = false
+        lastNotice = nil
+        isBusy = false
+    }
+
+    func resetForDisconnect() {
+        wearableSerial = AgentWearablesCofSyncPolicy.serialAfterReset(.disconnect)
+        wornBySlot = [:]
+        wearablesSyncedFromServer = false
+        lastNotice = nil
+        isBusy = false
+    }
+
+    // MARK: - One-shot server sync & inbound AgentWearablesUpdate
+
+    @discardableResult
+    func requestWearablesIfNeeded() async -> Bool {
+        guard let transport else { return false }
+        guard AgentWearablesFoundationPolicy.shouldRequestWearables(
+            connected: transport.isConnected,
+            alreadySynced: wearablesSyncedFromServer
+        ) else {
+            return false
+        }
+        // Foundation contract: mark synced FIRST (even if circuit absent).
+        wearablesSyncedFromServer = true
+        guard transport.supportsLiveWearablePackets && transport.hasCircuit else {
+            return false
+        }
+        return await transport.sendAgentWearablesRequest()
+    }
+
+    func handleInboundAgentWearablesUpdate(
+        agentMatch: AgentWearablesFoundationPolicy.AgentMatch,
+        serial: Int64,
+        entries: [InboundWearableEntry],
+        inventory: InventorySnapshot? = nil
+    ) {
+        guard AgentWearablesFoundationPolicy.acceptsInbound(agentMatch) else {
+            return
+        }
+        wearableSerial = AgentWearablesFoundationPolicy.serialAfterInbound(
+            current: wearableSerial, inbound: serial
+        )
+
+        let snap = inventory ?? transport?.currentInventorySnapshot ?? InventorySnapshot()
+        let policyInv = snap.toWearablePolicyInventory()
+        let previousBySlot = wornBySlot
+        var nextMap: [WearableResolutionPolicy.Slot: WearableResolutionPolicy.Worn] = [:]
+
+        for entry in entries {
+            guard AgentWearablesFoundationPolicy.inboundEntryKept(
+                itemIdIsNull: entry.itemId == Self.nullUUID
+            ) else {
+                continue
+            }
+            guard let slot = WearableResolutionPolicy.Slot.fromCode(entry.slotCode) else {
+                continue
+            }
+            let invItem = policyInv.findItem(entry.itemId)
+            let existing = previousBySlot[slot]
+            let existingSame = existing?.itemId == entry.itemId
+            let source = AgentWearablesFoundationPolicy.nameSource(
+                entryNameBlank: WearableResolutionPolicy.isBlank(entry.name),
+                inventoryNamePresent: invItem != nil,
+                existingSameItem: existingSame
+            )
+            let resolvedName: String
+            switch source {
+            case .entry:
+                resolvedName = entry.name
+            case .inventory:
+                resolvedName = invItem?.name ?? slot.label
+            case .existingWorn:
+                resolvedName = existing?.name ?? slot.label
+            case .slotLabel:
+                resolvedName = slot.label
+            }
+            nextMap[slot] = WearableResolutionPolicy.Worn(
+                slot: slot,
+                itemId: entry.itemId,
+                assetId: entry.assetId,
+                name: resolvedName
+            )
+        }
+        wornBySlot = nextMap
+    }
+
+    // MARK: - Inspection helpers (work without live wearable packets)
+
+    /// Returns COF attachments (effective assetType 6 or 49) not already
+    /// counted as worn wearables (by item id or link target id).
+    func wornAttachments(in snapshot: InventorySnapshot) -> [InventoryItemInfo] {
+        guard let cofId = snapshot.currentOutfitFolderId(),
+              let cofItems = snapshot.items[cofId] else {
+            return []
+        }
+        let policyInv = snapshot.toWearablePolicyInventory()
+        let worn = wornSorted
+        let wornIds = Set(worn.map(\.itemId))
+        var seenTargets = Set<UUID>()
+        var result: [InventoryItemInfo] = []
+
+        for entry in cofItems {
+            let policyEntry = entry.toWearablePolicyItem()
+            let targetId = policyInv.linkTargetId(policyEntry)
+            if wornIds.contains(entry.id) || wornIds.contains(targetId) {
+                continue
+            }
+            if case .attachment = WearableResolutionPolicy.classifyOutfitItem(
+                policyEntry, inventory: policyInv, worn: worn
+            ) {
+                if seenTargets.insert(targetId).inserted {
+                    result.append(entry)
+                }
+            }
+        }
+        return result
+    }
+
+    func currentlyWornTotal(in snapshot: InventorySnapshot) -> Int {
+        AgentWearablesFoundationPolicy.currentlyWornTotal(
+            wornWearables: wornSorted.count,
+            uncountedAttachments: wornAttachments(in: snapshot).count
+        )
+    }
+
+    func myOutfitFolders(in snapshot: InventorySnapshot) -> [InventoryFolderInfo] {
+        guard let myOutfitsId = snapshot.myOutfitsFolderId() else { return [] }
+        return snapshot.children(of: myOutfitsId)
+    }
+
+    /// Fetches Current Outfit (46) and My Outfits (48) folders via
+    /// existing inventory verbs and refreshes the snapshot.
+    func refreshOutfitsInventory() async {
+        guard let transport, transport.isConnected else { return }
+        isBusy = true
+        defer { isBusy = false }
+        var snap = await transport.refreshInventorySnapshot()
+        if let cofId = snap.currentOutfitFolderId() {
+            try? await transport.fetchInventoryFolder(id: cofId)
+        }
+        if let myOutfitsId = snap.myOutfitsFolderId() {
+            try? await transport.fetchInventoryFolder(id: myOutfitsId)
+        }
+        snap = await transport.refreshInventorySnapshot()
+        _ = snap
+    }
+
+    // MARK: - Wear / Take Off / Attach / Detach
+
+    @discardableResult
+    func wearItem(_ item: InventoryItemInfo) async -> Bool {
+        guard let transport else { return false }
+        let snap = transport.currentInventorySnapshot
+        let policyInv = snap.toWearablePolicyInventory()
+        let policyItem = item.toWearablePolicyItem()
+        let slot = WearableResolutionPolicy.resolveWearableSlot(
+            policyItem, inventory: policyInv, worn: wornSorted
+        )
+        let eff = policyInv.effectiveAssetType(policyItem)
+        let layer = slot?.rlvaLayerName
+        let occupied = slot.map { wornBySlot[$0] != nil } ?? false
+        let canAdd = transport.canAddOutfit(layer: layer)
+        let canRemove = transport.canRemoveOutfit(layer: layer)
+
+        let route = AgentWearablesFoundationPolicy.wearRoute(
+            slot: slot?.code,
+            assetType: eff,
+            canAddLayer: canAdd,
+            slotOccupied: occupied,
+            canRemoveLayer: canRemove
+        )
+
+        switch route {
+        case .attach:
+            return await attachItem(item, attachPoint: 0)
+        case .refusedNotWearable:
+            lastNotice = "\(item.name) cannot be worn."
+            return false
+        case .refusedRlva:
+            if let slot {
+                lastNotice = !canRemove && occupied
+                    ? WearableResolutionPolicy.rlvaRemovalNotice(slot: slot)
+                    : "Wearing \(slot.label) is restricted by RLVa"
+            } else {
+                lastNotice = "Modifying outfit is restricted by RLVa"
+            }
+            return false
+        case .wear:
+            guard let slot else { return false }
+            guard transport.supportsLiveWearablePackets else {
+                lastNotice = Self.liveWearablesUnavailableNotice
+                return false
+            }
+            isBusy = true
+            defer { isBusy = false }
+
+            let applied = WearableResolutionPolicy.appliedWorn(
+                slot: slot, item: policyItem, inventory: policyInv
+            )
+            let previous = wornBySlot[slot]
+            var replacedIds = Set<UUID>()
+            if let prev = previous, prev.itemId != applied.itemId {
+                replacedIds.insert(prev.itemId)
+            }
+            wornBySlot[slot] = applied
+            await transmitCurrentWearables(transport: transport)
+
+            if let cofId = snap.currentOutfitFolderId() {
+                let cofItems = snap.items[cofId] ?? []
+                _ = await cofCoordinator.syncCofAddItems(
+                    cofFolderId: cofId,
+                    existingCofItems: cofItems,
+                    itemsToLink: [policyItem],
+                    replacedItemIds: replacedIds,
+                    baseOutfitFolder: nil,
+                    inventory: policyInv,
+                    deleteItem: { [weak transport] id in
+                        await transport?.deleteInventoryItem(itemId: id) ?? false
+                    },
+                    createLink: { [weak transport] folderId, targetId, assetType, invType, name, desc in
+                        await transport?.createInventoryLink(
+                            folderId: folderId,
+                            targetId: targetId,
+                            assetType: assetType,
+                            invType: invType,
+                            name: name,
+                            description: desc
+                        ) ?? UUID()
+                    }
+                )
+            }
+            await syncAppearanceIfReady(transport: transport)
+            _ = await transport.refreshInventorySnapshot()
+            return true
+        }
+    }
+
+    @discardableResult
+    func takeOffWearable(slot: WearableResolutionPolicy.Slot) async -> Bool {
+        guard let transport else { return false }
+        let canRemove = transport.canRemoveOutfit(layer: slot.rlvaLayerName)
+        let occupied = wornBySlot[slot] != nil
+        let route = AgentWearablesFoundationPolicy.takeOffRoute(
+            slot: slot.code, canRemoveLayer: canRemove, slotOccupied: occupied
+        )
+
+        switch route {
+        case .refusedMandatory:
+            lastNotice = WearableResolutionPolicy.bodyPartRemovalNotice(slot: slot)
+            return false
+        case .refusedRlva:
+            lastNotice = WearableResolutionPolicy.rlvaRemovalNotice(slot: slot)
+            return false
+        case .absent:
+            return false
+        case .takeOff:
+            guard transport.supportsLiveWearablePackets else {
+                lastNotice = Self.liveWearablesUnavailableNotice
+                return false
+            }
+            guard let removed = wornBySlot.removeValue(forKey: slot) else {
+                return false
+            }
+            isBusy = true
+            defer { isBusy = false }
+
+            await transmitCurrentWearables(transport: transport)
+            let snap = transport.currentInventorySnapshot
+            if let cofId = snap.currentOutfitFolderId() {
+                let cofItems = snap.items[cofId] ?? []
+                _ = await cofCoordinator.takeOffStaleCleanup(
+                    cofItems: cofItems,
+                    removedItemId: removed.itemId,
+                    deleteItem: { [weak transport] id in
+                        await transport?.deleteInventoryItem(itemId: id) ?? false
+                    }
+                )
+            }
+            await syncAppearanceIfReady(transport: transport)
+            _ = await transport.refreshInventorySnapshot()
+            return true
+        }
+    }
+
+    @discardableResult
+    func takeOffOrDetachItem(_ item: InventoryItemInfo) async -> Bool {
+        guard let transport else { return false }
+        let snap = transport.currentInventorySnapshot
+        let policyInv = snap.toWearablePolicyInventory()
+        let policyItem = item.toWearablePolicyItem()
+        let worn = wornSorted
+
+        let route = WearableResolutionPolicy.takeOffRoute(
+            policyItem, inventory: policyInv, worn: worn
+        )
+
+        switch route {
+        case .refuseBodyPart(let notice):
+            lastNotice = notice
+            return false
+
+        case .wearableTryTargetOnly:
+            let targetId = policyInv.linkTargetId(policyItem)
+            return await takeOffWearableItem(itemId: targetId, snapshot: snap)
+
+        case .wearableTryTargetThenItem:
+            let targetId = policyInv.linkTargetId(policyItem)
+            if await takeOffWearableItem(itemId: targetId, snapshot: snap) {
+                return true
+            }
+            return await takeOffWearableItem(itemId: item.id, snapshot: snap)
+
+        case .detachTarget:
+            let targetId = policyInv.linkTargetId(policyItem)
+            let directWorn = worn.first { $0.itemId == item.id }
+            let cofWorn = worn.first { $0.itemId == targetId }
+            let detachRoute = AgentWearablesCofSyncPolicy.detachRoute(
+                wornDirect: directWorn != nil,
+                wornViaCofLink: cofWorn != nil,
+                canDetach: transport.canDetach(itemId: targetId)
+            )
+
+            switch detachRoute {
+            case .takeOffWearable:
+                if let slot = (directWorn ?? cofWorn)?.slot {
+                    return await takeOffWearable(slot: slot)
+                }
+                return false
+            case .rlvaRefused:
+                lastNotice = "Detaching \(item.name) is restricted by RLVa"
+                return false
+            case .detachTarget:
+                guard transport.supportsLiveWearablePackets else {
+                    lastNotice = Self.liveWearablesUnavailableNotice
+                    return false
+                }
+                isBusy = true
+                defer { isBusy = false }
+                let ok = await transport.detachObject(itemId: targetId)
+                if let cofId = snap.currentOutfitFolderId() {
+                    let cofItems = snap.items[cofId] ?? []
+                    _ = await cofCoordinator.detachStaleCleanup(
+                        cofItems: cofItems,
+                        itemId: item.id,
+                        targetId: targetId,
+                        deleteItem: { [weak transport] id in
+                            await transport?.deleteInventoryItem(itemId: id) ?? false
+                        }
+                    )
+                }
+                _ = await transport.refreshInventorySnapshot()
+                return ok
+            }
+        }
+    }
+
+    private func takeOffWearableItem(itemId: UUID, snapshot: InventorySnapshot) async -> Bool {
+        guard let transport else { return false }
+        if let wornHit = wornSorted.first(where: { $0.itemId == itemId }) {
+            return await takeOffWearable(slot: wornHit.slot)
+        }
+        let cofItems: [InventoryItemInfo]
+        if let cofId = snapshot.currentOutfitFolderId() {
+            cofItems = snapshot.items[cofId] ?? []
+        } else {
+            cofItems = []
+        }
+        let cofEntry = cofItems.first { entry in
+            entry.id == itemId
+                || (entry.assetType == AgentWearablesFoundationPolicy.assetLink && entry.assetId == itemId)
+        }
+        let policyInv = snapshot.toWearablePolicyInventory()
+        let cofSlot = cofEntry.flatMap {
+            WearableResolutionPolicy.resolveWearableSlot(
+                $0.toWearablePolicyItem(), inventory: policyInv, worn: wornSorted
+            )
+        }
+        let canRemove = cofSlot.map { transport.canRemoveOutfit(layer: $0.rlvaLayerName) } ?? true
+        let itemRoute = AgentWearablesFoundationPolicy.takeOffItemRoute(
+            wornHit: false,
+            cofHit: cofEntry != nil,
+            cofSlot: cofSlot?.code,
+            canRemoveLayer: canRemove
+        )
+
+        switch itemRoute {
+        case .delegateToSlot:
+            if let slot = cofSlot {
+                return await takeOffWearable(slot: slot)
+            }
+            return false
+        case .refusedMandatory:
+            lastNotice = WearableResolutionPolicy.bodyPartRemovalNotice(slot: cofSlot)
+            return false
+        case .refusedRlva:
+            if let slot = cofSlot {
+                lastNotice = WearableResolutionPolicy.rlvaRemovalNotice(slot: slot)
+            }
+            return false
+        case .notFound:
+            return false
+        case .cofLinkOnly:
+            guard let cofEntry else { return false }
+            _ = await cofCoordinator.takeOffStaleCleanup(
+                cofItems: cofItems,
+                removedItemId: cofEntry.assetId ?? cofEntry.id,
+                deleteItem: { [weak transport] id in
+                    await transport?.deleteInventoryItem(itemId: id) ?? false
+                }
+            )
+            if transport.supportsLiveWearablePackets {
+                await syncAppearanceIfReady(transport: transport)
+            }
+            _ = await transport.refreshInventorySnapshot()
+            return true
+        }
+    }
+
+    @discardableResult
+    func attachItem(_ item: InventoryItemInfo, attachPoint: Int = 0) async -> Bool {
+        guard let transport else { return false }
+        let snap = transport.currentInventorySnapshot
+        let policyInv = snap.toWearablePolicyInventory()
+        let policyItem = item.toWearablePolicyItem()
+        let route = WearableResolutionPolicy.attachRoute(policyItem, inventory: policyInv)
+
+        switch route {
+        case .wearResolved:
+            let resolved = snap.resolveLinkedItem(item)
+            return await wearItem(resolved)
+        case .rezTarget:
+            let resolved = policyInv.resolveItem(policyItem)
+            let eff = policyInv.effectiveAssetType(resolved)
+            let foundationRoute = AgentWearablesFoundationPolicy.attachRoute(
+                resolvedAssetType: eff,
+                canAddOutfit: transport.canAddOutfit(layer: nil)
+            )
+            switch foundationRoute {
+            case .wear:
+                return await wearItem(snap.resolveLinkedItem(item))
+            case .refusedRlva:
+                lastNotice = "Attaching \(item.name) is restricted by RLVa"
+                return false
+            case .attach:
+                guard transport.supportsLiveWearablePackets else {
+                    lastNotice = Self.liveWearablesUnavailableNotice
+                    return false
+                }
+                isBusy = true
+                defer { isBusy = false }
+                let targetId = policyInv.linkTargetId(policyItem)
+                let ok = await transport.rezSingleAttachmentFromInv(
+                    itemId: targetId,
+                    name: WearableResolutionPolicy.isBlank(resolved.name) ? item.name : resolved.name,
+                    description: resolved.description,
+                    attachPoint: attachPoint
+                )
+                if ok, let cofId = snap.currentOutfitFolderId() {
+                    let cofItems = snap.items[cofId] ?? []
+                    _ = await cofCoordinator.syncCofAddItems(
+                        cofFolderId: cofId,
+                        existingCofItems: cofItems,
+                        itemsToLink: [policyItem],
+                        replacedItemIds: [],
+                        baseOutfitFolder: nil,
+                        inventory: policyInv,
+                        deleteItem: { [weak transport] id in
+                            await transport?.deleteInventoryItem(itemId: id) ?? false
+                        },
+                        createLink: { [weak transport] folderId, targetId, assetType, invType, name, desc in
+                            await transport?.createInventoryLink(
+                                folderId: folderId,
+                                targetId: targetId,
+                                assetType: assetType,
+                                invType: invType,
+                                name: name,
+                                description: desc
+                            ) ?? UUID()
+                        }
+                    )
+                }
+                _ = await transport.refreshInventorySnapshot()
+                return ok
+            }
+        }
+    }
+
+    // MARK: - Outfit switching (Replace / Add)
+
+    @discardableResult
+    func wearOutfitFolder(_ folder: InventoryFolderInfo, replace: Bool) async -> Bool {
+        guard let transport else { return false }
+        let canAddGlobal = transport.canAddOutfit(layer: nil)
+        let canRemoveGlobal = transport.canRemoveOutfit(layer: nil)
+        let canModify = AgentWearablesFoundationPolicy.canModifyOutfit(
+            canAdd: canAddGlobal, canRemove: canRemoveGlobal
+        )
+
+        guard AgentWearablesFoundationPolicy.outfitGate(
+            replace: replace, canModify: canModify, canAdd: canAddGlobal
+        ) else {
+            lastNotice = replace
+                ? "Replacing outfit is restricted by RLVa"
+                : "Adding outfit items is restricted by RLVa"
+            return false
+        }
+        guard transport.supportsLiveWearablePackets else {
+            lastNotice = Self.liveWearablesUnavailableNotice
+            return false
+        }
+
+        isBusy = true
+        defer { isBusy = false }
+
+        var snap = transport.currentInventorySnapshot
+        if !snap.loaded.contains(folder.id) {
+            try? await transport.fetchInventoryFolder(id: folder.id)
+            snap = await transport.refreshInventorySnapshot()
+        }
+
+        let folderItems = snap.items[folder.id] ?? []
+        let policyInv = snap.toWearablePolicyInventory()
+        let currentWorn = wornSorted
+
+        var incomingWearables: [(WearableResolutionPolicy.Slot, WearableResolutionPolicy.Item)] = []
+        var incomingAttachments: [WearableResolutionPolicy.Item] = []
+        var incomingTargetIds = Set<UUID>()
+
+        for item in folderItems {
+            let policyItem = item.toWearablePolicyItem()
+            switch WearableResolutionPolicy.classifyOutfitItem(
+                policyItem, inventory: policyInv, worn: currentWorn
+            ) {
+            case .wearable(let slot):
+                incomingWearables.append((slot, policyItem))
+                incomingTargetIds.insert(policyInv.linkTargetId(policyItem))
+            case .attachment:
+                incomingAttachments.append(policyItem)
+                incomingTargetIds.insert(policyInv.linkTargetId(policyItem))
+            case .ignored:
+                continue
+            }
+        }
+
+        var removedIds = Set<UUID>()
+        if replace {
+            if let cofId = snap.currentOutfitFolderId() {
+                let cofItems = snap.items[cofId] ?? []
+                _ = await cofCoordinator.outfitReplaceSweep(
+                    cofItems: cofItems,
+                    inventory: policyInv,
+                    worn: currentWorn,
+                    incomingTargetIds: incomingTargetIds,
+                    detachItem: { [weak transport] id in
+                        await transport?.detachObject(itemId: id) ?? false
+                    },
+                    deleteItem: { [weak transport] id in
+                        await transport?.deleteInventoryItem(itemId: id) ?? false
+                    }
+                )
+            }
+            for entry in currentWorn {
+                if entry.isMandatoryBodyPart { continue }
+                if incomingTargetIds.contains(entry.itemId) { continue }
+                if transport.canRemoveOutfit(layer: entry.slot.rlvaLayerName) {
+                    wornBySlot.removeValue(forKey: entry.slot)
+                    removedIds.insert(entry.itemId)
+                }
+            }
+        }
+
+        var appliedItems: [WearableResolutionPolicy.Item] = []
+        for (slot, policyItem) in incomingWearables {
+            let layer = slot.rlvaLayerName
+            let existing = wornBySlot[slot]
+            guard transport.canAddOutfit(layer: layer)
+                && (existing == nil || transport.canRemoveOutfit(layer: layer)) else {
+                continue
+            }
+            let applied = WearableResolutionPolicy.appliedWorn(
+                slot: slot, item: policyItem, inventory: policyInv
+            )
+            if let prev = existing, prev.itemId != applied.itemId {
+                removedIds.insert(prev.itemId)
+            } else if let prev = existing, prev.itemId == applied.itemId {
+                removedIds.remove(applied.itemId)
+            }
+            wornBySlot[slot] = applied
+            appliedItems.append(policyItem)
+        }
+
+        if AgentWearablesFoundationPolicy.outfitTransmits(
+            applied: appliedItems.count, removed: removedIds.count
+        ) {
+            await transmitCurrentWearables(transport: transport)
+        }
+
+        for attachment in incomingAttachments {
+            let resolved = policyInv.resolveItem(attachment)
+            let targetId = policyInv.linkTargetId(attachment)
+            _ = await transport.rezSingleAttachmentFromInv(
+                itemId: targetId,
+                name: WearableResolutionPolicy.isBlank(resolved.name) ? attachment.name : resolved.name,
+                description: resolved.description,
+                attachPoint: WearableResolutionPolicy.outfitAttachPoint
+            )
+        }
+
+        let itemsToLink = appliedItems + incomingAttachments
+        if let cofId = snap.currentOutfitFolderId(), !itemsToLink.isEmpty || replace {
+            let cofItems = snap.items[cofId] ?? []
+            _ = await cofCoordinator.syncCofAddItems(
+                cofFolderId: cofId,
+                existingCofItems: cofItems,
+                itemsToLink: itemsToLink,
+                replacedItemIds: removedIds,
+                baseOutfitFolder: replace ? (id: folder.id, name: folder.name) : nil,
+                inventory: policyInv,
+                deleteItem: { [weak transport] id in
+                    await transport?.deleteInventoryItem(itemId: id) ?? false
+                },
+                createLink: { [weak transport] folderId, targetId, assetType, invType, name, desc in
+                    await transport?.createInventoryLink(
+                        folderId: folderId,
+                        targetId: targetId,
+                        assetType: assetType,
+                        invType: invType,
+                        name: name,
+                        description: desc
+                    ) ?? UUID()
+                }
+            )
+        }
+
+        if AgentWearablesFoundationPolicy.outfitTransmits(
+            applied: appliedItems.count, removed: removedIds.count
+        ) {
+            await syncAppearanceIfReady(transport: transport)
+        }
+        _ = await transport.refreshInventorySnapshot()
+        return true
+    }
+
+    // MARK: - Save Current Outfit (works even when live packets unavailable)
+
+    /// Creates a new folder under My Outfits (type 48) and writes
+    /// deduplicated inventory links using
+    /// `WearableResolutionPolicy.savedOutfitLinks` and
+    /// `AgentWearablesCofSyncPolicy.supplementLink`.
+    @discardableResult
+    func saveCurrentOutfit(named rawName: String) async -> SaveOutfitResult {
+        let trimmed = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            let msg = "Enter an outfit name before saving."
+            lastNotice = msg
+            return SaveOutfitResult(
+                succeeded: false, folderId: nil, sentLinkCount: 0,
+                supplementedLinkCount: 0, message: msg
+            )
+        }
+        guard let transport, transport.isConnected else {
+            let msg = "Connect to a grid before saving an outfit."
+            lastNotice = msg
+            return SaveOutfitResult(
+                succeeded: false, folderId: nil, sentLinkCount: 0,
+                supplementedLinkCount: 0, message: msg
+            )
+        }
+
+        let snap = transport.currentInventorySnapshot
+        guard let myOutfitsId = snap.myOutfitsFolderId() else {
+            let msg = "My Outfits folder is not available yet."
+            lastNotice = msg
+            return SaveOutfitResult(
+                succeeded: false, folderId: nil, sentLinkCount: 0,
+                supplementedLinkCount: 0, message: msg
+            )
+        }
+
+        isBusy = true
+        defer { isBusy = false }
+
+        do {
+            let newFolderId = try await transport.createInventoryFolder(
+                parentId: myOutfitsId, name: trimmed
+            )
+            let policyInv = snap.toWearablePolicyInventory()
+            let cofItems: [WearableResolutionPolicy.Item]
+            if let cofId = snap.currentOutfitFolderId() {
+                cofItems = (snap.items[cofId] ?? []).map { $0.toWearablePolicyItem() }
+            } else {
+                cofItems = []
+            }
+            let worn = wornSorted
+
+            // 1. Primary COF + worn plan from WearableResolutionPolicy.
+            let cofOnlyLinks = WearableResolutionPolicy.savedOutfitLinks(
+                cofItems: cofItems, worn: [], inventory: policyInv
+            )
+            var seenTargets = Set<UUID>()
+            var sentCount = 0
+
+            for link in cofOnlyLinks {
+                guard seenTargets.insert(link.targetId).inserted else { continue }
+                _ = await transport.createInventoryLink(
+                    folderId: newFolderId,
+                    targetId: link.targetId,
+                    assetType: AgentWearablesCofSyncPolicy.assetLink,
+                    invType: link.invType,
+                    name: AgentWearablesCofSyncPolicy.linkNameTruncated(link.name),
+                    description: link.description
+                )
+                sentCount += 1
+            }
+
+            // 2. Supplement unlinked worn entries via AgentWearablesCofSyncPolicy.supplementLink.
+            var supplementedCount = 0
+            for entry in worn {
+                let alreadyLinked = seenTargets.contains(entry.itemId)
+                let decision = AgentWearablesCofSyncPolicy.supplementLink(
+                    itemIdIsNull: entry.itemId == Self.nullUUID,
+                    alreadyLinked: alreadyLinked,
+                    wornName: entry.name.trimmingCharacters(in: .whitespacesAndNewlines),
+                    slotLabel: entry.slot.label
+                )
+                guard decision.link else { continue }
+                seenTargets.insert(entry.itemId)
+                let resolved = policyInv.findItem(entry.itemId)
+                let label = !WearableResolutionPolicy.isBlank(entry.name)
+                    ? entry.name : (resolved?.name ?? decision.name)
+                _ = await transport.createInventoryLink(
+                    folderId: newFolderId,
+                    targetId: entry.itemId,
+                    assetType: AgentWearablesCofSyncPolicy.assetLink,
+                    invType: AgentWearablesCofSyncPolicy.invTypeWearable,
+                    name: AgentWearablesCofSyncPolicy.linkNameTruncated(label),
+                    description: resolved?.description ?? ""
+                )
+                supplementedCount += 1
+                if decision.countsTowardSent {
+                    sentCount += 1
+                }
+            }
+
+            _ = await transport.refreshInventorySnapshot()
+            let totalWritten = sentCount + supplementedCount
+            let msg = "Saved outfit \"\(trimmed)\" (\(totalWritten) item\(totalWritten == 1 ? "" : "s"))."
+            lastNotice = msg
+            return SaveOutfitResult(
+                succeeded: true,
+                folderId: newFolderId,
+                sentLinkCount: sentCount,
+                supplementedLinkCount: supplementedCount,
+                message: msg
+            )
+        } catch {
+            let msg = "Could not save outfit: \(error.localizedDescription)"
+            lastNotice = msg
+            return SaveOutfitResult(
+                succeeded: false, folderId: nil, sentLinkCount: 0,
+                supplementedLinkCount: 0, message: msg
+            )
+        }
+    }
+
+    // MARK: - Private transmit & appearance helpers
+
+    private func transmitCurrentWearables(transport: any WearablesTransport) async {
+        guard transport.supportsLiveWearablePackets, transport.hasCircuit else {
+            return
+        }
+        let sorted = wornSorted
+        let serialToSend = wearableSerial
+        wearableSerial = AgentWearablesFoundationPolicy.serialAfterTransmit(
+            current: wearableSerial, circuitPresent: true
+        )
+        _ = await transport.sendAgentWearablesUpdate(serial: serialToSend, wearables: sorted)
+        _ = await transport.sendAgentIsNowWearing(wearables: sorted)
+    }
+
+    private func syncAppearanceIfReady(transport: any WearablesTransport) async {
+        let decision = AgentWearablesFoundationPolicy.appearanceSend(
+            connected: transport.isConnected,
+            circuitPresent: transport.hasCircuit && transport.supportsLiveWearablePackets,
+            existingParamsNonEmpty: false
+        )
+        guard decision.sends else { return }
+        _ = await transport.sendAgentSetAppearance()
+    }
+}

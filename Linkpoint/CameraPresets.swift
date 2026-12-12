@@ -133,6 +133,17 @@ struct CameraQuat: Equatable {
         return v + t * w + u.cross(t)
     }
 
+    /// Conjugate of this quaternion (-x, -y, -z, w) — equals the inverse
+    /// for unit quaternions.
+    var conjugated: CameraQuat {
+        CameraQuat(x: -x, y: -y, z: -z, w: w)
+    }
+
+    /// Rotates `v` by the inverse (conjugate) of this unit quaternion.
+    func unrotate(_ v: CameraVec3) -> CameraVec3 {
+        conjugated.rotate(v)
+    }
+
     /// The quaternion rotating +X onto the `target` direction from
     /// `eye`, with +Z mapped onto the `up` component — the core
     /// `CameraState.lookAt`, Shepperd's method, ported verbatim.

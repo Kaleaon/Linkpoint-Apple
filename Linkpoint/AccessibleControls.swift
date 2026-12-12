@@ -82,6 +82,7 @@ enum SliderValueUnit {
     case meters
     case multiplier
     case integer
+    case seconds
 }
 
 #if canImport(SwiftUI) && canImport(UIKit)
@@ -147,6 +148,11 @@ enum AccessibleControlsDefaults {
         "\(Int(value.rounded()))"
     }
 
+    /// "1.5 s" (en-US, one decimal).
+    static func formatSeconds(_ seconds: Float) -> String {
+        String(format: "%.1f s", locale: Locale(identifier: "en_US"), seconds)
+    }
+
     /// The domain-formatted value for a slider, by unit — the
     /// trunk's formatSliderValue, verbatim.
     static func formatSliderValue(_ value: Float, unit: SliderValueUnit) -> String {
@@ -158,7 +164,27 @@ enum AccessibleControlsDefaults {
         case .meters: return formatMeters(value)
         case .multiplier: return formatMultiplier(value)
         case .integer: return formatInteger(value)
+        case .seconds: return formatSeconds(value)
         }
+    }
+
+    /// Context-aware accessibility label for a copy button (WCAG 4.1.2).
+    static func copyButtonLabel(subject: String) -> String {
+        "Copy \(subject)"
+    }
+
+    /// Polite VoiceOver confirmation posted after copying a value (WCAG 4.1.3).
+    static func copyButtonAnnouncement(subject: String) -> String {
+        "Copied \(subject)"
+    }
+
+    /// Non-color-only error text prefix for error banners (WCAG 3.3.1, 1.4.1).
+    static func errorBannerText(_ message: String) -> String {
+        let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.lowercased().hasPrefix("error:") {
+            return trimmed
+        }
+        return "Error: \(trimmed)"
     }
 
     /// The determinate-progress fraction for a percent, clamped
@@ -445,6 +471,41 @@ final class ChatAnnouncementCoalescer {
     }
 }
 
+/// A named action exposed as a VoiceOver custom rotor action on an
+/// `AccessibleActionRow`. Pure-Swift so unit tests can verify action
+/// normalization and handler wiring without requiring UIKit.
+struct AccessibleRowAction: Identifiable {
+    let id: String
+    let name: String
+    let handler: () -> Void
+
+    init(id: String? = nil, name: String, handler: @escaping () -> Void) {
+        self.id = id ?? name
+        self.name = name
+        self.handler = handler
+    }
+}
+
+extension AccessibleControlsDefaults {
+    /// Trims custom action names and drops blank entries so empty
+    /// VoiceOver rotor actions are never registered on an
+    /// `AccessibleActionRow`.
+    static func normalizedRowActions(
+        _ actions: [AccessibleRowAction]
+    ) -> [AccessibleRowAction] {
+        actions.compactMap { action in
+            let trimmed = action.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { return nil }
+            let trimmedId = action.id.trimmingCharacters(in: .whitespacesAndNewlines)
+            return AccessibleRowAction(
+                id: trimmedId.isEmpty ? trimmed : trimmedId,
+                name: trimmed,
+                handler: action.handler
+            )
+        }
+    }
+}
+
 #if canImport(SwiftUI) && canImport(UIKit)
 
     // MARK: - Live-region announcements (D90.2)
@@ -557,6 +618,49 @@ final class ChatAnnouncementCoalescer {
     private func accessibleRowLabel(title: String, summary: String?) -> String {
         guard let summary, !summary.isEmpty else { return title }
         return "\(title), \(summary)"
+    }
+
+    private struct AccessibleRowCustomActionsModifier: ViewModifier {
+        let actions: [AccessibleRowAction]
+
+        @ViewBuilder
+        func body(content: Content) -> some View {
+            if actions.isEmpty {
+                content
+            } else {
+                actions.reduce(AnyView(content)) { view, action in
+                    AnyView(view.accessibilityAction(named: action.name, action.handler))
+                }
+            }
+        }
+    }
+
+    /// Accessible >= 44pt multi-action row container that groups child
+    /// elements with `.accessibilityElement(children: .contain)` so
+    /// nested buttons remain individually focusable by VoiceOver, while
+    /// optionally exposing named `.accessibilityAction` custom rotor
+    /// actions (WCAG 2.2 SC 4.1.2, 2.1.1).
+    struct AccessibleActionRow<Content: View>: View {
+        let customActions: [AccessibleRowAction]
+        let minHeight: CGFloat
+        private let content: Content
+
+        init(
+            customActions: [AccessibleRowAction] = [],
+            minHeight: CGFloat = AccessibleControlsDefaults.minControlRowHeight,
+            @ViewBuilder content: () -> Content
+        ) {
+            self.customActions = AccessibleControlsDefaults.normalizedRowActions(customActions)
+            self.minHeight = max(minHeight, AccessibleControlsDefaults.minControlRowHeight)
+            self.content = content()
+        }
+
+        var body: some View {
+            content
+                .frame(minHeight: minHeight)
+                .accessibilityElement(children: .contain)
+                .modifier(AccessibleRowCustomActionsModifier(actions: customActions))
+        }
     }
 
     /// Accessible >= 44pt switch row merging title, optional
@@ -717,6 +821,7 @@ final class ChatAnnouncementCoalescer {
         let label: String
         @Binding var value: Float
         let range: ClosedRange<Float>
+        let step: Float?
         let unit: SliderValueUnit
         var summary: String?
         var enabled: Bool = true
@@ -724,12 +829,14 @@ final class ChatAnnouncementCoalescer {
         init(
             label: String, value: Binding<Float>,
             range: ClosedRange<Float> = 0 ... 1,
+            step: Float? = nil,
             unit: SliderValueUnit = .percent,
             summary: String? = nil, enabled: Bool = true
         ) {
             self.label = label
             self._value = value
             self.range = range
+            self.step = step
             self.unit = unit
             self.summary = summary
             self.enabled = enabled
@@ -755,12 +862,157 @@ final class ChatAnnouncementCoalescer {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                Slider(value: $value, in: range)
-                    .disabled(!enabled)
-                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                    .accessibilityLabel(label)
-                    .accessibilityValue(formattedValue)
+                if let step {
+                    Slider(value: $value, in: range, step: step)
+                        .disabled(!enabled)
+                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                        .accessibilityLabel(label)
+                        .accessibilityValue(formattedValue)
+                } else {
+                    Slider(value: $value, in: range)
+                        .disabled(!enabled)
+                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                        .accessibilityLabel(label)
+                        .accessibilityValue(formattedValue)
+                }
             }
+        }
+    }
+
+    /// Accessible >= 44pt filter / preset chip conveying selection via
+    /// non-color cues (checkmark icon, bold text, heavier border) plus
+    /// the `.isSelected` accessibility trait (WCAG 1.4.1, 4.1.2, 2.5.8).
+    struct AccessibleFilterChip: View {
+        let label: String
+        let isSelected: Bool
+        var tint: Color = .accentColor
+        var isFullWidth: Bool = false
+        var accessibilityLabelText: String?
+        let action: () -> Void
+
+        init(
+            label: String,
+            isSelected: Bool,
+            tint: Color = .accentColor,
+            isFullWidth: Bool = false,
+            accessibilityLabel: String? = nil,
+            action: @escaping () -> Void
+        ) {
+            self.label = label
+            self.isSelected = isSelected
+            self.tint = tint
+            self.isFullWidth = isFullWidth
+            self.accessibilityLabelText = accessibilityLabel
+            self.action = action
+        }
+
+        var body: some View {
+            Button(action: action) {
+                HStack(spacing: 6) {
+                    if isSelected {
+                        Image(systemName: "checkmark")
+                            .font(.caption.weight(.bold))
+                            .accessibilityHidden(true)
+                    }
+                    Text(label)
+                        .font(.subheadline)
+                        .fontWeight(isSelected ? .semibold : .regular)
+                }
+                .padding(.horizontal, 12)
+                .frame(
+                    maxWidth: isFullWidth ? .infinity : nil,
+                    minHeight: AccessibleControlsDefaults.minControlRowHeight
+                )
+                .foregroundStyle(isSelected ? tint : .primary)
+                .background(
+                    isSelected ? tint.opacity(0.15) : Color(.secondarySystemBackground),
+                    in: RoundedRectangle(cornerRadius: 10)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10)
+                        .stroke(isSelected ? tint : Color(.separator), lineWidth: isSelected ? 2 : 1)
+                )
+                .contentShape(RoundedRectangle(cornerRadius: 10))
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(accessibilityLabelText ?? label)
+            .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        }
+    }
+
+    /// Accessible >= 44pt copy button with a required context-aware
+    /// subject for `.accessibilityLabel("Copy \(subject)")` and a polite
+    /// `"Copied \(subject)"` VoiceOver announcement (WCAG 2.5.8, 4.1.2, 4.1.3).
+    struct AccessibleCopyButton: View {
+        let title: String
+        let copiedTitle: String
+        let subject: String
+        let valueToCopy: String
+        @State private var copied = false
+
+        init(
+            title: String = "Copy",
+            copiedTitle: String = "Copied",
+            subject: String,
+            valueToCopy: String
+        ) {
+            self.title = title
+            self.copiedTitle = copiedTitle
+            self.subject = subject
+            self.valueToCopy = valueToCopy
+        }
+
+        var body: some View {
+            Button {
+                UIPasteboard.general.string = valueToCopy
+                copied = true
+                LinkpointAccessibilityAnnouncer.announcePolite(
+                    AccessibleControlsDefaults.copyButtonAnnouncement(subject: subject)
+                )
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: copied ? "checkmark" : "doc.on.doc")
+                        .accessibilityHidden(true)
+                    Text(copied ? copiedTitle : title)
+                }
+                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+            }
+            .buttonStyle(.bordered)
+            .accessibilityLabel(AccessibleControlsDefaults.copyButtonLabel(subject: subject))
+            .accessibilityValue(copied ? copiedTitle : "")
+        }
+    }
+
+    /// Accessible error banner pairing a warning symbol and explicit
+    /// "Error:" text prefix with an assertive live-region alert
+    /// (WCAG 3.3.1, 1.4.1, 4.1.3).
+    struct AccessibleErrorBanner: View {
+        let message: String
+        var tint: Color = .red
+
+        init(message: String, tint: Color = .red) {
+            self.message = message
+            self.tint = tint
+        }
+
+        private var bannerText: String {
+            AccessibleControlsDefaults.errorBannerText(message)
+        }
+
+        var body: some View {
+            HStack(alignment: .top, spacing: 8) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(tint)
+                    .accessibilityHidden(true)
+                Text(bannerText)
+                    .font(.footnote)
+                    .foregroundStyle(tint)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(bannerText)
+            .linkpointAssertiveAlert(bannerText)
         }
     }
 

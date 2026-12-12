@@ -116,4 +116,41 @@ final class GamepadVisualMappingTests: XCTestCase {
         XCTAssertTrue(controller.gamepadLive.pressedButtons.isEmpty)
         XCTAssertNil(controller.gamepadLive.lastButton)
     }
+
+    func testVisualMapperActiveIsolatesSticksAndTriggersFromWorldAxes() {
+        let controller = WorldInputController(initialConfig: .default)
+        controller.worldActive = true
+        controller.visualMapperActive = true
+
+        var firedActions: [WorldAction] = []
+        controller.onAction = { firedActions.append($0) }
+
+        let adapter = WorldHardwareInputAdapter(controller: controller)
+        adapter.handleLeftStick(gcX: 0.6, gcY: 0.8)
+        adapter.handleRightStick(gcX: -0.5, gcY: 0.4)
+        adapter.handleLeftTrigger(value: 0.7, pressed: true)
+        adapter.handleRightTrigger(value: 0.9, pressed: true)
+
+        // Visual mapper receives live stick/trigger telemetry (with Y inverted
+        // from GameController's +Y-up into Linkpoint's -Y-up space).
+        XCTAssertEqual(controller.gamepadLive.leftStickX, 0.6, accuracy: 0.0001)
+        XCTAssertEqual(controller.gamepadLive.leftStickY, -0.8, accuracy: 0.0001)
+        XCTAssertEqual(controller.gamepadLive.rightStickX, -0.5, accuracy: 0.0001)
+        XCTAssertEqual(controller.gamepadLive.rightStickY, -0.4, accuracy: 0.0001)
+        XCTAssertEqual(controller.gamepadLive.leftTrigger, 0.7, accuracy: 0.0001)
+        XCTAssertEqual(controller.gamepadLive.rightTrigger, 0.9, accuracy: 0.0001)
+        XCTAssertTrue(controller.gamepadLive.pressedButtons.contains(.l2))
+        XCTAssertTrue(controller.gamepadLive.pressedButtons.contains(.r2))
+
+        // Sticks and triggers must NOT move the 3D world while visualMapperActive is true.
+        XCTAssertEqual(controller.axes.moveForward, 0, accuracy: 0.0001)
+        XCTAssertEqual(controller.axes.moveStrafe, 0, accuracy: 0.0001)
+        XCTAssertEqual(controller.axes.lookYaw, 0, accuracy: 0.0001)
+        XCTAssertEqual(controller.axes.lookPitch, 0, accuracy: 0.0001)
+        XCTAssertTrue(firedActions.isEmpty)
+
+        // Closing the visual mapper resets live telemetry cleanly.
+        controller.visualMapperActive = false
+        XCTAssertEqual(controller.gamepadLive, GamepadLiveState())
+    }
 }

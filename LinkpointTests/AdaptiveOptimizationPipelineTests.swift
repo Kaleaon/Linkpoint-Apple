@@ -579,6 +579,296 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
         XCTAssertEqual(flat.attachmentsCount, 1)
     }
 
+    private func makeCullObject(
+        localId: Int64,
+        isAvatar: Bool = false,
+        parentId: Int64? = nil,
+        attachmentPoint: Int? = nil,
+        isHud: Bool = false,
+        position: SIMD3<Float> = SIMD3<Float>(128, 128, 25),
+        scale: SIMD3<Float> = SIMD3<Float>(1, 1, 1)
+    ) -> SceneCullObject {
+        let identity = simd_quatf(angle: 0, axis: SIMD3<Float>(0, 0, 1))
+        return SceneCullObject(
+            localId: localId, fullId: UUID(), isAvatar: isAvatar,
+            parentId: parentId, attachmentPoint: attachmentPoint,
+            isHud: isHud, position: position, rotation: identity,
+            scale: scale, sculptKind: .prim
+        )
+    }
+
+    func testOctreeIndexSecondaryIndexesHandleOutOfOrderAndLinkedAttachments() {
+        let index = SceneCullOctreeIndex()
+
+        // Insert linked child first, then attachment root, then HUD root + child,
+        // and finally the owning avatar.
+        let linkedChild = makeCullObject(
+            localId: 103, parentId: 102, attachmentPoint: nil, isHud: false
+        )
+        let attachRoot = makeCullObject(
+            localId: 102, parentId: 100, attachmentPoint: 5, isHud: false
+        )
+        let hudChild = makeCullObject(
+            localId: 105, parentId: 104, attachmentPoint: nil, isHud: false
+        )
+        let hudRoot = makeCullObject(
+            localId: 104, parentId: 100, attachmentPoint: 31, isHud: true
+        )
+        let avatar = makeCullObject(
+            localId: 100, isAvatar: true,
+            position: SIMD3<Float>(128, 128, 25)
+        )
+        let worldPrim = makeCullObject(
+            localId: 200, position: SIMD3<Float>(128, 134, 25)
+        )
+
+        index.put(linkedChild)
+        index.put(attachRoot)
+        index.put(hudChild)
+        index.put(hudRoot)
+        index.put(avatar)
+        index.put(worldPrim)
+
+        XCTAssertEqual(index.avatars().map { $0.localId }, [100])
+        XCTAssertEqual(
+            index.bodyAttachments(of: 100).map { $0.localId }.sorted(),
+            [102, 103]
+        )
+        XCTAssertTrue(index.bodyAttachments(of: 999).isEmpty)
+
+        let all = [linkedChild, attachRoot, hudChild, hudRoot, avatar, worldPrim]
+        let camera = SIMD3<Float>(128, 120, 25)
+        let flat = SharedSceneCuller.collectCandidates(
+            objects: all, index: index, camera: camera,
+            drawDistanceMeters: 64, culler: nil, filter: .allowAll,
+            selfLocalId: 100, isMouselook: false,
+            waterHiddenLocalIds: [], isJellyDolled: { _ in false }
+        )
+        let indexed = SharedSceneCuller.collectCandidates(
+            index: index, camera: camera, drawDistanceMeters: 64,
+            culler: nil, filter: .allowAll, selfLocalId: 100,
+            isMouselook: false, waterHiddenLocalIds: [],
+            isJellyDolled: { _ in false }
+        )
+
+        XCTAssertEqual(
+            flat.candidates.map { $0.object.localId }.sorted(),
+            indexed.candidates.map { $0.object.localId }.sorted()
+        )
+        XCTAssertEqual(
+            indexed.candidates.map { $0.object.localId }.sorted(),
+            [100, 102, 103, 200]
+        )
+        XCTAssertEqual(flat.avatarsCount, indexed.avatarsCount)
+        XCTAssertEqual(flat.attachmentsCount, indexed.attachmentsCount)
+        XCTAssertEqual(flat.culledCount, indexed.culledCount)
+        XCTAssertEqual(flat.culledAvatarIds, indexed.culledAvatarIds)
+    }
+
+    func testOctreeIndexSecondaryIndexesHandleReparentingFlagTogglesRemoveAndClear() {
+        let index = SceneCullOctreeIndex()
+        let av1 = makeCullObject(localId: 1, isAvatar: true)
+        let av2 = makeCullObject(localId: 2, isAvatar: true)
+        let attRoot = makeCullObject(
+            localId: 10, parentId: 1, attachmentPoint: 5, isHud: false
+        )
+        let attChild = makeCullObject(
+            localId: 11, parentId: 10, attachmentPoint: nil, isHud: false
+        )
+
+        index.put(av1)
+        index.put(av2)
+        index.put(attRoot)
+        index.put(attChild)
+
+        XCTAssertEqual(index.avatars().map { $0.localId }.sorted(), [1, 2])
+        XCTAssertEqual(
+            index.bodyAttachments(of: 1).map { $0.localId }.sorted(),
+            [10, 11]
+        )
+        XCTAssertTrue(index.bodyAttachments(of: 2).isEmpty)
+
+        // Re-parent attachment root from avatar 1 to avatar 2.
+        index.put(makeCullObject(
+            localId: 10, parentId: 2, attachmentPoint: 5, isHud: false
+        ))
+        XCTAssertTrue(index.bodyAttachments(of: 1).isEmpty)
+        XCTAssertEqual(
+            index.bodyAttachments(of: 2).map { $0.localId }.sorted(),
+            [10, 11]
+        )
+
+        // Toggle isHud true -> excludes root and its linked child.
+        index.put(makeCullObject(
+            localId: 10, parentId: 2, attachmentPoint: 31, isHud: true
+        ))
+        XCTAssertTrue(index.bodyAttachments(of: 2).isEmpty)
+
+        // Toggle isHud back to false -> restores root and linked child.
+        index.put(makeCullObject(
+            localId: 10, parentId: 2, attachmentPoint: 5, isHud: false
+        ))
+        XCTAssertEqual(
+            index.bodyAttachments(of: 2).map { $0.localId }.sorted(),
+            [10, 11]
+        )
+
+        // Toggle isAvatar false -> true on object 10, then back to attachment.
+        index.put(makeCullObject(
+            localId: 10, isAvatar: true, parentId: nil, attachmentPoint: nil,
+            isHud: false
+        ))
+        XCTAssertEqual(index.avatars().map { $0.localId }.sorted(), [1, 2, 10])
+        XCTAssertTrue(index.bodyAttachments(of: 2).isEmpty)
+
+        index.put(makeCullObject(
+            localId: 10, isAvatar: false, parentId: 2, attachmentPoint: 5,
+            isHud: false
+        ))
+        XCTAssertEqual(index.avatars().map { $0.localId }.sorted(), [1, 2])
+        XCTAssertEqual(
+            index.bodyAttachments(of: 2).map { $0.localId }.sorted(),
+            [10, 11]
+        )
+
+        // Remove linked child, then root, then avatar, then non-existent id.
+        index.remove(localId: 11)
+        XCTAssertEqual(index.bodyAttachments(of: 2).map { $0.localId }, [10])
+
+        index.remove(localId: 10)
+        XCTAssertTrue(index.bodyAttachments(of: 2).isEmpty)
+
+        index.remove(localId: 1)
+        XCTAssertEqual(index.avatars().map { $0.localId }, [2])
+
+        let versionBeforeNoOpRemove = index.version
+        index.remove(localId: 9999)
+        XCTAssertEqual(index.version, versionBeforeNoOpRemove)
+
+        // Clear resets both secondary indexes and increments version.
+        let versionBeforeClear = index.version
+        index.clear()
+        XCTAssertEqual(index.size, 0)
+        XCTAssertTrue(index.avatars().isEmpty)
+        XCTAssertTrue(index.bodyAttachments(of: 2).isEmpty)
+        XCTAssertGreaterThan(index.version, versionBeforeClear)
+    }
+
+    func testOctreeIndexPass1ScalesWithAvatarsAndAttachmentsNotWorldSize() {
+        let avatarCount = 100
+        let smallWorldCount = 200
+        let denseWorldCount = 10_000
+
+        func buildScene(worldCount: Int) -> (SceneCullOctreeIndex, [SceneCullObject]) {
+            let index = SceneCullOctreeIndex()
+            var all: [SceneCullObject] = []
+            all.reserveCapacity(avatarCount * 3 + worldCount)
+            var nextId: Int64 = 1
+
+            for i in 0 ..< avatarCount {
+                let avId = nextId; nextId += 1
+                let rootId = nextId; nextId += 1
+                let childId = nextId; nextId += 1
+                let x = Float(110 + (i % 10) * 4)
+                let y = Float(125 + (i / 10) * 4)
+                let av = makeCullObject(
+                    localId: avId, isAvatar: true,
+                    position: SIMD3<Float>(x, y, 25)
+                )
+                let root = makeCullObject(
+                    localId: rootId, parentId: avId,
+                    attachmentPoint: 5, isHud: false
+                )
+                let child = makeCullObject(
+                    localId: childId, parentId: rootId,
+                    attachmentPoint: nil, isHud: false
+                )
+                index.put(av)
+                index.put(root)
+                index.put(child)
+                all.append(av)
+                all.append(root)
+                all.append(child)
+            }
+
+            for j in 0 ..< worldCount {
+                let primId = nextId; nextId += 1
+                let x = Float((j % 100) * 2)
+                let y = Float(((j / 100) % 100) * 2)
+                let prim = makeCullObject(
+                    localId: primId,
+                    position: SIMD3<Float>(x, y, 25)
+                )
+                index.put(prim)
+                all.append(prim)
+            }
+            return (index, all)
+        }
+
+        let (smallIndex, _) = buildScene(worldCount: smallWorldCount)
+        let (denseIndex, denseAll) = buildScene(worldCount: denseWorldCount)
+
+        // Verify exact parity on the dense 10,300-object scene.
+        let camera = SIMD3<Float>(128, 120, 25)
+        let flat = SharedSceneCuller.collectCandidates(
+            objects: denseAll, index: denseIndex, camera: camera,
+            drawDistanceMeters: 64, culler: nil, filter: .allowAll,
+            selfLocalId: 1, isMouselook: false,
+            waterHiddenLocalIds: [], isJellyDolled: { _ in false }
+        )
+        let indexed = SharedSceneCuller.collectCandidates(
+            index: denseIndex, camera: camera, drawDistanceMeters: 64,
+            culler: nil, filter: .allowAll, selfLocalId: 1,
+            isMouselook: false, waterHiddenLocalIds: [],
+            isJellyDolled: { _ in false }
+        )
+
+        XCTAssertEqual(indexed.avatarsCount, avatarCount)
+        XCTAssertEqual(indexed.attachmentsCount, avatarCount * 2)
+        XCTAssertEqual(flat.avatarsCount, indexed.avatarsCount)
+        XCTAssertEqual(flat.attachmentsCount, indexed.attachmentsCount)
+        XCTAssertEqual(flat.culledCount, indexed.culledCount)
+        XCTAssertEqual(flat.culledAvatarIds, indexed.culledAvatarIds)
+        XCTAssertEqual(
+            flat.candidates.map { $0.object.localId }.sorted(),
+            indexed.candidates.map { $0.object.localId }.sorted()
+        )
+
+        // Measure Pass 1 (avatars() + bodyAttachments(of:) per avatar) across
+        // 20 iterations on both the 500-object and 10,300-object scenes.
+        // With O(A + K_att) secondary indexes, adding 50x more world prims
+        // does not increase Pass 1 work.
+        let iterations = 20
+
+        func measurePass1(_ index: SceneCullOctreeIndex) -> (TimeInterval, Int) {
+            let start = ProcessInfo.processInfo.systemUptime
+            var totalAttachments = 0
+            for _ in 0 ..< iterations {
+                for av in index.avatars() {
+                    totalAttachments += index.bodyAttachments(of: av.localId).count
+                }
+            }
+            return (ProcessInfo.processInfo.systemUptime - start, totalAttachments)
+        }
+
+        // Warmup
+        _ = measurePass1(smallIndex)
+        _ = measurePass1(denseIndex)
+
+        let (smallDuration, smallAttTotal) = measurePass1(smallIndex)
+        let (denseDuration, denseAttTotal) = measurePass1(denseIndex)
+
+        XCTAssertEqual(smallAttTotal, iterations * avatarCount * 2)
+        XCTAssertEqual(denseAttTotal, iterations * avatarCount * 2)
+        // A 20x larger total scene (10,300 vs 500 objects) would take ~20x
+        // longer under the O(A * N) scan; with secondary indexes both stay
+        // nearly identical (generous 6x / 50ms ceiling to avoid CI jitter).
+        XCTAssertLessThan(
+            denseDuration, max(smallDuration * 6.0, 0.05),
+            "Dense Pass 1 (\(denseDuration)s) scaled unexpectedly vs small Pass 1 (\(smallDuration)s)"
+        )
+    }
+
     // MARK: - Background prep worker
 
     func testBackgroundFramePrepWorkerPreparesOffThreadCandidatesAndInvalidatesCleanly() {

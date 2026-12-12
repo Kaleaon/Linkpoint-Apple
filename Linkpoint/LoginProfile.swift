@@ -193,3 +193,36 @@ enum LoginProfileStore {
         defaults.set(data, forKey: defaultsKey)
     }
 }
+
+/// Pure-Swift phase projection of `SessionBridge`'s `LoginState`
+/// so login retry eligibility and MFA token gating can be verified
+/// inside `LinkpointCore` without `UIKit` or `linkpoint_base`.
+enum LoginAttemptPhase: Equatable {
+    case idle
+    case working
+    case needsMfa
+    case failed
+    case connected
+}
+
+/// Whether `SessionBridge.login` may start a new login request.
+/// Allows initial login (`.idle`), retries after failure (`.failed`),
+/// and MFA code submission (`.needsMfa`) only when no live session
+/// exists; blocks `.working` and `.connected` so concurrent or
+/// duplicate logins cannot overlap.
+func canAttemptLogin(phase: LoginAttemptPhase, hasActiveSession: Bool) -> Bool {
+    guard !hasActiveSession else { return false }
+    switch phase {
+    case .idle, .failed, .needsMfa:
+        return true
+    case .working, .connected:
+        return false
+    }
+}
+
+/// Returns the MFA token to include in a login request: only when
+/// responding to an active `.needsMfa` challenge, preventing stale
+/// codes from leaking into non-MFA retries.
+func effectiveLoginMfaToken(phase: LoginAttemptPhase, mfaToken: String) -> String {
+    phase == .needsMfa ? mfaToken : ""
+}

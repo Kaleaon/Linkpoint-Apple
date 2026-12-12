@@ -6,9 +6,10 @@
 // teleportSession`): phase + destination + elapsed + the retry /
 // cancel / dismiss actions. It reads the shell mirror only — the
 // core's `teleportSession` flow is observed through
-// `SessionBridge.refreshTeleportSession()` (wired on appear; a live
-// StateFlow collector is the follow-up), and the view never claims
-// to know what the grid did beyond what the mirror holds.
+// `SessionBridge.refreshTeleportSession()` (polled every 250 ms
+// while the sheet is presented; a push-based StateFlow collector is
+// the follow-up), and the view never claims to know what the grid
+// did beyond what the mirror holds.
 //
 // Corrections applied this cycle (Android spec, cycle 17):
 // - Phases are the TRUNK enum (Models.kt:105-113, remote
@@ -37,15 +38,12 @@
 //   stays enabled while FAILED: the s236 synchronous rule fails it
 //   deterministically with "Not connected to Second Life" and
 //   launches no async work, so enabling it is safe.
-// - LANDMARK RETRY IS PENDING, never faked: there is no
-//   session-level landmark teleport verb in the trunk, and the
-//   shell does not retain the landmark id a retry would need —
-//   `retryTeleport` re-launches "Home" only (see
-//   docs/TELEPORT-UI-IOS.md). The base remote main DOES carry
-//   `teleportToLandmark(landmarkId:)` (ViewerSession.kt:2325), so
-//   the bridge's existing landmark verb call is pinned at the
-//   Kotlin level; the retry launch for a landmark is the pending
-//   half.
+// - TYPED TARGET RETRY: `TeleportSessionState` carries a typed
+//   `TeleportTarget` (home, landmark UUID + name, or SLurl region
+//   with coordinates) that survives core progress refreshes so
+//   `SessionBridge.retryTeleport()` dispatches the matching core
+//   verb across all three destination types (see
+//   docs/TELEPORT-UI-IOS.md for first-Xcode-build export pins).
 // - No orbit / teleport-target controls are built here (U-66
 //   territory). No macOS code is copied (translation, never copy).
 //

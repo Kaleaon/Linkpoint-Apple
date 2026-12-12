@@ -16,8 +16,8 @@
 //   yaw 0 = +X, lookAt up (0, 0, 1)).
 // - Orientation is a quaternion [x, y, z, w], the same convention
 //   as Environment.directionFrom, which rotates +X.
-// - forward = q·(1,0,0), up = q·(0,0,1), right = q·(0,1,0);
-//   (forward, right, up) is right-handed (forward × right = up).
+// - forward = q·(1,0,0), up = q·(0,0,1), right = q·(0,-1,0);
+//   right-handed Z-up frame (forward × up = right).
 // - Left eye is head − (IPD/2)·right, right eye head + (IPD/2)·right;
 //   eye target = eye position + forward — the exact triple Filament's
 //   Camera.lookAt(eye, target, up) takes.
@@ -131,7 +131,7 @@ enum XrCameraRig {
         precondition(ipdMeters.isFinite && ipdMeters >= 0.0, "IPD must be finite and >= 0")
         let forward = rotateVector(headOrientation, [1.0, 0.0, 0.0])
         let up = rotateVector(headOrientation, [0.0, 0.0, 1.0])
-        let right = rotateVector(headOrientation, [0.0, 1.0, 0.0])
+        let right = rotateVector(headOrientation, [0.0, -1.0, 0.0])
         let half = ipdMeters / 2.0
         let sign = (eye == .left) ? -1.0 : 1.0
         let eyePos = (0 ..< 3).map { headPosition[$0] + sign * half * right[$0] }

@@ -1,0 +1,391 @@
+// Linkpoint for iOS — Outfits workspace (Currently Worn slots 0–16,
+// uncounted attachments, My Outfits folder switching, and Save Outfit).
+//
+// iOS touch-first navigation using SwiftUI NavigationStack + .sheet
+// presentations with shell-owned safe areas and 44pt minimum touch
+// targets. Excluded from SwiftPM LinkpointCore (references
+// SessionBridge and iOS-only NavigationBarTitleDisplayMode); compiled
+// in the Xcode iOS target.
+
+import SwiftUI
+
+struct OutfitsView: View {
+    @EnvironmentObject private var bridge: SessionBridge
+
+    var body: some View {
+        OutfitsContentView(controller: bridge.wearablesController)
+            .environmentObject(bridge)
+    }
+}
+
+private struct OutfitsContentView: View {
+    @EnvironmentObject private var bridge: SessionBridge
+    @ObservedObject var controller: WearablesController
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var selectedOutfitFolder: InventoryFolderInfo?
+    @State private var showingSaveOutfitAlert = false
+    @State private var newOutfitName = ""
+
+    private var snapshot: InventorySnapshot { bridge.inventorySnapshot }
+    private var wornEntries: [WearableResolutionPolicy.Worn] { controller.wornSorted }
+    private var attachments: [InventoryItemInfo] { controller.wornAttachments(in: snapshot) }
+    private var outfits: [InventoryFolderInfo] { controller.myOutfitFolders(in: snapshot) }
+    private var totalWorn: Int { controller.currentlyWornTotal(in: snapshot) }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if !controller.supportsLiveWearablePackets {
+                    Section {
+                        Label {
+                            Text(WearablesController.liveWearablesUnavailableNotice)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        } icon: {
+                            Image(systemName: "info.circle")
+                                .foregroundStyle(.secondary)
+                        }
+                        .frame(minHeight: 44)
+                        .accessibilityIdentifier("outfits_capability_banner")
+                    }
+                }
+
+                if let notice = controller.lastNotice {
+                    Section {
+                        HStack(alignment: .center, spacing: 12) {
+                            Text(notice)
+                                .font(.footnote)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            Button("Dismiss") {
+                                controller.clearNotice()
+                            }
+                            .buttonStyle(.bordered)
+                            .frame(minHeight: 44)
+                            .accessibilityIdentifier("outfits_dismiss_notice")
+                        }
+                        .accessibilityIdentifier("outfits_notice_banner")
+                    }
+                }
+
+                Section {
+                    if wornEntries.isEmpty {
+                        Text("No worn wearables synced yet.")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .frame(minHeight: 44)
+                    } else {
+                        ForEach(wornEntries, id: \.slot.code) { entry in
+                            WornWearableRow(
+                                entry: entry,
+                                livePacketsAvailable: controller.supportsLiveWearablePackets,
+                                onTakeOff: {
+                                    Task {
+                                        _ = await controller.takeOffWearable(slot: entry.slot)
+                                    }
+                                }
+                            )
+                        }
+                    }
+                } header: {
+                    Text("Currently Worn (\(totalWorn))")
+                }
+
+                Section("Attachments (\(attachments.count))") {
+                    if attachments.isEmpty {
+                        Text("No additional attachments in Current Outfit.")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .frame(minHeight: 44)
+                    } else {
+                        ForEach(attachments) { item in
+                            WornAttachmentRow(
+                                item: item,
+                                resolvedName: snapshot.resolveLinkedItem(item).name,
+                                livePacketsAvailable: controller.supportsLiveWearablePackets,
+                                onDetach: {
+                                    Task {
+                                        _ = await controller.takeOffOrDetachItem(item)
+                                    }
+                                }
+                            )
+                        }
+                    }
+                }
+
+                Section("My Outfits (\(outfits.count))") {
+                    if outfits.isEmpty {
+                        Text("No saved outfits found in My Outfits.")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .frame(minHeight: 44)
+                    } else {
+                        ForEach(outfits) { folder in
+                            Button {
+                                selectedOutfitFolder = folder
+                            } label: {
+                                HStack {
+                                    Label(folder.name, systemImage: "hanger")
+                                    Spacer()
+                                    Image(systemName: "chevron.right")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("outfits_folder_\(folder.id.uuidString)")
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Outfits")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Done") {
+                        dismiss()
+                    }
+                    .frame(minWidth: 44, minHeight: 44)
+                }
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    if controller.isBusy {
+                        ProgressView()
+                            .accessibilityLabel("Updating outfit")
+                    }
+                    Button {
+                        Task { await controller.refreshOutfitsInventory() }
+                    } label: {
+                        Image(systemName: "arrow.clockwise")
+                            .frame(minWidth: 44, minHeight: 44)
+                    }
+                    .accessibilityLabel("Refresh Outfits")
+                    .accessibilityIdentifier("outfits_refresh_button")
+
+                    Button {
+                        newOutfitName = ""
+                        showingSaveOutfitAlert = true
+                    } label: {
+                        Label("Save", systemImage: "square.and.arrow.down")
+                            .frame(minHeight: 44)
+                    }
+                    .accessibilityLabel("Save Current Outfit")
+                    .accessibilityIdentifier("outfits_save_button")
+                }
+            }
+            .task {
+                _ = await controller.requestWearablesIfNeeded()
+                await controller.refreshOutfitsInventory()
+            }
+            .sheet(item: $selectedOutfitFolder) { folder in
+                OutfitActionSheetView(
+                    folder: folder,
+                    livePacketsAvailable: controller.supportsLiveWearablePackets,
+                    onReplace: {
+                        selectedOutfitFolder = nil
+                        Task { _ = await controller.wearOutfitFolder(folder, replace: true) }
+                    },
+                    onAdd: {
+                        selectedOutfitFolder = nil
+                        Task { _ = await controller.wearOutfitFolder(folder, replace: false) }
+                    }
+                )
+                .presentationDetents([.medium])
+            }
+            .alert("Save Current Outfit", isPresented: $showingSaveOutfitAlert) {
+                TextField("Outfit name", text: $newOutfitName)
+                Button("Save") {
+                    let name = newOutfitName
+                    Task { _ = await controller.saveCurrentOutfit(named: name) }
+                }
+                .disabled(newOutfitName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Creates a new folder in My Outfits with links to your currently worn items.")
+            }
+        }
+    }
+}
+
+private struct WornWearableRow: View {
+    let entry: WearableResolutionPolicy.Worn
+    let livePacketsAvailable: Bool
+    let onTakeOff: () -> Void
+
+    private var isMandatory: Bool { entry.isMandatoryBodyPart }
+    private var canTakeOff: Bool {
+        AgentWearablesFoundationPolicy.takeOffRowEnabled(isMandatory: isMandatory)
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(entry.slot.label)
+                        .font(.caption)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(.secondary)
+                    if isMandatory {
+                        Text("Required")
+                            .font(.caption2)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Color.secondary.opacity(0.16), in: Capsule())
+                            .foregroundStyle(
+                                Color.primary.opacity(
+                                    AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha
+                                )
+                            )
+                    } else if entry.slot.isBomLayer {
+                        Text("BoM")
+                            .font(.caption2)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Color.accentColor.opacity(0.14), in: Capsule())
+                    }
+                }
+                Text(WearableResolutionPolicy.isBlank(entry.name) ? entry.slot.label : entry.name)
+                    .font(.body)
+                    .lineLimit(1)
+                Text(
+                    isMandatory
+                        ? "Required body part cannot be removed without a replacement"
+                        : "Remove from \(entry.slot.label)"
+                )
+                .font(.caption2)
+                .foregroundStyle(
+                    isMandatory
+                        ? Color.primary.opacity(AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha)
+                        : .secondary
+                )
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            Button {
+                onTakeOff()
+            } label: {
+                Text("Take Off")
+                    .font(.subheadline)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .padding(.horizontal, 8)
+            }
+            .buttonStyle(.bordered)
+            .disabled(!canTakeOff)
+            .opacity(
+                (!canTakeOff || !livePacketsAvailable)
+                    ? AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha
+                    : 1.0
+            )
+            .accessibilityIdentifier("outfits_take_off_slot_\(entry.slot.code)")
+        }
+        .frame(minHeight: 44)
+    }
+}
+
+private struct WornAttachmentRow: View {
+    let item: InventoryItemInfo
+    let resolvedName: String
+    let livePacketsAvailable: Bool
+    let onDetach: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(WearableResolutionPolicy.isBlank(resolvedName) ? item.name : resolvedName)
+                    .font(.body)
+                    .lineLimit(1)
+                Text("Attachment")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            Button {
+                onDetach()
+            } label: {
+                Text("Detach")
+                    .font(.subheadline)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .padding(.horizontal, 8)
+            }
+            .buttonStyle(.bordered)
+            .opacity(
+                livePacketsAvailable
+                    ? 1.0
+                    : AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha
+            )
+            .accessibilityIdentifier("outfits_detach_\(item.id.uuidString)")
+        }
+        .frame(minHeight: 44)
+    }
+}
+
+private struct OutfitActionSheetView: View {
+    let folder: InventoryFolderInfo
+    let livePacketsAvailable: Bool
+    let onReplace: () -> Void
+    let onAdd: () -> Void
+
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Button {
+                        onReplace()
+                    } label: {
+                        Label {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Replace Current Outfit")
+                                Text("Replaces clothing and attachments while preserving required body parts")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        } icon: {
+                            Image(systemName: "arrow.triangle.2.circlepath")
+                        }
+                        .frame(minHeight: 44)
+                    }
+                    .opacity(
+                        livePacketsAvailable
+                            ? 1.0
+                            : AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha
+                    )
+                    .accessibilityIdentifier("outfits_sheet_replace")
+
+                    Button {
+                        onAdd()
+                    } label: {
+                        Label {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Add to Current Outfit")
+                                Text("Wears and attaches items from this folder without removing current items")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        } icon: {
+                            Image(systemName: "plus.circle")
+                        }
+                        .frame(minHeight: 44)
+                    }
+                    .opacity(
+                        livePacketsAvailable
+                            ? 1.0
+                            : AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha
+                    )
+                    .accessibilityIdentifier("outfits_sheet_add")
+                }
+            }
+            .navigationTitle(folder.name)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                        .frame(minWidth: 44, minHeight: 44)
+                }
+            }
+        }
+    }
+}

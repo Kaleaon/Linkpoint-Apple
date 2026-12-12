@@ -32,7 +32,6 @@
 // — the same zlib wrapper format; the deflated bytes differ in detail from
 // the JVM's but inflate identically, and the grid reads the inflated LLSD.
 
-import Compression
 import Foundation
 
 struct SubmeshInput {

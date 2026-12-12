@@ -84,6 +84,84 @@ final class PrimVolumeTests: XCTestCase {
         near(b[5], 0.5)
     }
 
+    // MARK: - PrimMesh.triangulated()
+
+    func testTriangulatedFallsBackToVertexOrderWhenIndicesEmpty() {
+        let face = MeshFace(
+            faceIndex: 7,
+            positions: [
+                0, 0, 0, 1, 0, 0, 0, 1, 0,
+                0, 0, 1, 1, 0, 1, 0, 1, 1,
+            ],
+            normals: [
+                0, 0, 1, 0, 0, 1, 0, 0, 1,
+                0, 0, -1, 0, 0, -1, 0, 0, -1,
+            ],
+            uvs: [
+                0, 0, 1, 0, 0, 1,
+                0.2, 0.3, 0.4, 0.5, 0.6, 0.7,
+            ],
+            indices: []
+        )
+        let tri = PrimMesh(faces: [face]).triangulated()
+        XCTAssertEqual(tri.faces.count, 2)
+        XCTAssertEqual(tri.faces[0].faceIndex, 0)
+        XCTAssertEqual(tri.faces[1].faceIndex, 1)
+        XCTAssertEqual(tri.faces[0].indices, [0, 1, 2])
+        XCTAssertEqual(tri.faces[1].indices, [0, 1, 2])
+        XCTAssertEqual(tri.faces[0].positions, [0, 0, 0, 1, 0, 0, 0, 1, 0])
+        XCTAssertEqual(tri.faces[1].positions, [0, 0, 1, 1, 0, 1, 0, 1, 1])
+        XCTAssertEqual(tri.faces[0].uvs, [0, 0, 1, 0, 0, 1])
+        XCTAssertEqual(tri.faces[1].uvs, [0.2, 0.3, 0.4, 0.5, 0.6, 0.7])
+    }
+
+    func testTriangulatedFiltersOutOfRangeIndicesAndAssignsSequentialFaceIndices() {
+        let faceA = MeshFace(
+            faceIndex: 5,
+            positions: [0, 0, 0, 1, 0, 0, 0, 1, 0],
+            normals: [0, 0, 1, 0, 0, 1, 0, 0, 1],
+            uvs: [0, 0, 1, 0, 0, 1],
+            indices: [-1, 0, 1, 0, 1, 2, 0, 1, 3]
+        )
+        let faceB = MeshFace(
+            faceIndex: 9,
+            positions: [0, 0, 1, 1, 0, 1, 1, 1, 1, 0, 1, 1],
+            normals: [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1],
+            uvs: [0, 0, 1, 0, 1, 1, 0, 1],
+            indices: [0, 1, 2, 0, 2, 3]
+        )
+        let tri = PrimMesh(faces: [faceA, faceB]).triangulated()
+        XCTAssertEqual(tri.faces.count, 3)
+        XCTAssertEqual(tri.faces.map { $0.faceIndex }, [0, 1, 2])
+        for face in tri.faces {
+            XCTAssertEqual(face.indices, [0, 1, 2])
+            XCTAssertEqual(face.vertexCount, 3)
+        }
+    }
+
+    func testTriangulatedHandlesEmptyAndTruncatedUvsWithoutCrashing() {
+        let noUvsFace = MeshFace(
+            faceIndex: 0,
+            positions: [0, 0, 0, 1, 0, 0, 0, 1, 0],
+            normals: [0, 0, 1, 0, 0, 1, 0, 0, 1],
+            uvs: [],
+            indices: [0, 1, 2]
+        )
+        let truncatedUvsFace = MeshFace(
+            faceIndex: 1,
+            positions: [0, 0, 1, 1, 0, 1, 1, 1, 1, 0, 1, 1],
+            normals: [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1],
+            uvs: [0, 0, 1, 0, 1, 1],
+            indices: [0, 1, 2, 0, 2, 3]
+        )
+        let tri = PrimMesh(faces: [noUvsFace, truncatedUvsFace]).triangulated()
+        XCTAssertEqual(tri.faces.count, 3)
+        XCTAssertEqual(tri.faces.map { $0.faceIndex }, [0, 1, 2])
+        XCTAssertTrue(tri.faces[0].uvs.isEmpty)
+        XCTAssertEqual(tri.faces[1].uvs, [0, 0, 1, 0, 1, 1])
+        XCTAssertTrue(tri.faces[2].uvs.isEmpty)
+    }
+
     // MARK: - Flexible prims (trunk `ViewerParityTest`)
 
     func testFlexDeformationRecomputesNormals() {

@@ -267,12 +267,21 @@ final class BackgroundAssetCacheEngine {
         let bucket: CacheBucket; let cache: DiskByteCache; let key: String; let data: Data; let timestampMs: Int64
     }
 
+    private struct PrefetchConfig {
+        let sceneProvider: () -> BackgroundAssetSceneSource?
+        let selfIdProvider: () -> UUID?
+        let hooks: AvatarPrefetchHooks
+        let pollIntervalMs: Int64
+    }
+
     private let cacheManager: AssetCacheManager
     private let sweepIntervalMs: Int64
     private let writePurgeThresholdBytes: Int64
     private let onOverviewChanged: ((CacheOverview) -> Void)?
 
     private let stateLock = NSLock()
+    private let writerQueue = DispatchQueue(label: "linkpoint.bgcache.writer", qos: .utility)
+    private let writerQueueKey = DispatchSpecificKey<Bool>()
     private var pendingWrites: [PendingKey: Data] = [:]
     /// Bytes held by `pendingWrites` (mirror cycle 136, trunk
     /// `pendingWriteBytes`): tracked alongside the map so the
@@ -285,14 +294,23 @@ final class BackgroundAssetCacheEngine {
     private var bytesWrittenTotal: Int64 = 0
     private var avatarPrefetchedTotal: Int64 = 0
     private var gltfCachedTotal: Int64 = 0
+    private var writerLoopWakeupsStorage: Int64 = 0
     private var writerRunning: Bool = false
-    private var writerThread: Thread?
+    private var isPaused: Bool = false
+    private var pauseGeneration: UInt64 = 0
     private var monitorTimer: DispatchSourceTimer?
     private var prefetchTimer: DispatchSourceTimer?
+    private var prefetchConfig: PrefetchConfig?
     private var lastPrefetchVersion: Int64 = -1
 
     private(set) var telemetry = BackgroundCacheTelemetry()
     var telemetryDidChange: ((BackgroundCacheTelemetry) -> Void)?
+
+    /// Number of times `drainNextWrite()` executed on `writerQueue`.
+    /// Exposed internally for idle-wakeup regression tests.
+    var writerLoopWakeups: Int64 {
+        stateLock.withLock { writerLoopWakeupsStorage }
+    }
 
     /// The glTF asset bucket the uploader shares: `AssetUploadViews`
     /// passes it to the Collada→glTF converter so converted meshes
@@ -311,39 +329,23 @@ final class BackgroundAssetCacheEngine {
         self.sweepIntervalMs = sweepIntervalMs
         self.writePurgeThresholdBytes = writePurgeThresholdBytes
         self.onOverviewChanged = onOverviewChanged
+        self.writerQueue.setSpecific(key: writerQueueKey, value: true)
     }
 
     /// Attach non-blocking write-behind hooks to every managed
     /// `DiskByteCache` and start the background writer and periodic
     /// disk-space auto-purge monitor.
     func start() {
-        stateLock.withLock {
-            guard !writerRunning else { return }
+        let shouldStart = stateLock.withLock { () -> Bool in
+            guard !writerRunning, !isPaused else { return false }
             writerRunning = true
+            isPaused = false
+            attachCacheHooksLocked()
+            return true
         }
-        attachCacheHooks()
-        let thread = Thread { [weak self] in self?.writerLoop() }
-        thread.name = "linkpoint.bgcache.writer"
-        thread.qualityOfService = .utility
-        writerThread = thread
-        thread.start()
+        guard shouldStart else { return }
 
-        let monitor = DispatchSource.makeTimerSource(queue: DispatchQueue.global(qos: .utility))
-        monitor.schedule(deadline: .now(), repeating: .milliseconds(Int(sweepIntervalMs)))
-        monitor.setEventHandler { [weak self] in
-            guard let self else { return }
-            let force = self.stateLock.withLock { () -> Bool in
-                if self.bytesSinceLastSweep >= self.writePurgeThresholdBytes {
-                    self.bytesSinceLastSweep = 0
-                    return true
-                }
-                return false
-            }
-            _ = self.runSweepInternal(force: force)
-        }
-        monitor.resume()
-        monitorTimer = monitor
-
+        startMonitorTimer()
         publishTelemetry(running: true)
     }
 
@@ -355,19 +357,22 @@ final class BackgroundAssetCacheEngine {
         hooks: AvatarPrefetchHooks,
         pollIntervalMs: Int64 = defaultPrefetchPollMs
     ) {
-        prefetchTimer?.cancel()
-        lastPrefetchVersion = -1
-        let timer = DispatchSource.makeTimerSource(queue: DispatchQueue.global(qos: .utility))
-        timer.schedule(deadline: .now(), repeating: .milliseconds(Int(pollIntervalMs)))
-        timer.setEventHandler { [weak self] in
-            guard let self, let scene = sceneProvider() else { return }
-            let version = scene.sceneVersion()
-            guard version != self.lastPrefetchVersion else { return }
-            self.lastPrefetchVersion = version
-            _ = self.prefetchAvatarAssets(scene: scene, selfId: selfIdProvider(), hooks: hooks)
+        let config = PrefetchConfig(
+            sceneProvider: sceneProvider,
+            selfIdProvider: selfIdProvider,
+            hooks: hooks,
+            pollIntervalMs: pollIntervalMs
+        )
+        let shouldSchedule = stateLock.withLock { () -> Bool in
+            prefetchConfig = config
+            lastPrefetchVersion = -1
+            return !isPaused
         }
-        timer.resume()
-        prefetchTimer = timer
+        prefetchTimer?.cancel()
+        prefetchTimer = nil
+        if shouldSchedule {
+            startPrefetchTimer(config: config)
+        }
     }
 
     /// Proactively request assets for own avatar first and nearby avatars
@@ -490,26 +495,131 @@ final class BackgroundAssetCacheEngine {
 
     /// Wait until all currently queued background writes have finished flushing to disk.
     func flushPendingWrites() {
-        while true {
-            let pending = stateLock.withLock { pendingWrites.count + writeQueue.count }
-            guard pending > 0 else { return }
-            Thread.sleep(forTimeInterval: 0.005)
+        guard DispatchQueue.getSpecific(key: writerQueueKey) == nil else { return }
+        writerQueue.sync {}
+    }
+
+    /// Pause periodic timers and async write-behind (e.g. when the app moves
+    /// to `.background`). New writes fall back to synchronous disk persistence
+    /// while already-queued `writerQueue` blocks drain before detaching
+    /// `pendingReader`.
+    func pause() {
+        let (shouldPause, generation) = stateLock.withLock { () -> (Bool, UInt64) in
+            guard writerRunning, !isPaused else { return (false, 0) }
+            isPaused = true
+            writerRunning = false
+            pauseGeneration &+= 1
+            detachBackgroundWriterHooksLocked()
+            return (true, pauseGeneration)
         }
+        guard shouldPause else { return }
+
+        prefetchTimer?.cancel(); prefetchTimer = nil
+        monitorTimer?.cancel(); monitorTimer = nil
+
+        writerQueue.async { [weak self] in
+            guard let self else { return }
+            self.stateLock.withLock {
+                guard self.isPaused, !self.writerRunning, self.pauseGeneration == generation else { return }
+                self.detachPendingReaderHooksLocked()
+            }
+        }
+
+        publishTelemetry(running: false)
+    }
+
+    /// Resume async write-behind hooks and periodic timers after `pause()`.
+    /// No-op unless the engine is currently paused.
+    func resume() {
+        let (shouldResume, config) = stateLock.withLock { () -> (Bool, PrefetchConfig?) in
+            guard isPaused else { return (false, nil) }
+            isPaused = false
+            writerRunning = true
+            attachCacheHooksLocked()
+            return (true, prefetchConfig)
+        }
+        guard shouldResume else { return }
+
+        startMonitorTimer()
+        if let config {
+            startPrefetchTimer(config: config)
+        }
+        publishTelemetry(running: true)
     }
 
     /// Detach hooks and cancel background work cleanly.
     func stop() {
-        detachCacheHooks()
+        stateLock.withLock {
+            isPaused = false
+            writerRunning = false
+            pauseGeneration &+= 1
+            detachCacheHooksLocked()
+            pendingWrites.removeAll()
+            pendingWriteBytes = 0
+            writeQueue.removeAll()
+            prefetchConfig = nil
+        }
         prefetchTimer?.cancel(); prefetchTimer = nil
         monitorTimer?.cancel(); monitorTimer = nil
-        stateLock.withLock { writerRunning = false }
-        stateLock.withLock { pendingWrites.removeAll(); pendingWriteBytes = 0; writeQueue.removeAll() }
         publishTelemetry(running: false, pendingWrites: 0)
     }
 
     // MARK: - Private
 
-    private func attachCacheHooks() {
+    private func startMonitorTimer() {
+        monitorTimer?.cancel()
+        let monitor = DispatchSource.makeTimerSource(queue: DispatchQueue.global(qos: .utility))
+        let intervalMs = max(1, Int(sweepIntervalMs))
+        let leewayMs = min(5_000, max(100, intervalMs / 10))
+        monitor.schedule(
+            deadline: .now(),
+            repeating: .milliseconds(intervalMs),
+            leeway: .milliseconds(leewayMs)
+        )
+        monitor.setEventHandler { [weak self] in
+            guard let self else { return }
+            let force: Bool? = self.stateLock.withLock {
+                guard self.writerRunning else { return nil }
+                if self.bytesSinceLastSweep >= self.writePurgeThresholdBytes {
+                    self.bytesSinceLastSweep = 0
+                    return true
+                }
+                return false
+            }
+            guard let force else { return }
+            _ = self.runSweepInternal(force: force)
+        }
+        monitor.resume()
+        monitorTimer = monitor
+    }
+
+    private func startPrefetchTimer(config: PrefetchConfig) {
+        prefetchTimer?.cancel()
+        stateLock.withLock { lastPrefetchVersion = -1 }
+        let timer = DispatchSource.makeTimerSource(queue: DispatchQueue.global(qos: .utility))
+        let intervalMs = max(1, Int(config.pollIntervalMs))
+        let leewayMs = min(1_000, max(50, intervalMs / 5))
+        timer.schedule(
+            deadline: .now(),
+            repeating: .milliseconds(intervalMs),
+            leeway: .milliseconds(leewayMs)
+        )
+        timer.setEventHandler { [weak self] in
+            guard let self, let scene = config.sceneProvider() else { return }
+            let version = scene.sceneVersion()
+            let shouldPrefetch = self.stateLock.withLock { () -> Bool in
+                guard !self.isPaused, version != self.lastPrefetchVersion else { return false }
+                self.lastPrefetchVersion = version
+                return true
+            }
+            guard shouldPrefetch else { return }
+            _ = self.prefetchAvatarAssets(scene: scene, selfId: config.selfIdProvider(), hooks: config.hooks)
+        }
+        timer.resume()
+        prefetchTimer = timer
+    }
+
+    private func attachCacheHooksLocked() {
         for (bucket, cache) in cacheManager.allDiskCaches() {
             cache.pendingReader = { [weak self] key in
                 self?.stateLock.withLock { self?.pendingWrites[PendingKey(bucket: bucket, key: key)] }
@@ -520,7 +630,19 @@ final class BackgroundAssetCacheEngine {
         }
     }
 
-    private func detachCacheHooks() {
+    private func detachBackgroundWriterHooksLocked() {
+        for (_, cache) in cacheManager.allDiskCaches() {
+            cache.backgroundWriter = nil
+        }
+    }
+
+    private func detachPendingReaderHooksLocked() {
+        for (_, cache) in cacheManager.allDiskCaches() {
+            cache.pendingReader = nil
+        }
+    }
+
+    private func detachCacheHooksLocked() {
         for (_, cache) in cacheManager.allDiskCaches() {
             cache.pendingReader = nil
             cache.backgroundWriter = nil
@@ -535,6 +657,7 @@ final class BackgroundAssetCacheEngine {
         let pk = PendingKey(bucket: bucket, key: key)
         let payloadSize = Int64(data.count)
         let accepted = stateLock.withLock { () -> Bool in
+            guard writerRunning else { return false }
             guard writeQueue.count < Self.maxPendingWriteQueue else { return false }
             // Byte cap (mirror cycle 136, trunk
             // MAX_PENDING_WRITE_BYTES): a re-enqueue of the same
@@ -548,49 +671,46 @@ final class BackgroundAssetCacheEngine {
             pendingWriteBytes += payloadSize - previousSize
             pendingWrites[pk] = data
             writeQueue.append(WriteRequest(bucket: bucket, cache: cache, key: key, data: data, timestampMs: timestampMs))
+            writerQueue.async { [weak self] in
+                self?.drainNextWrite()
+            }
             return true
         }
         if accepted { publishTelemetry() }
         return accepted
     }
 
-    private func writerLoop() {
-        while true {
-            let req: WriteRequest? = stateLock.withLock {
-                guard writerRunning || !writeQueue.isEmpty else { return nil }
-                return writeQueue.isEmpty ? nil : writeQueue.removeFirst()
-            }
-            guard let req else {
-                if !stateLock.withLock({ writerRunning }) { return }
-                Thread.sleep(forTimeInterval: 0.005)
-                continue
-            }
-            let pk = PendingKey(bucket: req.bucket, key: req.key)
-            req.cache.putImmediate(key: req.key, data: req.data, timestampMs: req.timestampMs)
-            stateLock.withLock {
-                completedWrites += 1
-                bytesWrittenTotal += Int64(req.data.count)
-                if req.bucket == .gltfAssets { gltfCachedTotal += 1 }
-                bytesSinceLastSweep += Int64(req.data.count)
-                // Drop the pending marker only when it still
-                // holds THIS payload (mirror cycle 136, trunk
-                // `pendingWrites.remove(pk, req.data)`): a
-                // re-enqueue of the same key leaves a newer
-                // payload pending, and its bytes stay counted
-                // until that request completes.
-                if pendingWrites[pk] == req.data {
-                    pendingWrites.removeValue(forKey: pk)
-                    pendingWriteBytes = max(0, pendingWriteBytes - Int64(req.data.count))
-                }
-            }
-            publishTelemetry()
+    private func drainNextWrite() {
+        let req: WriteRequest? = stateLock.withLock {
+            writerLoopWakeupsStorage += 1
+            return writeQueue.isEmpty ? nil : writeQueue.removeFirst()
         }
+        guard let req else { return }
+        let pk = PendingKey(bucket: req.bucket, key: req.key)
+        req.cache.putImmediate(key: req.key, data: req.data, timestampMs: req.timestampMs)
+        stateLock.withLock {
+            completedWrites += 1
+            bytesWrittenTotal += Int64(req.data.count)
+            if req.bucket == .gltfAssets { gltfCachedTotal += 1 }
+            bytesSinceLastSweep += Int64(req.data.count)
+            // Drop the pending marker only when it still
+            // holds THIS payload (mirror cycle 136, trunk
+            // `pendingWrites.remove(pk, req.data)`): a
+            // re-enqueue of the same key leaves a newer
+            // payload pending, and its bytes stay counted
+            // until that request completes.
+            if pendingWrites[pk] == req.data {
+                pendingWrites.removeValue(forKey: pk)
+                pendingWriteBytes = max(0, pendingWriteBytes - Int64(req.data.count))
+            }
+        }
+        publishTelemetry()
     }
 
     private func runSweepInternal(force: Bool) -> AutoPurgeSummary {
         let now = Int64(Date().timeIntervalSince1970 * 1000)
         let summary = cacheManager.autoPurgeIfNeeded(nowMs: now, forceSweep: force)
-        stateLock.withLock {
+        let snapshot = stateLock.withLock { () -> BackgroundCacheTelemetry in
             telemetry.pendingWrites = pendingWrites.count
             telemetry.pendingWriteBytes = pendingWriteBytes
             telemetry.completedWrites = completedWrites
@@ -601,14 +721,15 @@ final class BackgroundAssetCacheEngine {
             if summary.filesRemoved > 0 || summary.diskPressureActive != telemetry.lastPurge.diskPressureActive {
                 telemetry.lastPurge = summary
             }
+            return telemetry
         }
-        telemetryDidChange?(telemetry)
+        telemetryDidChange?(snapshot)
         onOverviewChanged?(cacheManager.overview())
         return summary
     }
 
     private func publishTelemetry(running: Bool? = nil, pendingWrites: Int? = nil) {
-        stateLock.withLock {
+        let snapshot = stateLock.withLock { () -> BackgroundCacheTelemetry in
             if let running { telemetry.running = running }
             telemetry.pendingWrites = pendingWrites ?? self.pendingWrites.count
             telemetry.pendingWriteBytes = self.pendingWriteBytes
@@ -616,8 +737,9 @@ final class BackgroundAssetCacheEngine {
             telemetry.bytesWrittenInBackground = bytesWrittenTotal
             telemetry.avatarAssetsPrefetched = avatarPrefetchedTotal
             telemetry.gltfAssetsCached = gltfCachedTotal
+            return telemetry
         }
-        telemetryDidChange?(telemetry)
+        telemetryDidChange?(snapshot)
     }
 
     /// Compute a deterministic SHA-256 hex cache key for local glTF /

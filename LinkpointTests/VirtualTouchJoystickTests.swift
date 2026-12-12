@@ -389,6 +389,82 @@ final class VirtualTouchJoystickTests: XCTestCase {
         XCTAssertTrue(controller.dispatchKeyDirect(.a, down: false))
         XCTAssertEqual(controller.axes.turnYaw, -0.5, accuracy: 0.0001)
     }
+
+    // MARK: - Preference-gated haptics
+
+    func testHapticsGateSuppressesFeedbackWhenPreferenceDisabled() {
+        var prefs = GraphicsRenderPreferences.default
+        XCTAssertTrue(prefs.hapticFeedbackEnabled)
+        XCTAssertTrue(
+            HapticsGate.shouldTrigger(
+                hapticsEnabled: prefs.hapticFeedbackEnabled,
+                oldValue: 0,
+                newValue: 1
+            )
+        )
+
+        prefs.hapticFeedbackEnabled = false
+        XCTAssertFalse(
+            HapticsGate.shouldTrigger(
+                hapticsEnabled: prefs.hapticFeedbackEnabled,
+                oldValue: 0,
+                newValue: 1
+            )
+        )
+        XCTAssertFalse(
+            HapticsGate.shouldTrigger(
+                hapticsEnabled: true,
+                oldValue: 2,
+                newValue: 2
+            )
+        )
+    }
+
+    #if !canImport(LinkpointCore) && canImport(UIKit)
+        @MainActor
+        func testWorldInputSettingsControlStyleChangeResetsJoystickToNeutral() {
+            let controller = liveController()
+            _ = controller.setTouchJoystick(TouchJoystickState(
+                forwardDir: 1, strafeDir: 0, turnRate: -0.5,
+                runDetent: true, active: true
+            ))
+            XCTAssertEqual(controller.axes.moveForward, 1, accuracy: 0.0001)
+
+            var routedStyle: MovementControlStyle?
+            let settingsView = WorldInputSettingsView(
+                controller: controller,
+                onControlStyleChange: { next in
+                    routedStyle = next
+                    controller.setTouchJoystick(.neutral)
+                }
+            )
+            settingsView.applyControlStyleChange(.dpad)
+
+            XCTAssertEqual(routedStyle, .dpad)
+            XCTAssertEqual(controller.touchJoystickState, .neutral)
+            XCTAssertEqual(controller.axes.moveForward, 0, accuracy: 0.0001)
+            XCTAssertEqual(controller.axes.turnYaw, 0, accuracy: 0.0001)
+            XCTAssertFalse(controller.axes.runDetent)
+        }
+
+        @MainActor
+        func testWorldInputSettingsFallbackControlStyleResetClearsJoystick() {
+            let controller = liveController()
+            _ = controller.setTouchJoystick(TouchJoystickState(
+                forwardDir: 1, strafeDir: 1, turnRate: 0,
+                runDetent: true, active: true
+            ))
+            XCTAssertEqual(controller.axes.moveForward, 1, accuracy: 0.0001)
+
+            let settingsView = WorldInputSettingsView(controller: controller)
+            settingsView.applyControlStyleChange(.dpad)
+
+            XCTAssertEqual(controller.touchJoystickState, .neutral)
+            XCTAssertEqual(controller.axes.moveForward, 0, accuracy: 0.0001)
+            XCTAssertEqual(controller.axes.moveStrafe, 0, accuracy: 0.0001)
+            XCTAssertFalse(controller.axes.runDetent)
+        }
+    #endif
 }
 
 // MARK: - Test-only helper

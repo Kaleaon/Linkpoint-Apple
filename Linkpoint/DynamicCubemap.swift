@@ -151,8 +151,8 @@ enum DynamicCubemap {
         /// The packed R11F_G11F_B10F words of one face at one
         /// level, in face order (+X -X +Y -Y +Z -Z for
         /// `levelBuffer`). A fresh array per call — the caller
-        /// owns it. The Filament 3D setImage upload shape:
-        /// zoffset is the face index.
+        /// owns it. Filament 1.81 uses per-face uploads with
+        /// `zoffset = face` and `depth = 1`.
         func faceBuffer(level: Int, face: Int) -> [UInt32] {
             let s = levelSize(level)
             let src = data[level][face]
@@ -164,16 +164,18 @@ enum DynamicCubemap {
             return words
         }
 
-        /// Word offsets of the 6 faces within `levelBuffer`
-        /// for Filament's `Texture.setImage(engine, level,
-        /// buffer, faceOffsets)` cubemap overload.
-        func faceOffsets(level: Int) -> [Int] {
-            let stride = faceBytes(level)
-            return (0 ..< DynamicCubemap.faceCount).map { $0 * stride }
+        /// Word offsets (`[UInt32]` indices) of the 6 faces within
+        /// `levelBuffer(level:)` (+X -X +Y -Y +Z -Z).
+        func faceWordOffsets(level: Int) -> [Int] {
+            let s = levelSize(level)
+            return (0 ..< DynamicCubemap.faceCount).map { $0 * s * s }
         }
 
         /// All 6 faces at `level` packed contiguously (+X -X
-        /// +Y -Y +Z -Z) as words, matching `faceOffsets`.
+        /// +Y -Y +Z -Z) as words, indexed by `faceWordOffsets(level:)`.
+        /// Filament 1.81 uses per-face uploads (`faceBuffer(level:face:)`
+        /// with `zoffset = face` and `depth = 1`) rather than the removed
+        /// `FaceOffsets` cubemap `setImage` overload.
         func levelBuffer(level: Int) -> [UInt32] {
             var words = [UInt32]()
             words.reserveCapacity(DynamicCubemap.faceCount * levelSize(level) * levelSize(level))

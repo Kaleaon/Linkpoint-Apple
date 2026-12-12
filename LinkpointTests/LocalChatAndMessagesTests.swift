@@ -1,0 +1,243 @@
+import Foundation
+import XCTest
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
+
+final class LocalChatAndMessagesTests: XCTestCase {
+    private let sampleCmdLineWords: [String: String] = [
+        "gtp": "TELEPORT_POSITION",
+        "calc": "CALC",
+        "/touch": "TOUCH",
+        "/siton": "SIT_ON",
+        "/standup": "STAND_UP",
+    ]
+
+    private func classify(
+        _ line: String,
+        luaPrefix: String = "/lua",
+        speechRange: LocalChatSpeechRange = .say,
+        channel: Int = 0,
+        cmdLineEnabled: Bool = true
+    ) -> LocalChatPipelineRoute<String> {
+        LocalChatPipeline.classify(
+            line: line,
+            luaPrefix: luaPrefix,
+            speechRange: speechRange,
+            channel: channel,
+            cmdLineEnabled: cmdLineEnabled,
+            lookupCommand: { sampleCmdLineWords[$0.lowercased()] }
+        )
+    }
+
+    // MARK: - Pipeline Precedence & Triggers
+
+    func testEmptyAndWhitespaceLinesReturnEmpty() {
+        XCTAssertEqual(classify(""), .empty)
+        XCTAssertEqual(classify("   \t\n  "), .empty)
+    }
+
+    func testLuaMacroTakesPrecedenceOverChannelAndCmdLine() {
+        XCTAssertEqual(classify("/lua print(1)"), .macro)
+        XCTAssertEqual(classify("  /lua say('hi')"), .macro)
+        // Even on a non-zero channel or with Whisper/Shout selected, /lua wins first.
+        XCTAssertEqual(classify("/lua run()", speechRange: .shout, channel: 42), .macro)
+        XCTAssertEqual(classify("/lua run()", cmdLineEnabled: false), .macro)
+    }
+
+    func testSpeechRangeAndExplicitChannelSelection() {
+        XCTAssertEqual(
+            classify("hello world", speechRange: .whisper, channel: 0),
+            .chat(text: "hello world", chatType: 0, channel: 0)
+        )
+        XCTAssertEqual(
+            classify("hello world", speechRange: .say, channel: 0),
+            .chat(text: "hello world", chatType: 1, channel: 0)
+        )
+        XCTAssertEqual(
+            classify("hello world", speechRange: .shout, channel: 0),
+            .chat(text: "hello world", chatType: 2, channel: 0)
+        )
+        XCTAssertEqual(
+            classify("hello hud", speechRange: .say, channel: 7),
+            .chat(text: "hello hud", chatType: 1, channel: 7)
+        )
+    }
+
+    func testChatTypeAndChannelTriggers() {
+        // /me preserves `/me ...` wire format and respects selected range & channel.
+        XCTAssertEqual(
+            classify("/me waves", speechRange: .say, channel: 0),
+            .chat(text: "/me waves", chatType: 1, channel: 0)
+        )
+        XCTAssertEqual(
+            classify("/ME's lantern glows", speechRange: .whisper, channel: 0),
+            .chat(text: "/ME's lantern glows", chatType: 0, channel: 0)
+        )
+        XCTAssertEqual(classify("/me"), .empty)
+        XCTAssertEqual(classify("/me   "), .empty)
+
+        // /whisper and /shout set wire chatType 0 and 2 and strip the trigger token.
+        XCTAssertEqual(
+            classify("/whisper secret", speechRange: .shout, channel: 0),
+            .chat(text: "secret", chatType: 0, channel: 0)
+        )
+        XCTAssertEqual(
+            classify("/SHOUT over here!", speechRange: .whisper, channel: 0),
+            .chat(text: "over here!", chatType: 2, channel: 0)
+        )
+        XCTAssertEqual(classify("/whisper"), .empty)
+        XCTAssertEqual(classify("/shout   "), .empty)
+
+        // /<channel> sets explicit channel and strips the channel token.
+        XCTAssertEqual(
+            classify("/1 open door", speechRange: .say, channel: 0),
+            .chat(text: "open door", chatType: 1, channel: 1)
+        )
+        XCTAssertEqual(
+            classify("/-99 dance", speechRange: .whisper, channel: 0),
+            .chat(text: "dance", chatType: 0, channel: -99)
+        )
+        // Bare /<channel> must not fall back to channel 0.
+        XCTAssertEqual(classify("/1"), .empty)
+        XCTAssertEqual(classify("/1   "), .empty)
+    }
+
+    func testCmdLineRunsOnlyOnChannelZeroAfterTriggers() {
+        // Channel 0 matches CmdLine words, including slash-prefixed words like /touch.
+        XCTAssertEqual(
+            classify("gtp 128 128 30", speechRange: .say, channel: 0),
+            .cmdLineCandidate(command: "TELEPORT_POSITION", text: "gtp 128 128 30", chatType: 1, channel: 0)
+        )
+        XCTAssertEqual(
+            classify("/touch 00000000-0000-0000-0000-000000000000", speechRange: .say, channel: 0),
+            .cmdLineCandidate(
+                command: "TOUCH",
+                text: "/touch 00000000-0000-0000-0000-000000000000",
+                chatType: 1,
+                channel: 0
+            )
+        )
+
+        // Non-zero selected channel skips CmdLine.
+        XCTAssertEqual(
+            classify("gtp 128 128 30", speechRange: .say, channel: 1),
+            .chat(text: "gtp 128 128 30", chatType: 1, channel: 1)
+        )
+
+        // /<channel> trigger skips CmdLine.
+        XCTAssertEqual(
+            classify("/1 gtp 128 128 30", speechRange: .say, channel: 0),
+            .chat(text: "gtp 128 128 30", chatType: 1, channel: 1)
+        )
+
+        // Disabled CmdLine sends as chat.
+        XCTAssertEqual(
+            classify("calc 2+2", cmdLineEnabled: false),
+            .chat(text: "calc 2+2", chatType: 1, channel: 0)
+        )
+    }
+
+    // MARK: - VoiceOver Coalescer Projection
+
+    func testLocalChatEntryCoalescerSuppressesScrollbackAndAnnouncesNew() {
+        let coalescer = ChatAnnouncementCoalescer(throttleMs: 1_500)
+        let historyLine = LocalChatEntry(
+            id: 1,
+            kind: .local,
+            fromId: UUID(),
+            fromName: "Alice",
+            text: "Old scrollback",
+            outgoing: false,
+            timestampMs: 1_000,
+            history: true,
+            isMention: false
+        )
+        // First ingest establishes high-water mark (suppresses scrollback).
+        XCTAssertFalse(coalescer.ingest([historyLine.accessibleEntry]))
+        XCTAssertNil(coalescer.flush(nowMs: 2_000))
+
+        let liveLine = LocalChatEntry(
+            id: 2,
+            kind: .local,
+            fromId: UUID(),
+            fromName: "Bob",
+            text: "Hello there",
+            outgoing: false,
+            timestampMs: 2_500,
+            history: false,
+            isMention: false
+        )
+        XCTAssertTrue(coalescer.ingest([historyLine.accessibleEntry, liveLine.accessibleEntry]))
+        let spoken = coalescer.flush(nowMs: 3_000)
+        XCTAssertNotNil(spoken)
+        XCTAssertTrue(spoken?.contains("Bob") == true)
+        XCTAssertTrue(spoken?.contains("Hello there") == true)
+    }
+
+    // MARK: - 1-on-1 IM Thread Grouping
+
+    func testImThreadBuilderGroupsSortsAndTracksDetachedState() {
+        let aliceId = UUID()
+        let bobId = UUID()
+        let entries: [ImChatEntry] = [
+            ImChatEntry(
+                id: 1,
+                partnerId: aliceId,
+                fromId: aliceId,
+                fromName: "Alice Resident",
+                text: "Hey!",
+                outgoing: false,
+                timestampMs: 1_000,
+                offline: false,
+                history: false,
+                isMention: false
+            ),
+            ImChatEntry(
+                id: 2,
+                partnerId: bobId,
+                fromId: bobId,
+                fromName: "Bob Resident",
+                text: "@You ping",
+                outgoing: false,
+                timestampMs: 2_000,
+                offline: false,
+                history: false,
+                isMention: true
+            ),
+            ImChatEntry(
+                id: 3,
+                partnerId: aliceId,
+                fromId: nil,
+                fromName: "Me",
+                text: "On my way",
+                outgoing: true,
+                timestampMs: 3_000,
+                offline: false,
+                history: false,
+                isMention: false
+            ),
+        ]
+
+        let threads = ImThreadBuilder.threads(
+            from: entries,
+            detachedPartners: [bobId]
+        )
+        XCTAssertEqual(threads.count, 2)
+        // Alice has the newest message (timestamp 3000) so she sorts first,
+        // and her display name comes from her incoming line (not outgoing "Me").
+        XCTAssertEqual(threads[0].partnerId, aliceId)
+        XCTAssertEqual(threads[0].partnerName, "Alice Resident")
+        XCTAssertEqual(threads[0].messageCount, 2)
+        XCTAssertFalse(threads[0].isDetached)
+        XCTAssertFalse(threads[0].hasMention)
+
+        XCTAssertEqual(threads[1].partnerId, bobId)
+        XCTAssertEqual(threads[1].partnerName, "Bob Resident")
+        XCTAssertEqual(threads[1].messageCount, 1)
+        XCTAssertTrue(threads[1].isDetached)
+        XCTAssertTrue(threads[1].hasMention)
+    }
+}
