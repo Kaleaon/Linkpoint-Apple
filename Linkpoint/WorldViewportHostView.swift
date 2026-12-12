@@ -586,9 +586,11 @@ private final class SnapshotViewportCaptureBox {
     weak var anchorView: UIView?
 
     func captureImage() -> UIImage? {
-        guard let anchor = anchorView,
-              let targetView = hostingViewControllerView(from: anchor) ?? anchor.superview ?? anchor,
-              targetView.bounds.width > 0,
+        guard let anchor = anchorView else {
+            return nil
+        }
+        let targetView = hostingViewControllerView(from: anchor) ?? anchor.superview ?? anchor
+        guard targetView.bounds.width > 0,
               targetView.bounds.height > 0 else {
             return nil
         }
