@@ -287,6 +287,7 @@ private struct GroupChatInviteRowView: View {
 /// (the trunk's LaunchedEffect(gid)); leaving closes the view.
 private struct GroupSessionView: View {
     @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
     let groupId: UUID
     let groupName: String
     let onBack: () -> Void
@@ -407,7 +408,19 @@ private struct GroupSessionView: View {
                 Divider()
             }
 
-            GroupTranscriptView(lines: lines)
+            GroupTranscriptView(lines: lines, onOpenProfile: { line in
+                let targetId = line.fromId
+                    ?? (line.outgoing
+                        ? lifecycleStore.selfId
+                        : socialChatStore.resolveResidentId(
+                            name: line.fromName,
+                            selfId: lifecycleStore.selfId,
+                            signedInDisplayName: lifecycleStore.signedInDisplayName
+                        ))
+                guard let targetId else { return }
+                let displayName = line.fromName.isEmpty ? "Resident" : line.fromName
+                socialChatStore.openProfile(id: targetId, name: displayName)
+            })
             GroupSessionComposerView(
                 hint: "Message \(resolvedName)",
                 onSend: { line in socialChatStore.sendGroupChat(groupId: groupId, text: line) }
@@ -463,6 +476,7 @@ private struct GroupTranscriptView: View {
     @Environment(\.linkpointReduceMotion) private var linkpointReduceMotion
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     let lines: [GroupChatEntry]
+    let onOpenProfile: (GroupChatEntry) -> Void
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -477,10 +491,17 @@ private struct GroupTranscriptView: View {
                         ForEach(lines) { line in
                             VStack(alignment: .leading, spacing: 2) {
                                 HStack(spacing: 8) {
-                                    Text(line.fromName)
-                                        .linkpointFont(.subheadline)
-                                        .fontWeight(.bold)
-                                        .foregroundStyle(line.outgoing || line.isMention ? Color.accentColor : Color.secondary)
+                                    Button {
+                                        onOpenProfile(line)
+                                    } label: {
+                                        Text(line.fromName)
+                                            .linkpointFont(.subheadline)
+                                            .fontWeight(.bold)
+                                            .foregroundStyle(line.outgoing || line.isMention ? Color.accentColor : Color.secondary)
+                                            .frame(minHeight: 44, alignment: .leading)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel("Open profile for \(line.fromName)")
                                     Text(Date(timeIntervalSince1970: TimeInterval(line.timestampMs) / 1000), format: .dateTime.hour().minute())
                                         .linkpointFont(.caption)
                                         .foregroundStyle(.secondary)
@@ -500,12 +521,18 @@ private struct GroupTranscriptView: View {
                                     .background(line.isMention ? Color.accentColor.opacity(0.15) : Color.clear)
                                     .clipShape(RoundedRectangle(cornerRadius: 6))
                                 if line.isMention {
-                                    Text("\(line.fromName) mentioned you")
-                                        .linkpointFont(.caption)
-                                        .fontWeight(.bold)
-                                        .foregroundStyle(Color.accentColor)
-                                        .accessibilityLabel("\(line.fromName) mentioned you")
-                                        .linkpointPoliteStatus("\(line.fromName) mentioned you")
+                                    Button {
+                                        onOpenProfile(line)
+                                    } label: {
+                                        Text("\(line.fromName) mentioned you")
+                                            .linkpointFont(.caption)
+                                            .fontWeight(.bold)
+                                            .foregroundStyle(Color.accentColor)
+                                            .frame(minHeight: 44, alignment: .leading)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel("\(line.fromName) mentioned you. Tap to open profile.")
+                                    .linkpointPoliteStatus("\(line.fromName) mentioned you")
                                 }
                             }
                             .id(line.id)

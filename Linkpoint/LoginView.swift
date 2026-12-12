@@ -75,6 +75,10 @@ struct LoginView: View {
     @State private var selectedDest: SlurlDestination?
     @State private var remember: Bool
     @State private var gridMenuOpen = false
+    @State private var addingCustomGrid = false
+    @State private var customGridName = ""
+    @State private var customGridUri = ""
+    @State private var logoAnimationEnabled = true
     @State private var startMenuOpen = false
     @State private var joinSheetOpen = false
     @State private var languageSheetOpen = false
@@ -208,6 +212,29 @@ struct LoginView: View {
         }
     }
 
+    private var viewerVersionLine: String {
+        String(
+            localized: "shell.login.viewer_version",
+            defaultValue: "Linkpoint Viewer {version}",
+            bundle: .main,
+            locale: locale
+        ).substitutingPlaceholders(["version": installedAppVersion()])
+    }
+
+    private func profileChipLabel(_ profile: LoginProfile) -> String {
+        "\(profile.name) · \(SessionBridge.grid(forKey: profile.gridKey).label)"
+    }
+
+    private func saveCustomGridFromForm() {
+        let trimmedName = customGridName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedUri = customGridUri.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedName.isEmpty, !trimmedUri.isEmpty else { return }
+        grid = linkpoint_base.Grid(key: "custom", label: trimmedName, loginUrl: trimmedUri)
+        customGridName = ""
+        customGridUri = ""
+        addingCustomGrid = false
+    }
+
     /// Applies an external SLurl destination received while
     /// disconnected (mirror cycle 74, Android
     /// LoginScreen.kt:92-100 `LaunchedEffect(pendingLoginDest)`):
@@ -267,14 +294,14 @@ struct LoginView: View {
                         }
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel(LinkpointLogoSpec.defaultFullContentDescription)
+                        .accessibilityHint(Text(LocalizedStringKey("login.toggle_logo_animation")))
                         .accessibilityAddTraits(.isImage)
-                        Text(String(
-                            format: String(localized: "shell_login_viewer_version", locale: locale),
-                            locale: locale,
-                            installedAppVersion()
-                        ))
-                        .linkpointFont(15)
-                        .foregroundStyle(.secondary)
+                        .onTapGesture {
+                            logoAnimationEnabled.toggle()
+                        }
+                        Text(viewerVersionLine)
+                            .linkpointFont(15)
+                            .foregroundStyle(.secondary)
                         // O3 spec §3 (mirror cycle 137, pc e044a841): the logo
                         // lockup and version line serve as the production header;
                         // the internal screen code (LOGIN · 4010) is not rendered.
@@ -293,6 +320,10 @@ struct LoginView: View {
                                 ForEach(SessionBridge.grids, id: \.key) { candidate in
                                     Button(candidate.label) { grid = candidate }
                                 }
+                                Divider()
+                                Button(LocalizedStringKey("login.add_custom_grid")) {
+                                    addingCustomGrid = true
+                                }
                             } label: {
                                 HStack {
                                     Text(grid.label)
@@ -305,6 +336,59 @@ struct LoginView: View {
                                 .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
                             }
                             .disabled(working)
+
+                            if addingCustomGrid {
+                                VStack(alignment: .leading, spacing: 8) {
+                                    Text(LocalizedStringKey("login.grid_name"))
+                                        .linkpointFont(12)
+                                        .foregroundStyle(.secondary)
+                                    TextField(
+                                        LocalizedStringKey("login.grid_name_placeholder"),
+                                        text: $customGridName
+                                    )
+                                    .textInputAutocapitalization(.words)
+                                    .disableAutocorrection(true)
+                                    .disabled(working)
+                                    .padding(.horizontal, 12)
+                                    .frame(minHeight: 44)
+                                    .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
+                                    Text(LocalizedStringKey("login.login_uri"))
+                                        .linkpointFont(12)
+                                        .foregroundStyle(.secondary)
+                                    TextField(
+                                        LocalizedStringKey("login.login_uri_placeholder"),
+                                        text: $customGridUri
+                                    )
+                                    .textInputAutocapitalization(.never)
+                                    .disableAutocorrection(true)
+                                    .keyboardType(.URL)
+                                    .disabled(working)
+                                    .padding(.horizontal, 12)
+                                    .frame(minHeight: 44)
+                                    .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
+                                    HStack(spacing: 8) {
+                                        Button(LocalizedStringKey("login.save_custom_grid")) {
+                                            saveCustomGridFromForm()
+                                        }
+                                        .buttonStyle(.borderedProminent)
+                                        .controlSize(.large)
+                                        .disabled(
+                                            working
+                                                || customGridName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                                || customGridUri.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                        )
+                                        Button(LocalizedStringKey("login.cancel_adding_grid"), role: .cancel) {
+                                            addingCustomGrid = false
+                                            customGridName = ""
+                                            customGridUri = ""
+                                        }
+                                        .buttonStyle(.bordered)
+                                        .controlSize(.large)
+                                        .disabled(working)
+                                    }
+                                }
+                                .padding(.top, 4)
+                            }
                         }
 
                         // Saved profiles stay hidden on first run when no
@@ -329,7 +413,7 @@ struct LoginView: View {
                                                 } label: {
                                                     HStack(spacing: 4) {
                                                         Image(systemName: "person.crop.circle.badge.checkmark")
-                                                        Text(verbatim: "\(profile.name) · \(SessionBridge.grid(forKey: profile.gridKey).label)")
+                                                        Text(profileChipLabel(profile))
                                                     }
                                                     .padding(.horizontal, 12)
                                                     .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
@@ -367,7 +451,17 @@ struct LoginView: View {
                                         }
                                         .layoutPriority(1)
                                         .disabled(working)
+                                        .accessibilityLabel(Text(LocalizedStringKey("login.select_saved_profile")))
                                         .accessibilityIdentifier("login_profile_picker")
+                                        Button { saveProfileFromForm() } label: {
+                                            Text(LocalizedStringKey("login.save_profile"))
+                                                .lineLimit(1)
+                                                .minimumScaleFactor(0.75)
+                                        }
+                                        .buttonStyle(.bordered)
+                                        .controlSize(.large)
+                                        .disabled(working || name.trimmingCharacters(in: .whitespaces).isEmpty)
+                                        .accessibilityIdentifier("login_save_profile")
                                         Button { removeSelectedProfile() } label: {
                                             Text(LocalizedStringKey("login.remove_profile"))
                                                 .lineLimit(1)
@@ -387,7 +481,16 @@ struct LoginView: View {
                             .accessibilityIdentifier("login_saved_profiles_disclosure")
                         }
 
-                        TextField(LocalizedStringKey("login.avatar_name"), text: $name)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(LocalizedStringKey("login.avatar_name"))
+                                .linkpointFont(12)
+                                .foregroundStyle(.secondary)
+                            TextField(
+                                text: $name,
+                                prompt: Text(LocalizedStringKey("login.avatar_name_example"))
+                            ) {
+                                Text(LocalizedStringKey("login.avatar_name"))
+                            }
                             .textInputAutocapitalization(.never)
                             .disableAutocorrection(true)
                             .textContentType(.username)
@@ -398,6 +501,7 @@ struct LoginView: View {
                             .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
                             .submitLabel(.next)
                             .onSubmit { focusedField = .password }
+                        }
 
                         if hasAvatarName {
                             HStack {
@@ -746,6 +850,7 @@ struct LoginView: View {
                                 Image(systemName: "globe")
                             }
                         }
+                        .accessibilityHint(Text(LocalizedStringKey("login.open_settings")))
                         .accessibilityIdentifier("language-settings")
 
                         Button {
@@ -757,6 +862,7 @@ struct LoginView: View {
                                 Image(systemName: "paintbrush")
                             }
                         }
+                        .accessibilityHint(Text(LocalizedStringKey("login.open_settings")))
                         .accessibilityIdentifier("appearance-settings")
 
                         Button {

@@ -25,186 +25,12 @@ struct VoiceMixerView: View {
     var body: some View {
         NavigationStack {
             List {
-                // Self-moderator-mute banner (VoiceEvent.SelfModeratorMuted):
-                // carries NO moderator name (O-B8.12-7) and never re-enables mic.
-                if let notice = voiceStore.selfModeratorMutedNotice {
-                    Section {
-                        HStack(alignment: .top) {
-                            Text(notice)
-                                .linkpointFont(.callout)
-                            Spacer()
-                            Button("Dismiss") {
-                                voiceStore.dismissSelfModeratorMuteNotice()
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                        }
-                    }
-                }
-
-                // Voice channel connection & reactive mute controls.
-                Section("Voice channel") {
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack {
-                            Label(
-                                voiceStore.voiceConnected ? voiceStore.voiceChannelLabel : "Not connected",
-                                systemImage: voiceStore.voiceConnected ? "waveform.circle.fill" : "waveform.circle"
-                            )
-                            .linkpointFont(.headline)
-                            Spacer()
-                            if voiceStore.voiceListenOnly {
-                                Text("Listen-only")
-                                    .linkpointFont(.caption, weight: .semibold)
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 3)
-                                    .background(Color.orange.opacity(0.18))
-                                    .clipShape(Capsule())
-                            }
-                        }
-
-                        Text(voiceStore.voiceAvailability.statusText)
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(.secondary)
-
-                        if let status = voiceStore.voiceStatusMessage {
-                            Text(status)
-                                .linkpointFont(.footnote)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-
-                    // Join / Leave controls
-                    HStack(spacing: 10) {
-                        if voiceStore.voiceConnected || voiceStore.voiceConnecting {
-                            Button(role: .destructive) {
-                                voiceStore.leaveVoice(userInitiated: true)
-                            } label: {
-                                Label(
-                                    voiceStore.voiceConnecting ? "Cancel join" : "Leave voice",
-                                    systemImage: "phone.down.fill"
-                                )
-                                .frame(maxWidth: .infinity)
-                            }
-                            .buttonStyle(.borderedProminent)
-                            .accessibilityIdentifier("voice_mixer_leave_button")
-                        } else {
-                            Button {
-                                voiceStore.joinSpatialVoice()
-                            } label: {
-                                Label("Join spatial voice", systemImage: "mic.fill")
-                                    .frame(maxWidth: .infinity)
-                            }
-                            .buttonStyle(.borderedProminent)
-                            .disabled(!voiceStore.voiceAvailability.permitsJoin)
-                            .accessibilityIdentifier("voice_mixer_join_spatial_button")
-                        }
-                    }
-
-                    // Single-source reactive mute button observing voiceStore.microphoneMuted
-                    Button {
-                        voiceStore.toggleMicrophoneMute()
-                    } label: {
-                        HStack {
-                            Label(
-                                voiceStore.microphoneMuted ? "Microphone muted" : "Microphone live",
-                                systemImage: voiceStore.microphoneMuted ? "mic.slash.fill" : "mic.fill"
-                            )
-                            Spacer()
-                            Text(voiceStore.microphoneMuted ? "Unmute" : "Mute")
-                                .linkpointFont(.subheadline, weight: .semibold)
-                        }
-                    }
-                    .tint(voiceStore.microphoneMuted ? .secondary : .green)
-                    .disabled(voiceStore.voiceListenOnly && voiceStore.voiceMicrophonePermissionDenied)
-                    .accessibilityIdentifier("voice_mixer_mute_button")
-
-                    if voiceStore.voiceMicrophonePermissionDenied {
-                        HStack {
-                            Text("Microphone access is off in iOS Settings. Voice runs in listen-only mode.")
-                                .linkpointFont(.footnote)
-                                .foregroundStyle(.secondary)
-                            Spacer()
-                            Button("Settings") {
-                                if let url = URL(string: UIApplication.openSettingsURLString) {
-                                    UIApplication.shared.open(url)
-                                }
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                        }
-                    }
-                }
-
-                // Group voice join (multi-agent channels)
-                if !socialChatStore.groupMemberships.isEmpty {
-                    Section("Group voice") {
-                        ForEach(socialChatStore.groupMemberships) { group in
-                            HStack {
-                                Text(group.name)
-                                    .linkpointFont(.body)
-                                Spacer()
-                                Button("Join") {
-                                    voiceStore.joinGroupVoice(groupId: group.id, groupName: group.name)
-                                }
-                                .buttonStyle(.bordered)
-                                .controlSize(.small)
-                                .disabled(voiceStore.voiceConnecting || !voiceStore.voiceAvailability.permitsJoin)
-                            }
-                        }
-                    }
-                }
-
-                // Nearby speakers with speaking meters, per-speaker gain sliders,
-                // personal mute buttons, and separated moderator context menu.
-                Section("Nearby speakers") {
-                    if voiceStore.voiceParticipants.isEmpty {
-                        Text(
-                            voiceStore.voiceConnected
-                                ? "No other speakers in voice range right now."
-                                : "Join spatial or group voice to see active speakers and adjust volumes."
-                        )
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(.secondary)
-                    } else {
-                        ForEach(voiceStore.voiceParticipants) { row in
-                            VoiceMixerParticipantRow(row: row)
-                        }
-                    }
-                }
-
-                // Embedded moderation status line (D-VMM-7)
-                if let moderationStatus = voiceStore.voiceModerationStatus {
-                    Section("Moderation") {
-                        Text(moderationStatus)
-                            .linkpointFont(.callout)
-                    }
-                }
-
-                // Quick voice-processing settings + SoundSettingsView entry
-                Section("Voice processing") {
-                    AccessibleSwitchRow(title: "Echo cancellation", isOn: Binding(
-                        get: { voiceStore.voiceProcessingSettings.echoCancellation },
-                        set: { voiceStore.setEchoCancellation($0) }
-                    ))
-                    AccessibleSwitchRow(title: "Automatic gain control", isOn: Binding(
-                        get: { voiceStore.voiceProcessingSettings.automaticGainControl },
-                        set: { voiceStore.setAutomaticGainControl($0) }
-                    ))
-                    Stepper(
-                        "Noise suppression: \(voiceStore.voiceProcessingSettings.noiseSuppressionName)",
-                        value: Binding(
-                            get: { voiceStore.voiceProcessingSettings.noiseSuppressionLevel },
-                            set: { voiceStore.setNoiseSuppressionLevel($0) }
-                        ),
-                        in: VoiceProcessingSettingsValue.nsNone ... VoiceProcessingSettingsValue.nsVeryHigh
-                    )
-                    Button {
-                        showingSoundSettings = true
-                    } label: {
-                        Label("All sound & audio settings", systemImage: "speaker.wave.2.fill")
-                    }
-                    .accessibilityIdentifier("voice_mixer_open_sound_settings")
-                }
+                selfModeratorSection
+                voiceChannelSection
+                groupVoiceSection
+                nearbySpeakersSection
+                moderationSection
+                voiceProcessingSection
             }
             .linkpointFormSurface()
             .linkpointFont(.body)
@@ -223,6 +49,205 @@ struct VoiceMixerView: View {
                 // mixer opens (availability and participants stream reactively).
                 voiceStore.refreshModerationContext()
             }
+        }
+    }
+
+    @ViewBuilder
+    private var selfModeratorSection: some View {
+        // Self-moderator-mute banner (VoiceEvent.SelfModeratorMuted):
+        // carries NO moderator name (O-B8.12-7) and never re-enables mic.
+        if let notice = voiceStore.selfModeratorMutedNotice {
+            Section {
+                HStack(alignment: .top) {
+                    Text(notice)
+                        .linkpointFont(.callout)
+                    Spacer()
+                    Button("Dismiss") {
+                        voiceStore.dismissSelfModeratorMuteNotice()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var voiceChannelSection: some View {
+        // Voice channel connection & reactive mute controls.
+        Section("Voice channel") {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Label(
+                        voiceStore.voiceConnected ? voiceStore.voiceChannelLabel : "Not connected",
+                        systemImage: voiceStore.voiceConnected ? "waveform.circle.fill" : "waveform.circle"
+                    )
+                    .linkpointFont(.headline)
+                    Spacer()
+                    if voiceStore.voiceListenOnly {
+                        Text("Listen-only")
+                            .linkpointFont(.caption, weight: .semibold)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(Color.orange.opacity(0.18))
+                            .clipShape(Capsule())
+                    }
+                }
+
+                Text(voiceStore.voiceAvailability.statusText)
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+
+                if let status = voiceStore.voiceStatusMessage {
+                    Text(status)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            // Join / Leave controls
+            HStack(spacing: 10) {
+                if voiceStore.voiceConnected || voiceStore.voiceConnecting {
+                    Button(role: .destructive) {
+                        voiceStore.leaveVoice(userInitiated: true)
+                    } label: {
+                        Label(
+                            voiceStore.voiceConnecting ? "Cancel join" : "Leave voice",
+                            systemImage: "phone.down.fill"
+                        )
+                        .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("voice_mixer_leave_button")
+                } else {
+                    Button {
+                        voiceStore.joinSpatialVoice()
+                    } label: {
+                        Label("Join spatial voice", systemImage: "mic.fill")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!voiceStore.voiceAvailability.permitsJoin)
+                    .accessibilityIdentifier("voice_mixer_join_spatial_button")
+                }
+            }
+
+            // Single-source reactive mute button observing voiceStore.microphoneMuted
+            Button {
+                voiceStore.toggleMicrophoneMute()
+            } label: {
+                HStack {
+                    Label(
+                        voiceStore.microphoneMuted ? "Microphone muted" : "Microphone live",
+                        systemImage: voiceStore.microphoneMuted ? "mic.slash.fill" : "mic.fill"
+                    )
+                    Spacer()
+                    Text(voiceStore.microphoneMuted ? "Unmute" : "Mute")
+                        .linkpointFont(.subheadline, weight: .semibold)
+                }
+            }
+            .tint(voiceStore.microphoneMuted ? .secondary : .green)
+            .disabled(voiceStore.voiceListenOnly && voiceStore.voiceMicrophonePermissionDenied)
+            .accessibilityIdentifier("voice_mixer_mute_button")
+
+            if voiceStore.voiceMicrophonePermissionDenied {
+                HStack {
+                    Text("Microphone access is off in iOS Settings. Voice runs in listen-only mode.")
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Settings") {
+                        if let url = URL(string: UIApplication.openSettingsURLString) {
+                            UIApplication.shared.open(url)
+                        }
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var groupVoiceSection: some View {
+        // Group voice join (multi-agent channels)
+        if !socialChatStore.groupMemberships.isEmpty {
+            Section("Group voice") {
+                ForEach(socialChatStore.groupMemberships) { group in
+                    HStack {
+                        Text(group.name)
+                            .linkpointFont(.body)
+                        Spacer()
+                        Button("Join") {
+                            voiceStore.joinGroupVoice(groupId: group.id.uuidString, groupName: group.name)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .disabled(voiceStore.voiceConnecting || !voiceStore.voiceAvailability.permitsJoin)
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var nearbySpeakersSection: some View {
+        // Nearby speakers with speaking meters, per-speaker gain sliders,
+        // personal mute buttons, and separated moderator context menu.
+        Section("Nearby speakers") {
+            if voiceStore.voiceParticipants.isEmpty {
+                Text(
+                    voiceStore.voiceConnected
+                        ? "No other speakers in voice range right now."
+                        : "Join spatial or group voice to see active speakers and adjust volumes."
+                )
+                .linkpointFont(.footnote)
+                .foregroundStyle(.secondary)
+            } else {
+                ForEach(voiceStore.voiceParticipants) { row in
+                    VoiceMixerParticipantRow(row: row)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var moderationSection: some View {
+        // Embedded moderation status line (D-VMM-7)
+        if let moderationStatus = voiceStore.voiceModerationStatus {
+            Section("Moderation") {
+                Text(moderationStatus)
+                    .linkpointFont(.callout)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var voiceProcessingSection: some View {
+        // Quick voice-processing settings + SoundSettingsView entry
+        Section("Voice processing") {
+            AccessibleSwitchRow(title: "Echo cancellation", isOn: Binding(
+                get: { voiceStore.voiceProcessingSettings.echoCancellation },
+                set: { voiceStore.setEchoCancellation($0) }
+            ))
+            AccessibleSwitchRow(title: "Automatic gain control", isOn: Binding(
+                get: { voiceStore.voiceProcessingSettings.automaticGainControl },
+                set: { voiceStore.setAutomaticGainControl($0) }
+            ))
+            Stepper(
+                "Noise suppression: \(voiceStore.voiceProcessingSettings.noiseSuppressionName)",
+                value: Binding(
+                    get: { voiceStore.voiceProcessingSettings.noiseSuppressionLevel },
+                    set: { voiceStore.setNoiseSuppressionLevel($0) }
+                ),
+                in: VoiceProcessingSettingsValue.nsNone ... VoiceProcessingSettingsValue.nsVeryHigh
+            )
+            Button {
+                showingSoundSettings = true
+            } label: {
+                Label("All sound & audio settings", systemImage: "speaker.wave.2.fill")
+            }
+            .accessibilityIdentifier("voice_mixer_open_sound_settings")
         }
     }
 }
@@ -251,7 +276,7 @@ private struct VoiceMixerParticipantRow: View {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
                         Image(systemName: row.speaking ? "waveform" : "person.fill")
-                            .foregroundStyle(row.speaking ? .green : .secondary)
+                            .foregroundStyle(row.speaking ? Color.green : Color.secondary)
                         Text(row.displayName)
                             .linkpointFont(.body, weight: .medium)
                     }

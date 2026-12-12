@@ -89,6 +89,13 @@ final class TeleportStore {
 
     /// Epoch-guarded store behind `teleportSession` (s236 race hardening).
     @ObservationIgnored private let teleportSessionStore = TeleportSessionStore()
+    /// Active app locale provider forwarded to `TeleportSessionStore` so local
+    /// teleport status strings render in the selected language (U-63).
+    var localeProvider: () -> Locale {
+        get { teleportSessionStore.localeProvider }
+        set { teleportSessionStore.localeProvider = newValue }
+    }
+
     /// Last requested teleport target, retained so `retryTeleport()` can
     /// re-execute Home, direct-handle, named-region, or SLurl teleports.
     @ObservationIgnored private var lastTeleportTarget: TeleportTarget?

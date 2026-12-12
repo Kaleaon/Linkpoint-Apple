@@ -372,127 +372,148 @@ enum TornOffConversations {
 // `ImChatEntry` lives in `LocalChatModel.swift` so both `LinkpointCore`
 // (SwiftPM tests) and the `Linkpoint` app target share a single definition.
 
-// MARK: - Detached conversation sheet
+#if canImport(UIKit)
 
-/// A torn-off IM conversation, in iOS form: a sheet (never a
-/// floating desktop window) rendering the same stitched entries
-/// as the Messages pane and sending through the same session
-/// verb (`SessionBridge.sendInstantMessage`). Reattach returns
-/// the conversation to the pane only — the pc's windowClosed
-/// arm, in sheet form.
-///
-/// Host: none yet — the Messages view does not exist on iOS
-/// (LinkpointApp.swift: the chat.im builder is deliberately
-/// unwired), so nothing presents this sheet today (O-139-4).
-/// The sheet, the registry and the verbs are the landable
-/// shell-side piece; the host lands with the Messages view.
-struct DetachedConversationSheet: View {
-    @Environment(SocialChatStore.self) private var socialChatStore
-    @Environment(\.dismiss) private var dismiss
+    // MARK: - Detached conversation sheet
 
-    let partnerId: UUID
-    let partnerName: String
+    /// A torn-off IM conversation, in iOS form: a sheet (never a
+    /// floating desktop window) rendering the same stitched entries
+    /// as the Messages pane and sending through the same session
+    /// verb (`SessionBridge.sendInstantMessage`). Reattach returns
+    /// the conversation to the pane only — the pc's windowClosed
+    /// arm, in sheet form.
+    struct DetachedConversationSheet: View {
+        @Environment(SocialChatStore.self) private var socialChatStore
+        @Environment(SessionLifecycleStore.self) private var lifecycleStore
+        @Environment(\.dismiss) private var dismiss
 
-    @State private var text = ""
-    @StateObject private var errorFeedback = ActionErrorFeedbackState()
+        let partnerId: UUID
+        let partnerName: String
+        var onOpenProfile: ((UUID, String) -> Void)?
 
-    private var lines: [ImChatEntry] {
-        socialChatStore.imChatEntries.filter { $0.partnerId == partnerId }
-    }
+        @State private var text = ""
+        @StateObject private var errorFeedback = ActionErrorFeedbackState()
 
-    var body: some View {
-        NavigationStack {
-            VStack(spacing: 0) {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 6) {
-                        if lines.isEmpty {
-                            Text("No messages with \(partnerName) in this session yet.")
-                                .foregroundStyle(.secondary)
-                                .padding(12)
-                        } else {
-                            ForEach(lines) { line in
-                                VStack(alignment: .leading, spacing: 2) {
-                                    HStack(spacing: 8) {
-                                        Text(line.fromName)
-                                            .fontWeight(.bold)
-                                            .foregroundStyle(line.outgoing || line.isMention ? Color.accentColor : Color.secondary)
-                                        Text(Date(timeIntervalSince1970: TimeInterval(line.timestampMs) / 1000), format: .dateTime.hour().minute())
-                                            .linkpointFont(.caption)
-                                            .foregroundStyle(.secondary)
+        private var lines: [ImChatEntry] {
+            socialChatStore.imChatEntries.filter { $0.partnerId == partnerId }
+        }
+
+        private func openSenderProfile(for line: ImChatEntry) {
+            let targetId = line.fromId ?? (line.outgoing ? lifecycleStore.selfId : partnerId)
+            guard let targetId else { return }
+            let name = line.fromName.isEmpty ? partnerName : line.fromName
+            if let onOpenProfile {
+                onOpenProfile(targetId, name)
+            } else {
+                socialChatStore.openProfile(id: targetId, name: name)
+            }
+        }
+
+        var body: some View {
+            NavigationStack {
+                VStack(spacing: 0) {
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 6) {
+                            if lines.isEmpty {
+                                Text("No messages with \(partnerName) in this session yet.")
+                                    .foregroundStyle(.secondary)
+                                    .padding(12)
+                            } else {
+                                ForEach(lines) { line in
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        HStack(spacing: 8) {
+                                            Button {
+                                                openSenderProfile(for: line)
+                                            } label: {
+                                                Text(line.fromName)
+                                                    .fontWeight(.bold)
+                                                    .foregroundStyle(line.outgoing || line.isMention ? Color.accentColor : Color.secondary)
+                                            }
+                                            .buttonStyle(.plain)
+                                            .accessibilityLabel("Open profile for \(line.fromName)")
+                                            Text(Date(timeIntervalSince1970: TimeInterval(line.timestampMs) / 1000), format: .dateTime.hour().minute())
+                                                .linkpointFont(.caption)
+                                                .foregroundStyle(.secondary)
+                                        }
+                                        Text(line.text)
+                                            .fontWeight(line.isMention ? .bold : .regular)
+                                            .padding(6)
+                                            .background(line.isMention ? Color.accentColor.opacity(0.15) : Color.clear)
+                                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                                        if line.isMention {
+                                            Button {
+                                                openSenderProfile(for: line)
+                                            } label: {
+                                                Text("\(line.fromName) mentioned you")
+                                                    .linkpointFont(.caption)
+                                                    .fontWeight(.bold)
+                                                    .foregroundStyle(Color.accentColor)
+                                            }
+                                            .buttonStyle(.plain)
+                                            .accessibilityLabel("\(line.fromName) mentioned you. Tap to open profile.")
+                                        }
                                     }
-                                    Text(line.text)
-                                        .fontWeight(line.isMention ? .bold : .regular)
-                                        .padding(6)
-                                        .background(line.isMention ? Color.accentColor.opacity(0.15) : Color.clear)
-                                        .clipShape(RoundedRectangle(cornerRadius: 6))
-                                    if line.isMention {
-                                        Text("\(line.fromName) mentioned you")
-                                            .linkpointFont(.caption)
-                                            .fontWeight(.bold)
-                                            .foregroundStyle(Color.accentColor)
-                                            .accessibilityLabel("\(line.fromName) mentioned you")
-                                    }
+                                    .id(line.id)
+                                    .padding(.horizontal, 12)
                                 }
-                                .id(line.id)
-                                .padding(.horizontal, 12)
                             }
                         }
+                        .padding(.vertical, 6)
                     }
-                    .padding(.vertical, 6)
-                }
-                if let currentError = errorFeedback.currentError {
-                    ActionErrorBanner(
-                        message: currentError.message,
-                        retryLabel: currentError.retryLabel,
-                        onRetry: errorFeedback.canRetry ? { errorFeedback.retry() } : nil,
-                        onDismiss: { errorFeedback.dismiss() }
-                    )
+                    if let currentError = errorFeedback.currentError {
+                        ActionErrorBanner(
+                            message: currentError.message,
+                            retryLabel: currentError.retryLabel,
+                            onRetry: errorFeedback.canRetry ? { errorFeedback.retry() } : nil,
+                            onDismiss: { errorFeedback.dismiss() }
+                        )
+                        .padding(.horizontal, 12)
+                        .padding(.top, 6)
+                    }
+                    HStack(spacing: 8) {
+                        TextField("Message \(partnerName)", text: $text)
+                            .textFieldStyle(.roundedBorder)
+                            .submitLabel(.send)
+                            .onSubmit { send() }
+                        Button("Send") { send() }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.large)
+                            .frame(minHeight: 48)
+                            .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
                     .padding(.horizontal, 12)
-                    .padding(.top, 6)
+                    .padding(.vertical, 8)
                 }
-                HStack(spacing: 8) {
-                    TextField("Message \(partnerName)", text: $text)
-                        .textFieldStyle(.roundedBorder)
-                        .submitLabel(.send)
-                        .onSubmit { send() }
-                    Button("Send") { send() }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.large)
-                        .frame(minHeight: 48)
-                        .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-            }
-            .linkpointScreenSurface()
-            .linkpointFont(.body)
-            .navigationTitle(partnerName.isEmpty ? "—" : partnerName)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Reattach") {
-                        socialChatStore.reattachImConversation(partnerId: partnerId)
-                        dismiss()
+                .linkpointScreenSurface()
+                .linkpointFont(.body)
+                .navigationTitle(partnerName.isEmpty ? "—" : partnerName)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Reattach") {
+                            socialChatStore.reattachImConversation(partnerId: partnerId)
+                            dismiss()
+                        }
+                        .frame(minHeight: 44)
+                        .accessibilityIdentifier("detached_conversation_reattach_button")
                     }
-                    .frame(minHeight: 44)
-                    .accessibilityIdentifier("detached_conversation_reattach_button")
                 }
             }
+            .accessibilityIdentifier("detached_conversation_sheet")
         }
-        .accessibilityIdentifier("detached_conversation_sheet")
-    }
 
-    private func send() {
-        let draft = text
-        guard !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        if socialChatStore.sendInstantMessage(partnerId: partnerId, text: draft) {
-            text = ""
-            errorFeedback.dismiss()
-        } else {
-            errorFeedback.show(
-                "Could not send instant message. Check your connection and try again.",
-                onRetry: { send() }
-            )
+        private func send() {
+            let draft = text
+            guard !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+            if socialChatStore.sendInstantMessage(partnerId: partnerId, text: draft) {
+                text = ""
+                errorFeedback.dismiss()
+            } else {
+                errorFeedback.show(
+                    "Could not send instant message. Check your connection and try again.",
+                    onRetry: { send() }
+                )
+            }
         }
     }
-}
+#endif

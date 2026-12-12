@@ -251,6 +251,12 @@ final class SessionBridge {
             }
         }
         renderingSettingsStore.loadRememberedPreLoginSettings(account: lifecycleStore.rememberedAccount)
+        lifecycleStore.appLocaleProvider = { [weak self] in
+            self?.renderingSettingsStore.appLocale ?? .current
+        }
+        teleportStore.localeProvider = { [weak self] in
+            self?.renderingSettingsStore.appLocale ?? .current
+        }
         lifecycleStore.refreshDiagnosticsState()
         lifecycleStore.flushBugReportsIfAutoSend()
         _ = backgroundController
@@ -450,11 +456,22 @@ final class SessionBridge {
             self?.session?.loadCameraPresetSettings(text: settings.serialize())
         }
         cameraDirectorStore.onApplyCoreCameraPreset = { [weak self] name in
-            guard let session = self?.session else { return false }
-            return session.applyCameraPreset(name: name)
+            guard let self, let session = self.session else { return false }
+            guard session.applyCameraPreset(name: name) else {
+                self.lifecycleStore.consumeViewerNotice(
+                    key: .cameraPresetNotFound,
+                    substitutions: ["name": name]
+                )
+                return false
+            }
+            return true
         }
         cameraDirectorStore.onSaveCoreCameraPreset = { [weak self] preset in
-            guard let session = self?.session else { return false }
+            guard let self, let session = self.session else { return false }
+            if preset.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                self.lifecycleStore.consumeViewerNotice(key: .cameraPresetNeedsName)
+                return false
+            }
             let corePreset = linkpoint_base.CameraPreset(
                 name: preset.name,
                 mode: Self.coreCameraMode(from: preset.mode),
@@ -465,8 +482,12 @@ final class SessionBridge {
             return session.saveCameraPreset(preset: corePreset)
         }
         cameraDirectorStore.onDeleteCoreCameraPreset = { [weak self] name in
-            guard let session = self?.session else { return false }
-            return session.deleteCameraPreset(name: name)
+            guard let self, let session = self.session else { return false }
+            guard session.deleteCameraPreset(name: name) else {
+                self.lifecycleStore.consumeViewerNotice(key: .cameraPresetBuiltinLocked)
+                return false
+            }
+            return true
         }
         cameraDirectorStore.onResetCoreCameraPresets = { [weak self] in
             self?.session?.resetCameraPresets()
@@ -662,9 +683,16 @@ final class SessionBridge {
             }
         }
         commerceInventoryStore.onPlayGesture = { [weak self] itemId in
-            guard let session = self?.session, let id = Uuid.companion.parse(text: itemId) else { return false }
-            session.playGesture(itemId: id)
-            return true
+            guard let self else { return false }
+            guard let session = self.session, let id = Uuid.companion.parse(text: itemId) else {
+                self.lifecycleStore.consumeViewerNotice(key: .gestureNotInInventory)
+                return false
+            }
+            let started = session.playGesture(itemId: id)
+            if !started {
+                self.lifecycleStore.consumeViewerNotice(key: .gestureFetchFailed)
+            }
+            return started
         }
         commerceInventoryStore.onPlayGestureAsset = { [weak self] assetId in
             guard let session = self?.session, let id = Uuid.companion.parse(text: assetId) else { return false }
@@ -683,9 +711,12 @@ final class SessionBridge {
             self?.session?.stopAllAnimations()
         }
         commerceInventoryStore.onCreateLandmark = { [weak self] name, description in
-            guard let session = self?.session else { return false }
-            session.createLandmark(name: name, description: description)
-            return true
+            guard let self, let session = self.session else { return false }
+            let created = session.createLandmark(name: name, description: description)
+            if !created {
+                self.lifecycleStore.consumeViewerNotice(key: .inventoryLandmarksUnknown)
+            }
+            return created
         }
         commerceInventoryStore.onNearbyObjects = { [weak self] in
             guard let session = self?.session else { return [] }
@@ -2440,6 +2471,28 @@ final class SessionBridge {
             }
             teleportStore?.applyNearbyAvatars(minimapInputs)
             socialChatStore?.applyNearbyAvatarNames(list.compactMap { $0.name })
+            let selfPosition = teleportStore?.minimapSnapshot?.selfPosition
+            let nearbyRows: [NearbyResidentRow] = list.compactMap { avatar in
+                guard let id = UUID(uuidString: "\(avatar.id)") else { return nil }
+                let resolvedName = (avatar.name?.isEmpty == false) ? (avatar.name ?? id.uuidString) : id.uuidString
+                let computedDistance: Double?
+                if let reported = avatar.distance?.doubleValue {
+                    computedDistance = reported
+                } else if let selfPosition {
+                    let dx = Double(avatar.x) - selfPosition.x
+                    let dy = Double(avatar.y) - selfPosition.y
+                    computedDistance = MinimapGeometry.distanceMetres(dx: dx, dy: dy)
+                } else {
+                    computedDistance = nil
+                }
+                return NearbyResidentRow(
+                    id: id,
+                    name: resolvedName,
+                    distanceMetres: computedDistance,
+                    isFriend: false
+                )
+            }
+            socialChatStore?.applyNearbyResidents(nearbyRows)
         }
 
         FlowBridge.collectStateFlow(
@@ -2450,6 +2503,18 @@ final class SessionBridge {
             let list = friends ?? []
             teleportStore?.applyFriendIds(Set(list.map { $0.id.description }))
             socialChatStore?.applyFriendNames(list.compactMap { $0.name })
+            let friendRows: [FriendRow] = list.compactMap { friend in
+                guard let id = UUID(uuidString: "\(friend.id)") else { return nil }
+                let resolvedName = (friend.name?.isEmpty == false) ? (friend.name ?? id.uuidString) : id.uuidString
+                return FriendRow(
+                    id: id,
+                    name: resolvedName,
+                    online: friend.online,
+                    rightsGiven: friend.rightsGiven,
+                    rightsHas: friend.rightsHas
+                )
+            }
+            socialChatStore?.applyFriends(friendRows)
         }
 
         // 5. Chat, Groups, GroupStore (chats / notices / invites), Offers, FilterLog, Omnifilter
@@ -2548,18 +2613,14 @@ final class SessionBridge {
                 } else {
                     return nil
                 }
-                let isMention: Bool
-                if localKind != .system, let mentionName {
-                    isMention = MentionDetector.isMention(
-                        text: entry.text,
-                        fromName: entry.fromName,
-                        outgoing: entry.outgoing,
-                        history: entry.history,
-                        fullName: mentionName
-                    )
-                } else {
-                    isMention = false
-                }
+                let isMention = LocalChatMentionFilter.isMention(
+                    kind: localKind,
+                    text: entry.text,
+                    fromName: entry.fromName,
+                    outgoing: entry.outgoing,
+                    history: entry.history,
+                    fullName: mentionName
+                )
                 return LocalChatEntry(
                     id: entry.id,
                     kind: localKind,
