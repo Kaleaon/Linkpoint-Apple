@@ -571,13 +571,12 @@ struct WaterPrimRendererEntry {
 /// (`WaterPrimMeshSupply.peekTriangulated` — one face per triangle,
 /// fresh sequential triangle ids, not SL face numbers; cycle 104,
 /// Android 3b0b7c70); for a parametric prim it is
-/// `PrimVolume.build` (via `WaterPrimMesh.unitBox` /
-/// `.unitCylinder` until the `PrimVolume` port lands). While a
-/// mesh/sculpt prim's asset is still downloading the world view
-/// returns no supply and the prim is planned on a later sync.
+/// `PrimVolume.build`. While a mesh/sculpt prim's asset is still
+/// downloading the world view returns no supply and the prim is
+/// planned on a later sync.
 struct WaterPrimDrawSupply {
     var input: WaterPrimObjectInput
-    var mesh: WaterPrimMesh
+    var mesh: PrimMesh
     /// Avatars never carry a marker (the trunk skips them).
     var isAvatar: Bool
     /// The prim is worn (attachment root resolved) — the trunk
@@ -604,7 +603,7 @@ struct WaterPrimSyncFingerprint: Equatable {
     var worldPosition: CameraVec3
     var worldRotation: CameraQuat
     var scale: CameraVec3
-    var params: WaterPrimParams
+    var params: PrimParams
     var hasSculpt: Bool
     var isFlexible: Bool
     var face0Color: [Float]?
@@ -616,7 +615,7 @@ struct WaterPrimSyncFingerprint: Equatable {
 /// Cached plan and static geometry for one marked water/displacer prim.
 struct WaterPrimCachedSync {
     var fingerprint: WaterPrimSyncFingerprint
-    var mesh: WaterPrimMesh
+    var mesh: PrimMesh
     var plan: WaterPrimPlan
     var geometry: WaterPrimRender.WaterPrimSurfaceGeometry
     var walls: WaterPrimRender.WaterPrimWallGeometry
@@ -748,10 +747,13 @@ final class WaterPrimSyncCache {
 
     private static func meshMatches(
         cached: WaterPrimCachedSync,
-        incoming: WaterPrimMesh,
+        incoming: PrimMesh,
         revision: UInt64?
     ) -> Bool {
         if revision != nil {
+            return true
+        }
+        if cached.mesh === incoming {
             return true
         }
         let sameStorage = cached.mesh.faces.withUnsafeBufferPointer { lhs in
