@@ -3777,6 +3777,11 @@ final class SessionBridge: ObservableObject {
 
     private var waterPrimTracker = WaterPrimTracker()
 
+    /// Per-object sync cache (plan, surface footprint, side walls, displacer
+    /// cut, local bounds, and geometry generation) so steady-state 500 ms
+    /// sync ticks skip geometry rebuilds for static water prims.
+    private var waterPrimSyncCache = WaterPrimSyncCache()
+
     /// The mesh/sculpt prim supply (cycle 104, Android 3b0b7c70):
     /// the cached, request-once store the world view reads when it
     /// builds a `WaterPrimDrawSupply` for a marked mesh/sculpt prim
@@ -3820,6 +3825,7 @@ final class SessionBridge: ObservableObject {
                 waterPrimSettings.removeValue(forKey: cleared.uuidString)
                 waterPrimPlans.removeValue(forKey: cleared.uuidString)
                 waterPrimPendingFetches.remove(cleared.uuidString)
+                waterPrimSyncCache.remove(objectId: cleared)
             case .none:
                 break
             }
@@ -3832,6 +3838,7 @@ final class SessionBridge: ObservableObject {
         }
         waterPrimPendingFetches.formIntersection(liveStrings)
         waterPrimTracker.prune(live)
+        waterPrimSyncCache.prune(keeping: live)
     }
 
     /// A marked prim's description arrived (the trunk's
@@ -3862,7 +3869,10 @@ final class SessionBridge: ObservableObject {
     ) -> WaterPrimPlan {
         let settings = waterPrimSettings[objectId.uuidString] ?? WaterPrimSettings()
         let plan = WaterPrimRender.planFor(input, settings: settings, mesh: mesh, eep: eep)
-        waterPrimPlans[objectId.uuidString] = plan
+        let key = objectId.uuidString
+        if waterPrimPlans[key] != plan {
+            waterPrimPlans[key] = plan
+        }
         return plan
     }
 
@@ -3987,41 +3997,31 @@ final class SessionBridge: ObservableObject {
         var entries: [WaterPrimRendererEntry] = []
         var displacers: [WaterPrimRender.WaterPrimDisplacerCutGeometry] = []
         var hidden: Set<String> = []
+        let eye = CameraVec3(x: camera[0], y: camera[1], z: camera[2])
         for id in waterPrimTracker.markedIds {
             guard let supply = supplyFor(id) else { continue }
             if supply.isAvatar || supply.isAttachment { continue }
-            let plan = planWaterPrim(objectId: id, input: supply.input,
-                                     mesh: supply.mesh, eep: eep)
-            switch plan {
+            let key = id.uuidString
+            let settings = waterPrimSettings[key] ?? WaterPrimSettings()
+            let cached = waterPrimSyncCache.resolve(
+                objectId: id, supply: supply, settings: settings, eep: eep)
+            if waterPrimPlans[key] != cached.plan {
+                waterPrimPlans[key] = cached.plan
+            }
+            switch cached.plan {
             case .displacer:
                 // A displacer, not water: resolve it to a
                 // world-space footprint + Z range (cycle 89,
                 // Android dedb0723). Its own faces stay drawn —
                 // it never joins `entries` or `hidden`.
-                let settings = waterPrimSettings[id.uuidString] ?? WaterPrimSettings()
-                if let cut = WaterPrimRender.displacerCut(
-                    input: supply.input, settings: settings, mesh: supply.mesh,
-                    worldPosition: supply.worldPosition,
-                    worldRotation: supply.worldRotation) {
+                if let cut = cached.displacerCut {
                     displacers.append(cut)
                 }
             case .water:
-                guard case let .water(_, _, waterLevel: level, _, _, _, _) = plan else { break }
-                let geometry = WaterPrimRender.surfaceFootprint(
-                    plan: plan, mesh: supply.mesh,
-                    worldPosition: supply.worldPosition,
-                    worldRotation: supply.worldRotation,
-                    scale: supply.input.scale)
+                guard case let .water(_, _, waterLevel: level, _, _, _, _) = cached.plan else { break }
+                let geometry = cached.geometry
                 if geometry.indexCount == 0 || geometry.indexCount > WaterPrimRenderer.maxIndexCount { continue }
-                // The finite-box side walls (cycle 88, Android
-                // b8e4fb27): built from the mesh's local bounds, bottom
-                // to the plan's water level; empty for non-finite
-                // plans, pitched boxes and cylinders.
-                let walls = WaterPrimRender.wallGeometry(
-                    plan: plan, mesh: supply.mesh,
-                    worldPosition: supply.worldPosition,
-                    worldRotation: supply.worldRotation,
-                    scale: supply.input.scale)
+                let walls = cached.walls
                 // The underwater variant (cycle 92, Android
                 // 84017d51; spec §4 "camera inside"): decided here
                 // at plan time, while the mesh is in hand — the eye
@@ -4031,16 +4031,17 @@ final class SessionBridge: ObservableObject {
                 // the underwater variant while it holds, unless
                 // the description sets `U0`. `camera` is [x, y, z],
                 // as the uniforms already assume.
-                let eye = CameraVec3(x: camera[0], y: camera[1], z: camera[2])
                 let underwater = WaterPrimRender.isEyeInsideVolume(
                     mesh: supply.mesh, eye: eye, waterLevel: level,
                     worldPosition: supply.worldPosition,
                     worldRotation: supply.worldRotation,
-                    scale: supply.input.scale)
+                    scale: supply.input.scale,
+                    localBounds: cached.localBounds)
                 entries.append(WaterPrimRendererEntry(
-                    plan: plan, geometry: geometry, walls: walls,
-                    rotation: supply.worldRotation, underwater: underwater))
-                hidden.insert(id.uuidString)
+                    plan: cached.plan, geometry: geometry, walls: walls,
+                    rotation: supply.worldRotation, underwater: underwater,
+                    geometryGeneration: cached.geometryGeneration))
+                hidden.insert(key)
             case .notWater:
                 break
             }
@@ -4052,7 +4053,10 @@ final class SessionBridge: ObservableObject {
             light: light, sky: sky, camera: camera,
             timeSeconds: timeSeconds, pixelAngle: pixelAngle,
             normalMapAvailable: normalMapAvailable)
-        waterPrimDrawCount = waterPrimRenderer.drawnCount
+        let newDrawCount = waterPrimRenderer.drawnCount
+        if waterPrimDrawCount != newDrawCount {
+            waterPrimDrawCount = newDrawCount
+        }
     }
 
     /// The reflections-cubemap bind for prim water (mirror cycle
@@ -4311,6 +4315,7 @@ final class SessionBridge: ObservableObject {
         waterPrimSettings = [:]
         waterPrimPlans = [:]
         waterPrimPendingFetches = []
+        waterPrimSyncCache.clear()
         waterPrimMeshSupply.clear()
         waterPrimRenderer.destroy()
         waterHiddenObjectIds = []
