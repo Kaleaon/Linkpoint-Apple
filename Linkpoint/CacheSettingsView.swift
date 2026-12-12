@@ -91,6 +91,7 @@ let cacheBudgetPresetsMb: [(mb: Int, label: String)] = [
 /// root is per-account, so there is nothing to manage until
 /// an account is bound (D75.1).
 struct CacheSettingsView: View {
+    var embeddedInNavigationStack: Bool = false
     @EnvironmentObject private var bridge: SessionBridge
     @State private var sliderMb: Int = CachePreferences.defaultTotalLimitMb
     @State private var confirmClearAll = false
@@ -223,7 +224,7 @@ struct CacheSettingsView: View {
                 }
             }
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+                ToolbarItem(placement: embeddedInNavigationStack ? .confirmationAction : .topBarLeading) {
                     Button("Refresh") { bridge.refreshCacheOverview() }
                         .accessibilityIdentifier("settings_cache_refresh")
                         .disabled(!bridge.cacheReady)
@@ -244,7 +245,10 @@ struct CacheSettingsView: View {
             .onChange(of: totalLimitMb) { _, newValue in
                 sliderMb = newValue
             }
-            .linkpointSheetChrome(title: "Cache")
+            .linkpointSheetChrome(
+                title: "Cache",
+                embeddedInNavigationStack: embeddedInNavigationStack
+            )
     }
 
     private var usedText: String {

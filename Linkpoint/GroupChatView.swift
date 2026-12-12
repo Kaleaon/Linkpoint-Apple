@@ -62,6 +62,7 @@ import UIKit
 /// group and clears, exactly like the trunk's LaunchedEffect on
 /// `groupTarget`.
 struct GroupChatView: View {
+    var embeddedInNavigationStack: Bool = false
     @EnvironmentObject private var bridge: SessionBridge
     @State private var openGroupId: UUID?
     @State private var openGroupName = ""
@@ -83,7 +84,10 @@ struct GroupChatView: View {
                 )
             }
         }
-        .linkpointSheetChrome(title: "Groups")
+        .linkpointSheetChrome(
+            title: "Groups",
+            embeddedInNavigationStack: embeddedInNavigationStack
+        )
         .onAppear {
             bridge.refreshGroupChat()
         }

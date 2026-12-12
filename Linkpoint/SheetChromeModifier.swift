@@ -41,6 +41,7 @@ struct SheetChromeModifier: ViewModifier {
     let dismissLabel: String
     let dismissPlacement: ToolbarItemPlacement
     let presentationContext: SheetPresentationContext?
+    let embeddedInNavigationStack: Bool
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.linkpointSheetPresentationContext) private var environmentPresentationContext
@@ -49,62 +50,78 @@ struct SheetChromeModifier: ViewModifier {
         title: String,
         dismissLabel: String = "Done",
         dismissPlacement: ToolbarItemPlacement = .confirmationAction,
-        presentationContext: SheetPresentationContext? = nil
+        presentationContext: SheetPresentationContext? = nil,
+        embeddedInNavigationStack: Bool = false
     ) {
         self.title = title
         self.dismissLabel = dismissLabel
         self.dismissPlacement = dismissPlacement
         self.presentationContext = presentationContext
+        self.embeddedInNavigationStack = embeddedInNavigationStack
     }
 
     /// Resolves whether a dismiss button should be shown for the given
-    /// explicit override and environment context.
+    /// explicit override, environment context, and navigation-stack embedding.
     static func shouldShowDismissButton(
         override: SheetPresentationContext?,
-        environment: SheetPresentationContext
+        environment: SheetPresentationContext,
+        embeddedInNavigationStack: Bool = false
     ) -> Bool {
-        (override ?? environment) == .modalSheet
+        !embeddedInNavigationStack && (override ?? environment) == .modalSheet
     }
 
     private var showsDismissButton: Bool {
         Self.shouldShowDismissButton(
             override: presentationContext,
-            environment: environmentPresentationContext
+            environment: environmentPresentationContext,
+            embeddedInNavigationStack: embeddedInNavigationStack
         )
     }
 
+    @ViewBuilder
     func body(content: Content) -> some View {
-        NavigationStack {
+        if embeddedInNavigationStack {
             content
                 .navigationTitle(title)
                 #if os(iOS)
                 .navigationBarTitleDisplayMode(.inline)
                 #endif
-                .toolbar {
-                    if showsDismissButton {
-                        ToolbarItem(placement: dismissPlacement) {
-                            Button(dismissLabel) { dismiss() }
+        } else {
+            NavigationStack {
+                content
+                    .navigationTitle(title)
+                    #if os(iOS)
+                    .navigationBarTitleDisplayMode(.inline)
+                    #endif
+                    .toolbar {
+                        if showsDismissButton {
+                            ToolbarItem(placement: dismissPlacement) {
+                                Button(dismissLabel) { dismiss() }
+                            }
                         }
                     }
-                }
+            }
         }
     }
 }
 
 extension View {
-    /// Wraps this view in Linkpoint's standard modal sheet chrome.
+    /// Wraps this view in Linkpoint's standard modal sheet chrome, or applies
+    /// only the navigation title when already embedded in a parent `NavigationStack`.
     func linkpointSheetChrome(
         title: String,
         dismissLabel: String = "Done",
         dismissPlacement: ToolbarItemPlacement = .confirmationAction,
-        presentationContext: SheetPresentationContext? = nil
+        presentationContext: SheetPresentationContext? = nil,
+        embeddedInNavigationStack: Bool = false
     ) -> some View {
         modifier(
             SheetChromeModifier(
                 title: title,
                 dismissLabel: dismissLabel,
                 dismissPlacement: dismissPlacement,
-                presentationContext: presentationContext
+                presentationContext: presentationContext,
+                embeddedInNavigationStack: embeddedInNavigationStack
             )
         )
     }

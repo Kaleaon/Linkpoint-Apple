@@ -74,6 +74,7 @@ import SwiftUI
 /// bridge's snapshot or "—" with the honest line; nothing here
 /// writes, simulates, or smooths.
 struct AssetStreamingView: View {
+    var embeddedInNavigationStack: Bool = false
     @EnvironmentObject private var bridge: SessionBridge
 
     /// "—" before the first real arrival (spec §3.2): nil is
@@ -242,7 +243,10 @@ struct AssetStreamingView: View {
                     Text("The §8 C-ABI names (lp_streaming_json, lp_streaming_capabilities_json, lp_streaming_fetch_now, lp_streaming_tick) are proposals only — nothing frozen (freeze firm 152; proposed max 163). The header draft now carries the U-69 streaming section (sibling cycle-28 agent, linux-seed working tree) — the spec's \"0 stream hits\" pin is stale as of this cycle; the section adds seven pure-function declarations whose arithmetic agrees with this sheet's model.")
                 }
             }
-            .linkpointSheetChrome(title: "Asset Streaming")
+            .linkpointSheetChrome(
+                title: "Asset Streaming",
+                embeddedInNavigationStack: embeddedInNavigationStack
+            )
     }
 
     /// Pending counts while the U-60 gate is on: nil ("—") —

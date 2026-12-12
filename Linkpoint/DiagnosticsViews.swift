@@ -17,6 +17,7 @@
 import SwiftUI
 
 struct BugReportsView: View {
+    var embeddedInNavigationStack: Bool = false
     @EnvironmentObject private var bridge: SessionBridge
     @Environment(\.openURL) private var openURL
     @State private var manualTitle = ""
@@ -171,7 +172,10 @@ struct BugReportsView: View {
             .sheet(item: $sharePayload) { payload in
                 CrashReportShareSheet(text: payload.fullMarkdown)
             }
-            .linkpointSheetChrome(title: "Bug reports")
+            .linkpointSheetChrome(
+                title: "Bug reports",
+                embeddedInNavigationStack: embeddedInNavigationStack
+            )
     }
 
     /// One queued report to GitHub (PR #20): the payload is

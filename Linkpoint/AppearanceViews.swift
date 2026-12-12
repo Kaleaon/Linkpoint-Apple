@@ -37,6 +37,7 @@
 import SwiftUI
 
 struct AppearanceView: View {
+    var embeddedInNavigationStack: Bool = false
     @EnvironmentObject private var bridge: SessionBridge
     @Environment(\.linkpointTheme) private var theme
     @State private var family: PaletteFamily = .all
@@ -199,7 +200,10 @@ struct AppearanceView: View {
                 .padding()
             }
             .background(theme.scheme.background.color)
-            .linkpointSheetChrome(title: theme.header("Theme & Layout"))
+            .linkpointSheetChrome(
+                title: theme.header("Theme & Layout"),
+                embeddedInNavigationStack: embeddedInNavigationStack
+            )
     }
 }
 

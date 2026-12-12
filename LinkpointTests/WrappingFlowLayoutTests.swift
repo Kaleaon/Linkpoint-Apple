@@ -159,5 +159,15 @@ final class WrappingFlowLayoutTests: XCTestCase {
             override: .modalSheet,
             environment: .dockedPanel
         ))
+        XCTAssertFalse(SheetChromeModifier.shouldShowDismissButton(
+            override: nil,
+            environment: .modalSheet,
+            embeddedInNavigationStack: true
+        ))
+        XCTAssertFalse(SheetChromeModifier.shouldShowDismissButton(
+            override: .modalSheet,
+            environment: .modalSheet,
+            embeddedInNavigationStack: true
+        ))
     }
 }
