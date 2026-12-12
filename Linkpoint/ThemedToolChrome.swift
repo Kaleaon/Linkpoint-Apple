@@ -42,12 +42,6 @@ import SwiftUI
 
 // MARK: - Geometry model (pure, testable — no View code below this line owns state)
 
-/// `LinkpointRGB` (Theme.swift) carries no `Equatable`
-/// conformance; the geometry structs below compare by value,
-/// so this file adds it. No other staged or live file adds
-/// this conformance (checked this cycle).
-extension LinkpointRGB: Equatable {}
-
 // MARK: Corner radii
 
 /// Per-corner radii, in points. Android's `RoundedCornerShape`
@@ -607,18 +601,19 @@ struct ThemedToolPanel<Content: View>: View {
         }
     }
 
-    private func titleText(_ text: String, font: LinkpointTextStyle, weight: Font.Weight? = nil, tracking: CGFloat = 0) -> some View {
+    private func titleText(_ text: String, style: LinkpointTextStyle, weight: Font.Weight = .regular, tracking: CGFloat = 0) -> some View {
         Text(text)
-            .linkpointFont(font, weight: weight)
+            .linkpointFont(style)
+            .fontWeight(weight)
             .tracking(tracking)
             .foregroundStyle(header.foreground.color)
             .lineLimit(1)
             .accessibilityAddTraits(.isHeader)
     }
 
-    private func subtitleText(_ text: String, font: LinkpointTextStyle = .caption, color: Color? = nil, uppercase: Bool = false) -> some View {
+    private func subtitleText(_ text: String, style: LinkpointTextStyle = .caption, color: Color? = nil, uppercase: Bool = false) -> some View {
         Text(uppercase ? text.uppercased() : text)
-            .linkpointFont(font)
+            .linkpointFont(style)
             .foregroundStyle(color ?? scheme.onSurfaceVariant.color)
     }
 
@@ -663,7 +658,7 @@ struct ThemedToolPanel<Content: View>: View {
                     // TIME by the branch itself (`title.uppercase()`),
                     // not via the pack flag — the two must not be
                     // conflated.
-                    titleText(title.uppercased(), font: .callout, weight: .bold, tracking: 1.6)
+                    titleText(title.uppercased(), style: .callout, weight: .bold, tracking: 1.6)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     closeButton(tint: header.foreground.color)
                 }
@@ -671,7 +666,7 @@ struct ThemedToolPanel<Content: View>: View {
                 .padding(.vertical, 6)
                 .background(accent.color)
                 if let subtitle {
-                    subtitleText(subtitle.uppercased(), font: .caption, color: scheme.secondary.color)
+                    subtitleText(subtitle.uppercased(), style: .caption, color: scheme.secondary.color)
                         .tracking(1.2)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 4)
@@ -695,7 +690,7 @@ struct ThemedToolPanel<Content: View>: View {
             HStack {
                 // T-6: "[ TITLE ]" uppercases at render time
                 // (`"[ ${title.uppercase()} ]"`), not via the pack flag.
-                titleText("[ \(title.uppercased()) ]", font: .callout, tracking: 1.1)
+                titleText("[ \(title.uppercased()) ]", style: .callout, tracking: 1.1)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 closeButton(tint: header.foreground.color)
             }
@@ -723,7 +718,7 @@ struct ThemedToolPanel<Content: View>: View {
                 .frame(height: 4)
             HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 0) {
-                    titleText(title.lowercased(), font: .title3, weight: .light)
+                    titleText(title.lowercased(), style: .title3, weight: .light)
                     if let subtitle {
                         subtitleText(
                             subtitle,
@@ -754,7 +749,7 @@ struct ThemedToolPanel<Content: View>: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 0) {
                         // T-6: uppercased at render time by the branch.
-                        titleText(title.uppercased(), font: .callout, tracking: 1.4)
+                        titleText(title.uppercased(), style: .callout, tracking: 1.4)
                         if let subtitle {
                             subtitleText(subtitle)
                         }
@@ -782,7 +777,7 @@ struct ThemedToolPanel<Content: View>: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 VStack(alignment: .leading, spacing: 0) {
-                    titleText(title, font: .title2)
+                    titleText(title, style: .title2)
                     if let subtitle {
                         subtitleText(subtitle)
                     }
@@ -819,7 +814,7 @@ struct ThemedToolPanel<Content: View>: View {
                     .frame(width: 10, height: 10)
                 VStack(alignment: .leading, spacing: 0) {
                     // T-6: uppercased at render time by the branch.
-                    titleText(title.uppercased(), font: .subheadline, tracking: 1.1)
+                    titleText(title.uppercased(), style: .subheadline, tracking: 1.1)
                     if let subtitle {
                         subtitleText(subtitle, color: orbitalAccentFg.color)
                     }
@@ -844,7 +839,7 @@ struct ThemedToolPanel<Content: View>: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 VStack(alignment: .leading, spacing: 0) {
-                    titleText(title, font: .subheadline)
+                    titleText(title, style: .subheadline)
                     if let subtitle {
                         subtitleText(subtitle)
                     }
@@ -875,7 +870,7 @@ struct ThemedToolPanel<Content: View>: View {
                     // T-6: title AND subtitle uppercase at render
                     // time by the branch (`title.uppercase()` /
                     // `subtitle.uppercase()`), not via the pack flag.
-                    titleText(title.uppercased(), font: .callout, weight: .bold, tracking: 1.4)
+                    titleText(title.uppercased(), style: .callout, weight: .bold, tracking: 1.4)
                     if let subtitle {
                         subtitleText(subtitle, uppercase: true)
                     }
@@ -912,7 +907,7 @@ struct ThemedToolPanel<Content: View>: View {
                 VStack(alignment: .leading, spacing: 0) {
                     titleText(
                         title,
-                        font: .headline,
+                        style: .headline,
                         weight: pack.navChrome == .m3Expressive ? .bold : .regular
                     )
                     if let subtitle {

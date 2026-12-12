@@ -234,7 +234,7 @@ final class PresenceAutoReplyPolicy {
 /// Android's ChatScreen header is NOT here — cycle 340's
 /// "Chat logs" button is its iOS form.
 struct PresenceStatusChip: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     let onTap: () -> Void
 
     private var tint: Color {
@@ -277,7 +277,7 @@ struct PresenceStatusChip: View {
 /// seeded from the `config` passed at presentation; the live
 /// status always comes from the bridge.
 struct PresenceSettingsView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.linkpointTheme) private var theme
     @Environment(\.dismiss) private var dismiss
 
@@ -379,7 +379,7 @@ struct PresenceSettingsView: View {
 /// duplicated here. The sheet-presentation state lives in the
 /// sheet; this section only fires `onOpenSettings`.
 struct AltSwitcherPresenceSection: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.linkpointTheme) private var theme
     let onOpenSettings: () -> Void
 
@@ -388,6 +388,7 @@ struct AltSwitcherPresenceSection: View {
             HStack {
                 Text("Presence Status")
                     .linkpointFont(.headline)
+                    .linkpointHeading(.h2)
                 Spacer()
                 Button(action: onOpenSettings) {
                     HStack(spacing: 4) {

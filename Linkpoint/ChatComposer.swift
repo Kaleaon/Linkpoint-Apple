@@ -131,7 +131,7 @@ enum ChatComposer {
 /// and Send button. The bridge owns the send (`SessionBridge.sendChatLine`);
 /// this view owns only the input state and submit gesture.
 struct ChatComposerView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @EnvironmentObject private var navigation: NavigationCoordinator
     @State private var text = ""
     @State private var speechRange: LocalChatSpeechRange = .say
@@ -251,7 +251,7 @@ struct ChatComposerView: View {
         .linkpointFont(.body)
         .sheet(isPresented: $showingPresenceSettings) {
             PresenceSettingsView(config: bridge.presenceConfig)
-                .environmentObject(bridge)
+                .environment(bridge)
                 .linkpointScreenSurface()
         }
     }

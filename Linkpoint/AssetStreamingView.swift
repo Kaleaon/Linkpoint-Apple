@@ -75,7 +75,7 @@ import SwiftUI
 /// writes, simulates, or smooths.
 struct AssetStreamingView: View {
     var embeddedInNavigationStack: Bool = false
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
 
     /// "—" before the first real arrival (spec §3.2): nil is
     /// "no snapshot yet", never a measured zero.
@@ -228,7 +228,7 @@ struct AssetStreamingView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Streaming capabilities")
                             .linkpointFont(.headline)
-                            .accessibilityAddTraits(.isHeader)
+                            .linkpointHeading(.h3)
                         Text("Priority queue, live reprioritization, on-demand, discard refinement, frame-budget pump, persistent cache, bandwidth adaptation, mesh LOD fetch — none live yet. A capability reads true only when it is live in the running build, never when it is specced.")
                             .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)

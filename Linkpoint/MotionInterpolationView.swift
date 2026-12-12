@@ -53,7 +53,7 @@ import SwiftUI
 /// persist per account (`MotionInterpolationStore`) and push to
 /// the core once per login.
 struct MotionInterpolationView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
 
     /// The display values: the shipped defaults, always — in M2
     /// there is no stored value to read, and no edit to stage.
@@ -157,6 +157,7 @@ struct MotionInterpolationView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Frame tick")
                             .linkpointFont(.headline)
+                            .linkpointHeading(.h3)
                         Text("One motion tick per rendered frame, from the Filament render loop — the tick takes no time argument; the core owns the clock. No 3D view exists yet, so no tick is running: this is the call site the world view will drive, not a live tick.")
                             .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)

@@ -63,7 +63,7 @@ import UIKit
 /// `groupTarget`.
 struct GroupChatView: View {
     var embeddedInNavigationStack: Bool = false
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @State private var openGroupId: UUID?
     @State private var openGroupName = ""
 
@@ -106,7 +106,7 @@ struct GroupChatView: View {
 /// The group list: invitations first, then the merged
 /// conversations. Empty state mirrors the trunk's wording.
 private struct GroupConversationListView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     let onOpen: (UUID, String) -> Void
 
     private var conversations: [GroupConversationRow] {
@@ -217,7 +217,7 @@ private struct GroupConversationRowView: View {
 //  the protocol has no decline form for a session invitation,
 //  so dismiss sends nothing (the base's own comment).
 private struct GroupChatInviteRowView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     let invite: GroupChatInviteRow
 
     var body: some View {
@@ -258,7 +258,7 @@ private struct GroupChatInviteRowView: View {
 /// and the composer. Opening the view starts the session lazily
 /// (the trunk's LaunchedEffect(gid)); leaving closes the view.
 private struct GroupSessionView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     let groupId: UUID
     let groupName: String
     let onBack: () -> Void
@@ -301,6 +301,7 @@ private struct GroupSessionView: View {
                             .linkpointFont(.headline)
                             .lineLimit(1)
                             .truncationMode(.tail)
+                            .linkpointHeading(.h1)
                         Text(groupSessionStatus(isActive: isActive))
                             .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
@@ -505,7 +506,7 @@ private struct GroupTranscriptView: View {
 /// (nearby avatars, friends, group-chat senders); tapping one
 /// completes the mention.
 private struct GroupSessionComposerView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
 
     let hint: String
     let onSend: (String) -> Bool
@@ -594,6 +595,7 @@ struct GroupNoticeCardView: View {
                 Text(notice.subject.isEmpty ? "Group Notice" : notice.subject)
                     .linkpointFont(.subheadline)
                     .fontWeight(.bold)
+                    .linkpointHeading(.h3)
                 Spacer()
                 Text(Date(timeIntervalSince1970: TimeInterval(notice.timestampMs) / 1000), format: .dateTime)
                     .linkpointFont(.caption)
@@ -654,7 +656,7 @@ struct GroupNoticeCardView: View {
 /// `respondToGroupNoticeAttachment` (dialog 33 / 34); the state
 /// shown is the shell-local one (the base keeps none).
 private struct GroupNoticeAttachmentView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     let notice: GroupNoticeRow
 
     var body: some View {
@@ -729,7 +731,7 @@ private extension GroupNoticeRow {
 /// have no banner UI yet (O82-3) and are filtered out by the
 /// bridge, never rendered as another kind.
 struct PendingOffersBannerView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
 
     var body: some View {
         if let first = bridge.pendingOffers.first {
@@ -745,6 +747,7 @@ struct PendingOffersBannerView: View {
                     Text(first.badgeTitle)
                         .linkpointFont(.subheadline)
                         .fontWeight(.bold)
+                        .linkpointHeading(.h2)
                     if let chip = first.assetTypeChip {
                         Text(chip)
                             .linkpointFont(.caption)
@@ -815,7 +818,7 @@ struct PendingOffersBannerView: View {
 /// invitations name the group + the inviter + the fee badge +
 /// the message; lures and friend requests are one line.
 private struct PendingOfferBodyView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     let offer: PendingOfferRow
 
     var body: some View {
@@ -838,6 +841,7 @@ private struct PendingOfferBodyView: View {
             Text(bridge.groupMemberships.first { $0.id == groupId }?.name ?? "—")
                 .linkpointFont(.headline)
                 .fontWeight(.bold)
+                .linkpointHeading(.h3)
             Text("Invited by \(fromName.isEmpty ? "—" : fromName)")
                 .linkpointFont(.body)
             if let fee = offer.feeBadgeText {

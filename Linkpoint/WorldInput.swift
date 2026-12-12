@@ -1371,3 +1371,22 @@ final class WorldInputController: ObservableObject {
         )
     }
 }
+
+/// The portable step numbers for the world view's
+/// single-pointer controls (spec §4 S11): a tap is a
+/// 350 ms step nudge (turn step 0.28 rad per tap), a hold
+/// is continuous, and a zoom tap moves the camera 1.4 m.
+/// Kept in `WorldInput.swift` (included in `LinkpointCore`) so
+/// `MovementDispatch.swift` can reference it under both SwiftPM
+/// and Xcode builds.
+enum WorldStepInput {
+    /// A tap's step duration, in milliseconds
+    /// (`STEP_NUDGE_MS = 350`, `WorldScreen.kt`).
+    static let nudgeMs: Int = 350
+    /// One turn tap's orbit step, in radians
+    /// (`STEP_TURN_RAD = 0.28`, `WorldScreen.kt`).
+    static let turnStepRad: Float = 0.28
+    /// One zoom tap's camera move, in metres
+    /// (`CAMERA_ZOOM_STEP_METERS = 1.4`, `WorldScreen.kt`).
+    static let zoomStepMeters: Float = 1.4
+}

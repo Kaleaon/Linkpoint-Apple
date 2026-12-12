@@ -104,13 +104,15 @@ struct ObjectBuySheetView: View {
                 .linkpointFont(.caption)
                 .foregroundStyle(.secondary)
             Text(ObjectBuySheetLogic.balanceFormatted(balance: balance))
-                .linkpointFont(.subheadline, weight: .semibold)
+                .linkpointFont(.subheadline)
+                .fontWeight(.semibold)
             Spacer()
             Text("Remaining: ")
                 .linkpointFont(.caption)
                 .foregroundStyle(.secondary)
             Text(ObjectBuySheetLogic.remainingFormatted(balance: balance, price: price))
-                .linkpointFont(.subheadline, weight: .semibold)
+                .linkpointFont(.subheadline)
+                .fontWeight(.semibold)
                 .foregroundStyle(unaffordable ? Color.red : Color.accentColor)
         }
         .padding(.horizontal, 12)
@@ -123,7 +125,8 @@ struct ObjectBuySheetView: View {
     private var contentsSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(ObjectBuySheetLogic.contentsCountLabel(count: contents?.count))
-                .linkpointFont(.caption, weight: .semibold)
+                .linkpointFont(.caption)
+                .fontWeight(.semibold)
                 .foregroundStyle(.secondary)
             Divider()
             if let contents {
@@ -143,7 +146,8 @@ struct ObjectBuySheetView: View {
                                 .accessibilityLabel(item.typeLabel)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(item.name)
-                                    .linkpointFont(.subheadline, weight: .semibold)
+                                    .linkpointFont(.subheadline)
+                                    .fontWeight(.semibold)
                                     .lineLimit(1)
                                 Text(item.subtitle)
                                     .linkpointFont(.caption)

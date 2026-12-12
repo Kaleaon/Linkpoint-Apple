@@ -244,6 +244,76 @@ final class SlurlAndMinimapTests: XCTestCase {
         XCTAssertEqual(WaypointStore.parse(serialized), wp)
     }
 
+    func testMinimapMarkerAndSnapshotEquatable() {
+        let handle = MinimapGeometry.regionHandle(gridX: 1000, gridY: 1000)
+        let markerA = MinimapMarker(
+            id: "00000000-0000-0000-0000-000000000001",
+            name: "Alice",
+            kind: .friend,
+            x: 130, y: 140, z: 25,
+            distanceMetres: 12.0,
+            bearingDegrees: 45.0,
+            altitudeMark: .none,
+            isLeader: false,
+            pingType: nil
+        )
+        let markerACopy = markerA
+        var markerB = markerA
+        markerB.x = 131
+        XCTAssertEqual(markerA, markerACopy)
+        XCTAssertNotEqual(markerA, markerB)
+
+        let wp = MinimapWaypoint(
+            regionHandle: handle,
+            regionName: "Ahern",
+            x: 130, y: 131, z: 25,
+            source: .mapTap,
+            sender: nil,
+            pingType: nil,
+            createdAtMs: 1_700_000_000_000
+        )
+
+        let snap1 = MinimapSnapshot(
+            regionName: "Ahern",
+            regionHandle: handle,
+            selfPosition: (x: 128, y: 128, z: 25),
+            markers: [markerA],
+            waypoint: wp,
+            isVectorGrid: false,
+            cameraYawRadians: 0.5
+        )
+        let snap2 = MinimapSnapshot(
+            regionName: "Ahern",
+            regionHandle: handle,
+            selfPosition: (x: 128, y: 128, z: 25),
+            markers: [markerACopy],
+            waypoint: wp,
+            isVectorGrid: false,
+            cameraYawRadians: 0.5
+        )
+        XCTAssertEqual(snap1, snap2)
+
+        var snapMovedSelf = snap1
+        snapMovedSelf.selfPosition = (x: 129, y: 128, z: 25)
+        XCTAssertNotEqual(snap1, snapMovedSelf)
+
+        var snapNilSelf = snap1
+        snapNilSelf.selfPosition = nil
+        XCTAssertNotEqual(snap1, snapNilSelf)
+
+        var snapNilSelf2 = snap1
+        snapNilSelf2.selfPosition = nil
+        XCTAssertEqual(snapNilSelf, snapNilSelf2)
+
+        var snapMovedMarker = snap1
+        snapMovedMarker.markers = [markerB]
+        XCTAssertNotEqual(snap1, snapMovedMarker)
+
+        var snapYawChanged = snap1
+        snapYawChanged.cameraYawRadians = 1.0
+        XCTAssertNotEqual(snap1, snapYawChanged)
+    }
+
     func testMinimapParseClampedCoordinate() {
         XCTAssertEqual(MinimapGeometry.parseClampedCoordinate("128"), 128)
         XCTAssertEqual(MinimapGeometry.parseClampedCoordinate("  64.5  "), 64.5)

@@ -60,7 +60,7 @@ import SwiftUI
 
 /// The live minimap strip + WAYPOINT row (U-79, M2).
 struct MinimapView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @EnvironmentObject private var navigation: NavigationCoordinator
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
@@ -800,7 +800,8 @@ struct MinimapView: View {
             || !waypointYInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         return VStack(alignment: .leading, spacing: 8) {
             Text("Set waypoint by coordinates")
-                .linkpointFont(.subheadline, weight: .semibold)
+                .linkpointFont(.subheadline)
+                .fontWeight(.semibold)
             HStack(alignment: .bottom, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("X (0–256)")
@@ -858,8 +859,7 @@ struct MinimapView: View {
     /// button that teleports to the parsed destination.
     private var slurlDestinationRow: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Go to region or SLurl")
-                .linkpointFont(.headline)
+            AccessibleSectionHeader("Go to region or SLurl")
             HStack(spacing: 12) {
                 TextField("Region/128/128/30 or secondlife://…", text: $slurlDestinationInput)
                     .textInputAutocapitalization(.never)
@@ -910,8 +910,7 @@ struct MinimapView: View {
     /// the row still lists the avatar).
     private func markerList(snapshot: MinimapSnapshot) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Markers")
-                .linkpointFont(.headline)
+            AccessibleSectionHeader("Markers")
             if snapshot.markers.isEmpty {
                 Text("No other avatars in this region.")
                     .linkpointFont(.footnote)

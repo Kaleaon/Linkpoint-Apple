@@ -10,16 +10,16 @@
 import SwiftUI
 
 struct OutfitsView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
 
     var body: some View {
         OutfitsContentView(controller: bridge.wearablesController)
-            .environmentObject(bridge)
+            .environment(bridge)
     }
 }
 
 private struct OutfitsContentView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @ObservedObject var controller: WearablesController
     @Environment(\.dismiss) private var dismiss
 
@@ -223,7 +223,8 @@ private struct WornWearableRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(entry.slot.label)
-                        .linkpointFont(.caption, weight: .semibold)
+                        .linkpointFont(.caption)
+                        .fontWeight(.semibold)
                         .foregroundStyle(.secondary)
                     if isMandatory {
                         Text("Required")

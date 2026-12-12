@@ -36,7 +36,7 @@ import SwiftUI
 /// the organisation actions for one folder or item at a time.
 struct InventoryView: View {
     var embeddedInNavigationStack: Bool = false
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @State private var path: [UUID] = []
     @State private var filterQuery = ""
     // Mirror cycle 140: the active filter tab — in-memory view
@@ -447,8 +447,9 @@ struct InventoryView: View {
     }
 
     private var inventoryBody: some View {
-        VStack(spacing: 0) {
-            headerRow
+        let visible = self.visible
+        return VStack(spacing: 0) {
+            headerRow(visible: visible)
             if bridge.unpackProgress != .idle {
                 InventoryUnpackStatusBanner(
                     state: bridge.unpackProgress,
@@ -456,7 +457,7 @@ struct InventoryView: View {
                     onDeleteBox: { bridge.deleteUnpackedBox(localId: $0) })
             }
             InventoryWearablesNoticeBanner(controller: bridge.wearablesController)
-            searchField
+            searchField(isGlobalSearch: visible.isGlobalSearch)
             filterTabRow
             if let error {
                 VStack(alignment: .leading, spacing: 4) {
@@ -475,7 +476,7 @@ struct InventoryView: View {
             if visible.folders.isEmpty && visible.items.isEmpty && !loading && error == nil {
                 emptyState
             } else {
-                entryList
+                entryList(visible: visible)
             }
             if isSelecting {
                 bulkActionToolbar
@@ -489,7 +490,7 @@ struct InventoryView: View {
 
     // MARK: - Header, search, list
 
-    private var headerRow: some View {
+    private func headerRow(visible: InventoryVisibleEntries) -> some View {
         HStack {
             if !path.isEmpty && !visible.isGlobalSearch {
                 Button {
@@ -549,7 +550,8 @@ struct InventoryView: View {
                 }
             } label: {
                 Text(isSelecting ? "Done" : "Select")
-                    .linkpointFont(.subheadline, weight: .medium)
+                    .linkpointFont(.subheadline)
+                    .fontWeight(.medium)
                     .frame(minWidth: 44, minHeight: 44)
                     .padding(.horizontal, 4)
             }
@@ -559,7 +561,7 @@ struct InventoryView: View {
         .padding(.horizontal, 8)
     }
 
-    private var searchField: some View {
+    private func searchField(isGlobalSearch: Bool) -> some View {
         VStack(spacing: 4) {
             HStack {
                 Image(systemName: "magnifyingglass")
@@ -584,7 +586,7 @@ struct InventoryView: View {
             .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
             .padding(.horizontal, 16)
 
-            if visible.isGlobalSearch {
+            if isGlobalSearch {
                 deepSearchBanner
             }
         }
@@ -755,21 +757,22 @@ struct InventoryView: View {
         }
     }
 
-    private var entryList: some View {
-        List {
+    private func entryList(visible: InventoryVisibleEntries) -> some View {
+        let isGlobalSearch = visible.isGlobalSearch
+        return List {
             ForEach(visible.folders) { folder in
                 let selectable = bulkSelection.canSelectFolder(folder.id, in: snapshot)
                 InventoryFolderRow(
                     folder: folder,
                     snapshot: snapshot,
-                    showLocation: visible.isGlobalSearch,
+                    showLocation: isGlobalSearch,
                     isSelecting: isSelecting,
                     isSelected: bulkSelection.contains(folderId: folder.id),
                     isSelectable: selectable,
                     onOpen: {
                         if isSelecting {
                             bulkSelection.toggleFolder(folder.id, in: snapshot)
-                        } else if visible.isGlobalSearch {
+                        } else if isGlobalSearch {
                             path = snapshot.navigationPathTo(folder.id)
                             filterQuery = ""
                         } else {
@@ -788,7 +791,7 @@ struct InventoryView: View {
                 InventoryItemRow(
                     item: item,
                     snapshot: snapshot,
-                    showLocation: visible.isGlobalSearch,
+                    showLocation: isGlobalSearch,
                     isFavourite: bridge.isInventoryFavourite(itemId: item.id),
                     isSelecting: isSelecting,
                     isSelected: bulkSelection.contains(itemId: item.id),
@@ -1159,7 +1162,7 @@ private struct InventoryItemRow: View {
 /// Rows follow the trunk's sheet order and the capabilities computed
 /// by `InventoryActionLogic.capabilitiesFor`.
 private struct InventoryActionSheetView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     let target: InventoryTarget
     let snapshot: InventorySnapshot
     let onWearOrAttach: (InventoryItemInfo, Bool) -> Void
@@ -1210,6 +1213,7 @@ private struct InventoryActionSheetView: View {
                         Text(target.name)
                             .linkpointFont(.headline)
                             .lineLimit(1)
+                            .linkpointHeading(.h2)
                         Text(meta)
                             .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
@@ -1525,7 +1529,13 @@ private struct InventoryMovePickerView: View {
         }
     }
 
-    private var destinations: [InventoryFolderInfo] {
+    private struct DestinationEntry: Identifiable {
+        let folder: InventoryFolderInfo
+        let breadcrumb: String
+        var id: UUID { folder.id }
+    }
+
+    private var destinations: [DestinationEntry] {
         let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         let eligible: [InventoryFolderInfo]
         switch request {
@@ -1536,14 +1546,20 @@ private struct InventoryMovePickerView: View {
         case .bulk(let selection):
             eligible = selection.eligibleMoveTargets(in: snapshot)
         }
-        return eligible.filter { dest in
-            q.isEmpty ||
-            dest.name.localizedCaseInsensitiveContains(q) ||
-            snapshot.folderBreadcrumb(dest.id).localizedCaseInsensitiveContains(q)
+        return eligible.compactMap { dest in
+            let breadcrumb = snapshot.folderBreadcrumb(dest.id)
+            guard q.isEmpty ||
+                dest.name.localizedCaseInsensitiveContains(q) ||
+                breadcrumb.localizedCaseInsensitiveContains(q)
+            else {
+                return nil
+            }
+            return DestinationEntry(folder: dest, breadcrumb: breadcrumb)
         }
     }
 
     var body: some View {
+        let destinations = self.destinations
         NavigationStack {
             VStack(spacing: 0) {
                 HStack {
@@ -1565,9 +1581,10 @@ private struct InventoryMovePickerView: View {
                         .padding()
                     Spacer()
                 } else {
-                    List(destinations) { dest in
+                    List(destinations) { entry in
+                        let dest = entry.folder
+                        let breadcrumb = entry.breadcrumb
                         let isCurrentParent = dest.id == currentParentId
-                        let breadcrumb = snapshot.folderBreadcrumb(dest.id)
                         AccessibleActionRow(
                             accessibilityLabel: isCurrentParent
                                 ? "\(breadcrumb), current folder"
@@ -1654,8 +1671,7 @@ private struct InventoryNotecardReaderView: View {
                             .textSelection(.enabled)
                         if !slurls.isEmpty {
                             Divider()
-                            Text("Embedded SLurl Destinations")
-                                .linkpointFont(.headline)
+                            AccessibleSectionHeader("Embedded SLurl Destinations")
                             ForEach(slurls, id: \.self) { dest in
                                 Button {
                                     onOpenSlurl(dest)

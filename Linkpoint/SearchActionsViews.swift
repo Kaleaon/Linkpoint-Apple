@@ -100,7 +100,8 @@ struct GridSearchGroupModalView: View {
     private var charterSection: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(SearchActionsPolicy.charterHeading)
-                .linkpointFont(.caption, weight: .semibold)
+                .linkpointFont(.caption)
+                .fontWeight(.semibold)
                 .foregroundStyle(.secondary)
             Text(SearchActionsPolicy.charterText(profile))
                 .linkpointFont(.body)
@@ -113,8 +114,8 @@ struct GridSearchGroupModalView: View {
     private var feeBanner: some View {
         HStack(spacing: 8) {
             Image(systemName: "info.circle.fill")
-                .linkpointFont(SearchActionsPolicy
-                    .feeBannerIconSizePt)
+                .linkpointFont(CGFloat(SearchActionsPolicy
+                    .feeBannerIconSizePt))
                 .foregroundStyle(
                     SearchActionsPolicy.feeBannerTint(
                         needsFeeConfirmation: needsFeeConfirmation)

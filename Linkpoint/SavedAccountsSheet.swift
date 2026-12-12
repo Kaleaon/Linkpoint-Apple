@@ -35,7 +35,7 @@ import SwiftUI
 /// Presented from the connected view's "Saved accounts" button.
 struct SavedAccountsSheet: View {
     var embeddedInNavigationStack: Bool = false
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.dismiss) private var dismiss
 
     /// The Presence settings sheet (mirror cycle 343, Android
@@ -109,7 +109,7 @@ struct SavedAccountsSheet: View {
             }
             .sheet(isPresented: $showingPresenceSettings) {
                 PresenceSettingsView(config: bridge.presenceConfig)
-                    .environmentObject(bridge)
+                    .environment(bridge)
             }
     }
 

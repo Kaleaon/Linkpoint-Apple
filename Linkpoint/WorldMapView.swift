@@ -22,7 +22,7 @@ enum MapTabMode: String, CaseIterable, Identifiable {
 /// and the live Minimap strip behind a segmented mode switcher, plus a
 /// Search button opening the Places / Events / Groups directory sheet.
 struct MapTabView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @EnvironmentObject private var navigation: NavigationCoordinator
     @Environment(\.dismiss) private var dismiss
 
@@ -73,7 +73,7 @@ struct MapTabView: View {
             }
             .sheet(isPresented: $showingSearch) {
                 DirectorySearchSheet()
-                    .environmentObject(bridge)
+                    .environment(bridge)
                     .environmentObject(navigation)
                     .linkpointScreenSurface()
             }
@@ -86,7 +86,7 @@ struct MapTabView: View {
 /// tiles (`MapTileLoader` + `waterColor` fallback), teleport history
 /// Back/Forward buttons, and tap-to-inspect region card.
 struct WorldMapView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @EnvironmentObject private var navigation: NavigationCoordinator
     @Environment(\.scenePhase) private var scenePhase
 
@@ -359,6 +359,7 @@ struct WorldMapView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(regionName)
                         .linkpointFont(.headline)
+                        .linkpointHeading(.h2)
                     HStack(spacing: 8) {
                         Text("(\(tap.localX), \(tap.localY), 25)")
                             .linkpointFont(.caption)
@@ -440,7 +441,7 @@ struct WorldMapView: View {
 // MARK: - Directory Search & Inspectors (Places, Events, Groups)
 
 struct DirectorySearchSheet: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @EnvironmentObject private var navigation: NavigationCoordinator
     @Environment(\.dismiss) private var dismiss
 
@@ -494,17 +495,17 @@ struct DirectorySearchSheet: View {
                 case .place(let place):
                     PlaceInspectorSheet(place: place)
                         .environmentObject(navigation)
-                        .environmentObject(bridge)
+                        .environment(bridge)
                         .linkpointScreenSurface()
                 case .event(let event):
                     EventInspectorSheet(event: event)
                         .environmentObject(navigation)
-                        .environmentObject(bridge)
+                        .environment(bridge)
                         .linkpointScreenSurface()
                 case .group(let group):
                     GroupInspectorSheet(group: group)
                         .environmentObject(navigation)
-                        .environmentObject(bridge)
+                        .environment(bridge)
                         .linkpointScreenSurface()
                 }
             }
@@ -626,7 +627,9 @@ struct PlaceInspectorSheet: View {
         NavigationStack {
             Form {
                 Section("Place") {
-                    Text(place.name).linkpointFont(.headline)
+                    Text(place.name)
+                        .linkpointFont(.headline)
+                        .linkpointHeading(.h2)
                     if !place.description.isEmpty {
                         Text(place.description).linkpointFont(.body)
                     }
@@ -684,7 +687,9 @@ struct EventInspectorSheet: View {
         NavigationStack {
             Form {
                 Section("Event") {
-                    Text(event.name).linkpointFont(.headline)
+                    Text(event.name)
+                        .linkpointFont(.headline)
+                        .linkpointHeading(.h2)
                     if !event.description.isEmpty {
                         Text(event.description).linkpointFont(.body)
                     }
@@ -738,7 +743,9 @@ struct GroupInspectorSheet: View {
         NavigationStack {
             Form {
                 Section("Group") {
-                    Text(group.name).linkpointFont(.headline)
+                    Text(group.name)
+                        .linkpointFont(.headline)
+                        .linkpointHeading(.h2)
                     if !group.charter.isEmpty {
                         Text(group.charter).linkpointFont(.body)
                     }

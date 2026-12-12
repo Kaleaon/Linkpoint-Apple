@@ -31,7 +31,7 @@ import PhotosUI
 import UniformTypeIdentifiers
 
 struct AssetUploadView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
 
     @State private var kind: UploadAssetKind = .mesh
     @State private var fileName: String?
@@ -205,9 +205,7 @@ struct AssetUploadView: View {
 
     private var kindHint: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(kind.title)
-                .linkpointFont(.headline)
-                .accessibilityAddTraits(.isHeader)
+            AccessibleSectionHeader(kind.title)
             Text(kind.extensionsLabel).linkpointFont(.subheadline).foregroundStyle(.secondary)
             Text(kind.hint).linkpointFont(.callout).foregroundStyle(.secondary)
         }
@@ -248,9 +246,7 @@ struct AssetUploadView: View {
 
     private var permissionsRow: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Next-owner permissions")
-                .linkpointFont(.headline)
-                .accessibilityAddTraits(.isHeader)
+            AccessibleSectionHeader("Next-owner permissions")
             AccessibleSwitchRow(title: "Modify", isOn: $permModify)
                 .accessibilityIdentifier("upload_perm_modify")
             AccessibleSwitchRow(title: "Copy", isOn: $permCopy)
@@ -262,9 +258,7 @@ struct AssetUploadView: View {
 
     private var folderRow: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Destination folder")
-                .linkpointFont(.headline)
-                .accessibilityAddTraits(.isHeader)
+            AccessibleSectionHeader("Destination folder")
             AccessibleSwitchRow(title: "Use current folder", isOn: $useCurrentFolder)
                 .accessibilityIdentifier("upload_folder_current")
             if !useCurrentFolder {
@@ -459,9 +453,7 @@ struct ColladaToGltfPipelineCard: View {
                 stepPill(3, label: "Grid LLMesh", active: stage == .gltfReady || stage == .directGltfReady)
             }
             HStack {
-                Text(stage.badgeLabel)
-                    .linkpointFont(.headline)
-                    .accessibilityAddTraits(.isHeader)
+                AccessibleSectionHeader(stage.badgeLabel)
                 Spacer()
                 if let result = mesh.conversionResult {
                     Text("\(result.totalTriangles) tris · \(result.totalVertices) verts")
@@ -495,10 +487,12 @@ struct ColladaToGltfPipelineCard: View {
                 telemetryRows(result)
             }
             if showGltfJson, let result = mesh.conversionResult {
-                Text(result.gltfJson)
-                    .linkpointMonospacedFont(.caption2)
-                    .frame(maxHeight: 180)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                ScrollView([.horizontal, .vertical]) {
+                    Text(result.gltfJson)
+                        .linkpointFont(.caption2, design: .monospaced)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(maxHeight: 180)
             }
             Button(showGltfJson ? "Hide glTF JSON" : "Show glTF JSON") { showGltfJson.toggle() }
                 .linkpointFont(.caption)
@@ -543,9 +537,7 @@ struct NonMeshAssetInspectionCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Pre-flight")
-                .linkpointFont(.headline)
-                .accessibilityAddTraits(.isHeader)
+            AccessibleSectionHeader("Pre-flight")
             switch inspection {
             case let .image(img):
                 if let preview = imagePreview {
@@ -587,9 +579,12 @@ struct NonMeshAssetInspectionCard: View {
                 LabeledContent("Kind", value: text.isLslScript ? "LSL Script" : "Notecard")
                 LabeledContent("Lines", value: "\(text.lineCount)")
                 LabeledContent("Characters", value: "\(text.charCount)")
-                Text(text.previewSnippet)
-                    .linkpointMonospacedFont(.caption)
-                    .lineLimit(6)
+                ScrollView(.vertical) {
+                    Text(text.previewSnippet)
+                        .linkpointFont(.caption, design: .monospaced)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(maxHeight: 160)
             case .mesh:
                 EmptyView()
             }
@@ -611,9 +606,7 @@ struct UploadReceiptsCard: View {
     var body: some View {
         if !receipts.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Upload receipts")
-                    .linkpointFont(.headline)
-                    .accessibilityAddTraits(.isHeader)
+                AccessibleSectionHeader("Upload receipts")
                 ForEach(receipts) { receipt in
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {

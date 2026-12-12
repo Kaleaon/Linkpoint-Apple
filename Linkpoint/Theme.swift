@@ -50,7 +50,7 @@ import SwiftUI
 /// Compose's `Color(0xFF…)` uses, so the catalogue hex values map
 /// 1:1). No alpha: every catalogue token is opaque, and the
 /// contrast math forces opacity the same way the core does.
-struct LinkpointRGB {
+struct LinkpointRGB: Equatable {
     var red: Double
     var green: Double
     var blue: Double
@@ -268,7 +268,7 @@ enum ColorContrast {
 
 /// Structural navigation chrome for a layout pack — the Android
 /// NavChrome enum, same twelve cases, same meanings.
-enum NavChrome {
+enum NavChrome: Equatable {
     /// Floating rounded glass/pill bottom dock (swaps to side rail on wide screens).
     case bottomDock
     /// 1dp wireframe monospace terminal command bar (swaps to wireframe rail on wide screens).
@@ -321,7 +321,7 @@ extension NavChrome {
 /// pack — the Android LayoutPack data class, same fields, same
 /// values. Any of the 17 layout packs pairs orthogonally with any of
 /// the 56 Ktheme palettes (design §7: geometry ⊥ colour).
-struct LayoutPack {
+struct LayoutPack: Equatable {
     var key: String
     var name: String
     var subtitle: String
@@ -656,7 +656,7 @@ enum PaletteFamily: String, CaseIterable {
 
 /// One Ktheme colour pack — the Android PaletteDef class: key,
 /// name, light flag, note, and the token map (0xAARRGGBB).
-struct PaletteDef {
+struct PaletteDef: Equatable {
     var key: String
     var name: String
     var light: Bool
@@ -694,7 +694,7 @@ struct PaletteDef {
 /// Material 3 slots Android's `buildLinkpointColorScheme` fills,
 /// as RGB values. Every slot is set (no Material default purple /
 /// grey bleed); text pairs are WCAG-enforced by the builder.
-struct LinkpointScheme {
+struct LinkpointScheme: Equatable {
     var primary: LinkpointRGB
     var onPrimary: LinkpointRGB
     var primaryContainer: LinkpointRGB
@@ -735,7 +735,7 @@ struct LinkpointScheme {
 
 /// The extra tokens a palette carries beyond the scheme — the
 /// Android LinkpointColors class, same fields.
-struct LinkpointExtraColors {
+struct LinkpointExtraColors: Equatable {
     var ok: LinkpointRGB
     var warn: LinkpointRGB
     var info: LinkpointRGB
@@ -932,7 +932,7 @@ func buildLinkpointExtraColors(palette: PaletteDef, layout: LayoutPack = LayoutP
 /// One resolved theme: palette + layout + their built scheme and
 /// extra tokens. The bridge publishes the current theme; views read
 /// it from the environment.
-struct LinkpointTheme {
+struct LinkpointTheme: Equatable {
     var palette: PaletteDef
     var layout: LayoutPack
     var scheme: LinkpointScheme
@@ -1029,6 +1029,58 @@ enum LinkpointAccent {
         case .badge: return extra.onBadge
         case .primary, .custom: return scheme.onPrimary
         }
+    }
+}
+
+/// Caches the most recently resolved `LinkpointTheme` for a
+/// `(paletteKey, layoutKey, glassEffectsEnabled)` triple so repeated
+/// reads avoid recomputing WCAG 2.1 contrast math.
+struct LinkpointThemeCache {
+    private var cachedPaletteKey: String
+    private var cachedLayoutKey: String
+    private var cachedGlassEffectsEnabled: Bool
+    private(set) var theme: LinkpointTheme
+    private(set) var resolveCount: Int = 1
+
+    init(
+        paletteKey: String = AppearanceValue.default.paletteKey,
+        layoutKey: String = AppearanceValue.default.layoutKey,
+        glassEffectsEnabled: Bool = AppearanceValue.default.glassEffectsEnabled
+    ) {
+        self.cachedPaletteKey = paletteKey
+        self.cachedLayoutKey = layoutKey
+        self.cachedGlassEffectsEnabled = glassEffectsEnabled
+        self.theme = LinkpointTheme.resolve(
+            paletteKey: paletteKey,
+            layoutKey: layoutKey,
+            glassEffectsEnabled: glassEffectsEnabled
+        )
+    }
+
+    /// Returns the cached theme when keys are unchanged, or resolves
+    /// and caches a new theme when any key differs.
+    @discardableResult
+    mutating func resolve(
+        paletteKey: String,
+        layoutKey: String,
+        glassEffectsEnabled: Bool = true
+    ) -> LinkpointTheme {
+        if cachedPaletteKey == paletteKey
+            && cachedLayoutKey == layoutKey
+            && cachedGlassEffectsEnabled == glassEffectsEnabled
+        {
+            return theme
+        }
+        cachedPaletteKey = paletteKey
+        cachedLayoutKey = layoutKey
+        cachedGlassEffectsEnabled = glassEffectsEnabled
+        resolveCount += 1
+        theme = LinkpointTheme.resolve(
+            paletteKey: paletteKey,
+            layoutKey: layoutKey,
+            glassEffectsEnabled: glassEffectsEnabled
+        )
+        return theme
     }
 }
 
@@ -1169,7 +1221,7 @@ private struct LinkpointCardSurfaceModifier: ViewModifier {
 /// The stored appearance: a layout key + a palette key. Unknown
 /// keys normalise to the defaults at parse time (via `byKey`), so
 /// a published value is always a real pack / palette.
-struct AppearanceValue {
+struct AppearanceValue: Equatable {
     var layoutKey: String
     var paletteKey: String
     /// Whether glass effects are enabled for this account — the Android `Prefs.glassEffectsEnabled` (Prefs.kt:29-32). Default true; missing `glass=` line in an old file reads as true.

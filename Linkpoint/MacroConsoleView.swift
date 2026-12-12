@@ -40,7 +40,7 @@ import UIKit
 /// before one exists (the console can edit while disconnected — it
 /// just cannot run until login).
 struct MacroConsoleView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.dismiss) private var dismiss
 
     @State private var scriptText: String = ""
@@ -60,7 +60,7 @@ struct MacroConsoleView: View {
             Form {
                 Section {
                     TextEditor(text: $scriptText)
-                        .linkpointMonospacedFont(.body)
+                        .linkpointFont(.body, design: .monospaced)
                         .frame(minHeight: 180)
                         .autocapitalization(.none)
                         .disableAutocorrection(true)
@@ -132,7 +132,7 @@ struct MacroConsoleView: View {
                     } else {
                         ForEach(outputLines.indices, id: \.self) { index in
                             Text(outputLines[index])
-                                .linkpointMonospacedFont(.body)
+                                .linkpointFont(.body, design: .monospaced)
                                 .textSelection(.enabled)
                         }
                     }
@@ -214,7 +214,7 @@ struct MacroConsoleView: View {
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                     Text("Settings file (core format): \(settings.coreFormatText)")
-                        .linkpointMonospacedFont(.caption)
+                        .linkpointFont(.caption, design: .monospaced)
                         .foregroundStyle(.secondary)
                         .textSelection(.enabled)
                 } header: {

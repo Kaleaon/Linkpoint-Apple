@@ -1864,20 +1864,34 @@ struct AdaptiveFallbackShellView<Content: View>: View {
                 // Top header bar.
                 HStack(alignment: .center, spacing: 8) {
                     VStack(alignment: .leading, spacing: 2) {
+                        #if canImport(UIKit)
                         Text(theme.header(context.title))
-                            .font(.system(
-                                size: AdaptiveFallbackShellStyle.headerTitleFontSize,
+                            .linkpointHeading(.h1)
+                            .linkpointFont(
+                                AdaptiveFallbackShellStyle.headerTitleFontSize,
                                 weight: layout.headlineWeight,
-                                design: layout.displayDesign))
+                                design: layout.displayDesign)
                             .tracking(layout.headerLetterSpacing)
                             .foregroundStyle(scheme.onSurface.color)
                             .lineLimit(1)
+                        #else
+                        Text(theme.header(context.title))
+                            .accessibilityAddTraits(.isHeader)
+                            .accessibilityHeading(.h1)
+                            .linkpointFont(
+                                AdaptiveFallbackShellStyle.headerTitleFontSize,
+                                weight: layout.headlineWeight,
+                                design: layout.displayDesign)
+                            .tracking(layout.headerLetterSpacing)
+                            .foregroundStyle(scheme.onSurface.color)
+                            .lineLimit(1)
+                        #endif
                         if !context.subtitle.isEmpty {
                             Text(context.subtitle)
-                                .font(.system(
-                                    size: AdaptiveFallbackShellStyle.headerSubtitleFontSize,
+                                .linkpointFont(
+                                    AdaptiveFallbackShellStyle.headerSubtitleFontSize,
                                     weight: .regular,
-                                    design: layout.bodyDesign))
+                                    design: layout.bodyDesign)
                                 .foregroundStyle(scheme.onSurfaceVariant.color)
                                 .lineLimit(1)
                         }

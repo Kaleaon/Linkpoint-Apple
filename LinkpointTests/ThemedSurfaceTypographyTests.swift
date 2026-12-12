@@ -20,7 +20,6 @@ final class ThemedSurfaceTypographyTests: XCTestCase {
 
     func testSemanticTextStyleBasePointSizes() {
         XCTAssertEqual(LinkpointTextStyle.largeTitle.basePointSize, 34)
-        XCTAssertEqual(LinkpointTextStyle.title.basePointSize, 28)
         XCTAssertEqual(LinkpointTextStyle.title2.basePointSize, 22)
         XCTAssertEqual(LinkpointTextStyle.title3.basePointSize, 20)
         XCTAssertEqual(LinkpointTextStyle.headline.basePointSize, 17)
@@ -43,7 +42,7 @@ final class ThemedSurfaceTypographyTests: XCTestCase {
         XCTAssertEqual(LinkpointTextStyle.largeTitle.design(for: polished), polished.displayDesign)
         XCTAssertEqual(LinkpointTextStyle.body.design(for: polished), polished.bodyDesign)
         XCTAssertEqual(LinkpointTextStyle.headline.defaultWeight, .semibold)
-        XCTAssertNil(LinkpointTextStyle.body.defaultWeight)
+        XCTAssertEqual(LinkpointTextStyle.body.defaultWeight, .regular)
     }
 
     // MARK: - Non-compounding explicit scale multipliers

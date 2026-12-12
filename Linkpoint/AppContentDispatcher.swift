@@ -152,7 +152,7 @@ struct RadarScreenView: View {
     var inputs: RadarMountInputs = RadarMountInputs()
 
     #if canImport(UIKit)
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @EnvironmentObject private var navigation: NavigationCoordinator
     @Environment(\.linkpointTheme) private var theme
     @Environment(\.scenePhase) private var scenePhase
@@ -341,7 +341,7 @@ struct RadarScreenView: View {
                     bridge.dismissPaymentModal()
                     activeModal = nil
                 }
-                .environmentObject(bridge)
+                .environment(bridge)
             case .teleport:
                 if let teleportSession = bridge.teleportSession {
                     TeleportProgressView(
@@ -574,6 +574,7 @@ struct RadarScreenView: View {
             HStack(alignment: .firstTextBaseline) {
                 Text("Nearby residents (\(residents.count))")
                     .linkpointFont(.headline)
+                    .linkpointHeading(.h2)
                 Spacer(minLength: 8)
                 if let regionName = snapshot?.regionName, !regionName.isEmpty {
                     Text(regionName)
@@ -795,6 +796,7 @@ private struct RadarResidentActionSheet: View {
             HStack(spacing: 8) {
                 Text(resident.displayName)
                     .linkpointFont(.headline)
+                    .linkpointHeading(.h2)
                 if resident.isFriend {
                     Text("Friend")
                         .linkpointFont(.caption)
@@ -1087,7 +1089,7 @@ enum AppContentDispatcher {
 /// while visible, forwards hardware keyboard input, and displays live movement
 /// axes and connected controller status.
 struct WorldControlHostView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
 
     var body: some View {
         WorldControlHostContent(inputController: bridge.worldInputController)
@@ -1105,7 +1107,7 @@ struct WorldControlHostView: View {
 }
 
 private struct WorldControlHostContent: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @ObservedObject var inputController: WorldInputController
     @State private var horizontalMode: JoystickHorizontalMode = MovementPreferences.horizontalMode()
 
@@ -1118,6 +1120,7 @@ private struct WorldControlHostContent: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("World Controls Staging")
                             .linkpointFont(.headline)
+                            .linkpointHeading(.h2)
                         Text("The 3D world viewport lands in a later milestone. Movement pad, hardware keyboard, and GameController inputs are live below.")
                             .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)

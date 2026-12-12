@@ -24,7 +24,7 @@
 //   defaults, never as invented iOS controls.
 // - The trunk's live V-Sync preview (display Hz + power state)
 //   reads the real iOS snapshot (`DevicePowerState.current` +
-//   `UIScreen.maximumFramesPerSecond`) — no invented battery API.
+//   active `UIWindowScene.screen.maximumFramesPerSecond`) — no invented battery API.
 // - Haptics: the toggle commits `hapticFeedbackEnabled` live and
 //   gates all app `.sensoryFeedback` triggers via `@Environment(\.hapticsEnabled)`.
 // - Every slider commits on edit end (the `LodSettingsView`
@@ -54,7 +54,7 @@ import SwiftUI
 /// leg lands) applied to the renderer — no relog, no rebuild.
 struct GraphicsSettingsView: View {
     var embeddedInNavigationStack: Bool = false
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @State private var prefs: GraphicsRenderPreferences = .default
     @State private var showSavePresetDialog = false
     @State private var newPresetName = ""
@@ -101,6 +101,7 @@ struct GraphicsSettingsView: View {
         return "Custom (~\(GraphicsPreset.byLevel(sliderLevel).label))"
     }
 
+    @MainActor
     private var liveVSyncDecision: VSyncDecision {
         let power = DevicePowerState.current(appBatterySaver: prefs.batterySaverEnabled)
         return AdaptiveVSyncController().resolve(
@@ -110,6 +111,7 @@ struct GraphicsSettingsView: View {
         )
     }
 
+    @MainActor
     private var livePowerLabel: String {
         let power = DevicePowerState.current(appBatterySaver: prefs.batterySaverEnabled)
         var label = "\(Int(DevicePowerState.currentDisplayRefreshHz().rounded())) Hz display"
@@ -193,6 +195,7 @@ struct GraphicsSettingsView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("V-Sync & Frame Pacing")
                             .linkpointFont(.headline)
+                            .linkpointHeading(.h3)
                         Picker("V-Sync mode", selection: Binding(
                             get: { prefs.vsyncMode },
                             set: { next in
@@ -519,6 +522,7 @@ struct GraphicsSettingsView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Spot shadow maps in use")
                             .linkpointFont(.headline)
+                            .linkpointHeading(.h3)
                         Text("\(bridge.spotShadowWinners.count) of \(maxSpotShadows) — the ≤ 2 winning spots by projected pixel area, gated on shadow detail ≥ 2. The count is the sync's winner set; no Filament shadow map exists yet, because there is no 3D view to apply the castShadows the sync issues — spot shadows arrive with the 3D view (M3).")
                             .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)

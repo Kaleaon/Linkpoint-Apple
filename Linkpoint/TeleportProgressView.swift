@@ -206,6 +206,7 @@ struct TeleportProgressView: View {
                 HStack {
                     Text("Teleport")
                         .linkpointFont(.title2)
+                        .linkpointHeading(.h1)
                     Spacer()
                     Text(session.phase.displayName)
                         .linkpointFont(.headline)
@@ -400,7 +401,7 @@ struct TeleportProgressView: View {
 /// directory inspector sheets) surface immediately without dismissing
 /// the presenter.
 struct TeleportProgressOverlayModifier: ViewModifier {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @EnvironmentObject private var navigation: NavigationCoordinator
 
     private var isConnected: Bool {

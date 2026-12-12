@@ -479,7 +479,7 @@ struct CrashDetectedDialog: View {
     @State private var sharePayload: GitHubIssuePayload?
     @State private var launchFailed = false
     @State private var sendNotice: String?
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.openURL) private var openURL
 
     init(report: BugReport, onClose: @escaping () -> Void = {}) {
@@ -513,6 +513,7 @@ struct CrashDetectedDialog: View {
                         .linkpointFont(.subheadline)
                     Text(report.title)
                         .linkpointFont(.headline)
+                        .linkpointHeading(.h2)
                     Text("\(report.kind.rawValue) · \(Self.dateString(epochMs: report.epochMs))")
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
@@ -529,7 +530,7 @@ struct CrashDetectedDialog: View {
                     .accessibilityIdentifier("crash_dialog_toggle_trace")
                     if showTrace {
                         Text(report.detail.isEmpty ? "No stack trace captured." : report.detail)
-                            .linkpointMonospacedFont(.caption)
+                            .linkpointFont(.caption, design: .monospaced)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(8)
                             .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
