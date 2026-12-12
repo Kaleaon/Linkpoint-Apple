@@ -42,6 +42,27 @@ enum TeleportPhase: String, Equatable {
     var wireName: String { rawValue }
 }
 
+/// Typed destination for a teleport attempt so `retryTeleport` can
+/// re-dispatch the matching core verb without losing landmark UUIDs
+/// or SLurl coordinates.
+enum TeleportTarget: Equatable, Hashable {
+    case home
+    case landmark(id: String, name: String)
+    case slurl(SlurlDestination)
+
+    /// User-facing display label for this target.
+    var displayDestination: String {
+        switch self {
+        case .home:
+            return "Home"
+        case .landmark(_, let name):
+            return name
+        case .slurl(let destination):
+            return destination.toDisplayLabel()
+        }
+    }
+}
+
 /// One teleport attempt's session state, mirroring the base
 /// `TeleportSessionState` (`Models.kt:118-136`, remote
 /// Linkpoint-Android 37e6d3af).
@@ -54,6 +75,11 @@ enum TeleportPhase: String, Equatable {
 struct TeleportSessionState: Equatable {
     var active: Bool = true
     var destination: String
+    /// Shell-side typed destination retained across core progress
+    /// refreshes so `retryTeleport` can re-launch home, landmark,
+    /// or SLurl targets without losing the landmark UUID or SLurl
+    /// coordinates.
+    var target: TeleportTarget? = nil
     var regionName: String? = nil
     var phase: TeleportPhase = .initiating
     var stepPercent: Int = 10
@@ -100,13 +126,24 @@ final class TeleportSessionStore {
     /// Mirrors the base's `_teleportSession` StateFlow value.
     private(set) var session: TeleportSessionState?
 
+    /// Start a session for a typed `target` (`ViewerSession.kt:290-301`):
+    /// INITIATING at 15%, stamped with a fresh attempt id.
+    @discardableResult
+    func startTeleportSession(target: TeleportTarget) -> TeleportSessionState {
+        startTeleportSession(destination: target.displayDestination, target: target)
+    }
+
     /// Start a session for `destination` (`ViewerSession.kt:290-301`):
     /// INITIATING at 15%, stamped with a fresh attempt id.
     @discardableResult
-    func startTeleportSession(destination: String) -> TeleportSessionState {
+    func startTeleportSession(
+        destination: String,
+        target: TeleportTarget? = nil
+    ) -> TeleportSessionState {
         let state = TeleportSessionState(
             active: true,
             destination: destination,
+            target: target,
             phase: .initiating,
             stepPercent: 15,
             statusText: "Resolving \(destination)...",
@@ -120,7 +157,7 @@ final class TeleportSessionStore {
     /// Advance the session (`ViewerSession.kt:303-330`): a nil session
     /// starts a fresh stamped one (destination `regionName` or
     /// "Destination"); an existing session is copied forward, keeping
-    /// its attempt id, with the percent clamped to 0...100.
+    /// its attempt id and typed target, with the percent clamped to 0...100.
     func updateTeleportProgress(
         phase: TeleportPhase,
         stepPercent: Int,
@@ -132,6 +169,7 @@ final class TeleportSessionStore {
             session = TeleportSessionState(
                 active: current.active,
                 destination: current.destination,
+                target: current.target,
                 regionName: regionName ?? current.regionName,
                 phase: phase,
                 stepPercent: validPercent,
@@ -170,6 +208,7 @@ final class TeleportSessionStore {
             session = TeleportSessionState(
                 active: current.active,
                 destination: current.destination,
+                target: current.target,
                 regionName: current.regionName,
                 phase: .failed,
                 stepPercent: current.stepPercent,
@@ -214,6 +253,7 @@ final class TeleportSessionStore {
         session = TeleportSessionState(
             active: current.active,
             destination: current.destination,
+            target: current.target,
             regionName: regionName ?? current.regionName,
             phase: .completed,
             stepPercent: 100,
@@ -223,6 +263,24 @@ final class TeleportSessionStore {
             completedAt: Date(),
             attemptId: current.attemptId
         )
+    }
+
+    /// Synchronize the store with a snapshot mapped from the core's
+    /// `teleportSession` flow. A nil snapshot clears the store; a
+    /// non-nil snapshot updates phase, progress, region, status, and
+    /// error while retaining the previously recorded typed `target`
+    /// when the incoming snapshot does not carry one.
+    @discardableResult
+    func syncFromCore(_ coreState: TeleportSessionState?) -> TeleportSessionState? {
+        guard var incoming = coreState else {
+            session = nil
+            return nil
+        }
+        if incoming.target == nil {
+            incoming.target = session?.target
+        }
+        session = incoming
+        return incoming
     }
 
     /// Clear the session (`ViewerSession.kt:377-382`, teardown half).
@@ -246,20 +304,16 @@ final class TeleportSessionStore {
     /// that threw at `requireConnected()` and failed the freshly
     /// started INITIATING session before the caller could observe it).
     /// On the connected path a fresh session is started and its
-    /// attempt id captured; `launch` is the caller's async launcher
-    /// (e.g. a Task in the bridge) and receives the destination plus
+    /// attempt id captured; `launch` is the caller's launcher
+    /// (e.g. the bridge) and receives the stored typed target plus
     /// the new attempt id, so work that throws before starting can
     /// fail under that id (`failTeleportSession(reason:attemptId:)`).
-    /// The base's `teleport()` already fails under its own attempt
-    /// id, so the guarded catch only fires when it throws before
-    /// starting (e.g. a logout raced the retry). The base's `home`
-    /// branch calls `teleportHome()` directly rather than in a
-    /// coroutine — the bridge's launcher does the same by dispatching
-    /// on the destination. When `launch` is nil the fresh INITIATING
-    /// session is left in place for the live leg to drive.
-    func retryTeleport(isConnected: Bool, launch: ((String, Int64) -> Void)? = nil) {
+    /// When `launch` is nil the fresh INITIATING session is left in
+    /// place for the live leg to drive.
+    func retryTeleport(isConnected: Bool, launch: ((TeleportTarget?, Int64) -> Void)? = nil) {
         guard let current = session else { return }
         let destination = current.destination
+        let target = current.target
         // Session 236: fail synchronously when disconnected instead of
         // launching an async attempt that throws at requireConnected()
         // before doing any work and fails the freshly-started
@@ -271,7 +325,7 @@ final class TeleportSessionStore {
             failTeleportSession(reason: "Not connected to Second Life")
             return
         }
-        let attempt = startTeleportSession(destination: destination).attemptId
-        launch?(destination, attempt)
+        let attempt = startTeleportSession(destination: destination, target: target).attemptId
+        launch?(target, attempt)
     }
 }
