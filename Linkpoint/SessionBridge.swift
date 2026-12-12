@@ -362,7 +362,6 @@
 //   see LinkpointApp.swift).
 
 import Foundation
-import Security
 import SwiftUI
 import UIKit
 
@@ -675,10 +674,17 @@ final class SessionBridge: ObservableObject {
     /// status unknown, or unavailable with a reason. Starts
     /// `.unknown` and is refreshed from the core's
     /// `voice.availability` flow (see `refreshVoiceAvailability`).
-    /// `.webRTC` means the gate ALLOWS voice, never that a call is
-    /// up — no voice engine is installed in this shell yet, so no
-    /// live voice session can exist behind this value.
     @Published private(set) var voiceAvailability: VoiceAvailability = .unknown
+    /// Live WebRTC voice call state, driven by `session.voice.state`
+    /// and the installed `IosWebRtcVoiceEngine`.
+    @Published private(set) var voiceCallState: VoiceCallState = .idle
+    /// Whether the local microphone is muted for the active voice call.
+    @Published private(set) var voiceMicrophoneMuted: Bool = false
+    /// True when the user joined voice without microphone permission
+    /// (listen-only fallback per `WebRtcAdapterContract.listenOnlyWithoutMicrophone`).
+    @Published private(set) var voiceListenOnly: Bool = false
+    /// True while `AVAudioSession` reports an active audio interruption.
+    @Published private(set) var voiceAudioInterrupted: Bool = false
     /// Whether the local user may moderate nearby (spatial) voice
     /// right now (U-62): the core's `isNearbyChatModerator` over the
     /// core's `moderationContext()`, re-read fresh whenever the
@@ -782,6 +788,15 @@ final class SessionBridge: ObservableObject {
     /// No session push — the axes feed the world view's
     /// movement dispatch when it lands, not the core.
     let worldInputController = WorldInputController()
+    /// Viewport focus + pointer capture controller driving `worldInputController`.
+    /// `viewportFocused` defaults `false` per D-WF-IOS-1.
+    lazy var worldInputFocusController = WorldInputFocusController(input: worldInputController)
+    /// Live `GCController` observer and input binder for `worldInputController`.
+    private lazy var gameControllerBridge = GameControllerInputBridge(controller: worldInputController)
+    /// Shared `AVAudioSession` coordinator owned by the app shell.
+    private let audioSessionCoordinator = AvAudioSessionCoordinator()
+    /// Active iOS WebRTC voice engine installed on `session.voice.engine`.
+    private var voiceEngine: IosWebRtcVoiceEngine?
     /// The live minimap snapshot (U-79, mirror cycle 44): the
     /// region, self position, markers, waypoint and vector-grid
     /// flag the Minimap strip + the text-mode MARKERS section
@@ -1212,6 +1227,12 @@ final class SessionBridge: ObservableObject {
         )
         self.glowPreferences = GlowPreferences.load()
         self.glowOn = self.glowPreferences.enabled
+        // Start observing physical Bluetooth / MFi game controllers on launch.
+        self.gameControllerBridge.start()
+        // Dispatch AVAudioSession interruption notifications to @Published state on MainActor.
+        self.audioSessionCoordinator.onInterruptionChanged = { [weak self] interrupted in
+            self?.voiceAudioInterrupted = interrupted
+        }
         // GPU texture eviction (design §6): `didReceiveMemoryWarning`
         // is the iOS-only ADDITIONAL eviction trigger alongside the
         // budget rule — the OS tells us memory is scarce, so the
@@ -1440,6 +1461,17 @@ final class SessionBridge: ObservableObject {
         )
         self.session = session
         self.sessionCreatedAt = createdAt
+        // U-32: install the concrete iOS WebRTC voice engine once per session
+        // creation, immediately after `self.session` is assigned.
+        self.voiceEngine?.release()
+        let engine = IosWebRtcVoiceEngine(audioSession: self.audioSessionCoordinator)
+        session.voice.engine = engine
+        session.voice.gridKey = grid.key
+        self.voiceEngine = engine
+        self.voiceCallState = .idle
+        self.voiceMicrophoneMuted = false
+        self.voiceListenOnly = false
+        self.voiceAudioInterrupted = false
         // Script dialogs (mirror cycle 37): a new session starts
         // with an empty queue (the trunk's connect-clear) — a dialog
         // from the last session never survives into the next.
@@ -1464,6 +1496,13 @@ final class SessionBridge: ObservableObject {
             guard let self else { return }
             Task { @MainActor in
                 if let error {
+                    self.session?.voice.engine = nil
+                    self.voiceEngine?.release()
+                    self.voiceEngine = nil
+                    self.voiceCallState = .idle
+                    self.voiceMicrophoneMuted = false
+                    self.voiceListenOnly = false
+                    self.voiceAudioInterrupted = false
                     self.session = nil
                     self.sessionCreatedAt = nil
                     self.state = .failed(message: "Could not connect: \(error.localizedDescription)")
@@ -1856,9 +1895,15 @@ final class SessionBridge: ObservableObject {
                 // next region — the mirror is per-session state.
                 self.teleportSessionStore.cancelTeleportSession()
                 self.teleportSession = nil
-                // Voice gate: the gate state belongs to the region
-                // just left — a logged-out shell reports unknown,
-                // never the previous region's answer.
+                // Voice gate & engine: tear down the installed WebRTC voice
+                // engine cleanly and reset call/gate state on logout.
+                session.voice.engine = nil
+                self.voiceEngine?.release()
+                self.voiceEngine = nil
+                self.voiceCallState = .idle
+                self.voiceMicrophoneMuted = false
+                self.voiceListenOnly = false
+                self.voiceAudioInterrupted = false
                 self.voiceAvailability = .unknown
                 // U-62: moderation state belongs to the session just
                 // left — the menu, the participant list, the self-
@@ -3761,18 +3806,19 @@ final class SessionBridge: ObservableObject {
     }
 
     /// Compute (and cache) the render plan for a marked object from
-    /// a supplied mesh — the renderer calls this per marked object
-    /// once its mesh exists. `eep` defaults to the trunk's default
-    /// water; the region/parcel EEP water feeds in here when the
-    /// environment sync exposes it (O85-4). Unmarked objects have no
-    /// settings and plan `.notWater` only through the mesh/surface
-    /// rules — the marker gate itself lives in
+    /// a supplied `PrimMesh` (`PrimVolume.build` for parametric prims,
+    /// `PrimMesh.triangulated()` for mesh/sculpt prims) — the renderer
+    /// calls this per marked object once its mesh exists. `eep` defaults
+    /// to the trunk's default water; the region/parcel EEP water feeds
+    /// in here when the environment sync exposes it (O85-4). Unmarked
+    /// objects have no settings and plan `.notWater` only through the
+    /// mesh/surface rules — the marker gate itself lives in
     /// `refreshWaterPrimMarkers`, as on the trunk.
     @discardableResult
     func planWaterPrim(
         objectId: UUID,
         input: WaterPrimObjectInput,
-        mesh: WaterPrimMesh,
+        mesh: PrimMesh,
         eep: WaterPrimEepWater = .defaultWater
     ) -> WaterPrimPlan {
         let settings = waterPrimSettings[objectId.uuidString] ?? WaterPrimSettings()
@@ -6114,13 +6160,111 @@ final class SessionBridge: ObservableObject {
     func refreshVoiceAvailability() {
         guard let session else {
             voiceAvailability = .unknown
+            voiceCallState = .idle
             return
         }
         guard let availability = session.voice.availability.value_ as? linkpoint_base.VoiceAvailability else {
             voiceAvailability = .unknown
+            refreshVoiceCallState()
             return
         }
         voiceAvailability = mapCoreAvailability(availability)
+        refreshVoiceCallState()
+    }
+
+    /// Synchronize the published voice call state and mute flag from
+    /// `session.voice`. Safe to call while disconnected.
+    func refreshVoiceCallState() {
+        guard let session else {
+            voiceCallState = .idle
+            voiceMicrophoneMuted = false
+            voiceListenOnly = false
+            return
+        }
+        voiceMicrophoneMuted = session.voice.microphoneMuted
+        let failureMessage = session.voice.failure.value_ as? String
+        guard let coreState = session.voice.state.value_ as? linkpoint_base.VoiceSessionState else {
+            voiceCallState = .idle
+            return
+        }
+        switch coreState {
+        case .idle:
+            voiceCallState = .idle
+        case .connecting:
+            voiceCallState = .connecting
+        case .connected:
+            voiceCallState = .connected
+        case .closing:
+            voiceCallState = .closing
+        case .closed:
+            voiceCallState = .closed
+        case .failed:
+            voiceCallState = .failed(failureMessage ?? "Voice connection failed")
+        default:
+            voiceCallState = .idle
+        }
+    }
+
+    /// Join spatial (region/parcel) WebRTC voice. Requests microphone
+    /// permission on demand from the UI/bridge layer (never inside the
+    /// voice engine); if denied, joins in listen-only mode without
+    /// attaching a microphone track.
+    func joinLocalVoice() {
+        guard let session else { return }
+        voiceCallState = .connecting
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let micGranted = await AvAudioSessionCoordinator.requestMicrophonePermission()
+            self.voiceListenOnly = !micGranted
+            if !micGranted {
+                self.voiceMicrophoneMuted = true
+                session.voice.setMicrophoneMuted(muted: true)
+            }
+            session.voice.joinLocal(parcelLocalId: nil, primary: true) { [weak self] error in
+                guard let self else { return }
+                Task { @MainActor in
+                    if let error {
+                        self.voiceCallState = .failed(error.localizedDescription)
+                    } else {
+                        self.refreshVoiceCallState()
+                    }
+                    self.refreshVoiceParticipants()
+                }
+            }
+        }
+    }
+
+    /// Leave the active WebRTC voice channel. Idempotent.
+    func leaveVoice() {
+        guard let session else {
+            voiceCallState = .idle
+            voiceListenOnly = false
+            return
+        }
+        voiceCallState = .closing
+        session.voice.leave { [weak self] _ in
+            guard let self else { return }
+            Task { @MainActor in
+                self.voiceListenOnly = false
+                self.refreshVoiceCallState()
+                self.refreshVoiceParticipants()
+            }
+        }
+    }
+
+    /// Mute or unmute the local microphone in the active voice channel.
+    func setVoiceMicrophoneMuted(_ muted: Bool) {
+        guard !voiceListenOnly else {
+            voiceMicrophoneMuted = true
+            return
+        }
+        voiceMicrophoneMuted = muted
+        session?.voice.setMicrophoneMuted(muted: muted)
+    }
+
+    /// Toggle local microphone mute state.
+    func toggleVoiceMicrophoneMute() {
+        setVoiceMicrophoneMuted(!voiceMicrophoneMuted)
     }
 
     /// Map the core's `VoiceAvailability` to the Swift mirror.
@@ -6360,6 +6504,7 @@ final class SessionBridge: ObservableObject {
     func applyVoiceProcessingSettings() {
         guard let session else { return }
         session.updateVoiceProcessingSettings(settings: voiceProcessingSettings.toBase())
+        voiceEngine?.applyVoiceProcessing(settings: voiceProcessingSettings)
     }
 
     /// Load the logged-in account's voice-processing settings from
@@ -8182,18 +8327,18 @@ final class SessionBridge: ObservableObject {
         waterPrimMeshSupply.request(assetId: assetId)
     }
 
-    /// The triangulated mesh for a sculpt asset id if its faces have
-    /// arrived, nil while the asset is still downloading, failed or
+    /// The triangulated `PrimMesh` for a sculpt asset id if its faces
+    /// have arrived, nil while the asset is still downloading, failed or
     /// unavailable — the world view returns no supply for that prim
     /// this sync and it is planned on a later sync.
-    func peekWaterPrimMesh(assetId: UUID) -> WaterPrimMesh? {
+    func peekWaterPrimMesh(assetId: UUID) -> PrimMesh? {
         waterPrimMeshSupply.peekTriangulated(assetId: assetId)
     }
 
-    /// Record the decoded faces for a sculpt asset id (the feed point
-    /// calls this with the base's LlMesh decode / Sculpt.build
-    /// result).
-    func noteWaterPrimMeshSupplied(assetId: UUID, mesh: WaterPrimMesh) {
+    /// Record the decoded `PrimMesh` faces for a sculpt asset id (the
+    /// feed point calls this with the base's LlMesh decode /
+    /// Sculpt.build result).
+    func noteWaterPrimMeshSupplied(assetId: UUID, mesh: PrimMesh) {
         waterPrimMeshSupply.noteSupplied(assetId: assetId, mesh: mesh)
     }
 
@@ -8313,11 +8458,15 @@ final class SessionBridge: ObservableObject {
         // closures capture the local, so they see the
         // controller once it is assigned below.
         var controller: StreamingCacheController?
+        let initialBucketEnabled = Dictionary(
+            uniqueKeysWithValues: CacheBucket.allCases.map { ($0, prefs.isBucketEnabled($0)) }
+        )
         let manager = AssetCacheManager(
             rootDir: root,
             totalLimitBytes: prefs.isEnabled
                 ? Int64(prefs.totalLimitMb) * AssetCacheManager.bytesPerMib
                 : 0,
+            bucketEnabled: initialBucketEnabled,
             externalBytesProvider: { bucket in
                 guard bucket == .streaming else { return 0 }
                 return controller?.streamingBytesUsed() ?? 0
@@ -8330,9 +8479,6 @@ final class SessionBridge: ObservableObject {
                 guard bucket == .streaming else { return }
                 controller?.clearStreamingCache()
             })
-        for bucket in CacheBucket.allCases {
-            manager.setBucketEnabled(bucket, enabled: prefs.isBucketEnabled(bucket))
-        }
         controller = StreamingCacheController(
             rootDir: root,
             streamingLimitBytes: manager.bucketLimitBytes(.streaming),
@@ -9005,11 +9151,12 @@ final class SessionBridge: ObservableObject {
         }
     }
 
-    /// Flush only when automatic sending is on (the launch /
-    /// login path). The sheet's "Send now" and a manual capture
-    /// flush regardless — those are explicit user actions.
+    /// Flush only when automatic sending is permitted (real app
+    /// context, auto-send on, valid endpoint, and non-empty auth
+    /// key). The sheet's "Send now" and a manual capture flush
+    /// regardless — those are explicit user actions.
     func flushBugReportsIfAutoSend() {
-        guard DiagnosticsSettings.autoSend else { return }
+        guard AutoBugReporter.shouldAutoUpload() else { return }
         flushBugReports()
     }
 
@@ -9044,10 +9191,17 @@ final class SessionBridge: ObservableObject {
     /// the next foregrounding surfaces the login screen again.
     /// Background UDP keepalive is an open follow-up, not assumed.
     func scenePhaseChanged(_ phase: ScenePhase) {
-        // No-op in this milestone beyond the documented contract
-        // above; the hook exists so the lifecycle decision has one
-        // home when the world view lands.
-        _ = phase
+        switch phase {
+        case .background:
+            backgroundCacheEngine?.pause()
+        case .active:
+            backgroundCacheEngine?.resume()
+        case .inactive:
+            // Leave transient system overlays unhandled so timers do not thrash.
+            break
+        @unknown default:
+            break
+        }
     }
 
     // MARK: - Device id (Keychain)
@@ -9057,57 +9211,22 @@ final class SessionBridge: ObservableObject {
     /// Keychain, not UserDefaults: it must survive app updates and
     /// must not be trivially readable alongside the preferences.
     private var deviceId: String {
-        if let existing = keychainRead(service: "linkpoint.device-id", account: "device") {
+        if let existing = KeychainStore.read(service: "linkpoint.device-id", account: "device") {
             return existing
         }
         let fresh = UUID().uuidString
-        keychainWrite(fresh, service: "linkpoint.device-id", account: "device")
+        KeychainStore.write(fresh, service: "linkpoint.device-id", account: "device")
         return fresh
     }
 
     // MARK: - MFA hash (Keychain)
 
     private func mfaHash(gridKey: String, name: String) -> String {
-        keychainRead(service: "linkpoint.mfa-hash", account: "\(gridKey):\(name)") ?? ""
+        KeychainStore.read(service: "linkpoint.mfa-hash", account: "\(gridKey):\(name)") ?? ""
     }
 
     private func saveMfaHash(_ hash: String, gridKey: String, name: String) {
-        keychainWrite(hash, service: "linkpoint.mfa-hash", account: "\(gridKey):\(name)")
-    }
-
-    // MARK: - Keychain helpers (default access group)
-
-    private func keychainRead(service: String, account: String) -> String? {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
-            kSecReturnData as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne,
-        ]
-        var item: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
-              let data = item as? Data,
-              let value = String(data: data, encoding: .utf8) else {
-            return nil
-        }
-        return value
-    }
-
-    private func keychainWrite(_ value: String, service: String, account: String) {
-        guard let data = value.data(using: .utf8) else { return }
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
-        ]
-        if SecItemCopyMatching(query as CFDictionary, nil) == errSecSuccess {
-            SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
-        } else {
-            var attributes = query
-            attributes[kSecValueData as String] = data
-            SecItemAdd(attributes as CFDictionary, nil)
-        }
+        KeychainStore.write(hash, service: "linkpoint.mfa-hash", account: "\(gridKey):\(name)")
     }
 }
 
