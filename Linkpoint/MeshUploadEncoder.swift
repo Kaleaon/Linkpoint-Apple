@@ -33,7 +33,6 @@
 // the JVM's but inflate identically, and the grid reads the inflated LLSD.
 
 import Foundation
-import Compression
 
 struct SubmeshInput {
     let name: String
