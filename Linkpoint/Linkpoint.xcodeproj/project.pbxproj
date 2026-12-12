@@ -364,6 +364,8 @@
 		A1B2C3D4E5F603F6 /* LocalChatPanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603F7 /* LocalChatPanelView.swift */; };
 		A1B2C3D4E5F603F8 /* MessagesPanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603F9 /* MessagesPanelView.swift */; };
 		A1B2C3D4E5F603FA /* LocalChatAndMessagesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603FB /* LocalChatAndMessagesTests.swift */; };
+		A1B2C3D4E5F603FE /* SessionPromptRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603FF /* SessionPromptRouter.swift */; };
+		A1B2C3D4E5F60400 /* SessionPromptAndGraphicsReconciliationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60401 /* SessionPromptAndGraphicsReconciliationTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -750,6 +752,8 @@
 		A1B2C3D4E5F603F7 /* LocalChatPanelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalChatPanelView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603F9 /* MessagesPanelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessagesPanelView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603FB /* LocalChatAndMessagesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalChatAndMessagesTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F603FF /* SessionPromptRouter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionPromptRouter.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60401 /* SessionPromptAndGraphicsReconciliationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionPromptAndGraphicsReconciliationTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -1017,6 +1021,7 @@
 				A1B2C3D4E5F602D9 /* InventoryShoppingToolsViews.swift */,
 				A1B2C3D4E5F602D7 /* InventoryShoppingTools.swift */,
 				A1B2C3D4E5F602D3 /* SavedAccountsSheet.swift */,
+				A1B2C3D4E5F603FF /* SessionPromptRouter.swift */,
 				A1B2C3D4E5F602CF /* ChatLogHistoryView.swift */,
 				A1B2C3D4E5F602CD /* ChatLogStore.swift */,
 				A1B2C3D4E5F602C9 /* ClientAoSettings.swift */,
@@ -1139,6 +1144,7 @@
 				A1B2C3D4E5F60303 /* SettingsThemeStyleTests.swift */,
 				A1B2C3D4E5F602FD /* ThemedToolChromeTests.swift */,
 				A1B2C3D4E5F602F5 /* WorldCockpitTests.swift */,
+				A1B2C3D4E5F60401 /* SessionPromptAndGraphicsReconciliationTests.swift */,
 				A1B2C3D4E5F602E9 /* MovementDispatchTests.swift */,
 				A1B2C3D4E5F602E3 /* QuickPrefsTests.swift */,
 				A1B2C3D4E5F602DF /* PresenceTests.swift */,
@@ -1500,6 +1506,7 @@
 				A1B2C3D4E5F602D8 /* InventoryShoppingToolsViews.swift in Sources */,
 				A1B2C3D4E5F602D6 /* InventoryShoppingTools.swift in Sources */,
 				A1B2C3D4E5F602D2 /* SavedAccountsSheet.swift in Sources */,
+				A1B2C3D4E5F603FE /* SessionPromptRouter.swift in Sources */,
 				A1B2C3D4E5F602CE /* ChatLogHistoryView.swift in Sources */,
 				A1B2C3D4E5F602CC /* ChatLogStore.swift in Sources */,
 				A1B2C3D4E5F602C8 /* ClientAoSettings.swift in Sources */,
@@ -1608,6 +1615,7 @@
 				A1B2C3D4E5F60302 /* SettingsThemeStyleTests.swift in Sources */,
 				A1B2C3D4E5F602FC /* ThemedToolChromeTests.swift in Sources */,
 				A1B2C3D4E5F602F4 /* WorldCockpitTests.swift in Sources */,
+				A1B2C3D4E5F60400 /* SessionPromptAndGraphicsReconciliationTests.swift in Sources */,
 				A1B2C3D4E5F602E8 /* MovementDispatchTests.swift in Sources */,
 				A1B2C3D4E5F602E2 /* QuickPrefsTests.swift in Sources */,
 				A1B2C3D4E5F602DE /* PresenceTests.swift in Sources */,
