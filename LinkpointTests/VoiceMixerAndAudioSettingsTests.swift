@@ -114,7 +114,7 @@ final class VoiceMixerAndAudioSettingsTests: XCTestCase {
             WebRtcAdapterContract.microphoneStreamId,
             VoiceParityPolicy.audioStreamId
         )
-        XCTAssertEqual(VoiceEngineContract.backgroundAudioDecision, "foreground-only")
+        XCTAssertEqual(VoiceEngineContract.backgroundAudioDecision, "active-call-audio")
     }
 
     // MARK: - Shared Voice Components Static Audit

@@ -487,6 +487,7 @@
 		A1B2C3D4E5F603D9 /* WebRTC.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = D113100000000001 /* WebRTC.xcframework */; };
 		D113100000000003 /* WebRTC.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = D113100000000001 /* WebRTC.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		A1B2C3D4E5F603DD /* AvAudioSessionCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = D113100000000005 /* AvAudioSessionCoordinator.swift */; };
+		C482C4110000000000000001 /* VoiceCallKitCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = C482C4110000000000000002 /* VoiceCallKitCoordinator.swift */; };
 		A1B2C3D4E5F603DF /* IosWebRtcVoiceEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = D113100000000009 /* IosWebRtcVoiceEngine.swift */; };
 		A1B2C3D4E5F603E3 /* WorldKeyCommandAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = D11310000000000E /* WorldKeyCommandAdapter.swift */; };
 		D11310000000001B /* LocalChatModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D11310000000001F /* LocalChatModel.swift */; };
@@ -1030,6 +1031,7 @@
 		A1B2C3D4E5F67008 /* VoiceEngineIntegrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceEngineIntegrationTests.swift; sourceTree = "<group>"; };
 		D113100000000001 /* WebRTC.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = Frameworks/WebRTC.xcframework; sourceTree = "<group>"; };
 		D113100000000005 /* AvAudioSessionCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AvAudioSessionCoordinator.swift; sourceTree = "<group>"; };
+		C482C4110000000000000002 /* VoiceCallKitCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceCallKitCoordinator.swift; sourceTree = "<group>"; };
 		D113100000000009 /* IosWebRtcVoiceEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IosWebRtcVoiceEngine.swift; sourceTree = "<group>"; };
 		D11310000000000E /* WorldKeyCommandAdapter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldKeyCommandAdapter.swift; sourceTree = "<group>"; };
 		D11310000000001F /* LocalChatModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalChatModel.swift; sourceTree = "<group>"; };
@@ -1437,6 +1439,7 @@
 				A1B2C3D4E5F600D1 /* linkpoint_base.xcframework */,
 				D113100000000001 /* WebRTC.xcframework */,
 				D113100000000005 /* AvAudioSessionCoordinator.swift */,
+				C482C4110000000000000002 /* VoiceCallKitCoordinator.swift */,
 				D113100000000009 /* IosWebRtcVoiceEngine.swift */,
 				D11310000000000E /* WorldKeyCommandAdapter.swift */,
 				A1B2C3D4E5F60F11 /* SoundAudioSettings.swift */,
@@ -2057,6 +2060,7 @@
 				D113100000000034 /* SheetChromeModifier.swift in Sources */,
 				D113100000000036 /* WrappingFlowLayout.swift in Sources */,
 				A1B2C3D4E5F603DD /* AvAudioSessionCoordinator.swift in Sources */,
+				C482C4110000000000000001 /* VoiceCallKitCoordinator.swift in Sources */,
 				A1B2C3D4E5F603DF /* IosWebRtcVoiceEngine.swift in Sources */,
 				A1B2C3D4E5F603E3 /* WorldKeyCommandAdapter.swift in Sources */,
 				D11310000000001B /* LocalChatModel.swift in Sources */,
