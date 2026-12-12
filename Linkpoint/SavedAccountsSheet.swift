@@ -34,6 +34,7 @@ import SwiftUI
 /// The in-world saved-accounts sheet: the Alt Switcher.
 /// Presented from the connected view's "Saved accounts" button.
 struct SavedAccountsSheet: View {
+    var embeddedInNavigationStack: Bool = false
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.dismiss) private var dismiss
@@ -45,7 +46,16 @@ struct SavedAccountsSheet: View {
     @State private var showingPresenceSettings = false
 
     var body: some View {
-        NavigationStack {
+        if embeddedInNavigationStack {
+            content
+        } else {
+            NavigationStack {
+                content
+            }
+        }
+    }
+
+    private var content: some View {
             // Mirror cycle 343: the presence half of Android's
             // AltAccountSwitcherDialog sits above the saved
             // accounts list — status quick-picker + Auto-Reply
@@ -90,14 +100,15 @@ struct SavedAccountsSheet: View {
             .navigationTitle("Presence & Saved Accounts")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
+                if !embeddedInNavigationStack {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Close") { dismiss() }
+                    }
                 }
             }
             .sheet(isPresented: $showingPresenceSettings) {
                 PresenceSettingsView(config: socialChatStore.presenceConfig)
             }
-        }
     }
 
     /// Android's `isActive` rule (PresenceAndLogsUi.kt): the

@@ -92,6 +92,7 @@ import SwiftUI
 /// (pre-login — the per-account file needs the remembered
 /// account, or the value is held pending for the next login).
 struct LanguageSettingsView: View {
+    var embeddedInNavigationStack: Bool = false
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(\.dismiss) private var dismiss
@@ -127,7 +128,16 @@ struct LanguageSettingsView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        if embeddedInNavigationStack {
+            content
+        } else {
+            NavigationStack {
+                content
+            }
+        }
+    }
+
+    private var content: some View {
             Form {
                 Section("shell.language.title") {
                     Picker(
@@ -185,8 +195,10 @@ struct LanguageSettingsView: View {
             }
             .navigationTitle("shell.language.title")
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                if !embeddedInNavigationStack {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { dismiss() }
+                    }
                 }
             }
             .onAppear {
@@ -195,7 +207,6 @@ struct LanguageSettingsView: View {
             .onChange(of: renderingSettingsStore.languagePreference) { _, _ in
                 seedStaged()
             }
-        }
     }
 
     /// Seed the staged values from the saved preference — on

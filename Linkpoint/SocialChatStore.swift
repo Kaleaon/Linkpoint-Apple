@@ -26,6 +26,7 @@ final class SocialChatStore {
 
     // MARK: - Chat Modernisation (mirror cycle 139)
 
+    private(set) var localChatEntries: [LocalChatEntry] = []
     private(set) var detachedImPartners: Set<UUID> = []
     private(set) var mentionCandidateNames: [String] = []
 
@@ -78,7 +79,7 @@ final class SocialChatStore {
     @ObservationIgnored var onApplyOmnifilterSettings: ((OmnifilterPreferences) -> Void)?
     @ObservationIgnored var onApplyCmdLineSettings: ((CmdLinePreferences) -> Void)?
     @ObservationIgnored var onImportOmnifilterRuleSet: ((String, String, @escaping (OmnifilterImportOutcome) -> Void) -> Void)?
-    @ObservationIgnored var onSendChatLine: ((String, @escaping (ChatComposerOutcome) -> Void) -> Void)?
+    @ObservationIgnored var onSendChatLine: ((String, LocalChatSpeechRange, Int, @escaping (ChatComposerOutcome) -> Void) -> Void)?
     @ObservationIgnored var onApplyMacroSettings: ((MacroPreferences) -> Void)?
     @ObservationIgnored var onApplyTextModeSettings: ((TextModePreferences) -> Void)?
     @ObservationIgnored var onAnswerScriptDialog: ((ScriptDialog, Int) -> ScriptDialogSendOutcome)?
@@ -148,6 +149,10 @@ final class SocialChatStore {
         pendingOffers = rows
     }
 
+    func applyLocalChatEntries(_ rows: [LocalChatEntry]) {
+        localChatEntries = rows
+    }
+
     func applyGroupChatEntries(_ rows: [GroupChatEntry], logRecords: [ChatLogRecord] = []) {
         groupChatEntries = rows
         if !logRecords.isEmpty {
@@ -169,6 +174,10 @@ final class SocialChatStore {
 #if canImport(UIKit)
     func applyImChatEntries(_ rows: [ImChatEntry]) {
         imChatEntries = rows
+        detachedImPartners = TornOffConversations.prune(
+            detachedImPartners,
+            livePartners: Set(rows.map(\.partnerId))
+        )
     }
 
     func applyFilterLog(_ rows: [FilterLogEntryRow]) {
@@ -225,6 +234,7 @@ final class SocialChatStore {
         pendingOffers = []
         groupChatEntries = []
         groupTarget = nil
+        localChatEntries = []
         detachedImPartners = []
         nearbyAvatarNames = []
         friendNames = []
@@ -468,12 +478,17 @@ final class SocialChatStore {
         onExportOmnifilterRuleSet?(name)
     }
 
-    func sendChatLine(_ line: String, completion: @escaping (ChatComposerOutcome) -> Void) {
+    func sendChatLine(
+        _ line: String,
+        speechRange: LocalChatSpeechRange = .say,
+        channel: Int = 0,
+        completion: @escaping (ChatComposerOutcome) -> Void
+    ) {
         guard let handler = onSendChatLine else {
-            completion(.noSession)
+            completion(.notConnected)
             return
         }
-        handler(line, completion)
+        handler(line, speechRange, channel, completion)
     }
 
     /// No-op compatibility hook: `scriptDialogs` updates reactively from `session.offers`.

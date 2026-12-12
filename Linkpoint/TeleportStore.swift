@@ -55,6 +55,7 @@ final class TeleportStore {
     @ObservationIgnored private var latestRegion: MinimapRegionInput?
     @ObservationIgnored private var latestNearby: [MinimapNearbyAvatarInput] = []
     @ObservationIgnored private var latestFriendIds: Set<String> = []
+    @ObservationIgnored private var latestCameraYawRadians: Float?
     @ObservationIgnored private var hasActiveSession: Bool = false
 
     // Coordinator / cross-store callbacks
@@ -63,6 +64,8 @@ final class TeleportStore {
     @ObservationIgnored var onTeleportCompleted: (() -> Void)?
     @ObservationIgnored var onTeleportHomeRequested: (() -> Void)?
     @ObservationIgnored var onTeleportToLandmarkRequested: ((String) -> Bool)?
+    @ObservationIgnored var onTeleportToSlurlRequested: ((SlurlDestination) -> Void)?
+    @ObservationIgnored var onDispatchCoreTeleport: ((TeleportTarget) -> Void)?
     @ObservationIgnored var onCancelCoreTeleportRequested: (() -> Void)?
     @ObservationIgnored var onRegionNameChanged: ((String?) -> Void)?
     /// Invoked when a radar resident teleport starts so `RenderingSettingsStore`
@@ -86,11 +89,15 @@ final class TeleportStore {
     func applyCoreTeleportSession(_ coreState: TeleportSessionState?) {
         let previousPhase = teleportSession?.phase
         guard let coreState else {
+            teleportSessionStore.clearSession()
             teleportSession = nil
             return
         }
-        teleportSession = coreState
-        if coreState.phase == .completed && previousPhase != .completed {
+        let preservedTarget = coreState.target ?? teleportSession?.target ?? teleportSessionStore.session?.target
+        var enriched = coreState
+        enriched.target = preservedTarget
+        teleportSession = teleportSessionStore.syncFromCore(enriched)
+        if enriched.phase == .completed && previousPhase != .completed {
             onTeleportCompleted?()
         }
     }
@@ -99,6 +106,14 @@ final class TeleportStore {
     @discardableResult
     func startTeleportSession(destination: String) -> TeleportSessionState {
         let started = teleportSessionStore.startTeleportSession(destination: destination)
+        teleportSession = started
+        return started
+    }
+
+    /// Stamps a new shell-initiated teleport attempt with a typed target.
+    @discardableResult
+    func startTeleportSession(target: TeleportTarget) -> TeleportSessionState {
+        let started = teleportSessionStore.startTeleportSession(target: target)
         teleportSession = started
         return started
     }
@@ -115,10 +130,19 @@ final class TeleportStore {
 
     /// Retry the current teleport (synchronous fail when disconnected per s236).
     func retryTeleport(isConnected: Bool) {
-        teleportSessionStore.retryTeleport(isConnected: isConnected) { [weak self] destination, _ in
-            guard let self else { return }
-            if destination.lowercased() == "home" {
+        teleportSessionStore.retryTeleport(isConnected: isConnected) { [weak self] target, _ in
+            guard let self, let target else { return }
+            if let dispatch = self.onDispatchCoreTeleport {
+                dispatch(target)
+                return
+            }
+            switch target {
+            case .home:
                 self.onTeleportHomeRequested?()
+            case .landmark(let id, _):
+                _ = self.onTeleportToLandmarkRequested?(id)
+            case .slurl(let dest):
+                self.onTeleportToSlurlRequested?(dest)
             }
         }
         teleportSession = teleportSessionStore.session
@@ -135,7 +159,7 @@ final class TeleportStore {
     @discardableResult
     func teleportHome() -> Bool {
         guard hasActiveSession else { return false }
-        _ = startTeleportSession(destination: "Home")
+        _ = startTeleportSession(target: .home)
         onTeleportHomeRequested?()
         return true
     }
@@ -144,7 +168,7 @@ final class TeleportStore {
     @discardableResult
     func teleportToLandmark(itemId: String, name: String) -> Bool {
         guard hasActiveSession else { return false }
-        _ = startTeleportSession(destination: name)
+        _ = startTeleportSession(target: .landmark(id: itemId, name: name))
         return onTeleportToLandmarkRequested?(itemId) ?? false
     }
 
@@ -165,7 +189,9 @@ final class TeleportStore {
     }
 
     func teleportToSlurlDestination(_ dest: SlurlDestination) {
-        _ = startTeleportSession(destination: dest.toDisplayLabel())
+        guard hasActiveSession else { return }
+        _ = startTeleportSession(target: .slurl(dest))
+        onTeleportToSlurlRequested?(dest)
     }
 
     // MARK: - Radar Resident Actions
@@ -268,15 +294,23 @@ final class TeleportStore {
         rebuildMinimapSnapshot()
     }
 
+    func applyCameraState(_ cameraState: CameraStateValue?) {
+        let yaw = cameraState.flatMap { MinimapGeometry.cameraYawRadians(from: $0) }
+        guard latestCameraYawRadians != yaw else { return }
+        latestCameraYawRadians = yaw
+        rebuildMinimapSnapshot()
+    }
+
     /// Rebuilds `minimapSnapshot` from the latest reactively delivered
-    /// `region`, `nearby`, and `friends` streams (no `.value_` polling).
+    /// `region`, `nearby`, `friends`, and `cameraState` streams (no `.value_` polling).
     func refreshMinimap() {
         rebuildMinimapSnapshot()
     }
 
-    func setWaypointFromMapTap(x: Double, y: Double, z: Double) {
-        guard let regionHandle = minimapSnapshot?.regionHandle else { return }
-        waypoint = MinimapWaypoint(
+    @discardableResult
+    func setWaypointFromMapTap(x: Double, y: Double, z: Double) -> MinimapWaypoint? {
+        guard let regionHandle = minimapSnapshot?.regionHandle else { return nil }
+        let newWaypoint = MinimapWaypoint(
             regionHandle: regionHandle,
             regionName: minimapSnapshot?.regionName,
             x: x, y: y, z: z,
@@ -285,8 +319,25 @@ final class TeleportStore {
             pingType: nil,
             createdAtMs: Int64(Date().timeIntervalSince1970 * 1000)
         )
+        waypoint = newWaypoint
         persistWaypoint()
         rebuildMinimapSnapshot()
+        return newWaypoint
+    }
+
+    /// Teleport to a minimap waypoint by constructing a `SlurlDestination`
+    /// from the waypoint's region name (falling back to the current region
+    /// for same-region waypoints) and clamped coordinates, then delegating
+    /// to `teleportToSlurlDestination(_:)`.
+    func teleportToWaypoint(_ waypoint: MinimapWaypoint) {
+        let currentHandle = minimapSnapshot?.regionHandle ?? waypoint.regionHandle
+        guard let destination = waypoint.slurlDestination(
+            currentRegionName: minimapSnapshot?.regionName,
+            currentRegionHandle: currentHandle
+        ) else {
+            return
+        }
+        teleportToSlurlDestination(destination)
     }
 
     func setWaypointFromChatLink(regionName: String, regionHandle: Int64, x: Double, y: Double, z: Double) {
@@ -365,7 +416,8 @@ final class TeleportStore {
             selfPosition: selfPosition,
             markers: markers,
             waypoint: waypoint,
-            isVectorGrid: isVectorGrid
+            isVectorGrid: isVectorGrid,
+            cameraYawRadians: latestCameraYawRadians
         )
     }
 
@@ -381,6 +433,7 @@ final class TeleportStore {
         latestRegion = nil
         latestNearby = []
         latestFriendIds = []
+        latestCameraYawRadians = nil
         minimapSnapshot = nil
     }
 }

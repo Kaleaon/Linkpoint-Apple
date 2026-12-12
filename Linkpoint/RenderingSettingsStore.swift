@@ -53,7 +53,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     private(set) var textureBytesUsed: Int64 = 0
 
     @ObservationIgnored let meshLodStore = MeshLodStore()
-    var lodFactor: Float = MeshLod.defaultLodFactor
+    var lodFactor: Float = LodPreferences.defaultLodFactor
     var drawDistance: Int = LodPreferences.defaultDrawDistance
     var showLodDebug: Bool = false
 #if canImport(UIKit)
@@ -66,6 +66,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     private(set) var cachePreferences: CachePreferences = .default
     @ObservationIgnored private var cacheManager: AssetCacheManager?
     @ObservationIgnored private var streamingCacheController: StreamingCacheController?
+    @ObservationIgnored private let cacheOverviewCoordinator = CacheOverviewRefreshCoordinator()
     private(set) var backgroundCacheEngine: BackgroundAssetCacheEngine?
     @ObservationIgnored let predictivePreloader = PredictiveTexturePreloader()
 
@@ -142,6 +143,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     // MARK: - Quick-Prefs & World Input / Movement (cycles 78, 344, 346, 347)
 
     @ObservationIgnored let worldInputController = WorldInputController()
+    @ObservationIgnored lazy var hardwareInputAdapter = WorldHardwareInputAdapter(controller: worldInputController)
     var quickPrefsAlwaysRun: Bool = false
     var quickPrefsHoverHeight: Float = 0
     var quickPrefsIsFlying: Bool = false
@@ -160,7 +162,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     private(set) var movementJoystickResetEpoch: Int = 0
     var movementPressedButtonsState = MovementPressedButtons.none
 
-    @ObservationIgnored private var movementBodyYaw: Float = 0
+    private(set) var movementBodyYaw: Float = 0
     @ObservationIgnored private var movementJoystickState: TouchJoystickState = .neutral
     @ObservationIgnored private var movementDispatchLoop: MovementDispatchLoop?
 
@@ -274,7 +276,12 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         glowOn = glowPreferences.enabled
 
         lodAccount = (gridKey: gridKey, name: name)
-        applyLodPreferences(LodPreferences.load(gridKey: gridKey, name: name))
+        let storedLodPrefs = LodPreferences.load(gridKey: gridKey, name: name)
+        let reconciledLodPrefs = LodPreferences.reconciled(
+            with: graphicsRenderPreferences,
+            showLodDebug: storedLodPrefs.showLodDebug
+        )
+        applyLodPreferences(reconciledLodPrefs)
 
         loadCachePreferences(gridKey: gridKey, name: name)
 
@@ -305,9 +312,16 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     // MARK: - Graphics, Render Backend & Adaptive Quality
 
     func updateGraphicsRenderPreferences(_ preferences: GraphicsRenderPreferences) {
-        graphicsRenderPreferences = preferences
+        let clamped = preferences.clamped()
+        graphicsRenderPreferences = clamped
+        renderBackend = RenderBackend.byKey(clamped.renderBackendKey)
         if let account = graphicsRenderAccount {
-            preferences.save(gridKey: account.gridKey, name: account.name)
+            clamped.save(gridKey: account.gridKey, name: account.name)
+        }
+        let reconciledLod = LodPreferences.reconciled(with: clamped, showLodDebug: showLodDebug)
+        applyLodPreferences(reconciledLod)
+        if let account = lodAccount {
+            reconciledLod.save(gridKey: account.gridKey, name: account.name)
         }
         armAdaptiveQuality()
     }
@@ -348,10 +362,17 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
 
     func feedAdaptiveFpsSample(_ fps: Int) {
         if let nextPreset = adaptiveQualitySession.feedFps(fps) {
-            var prefs = graphicsRenderPreferences
-            prefs.applyPreset(nextPreset)
-            graphicsRenderPreferences = prefs
-            adaptiveQualityStatus = "Stepped to \(nextPreset.displayName)"
+            let next = graphicsRenderPreferences.applyingPreset(nextPreset).clamped()
+            graphicsRenderPreferences = next
+            if let account = graphicsRenderAccount {
+                next.save(gridKey: account.gridKey, name: account.name)
+            }
+            let reconciledLod = LodPreferences.reconciled(with: next, showLodDebug: showLodDebug)
+            applyLodPreferences(reconciledLod)
+            if let account = lodAccount {
+                reconciledLod.save(gridKey: account.gridKey, name: account.name)
+            }
+            adaptiveQualityStatus = "Stepped to \(nextPreset.label)"
         }
     }
 
@@ -366,7 +387,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
             ?? GraphicsPreset.matching(graphicsRenderPreferences)
             ?? .mid
         adaptiveQualitySession.arm(ceiling: ceiling)
-        adaptiveQualityStatus = "On — ceiling \(ceiling.displayName), waiting for frame-rate samples"
+        adaptiveQualityStatus = "On — ceiling \(ceiling.label), waiting for frame-rate samples"
     }
 
     // MARK: - Glow & Spot Shadow
@@ -392,9 +413,24 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     }
 
     func updateLodPreferences(_ preferences: LodPreferences) {
-        applyLodPreferences(preferences)
+        let clamped = preferences.clamped()
+        let renderChanged =
+            abs(graphicsRenderPreferences.lodFactor - clamped.lodFactor) > 0.0001
+            || Int(graphicsRenderPreferences.drawDistanceMeters.rounded()) != clamped.drawDistance
+        if renderChanged {
+            var updatedGraphics = graphicsRenderPreferences
+            updatedGraphics.lodFactor = clamped.lodFactor
+            updatedGraphics.drawDistanceMeters = Float(clamped.drawDistance)
+            let clampedGraphics = updatedGraphics.clamped()
+            graphicsRenderPreferences = clampedGraphics
+            if let account = graphicsRenderAccount {
+                clampedGraphics.save(gridKey: account.gridKey, name: account.name)
+            }
+            armAdaptiveQuality()
+        }
+        applyLodPreferences(clamped)
         if let account = lodAccount {
-            preferences.save(gridKey: account.gridKey, name: account.name)
+            clamped.save(gridKey: account.gridKey, name: account.name)
         }
     }
 
@@ -480,7 +516,11 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     }
 
     func refreshCacheOverview() {
-        cacheOverview = cacheManager?.overview()
+        cacheOverviewCoordinator.refresh(
+            manager: cacheManager,
+            isCurrentManager: { [weak self] candidate in self?.cacheManager === candidate },
+            apply: { [weak self] value in self?.cacheOverview = value }
+        )
     }
 
     func updateCachePreferences(_ preferences: CachePreferences) {
@@ -923,6 +963,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         cacheAccount = nil
         cacheManager = nil
         streamingCacheController = nil
+        cacheOverviewCoordinator.reset()
         cacheOverview = nil
         backgroundCacheEngine?.stop()
         backgroundCacheEngine = nil

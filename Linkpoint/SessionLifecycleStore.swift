@@ -13,13 +13,15 @@ import linkpoint_base
 // MARK: - Shared Pure-Swift Session Value Types
 
 /// The login state machine, mirroring Android's LoginUi
-/// (Idle / Working / NeedsMfa / Failed) plus the connected state.
+/// (Idle / Working / NeedsMfa / Failed) plus the connected and
+/// recoverable disconnected states.
 enum LoginState: Equatable {
     case idle
     case working
     case needsMfa(message: String)
     case failed(message: String)
     case connected(ConnectedSession)
+    case disconnected(DisconnectedSession)
 
     var attemptPhase: LoginAttemptPhase {
         switch self {
@@ -31,10 +33,22 @@ enum LoginState: Equatable {
             return .needsMfa
         case .failed:
             return .failed
-        case .connected:
+        case .connected, .disconnected:
             return .connected
         }
     }
+}
+
+/// Recoverable disconnected session state shown when iOS suspends
+/// the app and the UDP circuit expires. Keeps the connected shell
+/// mounted while presenting a localized reconnect banner.
+struct DisconnectedSession: Equatable {
+    let session: ConnectedSession
+    let reasonKey: String?
+    let isReconnecting: Bool
+    let needsPassword: Bool
+    let needsMfa: Bool
+    let errorMessage: String?
 }
 
 /// What the connected screen needs from a LoginResult.
@@ -102,7 +116,7 @@ enum InventoryBridgeError: LocalizedError {
     case noSession
     case noTrashFolder
     case noViewerAssetCap
-    case badCapUrl(String)
+    case badCapUrl
     case notecardFetchFailed(Int)
     case invalidCreatedFolderId
     case notecardSaveUnavailable
@@ -115,8 +129,8 @@ enum InventoryBridgeError: LocalizedError {
             return "This grid has no Trash folder."
         case .noViewerAssetCap:
             return "This region does not offer the ViewerAsset capability."
-        case .badCapUrl(let cap):
-            return "The ViewerAsset capability URL is not usable: \(cap)"
+        case .badCapUrl:
+            return "The ViewerAsset capability URL is not usable."
         case .notecardFetchFailed(let status):
             return "Could not download notecard (HTTP \(status))."
         case .invalidCreatedFolderId:
@@ -183,6 +197,7 @@ final class SessionLifecycleStore {
 
     // Coordinator hooks (wired by SessionBridge)
     @ObservationIgnored var onLogoutRequested: (() -> Void)?
+    @ObservationIgnored var onReconnectRequested: ((_ password: String?, _ mfaToken: String) -> Void)?
     @ObservationIgnored var onQueueInSessionTeleport: ((SlurlDestination) -> Void)?
     @ObservationIgnored var onSceneBecameActive: (() -> Void)?
     @ObservationIgnored var onScenePhaseChanged: ((ScenePhase) -> Void)?
@@ -190,6 +205,21 @@ final class SessionLifecycleStore {
 #if canImport(linkpoint_base)
     @ObservationIgnored var onLoginRequested: ((linkpoint_base.Grid, String, String, String, String, Bool) -> Void)?
 #endif
+
+    /// The session backing the connected shell, preserved across
+    /// `.connected` and `.disconnected` recovery states so SwiftUI
+    /// keeps `ConnectedView` / `DockedSessionHost` mounted without
+    /// tearing down view identity.
+    var activeShellSession: ConnectedSession? {
+        switch state {
+        case .connected(let session):
+            return session
+        case .disconnected(let disconnected):
+            return disconnected.session
+        default:
+            return nil
+        }
+    }
 
     /// Whether a live connected session is active right now.
     var hasLiveSession: Bool {
@@ -300,6 +330,10 @@ final class SessionLifecycleStore {
         onLogoutRequested?()
     }
 
+    func reconnectSession(password: String? = nil, mfaToken: String = "") {
+        onReconnectRequested?(password, mfaToken)
+    }
+
     // MARK: - Capabilities (Reactive StateFlow Feed)
 
     func applyCapabilities(_ capabilities: [String: String]) {
@@ -361,7 +395,7 @@ final class SessionLifecycleStore {
             startLocation = dest.toStartLocationUri()
             pendingLoginDestination = dest
             return true
-        case .working, .connected:
+        case .working, .connected, .disconnected:
             onQueueInSessionTeleport?(dest)
             return true
         }

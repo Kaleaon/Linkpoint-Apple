@@ -74,6 +74,7 @@ import SwiftUI
 /// bridge's snapshot or "—" with the honest line; nothing here
 /// writes, simulates, or smooths.
 struct AssetStreamingView: View {
+    var embeddedInNavigationStack: Bool = false
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(\.dismiss) private var dismiss
@@ -103,7 +104,21 @@ struct AssetStreamingView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        if embeddedInNavigationStack {
+            content
+        } else {
+            NavigationStack {
+                content
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Close") { dismiss() }
+                        }
+                    }
+            }
+        }
+    }
+
+    private var content: some View {
             Form {
                 Section {
                     // The U-60 gate line (spec §3.2): the header
@@ -246,12 +261,6 @@ struct AssetStreamingView: View {
                 }
             }
             .navigationTitle("Asset Streaming")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
-                }
-            }
-        }
     }
 
     /// Pending counts while the U-60 gate is on: nil ("—") —
