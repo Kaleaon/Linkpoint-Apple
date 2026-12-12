@@ -67,7 +67,7 @@ struct GridSearchView: View {
         HStack(spacing: 8) {
             TextField(selectedTab.placeholder, text: $queryText)
                 .textInputAutocapitalization(.never)
-                .disableAutocorrection(true)
+                .autocorrectionDisabled()
                 .submitLabel(.search)
                 .onSubmit {
                     teleportStore.performGridSearch(tab: selectedTab, query: queryText)

@@ -985,10 +985,10 @@ private struct RadarResidentActionSheet: View {
 /// WORLD→worldViewport, MORE→MoreScreen), translated to the
 /// live iOS surfaces that exist today:
 ///
-/// - CHAT → `ChatComposerView` (live — the in-session local-chat
-///   composer; a full ChatScreen lands in a later milestone).
-/// - PEOPLE → `GroupChatView` (live — the nearest live people
-///   surface; a FriendsScreen does NOT exist on iOS yet, D357-3).
+/// - CHAT → `ChatScreenView` (live local chat transcript +
+///   enhanced composer + Messages / Groups segments).
+/// - PEOPLE → `FriendsScreenView` (typed Friends and Nearby lists
+///   with tap-to-open-profile and direct IM actions).
 /// - RADAR → `RadarScreenView` (NEW this leg — the staged-351
 ///   scope, D-MOUNT-2).
 /// - MAP → `MinimapView` (live — untouched by this leg; the MAP
@@ -1403,13 +1403,13 @@ struct AppContentDispatcherView: View {
     private var activeContent: some View {
         ZStack {
             if visitedTabs.contains(.chat) {
-                LocalChatView()
+                ChatScreenView()
                     .opacity(activeTab == .chat ? 1 : 0)
                     .allowsHitTesting(activeTab == .chat)
                     .accessibilityHidden(activeTab != .chat)
             }
             if visitedTabs.contains(.people) {
-                FriendsView()
+                FriendsScreenView()
                     .opacity(activeTab == .people ? 1 : 0)
                     .allowsHitTesting(activeTab == .people)
                     .accessibilityHidden(activeTab != .people)
