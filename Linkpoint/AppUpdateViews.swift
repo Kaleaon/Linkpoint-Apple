@@ -138,30 +138,45 @@ extension View {
 /// screen, the same pattern as Camera and Text Mode.
 struct UpdateSettingsView: View {
     @ObservedObject var controller: AppUpdateController
+    var embeddedInNavigationStack: Bool = false
     @Environment(\.linkpointTheme) private var theme
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    Text("Version \(installedAppVersion()) (build \(installedBuildNumber()))")
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(.secondary)
-                    // Not-Linden-Lab disclosure (TPV compliance,
-                    // mirror cycle 110, Android MoreScreens.kt,
-                    // 41e8d244 — same wording as the repo README).
-                    Text(TpvDisclosure.text)
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    // The App Store is the only update channel on iOS:
-                    // there is no in-app download, so there is no
-                    // progress UI and no install-permission step here.
-                    switch controller.state {
-                    case .available(let release, let current):
-                        Text("Linkpoint \(release.version) is ready on the App Store — you're on \(current).")
-                            .linkpointFont(.body)
+        if embeddedInNavigationStack {
+            content
+        } else {
+            NavigationStack {
+                content
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Close") { dismiss() }
+                        }
+                    }
+            }
+        }
+    }
+
+    private var content: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Version \(installedAppVersion()) (build \(installedBuildNumber()))")
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+                // Not-Linden-Lab disclosure (TPV compliance,
+                // mirror cycle 110, Android MoreScreens.kt,
+                // 41e8d244 — same wording as the repo README).
+                Text(TpvDisclosure.text)
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                // The App Store is the only update channel on iOS:
+                // there is no in-app download, so there is no
+                // progress UI and no install-permission step here.
+                switch controller.state {
+                case .available(let release, let current):
+                    Text("Linkpoint \(release.version) is ready on the App Store — you're on \(current).")
+                        .linkpointFont(.body)
                             .fixedSize(horizontal: false, vertical: true)
                             .linkpointPoliteStatus("Linkpoint \(release.version) is ready on the App Store")
                         if let name = release.name, name != release.version {
@@ -221,11 +236,5 @@ struct UpdateSettingsView: View {
             }
             .background(theme.scheme.background.color)
             .navigationTitle(theme.header("Updates"))
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
-                }
-            }
-        }
     }
 }

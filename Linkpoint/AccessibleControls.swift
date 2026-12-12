@@ -467,6 +467,41 @@ final class ChatAnnouncementCoalescer {
     }
 }
 
+/// A named action exposed as a VoiceOver custom rotor action on an
+/// `AccessibleActionRow`. Pure-Swift so unit tests can verify action
+/// normalization and handler wiring without requiring UIKit.
+struct AccessibleRowAction: Identifiable {
+    let id: String
+    let name: String
+    let handler: () -> Void
+
+    init(id: String? = nil, name: String, handler: @escaping () -> Void) {
+        self.id = id ?? name
+        self.name = name
+        self.handler = handler
+    }
+}
+
+extension AccessibleControlsDefaults {
+    /// Trims custom action names and drops blank entries so empty
+    /// VoiceOver rotor actions are never registered on an
+    /// `AccessibleActionRow`.
+    static func normalizedRowActions(
+        _ actions: [AccessibleRowAction]
+    ) -> [AccessibleRowAction] {
+        actions.compactMap { action in
+            let trimmed = action.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { return nil }
+            let trimmedId = action.id.trimmingCharacters(in: .whitespacesAndNewlines)
+            return AccessibleRowAction(
+                id: trimmedId.isEmpty ? trimmed : trimmedId,
+                name: trimmed,
+                handler: action.handler
+            )
+        }
+    }
+}
+
 #if canImport(SwiftUI) && canImport(UIKit)
 
 // MARK: - Live-region announcements (D90.2)
@@ -575,6 +610,49 @@ extension View {
 private func accessibleRowLabel(title: String, summary: String?) -> String {
     guard let summary, !summary.isEmpty else { return title }
     return "\(title), \(summary)"
+}
+
+private struct AccessibleRowCustomActionsModifier: ViewModifier {
+    let actions: [AccessibleRowAction]
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if actions.isEmpty {
+            content
+        } else {
+            actions.reduce(AnyView(content)) { view, action in
+                AnyView(view.accessibilityAction(named: action.name, action.handler))
+            }
+        }
+    }
+}
+
+/// Accessible >= 44pt multi-action row container that groups child
+/// elements with `.accessibilityElement(children: .contain)` so
+/// nested buttons remain individually focusable by VoiceOver, while
+/// optionally exposing named `.accessibilityAction` custom rotor
+/// actions (WCAG 2.2 SC 4.1.2, 2.1.1).
+struct AccessibleActionRow<Content: View>: View {
+    let customActions: [AccessibleRowAction]
+    let minHeight: CGFloat
+    private let content: Content
+
+    init(
+        customActions: [AccessibleRowAction] = [],
+        minHeight: CGFloat = AccessibleControlsDefaults.minControlRowHeight,
+        @ViewBuilder content: () -> Content
+    ) {
+        self.customActions = AccessibleControlsDefaults.normalizedRowActions(customActions)
+        self.minHeight = max(minHeight, AccessibleControlsDefaults.minControlRowHeight)
+        self.content = content()
+    }
+
+    var body: some View {
+        content
+            .frame(minHeight: minHeight)
+            .accessibilityElement(children: .contain)
+            .modifier(AccessibleRowCustomActionsModifier(actions: customActions))
+    }
 }
 
 /// Accessible >= 44pt switch row merging title, optional

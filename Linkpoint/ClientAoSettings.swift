@@ -43,6 +43,7 @@ import SwiftUI
 struct ClientAoSettingsView: View {
     @ObservedObject var store: ClientAoStore
     @ObservedObject var adapter: ClientAoSessionAdapter
+    var embeddedInNavigationStack: Bool = false
 
     @State private var selectedSlot: ClientAoSlot = .stand
     @State private var newSetName: String = ""
@@ -50,9 +51,18 @@ struct ClientAoSettingsView: View {
     @State private var newAnimAssetId: String = ""
 
     var body: some View {
+        if embeddedInNavigationStack {
+            content
+        } else {
+            NavigationStack {
+                content
+            }
+        }
+    }
+
+    private var content: some View {
         let activeSet = store.profile.activeSet()
-        NavigationStack {
-            Form {
+        return Form {
                 Section("Animation overrider") {
                     Toggle("Enable client-side AO", isOn: Binding(
                         get: { store.profile.enabled },
@@ -232,7 +242,6 @@ struct ClientAoSettingsView: View {
             .linkpointFont(.body)
             .navigationTitle("Animation Overrider")
             .navigationBarTitleDisplayMode(.inline)
-        }
     }
 
     /// The live subtitle, mirroring the trunk drawer's

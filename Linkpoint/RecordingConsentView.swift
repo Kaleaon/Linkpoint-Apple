@@ -30,11 +30,21 @@ import SwiftUI
 /// Reached from the connected view's Privacy button (post-login —
 /// the per-account file needs the logged-in account binding).
 struct RecordingConsentView: View {
+    var embeddedInNavigationStack: Bool = false
     @EnvironmentObject private var bridge: SessionBridge
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        NavigationStack {
+        if embeddedInNavigationStack {
+            content
+        } else {
+            NavigationStack {
+                content
+            }
+        }
+    }
+
+    private var content: some View {
             Form {
                 Section("Privacy") {
                     Toggle(
@@ -60,11 +70,12 @@ struct RecordingConsentView: View {
             .linkpointFont(.body)
             .navigationTitle("Privacy")
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                if !embeddedInNavigationStack {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { dismiss() }
+                    }
                 }
             }
-        }
     }
 
     /// The push-state line: what happened to the stored value.

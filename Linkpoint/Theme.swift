@@ -961,10 +961,59 @@ private struct LinkpointThemeKey: EnvironmentKey {
     static let defaultValue: LinkpointTheme = .default
 }
 
+private struct HapticsEnabledKey: EnvironmentKey {
+    static let defaultValue: Bool = true
+}
+
 extension EnvironmentValues {
     var linkpointTheme: LinkpointTheme {
         get { self[LinkpointThemeKey.self] }
         set { self[LinkpointThemeKey.self] = newValue }
+    }
+
+    var hapticsEnabled: Bool {
+        get { self[HapticsEnabledKey.self] }
+        set { self[HapticsEnabledKey.self] = newValue }
+    }
+}
+
+/// Pure predicate backing `View.gatedSensoryFeedback(_:trigger:)` so
+/// haptic gating can be unit-tested without a SwiftUI host.
+enum HapticsGate {
+    static func shouldTrigger<T: Equatable>(
+        hapticsEnabled: Bool,
+        oldValue: T,
+        newValue: T
+    ) -> Bool {
+        hapticsEnabled && oldValue != newValue
+    }
+}
+
+private struct GatedSensoryFeedbackModifier<T: Equatable>: ViewModifier {
+    let feedback: SensoryFeedback
+    let trigger: T
+
+    @Environment(\.hapticsEnabled) private var hapticsEnabled
+
+    func body(content: Content) -> some View {
+        content.sensoryFeedback(feedback, trigger: trigger) { oldValue, newValue in
+            HapticsGate.shouldTrigger(
+                hapticsEnabled: hapticsEnabled,
+                oldValue: oldValue,
+                newValue: newValue
+            )
+        }
+    }
+}
+
+extension View {
+    /// Plays SwiftUI `.sensoryFeedback` only when `@Environment(\.hapticsEnabled)`
+    /// is true and `trigger` changed.
+    func gatedSensoryFeedback<T: Equatable>(
+        _ feedback: SensoryFeedback,
+        trigger: T
+    ) -> some View {
+        modifier(GatedSensoryFeedbackModifier(feedback: feedback, trigger: trigger))
     }
 }
 

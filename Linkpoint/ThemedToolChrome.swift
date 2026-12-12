@@ -1014,7 +1014,7 @@ struct ThemedHudChip: View {
         .clipShape(shape)
         .accessibilityIdentifier(accessibilityId)
         .accessibilityAddTraits(selected == nil ? [] : (isActive ? [.isSelected] : []))
-        .sensoryFeedback(
+        .gatedSensoryFeedback(
             selected == nil ? .impact(weight: .light) : .selection,
             trigger: tapCount
         )

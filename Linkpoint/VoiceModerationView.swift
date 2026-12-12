@@ -58,11 +58,21 @@ import SwiftUI
 /// moderation menu + self-mute banner + voice-processing settings.
 /// Presented from ConnectedView ("Voice moderation").
 struct VoiceModerationView: View {
+    var embeddedInNavigationStack: Bool = false
     @EnvironmentObject private var bridge: SessionBridge
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        NavigationStack {
+        if embeddedInNavigationStack {
+            content
+        } else {
+            NavigationStack {
+                content
+            }
+        }
+    }
+
+    private var content: some View {
             List {
                 // Self-mute banner (VoiceEvent.SelfModeratorMuted):
                 // a moderator muted / unmuted the LOCAL user. The
@@ -144,10 +154,13 @@ struct VoiceModerationView: View {
             }
             .linkpointFormSurface()
             .linkpointFont(.body)
+            .linkpointPoliteStatus(bridge.voiceModerationStatus)
             .navigationTitle("Voice moderation")
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                if !embeddedInNavigationStack {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { dismiss() }
+                    }
                 }
             }
             .onAppear {
@@ -158,7 +171,6 @@ struct VoiceModerationView: View {
                 bridge.refreshModerationContext()
                 bridge.refreshVoiceParticipants()
             }
-        }
     }
 }
 
@@ -177,47 +189,86 @@ private struct VoiceParticipantRowView: View {
         bridge.trustRankLabel(for: row.id)
     }
 
+    @ViewBuilder
+    private var moderationMenuItems: some View {
+        Text("\(row.displayName) — \(rankLabel)")
+        Button("Mute voice") {
+            bridge.moderateMute(agentId: row.id, displayName: row.displayName)
+        }
+        Button("Unmute voice") {
+            bridge.moderateUnmute(agentId: row.id, displayName: row.displayName)
+        }
+        Divider()
+        Button("Mute all voices") {
+            bridge.moderateMuteAll()
+        }
+        Button("Unmute all voices") {
+            bridge.moderateUnmuteAll()
+        }
+    }
+
     var body: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(row.displayName)
-                    .linkpointFont(.body)
-                HStack(spacing: 8) {
-                    if let speaking = row.speakingText {
-                        Text(speaking)
+        AccessibleActionRow {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(row.displayName)
+                        .linkpointFont(.body)
+                    HStack(spacing: 8) {
+                        if let speaking = row.speakingText {
+                            Text(speaking)
+                                .linkpointFont(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Text("Level \(row.levelPercent)%")
                             .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
-                    }
-                    Text("Level \(row.levelPercent)%")
-                        .linkpointFont(.caption)
-                        .foregroundStyle(.secondary)
-                    if let muted = row.mutedTag {
-                        Text(muted)
-                            .linkpointFont(.caption)
-                            .foregroundStyle(.secondary)
+                        if let muted = row.mutedTag {
+                            Text(muted)
+                                .linkpointFont(.caption)
+                                .foregroundStyle(.secondary)
+                        }
                     }
                 }
+                Spacer()
+                // Personal mute (D-VMM-5): separate row buttons, never
+                // inside "Moderation options". They send the SLData `"m"`
+                // frame (local only) via `setPeerMuted` — they are NOT
+                // moderator actions and share no label with one. They
+                // are plain buttons, not a toggle: the `muted` flag
+                // conflates moderator mute with the personal-mute echo
+                // (K3), so no on/off state can be read back honestly —
+                // both directions are always offered, the D-VMM-4
+                // no-toggle rule applied to the personal affordance.
+                Button("Mute for me only") {
+                    bridge.setPeerMuted(agentId: row.id, muted: true)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                Button("Unmute for me") {
+                    bridge.setPeerMuted(agentId: row.id, muted: false)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                // Visible moderation menu (D-VMM-3, D-VMM-4, D-VMM-5):
+                // present ONLY when the local user is a moderator right
+                // now, never disabled/greyed out when absent, offering
+                // all four moderator verbs without toggle state.
+                if bridge.isVoiceModerator {
+                    Menu {
+                        moderationMenuItems
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                            .frame(
+                                minWidth: AccessibleControlsDefaults.minControlRowHeight,
+                                minHeight: AccessibleControlsDefaults.minControlRowHeight
+                            )
+                    }
+                    .accessibilityLabel("Moderation options")
+                    .accessibilityHint("Opens moderator voice controls for \(row.displayName) and the room.")
+                }
             }
-            Spacer()
-            // Personal mute (D-VMM-5): separate row buttons, never
-            // inside "Moderation options". They send the SLData `"m"`
-            // frame (local only) via `setPeerMuted` — they are NOT
-            // moderator actions and share no label with one. They
-            // are plain buttons, not a toggle: the `muted` flag
-            // conflates moderator mute with the personal-mute echo
-            // (K3), so no on/off state can be read back honestly —
-            // both directions are always offered, the D-VMM-4
-            // no-toggle rule applied to the personal affordance.
-            Button("Mute for me only") {
-                bridge.setPeerMuted(agentId: row.id, muted: true)
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-            Button("Unmute for me") {
-                bridge.setPeerMuted(agentId: row.id, muted: false)
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
         }
         // The moderation context menu (long-press on iOS): the
         // "Moderation options" submenu is present ONLY when the
@@ -228,20 +279,7 @@ private struct VoiceParticipantRowView: View {
         .contextMenu {
             if bridge.isVoiceModerator {
                 Menu("Moderation options") {
-                    Text("\(row.displayName) — \(rankLabel)")
-                    Button("Mute voice") {
-                        bridge.moderateMute(agentId: row.id, displayName: row.displayName)
-                    }
-                    Button("Unmute voice") {
-                        bridge.moderateUnmute(agentId: row.id, displayName: row.displayName)
-                    }
-                    Divider()
-                    Button("Mute all voices") {
-                        bridge.moderateMuteAll()
-                    }
-                    Button("Unmute all voices") {
-                        bridge.moderateUnmuteAll()
-                    }
+                    moderationMenuItems
                 }
             }
         }
