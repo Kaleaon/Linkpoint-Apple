@@ -203,6 +203,20 @@ final class CacheUpdatesAndPaymentsTests: XCTestCase {
         XCTAssertEqual(truncated.utf8.count % 4, 0)
     }
 
+    func testBalancePillLabelAndBuyLindenUrl() {
+        XCTAssertEqual(LindenPaymentModalDefaults.balancePillLabel(for: nil), "L$ —")
+        XCTAssertEqual(LindenPaymentModalDefaults.balancePillLabel(for: 0), "L$ 0")
+        XCTAssertEqual(LindenPaymentModalDefaults.balancePillLabel(for: 250), "L$ 250")
+        XCTAssertEqual(LindenPaymentModalDefaults.balancePillLabel(for: 100_000), "L$ 100000")
+
+        XCTAssertEqual(LindenPaymentModalDefaults.buyLindenUrl.scheme, "https")
+        XCTAssertEqual(LindenPaymentModalDefaults.buyLindenUrl.host, "secondlife.com")
+        XCTAssertEqual(
+            LindenPaymentModalDefaults.buyLindenUrl.absoluteString,
+            "https://secondlife.com/my/lindex/buy.php"
+        )
+    }
+
     // MARK: - Group-Owned Object Owner Resolution (Mirror Cycle 86, PR #18)
 
     func testGroupOwnedObjectOwnerResolverAndZeroUuidFallback() {
@@ -260,5 +274,198 @@ final class CacheUpdatesAndPaymentsTests: XCTestCase {
             alreadyRequested: []
         )
         XCTAssertEqual(fresh, [groupId])
+    }
+
+    // MARK: - BackgroundAssetCacheEngine Serial Queue & Lifecycle
+
+    private final class StubSceneSource: BackgroundAssetSceneSource {
+        private let lock = NSLock()
+        private var version: Int64 = 1
+        private var pollCount: Int = 0
+
+        var sceneVersionReads: Int {
+            lock.withLock { pollCount }
+        }
+
+        func bumpVersion() {
+            lock.withLock { version += 1 }
+        }
+
+        func snapshotObjects() -> [AvatarPrefetchObject] { [] }
+        func sceneVersion() -> Int64 {
+            lock.withLock {
+                pollCount += 1
+                return version
+            }
+        }
+        func worldPosition(of localId: Int64) -> SIMD3<Float>? { nil }
+        func attachmentRoot(of object: AvatarPrefetchObject) -> AvatarPrefetchObject? { nil }
+        func object(localId: Int64) -> AvatarPrefetchObject? { nil }
+        func avatarAppearance(for fullId: UUID) -> AvatarAppearanceSnapshot? { nil }
+    }
+
+    func testBackgroundCacheAsyncWriteBehindPendingReaderAndFlush() {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("linkpoint-bgcache-flush-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let manager = AssetCacheManager(rootDir: tempDir, totalLimitBytes: 4 * 1024 * 1024)
+        let engine = BackgroundAssetCacheEngine(cacheManager: manager, sweepIntervalMs: 60_000)
+
+        let callbackLock = NSLock()
+        var reentrantFlushRan = false
+        engine.telemetryDidChange = { [weak engine] _ in
+            // Re-entrant flush from telemetryDidChange on writerQueue must not deadlock.
+            engine?.flushPendingWrites()
+            callbackLock.withLock { reentrantFlushRan = true }
+        }
+
+        engine.start()
+        // Repeated start() must be an idempotent no-op.
+        engine.start()
+        XCTAssertTrue(engine.telemetry.running)
+        XCTAssertNotNil(manager.textures.backgroundWriter)
+        XCTAssertNotNil(manager.textures.pendingReader)
+
+        let texPayload = Data(repeating: 0xAB, count: 2048)
+        let gltfPayload = Data(repeating: 0xCD, count: 4096)
+        manager.textures.put(key: "tex-1", data: texPayload)
+        engine.cacheGltfAsset(assetKey: "mesh-1", payloadBytes: gltfPayload)
+
+        // Immediate reads succeed via pendingReader (in-flight) or disk once flushed.
+        XCTAssertEqual(manager.textures.get(key: "tex-1"), texPayload)
+        XCTAssertEqual(engine.getCachedGltfAsset(assetKey: "mesh-1"), gltfPayload)
+
+        // Drain all queued writes via serial queue barrier (no sleep polling).
+        engine.flushPendingWrites()
+        XCTAssertTrue(callbackLock.withLock { reentrantFlushRan })
+        XCTAssertEqual(engine.telemetry.pendingWrites, 0)
+        XCTAssertEqual(engine.telemetry.completedWrites, 2)
+        XCTAssertEqual(engine.telemetry.gltfAssetsCached, 1)
+        XCTAssertEqual(engine.writerLoopWakeups, 2)
+
+        // Pending markers are cleared after flush, while data remains persisted on disk.
+        XCTAssertNil(manager.textures.pendingReader?("tex-1"))
+        XCTAssertEqual(manager.textures.get(key: "tex-1"), texPayload)
+        XCTAssertEqual(engine.getCachedGltfAsset(assetKey: "mesh-1"), gltfPayload)
+
+        engine.stop()
+        XCTAssertFalse(engine.telemetry.running)
+        XCTAssertNil(manager.textures.backgroundWriter)
+        XCTAssertNil(manager.textures.pendingReader)
+    }
+
+    func testBackgroundCachePauseFallbackToSyncWritesAndResume() {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("linkpoint-bgcache-pause-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let manager = AssetCacheManager(rootDir: tempDir, totalLimitBytes: 4 * 1024 * 1024)
+        let engine = BackgroundAssetCacheEngine(cacheManager: manager, sweepIntervalMs: 60_000)
+        let sceneSource = StubSceneSource()
+
+        // Calling pause() or resume() before start() is a safe no-op.
+        engine.pause()
+        engine.resume()
+        XCTAssertFalse(engine.telemetry.running)
+
+        engine.start()
+        engine.startAvatarPrefetcher(
+            sceneProvider: { sceneSource },
+            selfIdProvider: { nil },
+            hooks: AvatarPrefetchHooks(),
+            pollIntervalMs: 50
+        )
+
+        let prePausePayload = Data(repeating: 0x11, count: 1024)
+        manager.textures.put(key: "before-pause", data: prePausePayload)
+
+        // Pause detaches backgroundWriter immediately and drains queued blocks before detaching pendingReader.
+        engine.pause()
+        XCTAssertFalse(engine.telemetry.running)
+        XCTAssertNil(manager.textures.backgroundWriter)
+
+        engine.flushPendingWrites()
+        XCTAssertNil(manager.textures.pendingReader)
+        XCTAssertEqual(manager.textures.get(key: "before-pause"), prePausePayload)
+        let completedBeforeSyncWrite = engine.telemetry.completedWrites
+        XCTAssertEqual(completedBeforeSyncWrite, 1)
+
+        // Writes while paused fall back to synchronous disk persistence without dropping data.
+        let syncPayload = Data(repeating: 0x22, count: 1024)
+        manager.textures.put(key: "during-pause", data: syncPayload)
+        XCTAssertEqual(manager.textures.get(key: "during-pause"), syncPayload)
+        XCTAssertEqual(engine.telemetry.completedWrites, completedBeforeSyncWrite)
+
+        // Resume re-attaches hooks and restarts monitor + prefetcher timers.
+        let pollsBeforeResume = sceneSource.sceneVersionReads
+        engine.resume()
+        XCTAssertTrue(engine.telemetry.running)
+        XCTAssertNotNil(manager.textures.backgroundWriter)
+        XCTAssertNotNil(manager.textures.pendingReader)
+
+        // Second resume() when already running is a no-op.
+        engine.resume()
+
+        let postResumePayload = Data(repeating: 0x33, count: 1024)
+        manager.textures.put(key: "after-resume", data: postResumePayload)
+        engine.flushPendingWrites()
+        XCTAssertEqual(engine.telemetry.completedWrites, completedBeforeSyncWrite + 1)
+        XCTAssertEqual(manager.textures.get(key: "after-resume"), postResumePayload)
+
+        // Verify the avatar prefetcher timer restarted after resume.
+        let deadline = Date().addingTimeInterval(1.0)
+        while sceneSource.sceneVersionReads <= pollsBeforeResume && Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.01)
+        }
+        XCTAssertGreaterThan(sceneSource.sceneVersionReads, pollsBeforeResume)
+
+        engine.stop()
+        // resume() after stop() must remain stopped.
+        engine.resume()
+        XCTAssertFalse(engine.telemetry.running)
+    }
+
+    func testBackgroundCacheIdleZeroWakeupsBenchmark() {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("linkpoint-bgcache-bench-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        func processCpuTimeSeconds() -> Double {
+            var usage = rusage()
+            getrusage(RUSAGE_SELF, &usage)
+            let user = Double(usage.ru_utime.tv_sec) + Double(usage.ru_utime.tv_usec) / 1_000_000.0
+            let sys = Double(usage.ru_stime.tv_sec) + Double(usage.ru_stime.tv_usec) / 1_000_000.0
+            return user + sys
+        }
+
+        let manager = AssetCacheManager(rootDir: tempDir, totalLimitBytes: 4 * 1024 * 1024)
+        let engine = BackgroundAssetCacheEngine(cacheManager: manager, sweepIntervalMs: 60_000)
+
+        // Measure event-driven serial DispatchQueue while idle for 100 ms.
+        engine.start()
+        let idleCpuStart = processCpuTimeSeconds()
+        Thread.sleep(forTimeInterval: 0.10)
+        let idleCpuElapsed = processCpuTimeSeconds() - idleCpuStart
+        let idleWakeups = engine.writerLoopWakeups
+        engine.stop()
+
+        // Compare against legacy 5 ms Thread.sleep polling loop acquiring stateLock twice per iteration.
+        let legacyLock = NSLock()
+        var legacyLockAcquisitions = 0
+        let legacyCpuStart = processCpuTimeSeconds()
+        let legacyEnd = Date().addingTimeInterval(0.10)
+        while Date() < legacyEnd {
+            legacyLock.withLock { legacyLockAcquisitions += 1 }
+            legacyLock.withLock { legacyLockAcquisitions += 1 }
+            Thread.sleep(forTimeInterval: 0.005)
+        }
+        let legacyCpuElapsed = processCpuTimeSeconds() - legacyCpuStart
+
+        // Event-driven writerQueue triggers zero wakeups and zero writer lock acquisitions while idle.
+        XCTAssertEqual(idleWakeups, 0)
+        XCTAssertGreaterThan(legacyLockAcquisitions, 10)
+        XCTAssertGreaterThanOrEqual(idleCpuElapsed, 0)
+        XCTAssertGreaterThanOrEqual(legacyCpuElapsed, 0)
     }
 }

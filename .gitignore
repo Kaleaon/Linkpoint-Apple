@@ -33,7 +33,7 @@ local.properties
 *.log
 
 # Appetize & device/release build outputs (generated, never committed)
-Linkpoint/Frameworks/*.xcframework/
+Linkpoint/Frameworks/linkpoint_base.xcframework/
 build-appetize/
 build-device/
 build-device-tests/
