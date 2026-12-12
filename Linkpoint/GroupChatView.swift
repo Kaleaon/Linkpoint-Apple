@@ -149,6 +149,7 @@ private struct GroupConversationListView: View {
                             .filter { $0.groupId == conversation.id }.last,
                         isActive: socialChatStore.groupChatSessions.contains { $0.id == conversation.id },
                         noticeCount: socialChatStore.groupNotices.filter { $0.groupId == conversation.id }.count,
+                        unreadCount: socialChatStore.visibleGroupUnreadCount(groupId: conversation.id),
                         isSnoozed: socialChatStore.isGroupSnoozed(groupId: conversation.id),
                         onOpen: { onOpen(conversation.id, conversation.name) }
                     )
@@ -175,6 +176,7 @@ private struct GroupConversationRowView: View {
     let lastMessage: GroupChatEntry?
     let isActive: Bool
     let noticeCount: Int
+    let unreadCount: Int
     let isSnoozed: Bool
     let onOpen: () -> Void
 
@@ -208,6 +210,17 @@ private struct GroupConversationRowView: View {
                         .truncationMode(.tail)
                 }
                 Spacer()
+                if unreadCount > 0 {
+                    Text("\(unreadCount)")
+                        .linkpointFont(.caption2)
+                        .fontWeight(.bold)
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Color.accentColor)
+                        .clipShape(Capsule())
+                        .accessibilityLabel("\(unreadCount) unread messages")
+                }
                 if noticeCount > 0 {
                     Text(AppLocalization.plural(.groupChatNoticeCount, count: noticeCount, locale: locale))
                         .linkpointFont(.caption)
@@ -442,6 +455,7 @@ private struct GroupSessionView: View {
         }
         .accessibilityIdentifier("group_session_view")
         .onAppear {
+            socialChatStore.markGroupRead(groupId: groupId)
             socialChatStore.openGroupChat(groupId: groupId)
         }
         .onChange(of: hasPendingNoticeAttachment) { _, pending in
@@ -652,7 +666,8 @@ struct PendingOffersBannerView: View {
     @Environment(SocialChatStore.self) private var socialChatStore
 
     var body: some View {
-        if let first = socialChatStore.pendingOffers.first {
+        if GroupSnoozeNotificationFilter.shouldShowOfferBanner(doNotDisturb: socialChatStore.notificationDoNotDisturb),
+           let first = socialChatStore.pendingOffers.first {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
                     if first.assetTypeChip != nil {

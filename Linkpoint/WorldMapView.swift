@@ -446,7 +446,7 @@ struct WorldMapView: View {
         HStack(spacing: 8) {
             TextField("Region/128/128/25 or SLurl", text: $slurlInput)
                 .textInputAutocapitalization(.never)
-                .disableAutocorrection(true)
+                .autocorrectionDisabled()
                 .padding(.horizontal, 12)
                 .frame(minHeight: 44)
                 .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
@@ -487,7 +487,7 @@ struct DirectorySearchSheet: View {
                 HStack(spacing: 8) {
                     TextField("Search \(navigation.searchCategory.rawValue.lowercased())…", text: $navigation.searchQuery)
                         .textInputAutocapitalization(.never)
-                        .disableAutocorrection(true)
+                        .autocorrectionDisabled()
                         .padding(.horizontal, 12)
                         .frame(minHeight: 44)
                         .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
