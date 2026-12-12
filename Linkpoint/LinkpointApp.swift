@@ -575,7 +575,7 @@ struct DockedSettingsHubView: View {
                     activeSheet = .notifications
                 } label: {
                     HStack {
-                        Text("Notifications")
+                        Text(LocalizedStringKey("shell_notification_center_notifications"))
                         Spacer()
                         if let badge = socialChatStore.notificationBadgeLabel {
                             Text(badge)
@@ -2829,10 +2829,19 @@ struct UnavailableFeatureSheetView: View {
 private struct NotificationCenterSheetView: View {
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
     @State private var selectedTab: NotificationCenterPolicy.FilterTab = .all
 
     private var filteredItems: [NotificationRecord] {
         socialChatStore.filteredNotifications(tab: selectedTab)
+    }
+
+    private var emptyCategoryMessage: String {
+        String(
+            format: String(localized: "shell_notification_center_no_notifications_in", locale: locale),
+            locale: locale,
+            selectedTab.rawValue
+        )
     }
 
     var body: some View {
@@ -2874,7 +2883,7 @@ private struct NotificationCenterSheetView: View {
 
                 Section("Notifications (\(filteredItems.count))") {
                     if filteredItems.isEmpty {
-                        Text("No notifications in this category.")
+                        Text(emptyCategoryMessage)
                             .linkpointFont(.subheadline)
                             .foregroundStyle(.secondary)
                     } else {
