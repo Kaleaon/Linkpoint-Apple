@@ -8,31 +8,11 @@
 
 import Foundation
 
-// MARK: - Local chat models & mention filter
-
-/// The chat kinds rendered in the live local chat transcript.
-enum LocalChatKind: String, Equatable, Hashable {
-    case local
-    case objectIm
-    case system
-}
-
-/// One live row in `LocalChatView`, mirrored from `session.chat`
-/// for `ChatKind.local`, `ChatKind.objectIm`, and `ChatKind.system`.
-struct LocalChatEntry: Identifiable, Equatable {
-    let id: Int64
-    let kind: LocalChatKind
-    let fromId: UUID?
-    let fromName: String
-    let text: String
-    let outgoing: Bool
-    let timestampMs: Int64
-    let history: Bool
-    let isMention: Bool
-}
+// MARK: - Local chat mention filter
 
 /// Local-chat mention gate (docs/CHAT-MODERNISATION-IOS.md D139.7):
-/// applies `MentionDetector.isMention` only when `kind != .system`.
+/// applies `MentionDetector.isMention` only when `kind != .system`
+/// (`LocalChatKind` and `LocalChatEntry` live in `LocalChatModel.swift`).
 enum LocalChatMentionFilter {
     static func isMention(
         kind: LocalChatKind,
