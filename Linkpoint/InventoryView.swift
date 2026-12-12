@@ -132,6 +132,7 @@ struct InventoryView: View {
                         onDismiss: { bridge.dismissUnpackProgress() },
                         onDeleteBox: { bridge.deleteUnpackedBox(localId: $0) })
                 }
+                InventoryWearablesNoticeBanner(controller: bridge.wearablesController)
                 searchField
                 filterTabRow
                 if let error {
@@ -269,6 +270,22 @@ struct InventoryView: View {
                 onUnpackBox: { item in
                     activeSheetTarget = nil
                     bridge.unpackBoxItem(item: item)
+                },
+                onWear: { item in
+                    activeSheetTarget = nil
+                    Task { _ = await bridge.wearablesController.wearItem(item) }
+                },
+                onTakeOff: { item in
+                    activeSheetTarget = nil
+                    Task { _ = await bridge.wearablesController.takeOffOrDetachItem(item) }
+                },
+                onAttach: { item in
+                    activeSheetTarget = nil
+                    Task { _ = await bridge.wearablesController.attachItem(item) }
+                },
+                onDetach: { item in
+                    activeSheetTarget = nil
+                    Task { _ = await bridge.wearablesController.takeOffOrDetachItem(item) }
                 })
         }
         .sheet(item: $moveRequest) { request in
@@ -1167,6 +1184,10 @@ private struct InventoryActionSheetView: View {
     /// "Unpack Box (Rez & Copy Contents)" row, assetType 6 only).
     let onEditNotecard: (InventoryItemInfo) -> Void
     let onUnpackBox: (InventoryItemInfo) -> Void
+    let onWear: (InventoryItemInfo) -> Void
+    let onTakeOff: (InventoryItemInfo) -> Void
+    let onAttach: (InventoryItemInfo) -> Void
+    let onDetach: (InventoryItemInfo) -> Void
 
     @Environment(\.dismiss) private var dismiss
 
@@ -1214,6 +1235,75 @@ private struct InventoryActionSheetView: View {
                                 systemImage: bridge.isInventoryFavourite(itemId: item.id)
                                     ? "star.slash" : "star")
                         }
+                        let wearableSpec = InventoryWearableActionSpec.evaluate(
+                            item: item,
+                            snapshot: snapshot,
+                            worn: bridge.wearablesController.wornSorted)
+                        if wearableSpec.showsWearRow {
+                            Button {
+                                onWear(item)
+                            } label: {
+                                Label {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("Wear")
+                                        if let subtitle = wearableSpec.wearSubtitle {
+                                            Text(subtitle)
+                                                .font(.caption)
+                                                .foregroundStyle(.secondary)
+                                        }
+                                    }
+                                } icon: {
+                                    Image(systemName: "tshirt")
+                                }
+                                .frame(minHeight: 44)
+                            }
+                            .accessibilityIdentifier("inventory_sheet_wear")
+                        }
+                        if wearableSpec.showsTakeOffRow {
+                            Button {
+                                onTakeOff(item)
+                            } label: {
+                                Label {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("Take Off")
+                                        Text(wearableSpec.takeOffSubtitle)
+                                            .font(.caption)
+                                            .foregroundStyle(
+                                                wearableSpec.isMandatoryBodyPart
+                                                    ? Color.primary.opacity(
+                                                        AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha)
+                                                    : .secondary)
+                                    }
+                                } icon: {
+                                    Image(systemName: "minus.circle")
+                                }
+                                .frame(minHeight: 44)
+                            }
+                            .disabled(!wearableSpec.takeOffEnabled)
+                            .opacity(
+                                wearableSpec.takeOffEnabled
+                                    ? 1.0
+                                    : AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha)
+                            .accessibilityIdentifier("inventory_sheet_take_off")
+                        }
+                        if wearableSpec.showsAttachRow {
+                            Button {
+                                onAttach(item)
+                            } label: {
+                                Label("Attach", systemImage: "paperclip")
+                                    .frame(minHeight: 44)
+                            }
+                            .accessibilityIdentifier("inventory_sheet_attach")
+                        }
+                        if wearableSpec.showsDetachRow {
+                            Button {
+                                onDetach(item)
+                            } label: {
+                                Label("Detach", systemImage: "xmark.circle")
+                                    .frame(minHeight: 44)
+                            }
+                            .accessibilityIdentifier("inventory_sheet_detach")
+                        }
                         switch item.assetType {
                         case InventoryActionLogic.assetLandmark:
                             Button {
@@ -1255,29 +1345,15 @@ private struct InventoryActionSheetView: View {
                         default:
                             EmptyView()
                         }
-                        if caps.canWearOrAttach {
-                            if item.assetType == InventoryActionLogic.assetClothing
-                                || item.assetType == InventoryActionLogic.assetBodyPart {
-                                Button {
-                                    onWearOrAttach(item, true)
-                                } label: {
-                                    Label("Wear", systemImage: "tshirt")
-                                }
-                                .accessibilityIdentifier("inventory_sheet_wear")
-                            } else {
-                                Button {
-                                    onWearOrAttach(item, true)
-                                } label: {
-                                    Label("Attach", systemImage: "figure.stand")
-                                }
-                                .accessibilityIdentifier("inventory_sheet_attach")
-                                Button {
-                                    onWearOrAttach(item, false)
-                                } label: {
-                                    Label("Add", systemImage: "plus.circle")
-                                }
-                                .accessibilityIdentifier("inventory_sheet_add_attachment")
+                        if caps.canWearOrAttach,
+                           item.assetType != InventoryActionLogic.assetClothing,
+                           item.assetType != InventoryActionLogic.assetBodyPart {
+                            Button {
+                                onWearOrAttach(item, false)
+                            } label: {
+                                Label("Add", systemImage: "plus.circle")
                             }
+                            .accessibilityIdentifier("inventory_sheet_add_attachment")
                         }
                         if caps.canRezInWorld {
                             Button {
@@ -1366,6 +1442,22 @@ private struct InventoryActionSheetView: View {
                         Text("Protected system folders cannot be renamed, moved, or deleted.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
+                    }
+                }
+                if case .item(let item) = target {
+                    let wearableSpec = InventoryWearableActionSpec.evaluate(
+                        item: item,
+                        snapshot: snapshot,
+                        worn: bridge.wearablesController.wornSorted)
+                    if wearableSpec.isMandatoryBodyPart {
+                        Section {
+                            Text(wearableSpec.mandatoryRefusalNotice)
+                                .font(.caption)
+                                .foregroundStyle(
+                                    Color.primary.opacity(
+                                        AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha))
+                                .accessibilityIdentifier("inventory_sheet_body_part_notice")
+                        }
                     }
                 }
             }
@@ -1574,6 +1666,33 @@ private struct InventoryNotecardReaderView: View {
                     }
                 }
             }
+        }
+    }
+}
+
+// MARK: - Wearables notice banner
+
+private struct InventoryWearablesNoticeBanner: View {
+    @ObservedObject var controller: WearablesController
+
+    var body: some View {
+        if let notice = controller.lastNotice {
+            HStack(alignment: .center, spacing: 8) {
+                Text(notice)
+                    .font(.caption)
+                    .foregroundStyle(.primary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Button("Dismiss") {
+                    controller.clearNotice()
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("inventory_wearables_notice_dismiss")
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 4)
+            .accessibilityIdentifier("inventory_wearables_notice_banner")
         }
     }
 }

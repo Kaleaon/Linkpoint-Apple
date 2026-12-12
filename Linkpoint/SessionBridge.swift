@@ -520,6 +520,10 @@ final class SessionBridge: ObservableObject {
     /// root gate alert and the Updates sheet read the same state.
     /// iOS has no in-app installer — see docs/SELF-UPDATE-IOS.md.
     let updates = AppUpdateController()
+    /// Single-source wearables & COF coordinator shared by
+    /// `OutfitsView` and `InventoryView`. Holds `self` weakly via
+    /// `WearablesTransport` so there is no retain cycle.
+    lazy var wearablesController: WearablesController = WearablesController(transport: self)
     @Published private(set) var state: LoginState = .idle
     @Published private(set) var lastGridKey: String
     @Published private(set) var rememberedName: String
@@ -1517,6 +1521,7 @@ final class SessionBridge: ObservableObject {
         // no balance, no notices and no open payment target.
         clearPaymentState()
         inventorySnapshot = InventorySnapshot()
+        wearablesController.resetForLogin()
         activeGestureIds = []
         // connect/logout return Unit, so their exported completion
         // handlers carry only the error (no result parameter).
@@ -1820,6 +1825,8 @@ final class SessionBridge: ObservableObject {
                 self.minimapAccount = nil
                 self.waypoint = nil
                 self.minimapSnapshot = nil
+                self.radarAutoPilotEngine.stop()
+                self.movementAutoPilotState = .idle
                 // E-5: the stored glow preference survives logout
                 // (global, NOT cleared on connect/disconnect)
                 // — only the live binding, the published
@@ -1882,6 +1889,7 @@ final class SessionBridge: ObservableObject {
                 // and any open payment target never survive logout.
                 self.clearPaymentState()
                 self.inventorySnapshot = InventorySnapshot()
+                self.wearablesController.resetForDisconnect()
                 self.activeGestureIds = []
                 // GPU texture eviction (design §6): a texture never
                 // survives logout into the next region — the store
@@ -2971,6 +2979,9 @@ final class SessionBridge: ObservableObject {
     /// Shell AutoPilot state (trunk `autoPilot: StateFlow`,
     /// B346-2). Defaults Idle; manual input cancels it.
     @Published var movementAutoPilotState = AutoPilotState.idle
+    /// Pure AutoPilot state machine backing `followAvatar` /
+    /// `stopFollowingAvatar` from the radar resident action sheet.
+    private var radarAutoPilotEngine = AutoPilotEngine()
     /// Whether the last dispatch reached the grid (B346-1).
     @Published var movementWireState = MovementWireState.pendingBaseGapB346_1
     /// Last state handed to `setMovement` (nil until the loop
@@ -6871,6 +6882,146 @@ final class SessionBridge: ObservableObject {
         )
     }
 
+    // MARK: - Radar resident actions
+
+    /// Runtime availability for radar resident actions. Profile
+    /// lookup and resident mute list have no `linkpoint_base` Swift
+    /// exports yet, so they are explicitly reported as unavailable
+    /// with user-facing reasons rather than failing silently.
+    func radarActionAvailability(for resident: RadarResident) -> RadarActionAvailability {
+        let connected: Bool
+        if case .connected = state { connected = true } else { connected = false }
+        let isFollowingTarget: Bool
+        if case .following(let targetId, _, _) = movementAutoPilotState,
+           let residentId = resident.uuid {
+            isFollowingTarget = targetId == residentId
+        } else {
+            isFollowingTarget = false
+        }
+        return RadarActionAvailability(
+            isConnected: connected,
+            hasSelfPosition: minimapSnapshot?.selfPosition != nil,
+            hasValidUUID: resident.uuid != nil,
+            directTeleportSupported: true,
+            profileLookupSupported: false,
+            avatarMuteSupported: false,
+            isFollowingTarget: isFollowingTarget
+        )
+    }
+
+    /// Teleport to a nearby resident: computes coordinates with a
+    /// 1.5 m personal-space offset via
+    /// `RadarMapGeometry.teleportToAvatarDestination`, cancels any
+    /// active AutoPilot session, and starts a teleport session on
+    /// `SessionBridge` (the same shell-side teleport-session pattern
+    /// as `teleportToSlurlDestination`).
+    ///
+    /// TODO(first-Xcode-build): wire the direct-handle coordinate
+    /// teleport call once `linkpoint_base` exports
+    /// `teleport(regionName:x:y:z:)` / `teleportToRegionHandle`.
+    @discardableResult
+    func teleportToAvatar(
+        targetId: UUID? = nil,
+        targetName: String?,
+        targetPosition: (x: Float, y: Float, z: Float),
+        targetIsCoarse: Bool = true
+    ) -> RadarActionDispatchResult {
+        _ = targetId
+        guard case .connected = state else {
+            return .disabled(reason: "Not connected to a session.")
+        }
+        guard let selfPos = minimapSnapshot?.selfPosition else {
+            return .disabled(reason: "Current region position is not available yet.")
+        }
+        let dest = RadarMapGeometry.teleportToAvatarDestination(
+            target: targetPosition,
+            myPosition: (x: Float(selfPos.x), y: Float(selfPos.y), z: Float(selfPos.z)),
+            targetIsCoarse: targetIsCoarse
+        )
+        radarAutoPilotEngine.noteTeleport()
+        movementAutoPilotState = radarAutoPilotEngine.state
+        let regionLabel = minimapSnapshot?.regionName?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let targetLabel = targetName?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let prefix: String
+        if let regionLabel, !regionLabel.isEmpty {
+            prefix = regionLabel
+        } else if let targetLabel, !targetLabel.isEmpty {
+            prefix = targetLabel
+        } else {
+            prefix = "Resident"
+        }
+        let destination = "\(prefix) (\(Int(dest.x.rounded())), \(Int(dest.y.rounded())), \(Int(dest.z.rounded())))"
+        teleportSession = teleportSessionStore.startTeleportSession(destination: destination)
+        return .startedTeleport(
+            destination: destination,
+            coords: RadarCoords(x: dest.x, y: dest.y, z: dest.z)
+        )
+    }
+
+    /// Start following a nearby resident via `AutoPilotEngine`.
+    /// Updates `movementAutoPilotState` so both the radar banner
+    /// and movement dispatch observe the active follow session.
+    @discardableResult
+    func followAvatar(
+        targetId: UUID,
+        targetName: String?,
+        targetPosition: (x: Float, y: Float, z: Float)?
+    ) -> RadarActionDispatchResult {
+        guard case .connected = state else {
+            return .disabled(reason: "Not connected to a session.")
+        }
+        guard let selfPos = minimapSnapshot?.selfPosition else {
+            return .disabled(reason: "Current region position is not available yet.")
+        }
+        let started = radarAutoPilotEngine.startFollowing(
+            targetId: targetId,
+            targetName: targetName,
+            targetPosition: targetPosition,
+            from: (x: Float(selfPos.x), y: Float(selfPos.y), z: Float(selfPos.z))
+        )
+        movementAutoPilotState = radarAutoPilotEngine.state
+        guard started else {
+            let label = targetName?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let resolved = (label?.isEmpty == false) ? label! : "Resident"
+            return .failed(reason: "\(resolved) is not nearby to follow.")
+        }
+        if case .following(let id, let resolvedName, _) = radarAutoPilotEngine.state {
+            return .startedFollow(targetId: id, targetName: resolvedName)
+        }
+        return .startedFollow(targetId: targetId, targetName: targetName ?? "Resident")
+    }
+
+    /// Stop any active AutoPilot / follow-avatar session.
+    func stopFollowingAvatar() {
+        radarAutoPilotEngine.stop()
+        movementAutoPilotState = .idle
+    }
+
+    /// Request a resident's profile. `linkpoint_base` does not
+    /// export a resident profile lookup verb yet, so this returns
+    /// an explicit `.disabled(reason:)` rather than failing silently.
+    @discardableResult
+    func requestResidentProfile(agentId: UUID, name: String?) -> RadarActionDispatchResult {
+        _ = (agentId, name)
+        guard case .connected = state else {
+            return .disabled(reason: "Not connected to a session.")
+        }
+        return .disabled(reason: RadarActionAvailability.profileMissingExportReason)
+    }
+
+    /// Mute a resident on the avatar mute list. `linkpoint_base`
+    /// does not export a resident mute-list verb yet (spatial voice
+    /// peer mute is separate), so this returns an explicit
+    /// `.disabled(reason:)` rather than failing silently.
+    @discardableResult
+    func muteAvatar(agentId: UUID, name: String?) -> RadarActionDispatchResult {
+        _ = (agentId, name)
+        guard case .connected = state else {
+            return .disabled(reason: "Not connected to a session.")
+        }
+        return .disabled(reason: RadarActionAvailability.muteMissingExportReason)
+    }
+
     /// Set the waypoint from a minimap tap (§6.2, map-tap path):
     /// the tapped region-local (x, y) at the avatar's z.
     /// Same-region only — the minimap shows only the current
@@ -9547,6 +9698,9 @@ extension SessionBridge: MovementDispatchFeed, MovementSessionSink {
             currentAutoPilot: movementAutoPilotState,
             isSeated: movementLocomotion.isSeated)
         movementAutoPilotState = applied.autoPilot
+        if applied.autoPilot == .idle {
+            radarAutoPilotEngine.stop()
+        }
         movementLocomotion = applied.locomotion
         movementBodyYaw = applied.bodyYaw
         lastDispatchedMovement = state
@@ -9637,5 +9791,220 @@ extension SessionBridge {
     /// is not running.
     func movementTapStep(_ channel: MovementStepPulse.Channel, direction: Int) {
         movementDispatchLoop?.tapStep(channel, direction: direction)
+    }
+}
+
+// MARK: - WearablesTransport conformance
+
+extension SessionBridge: WearablesTransport {
+    var isConnected: Bool {
+        if case .connected = state { return true }
+        return false
+    }
+
+    var hasCircuit: Bool {
+        isConnected && session != nil
+    }
+
+    /// `linkpoint-base` does not yet export live wearable packet verbs
+    /// (`AgentWearablesRequest`, `AgentWearablesUpdate`,
+    /// `AgentIsNowWearing`, `AgentSetAppearance`,
+    /// `RezSingleAttachmentFromInv`, `ObjectDetach`). Keep this false
+    /// so live packet-backed actions gate cleanly while COF inspection
+    /// and save-outfit creation run against existing inventory verbs.
+    var supportsLiveWearablePackets: Bool { false }
+
+    var currentInventorySnapshot: InventorySnapshot {
+        inventorySnapshot
+    }
+
+    func canAddOutfit(layer: String?) -> Bool {
+        _ = layer
+        return true
+    }
+
+    func canRemoveOutfit(layer: String?) -> Bool {
+        _ = layer
+        return true
+    }
+
+    func canDetach(itemId: UUID) -> Bool {
+        _ = itemId
+        return true
+    }
+
+    func sendAgentWearablesRequest() async -> Bool {
+        guard supportsLiveWearablePackets, hasCircuit else { return false }
+        return false
+    }
+
+    func sendAgentWearablesUpdate(
+        serial: Int64,
+        wearables: [WearableResolutionPolicy.Worn]
+    ) async -> Bool {
+        _ = serial
+        _ = wearables
+        guard supportsLiveWearablePackets, hasCircuit else { return false }
+        return false
+    }
+
+    func sendAgentIsNowWearing(
+        wearables: [WearableResolutionPolicy.Worn]
+    ) async -> Bool {
+        _ = wearables
+        guard supportsLiveWearablePackets, hasCircuit else { return false }
+        return false
+    }
+
+    func sendAgentSetAppearance() async -> Bool {
+        guard supportsLiveWearablePackets, hasCircuit else { return false }
+        return false
+    }
+
+    func rezSingleAttachmentFromInv(
+        itemId: UUID,
+        name: String,
+        description: String,
+        attachPoint: Int
+    ) async -> Bool {
+        _ = itemId
+        _ = name
+        _ = description
+        _ = attachPoint
+        guard supportsLiveWearablePackets, hasCircuit else { return false }
+        return false
+    }
+
+    func detachObject(itemId: UUID) async -> Bool {
+        _ = itemId
+        guard supportsLiveWearablePackets, hasCircuit else { return false }
+        return false
+    }
+
+    func fetchInventoryFolder(id: UUID) async throws {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            fetchInventoryFolder(id: id) { error in
+                if let error {
+                    continuation.resume(throwing: error)
+                } else {
+                    continuation.resume()
+                }
+            }
+        }
+    }
+
+    func createInventoryFolder(parentId: UUID, name: String) async throws -> UUID {
+        guard case .connected = state, let session,
+              let parent = Uuid.companion.parse(text: parentId.uuidString) else {
+            throw InventoryBridgeError.noSession
+        }
+        return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<UUID, Error>) in
+            session.createInventoryFolder(parentId: parent, name: name, typeDefault: -1) { createdId, error in
+                if let error {
+                    continuation.resume(throwing: error)
+                    return
+                }
+                let createdUUID = createdId.flatMap { UUID(uuidString: "\($0)") }
+                guard let validId = createdUUID,
+                      InventorySnapshot.isValidCreatedFolderId(validId, parentId: parentId) else {
+                    continuation.resume(throwing: InventoryBridgeError.invalidCreatedFolderId)
+                    return
+                }
+                continuation.resume(returning: validId)
+            }
+        }
+    }
+
+    func createInventoryLink(
+        folderId: UUID,
+        targetId: UUID,
+        assetType: Int,
+        invType: Int,
+        name: String,
+        description: String
+    ) async -> UUID {
+        guard case .connected = state, let session,
+              let cap = (session.capabilities.value_ as? [String: String])?["InventoryAPIv3"],
+              !cap.isEmpty else {
+            let outcome = AgentWearablesCofSyncPolicy.createLinkOutcome(
+                aisSucceeded: false, aisIdExtracted: false,
+                udpSent: false, returnedIdParses: false)
+            return outcome == .targetIdFallback ? targetId : UUID()
+        }
+
+        let trimmedCap = cap.hasSuffix("/") ? String(cap.dropLast()) : cap
+        guard let url = URL(string: "\(trimmedCap)/category/\(folderId.uuidString.lowercased())") else {
+            return UUID()
+        }
+
+        let payload: [String: Any] = [
+            "links": [[
+                "linked_id": targetId.uuidString.lowercased(),
+                "type": assetType,
+                "inv_type": invType,
+                "name": AgentWearablesCofSyncPolicy.linkNameTruncated(name),
+                "desc": description,
+            ]],
+        ]
+        guard let body = try? JSONSerialization.data(withJSONObject: payload) else {
+            return UUID()
+        }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/llsd+json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = body
+
+        do {
+            let (data, response) = try await URLSession.shared.data(for: request)
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            let ok = (200...299).contains(status)
+            let extracted = Self.extractAisLinkUUID(from: data)
+            let outcome = AgentWearablesCofSyncPolicy.createLinkOutcome(
+                aisSucceeded: ok,
+                aisIdExtracted: extracted != nil,
+                udpSent: false,
+                returnedIdParses: true)
+            switch outcome {
+            case .aisReturnedId:
+                return extracted ?? targetId
+            case .targetIdFallback:
+                return targetId
+            case .freshRandomId:
+                return UUID()
+            }
+        } catch {
+            return UUID()
+        }
+    }
+
+    func deleteInventoryItem(itemId: UUID) async -> Bool {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+            removeInventoryItem(itemId: itemId) { error in
+                continuation.resume(returning: error == nil)
+            }
+        }
+    }
+
+    func refreshInventorySnapshot() async -> InventorySnapshot {
+        let refresh: () -> Void = self.refreshInventorySnapshot
+        refresh()
+        return inventorySnapshot
+    }
+
+    private static func extractAisLinkUUID(from data: Data) -> UUID? {
+        guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return nil
+        }
+        if let idStr = obj["item_id"] as? String, let uuid = UUID(uuidString: idStr) {
+            return uuid
+        }
+        if let links = obj["links"] as? [[String: Any]],
+           let first = links.first,
+           let idStr = (first["item_id"] as? String) ?? (first["id"] as? String),
+           let uuid = UUID(uuidString: idStr) {
+            return uuid
+        }
+        return nil
     }
 }

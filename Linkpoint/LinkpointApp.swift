@@ -224,10 +224,12 @@ struct DockedSessionHost: View {
                         .accessibilityLabel("3D world view not available yet"))
             },
             "chat": { AnyView(ChatComposerView()) },
+            "radar": { AnyView(RadarScreenView()) },
             "map": { AnyView(MinimapView()) },
             "offers": { AnyView(PendingOffersBannerView()) },
             "groups": { AnyView(GroupChatView()) },
             "inventory": { AnyView(InventoryView()) },
+            "outfits": { AnyView(OutfitsView()) },
             "asset_upload": { AnyView(AssetUploadView()) },
             "settings": { AnyView(DockedLayoutSettingsView()) },
             "automation": { AnyView(MacroConsoleView()) },
@@ -253,6 +255,7 @@ struct ConnectedView: View {
     /// "Text mode" opening the gesture list as its own sheet,
     /// instead of buried in TextModeView's Gestures section.
     @State private var showingGestures = false
+    @State private var showingRadar = false
     @State private var showingMinimap = false
     @State private var showingCamera = false
     @State private var showingLodSettings = false
@@ -293,6 +296,7 @@ struct ConnectedView: View {
     /// "Groups" opening the searchable transcript history.
     @State private var showingChatLogs = false
     @State private var showingInventory = false
+    @State private var showingOutfits = false
     @State private var showingAssetUpload = false
     @State private var showingDockedLayout = false
 
@@ -488,6 +492,10 @@ struct ConnectedView: View {
             .buttonStyle(.bordered)
             .controlSize(.large)
             .accessibilityIdentifier("session_gestures_button")
+        Button("Radar") { showingRadar = true }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
+            .accessibilityIdentifier("session_radar_button")
         Button("Minimap") { showingMinimap = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
@@ -582,6 +590,10 @@ struct ConnectedView: View {
         Button("Inventory") { showingInventory = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
+        Button("Outfits") { showingOutfits = true }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
+            .accessibilityIdentifier("more_item_outfits")
         Button("Upload") { showingAssetUpload = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
@@ -614,6 +626,19 @@ struct ConnectedView: View {
             .sheet(isPresented: $showingQuickPrefs) {
                 QuickPrefsView()
                     .environmentObject(bridge)
+            }
+            .sheet(isPresented: $showingRadar) {
+                NavigationStack {
+                    RadarScreenView()
+                        .navigationTitle("Radar")
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button("Done") { showingRadar = false }
+                            }
+                        }
+                }
+                .environmentObject(bridge)
             }
             .sheet(isPresented: $showingMinimap) {
                 MinimapView()
@@ -681,6 +706,10 @@ struct ConnectedView: View {
             }
             .sheet(isPresented: $showingInventory) {
                 InventoryView()
+                    .environmentObject(bridge)
+            }
+            .sheet(isPresented: $showingOutfits) {
+                OutfitsView()
                     .environmentObject(bridge)
             }
             .sheet(isPresented: $showingAssetUpload) {
