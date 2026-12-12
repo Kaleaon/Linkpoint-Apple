@@ -166,7 +166,7 @@ struct WorldViewportHostView: View {
     @State private var showingDiagnosticsSheet = false
 
     var onOpenGraphicsSettings: () -> Void = {}
-    var onOpenVoiceControls: () -> Void = {}
+    var onOpenVoiceControls: (() -> Void)? = nil
     var bottomClearance: CGFloat = WorldDrawerGeometry.bottomClearanceWithoutChatBar
 
     var body: some View {
