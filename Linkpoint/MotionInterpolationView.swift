@@ -62,8 +62,7 @@ struct MotionInterpolationView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
+        Form {
                 Section {
                     // VelocityInterpolate — Toggle, default ON (1).
                     VStack(alignment: .leading, spacing: 4) {
@@ -172,7 +171,6 @@ struct MotionInterpolationView: View {
                     Text("Own avatar is never predicted — it moves only on the simulator's echo. Forward extrapolation only, no snapshot buffer, no render delay.")
                 }
             }
-            .navigationTitle("Motion Smoothing")
-        }
+            .linkpointSheetChrome(title: "Motion Smoothing")
     }
 }

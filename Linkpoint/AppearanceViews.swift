@@ -40,7 +40,6 @@ struct AppearanceView: View {
     var embeddedInNavigationStack: Bool = false
     @EnvironmentObject private var bridge: SessionBridge
     @Environment(\.linkpointTheme) private var theme
-    @Environment(\.dismiss) private var dismiss
     @State private var family: PaletteFamily = .all
 
     /// Which preset groups are expanded — empty at first, so all
@@ -71,17 +70,7 @@ struct AppearanceView: View {
     }
 
     var body: some View {
-        if embeddedInNavigationStack {
-            content
-        } else {
-            NavigationStack {
-                content
-            }
-        }
-    }
-
-    private var content: some View {
-            ScrollView {
+        ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     // The live preview card (cycle 350, R2): Android
                     // mounts `LiveDesignPreviewCard` first in the
@@ -216,13 +205,11 @@ struct AppearanceView: View {
                 }
                 .padding()
             }
-            .navigationTitle(theme.header("Theme & Layout"))
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
-                }
-            }
             .background(theme.scheme.background.color)
+            .linkpointSheetChrome(
+                title: theme.header("Theme & Layout"),
+                embeddedInNavigationStack: embeddedInNavigationStack
+            )
     }
 }
 

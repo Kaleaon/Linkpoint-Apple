@@ -71,6 +71,11 @@ final class AccessibleHeadingAuditTests: XCTestCase {
         "TeleportProgressView.swift": [
             "Text(session.phase.displayName)",
         ],
+        "WorldMapView.swift": [
+            "Text(place.name)",
+            "Text(event.name)",
+            "Text(group.name)",
+        ],
     ]
 
     /// Files that define the shared primitives or already attach `.isHeader`
