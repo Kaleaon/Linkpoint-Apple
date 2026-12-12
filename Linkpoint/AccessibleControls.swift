@@ -627,31 +627,226 @@ private struct AccessibleRowCustomActionsModifier: ViewModifier {
     }
 }
 
-/// Accessible >= 44pt multi-action row container that groups child
-/// elements with `.accessibilityElement(children: .contain)` so
-/// nested buttons remain individually focusable by VoiceOver, while
-/// optionally exposing named `.accessibilityAction` custom rotor
-/// actions (WCAG 2.2 SC 4.1.2, 2.1.1).
-struct AccessibleActionRow<Content: View>: View {
+/// Accessible >= 44pt action row supporting two modes (WCAG 2.2
+/// SC 4.1.2, SC 2.1.1, SC 2.5.8):
+/// 1. Container-row mode (`init(customActions:minHeight:content:)`):
+///    groups child elements with `.accessibilityElement(children: .contain)`
+///    so nested buttons remain individually focusable by VoiceOver, while
+///    optionally exposing named `.accessibilityAction` custom rotor actions.
+/// 2. Primary + optional secondary button-row mode
+///    (`init(accessibilityLabel:action:...)`): renders a native SwiftUI
+///    `Button` (`.buttonStyle(.plain)`) for the primary row action, an
+///    optional sibling `Button` for a secondary action, and a matching
+///    `.accessibilityAction(named:)` rotor action on the primary button.
+struct AccessibleActionRow<Content: View, SecondaryLabel: View>: View {
+    private struct ButtonConfig {
+        let accessibilityLabel: String
+        let accessibilityHint: String?
+        let action: () -> Void
+        let enabled: Bool
+        let isSelected: Bool
+        let spacing: CGFloat
+        let secondaryActionName: String?
+        let secondaryAccessibilityLabel: String?
+        let secondaryUsesBorderedStyle: Bool
+        let secondaryAction: (() -> Void)?
+        let onLongPress: (() -> Void)?
+    }
+
     let customActions: [AccessibleRowAction]
     let minHeight: CGFloat
+    private let buttonConfig: ButtonConfig?
     private let content: Content
+    private let secondaryLabel: SecondaryLabel
 
+    init(
+        accessibilityLabel: String,
+        accessibilityHint: String? = nil,
+        action: @escaping () -> Void,
+        enabled: Bool = true,
+        isSelected: Bool = false,
+        spacing: CGFloat = 12,
+        minHeight: CGFloat = AccessibleControlsDefaults.minControlRowHeight,
+        secondaryActionName: String?,
+        secondaryAccessibilityLabel: String? = nil,
+        secondaryUsesBorderedStyle: Bool = false,
+        secondaryAction: (() -> Void)?,
+        onLongPress: (() -> Void)? = nil,
+        @ViewBuilder content: () -> Content,
+        @ViewBuilder secondaryLabel: () -> SecondaryLabel
+    ) {
+        if let secondaryAction, let secondaryActionName {
+            self.customActions = AccessibleControlsDefaults.normalizedRowActions([
+                AccessibleRowAction(name: secondaryActionName, handler: secondaryAction)
+            ])
+        } else {
+            self.customActions = []
+        }
+        self.minHeight = max(minHeight, AccessibleControlsDefaults.minControlRowHeight)
+        self.buttonConfig = ButtonConfig(
+            accessibilityLabel: accessibilityLabel,
+            accessibilityHint: accessibilityHint,
+            action: action,
+            enabled: enabled,
+            isSelected: isSelected,
+            spacing: spacing,
+            secondaryActionName: secondaryActionName,
+            secondaryAccessibilityLabel: secondaryAccessibilityLabel,
+            secondaryUsesBorderedStyle: secondaryUsesBorderedStyle,
+            secondaryAction: secondaryAction,
+            onLongPress: onLongPress
+        )
+        self.content = content()
+        self.secondaryLabel = secondaryLabel()
+    }
+
+    fileprivate init(
+        customActions: [AccessibleRowAction],
+        minHeight: CGFloat,
+        buttonConfig: ButtonConfig?,
+        content: Content,
+        secondaryLabel: SecondaryLabel
+    ) {
+        self.customActions = customActions
+        self.minHeight = minHeight
+        self.buttonConfig = buttonConfig
+        self.content = content
+        self.secondaryLabel = secondaryLabel
+    }
+
+    @ViewBuilder
+    var body: some View {
+        if let buttonConfig {
+            HStack(spacing: buttonConfig.spacing) {
+                primaryButton(config: buttonConfig)
+                if let secondaryAction = buttonConfig.secondaryAction,
+                   let secondaryActionName = buttonConfig.secondaryActionName {
+                    secondaryButton(
+                        action: secondaryAction,
+                        label: buttonConfig.secondaryAccessibilityLabel ?? secondaryActionName,
+                        usesBorderedStyle: buttonConfig.secondaryUsesBorderedStyle
+                    )
+                }
+            }
+            .frame(minHeight: minHeight)
+        } else {
+            content
+                .frame(minHeight: minHeight)
+                .accessibilityElement(children: .contain)
+                .modifier(AccessibleRowCustomActionsModifier(actions: customActions))
+        }
+    }
+
+    @ViewBuilder
+    private func primaryButton(config: ButtonConfig) -> some View {
+        let base = Button(action: config.action) {
+            HStack(spacing: 0) {
+                content
+                Spacer(minLength: 0)
+            }
+            .frame(
+                maxWidth: .infinity,
+                minHeight: minHeight,
+                alignment: .leading
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!config.enabled)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(config.accessibilityLabel)
+        .accessibilityHint(config.accessibilityHint ?? "")
+        .accessibilityAddTraits(config.isSelected ? [.isButton, .isSelected] : .isButton)
+
+        if let secondaryAction = config.secondaryAction,
+           let secondaryActionName = config.secondaryActionName {
+            if let onLongPress = config.onLongPress {
+                base
+                    .simultaneousGesture(LongPressGesture().onEnded { _ in onLongPress() })
+                    .accessibilityAction(named: Text(secondaryActionName), secondaryAction)
+            } else {
+                base.accessibilityAction(named: Text(secondaryActionName), secondaryAction)
+            }
+        } else if let onLongPress = config.onLongPress {
+            base.simultaneousGesture(LongPressGesture().onEnded { _ in onLongPress() })
+        } else {
+            base
+        }
+    }
+
+    @ViewBuilder
+    private func secondaryButton(
+        action: @escaping () -> Void,
+        label: String,
+        usesBorderedStyle: Bool
+    ) -> some View {
+        if usesBorderedStyle {
+            Button(action: action) {
+                secondaryLabel
+            }
+            .buttonStyle(.bordered)
+            .frame(
+                minWidth: AccessibleControlsDefaults.minControlRowHeight,
+                minHeight: AccessibleControlsDefaults.minControlRowHeight
+            )
+            .accessibilityLabel(label)
+        } else {
+            Button(action: action) {
+                secondaryLabel
+                    .frame(
+                        minWidth: AccessibleControlsDefaults.minControlRowHeight,
+                        minHeight: AccessibleControlsDefaults.minControlRowHeight
+                    )
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(label)
+        }
+    }
+}
+
+extension AccessibleActionRow where SecondaryLabel == EmptyView {
     init(
         customActions: [AccessibleRowAction] = [],
         minHeight: CGFloat = AccessibleControlsDefaults.minControlRowHeight,
         @ViewBuilder content: () -> Content
     ) {
-        self.customActions = AccessibleControlsDefaults.normalizedRowActions(customActions)
-        self.minHeight = max(minHeight, AccessibleControlsDefaults.minControlRowHeight)
-        self.content = content()
+        self.init(
+            customActions: AccessibleControlsDefaults.normalizedRowActions(customActions),
+            minHeight: max(minHeight, AccessibleControlsDefaults.minControlRowHeight),
+            buttonConfig: nil,
+            content: content(),
+            secondaryLabel: EmptyView()
+        )
     }
 
-    var body: some View {
-        content
-            .frame(minHeight: minHeight)
-            .accessibilityElement(children: .contain)
-            .modifier(AccessibleRowCustomActionsModifier(actions: customActions))
+    init(
+        accessibilityLabel: String,
+        accessibilityHint: String? = nil,
+        action: @escaping () -> Void,
+        enabled: Bool = true,
+        isSelected: Bool = false,
+        spacing: CGFloat = 12,
+        minHeight: CGFloat = AccessibleControlsDefaults.minControlRowHeight,
+        onLongPress: (() -> Void)? = nil,
+        @ViewBuilder content: () -> Content
+    ) {
+        self.init(
+            accessibilityLabel: accessibilityLabel,
+            accessibilityHint: accessibilityHint,
+            action: action,
+            enabled: enabled,
+            isSelected: isSelected,
+            spacing: spacing,
+            minHeight: minHeight,
+            secondaryActionName: nil,
+            secondaryAccessibilityLabel: nil,
+            secondaryUsesBorderedStyle: false,
+            secondaryAction: nil,
+            onLongPress: onLongPress,
+            content: content,
+            secondaryLabel: { EmptyView() }
+        )
     }
 }
 
@@ -868,6 +1063,42 @@ struct AccessibleLabeledSlider: View {
                     .accessibilityValue(formattedValue)
             }
         }
+    }
+}
+
+/// Accessible wrapper around a cached panel view (such as the docked
+/// minimap corner) that exposes a native SwiftUI `Button` role and
+/// an explicit accessibility label without rebuilding the cached
+/// panel view (WCAG 2.2 SC 4.1.2, SC 2.1.1, SC 2.5.8).
+struct AccessiblePanelTrigger<Content: View>: View {
+    let accessibilityLabel: String
+    let action: () -> Void
+    let content: Content
+
+    init(
+        accessibilityLabel: String,
+        action: @escaping () -> Void,
+        @ViewBuilder content: () -> Content
+    ) {
+        self.accessibilityLabel = accessibilityLabel
+        self.action = action
+        self.content = content()
+    }
+
+    var body: some View {
+        Button(action: action) {
+            content
+                .allowsHitTesting(false)
+                .frame(
+                    minWidth: AccessibleControlsDefaults.minControlRowHeight,
+                    minHeight: AccessibleControlsDefaults.minControlRowHeight
+                )
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilityLabel)
+        .accessibilityAddTraits(.isButton)
     }
 }
 
