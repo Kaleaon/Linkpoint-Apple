@@ -51,7 +51,7 @@ import FoundationNetworking
 
 /// The report kind, verbatim from the core BugReportKind
 /// (CRASH / ERROR / MANUAL). Raw values are the wire values.
-enum BugReportKind: String, Codable {
+enum BugReportKind: String, Codable, Sendable {
     case crash = "CRASH"
     case error = "ERROR"
     case manual = "MANUAL"
@@ -63,7 +63,7 @@ enum BugReportKind: String, Codable {
 /// Field order matches the core's declaration order. Equatable
 /// so LoginView can `.onChange` on the pending-crash prompt
 /// (mirror cycle 84, PR #20).
-struct BugReport: Codable, Identifiable, Equatable {
+struct BugReport: Codable, Identifiable, Equatable, Sendable {
     var schema: Int = 1
     var id: String
     var epochMs: Int64
@@ -467,6 +467,18 @@ enum DiagnosticsStore {
         return id.isEmpty ? nil : id
     }
 
+    /// Read one queued report's JSON text directly by id without
+    /// scanning the `bug-reports/` directory. Returns nil when
+    /// the file does not exist or cannot be read as UTF-8.
+    static func load(id: String) -> String? {
+        guard !id.isEmpty,
+              let url = fileURL(id: id),
+              let text = try? String(contentsOf: url, encoding: .utf8) else {
+            return nil
+        }
+        return text
+    }
+
     /// All queued report JSON texts, oldest first (ids start with
     /// epochMs, so filename order is capture order). A file that
     /// cannot be read as UTF-8 is skipped — a half-written file
@@ -634,6 +646,19 @@ final class DiagnosticsReporter {
         let fallback = fallbackPending.count
         lock.unlock()
         return DiagnosticsStore.count() + fallback
+    }
+
+    /// Look up a single queued report by id without scanning the
+    /// entire `bug-reports/` directory. Returns nil when no file
+    /// exists for `id` or the file cannot be decoded.
+    func pendingReport(id: String) -> BugReport? {
+        guard let json = DiagnosticsStore.load(id: id),
+              let data = json.data(using: .utf8),
+              let report = try? JSONDecoder().decode(BugReport.self, from: data),
+              report.id == id else {
+            return nil
+        }
+        return report
     }
 
     /// The queued reports, oldest first. A file that does not

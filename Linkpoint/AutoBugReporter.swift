@@ -112,7 +112,7 @@ import UIKit
 /// `AutoBugBreadcrumb`, not `BugBreadcrumb`, so it cannot collide
 /// with the core's `BugBreadcrumb` if the base diagnostics
 /// package ever lands in commonMain and exports it into Swift.
-struct AutoBugBreadcrumb: Equatable {
+struct AutoBugBreadcrumb: Equatable, Sendable {
     let timestampMs: Int64
     let category: String
     let message: String
@@ -616,7 +616,7 @@ final class AutoBugReporter {
     func reopenCrashPrompt(_ reportId: String) {
         reviewedReportIds.removeAll { $0 == reportId }
         persistReviewedIds()
-        if let target = reporter.pendingReports().first(where: { $0.id == reportId }) {
+        if let target = reporter.pendingReport(id: reportId) {
             pendingCrashPrompt = target
             _ = DiagnosticsStore.saveUnacknowledgedCrashId(reportId)
         }
@@ -679,7 +679,7 @@ final class AutoBugReporter {
     /// order, not first. Documented, not faked: there is no
     /// single-report POST on iOS.
     func uploadReportNow(reportId: String) {
-        guard reporter.pendingReports().contains(where: { $0.id == reportId }) else { return }
+        guard reporter.pendingReport(id: reportId) != nil else { return }
         uploadPendingReports()
     }
 
@@ -690,8 +690,12 @@ final class AutoBugReporter {
     /// notes) { GitHubBugReportBuilder.build(...) }`) and the
     /// sheet's status notices read this; the send below is the
     /// only path that copies, opens, or marks anything.
-    func githubPayload(for report: BugReport, additionalNotes: String = "") -> GitHubIssuePayload {
-        let latest = reporter.pendingReports().first { $0.id == report.id } ?? report
+    func githubPayload(
+        for report: BugReport,
+        additionalNotes: String = "",
+        deviceDescription: String? = nil
+    ) -> GitHubIssuePayload {
+        let latest = reporter.pendingReport(id: report.id) ?? report
         let (fingerprint, occurrences): (String?, Int) = {
             lock.lock()
             defer { lock.unlock() }
@@ -706,7 +710,8 @@ final class AutoBugReporter {
             occurrenceCount: occurrences,
             breadcrumbs: breadcrumbs,
             additionalNotes: additionalNotes,
-            fullMarkdown: markdown(for: latest))
+            fullMarkdown: markdown(for: latest),
+            deviceDescription: deviceDescription)
     }
 
     /// Update a queued report's user notes (the Android
@@ -718,12 +723,7 @@ final class AutoBugReporter {
     /// the report is not queued.
     @discardableResult
     func updateUserNotes(reportId: String, notes: String) -> Bool {
-        guard reporter.pendingReports().contains(where: { $0.id == reportId }) else { return false }
-        guard let json = DiagnosticsStore.loadAll().first(where: { $0.id == reportId })?.json,
-              let data = json.data(using: .utf8),
-              var report = try? JSONDecoder().decode(BugReport.self, from: data) else {
-            return false
-        }
+        guard var report = reporter.pendingReport(id: reportId) else { return false }
         let clean = String(ReportRedactor.redact(notes).prefix(Self.userNotesMaxLength))
         report.context["userNotes"] = clean
         guard let encoded = try? JSONEncoder().encode(report),
@@ -803,7 +803,7 @@ final class AutoBugReporter {
             message: cleanNotes.isEmpty ? cleanSummary : cleanNotes,
             userNotes: cleanNotes)
         else { return nil }
-        guard let created = reporter.pendingReports().first(where: { $0.id == id }) else { return nil }
+        guard let created = reporter.pendingReport(id: id) else { return nil }
         return sendBugReportToGitHub(
             report: created, additionalNotes: cleanNotes, urlOpener: urlOpener)
     }
@@ -823,11 +823,10 @@ final class AutoBugReporter {
     /// `UIPasteboard`) — presentation is not this class's job.
     func markdown(for report: BugReport) -> String {
         let date = Date(timeIntervalSince1970: TimeInterval(report.epochMs) / 1000.0)
-        let formatter = ISO8601DateFormatter()
         var out = "# Linkpoint Bug Report\n\n"
         out += "- **ID:** `\(report.id)`\n"
         out += "- **Kind:** \(report.kind.rawValue)\n"
-        out += "- **Timestamp:** \(formatter.string(from: date))\n"
+        out += "- **Timestamp:** \(GitHubBugReportBuilder.iso8601String(from: date))\n"
         out += "- **Title:** \(report.title)\n"
         out += "- **App:** \(report.appVersion) (iOS)\n"
         if !report.detail.isEmpty {

@@ -1021,6 +1021,241 @@ final class DiagnosticsAndShellTests: XCTestCase {
         XCTAssertTrue(TpvDisclosure.text.hasPrefix("Linkpoint is an open-source third-party viewer."))
     }
 
+    // MARK: - Single-report lookup, lazy .ics export & cached formatters
+
+    func testDiagnosticsStoreSingleFileLoadMatchesPendingReports() throws {
+        let prefix = "test-load-\(UUID().uuidString)"
+        var savedIds: [String] = []
+        defer {
+            for id in savedIds {
+                _ = DiagnosticsStore.delete(id: id)
+            }
+        }
+
+        let encoder = JSONEncoder()
+        var targetReport: BugReport?
+        for i in 0..<5 {
+            let id = "\(prefix)-\(i)"
+            let report = BugReport(
+                id: id,
+                epochMs: 1_700_000_000_000 + Int64(i * 1000),
+                platform: "ios",
+                appVersion: "2.0.0",
+                kind: .crash,
+                title: "Crash #\(i)",
+                detail: "frame #0 at App.main() + 0x\(i)",
+                logTail: ["I/test: line \(i)"],
+                context: ["grid": "agni"]
+            )
+            let data = try encoder.encode(report)
+            let json = try XCTUnwrap(String(data: data, encoding: .utf8))
+            XCTAssertTrue(DiagnosticsStore.save(id: id, json: json))
+            savedIds.append(id)
+            if i == 3 {
+                targetReport = report
+            }
+        }
+
+        let expected = try XCTUnwrap(targetReport)
+        let rawJson = DiagnosticsStore.load(id: expected.id)
+        XCTAssertNotNil(rawJson)
+        XCTAssertNil(DiagnosticsStore.load(id: ""))
+        XCTAssertNil(DiagnosticsStore.load(id: "\(prefix)-missing"))
+
+        let direct = DiagnosticsReporter.shared.pendingReport(id: expected.id)
+        let fromScan = DiagnosticsReporter.shared.pendingReports().first(where: { $0.id == expected.id })
+        XCTAssertEqual(direct, expected)
+        XCTAssertEqual(direct, fromScan)
+        XCTAssertNil(DiagnosticsReporter.shared.pendingReport(id: "\(prefix)-missing"))
+    }
+
+    func testGroupIcsDateStringThreadSafetyAndDeterminism() {
+        let epochZero = Date(timeIntervalSince1970: 0)
+        let knownDate = Date(timeIntervalSince1970: 1_700_000_000)
+        XCTAssertEqual(GroupIcs.dateString(epochZero), "19700101T000000Z")
+        XCTAssertEqual(GroupIcs.dateString(knownDate), "20231114T221320Z")
+
+        let iterations = 200
+        let lock = NSLock()
+        var results = Array(repeating: "", count: iterations)
+        DispatchQueue.concurrentPerform(iterations: iterations) { idx in
+            let date = idx.isMultiple(of: 2) ? knownDate : epochZero
+            let formatted = GroupIcs.dateString(date)
+            lock.lock()
+            results[idx] = formatted
+            lock.unlock()
+        }
+        for idx in 0..<iterations {
+            XCTAssertEqual(results[idx], idx.isMultiple(of: 2) ? "20231114T221320Z" : "19700101T000000Z")
+        }
+    }
+
+    #if canImport(CoreTransferable) && canImport(UniformTypeIdentifiers)
+    func testGroupNoticeIcsTransferableProducesByteIdenticalOutput() throws {
+        let gId = UUID(uuidString: "00000000-0000-0000-0000-000000000042")!
+        let nId = UUID(uuidString: "00000000-0000-0000-0000-000000000043")!
+        let notice = GroupNoticeRow(
+            id: nId,
+            groupId: gId,
+            groupName: "Builders Guild",
+            fromName: "Alice Resident",
+            subject: "Live DJ Party 2026-12-15 20:30 SLT",
+            body: "Join us at secondlife://Welcome%20Hub/128/128/25 for a party!",
+            timestampMs: 1_700_000_000_000,
+            hasAttachment: false,
+            attachmentAssetType: nil,
+            attachmentName: nil,
+            attachmentState: .available
+        )
+        let fixedNow = Date(timeIntervalSince1970: 1_700_000_000)
+        let utc = TimeZone(secondsFromGMT: 0)!
+        let expectedEvent = GroupIcs.event(for: notice, now: fixedNow, defaultTimeZone: utc)
+        let expectedText = try XCTUnwrap(GroupIcs.build(expectedEvent))
+        let expectedFileName = GroupIcs.fileName(summary: expectedEvent.summary)
+
+        let transferable = GroupNoticeIcsTransferable(notice: notice)
+        XCTAssertTrue(transferable.canExport)
+        XCTAssertEqual(transferable.suggestedFileName, expectedFileName)
+
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("linkpoint-ics-test-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let exportedURL = try transferable.writeTemporaryIcsFile(
+            now: fixedNow,
+            defaultTimeZone: utc,
+            directory: tempDir
+        )
+        XCTAssertEqual(exportedURL.lastPathComponent, expectedFileName)
+        let exportedText = try String(contentsOf: exportedURL, encoding: .utf8)
+        XCTAssertEqual(exportedText, expectedText)
+    }
+    #endif
+
+    func testGitHubBugReportBuilderCachedFormatterOutputUnchanged() {
+        let report = BugReport(
+            id: "1700000000000-ios-99-def",
+            epochMs: 1_700_000_000_000,
+            platform: "ios",
+            appVersion: "2.0.0",
+            kind: .crash,
+            title: "Deterministic crash",
+            detail: "frame #0 at App.run() + 0x10",
+            logTail: [],
+            context: ["grid": "agni", "region": "Ahern"]
+        )
+        let crumbs = [
+            AutoBugBreadcrumb(timestampMs: 1_700_000_000_000, category: "nav", message: "opened world"),
+            AutoBugBreadcrumb(timestampMs: 1_700_000_060_000, category: "net", message: "connected"),
+        ]
+        let payload = GitHubBugReportBuilder.build(
+            report: report,
+            fingerprint: "0123456789abcdef01234567",
+            occurrenceCount: 1,
+            breadcrumbs: crumbs,
+            additionalNotes: "Typed notes",
+            fullMarkdown: "# Full report",
+            deviceDescription: "TestDevice (iOS 17.0)"
+        )
+        XCTAssertFalse(payload.isTruncated)
+        XCTAssertTrue(payload.body.contains("- **Timestamp:** 2023-11-14T22:13:20Z\n"))
+        XCTAssertTrue(payload.body.contains("- **Device:** TestDevice (iOS 17.0)\n"))
+        XCTAssertTrue(payload.body.contains("- `2023-11-14T22:13:20Z` [nav] opened world\n"))
+        XCTAssertTrue(payload.body.contains("- `2023-11-14T22:14:20Z` [net] connected\n"))
+        XCTAssertTrue(payload.body.contains("## User Notes\nTyped notes\n"))
+    }
+
+    func testBenchmarkSingleReportLookupVsLoadAllAcross50Reports() throws {
+        let prefix = "bench-report-\(UUID().uuidString)"
+        var savedIds: [String] = []
+        defer {
+            for id in savedIds {
+                _ = DiagnosticsStore.delete(id: id)
+            }
+        }
+
+        let encoder = JSONEncoder()
+        let sampleDetail = (0..<40).map { "frame #\($0) at Linkpoint.Renderer.draw() + 0x100" }.joined(separator: "\n")
+        for i in 0..<50 {
+            let id = "\(prefix)-\(String(format: "%02d", i))"
+            let report = BugReport(
+                id: id,
+                epochMs: 1_700_000_000_000 + Int64(i * 1000),
+                platform: "ios",
+                appVersion: "2.0.0",
+                kind: .crash,
+                title: "Benchmark crash #\(i)",
+                detail: sampleDetail,
+                logTail: ["I/bench: line 1", "I/bench: line 2"],
+                context: ["grid": "agni"]
+            )
+            let data = try encoder.encode(report)
+            let json = try XCTUnwrap(String(data: data, encoding: .utf8))
+            XCTAssertTrue(DiagnosticsStore.save(id: id, json: json))
+            savedIds.append(id)
+        }
+
+        let targetId = savedIds[25]
+        let iterations = 15
+
+        let loadAllStart = ProcessInfo.processInfo.systemUptime
+        var scannedReport: BugReport?
+        for _ in 0..<iterations {
+            scannedReport = DiagnosticsReporter.shared.pendingReports().first(where: { $0.id == targetId })
+        }
+        let loadAllElapsed = ProcessInfo.processInfo.systemUptime - loadAllStart
+
+        let singleStart = ProcessInfo.processInfo.systemUptime
+        var singleReport: BugReport?
+        for _ in 0..<iterations {
+            singleReport = DiagnosticsReporter.shared.pendingReport(id: targetId)
+        }
+        let singleElapsed = ProcessInfo.processInfo.systemUptime - singleStart
+
+        XCTAssertNotNil(singleReport)
+        XCTAssertEqual(singleReport, scannedReport)
+        XCTAssertLessThan(singleElapsed, loadAllElapsed)
+    }
+
+    func testBenchmarkRepeatedGroupIcsBuildCalls() throws {
+        let event = GroupNoticeIcsEvent(
+            uid: "bench-event@linkpoint",
+            summary: "Weekly Builders Meetup",
+            start: Date(timeIntervalSince1970: 1_700_003_600),
+            end: Date(timeIntervalSince1970: 1_700_007_200),
+            description: "Group: Builders Guild\nFrom: Alice\nCome build with us!",
+            location: "secondlife://Ahern/128/128/30",
+            stamp: Date(timeIntervalSince1970: 1_700_000_000),
+            reminders: [15]
+        )
+        let iterations = 300
+
+        let uncachedStart = ProcessInfo.processInfo.systemUptime
+        var uncachedStamp = ""
+        for _ in 0..<iterations {
+            for date in [event.stamp, event.start, event.end] {
+                let formatter = DateFormatter()
+                formatter.dateFormat = "yyyyMMdd'T'HHmmss'Z'"
+                formatter.timeZone = TimeZone(secondsFromGMT: 0)
+                formatter.locale = Locale(identifier: "en_US_POSIX")
+                uncachedStamp = formatter.string(from: date)
+            }
+        }
+        let uncachedElapsed = ProcessInfo.processInfo.systemUptime - uncachedStart
+
+        let cachedStart = ProcessInfo.processInfo.systemUptime
+        var builtIcs: String?
+        for _ in 0..<iterations {
+            builtIcs = GroupIcs.build(event)
+        }
+        let cachedElapsed = ProcessInfo.processInfo.systemUptime - cachedStart
+
+        let ics = try XCTUnwrap(builtIcs)
+        XCTAssertTrue(ics.contains("DTEND:\(uncachedStamp)\r\n"))
+        XCTAssertLessThan(cachedElapsed, uncachedElapsed)
+    }
+
     // MARK: - Login retry eligibility & MFA token gating
 
     func testLoginRetryEligibilityAndActiveSessionGuard() {
