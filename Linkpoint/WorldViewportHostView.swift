@@ -153,7 +153,7 @@ final class WorldViewportHostController: ObservableObject {
 /// `bridge.renderBackend` so switching backends cleanly tears down and
 /// recreates the engine.
 struct WorldViewportHostView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @EnvironmentObject private var clientAoStore: ClientAoStore
     @EnvironmentObject private var clientAoAdapter: ClientAoSessionAdapter
     @Environment(\.scenePhase) private var scenePhase
@@ -215,15 +215,15 @@ struct WorldViewportHostView: View {
         }
         .sheet(isPresented: $showingGesturesSheet) {
             GesturesView()
-                .environmentObject(bridge)
+                .environment(bridge)
         }
         .sheet(isPresented: $showingCameraSheet) {
             CameraView()
-                .environmentObject(bridge)
+                .environment(bridge)
         }
         .sheet(isPresented: $showingDiagnosticsSheet) {
             DiagnosticsSummaryView(regionName: activeRegionName)
-                .environmentObject(bridge)
+                .environment(bridge)
         }
     }
 
@@ -267,10 +267,10 @@ struct WorldViewportHostView: View {
                 Color.black
                 VStack(spacing: 8) {
                     Image(systemName: "cube.transparent")
-                        .font(.largeTitle)
+                        .linkpointFont(.largeTitle)
                         .foregroundStyle(.secondary)
                     Text(controller.initErrorMessage ?? "Initializing Metal 3D viewport…")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 24)
@@ -440,7 +440,7 @@ struct WorldViewportHostView: View {
     private var renderFallbackBanner: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(bridge.renderBackendStatus.fallbackReason ?? "Running on Reduced Metal.")
-                .font(.footnote)
+                .linkpointFont(.footnote)
                 .foregroundStyle(.primary)
             HStack(spacing: 12) {
                 Button("Dismiss") { bridge.dismissRenderFallbackNotice() }
@@ -467,10 +467,11 @@ struct WorldViewportHostView: View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(pick.label)
-                    .font(.headline)
+                    .linkpointFont(.headline)
+                    .linkpointHeading(.h2)
                     .lineLimit(1)
                 Text(String(format: "%.1f m away", pick.distanceMeters))
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)

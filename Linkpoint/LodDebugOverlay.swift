@@ -140,21 +140,22 @@ enum LodDebugFormat {
 /// a feed point today (no renderer histogram yet — the strip stays
 /// "—" until the renderer feeds a snapshot).
 struct LodDebugOverlayView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @State private var pollTimer: Timer?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("MESH LOD")
-                .font(.headline)
+                .linkpointFont(.headline)
                 .accessibilityLabel("Mesh L O D debug overlay")
+                .linkpointHeading(.h2)
             // Histogram strip: "—" before the first frame, zeros as 0.
             HStack {
                 Text("Drawn by detail:")
-                    .font(.subheadline)
+                    .linkpointFont(.subheadline)
                     .foregroundStyle(.secondary)
                 Text(LodDebugFormat.histogramStrip(bridge.lodDebugSnapshot?.histogram))
-                    .font(.subheadline.monospacedDigit())
+                    .linkpointFont(.subheadline, monospacedDigit: true)
                     .accessibilityLabel(histogramAccessibilityLabel)
             }
             // Per-selected-object card: "No selection" until
@@ -169,11 +170,11 @@ struct LodDebugOverlayView: View {
                 }
             } else {
                 Text("No selection")
-                    .font(.body)
+                    .linkpointFont(.body)
                     .foregroundStyle(.secondary)
             }
             Text("Not attached to a live 3D view yet — there is no Filament world view in the iOS shell, so this overlay shows the renderer's snapshot only when one exists.")
-                .font(.footnote)
+                .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
         }
         .onAppear {
@@ -208,11 +209,11 @@ private struct LodDebugRow: View {
     var body: some View {
         HStack {
             Text(label)
-                .font(.subheadline)
+                .linkpointFont(.subheadline)
                 .foregroundStyle(.secondary)
             Spacer()
             Text(value)
-                .font(.subheadline.monospacedDigit())
+                .linkpointFont(.subheadline, monospacedDigit: true)
                 .accessibilityLabel("\(label) \(value)")
         }
     }
