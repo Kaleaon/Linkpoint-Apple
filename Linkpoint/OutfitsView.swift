@@ -140,6 +140,8 @@ private struct OutfitsContentView: View {
                     }
                 }
             }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
             .navigationTitle("Outfits")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -191,6 +193,7 @@ private struct OutfitsContentView: View {
                         Task { _ = await controller.wearOutfitFolder(folder, replace: false) }
                     }
                 )
+                .linkpointScreenSurface()
                 .presentationDetents([.medium])
             }
             .alert("Save Current Outfit", isPresented: $showingSaveOutfitAlert) {
@@ -378,6 +381,8 @@ private struct OutfitActionSheetView: View {
                     .accessibilityIdentifier("outfits_sheet_add")
                 }
             }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
             .navigationTitle(folder.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

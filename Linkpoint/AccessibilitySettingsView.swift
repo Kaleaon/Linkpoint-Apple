@@ -199,6 +199,8 @@ struct AccessibilitySettingsView: View {
                 }
             }
         }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
         .navigationTitle("Accessibility")
         .toolbar {
             if !embeddedInNavigationStack {
@@ -369,6 +371,8 @@ struct AccessibilityRemapView: View {
                 }
             }
         }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
         .navigationTitle("Remap keys & buttons")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {

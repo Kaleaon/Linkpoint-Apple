@@ -341,6 +341,8 @@ enum QuickPrefsMath {
                     }
                     .padding()
                 }
+                .linkpointScreenSurface()
+                .linkpointFont(.body)
                 .navigationTitle("Quick-Prefs")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {

@@ -37,6 +37,15 @@
 // cycle-347 staged files adopt this component through the two
 // staged patches (`WorldCockpit.swift.patch`,
 // `WorldToolsMenu.swift.patch`), applied after 347 lands.
+//
+// Exhaustiveness (s1106): NavChrome has 17 cases; the 5 classic-skin
+// chromes (winamp/win95/frutiger/psp/macAqua, cycle 370) were missing
+// from panelHeaderColors/panelCornerRadii/panelContainerFill/
+// panelBorder/hudChipCornerRadii. Retro two take rectangle/nil-border
+// (bevel frame) arms, glossy three join the liquidGlass/orbital arms,
+// container alphas + border widths + elevated set from
+// ShellChromePanelPolicy (PR #122). Android HEAD delegates these
+// tables to LookResolver - full migration is queued (s1103 note).
 
 import SwiftUI
 
@@ -213,7 +222,7 @@ enum ThemedToolChromeGeometry {
                 foreground: ColorContrast.ensureMinContrast(fg: accent, bg: bg),
                 background: bg
             )
-        case .orbitalHud, .liquidGlass:
+        case .orbitalHud, .liquidGlass, .frutigerAero, .pspXmb, .macAqua:
             let bg = ColorContrast.blend(scheme.surfaceContainerHigh, accent, fraction: 0.10)
             return ChromeColorPair(
                 foreground: ColorContrast.ensureMinContrast(fg: scheme.onSurface, bg: bg),
@@ -231,7 +240,7 @@ enum ThemedToolChromeGeometry {
                 foreground: ColorContrast.ensureMinContrast(fg: scheme.onSurface, bg: bg),
                 background: bg
             )
-        case .bottomDock, .frutigerAero, .pspXmb, .macAqua:
+        case .bottomDock:
             let bg = scheme.surfaceContainerHigh
             return ChromeColorPair(
                 foreground: ColorContrast.ensureMinContrast(fg: scheme.onSurface, bg: bg),
@@ -261,9 +270,9 @@ enum ThemedToolChromeGeometry {
             return .uniform(2)
         case .leftRail, .stargateCommand:
             return .uniform(6)
-        case .orbitalHud, .liquidGlass, .m3Expressive, .bottomDock, .frutigerAero, .pspXmb, .macAqua:
+        case .orbitalHud, .liquidGlass, .m3Expressive, .bottomDock, .frutigerAero, .macAqua:
             return .uniform(pack.cornerLarge)
-        case .compactDock:
+        case .compactDock, .pspXmb:
             return .uniform(pack.cornerMedium)
         }
     }
@@ -288,20 +297,24 @@ enum ThemedToolChromeGeometry {
             return ChromeFill(rgb: scheme.surfaceContainerHigh, alpha: 0.89)
         case .liquidGlass:
             return ChromeFill(rgb: scheme.surfaceContainerHigh, alpha: 0.85)
-        case .m3Expressive, .macAqua:
+        case .m3Expressive:
             return ChromeFill(rgb: scheme.surfaceContainerHigh, alpha: 0.96)
-        case .frutigerAero:
-            return ChromeFill(rgb: scheme.surfaceContainerHigh, alpha: 0.86)
-        case .pspXmb:
-            return ChromeFill(rgb: scheme.surfaceContainerHigh, alpha: 0.82)
         case .compactDock:
             return ChromeFill(rgb: scheme.surfaceContainer, alpha: 0.94)
         case .bottomDock:
             return ChromeFill(rgb: scheme.surfaceContainerHigh, alpha: 0.92)
-        case .win95Classic:
-            return ChromeFill(rgb: scheme.surfaceContainer, alpha: 0.98)
-        case .leftRail, .bottomEditorial, .winampClassic:
+        case .leftRail, .bottomEditorial:
             return ChromeFill(rgb: scheme.surfaceContainer, alpha: 0.96)
+        case .winampClassic:
+            return ChromeFill(rgb: scheme.surfaceContainerHighest, alpha: 0.96)
+        case .win95Classic:
+            return ChromeFill(rgb: scheme.surface, alpha: 0.98)
+        case .frutigerAero:
+            return ChromeFill(rgb: scheme.surfaceContainerHigh, alpha: 0.86)
+        case .pspXmb:
+            return ChromeFill(rgb: scheme.surfaceContainerHigh, alpha: 0.82)
+        case .macAqua:
+            return ChromeFill(rgb: scheme.surfaceContainerHigh, alpha: 0.96)
         }
     }
 
@@ -326,13 +339,13 @@ enum ThemedToolChromeGeometry {
             return ChromeBorder(width: 1, rgb: accent, alpha: 0.48)
         case .liquidGlass:
             return ChromeBorder(width: 1, rgb: scheme.onSurface, alpha: 0.24)
-        case .m3Expressive:
+        case .m3Expressive, .frutigerAero, .macAqua:
             return ChromeBorder(width: 1, rgb: scheme.outlineVariant, alpha: 0.5)
         case .compactDock, .pspXmb:
             return ChromeBorder(width: 0.75, rgb: scheme.outlineVariant, alpha: 0.65)
         case .leftRail, .bottomEditorial:
             return ChromeBorder(width: 1, rgb: scheme.outlineVariant, alpha: 1.0)
-        case .bottomDock, .frutigerAero, .macAqua:
+        case .bottomDock:
             return ChromeBorder(width: 1, rgb: scheme.outlineVariant, alpha: 0.55)
         case .lcarsSplitFrame, .topPivot, .winampClassic, .win95Classic:
             return nil
@@ -347,7 +360,7 @@ enum ThemedToolChromeGeometry {
     /// (see `ThemedToolPanel`, D348-10).
     static func panelIsElevated(navChrome: NavChrome) -> Bool {
         switch navChrome {
-        case .bottomDock, .orbitalHud, .liquidGlass, .m3Expressive:
+        case .bottomDock, .orbitalHud, .liquidGlass, .m3Expressive, .frutigerAero, .macAqua:
             return true
         default:
             return false
@@ -406,8 +419,10 @@ enum ThemedToolChromeGeometry {
         switch navChrome {
         case .topPivot, .winampClassic, .win95Classic:
             return .rectangle
-        case .lcarsSplitFrame, .orbitalHud, .bottomDock, .liquidGlass, .m3Expressive, .frutigerAero, .pspXmb, .macAqua:
+        case .lcarsSplitFrame, .orbitalHud, .bottomDock, .liquidGlass, .m3Expressive, .frutigerAero, .macAqua:
             return .pill
+        case .pspXmb:
+            return .uniform(pack.cornerSmall)
         case .bottomTerminal, .pipBoy:
             return .uniform(2)
         case .leftRail, .bottomEditorial, .stargateCommand:
@@ -469,17 +484,19 @@ enum ThemedToolChromeGeometry {
             return ChromeBorder(width: 1, rgb: active ? accent : scheme.outlineVariant, alpha: 1.0)
         case .liquidGlass:
             return ChromeBorder(width: 1, rgb: active ? accent : scheme.onSurface, alpha: active ? 1.0 : 0.22)
-        case .m3Expressive:
+        case .m3Expressive, .frutigerAero, .macAqua:
             return ChromeBorder(width: 1, rgb: active ? accent : scheme.outlineVariant, alpha: 1.0)
         case .lcarsSplitFrame:
             return ChromeBorder(width: 1.5, rgb: accent, alpha: 1.0)
-        case .leftRail, .bottomEditorial, .winampClassic, .win95Classic:
+        case .leftRail, .bottomEditorial:
             return ChromeBorder(width: 1, rgb: scheme.outlineVariant, alpha: 1.0)
         case .compactDock, .pspXmb:
             return ChromeBorder(width: 0.75, rgb: active ? accent : scheme.outlineVariant, alpha: 1.0)
-        case .bottomDock, .frutigerAero, .macAqua:
+        case .bottomDock:
             return ChromeBorder(width: 1, rgb: active ? accent : scheme.outlineVariant, alpha: 1.0)
-        case .topPivot:
+        case .topPivot, .winampClassic, .win95Classic:
+            // Classic-skin grouping per ShellChromePanelPolicy
+            // (PR #122): retro chromes carry no panel border.
             return nil
         }
     }
@@ -569,7 +586,13 @@ struct ThemedToolPanel<Content: View>: View {
             case .orbitalHud: orbitalBranch
             case .compactDock: compactDockBranch
             case .stargateCommand: stargateBranch
-            case .bottomDock, .liquidGlass, .m3Expressive, .winampClassic, .win95Classic, .frutigerAero, .pspXmb, .macAqua: dockBranch
+            case .bottomDock, .liquidGlass, .m3Expressive,
+                 .winampClassic, .win95Classic, .frutigerAero,
+                 .pspXmb, .macAqua: dockBranch
+                // Classic skins take the generic dock layout for now;
+                // header colours/fill/border/radii above are already
+                // per-chrome. Dedicated classic branches ride the
+                // queued Android LookResolver migration.
             }
         }
         .background(shape.fill(fill.color))

@@ -2,6 +2,11 @@
 // Android PR62 facb66d0 voice-parity contract. Apple proof
 // pending: no Xcode in this sandbox; these run at landing.
 import XCTest
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
 
 final class VoiceParityPolicyTests: XCTestCase {
     typealias P = VoiceParityPolicy

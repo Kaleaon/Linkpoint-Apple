@@ -6,7 +6,7 @@ import XCTest
 #if canImport(UIKit)
     import UIKit
 #endif
-#if canImport(SwiftUI) && canImport(UIKit)
+#if canImport(SwiftUI)
     import SwiftUI
 #endif
 #if canImport(LinkpointCore)
@@ -1488,6 +1488,215 @@ final class DiagnosticsAndShellTests: XCTestCase {
         XCTAssertTrue(TpvDisclosure.text.contains("not made by, affiliated with, or endorsed by Linden Lab"))
         XCTAssertTrue(TpvDisclosure.text.contains("Second Life is a trademark of Linden Lab"))
         XCTAssertTrue(TpvDisclosure.text.hasPrefix("Linkpoint is an open-source third-party viewer."))
+    }
+
+    // MARK: - Shared control primitives & navigation-scoped login state
+
+    func testTimedCopyStateResetsOnlyForCurrentGeneration() {
+        XCTAssertEqual(TimedCopyDefaults.resetDelaySeconds, 2.0, accuracy: 1e-6)
+        XCTAssertEqual(TimedCopyDefaults.resetDelayNanoseconds, 2_000_000_000)
+
+        var state = TimedCopyState()
+        XCTAssertFalse(state.isCopied)
+        XCTAssertEqual(state.label(), "Copy")
+
+        let firstGen = state.markCopied()
+        XCTAssertTrue(state.isCopied)
+        XCTAssertEqual(state.label(), "Copied")
+
+        // A second tap supersedes the first timer generation.
+        let secondGen = state.markCopied()
+        XCTAssertNotEqual(firstGen, secondGen)
+        XCTAssertFalse(state.resetIfCurrent(generation: firstGen))
+        XCTAssertTrue(state.isCopied)
+
+        // Firing the current generation resets back to "Copy".
+        XCTAssertTrue(state.resetIfCurrent(generation: secondGen))
+        XCTAssertFalse(state.isCopied)
+        XCTAssertEqual(state.label(), "Copy")
+
+        // Immediate reset invalidates any pending generation.
+        let thirdGen = state.markCopied()
+        state.resetImmediately()
+        XCTAssertFalse(state.isCopied)
+        XCTAssertFalse(state.resetIfCurrent(generation: thirdGen))
+    }
+
+    func testLoginGatingPolicyMessagesAndAnnouncements() {
+        // Missing everything.
+        XCTAssertFalse(LoginGatingPolicy.canSubmit(working: false, name: "", password: "", tosAccepted: false))
+        XCTAssertEqual(
+            LoginGatingPolicy.disabledReason(working: false, name: "  ", password: "", tosAccepted: false),
+            "Enter your avatar name and password, and accept the Terms of Service to log in."
+        )
+
+        // Missing only Terms of Service.
+        XCTAssertFalse(LoginGatingPolicy.canSubmit(working: false, name: "Ada Resident", password: "secret", tosAccepted: false))
+        XCTAssertEqual(
+            LoginGatingPolicy.disabledReason(working: false, name: "Ada Resident", password: "secret", tosAccepted: false),
+            "Accept the Terms of Service above to enable Log in."
+        )
+
+        // Missing only password or only name.
+        XCTAssertEqual(
+            LoginGatingPolicy.disabledReason(working: false, name: "Ada Resident", password: "", tosAccepted: true),
+            "Enter your password to log in."
+        )
+        XCTAssertEqual(
+            LoginGatingPolicy.disabledReason(working: false, name: "   ", password: "secret", tosAccepted: true),
+            "Enter your avatar name to log in."
+        )
+
+        // Ready to submit.
+        XCTAssertTrue(LoginGatingPolicy.canSubmit(working: false, name: "Ada Resident", password: "secret", tosAccepted: true))
+        XCTAssertNil(LoginGatingPolicy.disabledReason(working: false, name: "Ada Resident", password: "secret", tosAccepted: true))
+
+        // In-flight login hides gating hint and disables button.
+        XCTAssertFalse(LoginGatingPolicy.canSubmit(working: true, name: "Ada Resident", password: "secret", tosAccepted: true))
+        XCTAssertNil(LoginGatingPolicy.disabledReason(working: true, name: "", password: "", tosAccepted: false))
+
+        // VoiceOver polite announcements for ToS toggle changes.
+        XCTAssertTrue(LoginGatingPolicy.tosAnnouncement(accepted: true, gridLabel: "Second Life").contains("accepted"))
+        XCTAssertTrue(LoginGatingPolicy.tosAnnouncement(accepted: false, gridLabel: "Second Life").contains("disabled"))
+    }
+
+    func testManagedWebSheetStateTransitionsAndErrorClearing() {
+        let initialToken = UUID()
+        var state = ManagedWebSheetState(reloadToken: initialToken)
+        XCTAssertTrue(state.isLoading)
+        XCTAssertFalse(state.loadFailed)
+        XCTAssertTrue(state.showsProgressOverlay)
+        XCTAssertNil(state.errorLine)
+
+        // Blocked navigation / malformed reply sets errorLine; subsequent load success clears it.
+        state.handleErrorMessage("This page tried to leave the account-creation flow.")
+        XCTAssertNotNil(state.errorLine)
+        state.handleLoadSucceeded()
+        XCTAssertFalse(state.isLoading)
+        XCTAssertFalse(state.loadFailed)
+        XCTAssertFalse(state.showsProgressOverlay)
+        XCTAssertNil(state.errorLine)
+
+        // Load failure hides spinner and shows failure view.
+        state.handleLoadFailed()
+        XCTAssertFalse(state.isLoading)
+        XCTAssertTrue(state.loadFailed)
+        XCTAssertFalse(state.showsProgressOverlay)
+
+        // Retry resets failure, restores spinner, clears errorLine, and rotates reloadToken.
+        state.handleErrorMessage("Stale error")
+        let retryToken = UUID()
+        state.retry(newToken: retryToken)
+        XCTAssertTrue(state.isLoading)
+        XCTAssertFalse(state.loadFailed)
+        XCTAssertTrue(state.showsProgressOverlay)
+        XCTAssertNil(state.errorLine)
+        XCTAssertEqual(state.reloadToken, retryToken)
+        XCTAssertNotEqual(state.reloadToken, initialToken)
+    }
+
+    func testLocalRegionStatusHostingGates() {
+        XCTAssertFalse(LocalRegionStatus.stopped.isHosting)
+        XCTAssertNil(LocalRegionStatus.stopped.activeLoginURL)
+        XCTAssertNil(LocalRegionStatus.stopped.activeInviteCode)
+
+        XCTAssertFalse(LocalRegionStatus.starting.isHosting)
+        XCTAssertFalse(LocalRegionStatus.failed(message: "Port in use").isHosting)
+
+        let deviceOnly = LocalRegionStatus.hosting(
+            loginURL: "http://127.0.0.1:9000/", shareable: false, inviteCode: "12345678"
+        )
+        XCTAssertTrue(deviceOnly.isHosting)
+        XCTAssertEqual(deviceOnly.activeLoginURL, "http://127.0.0.1:9000/")
+        XCTAssertNil(deviceOnly.activeInviteCode)
+
+        let shared = LocalRegionStatus.hosting(
+            loginURL: "http://192.168.1.42:9000/", shareable: true, inviteCode: "87654321"
+        )
+        XCTAssertTrue(shared.isHosting)
+        XCTAssertEqual(shared.activeLoginURL, "http://192.168.1.42:9000/")
+        XCTAssertEqual(shared.activeInviteCode, "87654321")
+    }
+
+    // MARK: - Docked layout model geometry, registry & gating
+
+    func testAllLayoutPacksHaveGeometryAndValidateCleanly() {
+        let viewports = [
+            LpViewport(widthPx: 390, heightPx: 844),
+            LpViewport(widthPx: 1024, heightPx: 768),
+        ]
+        for pack in LayoutPacks.all {
+            XCTAssertNotNil(
+                LpLayoutModel.geometry[pack.key],
+                "Missing LpPackGeometry for pack \(pack.key)"
+            )
+            XCTAssertEqual(LpLayoutModel.geometryFor(pack.key).packKey, pack.key)
+            for vp in viewports {
+                let state = LpLayoutModel.defaultState(pack.key, viewport: vp)
+                let errors = LpLayoutModel.validate(state)
+                XCTAssertTrue(
+                    errors.isEmpty,
+                    "Validation errors for pack \(pack.key) at \(vp.width)x\(vp.height): \(errors)"
+                )
+            }
+        }
+    }
+
+    func testAssetUploadRegisteredAsFloatingExtraPanel() {
+        guard let def = LpLayoutModel.def("asset_upload") else {
+            XCTFail("asset_upload must be registered in LpLayoutModel.registry")
+            return
+        }
+        XCTAssertEqual(def.defaultSlot, .floating)
+        XCTAssertFalse(def.defaultOpen)
+        XCTAssertTrue(def.canFloat)
+        XCTAssertTrue(def.bridgeExtra)
+
+        let vp = LpViewport(widthPx: 390, heightPx: 844)
+        let state = LpLayoutModel.defaultState("polished", viewport: vp)
+        XCTAssertNotNil(state.panels["asset_upload"])
+        XCTAssertEqual(state.panels["asset_upload"]?.open, false)
+
+        let opened = LpLayoutModel.openPanel(state, "asset_upload")
+        XCTAssertEqual(opened.panels["asset_upload"]?.open, true)
+        XCTAssertEqual(opened.panels["asset_upload"]?.slot, .floating)
+        XCTAssertNotNil(opened.panels["asset_upload"]?.floatRectDp)
+    }
+
+    func testUnwiredPanelsClosedByDefaultAndWiredFloatingPanelsOpenCleanly() {
+        let vp = LpViewport(widthPx: 1024, heightPx: 768)
+        let state = LpLayoutModel.defaultState("polished", viewport: vp)
+
+        XCTAssertEqual(LpLayoutModel.def("radar")?.defaultOpen, false)
+        XCTAssertEqual(LpLayoutModel.def("friends")?.defaultOpen, false)
+        XCTAssertEqual(state.panels["radar"]?.open, false)
+        XCTAssertEqual(state.panels["friends"]?.open, false)
+
+        for id in ["cache", "diagnostics", "offline_grid", "transactions"] {
+            XCTAssertEqual(LpLayoutModel.def(id)?.defaultSlot, .floating, "\(id) should default to floating")
+            XCTAssertEqual(state.panels[id]?.open, false, "\(id) should start closed")
+            let opened = LpLayoutModel.openPanel(state, id)
+            XCTAssertEqual(opened.panels[id]?.open, true, "\(id) should open")
+            XCTAssertEqual(opened.panels[id]?.slot, .floating, "\(id) should open in floating slot")
+            XCTAssertNotNil(opened.panels[id]?.floatRectDp, "\(id) should have a float rect")
+        }
+    }
+
+    func testLayoutPersistenceSchemaV1RoundTripWithAssetUpload() {
+        let vp = LpViewport(widthPx: 390, heightPx: 844)
+        let base = LpLayoutModel.defaultState("pipboy", viewport: vp)
+        let opened = LpLayoutModel.openPanel(base, "asset_upload")
+        let props = LpLayoutModel.toProperties(opened)
+
+        XCTAssertEqual(props["layout.schemaVersion"], "1")
+        XCTAssertEqual(props["layout.packKey"], "pipboy")
+        XCTAssertEqual(props["layout.pack.pipboy.panel.asset_upload.open"], "true")
+        XCTAssertEqual(props["layout.pack.pipboy.panel.asset_upload.slot"], "FLOATING")
+
+        let restored = LpLayoutModel.fromProperties(props, viewport: vp)
+        XCTAssertEqual(restored.packKey, "pipboy")
+        XCTAssertEqual(restored.panels["asset_upload"]?.open, true)
+        XCTAssertEqual(restored.panels["asset_upload"]?.slot, .floating)
     }
 
     // MARK: - Equatable Theme & LinkpointThemeCache

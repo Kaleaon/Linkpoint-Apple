@@ -1,0 +1,95 @@
+// Linkpoint for iOS — pure-Swift sound settings and per-speaker gain model.
+//
+// Shared by `SoundSettingsView`, `VoiceMixerView`, and `SessionBridge`.
+// Kept free of UIKit / AVFoundation / WebRTC imports so `LinkpointCore`
+// compiles cleanly under `swift test` on Linux and macOS.
+
+import Foundation
+
+/// Per-speaker voice gain clamping and formatting helpers for `VoiceMixerView`.
+/// Gain is applied server-side via the mixer `"ug"` gain map (0.0 = silent,
+/// 1.0 = unity/100%, 2.0 = 200% boost).
+enum VoiceSpeakerGain {
+    static let minGain: Float = 0.0
+    static let defaultGain: Float = 1.0
+    static let maxGain: Float = 2.0
+
+    static func clamp(_ value: Float) -> Float {
+        guard value.isFinite else { return defaultGain }
+        return min(max(value, minGain), maxGain)
+    }
+
+    static func percent(for gain: Float) -> Int {
+        Int((clamp(gain) * 100.0).rounded())
+    }
+}
+
+/// Master audio toggles and volume levels exposed in `SoundSettingsView`
+/// (`MoreScreen.sound`) and consumed by `SessionBridge` (including
+/// `earsAtCamera` for `VoiceParityPolicy.spatialFrame`).
+struct SoundAudioSettings: Equatable {
+    var mainMuted: Bool
+    var mainVolume: Float
+    var voiceVolume: Float
+    var parcelStreamVolume: Float
+    var earsAtCamera: Bool
+
+    static let `default` = SoundAudioSettings(
+        mainMuted: false,
+        mainVolume: 1.0,
+        voiceVolume: 1.0,
+        parcelStreamVolume: 0.7,
+        earsAtCamera: true
+    )
+
+    func clamped() -> SoundAudioSettings {
+        SoundAudioSettings(
+            mainMuted: mainMuted,
+            mainVolume: Self.clampUnit(mainVolume, fallback: Self.default.mainVolume),
+            voiceVolume: Self.clampUnit(voiceVolume, fallback: Self.default.voiceVolume),
+            parcelStreamVolume: Self.clampUnit(parcelStreamVolume, fallback: Self.default.parcelStreamVolume),
+            earsAtCamera: earsAtCamera
+        )
+    }
+
+    static func clampUnit(_ value: Float, fallback: Float) -> Float {
+        guard value.isFinite else { return fallback }
+        return min(max(value, 0.0), 1.0)
+    }
+}
+
+/// `UserDefaults` persistence for `SoundAudioSettings`.
+enum SoundAudioSettingsStore {
+    private enum Keys {
+        static let mainMuted = "linkpoint.sound.masterMuted"
+        static let mainVolume = "linkpoint.sound.masterVolume"
+        static let voiceVolume = "linkpoint.sound.voiceVolume"
+        static let parcelStreamVolume = "linkpoint.sound.parcelStreamVolume"
+        static let earsAtCamera = "linkpoint.sound.earsAtCamera"
+    }
+
+    static func load(defaults: UserDefaults = .standard) -> SoundAudioSettings {
+        let def = SoundAudioSettings.default
+        let mainMuted = defaults.object(forKey: Keys.mainMuted) as? Bool ?? def.mainMuted
+        let mainVolume = defaults.object(forKey: Keys.mainVolume) as? Float ?? def.mainVolume
+        let voiceVolume = defaults.object(forKey: Keys.voiceVolume) as? Float ?? def.voiceVolume
+        let parcelStreamVolume = defaults.object(forKey: Keys.parcelStreamVolume) as? Float ?? def.parcelStreamVolume
+        let earsAtCamera = defaults.object(forKey: Keys.earsAtCamera) as? Bool ?? def.earsAtCamera
+        return SoundAudioSettings(
+            mainMuted: mainMuted,
+            mainVolume: mainVolume,
+            voiceVolume: voiceVolume,
+            parcelStreamVolume: parcelStreamVolume,
+            earsAtCamera: earsAtCamera
+        ).clamped()
+    }
+
+    static func save(_ settings: SoundAudioSettings, defaults: UserDefaults = .standard) {
+        let clamped = settings.clamped()
+        defaults.set(clamped.mainMuted, forKey: Keys.mainMuted)
+        defaults.set(clamped.mainVolume, forKey: Keys.mainVolume)
+        defaults.set(clamped.voiceVolume, forKey: Keys.voiceVolume)
+        defaults.set(clamped.parcelStreamVolume, forKey: Keys.parcelStreamVolume)
+        defaults.set(clamped.earsAtCamera, forKey: Keys.earsAtCamera)
+    }
+}

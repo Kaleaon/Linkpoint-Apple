@@ -1,0 +1,157 @@
+// Mirror cycle 479 (iOS): Android PR #304 SSA shape-save/bake.
+// Behaviour tests only; UNVERIFIED-ON-APPLE, Appetize owed.
+import XCTest
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
+
+final class SsaShapeSaveBakePolicyTests: XCTestCase {
+    func testStateDefaultsAndClearRules() {
+        XCTAssertFalse(SsaAppearanceSyncState.idle.isActive)
+        XCTAssertTrue(SsaAppearanceSyncState.defaultUploading.isActive)
+        XCTAssertTrue(SsaAppearanceSyncState.defaultBaking.isActive)
+        XCTAssertEqual(SsaAppearanceSyncState.defaultUploading.cleared(),
+                       SsaAppearanceSyncState.defaultUploading)
+        XCTAssertEqual(SsaAppearanceSyncState.defaultSucceeded.cleared(), .idle)
+        XCTAssertEqual(SsaAppearanceSyncState.resetForSessionBoundary(), .idle)
+    }
+
+    func testCanModifyNeedsOwnerAndBase() {
+        XCTAssertTrue(SsaShapeSaveBakePolicy.canModify(ownerMask: 0x7FFF_FFFF, baseMask: 0x7FFF_FFFF))
+        XCTAssertFalse(SsaShapeSaveBakePolicy.canModify(ownerMask: 0x8000, baseMask: 0x8000))
+        XCTAssertFalse(SsaShapeSaveBakePolicy.canModify(ownerMask: 0x4000, baseMask: 0x8000))
+    }
+
+    func testSerializerRoundTripPreservesMetadata() {
+        let existing = SsaWearableAssetCodec.parse("""
+        LLWearable version 22
+        Classic Tall
+
+        permissions 0
+        {
+        base_mask\t7fffffff
+        creator_id\taaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa
+        }
+        sale_info\t0
+        {
+        sale_type\tnot
+        sale_price\t25
+        }
+        type 0
+        parameters 2
+        33 0.5000
+        999 0.7700
+        textures 1
+        0 11111111-2222-4333-8444-555555555555
+        """)
+        XCTAssertNotNil(existing)
+        let out = SsaWearableAssetCodec.serializeShape(
+            editedParams: [33: 0.80, 36: 0.65, 37: 0.35], name: nil,
+            existing: existing, ownerId: "o", creatorId: "c"
+        )
+        let reparsed = SsaWearableAssetCodec.parse(out)
+        XCTAssertEqual(reparsed?.name, "Classic Tall")
+        XCTAssertEqual(reparsed?.wearableTypeCode, 0)
+        XCTAssertEqual(reparsed?.parameters[33] ?? 0, 0.80, accuracy: 0.01)
+        XCTAssertEqual(reparsed?.parameters[999] ?? 0, 0.77, accuracy: 0.001)
+        XCTAssertEqual(reparsed?.textures[0], "11111111-2222-4333-8444-555555555555")
+        XCTAssertTrue(reparsed?.permissionsBlock?.contains("aaaaaaaa") ?? false)
+        XCTAssertTrue(reparsed?.saleInfoBlock?.contains("sale_price\t25") ?? false)
+    }
+
+    func testSerializerDefaults() {
+        let out = SsaWearableAssetCodec.serializeShape(
+            editedParams: [33: 0.9], name: "  New\nShape  ", existing: nil,
+            ownerId: "owner-1", creatorId: "creator-1"
+        )
+        XCTAssertTrue(out.hasPrefix("LLWearable version 22\nNew Shape\n"))
+        XCTAssertTrue(out.contains("next_owner_mask\t00082000"))
+        XCTAssertTrue(out.contains("sale_price\t10"))
+        XCTAssertTrue(out.contains("type 0\nparameters 1\n33 0.9000\ntextures 0\n"))
+    }
+
+    func testSavePlanRouting() {
+        typealias P = SsaShapeSaveBakePolicy
+        XCTAssertEqual(P.savePlan(connected: false, hasSsaCap: true, hasUpdateCap: true,
+                                  hasNewFileCap: true, saveAsNew: false,
+                                  shapeItemKnown: true, shapeCanModify: true,
+                                  hasInPlaceItemId: true, existingFetchFailed: false),
+                       .disconnected)
+        XCTAssertEqual(P.savePlan(connected: true, hasSsaCap: false, hasUpdateCap: false,
+                                  hasNewFileCap: false, saveAsNew: false,
+                                  shapeItemKnown: true, shapeCanModify: true,
+                                  hasInPlaceItemId: true, existingFetchFailed: false),
+                       .legacyAgentSetAppearance)
+        XCTAssertEqual(P.savePlan(connected: true, hasSsaCap: true, hasUpdateCap: true,
+                                  hasNewFileCap: true, saveAsNew: false,
+                                  shapeItemKnown: true, shapeCanModify: false,
+                                  hasInPlaceItemId: true, existingFetchFailed: false),
+                       .refuseNoModify)
+        XCTAssertEqual(P.savePlan(connected: true, hasSsaCap: true, hasUpdateCap: true,
+                                  hasNewFileCap: true, saveAsNew: true,
+                                  shapeItemKnown: true, shapeCanModify: false,
+                                  hasInPlaceItemId: true, existingFetchFailed: false),
+                       .createWearAndLinkCof)
+        XCTAssertEqual(P.savePlan(connected: true, hasSsaCap: true, hasUpdateCap: true,
+                                  hasNewFileCap: false, saveAsNew: false,
+                                  shapeItemKnown: true, shapeCanModify: true,
+                                  hasInPlaceItemId: true, existingFetchFailed: false),
+                       .updateInPlace)
+        XCTAssertEqual(P.savePlan(connected: true, hasSsaCap: true, hasUpdateCap: false,
+                                  hasNewFileCap: false, saveAsNew: true,
+                                  shapeItemKnown: false, shapeCanModify: false,
+                                  hasInPlaceItemId: false, existingFetchFailed: false),
+                       .missingCap(message: "This region does not advertise NewFileAgentInventory to save a new Shape."))
+    }
+
+    func testFailureStates() {
+        XCTAssertEqual(SsaShapeSaveBakePolicy.failure(for: .refuseNoModify),
+                       .failed(message: "Worn Shape is no-modify. Use Save as New Shape to create an editable copy.",
+                               requiresSaveAsNew: true, retryable: false))
+        XCTAssertEqual(SsaShapeSaveBakePolicy.bannerAction(
+            for: SsaShapeSaveBakePolicy.failure(for: .refuseNoModify)!
+        ), .saveAsNew)
+        XCTAssertEqual(SsaShapeSaveBakePolicy.bannerAction(
+            for: SsaShapeSaveBakePolicy.bakeAfterUploadFailed
+        ), .retry)
+    }
+
+    func testTargetName() {
+        XCTAssertEqual(SsaShapeSaveBakePolicy.targetName(
+            itemName: nil, wornName: "Worn", assetName: "Asset",
+            saveAsNew: true, newShapeName: "  Custom Tall Copy "
+        ),
+        "Custom Tall Copy")
+        XCTAssertEqual(SsaShapeSaveBakePolicy.targetName(
+            itemName: "Tall", wornName: nil, assetName: nil,
+            saveAsNew: true, newShapeName: nil
+        ), "Tall (Edited)")
+        XCTAssertEqual(SsaShapeSaveBakePolicy.targetName(
+            itemName: nil, wornName: nil, assetName: nil,
+            saveAsNew: false, newShapeName: nil
+        ), "My Shape")
+    }
+
+    func testBakeHttpMappingAndUiPolicy() {
+        XCTAssertEqual(SsaShapeSaveBakePolicy.bakeHttpState(
+            status: 200, versionMismatch: false, successFlag: true, errorText: ""
+        ),
+        .succeeded(message: "Appearance baked on grid"))
+        XCTAssertEqual(SsaShapeSaveBakePolicy.bakeHttpState(
+            status: 403, versionMismatch: false, successFlag: nil, errorText: ""
+        ),
+        .failed(message: "Grid bake request failed (HTTP 403). Please try again.",
+                requiresSaveAsNew: false, retryable: false))
+        XCTAssertFalse(SsaShapeSaveBakePolicy.saveControlsEnabled(
+            state: .defaultBaking, connected: true
+        ))
+        XCTAssertFalse(SsaShapeSaveBakePolicy.rebakeEnabled(state: .defaultBaking))
+        XCTAssertTrue(SsaShapeSaveBakePolicy.chipActions(slotCode: 0).editInShapeStudio)
+        XCTAssertFalse(SsaShapeSaveBakePolicy.chipActions(slotCode: 0).takeOff)
+        XCTAssertTrue(SsaShapeSaveBakePolicy.chipActions(slotCode: 4).takeOff)
+        XCTAssertEqual(SsaShapeSaveBakePolicy.viewerAssetParam(isBodyPart: true), "bodypart_id")
+        XCTAssertEqual(SsaShapeSaveBakePolicy.minTouchTargetPt, 44)
+    }
+}

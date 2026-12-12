@@ -171,6 +171,8 @@ struct MotionInterpolationView: View {
                 Text("Own avatar is never predicted — it moves only on the simulator's echo. Forward extrapolation only, no snapshot buffer, no render delay.")
             }
         }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
         .linkpointSheetChrome(title: "Motion Smoothing")
     }
 }

@@ -95,6 +95,8 @@ struct SpotShadowView: View {
                 }
             }
         }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
         .linkpointSheetChrome(title: "Shadow Detail")
     }
 }

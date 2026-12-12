@@ -216,7 +216,7 @@ final class ClientAoTests: XCTestCase {
         // FLY_DOWN falls back to FLY too; already playing,
         // so no diff.
         let (u2, _) = controller.evaluate(
-            profile: profile, locomotion: ClientAoLocomotionState(isFlying: true, up: -1), nowMs: 2_000
+            profile: profile, locomotion: ClientAoLocomotionState(up: -1, isFlying: true), nowMs: 2_000
         )
         XCTAssertTrue(u2.isEmpty)
     }
@@ -232,7 +232,7 @@ final class ClientAoTests: XCTestCase {
         let set = ClientAoSet(id: "s2", name: "Fly", slots: [.fly: [fly], .hover: [hover], .stand: [stand1]])
         let profile = ClientAoProfile(enabled: true, activeSetId: "s2", sets: [set])
         _ = controller.evaluate(
-            profile: profile, locomotion: ClientAoLocomotionState(isFlying: true, up: 1), nowMs: 1_000
+            profile: profile, locomotion: ClientAoLocomotionState(up: 1, isFlying: true), nowMs: 1_000
         )
         let (u, r) = controller.evaluate(
             profile: profile, locomotion: ClientAoLocomotionState(isFlying: true), nowMs: 2_000
@@ -387,6 +387,7 @@ final class ClientAoTests: XCTestCase {
 
     // MARK: - Store
 
+    @MainActor
     func testStoreFileRoundTrip() {
         // Writes only to the test host's own Application
         // Support container, under a throwaway account,
@@ -421,6 +422,7 @@ final class ClientAoTests: XCTestCase {
         XCTAssertEqual(ClientAoFile.sanitizeAccount("First Last"), "First_Last")
     }
 
+    @MainActor
     func testStoreSetMutations() {
         let store = ClientAoStore(account: nil)
         XCTAssertEqual(store.profile.sets.count, 1)
@@ -452,6 +454,7 @@ final class ClientAoTests: XCTestCase {
 
     // MARK: - Adapter (no session attached)
 
+    @MainActor
     func testAdapterDiffMappingWithoutSession() {
         // With no bridge attached the adapter still
         // evaluates (the sheet's read-out stays truthful)

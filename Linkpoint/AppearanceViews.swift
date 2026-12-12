@@ -318,7 +318,7 @@ struct LayoutWireframePreview: View {
             RoundedRectangle(cornerRadius: wireframeCornerRadius)
                 .fill(frameBackground)
             switch chrome {
-            case .bottomDock, .frutigerAero, .pspXmb, .macAqua:
+            case .bottomDock:
                 VStack(spacing: 2) {
                     RoundedRectangle(cornerRadius: 4)
                         .fill(surface)
@@ -329,7 +329,7 @@ struct LayoutWireframePreview: View {
                         .padding(.horizontal, 3)
                 }
                 .padding(3)
-            case .bottomTerminal, .winampClassic, .win95Classic:
+            case .bottomTerminal:
                 VStack(spacing: 2) {
                     Rectangle().fill(muted).frame(height: 5)
                     Rectangle().fill(surface)
@@ -519,6 +519,17 @@ struct LayoutWireframePreview: View {
                             .offset(x: w * 0.16, y: h - 6)
                     }
                 }
+            case .winampClassic, .win95Classic, .frutigerAero,
+                 .pspXmb, .macAqua:
+                // Classic skins: interim generic wireframe
+                // (titlebar + surface + taskbar) pending the
+                // Android AppearancePicker classic-skin arms.
+                VStack(spacing: 2) {
+                    Rectangle().fill(accent).frame(height: 5)
+                    Rectangle().fill(surface)
+                    Rectangle().fill(muted).frame(height: 5)
+                }
+                .padding(3)
             }
         }
         .accessibilityHidden(true)

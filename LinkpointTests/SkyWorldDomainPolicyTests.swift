@@ -62,9 +62,9 @@ final class SkyWorldDomainPolicyTests: XCTestCase {
         XCTAssertFalse(run(saver: true))
         XCTAssertFalse(run(overloaded: true))
         XCTAssertFalse(run(detail: 0))
-        XCTAssertTrue(run(detail: 0, prims: true))
+        XCTAssertTrue(run(prims: true, detail: 0))
         XCTAssertFalse(run(cameraZ: 220)) // >180 m above water
-        XCTAssertTrue(run(cameraZ: 220, prims: true))
+        XCTAssertTrue(run(prims: true, cameraZ: 220))
         XCTAssertFalse(run(cameraZ: 100, forwardZ: 0.5)) // >64 m, looking up
         XCTAssertTrue(run(cameraZ: 100, forwardZ: 0.1))
     }

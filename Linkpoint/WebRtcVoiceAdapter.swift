@@ -79,13 +79,12 @@ enum WebRtcAdapterContract {
     /// default; set explicitly anyway.
     static let requiredSdpSemantics = "unifiedPlan"
 
-    /// Continual gathering: gather-once (ObjC
-    /// `RTCContinualGatheringPolicyGatherOnce`). The trunk sets
-    /// `GATHER_ONCE` explicitly; the iOS adapter does the same —
-    /// a second gather pass after the offer would renegotiate.
-    /// TODO(first-engine-build): re-pin against the vendored SDK
-    /// version — the ObjC name above is the WebRTC main-tip name.
-    static let requiredContinualGatheringPolicy = "gatherOnce"
+    /// Continual gathering: gather-continually (ObjC
+    /// `RTCContinualGatheringPolicyGatherContinually`), matching
+    /// `VoiceParityPolicy.RtcConfig.continualGatheringPolicy` so
+    /// provisioned TURN relays can allocate candidates after
+    /// `updateIceServers`.
+    static let requiredContinualGatheringPolicy = "gatherContinually"
 
     // MARK: Data channel
 
@@ -189,42 +188,29 @@ enum WebRtcAdapterContract {
     /// adapter consumes.
     static let androidSdkVersion = "io.getstream:stream-webrtc-android 1.3.10"
 
-    /// The iOS SDK version — TODO(first-engine-build): pin the
-    /// vendored iOS WebRTC framework version (and its ObjC
-    /// factory/ADM/APM entry points) here before freezing the
-    /// adapter. No value is guessed from the web.
-    static let iosSdkVersionTodo = "first-engine-build"
+    /// The iOS SDK version — pinned to the SwiftPM prebuilt
+    /// `stasel/WebRTC` XCFramework release `159.0.0` (slices:
+    /// `ios-arm64` and `ios-arm64-simulator`).
+    static let iosSdkVersionTodo = "https://github.com/stasel/WebRTC 159.0.0"
 
-    /// Factory — TODO(first-engine-build): the exact factory-init
-    /// call for the chosen iOS SDK version. Shape pinned from
-    /// the trunk (`ensureFactory`): initialize once, before any
-    /// factory exists and never while one is alive; one factory
-    /// per app lifetime; the peer-connection factory is built
-    /// from it with the ADM and the APM hook attached; internal
-    /// tracer off (`setEnableInternalTracer(false)` on Android —
-    /// the iOS equivalent is the factory options' tracer flag,
-    /// pinned from the vendored SDK).
-    static let factoryInitTodo = "first-engine-build"
+    /// Factory — pinned to `stasel/WebRTC` 159.0.0: call
+    /// `RTCInitializeSSL()` once per process and build one
+    /// `RTCPeerConnectionFactory()` per app/engine lifetime.
+    static let factoryInitTodo = "stasel/WebRTC 159.0.0: RTCInitializeSSL() + RTCPeerConnectionFactory()"
 
-    /// Audio device module — TODO(first-engine-build): where the
-    /// ADM is chosen on iOS (the iOS SDK's audio-session route —
-    /// `RTCAudioSession` — versus a custom audio device module),
-    /// pinned from the vendored XCFramework. Shape pinned from
-    /// the viewer + trunk: the viewer disables built-in
-    /// (hardware) NS/AGC/AEC entirely and runs software APM only,
-    /// with a custom capture post-processor — the iOS adapter
-    /// follows that line; it never enables the hardware effects.
-    static let audioDeviceModuleTodo = "first-engine-build"
+    /// Audio device module — pinned to `stasel/WebRTC` 159.0.0:
+    /// built-in iOS ADM paired with `IosVoiceAdapterAudioSession`
+    /// saving/restoring `AVAudioSession` `.playAndRecord` /
+    /// `.voiceChat` around join/close.
+    static let audioDeviceModuleTodo = "stasel/WebRTC 159.0.0: built-in iOS ADM + AVAudioSession (.playAndRecord/.voiceChat)"
 
-    /// APM hook — TODO(first-engine-build): how the resolved
-    /// `VoiceApmConfig` plan reaches the native
-    /// `webrtc::AudioProcessing::Config` on iOS. There is NO ObjC
-    /// `AudioProcessingFactory` equivalent to Android's
-    /// `Builder.setAudioProcessingFactory` — the adapter's hook is
-    /// pinned from the vendored XCFramework at the first engine
-    /// build. The plan itself is framework-neutral
-    /// (`VoiceApmConfig`), so the hook is the only unknown.
-    static let apmHookTodo = "first-engine-build"
+    /// APM hook — pinned to `stasel/WebRTC` 159.0.0: boolean
+    /// `RTCMediaConstraints` (`googEchoCancellation`,
+    /// `googAutoGainControl`, `googNoiseSuppression`,
+    /// `googHighpassFilter`) on `RTCAudioSource` plus iOS
+    /// `VoiceProcessingIO`, applied on join and via mid-session
+    /// `RTCRtpSender.track` swaps on settings updates.
+    static let apmHookTodo = "stasel/WebRTC 159.0.0: RTCMediaConstraints on RTCAudioSource + VoiceProcessingIO"
 }
 
 // MARK: - Factory lifecycle

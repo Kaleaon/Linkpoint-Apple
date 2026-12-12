@@ -2,6 +2,11 @@
 // Android PR64 e46dd861 MFA hardening contract. Apple proof
 // pending: no Xcode in this sandbox; these run at landing.
 import XCTest
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
 
 final class MfaHardeningPolicyTests: XCTestCase {
     func testSanitizeStripsSpacesDashesAndCaps() {

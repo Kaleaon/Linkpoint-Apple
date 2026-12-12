@@ -279,6 +279,7 @@ final class PresenceAutoReplyPolicy {
     /// status always comes from the bridge.
     struct PresenceSettingsView: View {
         @Environment(SessionBridge.self) private var bridge
+        @Environment(\.linkpointTheme) private var theme
         @Environment(\.dismiss) private var dismiss
 
         @State private var awayDraft: String
@@ -363,10 +364,10 @@ final class PresenceAutoReplyPolicy {
                 .padding(.horizontal, 10)
                 .frame(minHeight: 44)
                 .background(
-                    active ? Color.accentColor.opacity(0.18) : Color(.secondarySystemBackground),
+                    active ? theme.scheme.primaryContainer.color : theme.scheme.surface.color,
                     in: RoundedRectangle(cornerRadius: 10)
                 )
-                .foregroundStyle(active ? Color.accentColor : Color.primary)
+                .foregroundStyle(active ? theme.scheme.onPrimaryContainer.color : theme.scheme.onSurface.color)
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("presence_select_\(status.rawValue.lowercased())")
@@ -382,6 +383,7 @@ final class PresenceAutoReplyPolicy {
     /// sheet; this section only fires `onOpenSettings`.
     struct AltSwitcherPresenceSection: View {
         @Environment(SessionBridge.self) private var bridge
+        @Environment(\.linkpointTheme) private var theme
         let onOpenSettings: () -> Void
 
         var body: some View {
@@ -416,10 +418,10 @@ final class PresenceAutoReplyPolicy {
                             .padding(.horizontal, 10)
                             .frame(minHeight: 44)
                             .background(
-                                active ? Color.accentColor.opacity(0.18) : Color(.secondarySystemBackground),
+                                active ? theme.scheme.primaryContainer.color : theme.scheme.surface.color,
                                 in: RoundedRectangle(cornerRadius: 10)
                             )
-                            .foregroundStyle(active ? Color.accentColor : Color.primary)
+                            .foregroundStyle(active ? theme.scheme.onPrimaryContainer.color : theme.scheme.onSurface.color)
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("alt_dialog_presence_\(status.rawValue.lowercased())")

@@ -76,6 +76,8 @@ struct MessagesPanelView: View {
                 )
             }
         }
+        .linkpointScreenSurface()
+        .linkpointFont(.body)
         .accessibilityIdentifier("messages_panel_view")
         .onAppear {
             bridge.refreshGroupChat()
@@ -107,6 +109,7 @@ struct MessagesPanelView: View {
                 partnerName: thread.partnerName
             )
             .environment(bridge)
+            .linkpointScreenSurface()
         }
     }
 
@@ -217,6 +220,7 @@ private struct MessagesThreadListView: View {
             }
         }
         .listStyle(.plain)
+        .linkpointFormSurface()
         .accessibilityIdentifier("messages_thread_list")
         .refreshable {
             bridge.refreshGroupChat()

@@ -95,6 +95,8 @@ struct OmnifilterSettingsView: View {
             case .chatCommands: chatCommandsTab
             }
         }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
         .navigationTitle("Message Rules")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -115,7 +117,7 @@ struct OmnifilterSettingsView: View {
 
     private var rulesTab: some View {
         Form {
-            primaryToggleSection
+            mainToggleSection
             ruleSetSection
             ruleListSection
             if ruleDraft != nil {
@@ -130,7 +132,7 @@ struct OmnifilterSettingsView: View {
         }
     }
 
-    private var primaryToggleSection: some View {
+    private var mainToggleSection: some View {
         Section {
             if let draft {
                 AccessibleSwitchRow(

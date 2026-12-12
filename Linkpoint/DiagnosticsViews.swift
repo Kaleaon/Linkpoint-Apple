@@ -167,6 +167,8 @@ struct BugReportsView: View {
                 .accessibilityIdentifier("manual_bug_submit")
             }
         }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
         .onAppear {
             bridge.refreshDiagnosticsState()
         }

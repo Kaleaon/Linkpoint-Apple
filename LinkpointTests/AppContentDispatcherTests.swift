@@ -185,4 +185,17 @@ final class AppContentDispatcherTests: XCTestCase {
         XCTAssertEqual(inputs.gridLabel, "—")
         XCTAssertFalse(inputs.isKeyboardVisible)
     }
+
+    func testFormattedBalanceNeverInventsValue() {
+        XCTAssertEqual(AppContentDispatcher.formattedBalance(nil), "L$ —")
+        XCTAssertEqual(AppContentDispatcher.formattedBalance(0), "L$ 0")
+        XCTAssertEqual(AppContentDispatcher.formattedBalance(1250), "L$ 1250")
+    }
+
+    func testHeaderTitleFallsBackToLinkpoint() {
+        XCTAssertEqual(AppContentDispatcher.headerTitle(regionName: nil), "Linkpoint")
+        XCTAssertEqual(AppContentDispatcher.headerTitle(regionName: ""), "Linkpoint")
+        XCTAssertEqual(AppContentDispatcher.headerTitle(regionName: "   "), "Linkpoint")
+        XCTAssertEqual(AppContentDispatcher.headerTitle(regionName: "Welcome Island"), "Welcome Island")
+    }
 }
