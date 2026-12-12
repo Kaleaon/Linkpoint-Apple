@@ -62,31 +62,21 @@ import UIKit
 /// group and clears, exactly like the trunk's LaunchedEffect on
 /// `groupTarget`.
 struct GroupChatView: View {
+    var embeddedInNavigationStack: Bool = false
     @EnvironmentObject private var bridge: SessionBridge
     @Environment(\.locale) private var locale
     @State private var openGroupId: UUID?
     @State private var openGroupName = ""
 
     var body: some View {
-        NavigationStack {
-            Group {
-                if let groupId = openGroupId {
-                    GroupSessionView(
-                        groupId: groupId,
-                        groupName: openGroupName,
-                        onBack: { openGroupId = nil }
-                    )
-                } else {
-                    GroupConversationListView(
-                        onOpen: { id, name in
-                            openGroupId = id
-                            openGroupName = name
-                        }
-                    )
+        Group {
+            if embeddedInNavigationStack {
+                content
+            } else {
+                NavigationStack {
+                    content
                 }
             }
-            .navigationTitle(AppLocalization.string(.screenGroups, locale: locale))
-            .navigationBarTitleDisplayMode(.inline)
         }
         .onAppear {
             bridge.refreshGroupChat()
@@ -98,6 +88,27 @@ struct GroupChatView: View {
                 bridge.consumeGroupTarget()
             }
         }
+    }
+
+    private var content: some View {
+        Group {
+            if let groupId = openGroupId {
+                GroupSessionView(
+                    groupId: groupId,
+                    groupName: openGroupName,
+                    onBack: { openGroupId = nil }
+                )
+            } else {
+                GroupConversationListView(
+                    onOpen: { id, name in
+                        openGroupId = id
+                        openGroupName = name
+                    }
+                )
+            }
+        }
+        .navigationTitle(AppLocalization.string(.screenGroups, locale: locale))
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 

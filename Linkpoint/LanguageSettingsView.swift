@@ -98,6 +98,7 @@ struct LanguageSettingsView: View {
         case refused
     }
 
+    var embeddedInNavigationStack: Bool = false
     @EnvironmentObject private var bridge: SessionBridge
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
@@ -155,7 +156,16 @@ struct LanguageSettingsView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        if embeddedInNavigationStack {
+            content
+        } else {
+            NavigationStack {
+                content
+            }
+        }
+    }
+
+    private var content: some View {
             Form {
                 Section(AppLocalization.string(.shellLanguageTitle, locale: locale)) {
                     Picker(
@@ -222,8 +232,10 @@ struct LanguageSettingsView: View {
             }
             .navigationTitle(AppLocalization.string(.shellLanguageTitle, locale: locale))
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(AppLocalization.string(.commonDone, locale: locale)) { dismiss() }
+                if !embeddedInNavigationStack {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(AppLocalization.string(.commonDone, locale: locale)) { dismiss() }
+                    }
                 }
             }
             .onAppear {
@@ -232,7 +244,6 @@ struct LanguageSettingsView: View {
             .onChange(of: bridge.languagePreference) { _, _ in
                 seedStaged()
             }
-        }
     }
 
     /// Seed the staged values from the saved preference — on

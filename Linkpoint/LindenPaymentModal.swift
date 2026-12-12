@@ -991,6 +991,7 @@ struct LindenPaymentView: View {
 /// Tapping a notice opens the payment sheet for that notice's
 /// target; notices with no target are rows, not buttons.
 struct BalanceAndPaymentsView: View {
+    var embeddedInNavigationStack: Bool = false
     @EnvironmentObject private var bridge: SessionBridge
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
@@ -1005,7 +1006,19 @@ struct BalanceAndPaymentsView: View {
     }()
 
     var body: some View {
-        NavigationStack {
+        Group {
+            if embeddedInNavigationStack {
+                balanceContent
+            } else {
+                NavigationStack {
+                    balanceContent
+                }
+            }
+        }
+        .onAppear { bridge.refreshLindenBalance() }
+    }
+
+    private var balanceContent: some View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     VStack(alignment: .leading, spacing: 10) {
@@ -1066,12 +1079,14 @@ struct BalanceAndPaymentsView: View {
                         .accessibilityIdentifier("balance_dialog_notices_list")
                     }
 
-                    HStack {
-                        Spacer()
-                        Button(AppLocalization.string(.commonClose, locale: locale)) { dismiss() }
-                            .buttonStyle(.bordered)
-                            .controlSize(.large)
-                            .frame(minHeight: 44)
+                    if !embeddedInNavigationStack {
+                        HStack {
+                            Spacer()
+                            Button(AppLocalization.string(.commonClose, locale: locale)) { dismiss() }
+                                .buttonStyle(.bordered)
+                                .controlSize(.large)
+                                .frame(minHeight: 44)
+                        }
                     }
                 }
                 .padding()
@@ -1079,15 +1094,15 @@ struct BalanceAndPaymentsView: View {
             .navigationTitle(AppLocalization.string(.paymentBalanceTitle, locale: locale))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(AppLocalization.string(.commonClose, locale: locale)) { dismiss() }
+                if !embeddedInNavigationStack {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(AppLocalization.string(.commonClose, locale: locale)) { dismiss() }
+                    }
                 }
             }
             .sheet(item: $noticeTarget) { target in
                 LindenPaymentView(target: target, onDismiss: { noticeTarget = nil })
             }
-        }
-        .onAppear { bridge.refreshLindenBalance() }
     }
 
     private func paymentNoticeRow(_ notice: PaymentNotice) -> some View {
