@@ -25,10 +25,6 @@
       "owner_wave": "wave-3-security-release",
       "dependency": "Xcode release build manifest generation script"
     },
-    "Linkpoint/BuildStudioAssetPickerPolicy.swift": {
-      "owner_wave": "wave-3-world-building",
-      "dependency": "Build Studio object editor surface and linkpoint-base build verbs"
-    },
     "Linkpoint/CachingHttp.swift": {
       "owner_wave": "wave-3-networking",
       "dependency": "linkpoint-base HTTP cache transport injection"
@@ -53,14 +49,6 @@
       "owner_wave": "wave-3-rendering",
       "dependency": "Filament Metal prim particle/ribbon effect pass"
     },
-    "Linkpoint/EnvironmentLight.swift": {
-      "owner_wave": "wave-3-rendering",
-      "dependency": "Filament Metal IBL environment lighting pass"
-    },
-    "Linkpoint/EnvironmentMapBind.swift": {
-      "owner_wave": "wave-3-rendering",
-      "dependency": "Filament Metal environment map texture binding"
-    },
     "Linkpoint/FilamentRendererSafetyPolicy.swift": {
       "owner_wave": "wave-3-rendering",
       "dependency": "Native Filament Metal renderer frame loop"
@@ -80,10 +68,6 @@
     "Linkpoint/GpuSkinningPolicy.swift": {
       "owner_wave": "wave-3-animation-rendering",
       "dependency": "Filament Metal GPU vertex skinning palette upload"
-    },
-    "Linkpoint/HoverHeightSyncPolicy.swift": {
-      "owner_wave": "wave-3-inventory-appearance",
-      "dependency": "linkpoint-base U-67 AgentSetHoverHeight packet verb"
     },
     "Linkpoint/HttpResponseCapPolicy.swift": {
       "owner_wave": "wave-3-networking",
@@ -129,10 +113,6 @@
       "owner_wave": "wave-3-automation",
       "dependency": "Optional MCP automation bridge lifecycle host"
     },
-    "Linkpoint/MeshSkinner.swift": {
-      "owner_wave": "wave-3-animation-rendering",
-      "dependency": "CPU/GPU rigged mesh skinning pipeline in Filament renderer"
-    },
     "Linkpoint/NarrowRowMigrationPolicy.swift": {
       "owner_wave": "wave-3-shell-chrome",
       "dependency": "Compact-width row migration audit contract"
@@ -144,10 +124,6 @@
     "Linkpoint/ParcelAdminGatingPolicy.swift": {
       "owner_wave": "wave-3-world-admin",
       "dependency": "linkpoint-base U-67 parcel ban/eject/return admin verbs"
-    },
-    "Linkpoint/PoseRiggedUnifyPolicy.swift": {
-      "owner_wave": "wave-3-animation-rendering",
-      "dependency": "Filament Metal rigged avatar pose unification pass"
     },
     "Linkpoint/PredictivePreloadOffloadPolicy.swift": {
       "owner_wave": "wave-3-rendering",
@@ -209,10 +185,6 @@
       "owner_wave": "wave-3-rendering",
       "dependency": "Native Filament Metal spatial octree culling index"
     },
-    "Linkpoint/SsaShapeSaveBakePolicy.swift": {
-      "owner_wave": "wave-3-inventory-appearance",
-      "dependency": "linkpoint-base U-67 SSA UpdateAvatarAppearance / shape save verbs"
-    },
     "Linkpoint/StagedMaterialPreloadPolicy.swift": {
       "owner_wave": "wave-3-rendering",
       "dependency": "Filament Metal staged material preloader at startup"
@@ -232,50 +204,6 @@
     "Linkpoint/VersionMetadataIntegrityPolicy.swift": {
       "owner_wave": "wave-3-security-release",
       "dependency": "Release Info.plist version metadata check"
-    },
-    "Linkpoint/WaterCaustics.swift": {
-      "owner_wave": "wave-3-water-rendering",
-      "dependency": "Filament Metal underwater caustics projection pass"
-    },
-    "Linkpoint/WaterDynamicWaves.swift": {
-      "owner_wave": "wave-3-water-rendering",
-      "dependency": "Filament Metal dynamic wave heightfield pass"
-    },
-    "Linkpoint/WaterMaterialScroll.swift": {
-      "owner_wave": "wave-3-water-rendering",
-      "dependency": "Filament Metal water UV scroll uniform driver"
-    },
-    "Linkpoint/WaterPrimMeshSupply.swift": {
-      "owner_wave": "wave-3-water-rendering",
-      "dependency": "Filament Metal water prim mesh vertex buffer supply"
-    },
-    "Linkpoint/WaterPrimRefraction.swift": {
-      "owner_wave": "wave-3-water-rendering",
-      "dependency": "Filament Metal water prim refraction pass"
-    },
-    "Linkpoint/WaterPrimRenderer.swift": {
-      "owner_wave": "wave-3-water-rendering",
-      "dependency": "Filament Metal water prim draw submission"
-    },
-    "Linkpoint/WaterPrimWind.swift": {
-      "owner_wave": "wave-3-water-rendering",
-      "dependency": "Filament Metal water prim wind vector uniform driver"
-    },
-    "Linkpoint/WaterRefractionBind.swift": {
-      "owner_wave": "wave-3-water-rendering",
-      "dependency": "Filament Metal water refraction texture binding"
-    },
-    "Linkpoint/WaterRenderLayers.swift": {
-      "owner_wave": "wave-3-water-rendering",
-      "dependency": "Filament Metal water render-layer ordering"
-    },
-    "Linkpoint/WaterTurbulence.swift": {
-      "owner_wave": "wave-3-water-rendering",
-      "dependency": "Filament Metal water surface turbulence uniform driver"
-    },
-    "Linkpoint/WaterVolumetric.swift": {
-      "owner_wave": "wave-3-water-rendering",
-      "dependency": "Filament Metal underwater volumetric scatter pass"
     },
     "Linkpoint/WearableLinkFetchPolicy.swift": {
       "owner_wave": "wave-3-inventory-appearance",

@@ -149,6 +149,9 @@
 		C473473473473460 /* InventoryTabsSharingPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C473473473473461 /* InventoryTabsSharingPolicy.swift */; };
 		C474474474474460 /* HudSlotCoordinatorPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C474474474474461 /* HudSlotCoordinatorPolicy.swift */; };
 		C475475475475460 /* BuildStudioAssetPickerPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C475475475475461 /* BuildStudioAssetPickerPolicy.swift */; };
+		B30600000000000000000001 /* BuildStudioTextureLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30600000000000000000002 /* BuildStudioTextureLogic.swift */; };
+		B30600000000000000000003 /* InventoryAssetPickerSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30600000000000000000004 /* InventoryAssetPickerSheetView.swift */; };
+		B30600000000000000000005 /* BuildStudioSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30600000000000000000006 /* BuildStudioSheetView.swift */; };
 		C478478478478460 /* DesignTokenContractPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C478478478478461 /* DesignTokenContractPolicy.swift */; };
 		C479479479479460 /* SsaShapeSaveBakePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C479479479479461 /* SsaShapeSaveBakePolicy.swift */; };
 		C480480480480460 /* AisBatchCofSyncPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C480480480480461 /* AisBatchCofSyncPolicy.swift */; };
@@ -177,6 +180,7 @@
 		D113100000000016 /* JoinWebViewNavigationPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = D113100000000017 /* JoinWebViewNavigationPolicy.swift */; };
 		D113100000000018 /* AccountUserDefaults.swift in Sources */ = {isa = PBXBuildFile; fileRef = D11310000000001C /* AccountUserDefaults.swift */; };
 		A1B2C3D4E5F6B701 /* ReliabilityPrimitives.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6B702 /* ReliabilityPrimitives.swift */; };
+		A1B2C3D4E5F6F20C /* SharedChatComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F20D /* SharedChatComponents.swift */; };
 		A1B2C3D4E5F60402 /* AppLifecycleCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60403 /* AppLifecycleCoordinator.swift */; };
 		A1B2C3D4E5F6040A /* LoginTransportSecurity.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6040B /* LoginTransportSecurity.swift */; };
 		A1B2C3D4E5F60410 /* MapTileLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60411 /* MapTileLoader.swift */; };
@@ -189,6 +193,7 @@
 		A1B2C3D4E5F6B004 /* MessagesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6B005 /* MessagesView.swift */; };
 		A1B2C3D4E5F6B006 /* FriendsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6B007 /* FriendsView.swift */; };
 		A1B2C3D4E5F6B008 /* ResidentProfileSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6B009 /* ResidentProfileSheet.swift */; };
+		A1B2C3D4E5F6B00C /* DockedTierOnePanels.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6B00D /* DockedTierOnePanels.swift */; };
 		A1B2C3D4E5F6B200 /* WorldRenderEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6B201 /* WorldRenderEngine.swift */; };
 		A1B2C3D4E5F6B202 /* MetalWorldRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6B203 /* MetalWorldRenderer.swift */; };
 		A1B2C3D4E5F6B204 /* WorldViewportHostView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6B205 /* WorldViewportHostView.swift */; };
@@ -331,6 +336,7 @@
 		C473473473473462 /* InventoryTabsSharingPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C473473473473463 /* InventoryTabsSharingPolicyTests.swift */; };
 		C474474474474462 /* HudSlotCoordinatorPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C474474474474463 /* HudSlotCoordinatorPolicyTests.swift */; };
 		C475475475475462 /* BuildStudioAssetPickerPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C475475475475463 /* BuildStudioAssetPickerPolicyTests.swift */; };
+		B30600000000000000000007 /* BuildStudioTextureLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30600000000000000000008 /* BuildStudioTextureLogicTests.swift */; };
 		C478478478478462 /* DesignTokenContractPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C478478478478463 /* DesignTokenContractPolicyTests.swift */; };
 		C479479479479462 /* SsaShapeSaveBakePolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C479479479479463 /* SsaShapeSaveBakePolicyTests.swift */; };
 		C480480480480462 /* AisBatchCofSyncPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C480480480480463 /* AisBatchCofSyncPolicyTests.swift */; };
@@ -498,8 +504,14 @@
 		A1B2C3D4E5F6D916 /* ResidentProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6D917 /* ResidentProfileView.swift */; };
 		A1B2C3D4E5F6D918 /* NotificationCenterViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6D919 /* NotificationCenterViews.swift */; };
 		A1B2C3D4E5F6D91A /* SocialSuiteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6D91B /* SocialSuiteTests.swift */; };
+		5A5000000000000000000001 /* ShapeSliderCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A5000000000000000000002 /* ShapeSliderCatalog.swift */; };
+		5A5000000000000000000003 /* HoverSyncCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A5000000000000000000004 /* HoverSyncCoordinator.swift */; };
+		5A5000000000000000000005 /* SsaShapeSyncCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A5000000000000000000006 /* SsaShapeSyncCoordinator.swift */; };
+		5A5000000000000000000007 /* ShapeStudioSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A5000000000000000000008 /* ShapeStudioSheet.swift */; };
+		5A5000000000000000000009 /* ShapeStudioIntegrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A500000000000000000000A /* ShapeStudioIntegrationTests.swift */; };
 		A1B2C3D4E5F60F10 /* SoundAudioSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60F11 /* SoundAudioSettings.swift */; };
 		A1B2C3D4E5F60F12 /* VoiceMixerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60F13 /* VoiceMixerView.swift */; };
+		A1B2C3D4E5F6F20E /* VoiceControlsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F20F /* VoiceControlsView.swift */; };
 		A1B2C3D4E5F60F14 /* SoundSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60F15 /* SoundSettingsView.swift */; };
 		A1B2C3D4E5F60F16 /* VoiceMixerAndAudioSettingsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60F17 /* VoiceMixerAndAudioSettingsTests.swift */; };
 		A1B2C3D4E5F6F20C /* VoiceSharedComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F20D /* VoiceSharedComponents.swift */; };
@@ -672,6 +684,9 @@
 		C473473473473461 /* InventoryTabsSharingPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryTabsSharingPolicy.swift; sourceTree = "<group>"; };
 		C474474474474461 /* HudSlotCoordinatorPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HudSlotCoordinatorPolicy.swift; sourceTree = "<group>"; };
 		C475475475475461 /* BuildStudioAssetPickerPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuildStudioAssetPickerPolicy.swift; sourceTree = "<group>"; };
+		B30600000000000000000002 /* BuildStudioTextureLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuildStudioTextureLogic.swift; sourceTree = "<group>"; };
+		B30600000000000000000004 /* InventoryAssetPickerSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryAssetPickerSheetView.swift; sourceTree = "<group>"; };
+		B30600000000000000000006 /* BuildStudioSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuildStudioSheetView.swift; sourceTree = "<group>"; };
 		C478478478478461 /* DesignTokenContractPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignTokenContractPolicy.swift; sourceTree = "<group>"; };
 		C479479479479461 /* SsaShapeSaveBakePolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SsaShapeSaveBakePolicy.swift; sourceTree = "<group>"; };
 		C480480480480461 /* AisBatchCofSyncPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AisBatchCofSyncPolicy.swift; sourceTree = "<group>"; };
@@ -700,6 +715,7 @@
 		D113100000000017 /* JoinWebViewNavigationPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JoinWebViewNavigationPolicy.swift; sourceTree = "<group>"; };
 		D11310000000001C /* AccountUserDefaults.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountUserDefaults.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6B702 /* ReliabilityPrimitives.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReliabilityPrimitives.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6F20D /* SharedChatComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedChatComponents.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60403 /* AppLifecycleCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLifecycleCoordinator.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6040B /* LoginTransportSecurity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginTransportSecurity.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60411 /* MapTileLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapTileLoader.swift; sourceTree = "<group>"; };
@@ -712,6 +728,7 @@
 		A1B2C3D4E5F6B005 /* MessagesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessagesView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6B007 /* FriendsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FriendsView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6B009 /* ResidentProfileSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResidentProfileSheet.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6B00D /* DockedTierOnePanels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DockedTierOnePanels.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6B201 /* WorldRenderEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldRenderEngine.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6B203 /* MetalWorldRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalWorldRenderer.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6B205 /* WorldViewportHostView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldViewportHostView.swift; sourceTree = "<group>"; };
@@ -854,6 +871,7 @@
 		C473473473473463 /* InventoryTabsSharingPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryTabsSharingPolicyTests.swift; sourceTree = "<group>"; };
 		C474474474474463 /* HudSlotCoordinatorPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HudSlotCoordinatorPolicyTests.swift; sourceTree = "<group>"; };
 		C475475475475463 /* BuildStudioAssetPickerPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuildStudioAssetPickerPolicyTests.swift; sourceTree = "<group>"; };
+		B30600000000000000000008 /* BuildStudioTextureLogicTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuildStudioTextureLogicTests.swift; sourceTree = "<group>"; };
 		C478478478478463 /* DesignTokenContractPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignTokenContractPolicyTests.swift; sourceTree = "<group>"; };
 		C479479479479463 /* SsaShapeSaveBakePolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SsaShapeSaveBakePolicyTests.swift; sourceTree = "<group>"; };
 		C480480480480463 /* AisBatchCofSyncPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AisBatchCofSyncPolicyTests.swift; sourceTree = "<group>"; };
@@ -1023,8 +1041,14 @@
 		A1B2C3D4E5F6D917 /* ResidentProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResidentProfileView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6D919 /* NotificationCenterViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationCenterViews.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6D91B /* SocialSuiteTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SocialSuiteTests.swift; sourceTree = "<group>"; };
+		5A5000000000000000000002 /* ShapeSliderCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShapeSliderCatalog.swift; sourceTree = "<group>"; };
+		5A5000000000000000000004 /* HoverSyncCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HoverSyncCoordinator.swift; sourceTree = "<group>"; };
+		5A5000000000000000000006 /* SsaShapeSyncCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SsaShapeSyncCoordinator.swift; sourceTree = "<group>"; };
+		5A5000000000000000000008 /* ShapeStudioSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShapeStudioSheet.swift; sourceTree = "<group>"; };
+		5A500000000000000000000A /* ShapeStudioIntegrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShapeStudioIntegrationTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60F11 /* SoundAudioSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundAudioSettings.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60F13 /* VoiceMixerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceMixerView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6F20F /* VoiceControlsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceControlsView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60F15 /* SoundSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundSettingsView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60F17 /* VoiceMixerAndAudioSettingsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceMixerAndAudioSettingsTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6F20D /* VoiceSharedComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceSharedComponents.swift; sourceTree = "<group>"; };
@@ -1195,6 +1219,9 @@
 				C473473473473461 /* InventoryTabsSharingPolicy.swift */,
 				C474474474474461 /* HudSlotCoordinatorPolicy.swift */,
 				C475475475475461 /* BuildStudioAssetPickerPolicy.swift */,
+				B30600000000000000000002 /* BuildStudioTextureLogic.swift */,
+				B30600000000000000000004 /* InventoryAssetPickerSheetView.swift */,
+				B30600000000000000000006 /* BuildStudioSheetView.swift */,
 				C478478478478461 /* DesignTokenContractPolicy.swift */,
 				C479479479479461 /* SsaShapeSaveBakePolicy.swift */,
 				C480480480480461 /* AisBatchCofSyncPolicy.swift */,
@@ -1223,6 +1250,7 @@
 				D113100000000017 /* JoinWebViewNavigationPolicy.swift */,
 				D11310000000001C /* AccountUserDefaults.swift */,
 				A1B2C3D4E5F6B702 /* ReliabilityPrimitives.swift */,
+				A1B2C3D4E5F6F20D /* SharedChatComponents.swift */,
 				A1B2C3D4E5F60403 /* AppLifecycleCoordinator.swift */,
 				A1B2C3D4E5F6040B /* LoginTransportSecurity.swift */,
 				A1B2C3D4E5F60411 /* MapTileLoader.swift */,
@@ -1235,6 +1263,7 @@
 				A1B2C3D4E5F6B005 /* MessagesView.swift */,
 				A1B2C3D4E5F6B007 /* FriendsView.swift */,
 				A1B2C3D4E5F6B009 /* ResidentProfileSheet.swift */,
+				A1B2C3D4E5F6B00D /* DockedTierOnePanels.swift */,
 				A1B2C3D4E5F6B201 /* WorldRenderEngine.swift */,
 				A1B2C3D4E5F6B203 /* MetalWorldRenderer.swift */,
 				A1B2C3D4E5F6B205 /* WorldViewportHostView.swift */,
@@ -1377,6 +1406,10 @@
 				D11310000000002D /* AccountFileStore.swift */,
 				A1B2C3D4E5F60F01 /* Outfits.swift */,
 				A1B2C3D4E5F60F05 /* ViewerAssetTextureFetchSource.swift */,
+				5A5000000000000000000002 /* ShapeSliderCatalog.swift */,
+				5A5000000000000000000004 /* HoverSyncCoordinator.swift */,
+				5A5000000000000000000006 /* SsaShapeSyncCoordinator.swift */,
+				5A5000000000000000000008 /* ShapeStudioSheet.swift */,
 				A1B2C3D4E5F600A4 /* Localizable.xcstrings */,
 				A1B2C3D4E5F6D911 /* SocialModels.swift */,
 				A1B2C3D4E5F6D913 /* ChatScreenView.swift */,
@@ -1391,6 +1424,7 @@
 				D11310000000000E /* WorldKeyCommandAdapter.swift */,
 				A1B2C3D4E5F60F11 /* SoundAudioSettings.swift */,
 				A1B2C3D4E5F60F13 /* VoiceMixerView.swift */,
+				A1B2C3D4E5F6F20F /* VoiceControlsView.swift */,
 				A1B2C3D4E5F60F15 /* SoundSettingsView.swift */,
 				A1B2C3D4E5F6F20D /* VoiceSharedComponents.swift */,
 			);
@@ -1499,6 +1533,7 @@
 				C473473473473463 /* InventoryTabsSharingPolicyTests.swift */,
 				C474474474474463 /* HudSlotCoordinatorPolicyTests.swift */,
 				C475475475475463 /* BuildStudioAssetPickerPolicyTests.swift */,
+				B30600000000000000000008 /* BuildStudioTextureLogicTests.swift */,
 				C478478478478463 /* DesignTokenContractPolicyTests.swift */,
 				C479479479479463 /* SsaShapeSaveBakePolicyTests.swift */,
 				C480480480480463 /* AisBatchCofSyncPolicyTests.swift */,
@@ -1564,6 +1599,7 @@
 				A1B2C3D4E5F60F07 /* OutfitsPresentationTests.swift */,
 				A1B2C3D4E5F60F09 /* ViewerAssetTextureFetchSourceTests.swift */,
 				A1B2C3D4E5F6D91B /* SocialSuiteTests.swift */,
+				5A500000000000000000000A /* ShapeStudioIntegrationTests.swift */,
 				A1B2C3D4E5F60F17 /* VoiceMixerAndAudioSettingsTests.swift */,
 			);
 			name = LinkpointTests;
@@ -1817,6 +1853,9 @@
 				C473473473473460 /* InventoryTabsSharingPolicy.swift in Sources */,
 				C474474474474460 /* HudSlotCoordinatorPolicy.swift in Sources */,
 				C475475475475460 /* BuildStudioAssetPickerPolicy.swift in Sources */,
+				B30600000000000000000001 /* BuildStudioTextureLogic.swift in Sources */,
+				B30600000000000000000003 /* InventoryAssetPickerSheetView.swift in Sources */,
+				B30600000000000000000005 /* BuildStudioSheetView.swift in Sources */,
 				C478478478478460 /* DesignTokenContractPolicy.swift in Sources */,
 				C479479479479460 /* SsaShapeSaveBakePolicy.swift in Sources */,
 				C480480480480460 /* AisBatchCofSyncPolicy.swift in Sources */,
@@ -1844,6 +1883,7 @@
 				D113100000000016 /* JoinWebViewNavigationPolicy.swift in Sources */,
 				D113100000000018 /* AccountUserDefaults.swift in Sources */,
 				A1B2C3D4E5F6B701 /* ReliabilityPrimitives.swift in Sources */,
+				A1B2C3D4E5F6F20C /* SharedChatComponents.swift in Sources */,
 				A1B2C3D4E5F60402 /* AppLifecycleCoordinator.swift in Sources */,
 				A1B2C3D4E5F6040A /* LoginTransportSecurity.swift in Sources */,
 				A1B2C3D4E5F60410 /* MapTileLoader.swift in Sources */,
@@ -1856,6 +1896,7 @@
 				A1B2C3D4E5F6B004 /* MessagesView.swift in Sources */,
 				A1B2C3D4E5F6B006 /* FriendsView.swift in Sources */,
 				A1B2C3D4E5F6B008 /* ResidentProfileSheet.swift in Sources */,
+				A1B2C3D4E5F6B00C /* DockedTierOnePanels.swift in Sources */,
 				A1B2C3D4E5F6B200 /* WorldRenderEngine.swift in Sources */,
 				A1B2C3D4E5F6B202 /* MetalWorldRenderer.swift in Sources */,
 				A1B2C3D4E5F6B204 /* WorldViewportHostView.swift in Sources */,
@@ -2006,8 +2047,13 @@
 				A1B2C3D4E5F6D914 /* FriendsScreenView.swift in Sources */,
 				A1B2C3D4E5F6D916 /* ResidentProfileView.swift in Sources */,
 				A1B2C3D4E5F6D918 /* NotificationCenterViews.swift in Sources */,
+				5A5000000000000000000001 /* ShapeSliderCatalog.swift in Sources */,
+				5A5000000000000000000003 /* HoverSyncCoordinator.swift in Sources */,
+				5A5000000000000000000005 /* SsaShapeSyncCoordinator.swift in Sources */,
+				5A5000000000000000000007 /* ShapeStudioSheet.swift in Sources */,
 				A1B2C3D4E5F60F10 /* SoundAudioSettings.swift in Sources */,
 				A1B2C3D4E5F60F12 /* VoiceMixerView.swift in Sources */,
+				A1B2C3D4E5F6F20E /* VoiceControlsView.swift in Sources */,
 				A1B2C3D4E5F60F14 /* SoundSettingsView.swift in Sources */,
 				A1B2C3D4E5F6F20C /* VoiceSharedComponents.swift in Sources */,
 			);
@@ -2106,6 +2152,7 @@
 				C473473473473462 /* InventoryTabsSharingPolicyTests.swift in Sources */,
 				C474474474474462 /* HudSlotCoordinatorPolicyTests.swift in Sources */,
 				C475475475475462 /* BuildStudioAssetPickerPolicyTests.swift in Sources */,
+				B30600000000000000000007 /* BuildStudioTextureLogicTests.swift in Sources */,
 				C478478478478462 /* DesignTokenContractPolicyTests.swift in Sources */,
 				C479479479479462 /* SsaShapeSaveBakePolicyTests.swift in Sources */,
 				C480480480480462 /* AisBatchCofSyncPolicyTests.swift in Sources */,
@@ -2172,6 +2219,7 @@
 				A1B2C3D4E5F60F06 /* OutfitsPresentationTests.swift in Sources */,
 				A1B2C3D4E5F60F08 /* ViewerAssetTextureFetchSourceTests.swift in Sources */,
 				A1B2C3D4E5F6D91A /* SocialSuiteTests.swift in Sources */,
+				5A5000000000000000000009 /* ShapeStudioIntegrationTests.swift in Sources */,
 				A1B2C3D4E5F60F16 /* VoiceMixerAndAudioSettingsTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

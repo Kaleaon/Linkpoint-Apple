@@ -25,6 +25,8 @@ private struct OutfitsContentView: View {
     @State private var selectedOutfitFolder: InventoryFolderInfo?
     @State private var showingSaveOutfitAlert = false
     @State private var newOutfitName = ""
+    @State private var showingShapeStudio = false
+    @State private var openShapeStudioInSaveAs = false
 
     private var snapshot: InventorySnapshot { commerceInventoryStore.inventorySnapshot }
     private var wornEntries: [WearableResolutionPolicy.Worn] { controller.wornSorted }
@@ -47,6 +49,24 @@ private struct OutfitsContentView: View {
                         }
                         .frame(minHeight: 44)
                         .accessibilityIdentifier("outfits_capability_banner")
+                    }
+                }
+
+                if commerceInventoryStore.appearanceSyncState != .idle {
+                    Section {
+                        SsaAppearanceSyncBannerView(
+                            state: commerceInventoryStore.appearanceSyncState,
+                            onRetry: {
+                                Task { await commerceInventoryStore.retryLastAppearanceSync() }
+                            },
+                            onSaveAsNew: {
+                                openShapeStudioInSaveAs = true
+                                showingShapeStudio = true
+                            },
+                            onDismiss: {
+                                commerceInventoryStore.clearAppearanceSyncStatus()
+                            }
+                        )
                     }
                 }
 
@@ -78,6 +98,10 @@ private struct OutfitsContentView: View {
                             WornWearableRow(
                                 entry: entry,
                                 livePacketsAvailable: controller.supportsLiveWearablePackets,
+                                onEditShape: {
+                                    openShapeStudioInSaveAs = false
+                                    showingShapeStudio = true
+                                },
                                 onTakeOff: {
                                     Task {
                                         _ = await controller.takeOffWearable(slot: entry.slot)
@@ -169,6 +193,20 @@ private struct OutfitsContentView: View {
                             .accessibilityLabel("Updating outfit")
                     }
                     Button {
+                        Task { _ = await commerceInventoryStore.requestManualRebake() }
+                    } label: {
+                        Text(String(localized: "settings_outfit_bom_dialogs_rebake"))
+                            .frame(minWidth: 44, minHeight: 44)
+                    }
+                    .disabled(
+                        !SsaShapeSaveBakePolicy.rebakeEnabled(
+                            state: commerceInventoryStore.appearanceSyncState
+                        ) || !commerceInventoryStore.isConnected
+                    )
+                    .accessibilityLabel(String(localized: "settings_outfit_bom_dialogs_rebake"))
+                    .accessibilityIdentifier("outfits_rebake_button")
+
+                    Button {
                         Task { await controller.refreshOutfitsInventory() }
                     } label: {
                         Image(systemName: "arrow.clockwise")
@@ -215,6 +253,10 @@ private struct OutfitsContentView: View {
                 .linkpointScreenSurface()
                 .presentationDetents([.medium])
             }
+            .sheet(isPresented: $showingShapeStudio) {
+                ShapeStudioSheet(initialOpenSaveAs: openShapeStudioInSaveAs)
+                    .environment(commerceInventoryStore)
+            }
             .alert("Save Current Outfit", isPresented: $showingSaveOutfitAlert) {
                 TextField("Outfit name", text: $newOutfitName)
                 Button("Save") {
@@ -250,6 +292,7 @@ private struct OutfitsContentView: View {
 private struct WornWearableRow: View {
     let entry: WearableResolutionPolicy.Worn
     let livePacketsAvailable: Bool
+    let onEditShape: () -> Void
     let onTakeOff: () -> Void
 
     private var bomChipKind: OutfitActionPolicy.BomChipKind {
@@ -259,8 +302,11 @@ private struct WornWearableRow: View {
         if case .mandatoryBadge = bomChipKind { return true }
         return entry.isMandatoryBodyPart
     }
+    private var chipActions: SsaShapeSaveBakePolicy.ChipActions {
+        SsaShapeSaveBakePolicy.chipActions(slotCode: entry.slot.code)
+    }
     private var canTakeOff: Bool {
-        AgentWearablesFoundationPolicy.takeOffRowEnabled(isMandatory: isMandatory)
+        chipActions.takeOff && AgentWearablesFoundationPolicy.takeOffRowEnabled(isMandatory: isMandatory)
     }
 
     var body: some View {
@@ -270,7 +316,7 @@ private struct WornWearableRow: View {
                     Text(entry.slot.label)
                         .linkpointFont(.caption)
                         .fontWeight(.semibold)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.secondary)
                     if isMandatory {
                         Text("Required")
                             .linkpointFont(.caption2)
@@ -300,25 +346,40 @@ private struct WornWearableRow: View {
                 .foregroundStyle(
                     isMandatory
                         ? Color.primary.opacity(AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha)
-                        : .secondary)
+                        : Color.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            Button {
-                onTakeOff()
-            } label: {
-                Text("Take Off")
-                    .linkpointFont(.subheadline)
-                    .frame(minWidth: 44, minHeight: 44)
-                    .padding(.horizontal, 8)
+            if chipActions.editInShapeStudio {
+                Button {
+                    onEditShape()
+                } label: {
+                    Text("Edit")
+                        .linkpointFont(.subheadline)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .padding(.horizontal, 8)
+                }
+                .buttonStyle(.borderedProminent)
+                .accessibilityLabel("Edit Shape in Shape Studio")
+                .accessibilityIdentifier("outfits_edit_shape_slot_\(entry.slot.code)")
+            } else {
+                Button {
+                    onTakeOff()
+                } label: {
+                    Text("Take Off")
+                        .linkpointFont(.subheadline)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .padding(.horizontal, 8)
+                }
+                .buttonStyle(.bordered)
+                .disabled(!canTakeOff)
+                .opacity(
+                    (!canTakeOff || !livePacketsAvailable)
+                        ? AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha
+                        : 1.0)
+                .accessibilityLabel("Take off \(entry.slot.label)")
+                .accessibilityIdentifier("outfits_take_off_slot_\(entry.slot.code)")
             }
-            .buttonStyle(.bordered)
-            .disabled(!canTakeOff)
-            .opacity(
-                (!canTakeOff || !livePacketsAvailable)
-                    ? AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha
-                    : 1.0)
-            .accessibilityIdentifier("outfits_take_off_slot_\(entry.slot.code)")
         }
         .frame(minHeight: 44)
     }

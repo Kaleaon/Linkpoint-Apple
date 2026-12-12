@@ -52,9 +52,22 @@ struct LinkpointApp: App {
                 .environmentObject(clientAoStore)
                 .environmentObject(clientAoAdapter)
                 .onAppear {
-                    navigationCoordinator.attach(driver: SessionBridgeNavigationDriver(bridge: bridge))
+                    navigationCoordinator.attach(driver: SessionBridgeNavigationDriver(bridge: bridge, coordinator: navigationCoordinator))
+                    bridge.renderingSettingsStore.autoPilotStateProvider = { [weak navigationCoordinator] in
+                        navigationCoordinator?.autoPilotState ?? .idle
+                    }
                     bridge.renderingSettingsStore.onManualMovement = { [weak navigationCoordinator] forward, strafe, up, turn in
                         navigationCoordinator?.noteManualMovement(forward: forward, strafe: strafe, up: up, turn: turn)
+                    }
+                    bridge.commerceInventoryStore.onTeleportToLandmark = { [weak navigationCoordinator] id, name in
+                        guard let navigationCoordinator else { return false }
+                        navigationCoordinator.teleportToLandmark(id: id, name: name)
+                        return true
+                    }
+                    bridge.commerceInventoryStore.onTeleportHome = { [weak navigationCoordinator] in
+                        guard let navigationCoordinator else { return false }
+                        navigationCoordinator.teleportHome()
+                        return true
                     }
                     navigationCoordinator.setForegroundActive(scenePhase == .active)
                 }
@@ -78,16 +91,13 @@ struct LinkpointApp: App {
                             ?? bridge.lifecycleStore.signedInDisplayName
                             ?? "default"
                         bridge.socialChatStore.restoreNotificationsForAccount(agentKey: notifAgent)
-                        navigationCoordinator.attach(driver: SessionBridgeNavigationDriver(bridge: bridge))
+                        navigationCoordinator.attach(driver: SessionBridgeNavigationDriver(bridge: bridge, coordinator: navigationCoordinator))
                         navigationCoordinator.syncFromDriver()
                     } else {
                         clientAoAdapter.detach()
                         clientAoStore.setAccount(nil)
                         navigationCoordinator.resetForDisconnect()
                     }
-                }
-                .onChange(of: bridge.teleportStore.teleportSession) { _, session in
-                    navigationCoordinator.observeTeleportUpdate(session)
                 }
                 // U-63 live switch (D-LANG-4, mirror cycle 27):
                 // the app renders catalogue strings
@@ -387,6 +397,7 @@ struct SessionShellContainer<Content: View>: View {
     @Environment(VoiceStore.self) private var voiceStore
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    @EnvironmentObject private var navigationCoordinator: NavigationCoordinator
     @Environment(\.linkpointTheme) private var theme
     let onOpenGroupTarget: () -> Void
     @ViewBuilder let content: () -> Content
@@ -481,7 +492,9 @@ struct SessionShellContainer<Content: View>: View {
                 }
                 .accessibilityIdentifier("external_teleport_cancel")
                 Button("Teleport") {
-                    teleportStore.confirmPendingTeleport()
+                    if let confirmed = teleportStore.consumePendingTeleportPrompt() {
+                        navigationCoordinator.teleportToSlurl(confirmed)
+                    }
                 }
                 .accessibilityIdentifier("external_teleport_confirm")
             } message: { dest in
@@ -792,26 +805,27 @@ struct DockedSessionHost: View {
     /// its scoped `@Observable` domain stores from the environment,
     /// injected by `LinkpointApp`.
     ///
-    /// Wired (20): world_3d (honest not-landed placeholder — the
-    /// 3D view has not landed on iOS yet, M5.1 carried), chat
-    /// (`ChatScreenView`: live local transcript + speech-range/channel
-    /// composer + mention highlighting), chat.im (`MessagesView`:
-    /// 1-on-1 IM threads + `DetachedConversationSheet` host), people
-    /// (`FriendsScreenView`: typed friends & nearby people), radar,
-    /// map, offers, groups, inventory, outfits, asset_upload,
-    /// settings (`DockedSettingsHubView`), cache (`CacheSettingsView`),
-    /// diagnostics (`DiagnosticsSummaryView`), transactions
-    /// (`BalanceAndPaymentsView`), offline_grid (`LocalRegionView`),
-    /// automation, text_mode, camera, voice (`VoiceMixerView`).
+    /// Wired (26 registry panels + chat.im + people): world_3d,
+    /// radar, map, teleport, parcel, objects, chat (`ChatScreenView`),
+    /// chat.im (`MessagesView`), people (`FriendsScreenView`),
+    /// friends, groups, notices, inventory, outfits, profile,
+    /// transactions (`BalanceAndPaymentsView`), search, settings
+    /// (`DockedSettingsHubView`), cache (`CacheSettingsView`),
+    /// diagnostics (`DiagnosticsSummaryView`), offline_grid
+    /// (`LocalRegionView`), animation_override, automation,
+    /// text_mode, camera, voice (`VoiceMixerView`), offers,
+    /// asset_upload.
     ///
-    /// Every other unwired tab id has no iOS view yet and rides the
-    /// MORE · LEGACY list until its O4 migration; the adapter's
+    /// Unwired registry panels (7: mute_list, grid_console, area_search,
+    /// blacklist, poser, photo_tools, material_editor) carry explicit
+    /// `LpPanelDef.availability` reasons and appear in `MORE · LEGACY`
+    /// under "Not yet available in this build"; the adapter's
     /// guarded-builder placeholder (D-O2-IOS-7) covers any panel
-    /// raised before then.
+    /// raised programmatically before then.
     /// Poser / PhotoTools are NOT wired: their files are staged
     /// untracked pieces, not in the tree — referencing them
     /// would break the Xcode build.
-    private static func panelBuilders(session: ConnectedSession) -> [String: DockedPanelBuilder] {
+    static func panelBuilders(session: ConnectedSession) -> [String: DockedPanelBuilder] {
         [
             "world_3d": DockedPanelBuilder(ownsNavigationStack: false) {
                 AnyView(KeyedWorldViewportHost().linkpointScreenSurface())
@@ -833,6 +847,27 @@ struct DockedSessionHost: View {
             },
             "map": DockedPanelBuilder(ownsNavigationStack: true) {
                 AnyView(MapTabView().linkpointScreenSurface())
+            },
+            "teleport": DockedPanelBuilder(ownsNavigationStack: false) {
+                AnyView(TeleportPanelView(session: session).linkpointScreenSurface())
+            },
+            "parcel": DockedPanelBuilder(ownsNavigationStack: false) {
+                AnyView(ParcelPanelView(session: session).linkpointScreenSurface())
+            },
+            "objects": DockedPanelBuilder(ownsNavigationStack: false) {
+                AnyView(ObjectsPanelView().linkpointScreenSurface())
+            },
+            "notices": DockedPanelBuilder(ownsNavigationStack: false) {
+                AnyView(NoticesPanelView().linkpointScreenSurface())
+            },
+            "profile": DockedPanelBuilder(
+                ownsNavigationStack: true,
+                hasCloseToolbarItem: true
+            ) {
+                AnyView(DockedProfilePanelView(session: session).linkpointScreenSurface())
+            },
+            "animation_override": DockedPanelBuilder(ownsNavigationStack: false) {
+                AnyView(DockedAnimationOverridePanelView().linkpointScreenSurface())
             },
             "search": DockedPanelBuilder(ownsNavigationStack: true) {
                 AnyView(GridSearchView().linkpointScreenSurface())
@@ -1528,6 +1563,7 @@ struct SessionPromptPresenter<Content: View>: View {
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(SocialChatStore.self) private var socialChatStore
+    @EnvironmentObject private var navigationCoordinator: NavigationCoordinator
     @Environment(\.locale) private var locale
     @Binding var activeToolSheet: ActiveToolSheet?
     @Binding var isWaitingForToolSheetDismiss: Bool
@@ -1543,7 +1579,7 @@ struct SessionPromptPresenter<Content: View>: View {
 
     private var promptSignals: SessionPromptSignals {
         SessionPromptSignals(
-            hasTeleportSession: teleportStore.teleportSession != nil,
+            hasTeleportSession: navigationCoordinator.teleportSession != nil,
             hasPendingTeleportPrompt: teleportStore.pendingTeleportPrompt != nil,
             hasPaymentTarget: commerceInventoryStore.paymentTarget != nil,
             hasScriptDialog: socialChatStore.scriptDialogs.first != nil
@@ -1572,7 +1608,9 @@ struct SessionPromptPresenter<Content: View>: View {
                 }
                 .accessibilityIdentifier("external_teleport_cancel")
                 Button(LocalizedStringKey("screen.teleport")) {
-                    teleportStore.confirmPendingTeleport()
+                    if let confirmed = teleportStore.consumePendingTeleportPrompt() {
+                        navigationCoordinator.teleportToSlurl(confirmed)
+                    }
                     syncPromptPresentation()
                 }
                 .accessibilityIdentifier("external_teleport_confirm")
@@ -1585,17 +1623,17 @@ struct SessionPromptPresenter<Content: View>: View {
     private func promptCoverContent(for kind: SessionPromptKind) -> some View {
         switch kind {
         case .teleportProgress:
-            if let teleportSession = teleportStore.teleportSession {
+            if let teleportSession = navigationCoordinator.teleportSession {
                 TeleportProgressView(
                     session: teleportSession,
                     isConnected: isConnected,
-                    onRetry: { teleportStore.retryTeleport(isConnected: isConnected) },
+                    onRetry: { navigationCoordinator.retryTeleport() },
                     onCancel: {
-                        teleportStore.cancelTeleportSession()
+                        navigationCoordinator.cancelTeleport()
                         presentedCoverPrompt = nil
                     },
                     onDismiss: {
-                        teleportStore.cancelTeleportSession()
+                        navigationCoordinator.cancelTeleport()
                         presentedCoverPrompt = nil
                     }
                 )
@@ -1657,8 +1695,8 @@ struct SessionPromptPresenter<Content: View>: View {
     private func handleCoverDismiss() {
         switch router.activePrompt {
         case .teleportProgress:
-            if teleportStore.teleportSession != nil {
-                teleportStore.cancelTeleportSession()
+            if navigationCoordinator.teleportSession != nil {
+                navigationCoordinator.cancelTeleport()
             }
         case .payment:
             if commerceInventoryStore.paymentTarget != nil {
@@ -2510,60 +2548,6 @@ struct SettingsHubView: View {
         }
     }
 }
-
-// MARK: - Unavailable destination notice sheet
-
-/// Explicit, accessible notice presented for unbuilt `MoreScreen`
-/// destinations and `onOpenProfile` so no tap ever fails silently.
-struct UnavailableFeatureSheetView: View {
-    let notice: UnavailableFeatureNotice
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.linkpointTheme) private var theme
-
-    var body: some View {
-        NavigationStack {
-            VStack(spacing: 16) {
-                Spacer()
-                Image(systemName: notice.sfSymbol)
-                    .linkpointFont(44)
-                    .foregroundStyle(theme.scheme.primary.color)
-                    .accessibilityHidden(true)
-                Text(notice.title)
-                    .linkpointFont(.title2)
-                    .fontWeight(.semibold)
-                    .multilineTextAlignment(.center)
-                if !notice.subtitle.isEmpty {
-                    Text(notice.subtitle)
-                        .linkpointFont(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                }
-                Text(notice.message)
-                    .linkpointFont(.body)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 24)
-                Spacer()
-                Button("Done") { dismiss() }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .padding(.horizontal, 24)
-                    .accessibilityIdentifier("unavailable_destination_dismiss_button")
-            }
-            .padding(.vertical, 24)
-            .linkpointScreenSurface()
-            .navigationTitle("Not Available Yet")
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                }
-            }
-        }
-        .accessibilityIdentifier("unavailable_destination_sheet")
-    }
-}
-
 /// Persistent notification center sheet backed by `SocialChatStore` and
 /// `NotificationCenterPolicy` (Wave 2 wiring).
 private struct NotificationCenterSheetView: View {
