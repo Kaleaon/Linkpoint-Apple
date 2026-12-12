@@ -334,13 +334,13 @@
 		A1B2C3D4E5F60252 /* DockedLayoutSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60251 /* DockedLayoutSettingsView.swift */; };
 		A1B2C3D4E5F6024E /* GamepadVisualMappingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6024D /* GamepadVisualMappingTests.swift */; };
 		A1B2C3D4E5F60254 /* AnimSlerp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60253 /* AnimSlerp.swift */; };
-		A1B2C3D4E5F603DC /* SocialModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603DD /* SocialModels.swift */; };
-		A1B2C3D4E5F603DE /* ChatScreenView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603DF /* ChatScreenView.swift */; };
-		A1B2C3D4E5F603E0 /* MessagesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603E1 /* MessagesView.swift */; };
-		A1B2C3D4E5F603E2 /* FriendsScreenView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603E3 /* FriendsScreenView.swift */; };
-		A1B2C3D4E5F603E4 /* ResidentProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603E5 /* ResidentProfileView.swift */; };
-		A1B2C3D4E5F603E6 /* NotificationCenterViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603E7 /* NotificationCenterViews.swift */; };
-		A1B2C3D4E5F603E8 /* SocialSuiteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603E9 /* SocialSuiteTests.swift */; };
+		A1B2C3D4E5F603F0 /* SocialModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603F1 /* SocialModels.swift */; };
+		A1B2C3D4E5F603F2 /* ChatScreenView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603F3 /* ChatScreenView.swift */; };
+		A1B2C3D4E5F603F4 /* MessagesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603F5 /* MessagesView.swift */; };
+		A1B2C3D4E5F603F6 /* FriendsScreenView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603F7 /* FriendsScreenView.swift */; };
+		A1B2C3D4E5F603F8 /* ResidentProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603F9 /* ResidentProfileView.swift */; };
+		A1B2C3D4E5F603FA /* NotificationCenterViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603FB /* NotificationCenterViews.swift */; };
+		A1B2C3D4E5F603FC /* SocialSuiteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603FD /* SocialSuiteTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -684,13 +684,13 @@
 		A1B2C3D4E5F60251 /* DockedLayoutSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DockedLayoutSettingsView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6024D /* GamepadVisualMappingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GamepadVisualMappingTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60253 /* AnimSlerp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnimSlerp.swift; sourceTree = "<group>"; };
-		A1B2C3D4E5F603DD /* SocialModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SocialModels.swift; sourceTree = "<group>"; };
-		A1B2C3D4E5F603DF /* ChatScreenView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatScreenView.swift; sourceTree = "<group>"; };
-		A1B2C3D4E5F603E1 /* MessagesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessagesView.swift; sourceTree = "<group>"; };
-		A1B2C3D4E5F603E3 /* FriendsScreenView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FriendsScreenView.swift; sourceTree = "<group>"; };
-		A1B2C3D4E5F603E5 /* ResidentProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResidentProfileView.swift; sourceTree = "<group>"; };
-		A1B2C3D4E5F603E7 /* NotificationCenterViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationCenterViews.swift; sourceTree = "<group>"; };
-		A1B2C3D4E5F603E9 /* SocialSuiteTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SocialSuiteTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F603F1 /* SocialModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SocialModels.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F603F3 /* ChatScreenView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatScreenView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F603F5 /* MessagesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessagesView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F603F7 /* FriendsScreenView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FriendsScreenView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F603F9 /* ResidentProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResidentProfileView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F603FB /* NotificationCenterViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationCenterViews.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F603FD /* SocialSuiteTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SocialSuiteTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -957,12 +957,12 @@
 				A1B2C3D4E5F602B5 /* VirtualTouchJoystick.swift */,
 				A1B2C3D4E5F600A4 /* Localizable.xcstrings */,
 				A1B2C3D4E5F6038B /* weather_precip.mat */,
-				A1B2C3D4E5F603DD /* SocialModels.swift */,
-				A1B2C3D4E5F603DF /* ChatScreenView.swift */,
-				A1B2C3D4E5F603E1 /* MessagesView.swift */,
-				A1B2C3D4E5F603E3 /* FriendsScreenView.swift */,
-				A1B2C3D4E5F603E5 /* ResidentProfileView.swift */,
-				A1B2C3D4E5F603E7 /* NotificationCenterViews.swift */,
+				A1B2C3D4E5F603F1 /* SocialModels.swift */,
+				A1B2C3D4E5F603F3 /* ChatScreenView.swift */,
+				A1B2C3D4E5F603F5 /* MessagesView.swift */,
+				A1B2C3D4E5F603F7 /* FriendsScreenView.swift */,
+				A1B2C3D4E5F603F9 /* ResidentProfileView.swift */,
+				A1B2C3D4E5F603FB /* NotificationCenterViews.swift */,
 				A1B2C3D4E5F60014 /* Info.plist */,
 				A1B2C3D4E5F600D1 /* linkpoint_base.xcframework */,
 			);
@@ -1065,7 +1065,7 @@
 				A1B2C3D4E5F602D1 /* ChatLogStoreTests.swift */,
 				A1B2C3D4E5F602CB /* ClientAoTests.swift */,
 				A1B2C3D4E5F602B7 /* VirtualTouchJoystickTests.swift */,
-				A1B2C3D4E5F603E9 /* SocialSuiteTests.swift */,
+				A1B2C3D4E5F603FD /* SocialSuiteTests.swift */,
 			);
 			name = LinkpointTests;
 			path = ../LinkpointTests;
@@ -1415,12 +1415,12 @@
 				A1B2C3D4E5F602C4 /* ClientAoStore.swift in Sources */,
 				A1B2C3D4E5F602C2 /* ClientAo.swift in Sources */,
 				A1B2C3D4E5F602B4 /* VirtualTouchJoystick.swift in Sources */,
-				A1B2C3D4E5F603DC /* SocialModels.swift in Sources */,
-				A1B2C3D4E5F603DE /* ChatScreenView.swift in Sources */,
-				A1B2C3D4E5F603E0 /* MessagesView.swift in Sources */,
-				A1B2C3D4E5F603E2 /* FriendsScreenView.swift in Sources */,
-				A1B2C3D4E5F603E4 /* ResidentProfileView.swift in Sources */,
-				A1B2C3D4E5F603E6 /* NotificationCenterViews.swift in Sources */,
+				A1B2C3D4E5F603F0 /* SocialModels.swift in Sources */,
+				A1B2C3D4E5F603F2 /* ChatScreenView.swift in Sources */,
+				A1B2C3D4E5F603F4 /* MessagesView.swift in Sources */,
+				A1B2C3D4E5F603F6 /* FriendsScreenView.swift in Sources */,
+				A1B2C3D4E5F603F8 /* ResidentProfileView.swift in Sources */,
+				A1B2C3D4E5F603FA /* NotificationCenterViews.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1512,7 +1512,7 @@
 				A1B2C3D4E5F602D0 /* ChatLogStoreTests.swift in Sources */,
 				A1B2C3D4E5F602CA /* ClientAoTests.swift in Sources */,
 				A1B2C3D4E5F602B6 /* VirtualTouchJoystickTests.swift in Sources */,
-				A1B2C3D4E5F603E8 /* SocialSuiteTests.swift in Sources */,
+				A1B2C3D4E5F603FC /* SocialSuiteTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
