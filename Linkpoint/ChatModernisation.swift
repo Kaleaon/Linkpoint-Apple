@@ -410,9 +410,17 @@ struct DetachedConversationSheet: View {
                             ForEach(lines) { line in
                                 VStack(alignment: .leading, spacing: 2) {
                                     HStack(spacing: 8) {
-                                        Text(line.fromName)
-                                            .fontWeight(.bold)
-                                            .foregroundStyle(line.outgoing || line.isMention ? Color.accentColor : Color.secondary)
+                                        Button {
+                                            bridge.openResidentProfile(
+                                                named: line.fromName,
+                                                knownId: line.fromId ?? (line.outgoing ? nil : partnerId)
+                                            )
+                                        } label: {
+                                            Text(line.fromName)
+                                                .fontWeight(.bold)
+                                                .foregroundStyle(line.outgoing || line.isMention ? Color.accentColor : Color.secondary)
+                                        }
+                                        .buttonStyle(.plain)
                                         Text(Date(timeIntervalSince1970: TimeInterval(line.timestampMs) / 1000), format: .dateTime.hour().minute())
                                             .linkpointFont(.caption)
                                             .foregroundStyle(.secondary)
@@ -423,11 +431,16 @@ struct DetachedConversationSheet: View {
                                         .background(line.isMention ? Color.accentColor.opacity(0.15) : Color.clear)
                                         .clipShape(RoundedRectangle(cornerRadius: 6))
                                     if line.isMention {
-                                        Text("\(line.fromName) mentioned you")
-                                            .linkpointFont(.caption)
-                                            .fontWeight(.bold)
-                                            .foregroundStyle(Color.accentColor)
-                                            .accessibilityLabel("\(line.fromName) mentioned you")
+                                        Button {
+                                            bridge.openResidentProfile(named: line.fromName, knownId: line.fromId ?? partnerId)
+                                        } label: {
+                                            Text("\(line.fromName) mentioned you")
+                                                .linkpointFont(.caption)
+                                                .fontWeight(.bold)
+                                                .foregroundStyle(Color.accentColor)
+                                        }
+                                        .buttonStyle(.plain)
+                                        .accessibilityLabel("\(line.fromName) mentioned you. Tap to open profile.")
                                     }
                                 }
                                 .id(line.id)
@@ -436,6 +449,22 @@ struct DetachedConversationSheet: View {
                         }
                     }
                     .padding(.vertical, 6)
+                }
+                if let typing = bridge.typingIndicatorText(for: partnerId, partnerName: partnerName) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "ellipsis.bubble")
+                            .linkpointFont(.caption)
+                            .foregroundStyle(Color.accentColor)
+                            .accessibilityHidden(true)
+                        Text(typing)
+                            .linkpointFont(.caption)
+                            .italic()
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 4)
+                    .accessibilityIdentifier("detached_im_typing_indicator")
                 }
                 HStack(spacing: 8) {
                     TextField("Message \(partnerName)", text: $text)
@@ -463,6 +492,16 @@ struct DetachedConversationSheet: View {
                     }
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("detached_conversation_reattach_button")
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    Button {
+                        bridge.openResidentProfile(id: partnerId, fallbackName: partnerName)
+                    } label: {
+                        Image(systemName: "person.crop.circle")
+                            .frame(minWidth: 44, minHeight: 44)
+                    }
+                    .accessibilityIdentifier("detached_conversation_profile_button")
+                    .accessibilityLabel("Open profile for \(partnerName)")
                 }
             }
         }

@@ -393,12 +393,52 @@ struct SessionShellContainer<Content: View>: View {
     private func applySessionPrompts<V: View>(to content: V) -> some View {
         content
             .sheet(isPresented: Binding(
-                get: { bridge.scriptDialogs.first != nil },
+                get: {
+                    GroupSnoozeNotificationFilter.shouldShowScriptDialog(
+                        doNotDisturb: bridge.notificationDoNotDisturb
+                    ) && bridge.scriptDialogs.first != nil
+                },
                 set: { showing in if !showing, let dialog = bridge.scriptDialogs.first { bridge.dismissScriptDialog(dialog) } }
             )) {
                 if bridge.scriptDialogs.first != nil {
                     ScriptDialogView()
                 }
+            }
+            .sheet(isPresented: Binding(
+                get: { bridge.showingNotificationDrawer },
+                set: { bridge.showingNotificationDrawer = $0 }
+            )) {
+                NotificationCenterDrawerView()
+                    .environment(bridge)
+            }
+            .sheet(item: Binding(
+                get: { bridge.residentProfileTarget },
+                set: { bridge.residentProfileTarget = $0 }
+            )) { profile in
+                ResidentProfileView(profile: profile)
+                    .environment(bridge)
+            }
+            .sheet(item: Binding(
+                get: { bridge.pendingWebLinkModal.map { IdentifiableNotificationRecord(record: $0) } },
+                set: { wrapper in if wrapper == nil { bridge.pendingWebLinkModal = nil } }
+            )) { wrapper in
+                LoadUrlModalView(record: wrapper.record)
+                    .environment(bridge)
+            }
+            .sheet(item: Binding(
+                get: {
+                    GroupSnoozeNotificationFilter.shouldShowScriptCautionModal(
+                        hasCautionPrompt: bridge.firstCautionPermissionPrompt != nil
+                    ) ? bridge.firstCautionPermissionPrompt : nil
+                },
+                set: { prompt in
+                    if prompt == nil, let current = bridge.firstCautionPermissionPrompt {
+                        bridge.answerScriptPermission(current, grant: false)
+                    }
+                }
+            )) { prompt in
+                ScriptDebitCautionModalView(prompt: prompt)
+                    .environment(bridge)
             }
             .sheet(item: Binding(
                 get: { bridge.paymentTarget },
@@ -678,6 +718,11 @@ struct DockedSessionHost: View {
                     _ = window.switchPack(key)
                 }
             }
+            .onChange(of: bridge.imTargetPartner?.id) { _, targetId in
+                if targetId != nil {
+                    window.raisePanel("chat.im")
+                }
+            }
             .onChange(of: groupTargetTrigger) { _, _ in
                 window.raiseGroups()
             }
@@ -690,16 +735,17 @@ struct DockedSessionHost: View {
     /// environment, which flows down from `LinkpointApp`'s
     /// `.environment(bridge)`.
     ///
-    /// Wired (19): world_3d (honest not-landed placeholder — the
+    /// Wired (20): world_3d (honest not-landed placeholder — the
     /// 3D view has not landed on iOS yet, M5.1 carried), chat
-    /// (`LocalChatPanelView`: scrollable local transcript +
-    /// speech-range/channel composer), chat.im (`MessagesPanelView`:
-    /// 1-on-1 IM threads + `DetachedConversationSheet` host), radar,
+    /// (`ChatScreenView`: live local transcript + speech-range/channel
+    /// composer + mention highlighting), chat.im (`MessagesView`:
+    /// 1-on-1 IM threads + `DetachedConversationSheet` host), people
+    /// (`FriendsScreenView`: typed friends & nearby people), radar,
     /// map, offers, groups, inventory, outfits, asset_upload,
     /// settings (`DockedSettingsHubView`), cache (`CacheSettingsView`),
     /// diagnostics (`DiagnosticsSummaryView`), transactions
     /// (`BalanceAndPaymentsView`), offline_grid (`LocalRegionView`),
-    /// automation, text_mode, camera, voice.
+    /// automation, text_mode, camera, voice (`VoiceMixerView`).
     ///
     /// Every other unwired tab id has no iOS view yet and rides the
     /// MORE · LEGACY list until its O4 migration; the adapter's
@@ -718,10 +764,13 @@ struct DockedSessionHost: View {
                         .linkpointScreenSurface())
             },
             "chat": DockedPanelBuilder(ownsNavigationStack: false) {
-                AnyView(LocalChatPanelView().linkpointScreenSurface())
+                AnyView(ChatScreenView().linkpointScreenSurface())
             },
             "chat.im": DockedPanelBuilder(ownsNavigationStack: false) {
-                AnyView(MessagesPanelView().linkpointScreenSurface())
+                AnyView(MessagesView().linkpointScreenSurface())
+            },
+            "people": DockedPanelBuilder(ownsNavigationStack: false) {
+                AnyView(FriendsScreenView().linkpointScreenSurface())
             },
             "radar": DockedPanelBuilder(ownsNavigationStack: false) {
                 AnyView(RadarScreenView().linkpointScreenSurface())
@@ -1760,6 +1809,42 @@ struct ConnectedView: View {
             }) { tool in
                 toolSheetContent(for: tool)
             }
+            .sheet(isPresented: Binding(
+                get: { bridge.showingNotificationDrawer },
+                set: { bridge.showingNotificationDrawer = $0 }
+            )) {
+                NotificationCenterDrawerView()
+                    .environment(bridge)
+            }
+            .sheet(item: Binding(
+                get: { bridge.residentProfileTarget },
+                set: { bridge.residentProfileTarget = $0 }
+            )) { profile in
+                ResidentProfileView(profile: profile)
+                    .environment(bridge)
+            }
+            .sheet(item: Binding(
+                get: { bridge.pendingWebLinkModal.map { IdentifiableNotificationRecord(record: $0) } },
+                set: { wrapper in if wrapper == nil { bridge.pendingWebLinkModal = nil } }
+            )) { wrapper in
+                LoadUrlModalView(record: wrapper.record)
+                    .environment(bridge)
+            }
+            .sheet(item: Binding(
+                get: {
+                    GroupSnoozeNotificationFilter.shouldShowScriptCautionModal(
+                        hasCautionPrompt: bridge.firstCautionPermissionPrompt != nil
+                    ) ? bridge.firstCautionPermissionPrompt : nil
+                },
+                set: { prompt in
+                    if prompt == nil, let current = bridge.firstCautionPermissionPrompt {
+                        bridge.answerScriptPermission(current, grant: false)
+                    }
+                }
+            )) { prompt in
+                ScriptDebitCautionModalView(prompt: prompt)
+                    .environment(bridge)
+            }
         }
     }
 
@@ -1801,6 +1886,7 @@ struct ConnectedView: View {
                     .accessibilityLabel("L$ Balance, \(LindenPaymentModalDefaults.balancePillLabel(for: bridge.lindenBalance))")
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
+                    NotificationBellButton()
                     Button {
                         activeToolSheet = .minimap
                     } label: {
@@ -1849,6 +1935,12 @@ struct ConnectedView: View {
                         Image(systemName: "ellipsis.circle")
                     }
                     .accessibilityLabel("More world tools")
+                }
+            }
+            .onChange(of: bridge.imTargetPartner?.id) { _, targetId in
+                if targetId != nil {
+                    chatSection = .messages
+                    selectedTab = .chat
                 }
             }
         }
@@ -2343,6 +2435,13 @@ struct ConnectedSettingsHubView: View {
     }
 }
 
+/// Thin `Identifiable` wrapper for `NotificationRecord` so SwiftUI
+/// `.sheet(item:)` can present `LoadUrlModalView` without modifying
+/// `NotificationRecord`'s protocol conformances.
+private struct IdentifiableNotificationRecord: Identifiable {
+    let record: NotificationRecord
+    var id: String { record.id }
+}
 // MARK: - Categorized Settings Hub
 
 private enum SettingsHubSheet: String, Identifiable {

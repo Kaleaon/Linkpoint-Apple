@@ -363,7 +363,6 @@
 
 import AVFoundation
 import Foundation
-import AVFoundation
 import Observation
 import SwiftUI
 import UIKit
@@ -2089,6 +2088,11 @@ final class SessionBridge {
                     self.groupSnoozes = GroupSnooze.pruneExpired(
                         GroupSnooze.parse(GroupSnoozeStore.load(gridKey: grid.key, name: name)),
                         nowMs: Int64(Date().timeIntervalSince1970 * 1000))
+                    // Notification center (Requirement 7): restore this
+                    // account's persisted notifications + DND flag,
+                    // expiring any active session-bound items from a
+                    // previous session.
+                    self.restoreNotificationsForAccount(agentKey: "\(result.agentId)")
                     // Mirror cycle 140 (inventory favourites):
                     // load this account's starred ids BEFORE the
                     // first inventory render can meet the tab
@@ -2258,6 +2262,7 @@ final class SessionBridge {
         // PR #5): groups, sessions, notices, invites,
         // offers, transcript lines and attachment answers
         // never survive logout.
+        self.expireAndResetNotificationsOnLogout()
         self.clearGroupChat()
         // Killer Frost water prims (mirror cycle 85): the
         // marker tracker, parsed settings, plan cache and
@@ -2894,6 +2899,19 @@ final class SessionBridge {
     /// TODO(first-Xcode-build): pin the `sendChatLine(text:chatType:channel:)`
     /// completion-handler spelling (a suspend fun returning Bool)
     /// against the built framework's generated header.
+    /// Send a local chat line with explicit Whisper/Say/Shout mode and
+    /// channel (Requirement 2). Delegates to the unified `ChatComposer.classify`
+    /// pipeline preserving trim -> `/lua` -> triggers -> channel-0 CmdLine -> chat.
+    func sendChatLine(
+        _ line: String,
+        mode: LocalChatMode,
+        channel: Int32,
+        completion: @escaping (ChatComposerOutcome) -> Void
+    ) {
+        let range = LocalChatSpeechRange(rawValue: Int(mode.rawValue)) ?? .say
+        sendChatLine(line, speechRange: range, channel: Int(channel), completion: completion)
+    }
+
     func sendChatLine(
         _ line: String,
         speechRange: LocalChatSpeechRange = .say,
@@ -2922,10 +2940,7 @@ final class SessionBridge {
             completion(.empty)
         case .macro:
             // A chat-line macro, not a console line: the source is
-            // CHAT_LINE (U-59), so the engine's source-gated
-            // commands (e.g. LSL-only rejections) apply as they do
-            // for a line typed in the composer — the console's
-            // `.console` source would be the wrong trust level.
+            // CHAT_LINE (U-59), never sent to public chat.
             session.runMacroCommand(
                 line: line.trimmingCharacters(in: .whitespacesAndNewlines), source: .chatLine
             ) { [weak self] _, _ in
@@ -3470,12 +3485,50 @@ final class SessionBridge {
     /// Application Support directory — logging is then
     /// unavailable, never an error).
     private let chatLogStore = ChatLogStore.appStore()
-    /// Non-IM local, object, and system chat lines from `session.chat.value_`,
-    /// in arrival order, feeding `LocalChatPanelView` and its VoiceOver
-    /// announcement coalescer.
+    /// Live local chat transcript lines (Requirement 1): `.local`,
+    /// `.objectIm`, and `.system` rows from `session.chat`, with
+    /// mention highlighting applied strictly to non-system lines
+    /// (`kind != .system`, F139.9 / D139.7). Feeds `ChatScreenView`
+    /// and `LocalChatPanelView` (and its VoiceOver announcement coalescer).
     private(set) var localChatEntries: [LocalChatEntry] = []
+    /// Typed friends list published from `session.friends`
+    /// (Requirement 4), online first then alphabetical.
+    private(set) var friendsList: [FriendEntry] = []
+    /// Typed nearby residents published from `session.nearby`
+    /// (Requirement 4), closest first then alphabetical.
+    private(set) var nearbyAvatars: [NearbyResidentEntry] = []
+    /// Active typing peers keyed by lowercase UUID string
+    /// (Requirement 7, `NotificationCenterPolicy.typingPeers`).
+    private(set) var typingPeers: Set<String> = []
+    /// Currently presented resident profile sheet target
+    /// (Requirement 5, O-139-3).
+    var residentProfileTarget: ResidentProfile? = nil
+    /// Pending 1-to-1 IM partner target when launching an IM from
+    /// Friends, Nearby, or ResidentProfileView.
+    var imTargetPartner: (id: UUID, name: String)? = nil
+    /// Per-account notification center feed (Requirement 7).
+    private(set) var notifications: [NotificationRecord] = []
+    /// Per-account Do Not Disturb flag (Requirements 7 & 8).
+    private(set) var notificationDoNotDisturb: Bool = false
+    /// Notification center drawer presentation state; reset on
+    /// disconnect, logout, or account switch.
+    var showingNotificationDrawer: Bool = false
+    /// Active LoadURL validation modal record; reset on disconnect/logout.
+    var pendingWebLinkModal: NotificationRecord? = nil
+    /// Active script permission prompts awaiting Grant / Deny.
+    private(set) var pendingScriptPermissions: [ScriptPermissionPrompt] = []
+    /// Raw unread message counts per group id (suppressed in UI when
+    /// `isGroupSnoozed(groupId:)` is true, Requirement 8 / O-139-1).
+    private(set) var groupUnreadCounts: [UUID: Int] = [:]
+
+    private var lastAutoReplyChatId: Int64 = Int64.min
+    private var lastGroupUnreadChatId: Int64 = Int64.min
+    private var notificationAccountId: String? = nil
+    private var notificationNextId: Int64 = 1
+    private var recordedOfferNotificationIds: Set<String> = []
+    private var recordedDialogNotificationIds: Set<String> = []
     /// 1-to-1 IM lines: ChatKind.IM rows whose session id is NOT
-    /// a group id, in arrival order. Feeds `MessagesPanelView` and
+    /// a group id, in arrival order. Feeds `MessagesView`, `MessagesPanelView`, and
     /// `DetachedConversationSheet`.
     private(set) var imChatEntries: [ImChatEntry] = []
     /// Detached (torn-off) IM partners, in-memory only (the pc
@@ -3584,11 +3637,45 @@ final class SessionBridge {
             )
         }
         groupChatInviteBases = inviteBases
-        // Transcript lines: IM rows with a session id, in arrival order.
-        // The chat flow is read once and shared by the group
-        // transcript, the 1-to-1 mirror and the completion pool.
+        // Transcript lines: read `session.chat` once and feed local
+        // chat, group chat, 1-to-1 IMs, auto-reply, and chat logs.
         let chatRows = (session.chat.value_ as? [linkpoint_base.ChatEntry]) ?? []
         let mentionName = signedInDisplayName
+        // Requirement 1: live local chat transcript (non-IM rows),
+        // applying mention highlighting strictly when `kind != .system`
+        // (F139.9 / D139.7).
+        localChatEntries = chatRows.compactMap { entry in
+            let localKind: LocalChatKind
+            if entry.kind == linkpoint_base.ChatKind.local {
+                localKind = .local
+            } else if entry.kind == linkpoint_base.ChatKind.objectIm {
+                localKind = .objectIm
+            } else if entry.kind == linkpoint_base.ChatKind.system {
+                localKind = .system
+            } else {
+                return nil
+            }
+            let mentioned: Bool
+            if localKind != .system, let mentionName {
+                mentioned = MentionDetector.isMention(
+                    text: entry.text, fromName: entry.fromName,
+                    outgoing: entry.outgoing, history: entry.history,
+                    fullName: mentionName)
+            } else {
+                mentioned = false
+            }
+            return LocalChatEntry(
+                id: entry.id,
+                fromId: entry.fromId.map { UUID(uuidString: "\($0)") } ?? nil,
+                fromName: entry.fromName,
+                text: entry.text,
+                kind: localKind,
+                outgoing: entry.outgoing,
+                timestampMs: entry.timestampMs,
+                history: entry.history,
+                isMention: mentioned
+            )
+        }
         groupChatEntries = chatRows.compactMap { entry in
             guard entry.kind == linkpoint_base.ChatKind.im,
                   let sessionId = entry.sessionId,
@@ -3611,52 +3698,19 @@ final class SessionBridge {
                 } ?? false
             )
         }
-        // Non-IM local, object, and system lines for `LocalChatPanelView`.
-        // Mention detection applies `MentionDetector.isMention` and
-        // explicitly excludes `ChatKind.system` rows (docs/CHAT-MODERNISATION-IOS.md,
-        // F139.9 / O-139-5).
-        // TODO(first-Xcode-build): pin `ChatKind.local`, `ChatKind.objectIm`,
-        // `ChatKind.system`, and `ChatKind.im` spellings against the generated
-        // `linkpoint_base` XCFramework header.
-        localChatEntries = chatRows.compactMap { entry in
-            let localKind: LocalChatKind
-            if entry.kind == linkpoint_base.ChatKind.local {
-                localKind = .local
-            } else if entry.kind == linkpoint_base.ChatKind.objectIm {
-                localKind = .objectIm
-            } else if entry.kind == linkpoint_base.ChatKind.system {
-                localKind = .system
-            } else {
-                return nil
+        // Requirement 8 / O-139-1: track new incoming group messages
+        // per group; snoozed groups never increment unread badges.
+        for entry in groupChatEntries where entry.id > lastGroupUnreadChatId {
+            lastGroupUnreadChatId = entry.id
+            if !entry.outgoing, !entry.history, !isGroupSnoozed(groupId: entry.groupId) {
+                groupUnreadCounts[entry.groupId, default: 0] += 1
             }
-            let isMention: Bool
-            if localKind != .system, let mentionName {
-                isMention = MentionDetector.isMention(
-                    text: entry.text,
-                    fromName: entry.fromName,
-                    outgoing: entry.outgoing,
-                    history: entry.history,
-                    fullName: mentionName
-                )
-            } else {
-                isMention = false
-            }
-            return LocalChatEntry(
-                id: entry.id,
-                kind: localKind,
-                fromId: entry.fromId.map { UUID(uuidString: "\($0)") } ?? nil,
-                fromName: entry.fromName,
-                text: entry.text,
-                outgoing: entry.outgoing,
-                timestampMs: entry.timestampMs,
-                history: entry.history,
-                isMention: isMention
-            )
         }
         // 1-to-1 IM lines (mirror cycle 139): IM rows whose
-        // session id is a partner, not a group — the Messages pane
-        // and detached sheet's transcript source. Group ids are the
-        // membership + session ids; a 1-to-1 session id is never one of them.
+        // session id is a partner, not a group — source for
+        // `MessagesView`, `MessagesPanelView`, and `DetachedConversationSheet`.
+        // Group ids are the membership + session ids; a 1-to-1 session id
+        // is never one of them.
         let groupIds = Set(groupMemberships.map(\.id))
             .union(groupChatSessions.map(\.id))
         imChatEntries = chatRows.compactMap { entry in
@@ -3682,14 +3736,35 @@ final class SessionBridge {
                 } ?? false
             )
         }
+        // Requirement 6 & 7: incoming 1-to-1 IM receipt hook —
+        // clears typing indicator for the sender and evaluates
+        // `presenceAutoReplyPolicy` (throttled to 10 min/sender).
+        var pendingAutoReplies: [(partnerId: UUID, text: String)] = []
+        for entry in imChatEntries where entry.id > lastAutoReplyChatId {
+            lastAutoReplyChatId = entry.id
+            guard !entry.outgoing, !entry.history else { continue }
+            let senderId = entry.fromId ?? entry.partnerId
+            typingPeers = NotificationCenterPolicy.typingPeers(
+                typingPeers,
+                dialog: 0,
+                from: senderId.uuidString.lowercased(),
+                fromGroup: false)
+            if let reply = presenceAutoReplyText(
+                senderId: senderId,
+                fromGroup: false,
+                isStandardAgentIm: true
+            ) {
+                pendingAutoReplies.append((partnerId: entry.partnerId, text: reply))
+            }
+        }
+        for autoReply in pendingAutoReplies {
+            _ = sendInstantMessage(partnerId: autoReply.partnerId, text: autoReply.text)
+        }
         // Detached partners with no live conversation drop out
         // (the pc's prune-on-rebuild arm, ChatModern.kt).
         // Mirror cycle 340 (chat logs, Android a60b1d1c): record
         // the new rows of this refresh into the per-account
-        // transcript. The refresh is polled, not pushed (the
-        // refreshFilterLog idiom) — entries arriving between
-        // refreshes are recorded at the next one; the id watermark
-        // means none are lost, only delayed.
+        // transcript.
         recordNewChatEntries(chatRows, groupIds: groupIds, membershipNames: membershipNames)
         evaluateBackgroundNotifications(
             chatRows: chatRows,
@@ -3700,42 +3775,70 @@ final class SessionBridge {
         detachedImPartners = TornOffConversations.prune(
             detachedImPartners,
             livePartners: Set(imChatEntries.map(\.partnerId)))
-        // Mention-completion candidates (mirror cycle 139): the
-        // names the shell has seen — nearby avatars, friends, and
-        // group-chat senders — excluding the resident themself.
-        // The nearby/friends feeds have no published list of their
-        // own yet (O-139-2); this pool is the interim source.
-        // TODO(first-Xcode-build): pin the `session.nearby` /
-        // `session.friends` `.value_` reads and the
+        // Requirement 4 & O-139-2: publish typed nearby residents and
+        // friends from `session.nearby` / `session.friends`, and
+        // build the mention-candidate pool from them + group senders.
+        // TODO(first-Xcode-build): pin `Friend.online` alongside
+        // `session.nearby` / `session.friends` `.value_` reads and
         // `NearbyAvatar.name` / `Friend.name` spellings against the
-        // built framework's generated header — each follows the
-        // tree's established `.value_`-cast pattern (minimap
-        // :5469), but the mapping is unverified until the first
-        // Xcode build.
-        var candidateNames = Set<String>()
-        for avatar in (session.nearby.value_ as? [linkpoint_base.NearbyAvatar]) ?? [] {
-            // `NearbyAvatar.name` is `String?` (generated header, run 130) —
-            // same shape as `Friend.name` on the next line.
-            if let name = avatar.name, !name.isEmpty { candidateNames.insert(name) }
+        // built framework's generated header.
+        let rawNearby = (session.nearby.value_ as? [linkpoint_base.NearbyAvatar]) ?? []
+        let mappedNearby: [NearbyResidentEntry] = rawNearby.compactMap { avatar in
+            guard let id = UUID(uuidString: "\(avatar.id)") else { return nil }
+            return NearbyResidentEntry(
+                id: id,
+                name: avatar.name ?? "",
+                distanceMeters: avatar.distance?.doubleValue
+            )
         }
-        for friend in (session.friends.value_ as? [linkpoint_base.Friend]) ?? [] {
-            if let name = friend.name, !name.isEmpty { candidateNames.insert(name) }
+        nearbyAvatars = PeopleListHelper.sortedNearby(mappedNearby)
+
+        let rawFriends = (session.friends.value_ as? [linkpoint_base.Friend]) ?? []
+        let mappedFriends: [FriendEntry] = rawFriends.compactMap { friend in
+            guard let id = UUID(uuidString: "\(friend.id)") else { return nil }
+            return FriendEntry(
+                id: id,
+                name: friend.name ?? "",
+                isOnline: friend.online
+            )
         }
-        for entry in groupChatEntries where !entry.fromName.isEmpty {
-            candidateNames.insert(entry.fromName)
-        }
-        if let mentionName { candidateNames.remove(mentionName) }
-        mentionCandidateNames = candidateNames.sorted {
-            $0.localizedCaseInsensitiveCompare($1) == .orderedAscending
-        }
+        friendsList = PeopleListHelper.sortedFriends(mappedFriends)
+
+        mentionCandidateNames = PeopleListHelper.mentionCandidates(
+            friends: friendsList,
+            nearby: nearbyAvatars,
+            extraNames: groupChatEntries.map(\.fromName) + localChatEntries.map(\.fromName),
+            excluding: mentionName
+        )
         // Banner offers: the four answerable kinds only.
+        // Requirement 6: when Busy + busyAutoDeclineTp is enabled,
+        // automatically decline incoming teleport lures.
         var offerBases: [String: linkpoint_base.PendingOffer] = [:]
         var rows: [PendingOfferRow] = []
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
         for offer in (session.offers.value_ as? [linkpoint_base.PendingOffer]) ?? [] {
             guard let id = UUID(uuidString: "\(offer.id)") else { continue }
             let fromId = UUID(uuidString: "\(offer.fromId)") ?? UUID()
-            if let lure = offer as? linkpoint_base.PendingOffer.Lure {
-                _ = lure
+            if let _ = offer as? linkpoint_base.PendingOffer.Lure {
+                if presenceConfig.status == .busy && presenceConfig.busyAutoDeclineTp {
+                    session.declineOffer(offer: offer)
+                    let record = NotificationCenterPolicy.offerRecord(
+                        offerId: id.uuidString,
+                        nowMs: nowMs,
+                        kind: .lure,
+                        fromName: offer.fromName,
+                        text: offer.text,
+                        senderId: fromId.uuidString
+                    )
+                    var resolvedRecord = record
+                    resolvedRecord.status = .dismissed
+                    resolvedRecord.resolutionSummary = "Auto-declined (Busy)"
+                    if recordedOfferNotificationIds.insert(id.uuidString).inserted {
+                        notifications = NotificationCenterPolicy.add(resolvedRecord, to: notifications)
+                        persistNotifications()
+                    }
+                    continue
+                }
                 rows.append(.lure(id: id, fromId: fromId, fromName: offer.fromName, text: offer.text))
             } else if let _ = offer as? linkpoint_base.PendingOffer.Friend {
                 rows.append(.friend(id: id, fromId: fromId, fromName: offer.fromName, text: offer.text))
@@ -3754,13 +3857,14 @@ final class SessionBridge {
                     offline: invite.offline))
             } else {
                 // ScriptDialog (own sheet), ScriptPermissions and
-                // LoadUrl (no banner UI yet, O82-3): skipped.
+                // LoadUrl (ingested via dedicated verbs): skipped.
                 continue
             }
             offerBases[id.uuidString] = offer
         }
         pendingOffers = rows
         pendingOfferBases = offerBases
+        syncLiveOffersAndDialogsToNotifications(nowMs: nowMs)
     }
 
     /// Clear the group mirrors (login / logout): groups, sessions,
@@ -3789,6 +3893,19 @@ final class SessionBridge {
         // next login, which reloads it.
         localChatEntries = []
         imChatEntries = []
+        localChatEntries = []
+        friendsList = []
+        nearbyAvatars = []
+        typingPeers = []
+        residentProfileTarget = nil
+        imTargetPartner = nil
+        groupUnreadCounts = [:]
+        lastAutoReplyChatId = Int64.min
+        lastGroupUnreadChatId = Int64.min
+        recordedOfferNotificationIds = []
+        recordedDialogNotificationIds = []
+        pendingScriptPermissions = []
+        presenceAutoReplyPolicy.clearHistory()
         mentionCandidateNames = []
         detachedImPartners = []
         groupSnoozes = [:]
@@ -4895,13 +5012,358 @@ final class SessionBridge {
     func acceptPendingOffer(_ offer: PendingOfferRow) {
         guard case .connected = state, let session, let base = pendingOfferBases[offer.id.uuidString] else { return }
         session.acceptOffer(offer: base)
+        resolveNotificationByReference(offer.id.uuidString, status: .resolved, summary: "Accepted")
         refreshGroupChat()
     }
 
     func declinePendingOffer(_ offer: PendingOfferRow) {
         guard case .connected = state, let session, let base = pendingOfferBases[offer.id.uuidString] else { return }
         session.declineOffer(offer: base)
+        resolveNotificationByReference(offer.id.uuidString, status: .dismissed, summary: "Declined")
         refreshGroupChat()
+    }
+
+    // MARK: - Social suite helpers (profiles, typing, unread, notification center)
+
+    /// Open a resident profile sheet using live known facts (friends,
+    /// nearby distance, shared groups) while honestly marking grid
+    /// bio/picks as `.pendingBaseVerb` until Layer B lands.
+    func openResidentProfile(id: UUID, fallbackName: String) {
+        let isConnected: Bool = {
+            if case .connected = state { return true }
+            return false
+        }()
+        residentProfileTarget = ResidentProfileBuilder.build(
+            id: id,
+            fallbackName: fallbackName,
+            friends: friendsList,
+            nearby: nearbyAvatars,
+            sharedGroups: [],
+            bio: nil,
+            loadState: isConnected ? .pendingBaseVerb : .unavailable("Not connected to Second Life.")
+        )
+    }
+
+    /// Resolve a resident by display name (for mention taps where only
+    /// sender name may be known) and open their profile sheet.
+    func openResidentProfile(named name: String, knownId: UUID? = nil) {
+        if let knownId {
+            openResidentProfile(id: knownId, fallbackName: name)
+            return
+        }
+        let lower = name.lowercased()
+        if let friend = friendsList.first(where: { $0.name.lowercased() == lower }) {
+            openResidentProfile(id: friend.id, fallbackName: friend.displayName)
+            return
+        }
+        if let nearby = nearbyAvatars.first(where: { $0.name.lowercased() == lower }) {
+            openResidentProfile(id: nearby.id, fallbackName: nearby.displayName)
+            return
+        }
+        if let entry = imChatEntries.last(where: { !$0.outgoing && $0.fromName.lowercased() == lower }) {
+            openResidentProfile(id: entry.fromId ?? entry.partnerId, fallbackName: entry.fromName)
+            return
+        }
+        if let entry = groupChatEntries.last(where: { $0.fromName.lowercased() == lower }),
+           let fromId = entry.fromId {
+            openResidentProfile(id: fromId, fallbackName: entry.fromName)
+            return
+        }
+        if let entry = localChatEntries.last(where: { $0.fromName.lowercased() == lower }),
+           let fromId = entry.fromId {
+            openResidentProfile(id: fromId, fallbackName: entry.fromName)
+            return
+        }
+        // No UUID known for this sender yet — do not fabricate a fake grid profile.
+        residentProfileTarget = ResidentProfile(
+            id: UUID(),
+            displayName: name,
+            isFriend: false,
+            isOnline: nil,
+            distanceMeters: nil,
+            sharedGroups: [],
+            bio: nil,
+            loadState: .unavailable("Resident UUID not available in current session.")
+        )
+    }
+
+    func dismissResidentProfile() {
+        residentProfileTarget = nil
+    }
+
+    /// Open a 1-to-1 IM conversation with a resident (from Friends,
+    /// Nearby, or ResidentProfileView).
+    func openImConversation(partnerId: UUID, partnerName: String) {
+        imTargetPartner = (id: partnerId, name: partnerName)
+    }
+
+    func consumeImTarget() {
+        imTargetPartner = nil
+    }
+
+    /// Mark a group's unread counter as read when the user opens it.
+    func markGroupRead(groupId: UUID) {
+        groupUnreadCounts[groupId] = 0
+    }
+
+    /// Visible unread badge count for a group row (0 while snoozed, O-139-1).
+    func visibleGroupUnreadCount(groupId: UUID) -> Int {
+        GroupSnoozeNotificationFilter.visibleUnreadCount(
+            rawUnread: groupUnreadCounts[groupId] ?? 0,
+            isSnoozed: isGroupSnoozed(groupId: groupId)
+        )
+    }
+
+    /// Update live typing indicators from `TYPING_START` (41),
+    /// `TYPING_STOP` (42), or incoming non-group IM (0).
+    func noteTypingEvent(dialog: Int, from: String, fromGroup: Bool) {
+        typingPeers = NotificationCenterPolicy.typingPeers(
+            typingPeers,
+            dialog: dialog,
+            from: from.lowercased(),
+            fromGroup: fromGroup)
+    }
+
+    func clearTypingPeers() {
+        typingPeers = []
+    }
+
+    /// Live typing indicator text for a 1-to-1 IM partner, or nil.
+    func typingIndicatorText(for partnerId: UUID, partnerName: String) -> String? {
+        guard typingPeers.contains(partnerId.uuidString.lowercased()) else { return nil }
+        return NotificationCenterPolicy.typingIndicatorLabel(
+            name: partnerName.isEmpty ? "Resident" : partnerName)
+    }
+
+    /// Unread notification badge count for the header bell.
+    var unreadNotificationCount: Int {
+        NotificationCenterPolicy.unreadCount(notifications)
+    }
+
+    /// True when any active notification or script permission prompt
+    /// requires security caution (Debit L$ / Elevated).
+    var hasCautionNotification: Bool {
+        pendingScriptPermissions.contains(where: { $0.requiresCaution })
+            || notifications.contains(where: { $0.isActive && $0.requiresCaution })
+    }
+
+    /// First pending script permission prompt requiring caution (Debit L$).
+    var firstCautionPermissionPrompt: ScriptPermissionPrompt? {
+        pendingScriptPermissions.first(where: { $0.requiresCaution })
+    }
+
+    /// Restore persisted notifications for `agentKey`, expiring any
+    /// active session-bound items from the previous session.
+    func restoreNotificationsForAccount(agentKey: String) {
+        notificationAccountId = agentKey
+        let restored = NotificationCenterStore.restoreForLogin(agentId: agentKey)
+        notifications = restored.items
+        notificationDoNotDisturb = restored.doNotDisturb
+        showingNotificationDrawer = false
+        pendingWebLinkModal = nil
+    }
+
+    /// Expire active session-bound notifications on disconnect/logout
+    /// and persist before resetting in-memory state.
+    func expireAndResetNotificationsOnLogout() {
+        if let agentKey = notificationAccountId {
+            _ = NotificationCenterStore.expireAndPersistOnLogout(
+                PersistedNotifications(items: notifications, doNotDisturb: notificationDoNotDisturb),
+                agentId: agentKey)
+        }
+        notificationAccountId = nil
+        notifications = []
+        notificationDoNotDisturb = false
+        showingNotificationDrawer = false
+        pendingWebLinkModal = nil
+        pendingScriptPermissions = []
+        typingPeers = []
+    }
+
+    private func persistNotifications() {
+        guard let agentKey = notificationAccountId else { return }
+        NotificationCenterStore.save(
+            PersistedNotifications(items: notifications, doNotDisturb: notificationDoNotDisturb),
+            agentId: agentKey)
+    }
+
+    private func nextNotificationId() -> Int64 {
+        let id = notificationNextId
+        notificationNextId += 1
+        return id
+    }
+
+    private func syncLiveOffersAndDialogsToNotifications(nowMs: Int64) {
+        var changed = false
+        for offer in pendingOffers {
+            let ref = offer.id.uuidString
+            guard recordedOfferNotificationIds.insert(ref).inserted else { continue }
+            let record: NotificationRecord
+            switch offer {
+            case .lure(_, let fromId, let fromName, let text):
+                record = NotificationCenterPolicy.offerRecord(
+                    offerId: ref, nowMs: nowMs, kind: .lure,
+                    fromName: fromName, text: text, senderId: fromId.uuidString)
+            case .friend(_, let fromId, let fromName, let text):
+                record = NotificationCenterPolicy.offerRecord(
+                    offerId: ref, nowMs: nowMs, kind: .friend,
+                    fromName: fromName, text: text, senderId: fromId.uuidString)
+            case .inventory(_, let fromId, let fromName, let text, let assetType, _, let fromTask):
+                record = NotificationCenterPolicy.offerRecord(
+                    offerId: ref, nowMs: nowMs, kind: .inventoryOffer,
+                    fromName: fromName, text: text, senderId: fromId.uuidString,
+                    assetTypeLabel: assetTypeLabel(for: assetType), isTaskOffer: fromTask)
+            case .groupInvite(_, let fromId, let fromName, let text, let fee, _, _, _):
+                record = NotificationCenterPolicy.offerRecord(
+                    offerId: ref, nowMs: nowMs, kind: .groupInvitation,
+                    fromName: fromName, text: text, senderId: fromId.uuidString,
+                    groupName: groupNamesById[fromId] ?? fromName, membershipFee: fee)
+            }
+            notifications = NotificationCenterPolicy.add(record, to: notifications)
+            changed = true
+        }
+        for dialog in scriptDialogs {
+            let receivedMs = Int64(dialog.receivedAt.timeIntervalSince1970 * 1000)
+            let ref = NotificationCenterPolicy.scriptDialogRefId(
+                objectId: dialog.objectId.uuidString,
+                channel: dialog.channel,
+                receivedAt: receivedMs)
+            guard recordedDialogNotificationIds.insert(dialog.id).inserted else { continue }
+            let record = NotificationCenterPolicy.scriptDialogRecord(
+                nextId: nextNotificationId(),
+                nowMs: nowMs,
+                objectId: dialog.objectId.uuidString,
+                objectName: dialog.objectName,
+                ownerName: dialog.ownerName,
+                message: dialog.message,
+                channel: dialog.channel,
+                receivedAt: receivedMs)
+            _ = ref
+            notifications = NotificationCenterPolicy.add(record, to: notifications)
+            changed = true
+        }
+        if changed {
+            persistNotifications()
+        }
+    }
+
+    func recordSimulatorAlert(
+        message: String,
+        modal: Bool = false,
+        senderName: String = "",
+        senderId: String? = nil,
+        senderIsObject: Bool = false
+    ) {
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+        guard let record = NotificationCenterPolicy.alertRecord(
+            nextId: nextNotificationId(),
+            nowMs: nowMs,
+            message: message,
+            modal: modal,
+            senderName: senderName,
+            senderId: senderId,
+            senderIsObject: senderIsObject) else { return }
+        notifications = NotificationCenterPolicy.add(record, to: notifications)
+        persistNotifications()
+    }
+
+    func recordWebLink(
+        objectName: String,
+        objectId: String,
+        message: String,
+        url: String,
+        presentModal: Bool = true
+    ) {
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+        let record = NotificationCenterPolicy.webLinkRecord(
+            nextId: nextNotificationId(),
+            nowMs: nowMs,
+            objectName: objectName,
+            objectId: objectId,
+            message: message,
+            url: url)
+        notifications = NotificationCenterPolicy.add(record, to: notifications)
+        persistNotifications()
+        if presentModal && !notificationDoNotDisturb {
+            pendingWebLinkModal = record
+        }
+    }
+
+    func recordScriptPermission(
+        taskId: String,
+        itemId: String,
+        objectName: String,
+        objectOwner: String,
+        questions: Int,
+        receivedAtMs: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
+    ) {
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+        let prompt = ScriptPermissionPrompt(
+            taskId: taskId,
+            itemId: itemId,
+            objectName: objectName,
+            objectOwner: objectOwner,
+            questions: questions,
+            receivedAtMs: receivedAtMs)
+        if !pendingScriptPermissions.contains(where: { $0.id == prompt.id }) {
+            pendingScriptPermissions.append(prompt)
+        }
+        let record = NotificationCenterPolicy.scriptPermissionRecord(
+            nextId: nextNotificationId(),
+            nowMs: nowMs,
+            taskId: taskId,
+            itemId: itemId,
+            objectName: objectName,
+            objectOwner: objectOwner,
+            questions: questions,
+            receivedAt: receivedAtMs)
+        notifications = NotificationCenterPolicy.add(record, to: notifications)
+        persistNotifications()
+    }
+
+    func answerScriptPermission(_ prompt: ScriptPermissionPrompt, grant: Bool) {
+        pendingScriptPermissions.removeAll { $0.id == prompt.id }
+        let summary = grant ? "Granted" : "Denied"
+        resolveNotificationByReference(prompt.referenceId, status: .resolved, summary: summary)
+    }
+
+    func markNotificationRead(id: String) {
+        notifications = NotificationCenterPolicy.markRead(id: id, in: notifications)
+        persistNotifications()
+    }
+
+    func markAllNotificationsRead() {
+        notifications = NotificationCenterPolicy.markAllRead(notifications)
+        persistNotifications()
+    }
+
+    func dismissNotification(id: String) {
+        notifications = NotificationCenterPolicy.dismiss(id: id, in: notifications)
+        persistNotifications()
+    }
+
+    func clearReadNotifications() {
+        notifications = NotificationCenterPolicy.clearRead(notifications)
+        persistNotifications()
+    }
+
+    func setNotificationDoNotDisturb(_ enabled: Bool) {
+        notificationDoNotDisturb = enabled
+        persistNotifications()
+    }
+
+    func markWebLinkOpened(id: String) {
+        notifications = NotificationCenterPolicy.markWebLinkOpened(id: id, in: notifications)
+        persistNotifications()
+    }
+
+    func resolveNotificationByReference(_ referenceId: String, status: NotificationStatus, summary: String) {
+        notifications = NotificationCenterPolicy.resolveByReference(
+            referenceId: referenceId,
+            status: status,
+            summary: summary,
+            in: notifications)
+        persistNotifications()
     }
 
     /// Accept a chat-session invitation through the

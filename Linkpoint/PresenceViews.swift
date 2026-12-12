@@ -137,6 +137,26 @@ struct PresenceConfig: Codable, Equatable {
     static let defaultBusyMessage =
         "I am in Busy mode right now and cannot respond to messages."
 
+    init(
+        status: PresenceStatus = .online,
+        awayMessage: String = PresenceConfig.defaultAwayMessage,
+        busyMessage: String = PresenceConfig.defaultBusyMessage,
+        busyAutoDeclineTp: Bool = true
+    ) {
+        self.status = status
+        self.awayMessage = awayMessage
+        self.busyMessage = busyMessage
+        self.busyAutoDeclineTp = busyAutoDeclineTp
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        status = try container.decodeIfPresent(PresenceStatus.self, forKey: .status) ?? .online
+        awayMessage = try container.decodeIfPresent(String.self, forKey: .awayMessage) ?? Self.defaultAwayMessage
+        busyMessage = try container.decodeIfPresent(String.self, forKey: .busyMessage) ?? Self.defaultBusyMessage
+        busyAutoDeclineTp = try container.decodeIfPresent(Bool.self, forKey: .busyAutoDeclineTp) ?? true
+    }
+
     /// Android `activeAutoReplyText()`: nil when Online, else
     /// the message with a blank falling back to the default.
     func activeAutoReplyText() -> String? {
@@ -301,7 +321,7 @@ struct PresenceSettingsView: View {
                         }
                     }
                     .listRowBackground(Color.clear)
-                    Text("Away and Busy trigger simulator presence animations and auto-reply at most once every 10 minutes per resident.")
+                    Text("Away and Busy send throttled IM auto-replies (at most once every 10 minutes per resident) and auto-decline teleports when enabled. Simulator Away/Busy animations await linkpoint-base presence verbs.")
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                 }
