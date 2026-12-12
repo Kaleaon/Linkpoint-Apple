@@ -57,11 +57,6 @@ final class TeleportStore {
     /// Known map blocks keyed by `"gridX,gridY"`.
     private(set) var worldMapBlocks: [String: MapSearchTeleportPolicy.MapBlock] = [:]
 
-    /// Browser-style back/forward teleport history stack.
-    let teleportHistoryStore = TeleportHistoryStore()
-    private(set) var canTeleportBack: Bool = false
-    private(set) var canTeleportForward: Bool = false
-
     /// Grid search results and state for `GridSearchView`.
     private(set) var gridSearchResults: GridSearchResultsPage = .empty
     private(set) var gridSearchLoading: Bool = false
@@ -125,9 +120,6 @@ final class TeleportStore {
     @ObservationIgnored var onDispatchCoreTeleport: ((TeleportTarget, Int64) -> Void)?
     @ObservationIgnored var onCancelCoreTeleportRequested: (() -> Void)?
     @ObservationIgnored var onRegionNameChanged: ((String?) -> Void)?
-    /// Invoked when a radar resident teleport starts so `RenderingSettingsStore`
-    /// cancels any active AutoPilot follow session.
-    @ObservationIgnored var onRadarTeleportStarted: (() -> Void)?
 
     // MARK: - Session Binding
 
@@ -137,7 +129,6 @@ final class TeleportStore {
         waypoint = WaypointStore.load(gridKey: gridKey, name: name)
         worldMapTileStore.setGridContext(gridKey: gridKey, rawMapServerURL: nil)
         worldMapBlocks = [:]
-        clearTeleportHistory()
         lastTeleportTarget = nil
         gridSearchResults = .empty
         gridSearchStatusMessage = nil
@@ -269,9 +260,16 @@ final class TeleportStore {
         pendingTeleportPrompt = nil
     }
 
-    func confirmPendingTeleport() {
-        guard let dest = pendingTeleportPrompt else { return }
+    /// Consumes and clears the pending external SLurl prompt so `NavigationCoordinator`
+    /// can execute the confirmed teleport.
+    func consumePendingTeleportPrompt() -> SlurlDestination? {
+        guard let dest = pendingTeleportPrompt else { return nil }
         pendingTeleportPrompt = nil
+        return dest
+    }
+
+    func confirmPendingTeleport() {
+        guard let dest = consumePendingTeleportPrompt() else { return }
         teleportToSlurlDestination(dest)
     }
 
@@ -292,44 +290,6 @@ final class TeleportStore {
         rebuildMinimapSnapshot()
     }
 
-    /// Synchronizes published `canTeleportBack` and `canTeleportForward` flags
-    /// from `teleportHistoryStore`.
-    private func syncTeleportHistoryFlags() {
-        canTeleportBack = teleportHistoryStore.canGoBack
-        canTeleportForward = teleportHistoryStore.canGoForward
-    }
-
-    /// Clears teleport back/forward history (logout or grid switch).
-    func clearTeleportHistory() {
-        teleportHistoryStore.clear()
-        syncTeleportHistoryFlags()
-    }
-
-    /// Builds `AppContentShellInputs` bound to `teleportHistoryStore`.
-    func makeShellInputs(
-        title: String,
-        subtitle: String,
-        balance: String,
-        savedAccountCount: Int = 0,
-        accountLabel: String = "Resident",
-        gridLabel: String = "—"
-    ) -> AppContentShellInputs {
-        let base = AppContentShellInputs(
-            title: title,
-            subtitle: subtitle,
-            balance: balance,
-            savedAccountCount: savedAccountCount,
-            accountLabel: accountLabel,
-            gridLabel: gridLabel
-        )
-        return AppContentDispatcher.bindTeleportHistory(
-            to: base,
-            history: teleportHistoryStore,
-            onTeleportBack: { [weak self] in self?.teleportBack() },
-            onTeleportForward: { [weak self] in self?.teleportForward() }
-        )
-    }
-
     func teleportToSlurlDestination(_ dest: SlurlDestination) {
         let target = TeleportTarget.namedRegion(
             regionName: dest.region,
@@ -342,39 +302,22 @@ final class TeleportStore {
         let started = startTeleportSession(target: target)
         if let dispatchNamed = onDispatchNamedRegionTeleport {
             dispatchNamed(dest.region, Float(dest.x), Float(dest.y), Float(dest.z), started.attemptId)
-            teleportHistoryStore.record(TeleportHistoryRecord(
-                regionName: dest.region,
-                regionHandle: 0,
-                x: Float(dest.x),
-                y: Float(dest.y),
-                z: Float(dest.z)
-            ))
-            syncTeleportHistoryFlags()
         } else if hasActiveSession {
             onTeleportToSlurlRequested?(dest)
-            teleportHistoryStore.record(TeleportHistoryRecord(
-                regionName: dest.region,
-                regionHandle: 0,
-                x: Float(dest.x),
-                y: Float(dest.y),
-                z: Float(dest.z)
-            ))
-            syncTeleportHistoryFlags()
         } else {
             _ = failTeleportSession(attemptId: started.attemptId, error: "Not connected to Second Life")
         }
     }
 
     /// Direct-handle teleport (used by WorldMapView, MinimapView waypoints,
-    /// GridSearchView inspectors, and teleport history).
+    /// and GridSearchView inspectors).
     func teleportToRegionHandle(
         _ handle: UInt64,
         x: Float,
         y: Float,
         z: Float,
         label: String,
-        regionName: String? = nil,
-        recordHistory: Bool = true
+        regionName: String? = nil
     ) {
         let clampedX = min(255, max(0, x))
         let clampedY = min(255, max(0, y))
@@ -414,16 +357,6 @@ final class TeleportStore {
                         let finalName = arrivedRegion ?? regionName ?? label
                         self.teleportSessionStore.completeTeleportSession(regionName: finalName)
                         self.teleportSession = self.teleportSessionStore.session
-                        if recordHistory {
-                            self.teleportHistoryStore.record(TeleportHistoryRecord(
-                                regionName: finalName,
-                                regionHandle: handle,
-                                x: clampedX,
-                                y: clampedY,
-                                z: clampedZ
-                            ))
-                            self.syncTeleportHistoryFlags()
-                        }
                         self.onTeleportCompleted?()
                     case .failure(let error):
                         self.teleportSessionStore.failTeleportSession(
@@ -437,17 +370,6 @@ final class TeleportStore {
             return
         }
 
-        if recordHistory {
-            let entryName = regionName ?? label
-            teleportHistoryStore.record(TeleportHistoryRecord(
-                regionName: entryName,
-                regionHandle: handle,
-                x: clampedX,
-                y: clampedY,
-                z: clampedZ
-            ))
-            syncTeleportHistoryFlags()
-        }
         if let dispatchHandle = onDispatchRegionHandleTeleport {
             dispatchHandle(handle, clampedX, clampedY, clampedZ, attemptId)
         } else {
@@ -463,14 +385,12 @@ final class TeleportStore {
         teleportToRegionHandle(handle, x: x, y: y, z: z, label: label)
     }
 
-    /// Named-region teleport (used by SLurl Go, GridSearch sim-name fallback,
-    /// and history navigation when handle is 0).
+    /// Named-region teleport (used by SLurl Go and GridSearch sim-name fallback).
     func teleportToRegion(
         name: String,
         x: Float = 128,
         y: Float = 128,
-        z: Float = 30,
-        recordHistory: Bool = true
+        z: Float = 30
     ) {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
@@ -507,16 +427,6 @@ final class TeleportStore {
                         let finalName = arrivedRegion ?? trimmed
                         self.teleportSessionStore.completeTeleportSession(regionName: finalName)
                         self.teleportSession = self.teleportSessionStore.session
-                        if recordHistory {
-                            self.teleportHistoryStore.record(TeleportHistoryRecord(
-                                regionName: finalName,
-                                regionHandle: 0,
-                                x: clampedX,
-                                y: clampedY,
-                                z: clampedZ
-                            ))
-                            self.syncTeleportHistoryFlags()
-                        }
                         self.onTeleportCompleted?()
                     case .failure(let error):
                         self.teleportSessionStore.failTeleportSession(
@@ -530,16 +440,6 @@ final class TeleportStore {
             return
         }
 
-        if recordHistory {
-            teleportHistoryStore.record(TeleportHistoryRecord(
-                regionName: trimmed,
-                regionHandle: 0,
-                x: clampedX,
-                y: clampedY,
-                z: clampedZ
-            ))
-            syncTeleportHistoryFlags()
-        }
         if let dispatchNamed = onDispatchNamedRegionTeleport {
             dispatchNamed(trimmed, clampedX, clampedY, clampedZ, attemptId)
         } else {
@@ -592,56 +492,6 @@ final class TeleportStore {
             return MapSearchTeleportPolicy.inspectorFailureMessage(
                 name: fallbackName,
                 reason: nil
-            )
-        }
-    }
-
-    /// Navigates backward in `teleportHistoryStore` without truncating forward history.
-    func teleportBack() {
-        guard let previous = teleportHistoryStore.goBack() else { return }
-        syncTeleportHistoryFlags()
-        if previous.regionHandle != 0 {
-            teleportToRegionHandle(
-                previous.regionHandle,
-                x: previous.x,
-                y: previous.y,
-                z: previous.z,
-                label: previous.displayLabel,
-                regionName: previous.regionName,
-                recordHistory: false
-            )
-        } else {
-            teleportToRegion(
-                name: previous.regionName,
-                x: previous.x,
-                y: previous.y,
-                z: previous.z,
-                recordHistory: false
-            )
-        }
-    }
-
-    /// Navigates forward in `teleportHistoryStore` without truncating history.
-    func teleportForward() {
-        guard let next = teleportHistoryStore.goForward() else { return }
-        syncTeleportHistoryFlags()
-        if next.regionHandle != 0 {
-            teleportToRegionHandle(
-                next.regionHandle,
-                x: next.x,
-                y: next.y,
-                z: next.z,
-                label: next.displayLabel,
-                regionName: next.regionName,
-                recordHistory: false
-            )
-        } else {
-            teleportToRegion(
-                name: next.regionName,
-                x: next.x,
-                y: next.y,
-                z: next.z,
-                recordHistory: false
             )
         }
     }
@@ -910,7 +760,6 @@ final class TeleportStore {
             myPosition: (x: Float(selfPos.x), y: Float(selfPos.y), z: Float(selfPos.z)),
             targetIsCoarse: targetIsCoarse
         )
-        onRadarTeleportStarted?()
         let regionLabel = minimapSnapshot?.regionName?.trimmingCharacters(in: .whitespacesAndNewlines)
         let targetLabel = targetName?.trimmingCharacters(in: .whitespacesAndNewlines)
         let prefix: String
@@ -1119,7 +968,7 @@ final class TeleportStore {
         if minimapSnapshot != nextSnapshot {
             minimapSnapshot = nextSnapshot
         }
-        // Seed current region in worldMapBlocks and record in teleport history.
+        // Seed current region in worldMapBlocks.
         if regionHandle != 0 {
             let grid = MinimapGeometry.regionGridXY(handle: regionHandle)
             let key = "\(grid.x),\(grid.y)"
@@ -1133,16 +982,6 @@ final class TeleportStore {
                 existingName: worldMapBlocks[key]?.name
             ) {
                 worldMapBlocks[key] = seeded
-            }
-            if let regionName, !regionName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                teleportHistoryStore.record(TeleportHistoryRecord(
-                    regionName: regionName,
-                    regionHandle: UInt64(bitPattern: regionHandle),
-                    x: Float(selfPosition?.x ?? 128),
-                    y: Float(selfPosition?.y ?? 128),
-                    z: Float(selfPosition?.z ?? 30)
-                ))
-                syncTeleportHistoryFlags()
             }
         }
     }
@@ -1167,7 +1006,6 @@ final class TeleportStore {
         minimapSnapshot = nil
         worldMapTileStore.clear()
         worldMapBlocks = [:]
-        clearTeleportHistory()
         lastTeleportTarget = nil
         gridSearchResults = .empty
         gridSearchLoading = false
