@@ -92,8 +92,8 @@ struct LinkpointApp: App {
 }
 
 /// Root view: login screen until a session is connected, then the
-/// connected placeholder (the Filament world view lands in a later
-/// milestone; this cycle is the login milestone only).
+/// six-tab navigation shell (`SessionShellHost` wrapping
+/// `AppContentDispatcherView`).
 ///
 /// Docked layout (T125.4, O122.2 carried — the `Main.kt:2892`
 /// step): when the `layout.docked.enabled` flag is on, the
@@ -226,10 +226,12 @@ struct DockedSessionHost: View {
                         .accessibilityLabel("3D world view not available yet"))
             },
             "chat": { AnyView(ChatComposerView()) },
+            "radar": { AnyView(RadarScreenView()) },
             "map": { AnyView(MinimapView()) },
             "offers": { AnyView(PendingOffersBannerView()) },
             "groups": { AnyView(GroupChatView()) },
             "inventory": { AnyView(InventoryView()) },
+            "outfits": { AnyView(OutfitsView()) },
             "asset_upload": { AnyView(AssetUploadView()) },
             "settings": { AnyView(DockedLayoutSettingsView()) },
             "automation": { AnyView(MacroConsoleView()) },
@@ -275,6 +277,7 @@ private enum SessionToolSheet: String, Identifiable {
     case savedAccounts
     case chatLogs
     case inventory
+    case outfits
     case assetUpload
     case presenceSettings
 
@@ -400,9 +403,22 @@ struct SessionShellHost: View {
         )
     }
 
+    private var radarYawDegrees: CGFloat {
+        CGFloat(-Double(bridge.movementBodyYaw) * 180.0 / .pi)
+    }
+
+    private var radarInputs: RadarMountInputs {
+        RadarMountInputs(
+            yawDegrees: radarYawDegrees,
+            selfPoint: CGPoint(x: 0.5, y: 0.5),
+            showMapBackdrop: false
+        )
+    }
+
     var body: some View {
         let dispatcher = AppContentDispatcherView(
             layout: bridge.appearanceTheme.layout,
+            radar: radarInputs,
             more: moreInputs,
             shell: shellInputs,
             initialTab: .chat,
@@ -557,7 +573,9 @@ struct SessionShellHost: View {
         case .inventory:
             presentedSheet = .tool(.inventory)
         case .outfits:
-            presentedSheet = .hub(.outfits)
+            // Presented directly by AppContentDispatcherView when
+            // AppContentDispatcher.moreDestination(for: .outfits) == .outfits.
+            break
         case .groups:
             selectedTab = .people
         case .gridSearch:
@@ -679,6 +697,9 @@ struct SessionShellHost: View {
                 .environmentObject(bridge)
         case .inventory:
             InventoryView()
+                .environmentObject(bridge)
+        case .outfits:
+            OutfitsView()
                 .environmentObject(bridge)
         case .assetUpload:
             AssetUploadView()
@@ -828,6 +849,7 @@ private struct SessionToolHubSheetView: View {
                     ToolRow(title: "Controls", subtitle: "Movement pad, joystick & input settings", systemImage: "gamecontroller.fill", tool: .controls),
                     ToolRow(title: "Camera", subtitle: "Camera presets, zoom & FoV", systemImage: "camera.fill", tool: .camera),
                     ToolRow(title: "Director", subtitle: "Camera tracks & cinematic playback", systemImage: "film", tool: .director),
+                    ToolRow(title: "Outfits", subtitle: "Currently worn, attachments & saved looks", systemImage: "hanger", tool: .outfits),
                     ToolRow(title: "Animation overrider", subtitle: "Client-side AO profiles & states", systemImage: "figure.walk", tool: .clientAo),
                     ToolRow(title: "Gestures", subtitle: "Trigger animations, sounds & text", systemImage: "mic.fill", tool: .gestures, accessibilityId: "session_gestures_button"),
                 ]),
@@ -901,6 +923,7 @@ private struct SessionToolHubSheetView: View {
         case .outfits:
             return [
                 ToolSection(title: "Outfits & Avatar", rows: [
+                    ToolRow(title: "Outfits", subtitle: "Currently worn, attachments & saved looks", systemImage: "hanger", tool: .outfits),
                     ToolRow(title: "Animation overrider", subtitle: "Client-side AO profiles & states", systemImage: "figure.walk", tool: .clientAo),
                     ToolRow(title: "Inventory", subtitle: "Folders, wearables & items", systemImage: "archivebox", tool: .inventory),
                     ToolRow(title: "Gestures", subtitle: "Trigger animations, sounds & text", systemImage: "mic.fill", tool: .gestures, accessibilityId: "session_gestures_button"),

@@ -142,26 +142,689 @@ struct AppContentShellInputs {
 
 /// The NEW RadarScreen view (D351-3 DECIDED): the scope canvas
 /// is its own view, not a MinimapView reconciliation.
-/// Composes the staged-351 overlay with the mount inputs; the
-/// CRT value comes from the shared pref (D357-1 — the D351-1
-/// mount stance flips to the pref here, at the landing of the
-/// dispatcher, exactly as staged-353 §4 prescribes).
-/// Avatar dots + map backdrop compose here in a follow-up
-/// (D357-2) — they are NOT invented here.
+/// Composes the decorative `RadarScopeOverlayView` with live
+/// nearby avatar dots, self dot, tap hit-testing via
+/// `RadarMapGeometry`, a distance-sorted resident list, a VoiceOver
+/// spatial summary, and a resident action sheet wired to
+/// `SessionBridge`.
 struct RadarScreenView: View {
-    var layout: LayoutPack
+    var layout: LayoutPack? = nil
     var inputs: RadarMountInputs = RadarMountInputs()
 
+    #if canImport(UIKit)
+    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(\.linkpointTheme) private var theme
+    @State private var pollTimer: Timer?
+    @State private var activeModal: RadarScreenModal?
+    @State private var statusBanner: String?
+
+    private var resolvedLayout: LayoutPack {
+        layout ?? theme.layout
+    }
+
+    private var resolvedYawDegrees: CGFloat {
+        if inputs.yawDegrees != 0 {
+            return inputs.yawDegrees
+        }
+        return -CGFloat(bridge.movementBodyYaw) * 180 / .pi
+    }
+
+    private var resolvedSelfPoint: CGPoint {
+        RadarScreenModel.selfCanvasUnitPoint(
+            from: bridge.minimapSnapshot,
+            fallback: inputs.selfPoint
+        )
+    }
+
+    private var isConnected: Bool {
+        if case .connected = bridge.state { return true }
+        return false
+    }
+
+    var body: some View {
+        let snapshot = bridge.minimapSnapshot
+        let residents = snapshot.map(RadarScreenModel.residents(from:)) ?? []
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                followingBanner
+                if let statusBanner {
+                    HStack(spacing: 8) {
+                        Text(statusBanner)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 8)
+                        Button("Dismiss") {
+                            self.statusBanner = nil
+                        }
+                        .font(.footnote)
+                        .frame(minWidth: 44, minHeight: 44)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(theme.scheme.surfaceContainerLow.color, in: RoundedRectangle(cornerRadius: 8))
+                    .accessibilityIdentifier("radar_status_banner")
+                }
+
+                radarScope(snapshot: snapshot, residents: residents)
+                residentList(snapshot: snapshot, residents: residents)
+            }
+            .padding()
+        }
+        .background(theme.scheme.background.color)
+        .onAppear {
+            bridge.refreshMinimap()
+            startPolling()
+        }
+        .onDisappear {
+            stopPolling()
+        }
+        .sheet(item: $activeModal) { modal in
+            switch modal {
+            case .actions(let resident):
+                RadarResidentActionSheet(
+                    resident: resident,
+                    availability: bridge.radarActionAvailability(for: resident),
+                    onSendIM: { text in
+                        guard let uuid = resident.uuid else {
+                            return .disabled(reason: "Resident ID is unavailable for instant messaging.")
+                        }
+                        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !trimmed.isEmpty else {
+                            return .failed(reason: "Enter a message before sending.")
+                        }
+                        if bridge.sendInstantMessage(partnerId: uuid, text: trimmed) {
+                            statusBanner = "Sent IM to \(resident.displayName)."
+                            return .sentInstantMessage(partnerId: uuid, text: trimmed)
+                        }
+                        return .failed(reason: "Could not send instant message.")
+                    },
+                    onPay: {
+                        guard let uuid = resident.uuid else { return }
+                        let target = PaymentTarget.resident(id: uuid, name: resident.displayName)
+                        bridge.openPaymentModal(target)
+                        activeModal = .payment(target)
+                    },
+                    onTeleport: {
+                        let result = bridge.teleportToAvatar(
+                            targetId: resident.uuid,
+                            targetName: resident.displayName,
+                            targetPosition: (x: Float(resident.x), y: Float(resident.y), z: Float(resident.z)),
+                            targetIsCoarse: true
+                        )
+                        if case .startedTeleport = result, bridge.teleportSession != nil {
+                            activeModal = .teleport
+                        }
+                        return result
+                    },
+                    onToggleFollow: {
+                        let availability = bridge.radarActionAvailability(for: resident)
+                        if availability.isFollowingTarget {
+                            bridge.stopFollowingAvatar()
+                            statusBanner = "Stopped following \(resident.displayName)."
+                            return .stoppedFollow
+                        }
+                        guard let uuid = resident.uuid else {
+                            return .disabled(reason: "Resident ID is unavailable for following.")
+                        }
+                        let result = bridge.followAvatar(
+                            targetId: uuid,
+                            targetName: resident.name,
+                            targetPosition: (x: Float(resident.x), y: Float(resident.y), z: Float(resident.z))
+                        )
+                        if case .startedFollow(_, let name) = result {
+                            statusBanner = "Following \(name)."
+                        }
+                        return result
+                    },
+                    onProfile: {
+                        guard let uuid = resident.uuid else {
+                            return .disabled(reason: "Resident ID is unavailable for profile lookup.")
+                        }
+                        return bridge.requestResidentProfile(agentId: uuid, name: resident.name)
+                    },
+                    onMute: {
+                        guard let uuid = resident.uuid else {
+                            return .disabled(reason: "Resident ID is unavailable for muting.")
+                        }
+                        return bridge.muteAvatar(agentId: uuid, name: resident.name)
+                    },
+                    onClose: {
+                        activeModal = nil
+                    }
+                )
+            case .payment(let target):
+                LindenPaymentView(target: target) {
+                    bridge.dismissPaymentModal()
+                    activeModal = nil
+                }
+                .environmentObject(bridge)
+            case .teleport:
+                if let teleportSession = bridge.teleportSession {
+                    TeleportProgressView(
+                        session: teleportSession,
+                        isConnected: isConnected,
+                        onRetry: { bridge.retryTeleport() },
+                        onCancel: {
+                            bridge.cancelTeleportSession()
+                            activeModal = nil
+                        },
+                        onDismiss: {
+                            bridge.cancelTeleportSession()
+                            activeModal = nil
+                        }
+                    )
+                    .onAppear {
+                        bridge.refreshTeleportSession()
+                    }
+                } else {
+                    VStack(spacing: 12) {
+                        Text("Teleport session ended.")
+                            .font(.body)
+                        Button("Done") { activeModal = nil }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.large)
+                    }
+                    .padding()
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var followingBanner: some View {
+        if case .following(_, let targetName, let distance) = bridge.movementAutoPilotState {
+            HStack(spacing: 12) {
+                Image(systemName: "figure.walk")
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Following \(targetName)")
+                        .font(.subheadline)
+                        .fontWeight(.semibold)
+                    Text("\(Int(distance.rounded())) m away")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 8)
+                Button("Stop") {
+                    bridge.stopFollowingAvatar()
+                    statusBanner = "Stopped following \(targetName)."
+                }
+                .buttonStyle(.bordered)
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("radar_stop_following_button")
+            }
+            .padding(12)
+            .background(theme.scheme.primaryContainer.color.opacity(0.35), in: RoundedRectangle(cornerRadius: 10))
+            .accessibilityIdentifier("radar_following_banner")
+        }
+    }
+
+    private func radarScope(snapshot: MinimapSnapshot?, residents: [RadarResident]) -> some View {
+        let spatialSummary = snapshot.map(RadarAccessibility.summarizeMinimap) ?? "Region radar: not connected"
+        let preset = bridge.accessibilitySettings.colourblind
+        let friendColor = AccessibilityCueColors.color(for: .radarFriend, preset: preset)
+            ?? Color(red: 0, green: 0.62, blue: 0.45)
+        let strangerColor = AccessibilityCueColors.color(for: .radarStranger, preset: preset)
+            ?? Color(red: 0.84, green: 0.37, blue: 0)
+        let selfColor = theme.scheme.primary.color
+        let borderColor = theme.scheme.onPrimary.color
+
+        return GeometryReader { proxy in
+            ZStack {
+                RadarScopeOverlayView(
+                    layout: resolvedLayout,
+                    crtEffectsEnabled: CrtEffectsPreference.shared.isEnabled,
+                    yawDegrees: resolvedYawDegrees,
+                    selfPoint: resolvedSelfPoint,
+                    showMapBackdrop: inputs.showMapBackdrop
+                )
+
+                Canvas { context, size in
+                    let width = Float(size.width)
+                    let height = Float(size.height)
+                    let dots = RadarScreenModel.projectedDots(
+                        from: residents,
+                        canvasWidth: width,
+                        canvasHeight: height
+                    )
+                    for dot in dots {
+                        let center = CGPoint(x: CGFloat(dot.canvasX), y: CGFloat(dot.canvasY))
+                        if dot.resident.isFriend || dot.resident.isParty {
+                            let radius: CGFloat = 6
+                            let circleRect = CGRect(
+                                x: center.x - radius,
+                                y: center.y - radius,
+                                width: radius * 2,
+                                height: radius * 2
+                            )
+                            let path = Path(ellipseIn: circleRect)
+                            context.fill(path, with: .color(friendColor))
+                            context.stroke(path, with: .color(borderColor), lineWidth: 1.5)
+                            if dot.resident.isParty {
+                                let outerRect = circleRect.insetBy(dx: -3, dy: -3)
+                                context.stroke(Path(ellipseIn: outerRect), with: .color(friendColor), lineWidth: 1.25)
+                            }
+                        } else {
+                            // Hollow diamond for non-friend residents (shape + color redundancy).
+                            let half: CGFloat = 6
+                            var diamond = Path()
+                            diamond.move(to: CGPoint(x: center.x, y: center.y - half))
+                            diamond.addLine(to: CGPoint(x: center.x + half, y: center.y))
+                            diamond.addLine(to: CGPoint(x: center.x, y: center.y + half))
+                            diamond.addLine(to: CGPoint(x: center.x - half, y: center.y))
+                            diamond.closeSubpath()
+                            context.fill(diamond, with: .color(strangerColor.opacity(0.28)))
+                            context.stroke(diamond, with: .color(strangerColor), lineWidth: 2)
+                        }
+                    }
+
+                    if let selfPos = RadarScreenModel.selfCanvasPoint(
+                        from: snapshot,
+                        canvasWidth: width,
+                        canvasHeight: height
+                    ) {
+                        let center = CGPoint(x: CGFloat(selfPos.x), y: CGFloat(selfPos.y))
+                        let radius: CGFloat = 5.5
+                        let rect = CGRect(
+                            x: center.x - radius,
+                            y: center.y - radius,
+                            width: radius * 2,
+                            height: radius * 2
+                        )
+                        let dotPath = Path(ellipseIn: rect)
+                        context.fill(dotPath, with: .color(selfColor))
+                        context.stroke(dotPath, with: .color(borderColor), lineWidth: 2)
+                    }
+                }
+                .accessibilityHidden(true)
+            }
+            .contentShape(Rectangle())
+            .gesture(
+                SpatialTapGesture().onEnded { value in
+                    guard let hit = RadarScreenModel.hitTestResident(
+                        tapX: Float(value.location.x),
+                        tapY: Float(value.location.y),
+                        canvasWidth: Float(proxy.size.width),
+                        canvasHeight: Float(proxy.size.height),
+                        residents: residents
+                    ) else {
+                        return
+                    }
+                    activeModal = .actions(hit)
+                }
+            )
+        }
+        .aspectRatio(1, contentMode: .fit)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spatialSummary)
+        .accessibilityAddTraits(.isImage)
+        .accessibilityIdentifier("radar_scope_canvas")
+    }
+
+    private func residentList(snapshot: MinimapSnapshot?, residents: [RadarResident]) -> some View {
+        let followingId: UUID? = {
+            if case .following(let targetId, _, _) = bridge.movementAutoPilotState {
+                return targetId
+            }
+            return nil
+        }()
+
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Nearby residents (\(residents.count))")
+                    .font(.headline)
+                Spacer(minLength: 8)
+                if let regionName = snapshot?.regionName, !regionName.isEmpty {
+                    Text(regionName)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            if snapshot == nil {
+                Text("Not connected — the radar is live while connected to a region.")
+                    .font(.body)
+                    .foregroundStyle(.secondary)
+            } else if residents.isEmpty {
+                Text("No other residents nearby in this region.")
+                    .font(.body)
+                    .foregroundStyle(.secondary)
+            } else {
+                LazyVStack(spacing: 8) {
+                    ForEach(residents) { resident in
+                        let isFollowing = followingId != nil && resident.uuid == followingId
+                        Button {
+                            activeModal = .actions(resident)
+                        } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: resident.isFriend ? "person.crop.circle.fill" : "diamond")
+                                    .foregroundStyle(resident.isFriend ? theme.scheme.primary.color : theme.scheme.secondary.color)
+                                    .accessibilityHidden(true)
+
+                                VStack(alignment: .leading, spacing: 2) {
+                                    HStack(spacing: 6) {
+                                        Text(resident.displayName)
+                                            .font(.body)
+                                            .foregroundStyle(theme.scheme.onSurface.color)
+                                            .multilineTextAlignment(.leading)
+                                        if resident.isFriend {
+                                            Text("Friend")
+                                                .font(.caption2)
+                                                .fontWeight(.semibold)
+                                                .padding(.horizontal, 6)
+                                                .padding(.vertical, 2)
+                                                .background(theme.scheme.primaryContainer.color, in: Capsule())
+                                                .foregroundStyle(theme.scheme.onPrimaryContainer.color)
+                                        } else if resident.isParty {
+                                            Text("Party")
+                                                .font(.caption2)
+                                                .fontWeight(.semibold)
+                                                .padding(.horizontal, 6)
+                                                .padding(.vertical, 2)
+                                                .background(theme.scheme.secondaryContainer.color, in: Capsule())
+                                                .foregroundStyle(theme.scheme.onSecondaryContainer.color)
+                                        }
+                                        if isFollowing {
+                                            Text("Following")
+                                                .font(.caption2)
+                                                .fontWeight(.semibold)
+                                                .padding(.horizontal, 6)
+                                                .padding(.vertical, 2)
+                                                .background(theme.scheme.tertiaryContainer.color, in: Capsule())
+                                                .foregroundStyle(theme.scheme.onTertiaryContainer.color)
+                                        }
+                                    }
+                                    if let bearing = resident.bearingWord {
+                                        Text(bearing)
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+
+                                Spacer(minLength: 8)
+
+                                HStack(spacing: 4) {
+                                    Text(resident.distanceText)
+                                        .font(.subheadline)
+                                        .monospacedDigit()
+                                        .foregroundStyle(theme.scheme.onSurface.color)
+                                    if !resident.altitudeGlyph.isEmpty {
+                                        Text(resident.altitudeGlyph)
+                                            .font(.subheadline)
+                                            .fontWeight(.bold)
+                                            .foregroundStyle(theme.scheme.primary.color)
+                                    }
+                                }
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .background(theme.scheme.surfaceContainerLow.color, in: RoundedRectangle(cornerRadius: 10))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(resident.accessibilityLabel)
+                        .accessibilityIdentifier("radar_resident_row_\(resident.id)")
+                    }
+                }
+            }
+        }
+    }
+
+    private func startPolling() {
+        stopPolling()
+        pollTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { _ in
+            Task { @MainActor in
+                bridge.refreshMinimap()
+            }
+        }
+    }
+
+    private func stopPolling() {
+        pollTimer?.invalidate()
+        pollTimer = nil
+    }
+    #else
     var body: some View {
         RadarScopeOverlayView(
-            layout: layout,
+            layout: layout ?? LayoutPacks.default,
             crtEffectsEnabled: CrtEffectsPreference.shared.isEnabled,
             yawDegrees: inputs.yawDegrees,
             selfPoint: inputs.selfPoint,
             showMapBackdrop: inputs.showMapBackdrop
         )
     }
+    #endif
 }
+
+#if canImport(UIKit)
+private enum RadarScreenModal: Identifiable {
+    case actions(RadarResident)
+    case payment(PaymentTarget)
+    case teleport
+
+    var id: String {
+        switch self {
+        case .actions(let resident): return "actions-\(resident.id)"
+        case .payment(let target): return "payment-\(target.id)"
+        case .teleport: return "teleport"
+        }
+    }
+}
+
+/// Action sheet presented when tapping a radar avatar dot or resident row.
+private struct RadarResidentActionSheet: View {
+    let resident: RadarResident
+    let availability: RadarActionAvailability
+    let onSendIM: (String) -> RadarActionDispatchResult
+    let onPay: () -> Void
+    let onTeleport: () -> RadarActionDispatchResult
+    let onToggleFollow: () -> RadarActionDispatchResult
+    let onProfile: () -> RadarActionDispatchResult
+    let onMute: () -> RadarActionDispatchResult
+    let onClose: () -> Void
+
+    @State private var imText = ""
+    @State private var feedbackMessage: String?
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    headerSection
+                    if let feedbackMessage {
+                        Text(feedbackMessage)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("radar_action_feedback")
+                    }
+                    instantMessageSection
+                    actionButtonsSection
+                }
+                .padding()
+            }
+            .navigationTitle(resident.displayName)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close", action: onClose)
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private var headerDetailText: String {
+        var detailParts: [String] = [resident.distanceText]
+        if let bearing = resident.bearingWord {
+            detailParts.append(bearing)
+        }
+        if let alt = resident.altitudeSpoken {
+            detailParts.append(alt)
+        }
+        return detailParts.joined(separator: " · ")
+    }
+
+    private var headerSection: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                Text(resident.displayName)
+                    .font(.headline)
+                if resident.isFriend {
+                    Text("Friend")
+                        .font(.caption)
+                        .fontWeight(.semibold)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(.quaternary, in: Capsule())
+                }
+            }
+            Text(headerDetailText)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            Text("Region coords: \(Int(resident.x.rounded())), \(Int(resident.y.rounded())), \(Int(resident.z.rounded()))")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private var instantMessageSection: some View {
+        let disabledReason = availability.disabledReason(for: .instantMessage)
+        return VStack(alignment: .leading, spacing: 8) {
+            Text("Instant Message")
+                .font(.subheadline)
+                .fontWeight(.semibold)
+            HStack(spacing: 8) {
+                TextField("Message \(resident.displayName)…", text: $imText)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(minHeight: 44)
+                    .disabled(disabledReason != nil)
+                    .accessibilityIdentifier("radar_im_field")
+                Button("Send IM") {
+                    let result = onSendIM(imText)
+                    switch result {
+                    case .sentInstantMessage:
+                        imText = ""
+                        onClose()
+                    case .disabled(let reason), .failed(let reason):
+                        feedbackMessage = reason
+                    default:
+                        break
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .frame(minHeight: 44)
+                .disabled(disabledReason != nil || imText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .accessibilityIdentifier("radar_action_im")
+            }
+            if let disabledReason {
+                Text(disabledReason)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var actionButtonsSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            actionRow(
+                title: "Pay L$",
+                systemImage: "dollarsign.circle",
+                action: .pay,
+                identifier: "radar_action_pay"
+            ) {
+                onPay()
+            }
+
+            actionRow(
+                title: "Teleport to Avatar",
+                systemImage: "location.fill",
+                action: .teleportToAvatar,
+                identifier: "radar_action_teleport"
+            ) {
+                let result = onTeleport()
+                if case .disabled(let reason) = result {
+                    feedbackMessage = reason
+                } else if case .failed(let reason) = result {
+                    feedbackMessage = reason
+                }
+            }
+
+            actionRow(
+                title: availability.isFollowingTarget ? "Stop Following" : "Follow",
+                systemImage: availability.isFollowingTarget ? "hand.raised.fill" : "figure.walk",
+                action: .follow,
+                identifier: "radar_action_follow"
+            ) {
+                let result = onToggleFollow()
+                switch result {
+                case .startedFollow, .stoppedFollow:
+                    onClose()
+                case .disabled(let reason), .failed(let reason):
+                    feedbackMessage = reason
+                default:
+                    break
+                }
+            }
+
+            actionRow(
+                title: "View Profile",
+                systemImage: "person.text.rectangle",
+                action: .profile,
+                identifier: "radar_action_profile"
+            ) {
+                let result = onProfile()
+                if case .disabled(let reason) = result {
+                    feedbackMessage = reason
+                } else if case .failed(let reason) = result {
+                    feedbackMessage = reason
+                }
+            }
+
+            actionRow(
+                title: "Mute",
+                systemImage: "speaker.slash",
+                action: .mute,
+                identifier: "radar_action_mute"
+            ) {
+                let result = onMute()
+                if case .disabled(let reason) = result {
+                    feedbackMessage = reason
+                } else if case .failed(let reason) = result {
+                    feedbackMessage = reason
+                }
+            }
+        }
+    }
+
+    private func actionRow(
+        title: String,
+        systemImage: String,
+        action: RadarActionKind,
+        identifier: String,
+        perform: @escaping () -> Void
+    ) -> some View {
+        let disabledReason = availability.disabledReason(for: action)
+        return VStack(alignment: .leading, spacing: 4) {
+            Button(action: perform) {
+                Label(title, systemImage: systemImage)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            }
+            .buttonStyle(.bordered)
+            .disabled(disabledReason != nil)
+            .accessibilityIdentifier(identifier)
+            if let disabledReason {
+                Text(disabledReason)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("\(identifier)_disabled_reason")
+            }
+        }
+    }
+}
+#endif
 
 // MARK: - Dispatcher
 
@@ -203,6 +866,21 @@ enum AppContentDispatcher {
         case map
         case world
         case more
+    }
+
+    /// Pure, testable More-hub destination routing.
+    enum MoreDestination: Equatable {
+        case outfits
+        case hostHandled
+    }
+
+    static func moreDestination(for screen: MoreScreen) -> MoreDestination {
+        switch screen {
+        case .outfits:
+            return .outfits
+        default:
+            return .hostHandled
+        }
     }
 
     static func screenKind(for tab: DesignPackTab) -> ScreenKind {
@@ -299,6 +977,7 @@ struct AppContentDispatcherView: View {
 
     @State private var internalSelectedTab: DesignPackTab
     @State private var visitedTabs: Set<DesignPackTab>
+    @State private var showingOutfits = false
 
     init(
         layout: LayoutPack,
@@ -360,6 +1039,9 @@ struct AppContentDispatcherView: View {
         .onChange(of: activeTab) { _, tab in
             visitedTabs.insert(tab)
         }
+        .sheet(isPresented: $showingOutfits) {
+            OutfitsView()
+        }
     }
 
     /// The tab→screen switch (D-MOUNT-1): the single content
@@ -410,7 +1092,12 @@ struct AppContentDispatcherView: View {
                     accountLabel: more.accountLabel,
                     presenceStatus: more.presenceStatus,
                     onOpenProfile: more.onOpenProfile,
-                    onOpenScreen: more.onOpenScreen
+                    onOpenScreen: { screen in
+                        if AppContentDispatcher.moreDestination(for: screen) == .outfits {
+                            showingOutfits = true
+                        }
+                        more.onOpenScreen(screen)
+                    }
                 )
                 .opacity(activeTab == .more ? 1 : 0)
                 .allowsHitTesting(activeTab == .more)
