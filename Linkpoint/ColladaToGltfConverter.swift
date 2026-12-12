@@ -446,7 +446,7 @@ enum ColladaToGltfConverter {
                 arr.withUnsafeBytes { bin.append(contentsOf: $0) }
                 #else
                 bin.count = offset + byteLength
-                bin.withUnsafeMutableBytes { rawBuf in
+                bin.withUnsafeMutableBytes { (rawBuf: UnsafeMutableRawBufferPointer) in
                     var dst = offset
                     for v in arr {
                         let bits = v.bitPattern
@@ -469,7 +469,7 @@ enum ColladaToGltfConverter {
                 let byteLength = indices.count * 2
                 if byteLength > 0 {
                     bin.count = offset + byteLength
-                    bin.withUnsafeMutableBytes { rawBuf in
+                    bin.withUnsafeMutableBytes { (rawBuf: UnsafeMutableRawBufferPointer) in
                         var dst = offset
                         for i in indices {
                             let v = UInt16(clamping: i)
@@ -485,7 +485,7 @@ enum ColladaToGltfConverter {
                 let byteLength = indices.count * 4
                 if byteLength > 0 {
                     bin.count = offset + byteLength
-                    bin.withUnsafeMutableBytes { rawBuf in
+                    bin.withUnsafeMutableBytes { (rawBuf: UnsafeMutableRawBufferPointer) in
                         var dst = offset
                         for i in indices {
                             let v = UInt32(max(0, i))
