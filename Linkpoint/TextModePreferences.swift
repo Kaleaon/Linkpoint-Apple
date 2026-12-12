@@ -101,26 +101,38 @@ struct TextModePreferences: Equatable {
 
     // MARK: - Per-account persistence (UserDefaults, v1 text)
 
+    private static let prefsDomain = "textmode"
+
     /// One key per account: the grid key and the avatar name the
     /// bridge logged in with. No password or token ever lives here.
     static func prefsKey(gridKey: String, name: String) -> String {
-        "linkpoint.textmode.\(gridKey):\(name)"
+        AccountUserDefaults.key(domain: prefsDomain, gridKey: gridKey, name: name)
     }
 
     /// Load the stored preferences for an account, or the viewer
     /// defaults when nothing was ever stored. A corrupt stored
     /// string parses fail-safe to the defaults — the same guarantee
     /// as the core's parse, applied on this side too.
-    static func load(gridKey: String, name: String) -> TextModePreferences {
-        let key = prefsKey(gridKey: gridKey, name: name)
-        guard let text = UserDefaults.standard.string(forKey: key) else {
+    static func load(gridKey: String, name: String, defaults: UserDefaults = .standard) -> TextModePreferences {
+        guard let text = AccountUserDefaults.loadString(
+            domain: prefsDomain,
+            gridKey: gridKey,
+            name: name,
+            defaults: defaults
+        ) else {
             return .default
         }
         return parse(text)
     }
 
     /// Store these preferences for an account, as the core's v1 text.
-    func save(gridKey: String, name: String) {
-        UserDefaults.standard.set(serialize(), forKey: Self.prefsKey(gridKey: gridKey, name: name))
+    func save(gridKey: String, name: String, defaults: UserDefaults = .standard) {
+        AccountUserDefaults.saveString(
+            serialize(),
+            domain: Self.prefsDomain,
+            gridKey: gridKey,
+            name: name,
+            defaults: defaults
+        )
     }
 }
