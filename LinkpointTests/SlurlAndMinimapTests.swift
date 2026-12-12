@@ -314,6 +314,20 @@ final class SlurlAndMinimapTests: XCTestCase {
         XCTAssertNotEqual(snap1, snapYawChanged)
     }
 
+    func testMinimapParseClampedCoordinate() {
+        XCTAssertEqual(MinimapGeometry.parseClampedCoordinate("128"), 128)
+        XCTAssertEqual(MinimapGeometry.parseClampedCoordinate("  64.5  "), 64.5)
+        XCTAssertEqual(MinimapGeometry.parseClampedCoordinate("0"), 0)
+        XCTAssertEqual(MinimapGeometry.parseClampedCoordinate("256"), 256)
+        XCTAssertEqual(MinimapGeometry.parseClampedCoordinate("-12.5"), 0)
+        XCTAssertEqual(MinimapGeometry.parseClampedCoordinate("300"), 256)
+        XCTAssertNil(MinimapGeometry.parseClampedCoordinate(""))
+        XCTAssertNil(MinimapGeometry.parseClampedCoordinate("   "))
+        XCTAssertNil(MinimapGeometry.parseClampedCoordinate("abc"))
+        XCTAssertNil(MinimapGeometry.parseClampedCoordinate("nan"))
+        XCTAssertNil(MinimapGeometry.parseClampedCoordinate("inf"))
+    }
+
     func testMinimapRotatedProjectionAndEdgeClamping() {
         // Heading 90° (facing East): a marker 64 m East is straight up; 64 m South is straight right; 64 m North is straight left.
         let eastAhead = MinimapGeometry.point(

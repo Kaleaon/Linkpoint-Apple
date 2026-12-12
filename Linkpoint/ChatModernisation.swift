@@ -304,43 +304,32 @@ enum GroupSnoozeStore {
     /// v1`), not in the name.
     static let fileName = "group-snooze.txt"
 
+    private static let store = AccountFileStore(
+        category: "group-snooze",
+        sanitizationPolicy: .preserveUnderscoreRuns
+    )
+
     /// The account's snooze directory:
     /// Application Support/linkpoint/group-snooze/<grid>_<name>/.
     static func settingsDirectory(gridKey: String, name: String) -> URL? {
-        guard let support = FileManager.default.urls(
-            for: .applicationSupportDirectory, in: .userDomainMask
-        ).first else {
-            return nil
-        }
-        let account = "\(AppearanceStore.sanitize(gridKey))_\(AppearanceStore.sanitize(name))"
-        return support
-            .appendingPathComponent("linkpoint", isDirectory: true)
-            .appendingPathComponent("group-snooze", isDirectory: true)
-            .appendingPathComponent(account, isDirectory: true)
+        store.directory(gridKey: gridKey, name: name)
     }
 
     /// The account's settings file URL.
     static func settingsURL(gridKey: String, name: String) -> URL? {
-        settingsDirectory(gridKey: gridKey, name: name)?
-            .appendingPathComponent(fileName, isDirectory: false)
+        store.fileURL(fileName: fileName, gridKey: gridKey, name: name)
     }
 
     /// True when the account has a settings file on disk.
     static func exists(gridKey: String, name: String) -> Bool {
-        guard let url = settingsURL(gridKey: gridKey, name: name) else {
-            return false
-        }
-        return FileManager.default.fileExists(atPath: url.path)
+        store.exists(fileName: fileName, gridKey: gridKey, name: name)
     }
 
     /// Load the account's settings file text, or nil when there
     /// is no file (the bridge then snoozes nothing). A file that
     /// cannot be decoded as UTF-8 is treated as absent.
     static func load(gridKey: String, name: String) -> String? {
-        guard let url = settingsURL(gridKey: gridKey, name: name) else {
-            return nil
-        }
-        return try? String(contentsOf: url, encoding: .utf8)
+        store.loadString(fileName: fileName, gridKey: gridKey, name: name)
     }
 
     /// Save settings text as the account's settings file,
@@ -349,18 +338,7 @@ enum GroupSnoozeStore {
     /// pretending the save landed.
     @discardableResult
     static func save(_ text: String, gridKey: String, name: String) -> Bool {
-        guard let url = settingsURL(gridKey: gridKey, name: name),
-              let directory = settingsDirectory(gridKey: gridKey, name: name) else {
-            return false
-        }
-        do {
-            try FileManager.default.createDirectory(
-                at: directory, withIntermediateDirectories: true)
-            try text.write(to: url, atomically: true, encoding: .utf8)
-            return true
-        } catch {
-            return false
-        }
+        store.saveString(text, fileName: fileName, gridKey: gridKey, name: name)
     }
 }
 
