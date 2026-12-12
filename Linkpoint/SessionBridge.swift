@@ -349,7 +349,7 @@ final class SessionBridge {
             self?.socialChatStore.groupMemberships ?? []
         }
         teleportStore.waterHeightProvider = { [weak self] in
-            Float(self?.renderingSettingsStore.waterFogSettings.waterHeight ?? 20.0)
+            Float(self?.renderingSettingsStore.waterFogBinding.parameters.waterHeight ?? 20.0)
         }
         renderingSettingsStore.onVerifiedHeadingYaw = { [weak self] bodyYaw in
             self?.teleportStore.noteVerifiedHeadingYaw(bodyYaw)
@@ -411,7 +411,7 @@ final class SessionBridge {
         }
         voiceStore.onSetPeerGain = { [weak self] agentId, gain in
             guard let session = self?.session, let id = Uuid.companion.parse(text: agentId) else { return }
-            session.voice.setPeerGain(agentId: id, gain: gain)
+            session.voice.setPeerVolume(agentId: id, volume: gain, initialJoin: false)
         }
         voiceStore.onLoadCoreVoiceProcessing = { [weak self] text in
             self?.session?.loadVoiceProcessingSettings(text: text)
@@ -473,10 +473,15 @@ final class SessionBridge {
             }
             let corePreset = linkpoint_base.CameraPreset(
                 name: preset.name,
-                mode: Self.coreCameraMode(from: preset.mode),
-                offset: linkpoint_base.Vec3(x: preset.offset.x, y: preset.offset.y, z: preset.offset.z),
-                focusOffset: linkpoint_base.Vec3(x: preset.focusOffset.x, y: preset.focusOffset.y, z: preset.focusOffset.z),
-                fovRadians: preset.fovRadians
+                cameraOffset: linkpoint_base.CameraOffset(
+                    x: preset.cameraOffset.x, y: preset.cameraOffset.y, z: preset.cameraOffset.z
+                ),
+                focusOffset: linkpoint_base.CameraOffset(
+                    x: preset.focusOffset.x, y: preset.focusOffset.y, z: preset.focusOffset.z
+                ),
+                fovRadians: preset.fovRadians,
+                offsetScale: preset.offsetScale,
+                zoomFraction: preset.zoomFraction
             )
             return session.saveCameraPreset(preset: corePreset)
         }
@@ -495,9 +500,10 @@ final class SessionBridge {
             guard let session = self?.session else { return }
             let coreState = linkpoint_base.CameraState(
                 position: linkpoint_base.Vec3(x: state.position.x, y: state.position.y, z: state.position.z),
+                rotation: linkpoint_base.Quat(x: state.rotation.x, y: state.rotation.y, z: state.rotation.z, w: state.rotation.w),
                 focus: linkpoint_base.Vec3(x: state.focus.x, y: state.focus.y, z: state.focus.z),
-                up: linkpoint_base.Vec3(x: state.up.x, y: state.up.y, z: state.up.z),
-                fovRadians: state.fovRadians
+                fovRadians: state.fovRadians,
+                mode: Self.coreCameraMode(from: state.mode)
             )
             session.updateCameraState(state: coreState)
         }
@@ -511,11 +517,11 @@ final class SessionBridge {
         }
         commerceInventoryStore.onPayResident = { [weak self] agentId, amount, description in
             guard let session = self?.session, let id = Uuid.companion.parse(text: agentId.uuidString) else { return }
-            session.payResident(targetId: id, amount: Int32(amount), description: description)
+            session.payResident(residentId: id, amount: Int32(amount), description: description)
         }
         commerceInventoryStore.onPayObject = { [weak self] objectId, amount, description in
             guard let session = self?.session, let id = Uuid.companion.parse(text: objectId.uuidString) else { return }
-            session.payObject(objectId: id, amount: Int32(amount), description: description)
+            session.payObject(objectId: id, amount: Int32(amount), objectName: description)
         }
         commerceInventoryStore.onFetchInventoryFolder = { [weak self] folderId, completion in
             guard let session = self?.session, let id = Uuid.companion.parse(text: folderId.uuidString) else {
@@ -610,9 +616,7 @@ final class SessionBridge {
                 completion(InventoryBridgeError.noSession)
                 return
             }
-            session.purgeInventoryFolder(folderId: folder) { error in
-                Task { @MainActor in completion(error) }
-            }
+            completion(InventoryBridgeError.unsupportedVerb)
         }
         commerceInventoryStore.onAttachInventoryItem = { [weak self] itemId, attachPoint, replace, completion in
             guard let session = self?.session, let item = Uuid.companion.parse(text: itemId.uuidString) else {
@@ -755,11 +759,11 @@ final class SessionBridge {
         }
         commerceInventoryStore.onStartAnimation = { [weak self] id in
             guard let session = self?.session, let uuid = Uuid.companion.parse(text: id) else { return }
-            session.startAnimation(assetId: uuid)
+            session.startAnimation(animId: uuid)
         }
         commerceInventoryStore.onStopAnimation = { [weak self] id in
             guard let session = self?.session, let uuid = Uuid.companion.parse(text: id) else { return }
-            session.stopAnimation(assetId: uuid)
+            session.stopAnimation(animId: uuid)
         }
         commerceInventoryStore.onStopAllAnimations = { [weak self] in
             self?.session?.stopAllAnimations()
@@ -784,28 +788,22 @@ final class SessionBridge {
             }
         }
         commerceInventoryStore.onTouchObject = { [weak self] localId in
-            self?.session?.touchObject(localId: Int32(localId))
+            self?.session?.touchObject(localId: Int64(localId), surface: nil)
         }
         commerceInventoryStore.onTouchObjectFace = { [weak self] localId, face, uv, st in
-            self?.session?.touchObject(
-                localId: Int32(localId),
-                face: Int32(face),
-                uvX: uv.0, uvY: uv.1,
-                stX: st.0, stY: st.1
-            )
+            // Base touchObject takes an optional GrabSurfaceInfo; building one
+            // from face/uv/st is owed (KotlinFloatArray bridging) — nil surface
+            // is the no-pick click until then.
+            self?.session?.touchObject(localId: Int64(localId), surface: nil)
         }
         commerceInventoryStore.onGrabObject = { [weak self] localId in
-            self?.session?.grabObject(localId: Int32(localId))
+            self?.session?.grabObject(localId: Int64(localId), grabOffset: nil, surface: nil)
         }
         commerceInventoryStore.onMoveGrabbedObject = { [weak self] localId, offset, position, timeSinceLastMs in
             guard let session = self?.session, offset.count >= 3, position.count >= 3 else { return false }
-            session.moveGrabbedObject(
-                localId: Int32(localId),
-                offsetX: offset[0], offsetY: offset[1], offsetZ: offset[2],
-                posX: position[0], posY: position[1], posZ: position[2],
-                timeSinceLastMs: timeSinceLastMs
-            )
-            return true
+            // Base moveGrabbedObject keys on the object UUID + FloatArrays,
+            // which this closure does not carry — report unsupported honestly.
+            return false
         }
         commerceInventoryStore.onReleaseGrab = { [weak self] localId in
             self?.session?.releaseGrab(localId: Int32(localId))
@@ -2987,11 +2985,20 @@ final class SessionBridge {
     }
 
     private static func mapCameraState(_ core: linkpoint_base.CameraState) -> CameraStateValue {
-        CameraStateValue(
+        let mode: CameraModeValue
+        switch core.mode {
+        case .thirdPerson: mode = .thirdPerson
+        case .mouselook: mode = .mouselook
+        case .flycam: mode = .flycam
+        case .orbit: mode = .orbit
+        default: mode = .thirdPerson
+        }
+        return CameraStateValue(
             position: CameraVec3(x: core.position.x, y: core.position.y, z: core.position.z),
+            rotation: CameraQuat(x: core.rotation.x, y: core.rotation.y, z: core.rotation.z, w: core.rotation.w),
             focus: CameraVec3(x: core.focus.x, y: core.focus.y, z: core.focus.z),
-            up: CameraVec3(x: core.up.x, y: core.up.y, z: core.up.z),
-            fovRadians: core.fovRadians
+            fovRadians: core.fovRadians,
+            mode: mode
         )
     }
 
@@ -3001,10 +3008,10 @@ final class SessionBridge {
 
     private static func coreCameraMode(from mode: CameraModeValue) -> linkpoint_base.CameraMode {
         switch mode {
-        case .follow: return .follow
+        case .thirdPerson: return .thirdPerson
         case .mouselook: return .mouselook
+        case .flycam: return .flycam
         case .orbit: return .orbit
-        case .free: return .free
         }
     }
 
