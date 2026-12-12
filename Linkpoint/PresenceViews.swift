@@ -124,6 +124,21 @@ extension MorePresenceStatus {
     }
 }
 
+extension PresenceConfig {
+    // s1127: synthesized Codable does not use property defaults
+    // for missing keys — a partial/old blob failed the whole
+    // decode and silently reset presence to Online defaults.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        status = try c.decodeIfPresent(PresenceStatus.self, forKey: .status) ?? .online
+        awayMessage = try c.decodeIfPresent(String.self, forKey: .awayMessage)
+            ?? Self.defaultAwayMessage
+        busyMessage = try c.decodeIfPresent(String.self, forKey: .busyMessage)
+            ?? Self.defaultBusyMessage
+        busyAutoDeclineTp = try c.decodeIfPresent(Bool.self, forKey: .busyAutoDeclineTp) ?? true
+    }
+}
+
 /// Editable presence configuration, persisted locally
 /// (Android `PresenceConfig`, PresenceAndAo.kt:28-46).
 struct PresenceConfig: Codable, Equatable {
@@ -132,30 +147,14 @@ struct PresenceConfig: Codable, Equatable {
     var busyMessage: String = PresenceConfig.defaultBusyMessage
     var busyAutoDeclineTp: Bool = true
 
+    private enum CodingKeys: String, CodingKey {
+        case status, awayMessage, busyMessage, busyAutoDeclineTp
+    }
+
     static let defaultAwayMessage =
         "I am currently away from my device and will reply when I return."
     static let defaultBusyMessage =
         "I am in Busy mode right now and cannot respond to messages."
-
-    init(
-        status: PresenceStatus = .online,
-        awayMessage: String = PresenceConfig.defaultAwayMessage,
-        busyMessage: String = PresenceConfig.defaultBusyMessage,
-        busyAutoDeclineTp: Bool = true
-    ) {
-        self.status = status
-        self.awayMessage = awayMessage
-        self.busyMessage = busyMessage
-        self.busyAutoDeclineTp = busyAutoDeclineTp
-    }
-
-    init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        status = try container.decodeIfPresent(PresenceStatus.self, forKey: .status) ?? .online
-        awayMessage = try container.decodeIfPresent(String.self, forKey: .awayMessage) ?? Self.defaultAwayMessage
-        busyMessage = try container.decodeIfPresent(String.self, forKey: .busyMessage) ?? Self.defaultBusyMessage
-        busyAutoDeclineTp = try container.decodeIfPresent(Bool.self, forKey: .busyAutoDeclineTp) ?? true
-    }
 
     /// Android `activeAutoReplyText()`: nil when Online, else
     /// the message with a blank falling back to the default.
