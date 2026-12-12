@@ -47,6 +47,7 @@ import SwiftUI
 /// — the per-account file needs the remembered account, or
 /// the value is held pending for the next login).
 struct AccessibilitySettingsView: View {
+    var embeddedInNavigationStack: Bool = false
     @EnvironmentObject private var bridge: SessionBridge
     @Environment(\.dismiss) private var dismiss
 
@@ -93,7 +94,16 @@ struct AccessibilitySettingsView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        if embeddedInNavigationStack {
+            content
+        } else {
+            NavigationStack {
+                content
+            }
+        }
+    }
+
+    private var content: some View {
             Form {
                 Section("Text size") {
                     Picker("Text size", selection: $stagedTextScale) {
@@ -191,8 +201,10 @@ struct AccessibilitySettingsView: View {
             }
             .navigationTitle("Accessibility")
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                if !embeddedInNavigationStack {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { dismiss() }
+                    }
                 }
             }
             .onAppear {
@@ -201,7 +213,6 @@ struct AccessibilitySettingsView: View {
             .onChange(of: bridge.accessibilitySettings) { _, _ in
                 seedStaged()
             }
-        }
     }
 
     /// Seed the staged values from the saved settings — on
@@ -319,7 +330,7 @@ struct AccessibilityRemapView: View {
                 }
 
                 Section("Keyboard — Avatar mode") {
-                    Text("Rebinding a key needs the keyboard/controller input path — GameController + UIKeyCommand wiring is a follow-up. Hold/toggle choices below save now.")
+                    Text("Live hardware keyboard and game controller rebinding is available in Settings → Controls. This legacy Accessibility remap table still saves hold/toggle choices per account.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                     ForEach(AccessibilityRemapAction.avatarActions, id: \.label) { action in

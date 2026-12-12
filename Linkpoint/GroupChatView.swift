@@ -62,30 +62,20 @@ import UIKit
 /// group and clears, exactly like the trunk's LaunchedEffect on
 /// `groupTarget`.
 struct GroupChatView: View {
+    var embeddedInNavigationStack: Bool = false
     @EnvironmentObject private var bridge: SessionBridge
     @State private var openGroupId: UUID?
     @State private var openGroupName = ""
 
     var body: some View {
-        NavigationStack {
-            Group {
-                if let groupId = openGroupId {
-                    GroupSessionView(
-                        groupId: groupId,
-                        groupName: openGroupName,
-                        onBack: { openGroupId = nil }
-                    )
-                } else {
-                    GroupConversationListView(
-                        onOpen: { id, name in
-                            openGroupId = id
-                            openGroupName = name
-                        }
-                    )
+        Group {
+            if embeddedInNavigationStack {
+                content
+            } else {
+                NavigationStack {
+                    content
                 }
             }
-            .navigationTitle("Groups")
-            .navigationBarTitleDisplayMode(.inline)
         }
         .onAppear {
             bridge.refreshGroupChat()
@@ -97,6 +87,27 @@ struct GroupChatView: View {
                 bridge.consumeGroupTarget()
             }
         }
+    }
+
+    private var content: some View {
+        Group {
+            if let groupId = openGroupId {
+                GroupSessionView(
+                    groupId: groupId,
+                    groupName: openGroupName,
+                    onBack: { openGroupId = nil }
+                )
+            } else {
+                GroupConversationListView(
+                    onOpen: { id, name in
+                        openGroupId = id
+                        openGroupName = name
+                    }
+                )
+            }
+        }
+        .navigationTitle("Groups")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -414,6 +425,8 @@ private struct GroupSessionNoticeListView: View {
 /// the trunk's primary / tertiary split, translated to the iOS
 /// theme (no palette values invented).
 private struct GroupTranscriptView: View {
+    @Environment(\.linkpointReduceMotion) private var linkpointReduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     let lines: [GroupChatEntry]
 
     var body: some View {
@@ -471,7 +484,10 @@ private struct GroupTranscriptView: View {
             }
             .onChange(of: lines.count) { _, _ in
                 if let last = lines.last {
-                    if UIAccessibility.isReduceMotionEnabled {
+                    if AccessibilityMotion.shouldReduceMotion(
+                        inApp: linkpointReduceMotion,
+                        system: systemReduceMotion
+                    ) {
                         proxy.scrollTo(last.id, anchor: .bottom)
                     } else {
                         withAnimation {
@@ -560,7 +576,6 @@ private struct GroupSessionComposerView: View {
 /// shares a temp .ics file through ShareLink; the file is written
 /// fresh on every tap, never cached as a calendar event.
 struct GroupNoticeCardView: View {
-    @EnvironmentObject private var bridge: SessionBridge
     let notice: GroupNoticeRow
     var showGroupName: Bool = true
 
@@ -600,9 +615,14 @@ struct GroupNoticeCardView: View {
             }
             HStack {
                 Spacer()
-                if let url = icsFileURL(for: notice) {
+                let transferable = GroupNoticeIcsTransferable(notice: notice)
+                if transferable.canExport {
+                    let previewTitle = notice.subject.isEmpty ? "Group Notice" : notice.subject
                     if isEventLike {
-                        ShareLink(item: url) {
+                        ShareLink(
+                            item: transferable,
+                            preview: SharePreview(previewTitle, image: Image(systemName: "calendar"))
+                        ) {
                             Label("Add Event (.ics)", systemImage: "calendar")
                         }
                         .buttonStyle(.borderedProminent)
@@ -610,7 +630,10 @@ struct GroupNoticeCardView: View {
                         .frame(minHeight: 48)
                         .accessibilityIdentifier("notice_export_ics_\(notice.id.uuidString)")
                     } else {
-                        ShareLink(item: url) {
+                        ShareLink(
+                            item: transferable,
+                            preview: SharePreview(previewTitle, image: Image(systemName: "calendar"))
+                        ) {
                             Label("Export .ics", systemImage: "calendar")
                         }
                         .buttonStyle(.bordered)
@@ -625,22 +648,6 @@ struct GroupNoticeCardView: View {
         .background(Color.secondary.opacity(0.12))
         .clipShape(RoundedRectangle(cornerRadius: 12))
         .accessibilityIdentifier("group_notice_card_\(notice.id.uuidString)")
-    }
-
-    /// Write the notice's .ics text to a temp file for the
-    /// ShareLink. A nil build (unbuildable event) hides the
-    /// export button rather than sharing a broken file.
-    private func icsFileURL(for notice: GroupNoticeRow) -> URL? {
-        let event = GroupIcs.event(for: notice)
-        guard let text = GroupIcs.build(event) else { return nil }
-        let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent(GroupIcs.fileName(summary: event.summary))
-        do {
-            try text.write(to: url, atomically: true, encoding: .utf8)
-            return url
-        } catch {
-            return nil
-        }
     }
 }
 
