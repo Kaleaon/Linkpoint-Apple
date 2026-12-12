@@ -457,6 +457,22 @@ struct DetachedConversationSheet: View {
                     }
                     .padding(.vertical, 6)
                 }
+                if let typing = socialChatStore.typingIndicatorText(for: partnerId, partnerName: partnerName) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "ellipsis.bubble")
+                            .linkpointFont(.caption)
+                            .foregroundStyle(Color.accentColor)
+                            .accessibilityHidden(true)
+                        Text(typing)
+                            .linkpointFont(.caption)
+                            .italic()
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 4)
+                    .accessibilityIdentifier("detached_im_typing_indicator")
+                }
                 if let currentError = errorFeedback.currentError {
                     ActionErrorBanner(
                         message: currentError.message,
@@ -493,6 +509,16 @@ struct DetachedConversationSheet: View {
                     }
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("detached_conversation_reattach_button")
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    Button {
+                        socialChatStore.openResidentProfile(id: partnerId, fallbackName: partnerName)
+                    } label: {
+                        Image(systemName: "person.crop.circle")
+                            .frame(minWidth: 44, minHeight: 44)
+                    }
+                    .accessibilityIdentifier("detached_conversation_profile_button")
+                    .accessibilityLabel("Open profile for \(partnerName)")
                 }
             }
         }
