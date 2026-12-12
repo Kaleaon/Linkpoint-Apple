@@ -1016,19 +1016,26 @@ public struct DockedSessionView: View {
                     // then, and the corner would duplicate it).
                     if window.showsMinimapCorner() {
                         let geo = LpLayoutModel.geometryFor(window.state.packKey)
-                        window.panelView(id: "map")
-                            .frame(
-                                width: CGFloat(geo.minimapSizeDp),
-                                height: CGFloat(geo.minimapSizeDp))
-                            .offset(
-                                x: proxy.size.width - CGFloat(geo.minimapSizeDp),
-                                y: proxy.size.height
-                                    - CGFloat(geo.chatBarHeightDp)
-                                    - CGFloat(geo.minimapSizeDp))
-                            .onTapGesture { window.raisePanel("map") }
-                            .linkpointLandmarkRegion(
-                                "Minimap — tap to open the full map",
-                                sortPriority: 2)
+                        AccessiblePanelTrigger(
+                            accessibilityLabel: "Map — open the full map",
+                            action: { window.raisePanel("map") }
+                        ) {
+                            window.panelView(id: "map")
+                                .frame(
+                                    width: CGFloat(geo.minimapSizeDp),
+                                    height: CGFloat(geo.minimapSizeDp))
+                        }
+                        .frame(
+                            width: CGFloat(geo.minimapSizeDp),
+                            height: CGFloat(geo.minimapSizeDp))
+                        .offset(
+                            x: proxy.size.width - CGFloat(geo.minimapSizeDp),
+                            y: proxy.size.height
+                                - CGFloat(geo.chatBarHeightDp)
+                                - CGFloat(geo.minimapSizeDp))
+                        .linkpointLandmarkRegion(
+                            "Minimap — tap to open the full map",
+                            sortPriority: 2)
                     }
 
                     // MORE · LEGACY — the unmigrated panels.

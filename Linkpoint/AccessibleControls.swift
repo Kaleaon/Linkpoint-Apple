@@ -71,6 +71,23 @@ import SwiftUI
 import UIKit
 #endif
 
+/// The announcement priority a call site expresses.
+/// `.polite` queues behind ongoing VoiceOver speech
+/// (`NSAttributedString.Key.accessibilitySpeechQueueAnnouncement = true`);
+/// `.assertive` interrupts ongoing speech immediately (`false`).
+enum LinkpointAnnouncementPriority: Equatable {
+    case polite
+    case assertive
+}
+
+/// Pure-Swift announcement payload describing a normalized VoiceOver
+/// announcement and whether it should queue behind ongoing speech.
+struct AccessibilityAnnouncementPayload: Equatable {
+    let text: String
+    let priority: LinkpointAnnouncementPriority
+    let queueBehindSpeech: Bool
+}
+
 /// The domain value units a labeled slider announces, mirroring
 /// the trunk's SliderValueUnit one-to-one (same order, same
 /// formats — D90.3).
@@ -343,6 +360,42 @@ enum AccessibleControlsDefaults {
         }
         return "\(entries.count) new messages. Latest from \(sender): \(latestBody)"
     }
+
+    /// Normalizes a VoiceOver announcement string by trimming surrounding
+    /// whitespace and newlines, suppressing blank strings (`nil`), and
+    /// mapping `priority` to `queueBehindSpeech` (`true` for `.polite`,
+    /// `false` for `.assertive`).
+    static func announcementPayload(
+        _ text: String?,
+        priority: LinkpointAnnouncementPriority
+    ) -> AccessibilityAnnouncementPayload? {
+        guard let raw = text else { return nil }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        return AccessibilityAnnouncementPayload(
+            text: trimmed,
+            priority: priority,
+            queueBehindSpeech: priority == .polite
+        )
+    }
+
+    /// Pure deduplication helper for `LinkpointLiveRegionModifier`:
+    /// suppresses consecutive identical trimmed announcements when SwiftUI
+    /// re-renders an unchanged status string, and resets `nextLastAnnounced`
+    /// to `nil` when the status clears so a later recurrence speaks again.
+    static func resolveLiveRegionAnnouncement(
+        _ text: String?,
+        priority: LinkpointAnnouncementPriority,
+        lastAnnounced: String?
+    ) -> (payload: AccessibilityAnnouncementPayload?, nextLastAnnounced: String?) {
+        guard let payload = announcementPayload(text, priority: priority) else {
+            return (nil, nil)
+        }
+        if payload.text == lastAnnounced {
+            return (nil, lastAnnounced)
+        }
+        return (payload, payload.text)
+    }
 }
 
 // MARK: - Teleport milestones (the trunk's TELEPORT_MILESTONES)
@@ -506,28 +559,31 @@ extension AccessibleControlsDefaults {
 
 // MARK: - Live-region announcements (D90.2)
 
-/// The announcement priority a call site expresses. iOS has no
-/// LiveRegionMode: both priorities post a VoiceOver
-/// `.announcement`; assertive posts immediately on the state
-/// change, polite posts through the same path — the distinction
-/// is the call-site convention, and the ordering (assertive
-/// first, polite queued behind it) is what the coalescer and
-/// the views preserve. TODO(first-VoiceOver-leg): verify
-/// VoiceOver speaks the assertive-first ordering on device.
-enum LinkpointAnnouncementPriority {
-    case polite
-    case assertive
-}
-
-/// Posts VoiceOver announcements. A blank string posts nothing
-/// — a cleared status never speaks.
+/// Posts VoiceOver announcements with explicit speech queuing priority.
+/// `.polite` sets `.accessibilitySpeechQueueAnnouncement = true` so
+/// notices wait for ongoing speech; `.assertive` sets it to `false` so
+/// critical errors and conflicts interrupt immediately. Blank or
+/// whitespace-only strings never post a notification.
 enum LinkpointAccessibilityAnnouncer {
+    static func attributedAnnouncement(
+        for payload: AccessibilityAnnouncementPayload
+    ) -> NSAttributedString {
+        NSAttributedString(
+            string: payload.text,
+            attributes: [
+                .accessibilitySpeechQueueAnnouncement: payload.queueBehindSpeech
+            ]
+        )
+    }
+
     static func announce(
         _ text: String, priority: LinkpointAnnouncementPriority
     ) {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        UIAccessibility.post(notification: .announcement, argument: trimmed)
+        guard let payload = AccessibleControlsDefaults.announcementPayload(
+            text, priority: priority
+        ) else { return }
+        let attributed = attributedAnnouncement(for: payload)
+        UIAccessibility.post(notification: .announcement, argument: attributed)
     }
 
     static func announcePolite(_ text: String) {
@@ -541,29 +597,33 @@ enum LinkpointAccessibilityAnnouncer {
 
 /// The live-region view modifier: when `announcement` becomes a
 /// non-empty string (on appear or on change), posts it to
-/// VoiceOver at `priority`. It does NOT touch the accessibility
-/// tree — the view keeps whatever label its own content gives
-/// it; the modifier only speaks the status. This is the iOS
-/// translation of the trunk's linkpointPoliteStatus /
-/// linkpointAssertiveAlert (which set liveRegion + content
-/// description on the semantics node — iOS has no such node).
+/// VoiceOver at `priority` without moving VoiceOver focus, while
+/// suppressing duplicate consecutive announcements on SwiftUI re-renders.
 private struct LinkpointLiveRegionModifier: ViewModifier {
     let announcement: String?
     let priority: LinkpointAnnouncementPriority
+    @State private var lastAnnounced: String?
+
+    private func emitIfNeeded(_ raw: String?) {
+        let resolution = AccessibleControlsDefaults.resolveLiveRegionAnnouncement(
+            raw,
+            priority: priority,
+            lastAnnounced: lastAnnounced
+        )
+        lastAnnounced = resolution.nextLastAnnounced
+        if let payload = resolution.payload {
+            LinkpointAccessibilityAnnouncer.announce(
+                payload.text, priority: payload.priority)
+        }
+    }
 
     func body(content: Content) -> some View {
         content
             .onAppear {
-                if let announcement, !announcement.isEmpty {
-                    LinkpointAccessibilityAnnouncer.announce(
-                        announcement, priority: priority)
-                }
+                emitIfNeeded(announcement)
             }
             .onChange(of: announcement ?? "") { _, newValue in
-                if !newValue.isEmpty {
-                    LinkpointAccessibilityAnnouncer.announce(
-                        newValue, priority: priority)
-                }
+                emitIfNeeded(newValue)
             }
     }
 }
@@ -688,6 +748,115 @@ struct AccessibleSectionHeader: View {
     }
 }
 
+// MARK: - Shared status banners & loading rows (WCAG 2.2 SC 4.1.3 / 3.3.1)
+
+/// Semantic tone for `AccessibleStatusBanner`, pairing non-colour iconography
+/// with polite or assertive VoiceOver live-region routing.
+enum AccessibleStatusBannerRole {
+    /// Non-urgent status, confirmation, or informational notice (`.polite`).
+    case status
+    /// Conflict or warning requiring immediate attention (`.assertive`).
+    case warning
+    /// Failure or validation error requiring immediate attention (`.assertive`).
+    case error
+
+    var priority: LinkpointAnnouncementPriority {
+        switch self {
+        case .status: return .polite
+        case .warning, .error: return .assertive
+        }
+    }
+
+    var iconName: String {
+        switch self {
+        case .status: return "info.circle.fill"
+        case .warning: return "exclamationmark.triangle.fill"
+        case .error: return "exclamationmark.octagon.fill"
+        }
+    }
+}
+
+/// Compact inline status, conflict, or error banner bound to
+/// `.linkpointPoliteStatus` or `.linkpointAssertiveAlert`. Designed to
+/// replace bare inline status `Text` elements in forms, lists, and sheets
+/// without visual layout regressions or VoiceOver focus jumps.
+struct AccessibleStatusBanner: View {
+    let message: String
+    let role: AccessibleStatusBannerRole
+    let font: Font
+    let announcement: String?
+
+    init(
+        _ message: String,
+        role: AccessibleStatusBannerRole = .status,
+        font: Font = .footnote,
+        announcement: String? = nil
+    ) {
+        self.message = message
+        self.role = role
+        self.font = font
+        self.announcement = announcement
+    }
+
+    private var foregroundColor: Color {
+        switch role {
+        case .status: return .secondary
+        case .warning: return .orange
+        case .error: return .red
+        }
+    }
+
+    private var spokenText: String {
+        announcement ?? message
+    }
+
+    @ViewBuilder
+    var body: some View {
+        let row = HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Image(systemName: role.iconName)
+                .font(font)
+                .foregroundStyle(foregroundColor)
+                .accessibilityHidden(true)
+            Text(message)
+                .font(font)
+                .foregroundStyle(foregroundColor)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
+
+        switch role.priority {
+        case .polite:
+            row.linkpointPoliteStatus(spokenText)
+        case .assertive:
+            row.linkpointAssertiveAlert(spokenText)
+        }
+    }
+}
+
+/// Compact indeterminate loading row bound to `.linkpointLoadingStatus(_:)`,
+/// politely announcing progress to VoiceOver without moving focus.
+struct AccessibleLoadingRow: View {
+    let message: String
+    let font: Font
+
+    init(_ message: String, font: Font = .body) {
+        self.message = message
+        self.font = font
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ProgressView()
+                .accessibilityHidden(true)
+            Text(message)
+                .font(font)
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .linkpointLoadingStatus(message)
+    }
+}
+
 // MARK: - Accessible rows (D90.1, D90.7)
 
 /// The combined label for a control row: title, plus the
@@ -713,31 +882,226 @@ private struct AccessibleRowCustomActionsModifier: ViewModifier {
     }
 }
 
-/// Accessible >= 44pt multi-action row container that groups child
-/// elements with `.accessibilityElement(children: .contain)` so
-/// nested buttons remain individually focusable by VoiceOver, while
-/// optionally exposing named `.accessibilityAction` custom rotor
-/// actions (WCAG 2.2 SC 4.1.2, 2.1.1).
-struct AccessibleActionRow<Content: View>: View {
+/// Accessible >= 44pt action row supporting two modes (WCAG 2.2
+/// SC 4.1.2, SC 2.1.1, SC 2.5.8):
+/// 1. Container-row mode (`init(customActions:minHeight:content:)`):
+///    groups child elements with `.accessibilityElement(children: .contain)`
+///    so nested buttons remain individually focusable by VoiceOver, while
+///    optionally exposing named `.accessibilityAction` custom rotor actions.
+/// 2. Primary + optional secondary button-row mode
+///    (`init(accessibilityLabel:action:...)`): renders a native SwiftUI
+///    `Button` (`.buttonStyle(.plain)`) for the primary row action, an
+///    optional sibling `Button` for a secondary action, and a matching
+///    `.accessibilityAction(named:)` rotor action on the primary button.
+struct AccessibleActionRow<Content: View, SecondaryLabel: View>: View {
+    private struct ButtonConfig {
+        let accessibilityLabel: String
+        let accessibilityHint: String?
+        let action: () -> Void
+        let enabled: Bool
+        let isSelected: Bool
+        let spacing: CGFloat
+        let secondaryActionName: String?
+        let secondaryAccessibilityLabel: String?
+        let secondaryUsesBorderedStyle: Bool
+        let secondaryAction: (() -> Void)?
+        let onLongPress: (() -> Void)?
+    }
+
     let customActions: [AccessibleRowAction]
     let minHeight: CGFloat
+    private let buttonConfig: ButtonConfig?
     private let content: Content
+    private let secondaryLabel: SecondaryLabel
 
+    init(
+        accessibilityLabel: String,
+        accessibilityHint: String? = nil,
+        action: @escaping () -> Void,
+        enabled: Bool = true,
+        isSelected: Bool = false,
+        spacing: CGFloat = 12,
+        minHeight: CGFloat = AccessibleControlsDefaults.minControlRowHeight,
+        secondaryActionName: String?,
+        secondaryAccessibilityLabel: String? = nil,
+        secondaryUsesBorderedStyle: Bool = false,
+        secondaryAction: (() -> Void)?,
+        onLongPress: (() -> Void)? = nil,
+        @ViewBuilder content: () -> Content,
+        @ViewBuilder secondaryLabel: () -> SecondaryLabel
+    ) {
+        if let secondaryAction, let secondaryActionName {
+            self.customActions = AccessibleControlsDefaults.normalizedRowActions([
+                AccessibleRowAction(name: secondaryActionName, handler: secondaryAction)
+            ])
+        } else {
+            self.customActions = []
+        }
+        self.minHeight = max(minHeight, AccessibleControlsDefaults.minControlRowHeight)
+        self.buttonConfig = ButtonConfig(
+            accessibilityLabel: accessibilityLabel,
+            accessibilityHint: accessibilityHint,
+            action: action,
+            enabled: enabled,
+            isSelected: isSelected,
+            spacing: spacing,
+            secondaryActionName: secondaryActionName,
+            secondaryAccessibilityLabel: secondaryAccessibilityLabel,
+            secondaryUsesBorderedStyle: secondaryUsesBorderedStyle,
+            secondaryAction: secondaryAction,
+            onLongPress: onLongPress
+        )
+        self.content = content()
+        self.secondaryLabel = secondaryLabel()
+    }
+
+    fileprivate init(
+        customActions: [AccessibleRowAction],
+        minHeight: CGFloat,
+        buttonConfig: ButtonConfig?,
+        content: Content,
+        secondaryLabel: SecondaryLabel
+    ) {
+        self.customActions = customActions
+        self.minHeight = minHeight
+        self.buttonConfig = buttonConfig
+        self.content = content
+        self.secondaryLabel = secondaryLabel
+    }
+
+    @ViewBuilder
+    var body: some View {
+        if let buttonConfig {
+            HStack(spacing: buttonConfig.spacing) {
+                primaryButton(config: buttonConfig)
+                if let secondaryAction = buttonConfig.secondaryAction,
+                   let secondaryActionName = buttonConfig.secondaryActionName {
+                    secondaryButton(
+                        action: secondaryAction,
+                        label: buttonConfig.secondaryAccessibilityLabel ?? secondaryActionName,
+                        usesBorderedStyle: buttonConfig.secondaryUsesBorderedStyle
+                    )
+                }
+            }
+            .frame(minHeight: minHeight)
+        } else {
+            content
+                .frame(minHeight: minHeight)
+                .accessibilityElement(children: .contain)
+                .modifier(AccessibleRowCustomActionsModifier(actions: customActions))
+        }
+    }
+
+    @ViewBuilder
+    private func primaryButton(config: ButtonConfig) -> some View {
+        let base = Button(action: config.action) {
+            HStack(spacing: 0) {
+                content
+                Spacer(minLength: 0)
+            }
+            .frame(
+                maxWidth: .infinity,
+                minHeight: minHeight,
+                alignment: .leading
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!config.enabled)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(config.accessibilityLabel)
+        .accessibilityHint(config.accessibilityHint ?? "")
+        .accessibilityAddTraits(config.isSelected ? [.isButton, .isSelected] : .isButton)
+
+        if let secondaryAction = config.secondaryAction,
+           let secondaryActionName = config.secondaryActionName {
+            if let onLongPress = config.onLongPress {
+                base
+                    .simultaneousGesture(LongPressGesture().onEnded { _ in onLongPress() })
+                    .accessibilityAction(named: Text(secondaryActionName), secondaryAction)
+            } else {
+                base.accessibilityAction(named: Text(secondaryActionName), secondaryAction)
+            }
+        } else if let onLongPress = config.onLongPress {
+            base.simultaneousGesture(LongPressGesture().onEnded { _ in onLongPress() })
+        } else {
+            base
+        }
+    }
+
+    @ViewBuilder
+    private func secondaryButton(
+        action: @escaping () -> Void,
+        label: String,
+        usesBorderedStyle: Bool
+    ) -> some View {
+        if usesBorderedStyle {
+            Button(action: action) {
+                secondaryLabel
+            }
+            .buttonStyle(.bordered)
+            .frame(
+                minWidth: AccessibleControlsDefaults.minControlRowHeight,
+                minHeight: AccessibleControlsDefaults.minControlRowHeight
+            )
+            .accessibilityLabel(label)
+        } else {
+            Button(action: action) {
+                secondaryLabel
+                    .frame(
+                        minWidth: AccessibleControlsDefaults.minControlRowHeight,
+                        minHeight: AccessibleControlsDefaults.minControlRowHeight
+                    )
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(label)
+        }
+    }
+}
+
+extension AccessibleActionRow where SecondaryLabel == EmptyView {
     init(
         customActions: [AccessibleRowAction] = [],
         minHeight: CGFloat = AccessibleControlsDefaults.minControlRowHeight,
         @ViewBuilder content: () -> Content
     ) {
-        self.customActions = AccessibleControlsDefaults.normalizedRowActions(customActions)
-        self.minHeight = max(minHeight, AccessibleControlsDefaults.minControlRowHeight)
-        self.content = content()
+        self.init(
+            customActions: AccessibleControlsDefaults.normalizedRowActions(customActions),
+            minHeight: max(minHeight, AccessibleControlsDefaults.minControlRowHeight),
+            buttonConfig: nil,
+            content: content(),
+            secondaryLabel: EmptyView()
+        )
     }
 
-    var body: some View {
-        content
-            .frame(minHeight: minHeight)
-            .accessibilityElement(children: .contain)
-            .modifier(AccessibleRowCustomActionsModifier(actions: customActions))
+    init(
+        accessibilityLabel: String,
+        accessibilityHint: String? = nil,
+        action: @escaping () -> Void,
+        enabled: Bool = true,
+        isSelected: Bool = false,
+        spacing: CGFloat = 12,
+        minHeight: CGFloat = AccessibleControlsDefaults.minControlRowHeight,
+        onLongPress: (() -> Void)? = nil,
+        @ViewBuilder content: () -> Content
+    ) {
+        self.init(
+            accessibilityLabel: accessibilityLabel,
+            accessibilityHint: accessibilityHint,
+            action: action,
+            enabled: enabled,
+            isSelected: isSelected,
+            spacing: spacing,
+            minHeight: minHeight,
+            secondaryActionName: nil,
+            secondaryAccessibilityLabel: nil,
+            secondaryUsesBorderedStyle: false,
+            secondaryAction: nil,
+            onLongPress: onLongPress,
+            content: content,
+            secondaryLabel: { EmptyView() }
+        )
     }
 }
 
@@ -954,6 +1318,42 @@ struct AccessibleLabeledSlider: View {
                     .accessibilityValue(formattedValue)
             }
         }
+    }
+}
+
+/// Accessible wrapper around a cached panel view (such as the docked
+/// minimap corner) that exposes a native SwiftUI `Button` role and
+/// an explicit accessibility label without rebuilding the cached
+/// panel view (WCAG 2.2 SC 4.1.2, SC 2.1.1, SC 2.5.8).
+struct AccessiblePanelTrigger<Content: View>: View {
+    let accessibilityLabel: String
+    let action: () -> Void
+    let content: Content
+
+    init(
+        accessibilityLabel: String,
+        action: @escaping () -> Void,
+        @ViewBuilder content: () -> Content
+    ) {
+        self.accessibilityLabel = accessibilityLabel
+        self.action = action
+        self.content = content()
+    }
+
+    var body: some View {
+        Button(action: action) {
+            content
+                .allowsHitTesting(false)
+                .frame(
+                    minWidth: AccessibleControlsDefaults.minControlRowHeight,
+                    minHeight: AccessibleControlsDefaults.minControlRowHeight
+                )
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilityLabel)
+        .accessibilityAddTraits(.isButton)
     }
 }
 

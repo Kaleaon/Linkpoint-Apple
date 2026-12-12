@@ -1,5 +1,8 @@
 import Foundation
 import XCTest
+#if canImport(UIKit)
+import UIKit
+#endif
 #if canImport(SwiftUI) && canImport(UIKit)
 import SwiftUI
 #endif
@@ -1096,6 +1099,81 @@ final class DiagnosticsAndShellTests: XCTestCase {
         XCTAssertEqual(coalescer.flush(nowMs: 3_500), "Incoming from Alice: (shouts) watch out")
     }
 
+    func testAccessibilityAnnouncementPriorityPayloadAndDeduplication() {
+        // Trimming and blank suppression (blank/whitespace strings never post).
+        XCTAssertNil(AccessibleControlsDefaults.announcementPayload(nil, priority: .polite))
+        XCTAssertNil(AccessibleControlsDefaults.announcementPayload("", priority: .assertive))
+        XCTAssertNil(AccessibleControlsDefaults.announcementPayload("   \n\t  ", priority: .polite))
+
+        // Priority mapping: .polite queues behind speech (true), .assertive interrupts (false).
+        let polite = AccessibleControlsDefaults.announcementPayload("  Settings saved. \n", priority: .polite)
+        XCTAssertEqual(
+            polite,
+            AccessibilityAnnouncementPayload(
+                text: "Settings saved.",
+                priority: .polite,
+                queueBehindSpeech: true
+            )
+        )
+
+        let assertive = AccessibleControlsDefaults.announcementPayload("  Key conflict detected  ", priority: .assertive)
+        XCTAssertEqual(
+            assertive,
+            AccessibilityAnnouncementPayload(
+                text: "Key conflict detected",
+                priority: .assertive,
+                queueBehindSpeech: false
+            )
+        )
+
+        // Live-region deduplication suppresses consecutive identical strings on SwiftUI re-render.
+        let first = AccessibleControlsDefaults.resolveLiveRegionAnnouncement(
+            "Loading pay prices…",
+            priority: .polite,
+            lastAnnounced: nil
+        )
+        XCTAssertEqual(first.payload?.text, "Loading pay prices…")
+        XCTAssertEqual(first.payload?.queueBehindSpeech, true)
+        XCTAssertEqual(first.nextLastAnnounced, "Loading pay prices…")
+
+        // Same status (even with surrounding whitespace) does not speak twice.
+        let duplicate = AccessibleControlsDefaults.resolveLiveRegionAnnouncement(
+            "  Loading pay prices…  ",
+            priority: .polite,
+            lastAnnounced: first.nextLastAnnounced
+        )
+        XCTAssertNil(duplicate.payload)
+        XCTAssertEqual(duplicate.nextLastAnnounced, "Loading pay prices…")
+
+        // Transitioning to a different message speaks immediately with its priority.
+        let errorStep = AccessibleControlsDefaults.resolveLiveRegionAnnouncement(
+            "Payment failed",
+            priority: .assertive,
+            lastAnnounced: duplicate.nextLastAnnounced
+        )
+        XCTAssertEqual(errorStep.payload?.text, "Payment failed")
+        XCTAssertEqual(errorStep.payload?.queueBehindSpeech, false)
+        XCTAssertEqual(errorStep.nextLastAnnounced, "Payment failed")
+
+        // Clearing to nil/blank resets lastAnnounced so a later recurrence speaks again.
+        let cleared = AccessibleControlsDefaults.resolveLiveRegionAnnouncement(
+            "   ",
+            priority: .assertive,
+            lastAnnounced: errorStep.nextLastAnnounced
+        )
+        XCTAssertNil(cleared.payload)
+        XCTAssertNil(cleared.nextLastAnnounced)
+
+        let recurred = AccessibleControlsDefaults.resolveLiveRegionAnnouncement(
+            "Payment failed",
+            priority: .assertive,
+            lastAnnounced: cleared.nextLastAnnounced
+        )
+        XCTAssertEqual(recurred.payload?.text, "Payment failed")
+        XCTAssertEqual(recurred.payload?.queueBehindSpeech, false)
+        XCTAssertEqual(recurred.nextLastAnnounced, "Payment failed")
+    }
+
     func testAccessibleRowActionNormalizationAndMinimapZoomClamp() {
         var invoked: [String] = []
         let normalized = AccessibleControlsDefaults.normalizedRowActions([
@@ -1155,6 +1233,28 @@ final class DiagnosticsAndShellTests: XCTestCase {
                 ColorContrast.contrastRatio(colors.iconTint, colors.effectiveBackground), 2.95)
             XCTAssertGreaterThanOrEqual(
                 ColorContrast.contrastRatio(colors.borderColor, colors.effectiveBackground), 2.95)
+        }
+
+        // Priority-aware NSAttributedString queuing attribute verification.
+        if let politePayload = AccessibleControlsDefaults.announcementPayload("Saved", priority: .polite) {
+            let attributed = LinkpointAccessibilityAnnouncer.attributedAnnouncement(for: politePayload)
+            XCTAssertEqual(attributed.string, "Saved")
+            XCTAssertEqual(
+                attributed.attribute(.accessibilitySpeechQueueAnnouncement, at: 0, effectiveRange: nil) as? Bool,
+                true
+            )
+        } else {
+            XCTFail("Expected non-nil polite announcement payload")
+        }
+        if let assertivePayload = AccessibleControlsDefaults.announcementPayload("Conflict", priority: .assertive) {
+            let attributed = LinkpointAccessibilityAnnouncer.attributedAnnouncement(for: assertivePayload)
+            XCTAssertEqual(attributed.string, "Conflict")
+            XCTAssertEqual(
+                attributed.attribute(.accessibilitySpeechQueueAnnouncement, at: 0, effectiveRange: nil) as? Bool,
+                false
+            )
+        } else {
+            XCTFail("Expected non-nil assertive announcement payload")
         }
 
         // Mirror Cycle 81 map grid, radar compass, and logo scaling parity.
@@ -1286,6 +1386,87 @@ final class DiagnosticsAndShellTests: XCTestCase {
         XCTAssertTrue(TpvDisclosure.text.contains("not made by, affiliated with, or endorsed by Linden Lab"))
         XCTAssertTrue(TpvDisclosure.text.contains("Second Life is a trademark of Linden Lab"))
         XCTAssertTrue(TpvDisclosure.text.hasPrefix("Linkpoint is an open-source third-party viewer."))
+    }
+
+    // MARK: - WCAG 2.2 Level AA Contrast Floors (Theme.swift)
+
+    func testAllPaletteAndLayoutCombinationsMeetWcagAAAccentStatusAndBorderFloors() {
+        for palette in Palettes.all {
+            for layout in LayoutPacks.all {
+                let theme = LinkpointTheme.resolve(paletteKey: palette.key, layoutKey: layout.key)
+                let scheme = theme.scheme
+                let extra = theme.extra
+
+                let textSurfaces: [(String, LinkpointRGB)] = [
+                    ("background", scheme.background),
+                    ("surface", scheme.surface),
+                    ("surfaceContainerLow", scheme.surfaceContainerLow),
+                    ("surfaceContainerHigh", scheme.surfaceContainerHigh),
+                ]
+                let textTokens: [(String, LinkpointRGB)] = [
+                    ("primary", scheme.primary),
+                    ("secondary", scheme.secondary),
+                    ("tertiary", scheme.tertiary),
+                    ("ok", extra.ok),
+                    ("warn", extra.warn),
+                    ("info", extra.info),
+                    ("badge", extra.badge),
+                ]
+                for (tokenName, tokenColor) in textTokens {
+                    for (surfaceName, surfaceColor) in textSurfaces {
+                        XCTAssertGreaterThanOrEqual(
+                            ColorContrast.contrastRatio(tokenColor, surfaceColor),
+                            ColorContrast.wcagAAText,
+                            "AA text floor: \(palette.key)/\(layout.key) \(tokenName) on \(surfaceName)"
+                        )
+                    }
+                }
+
+                let borderSurfaces: [(String, LinkpointRGB)] = [
+                    ("background", scheme.background),
+                    ("surface", scheme.surface),
+                    ("surfaceContainerLow", scheme.surfaceContainerLow),
+                ]
+                for (surfaceName, surfaceColor) in borderSurfaces {
+                    XCTAssertGreaterThanOrEqual(
+                        ColorContrast.contrastRatio(scheme.outlineVariant, surfaceColor),
+                        ColorContrast.wcagAAChrome,
+                        "AA chrome floor: \(palette.key)/\(layout.key) outlineVariant on \(surfaceName)"
+                    )
+                }
+            }
+        }
+    }
+
+    func testAllPaletteAndLayoutCombinationsMeetWcagAATintedCapsuleFloors() {
+        let capsuleAlpha = 0.15
+        for palette in Palettes.all {
+            for layout in LayoutPacks.all {
+                let theme = LinkpointTheme.resolve(paletteKey: palette.key, layoutKey: layout.key)
+                let capsuleSurfaces: [(String, LinkpointRGB)] = [
+                    ("surfaceContainerLow", theme.scheme.surfaceContainerLow),
+                    ("surfaceContainer", theme.scheme.surfaceContainer),
+                ]
+                var capsuleAccents: [(String, LinkpointRGB)] = [
+                    ("primary", theme.scheme.primary),
+                ]
+                for family in PaletteFamily.presetGroupOrder {
+                    capsuleAccents.append(("presetGroupAccent.\(family.tagName)", theme.presetGroupAccent(family)))
+                }
+
+                for (accentName, accentColor) in capsuleAccents {
+                    for (surfaceName, surfaceColor) in capsuleSurfaces {
+                        let compositedBg = ColorContrast.blend(surfaceColor, accentColor, fraction: capsuleAlpha)
+                        let fg = theme.tintedCapsuleForeground(accentColor, on: surfaceColor, alpha: capsuleAlpha)
+                        XCTAssertGreaterThanOrEqual(
+                            ColorContrast.contrastRatio(fg, compositedBg),
+                            ColorContrast.wcagAAText,
+                            "AA tinted capsule floor: \(palette.key)/\(layout.key) \(accentName) on \(surfaceName)"
+                        )
+                    }
+                }
+            }
+        }
     }
 
     // MARK: - Single-report lookup, lazy .ics export & cached formatters
