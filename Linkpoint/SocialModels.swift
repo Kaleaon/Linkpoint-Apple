@@ -131,7 +131,8 @@ public enum LocalChatInputParser {
         }
 
         // `/shout <text>` trigger
-        if lower.hasPrefix("/shout ") {
+        if lower == "/shout" || lower.hasPrefix("/shout ") {
+            if lower == "/shout" { return .empty }
             let body = String(trimmed.dropFirst(7)).trimmingCharacters(in: .whitespaces)
             if body.isEmpty { return .empty }
             return .chat(
@@ -143,7 +144,8 @@ public enum LocalChatInputParser {
         }
 
         // `/whisper <text>` trigger
-        if lower.hasPrefix("/whisper ") {
+        if lower == "/whisper" || lower.hasPrefix("/whisper ") {
+            if lower == "/whisper" { return .empty }
             let body = String(trimmed.dropFirst(9)).trimmingCharacters(in: .whitespaces)
             if body.isEmpty { return .empty }
             return .chat(

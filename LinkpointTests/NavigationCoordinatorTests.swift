@@ -109,8 +109,8 @@ final class NavigationCoordinatorTests: XCTestCase {
         XCTAssertEqual(coordinator.teleportSession?.target, .landmark(id: "lm-uuid-123", name: "Sandbox Plaza"))
 
         let failedLandmark = TeleportSessionState(
-            phase: .failed, destination: "Sandbox Plaza", target: .landmark(id: "lm-uuid-123", name: "Sandbox Plaza"),
-            error: "Timed out", attemptId: coordinator.teleportSession?.attemptId ?? 1
+            destination: "Sandbox Plaza", target: .landmark(id: "lm-uuid-123", name: "Sandbox Plaza"),
+            phase: .failed, error: "Timed out", attemptId: coordinator.teleportSession?.attemptId ?? 1
         )
         coordinator.observeTeleportUpdate(failedLandmark)
         coordinator.retryTeleport()
@@ -121,9 +121,9 @@ final class NavigationCoordinatorTests: XCTestCase {
         coordinator.teleportToSlurl(dest)
         XCTAssertEqual(driver.namedRegionCalls.count, 1)
         coordinator.observeTeleportUpdate(TeleportSessionState(
-            phase: .failed, destination: dest.toDisplayLabel(),
+            destination: dest.toDisplayLabel(),
             target: .namedRegion(regionName: "Morris", x: 100, y: 150, z: 30, gridHost: nil),
-            error: "Region offline", attemptId: coordinator.teleportSession?.attemptId ?? 2
+            phase: .failed, error: "Region offline", attemptId: coordinator.teleportSession?.attemptId ?? 2
         ))
         coordinator.retryTeleport()
         XCTAssertEqual(driver.namedRegionCalls.count, 2)
@@ -133,7 +133,7 @@ final class NavigationCoordinatorTests: XCTestCase {
         coordinator.teleportHome()
         XCTAssertEqual(driver.homeCalls, 1)
         coordinator.observeTeleportUpdate(TeleportSessionState(
-            phase: .failed, destination: "Home", target: .home,
+            destination: "Home", target: .home, phase: .failed,
             error: "Interrupted", attemptId: coordinator.teleportSession?.attemptId ?? 3
         ))
         coordinator.retryTeleport()
@@ -169,8 +169,8 @@ final class NavigationCoordinatorTests: XCTestCase {
         let coordinator = NavigationCoordinator(driver: driver)
         coordinator.teleportToLandmark(id: "lm-1", name: "Plaza")
         coordinator.observeTeleportUpdate(TeleportSessionState(
-            phase: .failed, destination: "Plaza", target: .landmark(id: "lm-1", name: "Plaza"),
-            error: "Timeout", attemptId: coordinator.teleportSession?.attemptId ?? 1
+            destination: "Plaza", target: .landmark(id: "lm-1", name: "Plaza"),
+            phase: .failed, error: "Timeout", attemptId: coordinator.teleportSession?.attemptId ?? 1
         ))
         driver.isConnected = false
         coordinator.retryTeleport()
@@ -246,14 +246,14 @@ final class NavigationCoordinatorTests: XCTestCase {
         // Failed teleport does not record departure.
         coordinator.teleport(to: .namedRegion(regionName: "Morris", x: 128, y: 128, z: 25, gridHost: nil))
         coordinator.observeTeleportUpdate(TeleportSessionState(
-            phase: .failed, destination: "Morris", error: "Blocked", attemptId: 1
+            destination: "Morris", phase: .failed, error: "Blocked", attemptId: 1
         ))
         XCTAssertFalse(coordinator.teleportHistory.canGoBack)
 
         // Successful teleport records departure ("Ahern").
         coordinator.teleport(to: .namedRegion(regionName: "Morris", x: 128, y: 128, z: 25, gridHost: nil))
         coordinator.observeTeleportUpdate(TeleportSessionState(
-            phase: .completed, destination: "Morris", regionName: "Morris", stepPercent: 100, attemptId: 2
+            destination: "Morris", regionName: "Morris", phase: .completed, stepPercent: 100, attemptId: 2
         ))
         XCTAssertTrue(coordinator.teleportHistory.canGoBack)
         XCTAssertEqual(coordinator.teleportHistory.backStack.last?.regionName, "Ahern")
@@ -269,7 +269,7 @@ final class NavigationCoordinatorTests: XCTestCase {
         driver.namedRegionResult = .success(())
         coordinator.teleportBack()
         coordinator.observeTeleportUpdate(TeleportSessionState(
-            phase: .completed, destination: "Ahern", regionName: "Ahern", stepPercent: 100, attemptId: 4
+            destination: "Ahern", regionName: "Ahern", phase: .completed, stepPercent: 100, attemptId: 4
         ))
         XCTAssertFalse(coordinator.teleportHistory.canGoBack)
         XCTAssertTrue(coordinator.teleportHistory.canGoForward)
