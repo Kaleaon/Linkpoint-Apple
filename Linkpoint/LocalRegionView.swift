@@ -46,6 +46,7 @@ struct LocalRegionView: View {
                 } footer: {
                     if runtime.status == .stopped {
                         Text(L10n.Shell.LocalRegion.onDeviceHostingArrivesIn.key)
+                            .linkpointFont(.footnote)
                     }
                 }
 

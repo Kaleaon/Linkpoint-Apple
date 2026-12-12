@@ -1,0 +1,878 @@
+// Linkpoint for iOS — Backend-agnostic 3D world render engine contract & pure-Swift core.
+//
+// Defines the `WorldRenderEngine` protocol matching the contract described in
+// `RenderBackendSelector.swift` (trunk `world/WorldRenderEngine.kt`), so both
+// the native MetalKit `.metalReduced` renderer and a future Filament Metal
+// backend can conform without modifying app-shell views.
+//
+// Pure Swift (`Foundation` + `simd`): compiles in both SwiftPM (`LinkpointCore`)
+// and Xcode (`Linkpoint`) so camera math, HUD layout transforms, procedural
+// terrain/prim geometry, ray picking, and backend selection are unit-testable
+// without UIKit or a GPU.
+
+import Foundation
+import simd
+
+// MARK: - Scene & camera value types
+
+/// Backend-agnostic camera pose in Second Life Z-up world space.
+/// Mirrors `WorldCameraPose` in `WorldAccessibility.swift` without requiring UIKit.
+struct WorldEngineCameraPose: Equatable {
+    var eye: SIMD3<Float>
+    var center: SIMD3<Float>
+    var up: SIMD3<Float>
+    var fovDegrees: Float
+}
+
+/// One renderable 3D prim or avatar proxy in the world scene.
+struct WorldRenderPrim: Equatable, Identifiable {
+    var localId: Int64
+    var name: String
+    var hoverText: String?
+    var position: SIMD3<Float>
+    var rotation: simd_quatf
+    var scale: SIMD3<Float>
+    var color: SIMD4<Float>
+    var isAvatar: Bool
+    var isScripted: Bool
+
+    var id: Int64 { localId }
+
+    init(
+        localId: Int64,
+        name: String,
+        hoverText: String? = nil,
+        position: SIMD3<Float>,
+        rotation: simd_quatf = simd_quatf(ix: 0, iy: 0, iz: 0, r: 1),
+        scale: SIMD3<Float> = SIMD3<Float>(1, 1, 1),
+        color: SIMD4<Float> = SIMD4<Float>(0.78, 0.76, 0.72, 1.0),
+        isAvatar: Bool = false,
+        isScripted: Bool = false
+    ) {
+        self.localId = localId
+        self.name = name
+        self.hoverText = hoverText
+        self.position = position
+        self.rotation = rotation
+        self.scale = scale
+        self.color = color
+        self.isAvatar = isAvatar
+        self.isScripted = isScripted
+    }
+}
+
+/// Result of picking a 3D scene object or worn HUD prim.
+struct WorldPickResult: Equatable {
+    var localId: Int64
+    var label: String
+    var isHudPrim: Bool
+    var isAvatar: Bool
+    var face: Int
+    var uv: SIMD2<Float>
+    var st: SIMD2<Float>
+    var worldPosition: SIMD3<Float>
+    var distanceMeters: Float
+}
+
+/// Pure-Swift worn HUD layout state matching `WorldHudLayoutLimits`
+/// (scale clamped [0.4, 1.9], offset clamped ±1.5, reset on HUD selection change).
+struct WorldHudLayoutState: Equatable {
+    static let scaleMin: Float = 0.4
+    static let scaleMax: Float = 1.9
+    static let offsetMax: Float = 1.5
+
+    var wornHuds: [WorldHudRef] = []
+    var displayedHudId: Int64? = nil
+    var scale: Float = 1.0
+    var offsetX: Float = 0.0
+    var offsetY: Float = 0.0
+
+    var displayedHud: WorldHudRef? {
+        guard let displayedHudId else { return nil }
+        return wornHuds.first { $0.localId == displayedHudId }
+    }
+
+    mutating func adjustScale(delta: Float) {
+        scale = Self.clampedScale(scale + delta)
+    }
+
+    mutating func multiplyScale(by factor: Float) {
+        guard factor.isFinite && factor > 0 else { return }
+        scale = Self.clampedScale(scale * factor)
+    }
+
+    mutating func pan(deltaX: Float, deltaY: Float) {
+        offsetX = Self.clampedOffset(offsetX + deltaX)
+        offsetY = Self.clampedOffset(offsetY + deltaY)
+    }
+
+    mutating func resetLayout() {
+        scale = 1.0
+        offsetX = 0.0
+        offsetY = 0.0
+    }
+
+    /// Selecting a different HUD resets scale and pan (spec S18 / V12).
+    mutating func selectHud(localId: Int64?) {
+        if displayedHudId != localId {
+            displayedHudId = localId
+            resetLayout()
+        }
+    }
+
+    /// Project a HUD-space point ([-0.5, 0.5] in x/y) into viewport points
+    /// (UIKit top-left origin, y down).
+    func projectHudPoint(
+        _ hudPoint: SIMD3<Float>,
+        viewportWidth: Float,
+        viewportHeight: Float
+    ) -> SIMD2<Float> {
+        let baseHalf = min(viewportWidth, viewportHeight) * 0.28 * scale
+        let cx = viewportWidth * 0.5 + offsetX * viewportWidth * 0.25
+        let cy = viewportHeight * 0.5 + offsetY * viewportHeight * 0.25
+        let px = cx + hudPoint.x * baseHalf * 2.0
+        let py = cy - hudPoint.y * baseHalf * 2.0
+        return SIMD2<Float>(px, py)
+    }
+
+    static func clampedScale(_ value: Float) -> Float {
+        min(max(value, scaleMin), scaleMax)
+    }
+
+    static func clampedOffset(_ value: Float) -> Float {
+        min(max(value, -offsetMax), offsetMax)
+    }
+}
+
+/// Sky gradient & sun configuration for the world renderer.
+struct WorldSkyConfig: Equatable {
+    var zenithColor: SIMD4<Float> = SIMD4<Float>(0.14, 0.34, 0.68, 1.0)
+    var horizonColor: SIMD4<Float> = SIMD4<Float>(0.68, 0.82, 0.94, 1.0)
+    var groundColor: SIMD4<Float> = SIMD4<Float>(0.24, 0.32, 0.26, 1.0)
+    var sunDirection: SIMD3<Float> = simd_normalize(SIMD3<Float>(0.45, 0.35, 0.82))
+    var sunColor: SIMD3<Float> = SIMD3<Float>(1.0, 0.96, 0.86)
+}
+
+// MARK: - WorldRenderEngine protocol (Requirement 1)
+
+/// Backend-agnostic 3D world rendering contract (trunk `WorldRenderEngine.kt`).
+/// Both the native MetalKit `.metalReduced` engine and a future Filament Metal
+/// engine conform to this protocol so app-shell views (`WorldViewportHostView`,
+/// `LinkpointApp`, `AppContentDispatcher`) remain backend-agnostic.
+protocol WorldRenderEngine: AnyObject {
+    var backend: RenderBackend { get }
+    var engineLabel: String { get }
+    var isRunning: Bool { get }
+
+    var cameraState: CameraRigCouplingState { get set }
+    var avatarPosition: SIMD3<Float> { get set }
+    var avatarYaw: Float { get set }
+    var hoverHeight: Float { get set }
+    var isFlying: Bool { get set }
+    var fovDegrees: Float { get set }
+
+    var hudLayout: WorldHudLayoutState { get }
+    var skyConfig: WorldSkyConfig { get set }
+    var scenePrims: [WorldRenderPrim] { get }
+    var cameraPose: WorldEngineCameraPose { get }
+    var diagnosticsSnapshot: SceneDiagnosticsSnapshot { get }
+
+    /// Start or resume the render loop.
+    func start()
+    /// Pause rendering and retire the window swapchain before iOS suspends.
+    func pauseForBackground()
+    /// Recreate the window swapchain and resume rendering on foreground return.
+    func resumeFromBackground()
+    /// Bounded final teardown (must complete within the 1.2 s flush budget).
+    func tearDown()
+
+    /// Single-finger drag in viewport points: pans HUD when shown, else orbits/pans camera.
+    func handleWorldDrag(deltaX: Float, deltaY: Float)
+    /// Two-finger pinch scale ratio: scales HUD when shown, else adjusts camera distance.
+    func handlePinchScale(_ scaleFactor: Float)
+    /// Zoom camera by metres (positive = zoom out, negative = zoom in).
+    func zoomCamera(deltaMeters: Float)
+    /// Orbit camera yaw by radians (used by D-pad/key turn pulses).
+    func orbitByYaw(_ radians: Float)
+    /// Cycle camera mode (`follow` -> `freeOrbit` -> `cameraPan` -> `mouselook` -> `follow`).
+    func cycleCameraMode()
+    /// Snap camera to a deterministic preset relative to avatar yaw.
+    func snapCamera(preset: CameraSnapPreset)
+    /// Reset camera to default follow framing behind the avatar.
+    func resetCamera()
+
+    /// Step worn HUD scale by `delta`, clamped to [0.4, 1.9].
+    func adjustHudScale(delta: Float)
+    /// Reset worn HUD scale to 1.0 and offset to (0, 0).
+    func resetHudLayout()
+    /// Select a worn HUD by local id, or nil to hide.
+    func selectHud(localId: Int64?)
+
+    /// Advance avatar position/heading from the movement locomotion snapshot.
+    func updateMovementStep(locomotion: MovementLocomotionState, dt: Float)
+    /// Synchronize live scene prims and worn HUDs from the session.
+    func syncScene(prims: [WorldRenderPrim], wornHuds: [WorldHudRef])
+    /// Ray-pick at a viewport point (top-left origin, points).
+    func pickObject(at point: SIMD2<Float>, viewportSize: SIMD2<Float>) -> WorldPickResult?
+}
+
+// MARK: - Camera & Projection Math (Z-up SL world -> Metal clip space)
+
+enum WorldCameraMath {
+    static let avatarEyeHeightMeters: Float = 1.65
+    static let nearPlaneMeters: Float = 0.1
+    static let farPlaneMeters: Float = SkyWorldDomainPolicy.cameraFarMeters
+
+    /// Resolve a `WorldEngineCameraPose` from `CameraRigCouplingState` + avatar pose.
+    /// Second Life uses Z-up, yaw 0 = +X (East), yaw +pi/2 = +Y (North).
+    static func resolveCameraPose(
+        cameraState: CameraRigCouplingState,
+        avatarPosition: SIMD3<Float>,
+        hoverHeight: Float,
+        fovDegrees: Float = 60.0
+    ) -> WorldEngineCameraPose {
+        let clampedFov = min(max(fovDegrees, 25.0), 110.0)
+        let headTarget = SIMD3<Float>(
+            avatarPosition.x + cameraState.freeOffset.x,
+            avatarPosition.y + cameraState.freeOffset.y,
+            avatarPosition.z + avatarEyeHeightMeters + hoverHeight + cameraState.freeOffset.z
+        )
+        let cosPitch = cos(cameraState.pitch)
+        let sinPitch = sin(cameraState.pitch)
+        let forward = SIMD3<Float>(
+            cos(cameraState.yaw) * cosPitch,
+            sin(cameraState.yaw) * cosPitch,
+            -sinPitch
+        )
+        let worldUp = SIMD3<Float>(0, 0, 1)
+
+        if cameraState.mode == .mouselook {
+            return WorldEngineCameraPose(
+                eye: headTarget,
+                center: headTarget + forward,
+                up: worldUp,
+                fovDegrees: clampedFov
+            )
+        }
+
+        let distance = min(
+            max(cameraState.distance, CameraRigCouplingPolicy.minDistance),
+            CameraRigCouplingPolicy.maxDistance
+        )
+        let eye = headTarget - forward * distance
+        return WorldEngineCameraPose(
+            eye: eye,
+            center: headTarget,
+            up: worldUp,
+            fovDegrees: clampedFov
+        )
+    }
+
+    /// Right-handed look-at view matrix (camera looks down -Z in view space).
+    static func viewMatrix(pose: WorldEngineCameraPose) -> simd_float4x4 {
+        let fRaw = pose.center - pose.eye
+        let fLen = simd_length(fRaw)
+        let f = fLen > 1e-6 ? (fRaw / fLen) : SIMD3<Float>(1, 0, 0)
+        var sRaw = simd_cross(f, pose.up)
+        if simd_length(sRaw) <= 1e-6 {
+            sRaw = simd_cross(f, SIMD3<Float>(0, 1, 0))
+        }
+        let s = simd_normalize(sRaw)
+        let u = simd_cross(s, f)
+
+        let col0 = SIMD4<Float>(s.x, u.x, -f.x, 0)
+        let col1 = SIMD4<Float>(s.y, u.y, -f.y, 0)
+        let col2 = SIMD4<Float>(s.z, u.z, -f.z, 0)
+        let col3 = SIMD4<Float>(-simd_dot(s, pose.eye), -simd_dot(u, pose.eye), simd_dot(f, pose.eye), 1)
+        return simd_float4x4(columns: (col0, col1, col2, col3))
+    }
+
+    /// Right-handed perspective projection matrix for Metal NDC (z in [0, 1]).
+    static func perspectiveMatrix(
+        fovDegrees: Float,
+        aspect: Float,
+        near: Float = nearPlaneMeters,
+        far: Float = farPlaneMeters
+    ) -> simd_float4x4 {
+        let safeAspect = max(aspect, 0.2)
+        let safeNear = max(near, 0.01)
+        let safeFar = max(far, safeNear + 1.0)
+        let fovRad = min(max(fovDegrees, 25.0), 110.0) * (.pi / 180.0)
+        let yScale = 1.0 / tan(fovRad * 0.5)
+        let xScale = yScale / safeAspect
+        let zRange = safeFar - safeNear
+        let zScale = -safeFar / zRange
+        let wzScale = -(safeFar * safeNear) / zRange
+
+        return simd_float4x4(columns: (
+            SIMD4<Float>(xScale, 0, 0, 0),
+            SIMD4<Float>(0, yScale, 0, 0),
+            SIMD4<Float>(0, 0, zScale, -1),
+            SIMD4<Float>(0, 0, wzScale, 0)
+        ))
+    }
+
+    /// Compose a column-major model matrix from position, quaternion rotation, and scale.
+    static func modelMatrix(
+        position: SIMD3<Float>,
+        rotation: simd_quatf,
+        scale: SIMD3<Float>
+    ) -> simd_float4x4 {
+        var raw = [Float](repeating: 0, count: 16)
+        SceneMath.composeTrsMatrix(
+            position: SceneMath.Vec3(position.x, position.y, position.z),
+            rotation: SceneMath.Quat(rotation.imag.x, rotation.imag.y, rotation.imag.z, rotation.real),
+            sx: scale.x,
+            sy: scale.y,
+            sz: scale.z,
+            into: &raw
+        )
+        return simd_float4x4(columns: (
+            SIMD4<Float>(raw[0], raw[1], raw[2], raw[3]),
+            SIMD4<Float>(raw[4], raw[5], raw[6], raw[7]),
+            SIMD4<Float>(raw[8], raw[9], raw[10], raw[11]),
+            SIMD4<Float>(raw[12], raw[13], raw[14], raw[15])
+        ))
+    }
+}
+
+// MARK: - Procedural Terrain & Prim Geometry (pure Swift)
+
+/// Interleaved lit vertex matching the Metal shader layout.
+struct WorldLitVertex: Equatable {
+    var position: SIMD3<Float>
+    var normal: SIMD3<Float>
+    var color: SIMD4<Float>
+}
+
+enum WorldProceduralGeometry {
+    /// Deterministic starter terrain elevation in metres (gentle rolling plaza + hills).
+    static func terrainHeight(x: Float, y: Float) -> Float {
+        let dx = x - 128.0
+        let dy = y - 128.0
+        let distFromPlaza = sqrt(dx * dx + dy * dy)
+        // Flat central welcome plaza (radius 18 m) at z = 22 m, gently rolling terrain outside.
+        let blend = SceneMath.smoothstep(14.0, 36.0, distFromPlaza)
+        let hills = sin(x * 0.055) * cos(y * 0.055) * 4.5
+            + sin((x + y) * 0.025) * 2.5
+        return 22.0 + hills * blend
+    }
+
+    /// Generate a vertex-colored terrain grid centered around `(centerX, centerY)`.
+    static func buildTerrainMesh(
+        centerX: Float = 128.0,
+        centerY: Float = 128.0,
+        extentMeters: Float = 192.0,
+        cellsPerSide: Int = 32
+    ) -> (vertices: [WorldLitVertex], indices: [UInt32]) {
+        let n = max(cellsPerSide, 2)
+        let vertsPerSide = n + 1
+        let step = extentMeters / Float(n)
+        let startX = centerX - extentMeters * 0.5
+        let startY = centerY - extentMeters * 0.5
+
+        var vertices: [WorldLitVertex] = []
+        vertices.reserveCapacity(vertsPerSide * vertsPerSide)
+
+        for iy in 0..<vertsPerSide {
+            for ix in 0..<vertsPerSide {
+                let x = startX + Float(ix) * step
+                let y = startY + Float(iy) * step
+                let z = terrainHeight(x: x, y: y)
+
+                // Finite-difference surface normal.
+                let eps: Float = 0.5
+                let hx = terrainHeight(x: x + eps, y: y) - terrainHeight(x: x - eps, y: y)
+                let hy = terrainHeight(x: x, y: y + eps) - terrainHeight(x: x, y: y - eps)
+                let normal = simd_normalize(SIMD3<Float>(-hx, -hy, 2.0 * eps))
+
+                let color: SIMD4<Float>
+                let dx = x - centerX
+                let dy = y - centerY
+                let plazaDist = sqrt(dx * dx + dy * dy)
+                if plazaDist < 15.0 {
+                    // Warm stone plaza tiles
+                    let checker = ((Int(floor(x * 0.5)) + Int(floor(y * 0.5))) & 1) == 0
+                    color = checker
+                        ? SIMD4<Float>(0.68, 0.66, 0.61, 1.0)
+                        : SIMD4<Float>(0.62, 0.60, 0.56, 1.0)
+                } else if z < 20.5 {
+                    color = SIMD4<Float>(0.74, 0.68, 0.52, 1.0) // Sand
+                } else if z < 25.0 {
+                    color = SIMD4<Float>(0.29, 0.52, 0.28, 1.0) // Grass
+                } else {
+                    color = SIMD4<Float>(0.48, 0.46, 0.44, 1.0) // Highland rock
+                }
+
+                vertices.append(WorldLitVertex(
+                    position: SIMD3<Float>(x, y, z),
+                    normal: normal,
+                    color: color
+                ))
+            }
+        }
+
+        var indices: [UInt32] = []
+        indices.reserveCapacity(n * n * 6)
+        for iy in 0..<n {
+            for ix in 0..<n {
+                let row0 = UInt32(iy * vertsPerSide + ix)
+                let row1 = UInt32((iy + 1) * vertsPerSide + ix)
+                indices.append(row0)
+                indices.append(row0 + 1)
+                indices.append(row1 + 1)
+                indices.append(row0)
+                indices.append(row1 + 1)
+                indices.append(row1)
+            }
+        }
+        return (vertices, indices)
+    }
+
+    /// Generate a unit cube ([-0.5, 0.5]^3) with outward face normals for instanced/per-prim rendering.
+    static func buildUnitCube() -> (vertices: [WorldLitVertex], indices: [UInt32]) {
+        let white = SIMD4<Float>(1, 1, 1, 1)
+        let faces: [(normal: SIMD3<Float>, corners: [SIMD3<Float>])] = [
+            // +Z top
+            (SIMD3<Float>(0, 0, 1), [
+                SIMD3<Float>(-0.5, -0.5, 0.5), SIMD3<Float>(0.5, -0.5, 0.5),
+                SIMD3<Float>(0.5, 0.5, 0.5), SIMD3<Float>(-0.5, 0.5, 0.5),
+            ]),
+            // -Z bottom
+            (SIMD3<Float>(0, 0, -1), [
+                SIMD3<Float>(-0.5, 0.5, -0.5), SIMD3<Float>(0.5, 0.5, -0.5),
+                SIMD3<Float>(0.5, -0.5, -0.5), SIMD3<Float>(-0.5, -0.5, -0.5),
+            ]),
+            // +X east
+            (SIMD3<Float>(1, 0, 0), [
+                SIMD3<Float>(0.5, -0.5, -0.5), SIMD3<Float>(0.5, 0.5, -0.5),
+                SIMD3<Float>(0.5, 0.5, 0.5), SIMD3<Float>(0.5, -0.5, 0.5),
+            ]),
+            // -X west
+            (SIMD3<Float>(-1, 0, 0), [
+                SIMD3<Float>(-0.5, 0.5, -0.5), SIMD3<Float>(-0.5, -0.5, -0.5),
+                SIMD3<Float>(-0.5, -0.5, 0.5), SIMD3<Float>(-0.5, 0.5, 0.5),
+            ]),
+            // +Y north
+            (SIMD3<Float>(0, 1, 0), [
+                SIMD3<Float>(0.5, 0.5, -0.5), SIMD3<Float>(-0.5, 0.5, -0.5),
+                SIMD3<Float>(-0.5, 0.5, 0.5), SIMD3<Float>(0.5, 0.5, 0.5),
+            ]),
+            // -Y south
+            (SIMD3<Float>(0, -1, 0), [
+                SIMD3<Float>(-0.5, -0.5, -0.5), SIMD3<Float>(0.5, -0.5, -0.5),
+                SIMD3<Float>(0.5, -0.5, 0.5), SIMD3<Float>(-0.5, -0.5, 0.5),
+            ]),
+        ]
+
+        var vertices: [WorldLitVertex] = []
+        var indices: [UInt32] = []
+        for (faceIdx, face) in faces.enumerated() {
+            let base = UInt32(faceIdx * 4)
+            for corner in face.corners {
+                vertices.append(WorldLitVertex(position: corner, normal: face.normal, color: white))
+            }
+            indices.append(contentsOf: [base, base + 1, base + 2, base, base + 2, base + 3])
+        }
+        return (vertices, indices)
+    }
+
+    /// Default region landmarks so connected users immediately see lit 3D prims around the plaza.
+    static func starterRegionPrims() -> [WorldRenderPrim] {
+        let baseZ = terrainHeight(x: 128.0, y: 128.0)
+        return [
+            WorldRenderPrim(
+                localId: 1001,
+                name: "Welcome Beacon",
+                hoverText: "Tap to interact",
+                position: SIMD3<Float>(136.0, 128.0, baseZ + 2.0),
+                scale: SIMD3<Float>(1.4, 1.4, 4.0),
+                color: SIMD4<Float>(0.24, 0.62, 0.88, 1.0),
+                isScripted: true
+            ),
+            WorldRenderPrim(
+                localId: 1002,
+                name: "North Arch Pillar",
+                position: SIMD3<Float>(134.0, 134.0, baseZ + 2.5),
+                scale: SIMD3<Float>(1.2, 1.2, 5.0),
+                color: SIMD4<Float>(0.84, 0.78, 0.66, 1.0)
+            ),
+            WorldRenderPrim(
+                localId: 1003,
+                name: "South Arch Pillar",
+                position: SIMD3<Float>(134.0, 122.0, baseZ + 2.5),
+                scale: SIMD3<Float>(1.2, 1.2, 5.0),
+                color: SIMD4<Float>(0.84, 0.78, 0.66, 1.0)
+            ),
+            WorldRenderPrim(
+                localId: 1004,
+                name: "Info Kiosk",
+                hoverText: "Region Guide",
+                position: SIMD3<Float>(128.0, 135.0, baseZ + 1.2),
+                scale: SIMD3<Float>(2.2, 0.6, 2.4),
+                color: SIMD4<Float>(0.22, 0.56, 0.44, 1.0),
+                isScripted: true
+            ),
+            WorldRenderPrim(
+                localId: 1005,
+                name: "Plaza Pavilion",
+                position: SIMD3<Float>(120.0, 128.0, baseZ + 1.5),
+                scale: SIMD3<Float>(3.0, 3.0, 3.0),
+                color: SIMD4<Float>(0.76, 0.44, 0.34, 1.0)
+            ),
+        ]
+    }
+}
+
+// MARK: - Ray Picking (pure Swift)
+
+enum WorldSceneRayPicker {
+    /// Cast a ray from a viewport point (top-left origin, points) against scene prim AABBs.
+    static func pickPrim(
+        at point: SIMD2<Float>,
+        viewportSize: SIMD2<Float>,
+        pose: WorldEngineCameraPose,
+        prims: [WorldRenderPrim]
+    ) -> WorldPickResult? {
+        guard viewportSize.x > 0 && viewportSize.y > 0 else { return nil }
+        let ndcX = (point.x / viewportSize.x) * 2.0 - 1.0
+        let ndcY = 1.0 - (point.y / viewportSize.y) * 2.0
+
+        let fwd = simd_normalize(pose.center - pose.eye)
+        let right = simd_normalize(simd_cross(fwd, pose.up))
+        let camUp = simd_normalize(simd_cross(right, fwd))
+        let halfFov = min(max(pose.fovDegrees * 0.5, 5.0), 85.0) * (.pi / 180.0)
+        let tanHalf = tan(halfFov)
+        let aspect = max(viewportSize.x / viewportSize.y, 0.2)
+
+        let rayDir = simd_normalize(
+            fwd + right * (ndcX * aspect * tanHalf) + camUp * (ndcY * tanHalf)
+        )
+
+        var bestHit: (prim: WorldRenderPrim, t: Float)?
+        for prim in prims {
+            let half = SIMD3<Float>(
+                max(prim.scale.x * 0.5, 0.2),
+                max(prim.scale.y * 0.5, 0.2),
+                max(prim.scale.z * 0.5, 0.2)
+            )
+            let invRot = prim.rotation.inverse
+            let localOrigin = invRot.act(pose.eye - prim.position)
+            let localDir = invRot.act(rayDir)
+
+            if let t = intersectAABB(origin: localOrigin, dir: localDir, halfExtents: half),
+               t >= WorldCameraMath.nearPlaneMeters {
+                if bestHit == nil || t < bestHit!.t {
+                    bestHit = (prim, t)
+                }
+            }
+        }
+
+        guard let hit = bestHit else { return nil }
+        return WorldPickResult(
+            localId: hit.prim.localId,
+            label: hit.prim.name,
+            isHudPrim: false,
+            isAvatar: hit.prim.isAvatar,
+            face: 0,
+            uv: SIMD2<Float>(0.5, 0.5),
+            st: SIMD2<Float>(0.5, 0.5),
+            worldPosition: pose.eye + rayDir * hit.t,
+            distanceMeters: hit.t
+        )
+    }
+
+    private static func intersectAABB(
+        origin: SIMD3<Float>,
+        dir: SIMD3<Float>,
+        halfExtents: SIMD3<Float>
+    ) -> Float? {
+        var tMin: Float = 0.0
+        var tMax: Float = WorldCameraMath.farPlaneMeters
+        for axis in 0..<3 {
+            let o = origin[axis]
+            let d = dir[axis]
+            let h = halfExtents[axis]
+            if abs(d) < 1e-6 {
+                if o < -h || o > h { return nil }
+            } else {
+                var t1 = (-h - o) / d
+                var t2 = (h - o) / d
+                if t1 > t2 { swap(&t1, &t2) }
+                tMin = max(tMin, t1)
+                tMax = min(tMax, t2)
+                if tMin > tMax { return nil }
+            }
+        }
+        return tMin
+    }
+}
+
+// MARK: - Pure-Swift Headless / Base Engine Logic
+
+/// Pure-Swift implementation of the shared `WorldRenderEngine` state machine.
+/// Used directly in SwiftPM unit tests and composed by `MetalWorldRenderEngine`
+/// so camera coupling, movement integration, HUD layout, and picking stay
+/// identical across backends.
+class BaseWorldRenderEngine: WorldRenderEngine {
+    let backend: RenderBackend
+    var engineLabel: String { backend.shortLabel }
+    private(set) var isRunning: Bool = false
+
+    var cameraState = CameraRigCouplingState()
+    var avatarPosition: SIMD3<Float> = SIMD3<Float>(128.0, 128.0, WorldProceduralGeometry.terrainHeight(x: 128.0, y: 128.0))
+    var avatarYaw: Float = 0
+    var hoverHeight: Float = 0
+    var isFlying: Bool = false
+    var fovDegrees: Float = 60.0
+
+    private(set) var hudLayout = WorldHudLayoutState()
+    var skyConfig = WorldSkyConfig()
+    private(set) var scenePrims: [WorldRenderPrim] = WorldProceduralGeometry.starterRegionPrims()
+
+    /// Measured FPS supplied by the concrete renderer subclass.
+    var measuredFps: Int = 0
+    /// Measured VRAM MB supplied by the concrete renderer subclass.
+    var measuredVramMb: Int = 0
+
+    /// Optional callback fired whenever camera coupling updates the avatar heading.
+    var onCoupledAvatarYawChanged: ((Float) -> Void)?
+    /// Optional callback fired whenever HUD layout or scene targets change (to invalidate a11y nodes).
+    var onVirtualNodesInvalidated: (() -> Void)?
+
+    init(backend: RenderBackend = .metalReduced) {
+        self.backend = backend
+    }
+
+    var cameraPose: WorldEngineCameraPose {
+        WorldCameraMath.resolveCameraPose(
+            cameraState: cameraState,
+            avatarPosition: avatarPosition,
+            hoverHeight: hoverHeight,
+            fovDegrees: fovDegrees
+        )
+    }
+
+    var diagnosticsSnapshot: SceneDiagnosticsSnapshot {
+        let records = scenePrims.map { prim in
+            DiagnosticDrawnRecord(
+                localId: prim.localId,
+                geometryKind: prim.isAvatar ? "avatar" : "prim",
+                meshLod: nil,
+                skinningMode: "rigid",
+                faceCount: 6
+            )
+        }
+        let avatarCount = scenePrims.filter(\.isAvatar).count
+        return SceneDiagnostics.buildSnapshot(
+            backend: backend,
+            drawn: records,
+            objectsInRegion: scenePrims.count,
+            culled: 0,
+            avatars: avatarCount,
+            jellyDolls: 0,
+            fps: measuredFps,
+            vramUsedMb: measuredVramMb
+        )
+    }
+
+    func start() {
+        isRunning = true
+    }
+
+    func pauseForBackground() {
+        isRunning = false
+    }
+
+    func resumeFromBackground() {
+        isRunning = true
+    }
+
+    func tearDown() {
+        isRunning = false
+    }
+
+    func handleWorldDrag(deltaX: Float, deltaY: Float) {
+        if hudLayout.displayedHudId != nil {
+            // Drag pans the displayed HUD (spec S9 / trap T11: invalidate virtual nodes).
+            hudLayout.pan(deltaX: deltaX * 0.005, deltaY: deltaY * 0.005)
+            onVirtualNodesInvalidated?()
+            return
+        }
+        cameraState.handleTouchDrag(deltaX: deltaX, deltaY: deltaY)
+        if cameraState.mode.couplesAvatarHeading {
+            let nextYaw = cameraState.avatarHeadingForMovement(currentAvatarYaw: avatarYaw)
+            if abs(CameraRigCouplingPolicy.wrapAngle(nextYaw - avatarYaw)) > 1e-4 {
+                avatarYaw = nextYaw
+                onCoupledAvatarYawChanged?(nextYaw)
+            }
+        }
+    }
+
+    func handlePinchScale(_ scaleFactor: Float) {
+        guard scaleFactor.isFinite && scaleFactor > 0 else { return }
+        if hudLayout.displayedHudId != nil {
+            hudLayout.multiplyScale(by: scaleFactor)
+            onVirtualNodesInvalidated?()
+        } else {
+            let targetDistance = cameraState.distance / scaleFactor
+            let delta = targetDistance - cameraState.distance
+            cameraState.zoom(deltaMeters: delta)
+        }
+    }
+
+    func zoomCamera(deltaMeters: Float) {
+        cameraState.zoom(deltaMeters: deltaMeters)
+    }
+
+    func orbitByYaw(_ radians: Float) {
+        cameraState.orbit(deltaYaw: radians, deltaPitch: 0)
+        if cameraState.mode.couplesAvatarHeading {
+            avatarYaw = cameraState.avatarHeadingForMovement(currentAvatarYaw: avatarYaw)
+            onCoupledAvatarYawChanged?(avatarYaw)
+        }
+    }
+
+    func cycleCameraMode() {
+        cameraState.cycleMode(avatarYaw: avatarYaw)
+    }
+
+    func snapCamera(preset: CameraSnapPreset) {
+        cameraState.snapToPreset(preset, avatarYaw: avatarYaw)
+    }
+
+    func resetCamera() {
+        cameraState.resetToDefault(avatarYaw: avatarYaw)
+    }
+
+    func adjustHudScale(delta: Float) {
+        hudLayout.adjustScale(delta: delta)
+        onVirtualNodesInvalidated?()
+    }
+
+    func resetHudLayout() {
+        hudLayout.resetLayout()
+        onVirtualNodesInvalidated?()
+    }
+
+    func selectHud(localId: Int64?) {
+        hudLayout.selectHud(localId: localId)
+        onVirtualNodesInvalidated?()
+    }
+
+    func updateMovementStep(locomotion: MovementLocomotionState, dt: Float) {
+        let safeDt = min(max(dt, 0), 0.1)
+        guard safeDt > 0 else { return }
+
+        if locomotion.turn != 0 {
+            let turnSpeedRadPerSec: Float = 1.9
+            let deltaYaw = Float(locomotion.turn) * turnSpeedRadPerSec * safeDt
+            avatarYaw = CameraRigCouplingPolicy.wrapAngle(avatarYaw + deltaYaw)
+            if cameraState.mode.couplesAvatarHeading {
+                cameraState.yaw = CameraRigCouplingPolicy.wrapAngle(avatarYaw + cameraState.lockedYawOffset)
+            }
+            onCoupledAvatarYawChanged?(avatarYaw)
+        }
+
+        let moveSpeedMps: Float = locomotion.isRunning ? 5.2 : 3.2
+        if locomotion.forward != 0 || locomotion.strafe != 0 {
+            let fwd = SIMD3<Float>(cos(avatarYaw), sin(avatarYaw), 0)
+            let left = SIMD3<Float>(-sin(avatarYaw), cos(avatarYaw), 0)
+            let moveDir = fwd * Float(locomotion.forward) + left * Float(locomotion.strafe)
+            let len = simd_length(moveDir)
+            if len > 1e-4 {
+                let delta = (moveDir / len) * moveSpeedMps * safeDt
+                avatarPosition.x = min(max(avatarPosition.x + delta.x, 4.0), 252.0)
+                avatarPosition.y = min(max(avatarPosition.y + delta.y, 4.0), 252.0)
+            }
+        }
+
+        let groundZ = WorldProceduralGeometry.terrainHeight(x: avatarPosition.x, y: avatarPosition.y)
+        if isFlying || locomotion.isFlying {
+            if locomotion.up != 0 {
+                avatarPosition.z = min(max(avatarPosition.z + Float(locomotion.up) * 4.0 * safeDt, groundZ), 4096.0)
+            } else if avatarPosition.z < groundZ {
+                avatarPosition.z = groundZ
+            }
+        } else {
+            avatarPosition.z = groundZ
+        }
+    }
+
+    func syncScene(prims: [WorldRenderPrim], wornHuds: [WorldHudRef]) {
+        if !prims.isEmpty {
+            scenePrims = prims
+        }
+        hudLayout.wornHuds = wornHuds
+        if let displayed = hudLayout.displayedHudId,
+           !wornHuds.contains(where: { $0.localId == displayed }) {
+            hudLayout.selectHud(localId: nil)
+        }
+        onVirtualNodesInvalidated?()
+    }
+
+    func pickObject(at point: SIMD2<Float>, viewportSize: SIMD2<Float>) -> WorldPickResult? {
+        if let hud = hudLayout.displayedHud {
+            let center = hudLayout.projectHudPoint(
+                SIMD3<Float>(0, 0, 0),
+                viewportWidth: viewportSize.x,
+                viewportHeight: viewportSize.y
+            )
+            let halfExtent = min(viewportSize.x, viewportSize.y) * 0.28 * hudLayout.scale
+            if abs(point.x - center.x) <= halfExtent && abs(point.y - center.y) <= halfExtent {
+                let u = min(max((point.x - (center.x - halfExtent)) / max(halfExtent * 2.0, 1.0), 0), 1)
+                let v = min(max(1.0 - (point.y - (center.y - halfExtent)) / max(halfExtent * 2.0, 1.0), 0), 1)
+                return WorldPickResult(
+                    localId: hud.localId,
+                    label: hud.label,
+                    isHudPrim: true,
+                    isAvatar: false,
+                    face: 0,
+                    uv: SIMD2<Float>(u, v),
+                    st: SIMD2<Float>(u, v),
+                    worldPosition: avatarPosition,
+                    distanceMeters: 0
+                )
+            }
+        }
+        return WorldSceneRayPicker.pickPrim(
+            at: point,
+            viewportSize: viewportSize,
+            pose: cameraPose,
+            prims: scenePrims
+        )
+    }
+}
+
+// MARK: - Backend Selection Helper
+
+/// Resolves the effective backend + `RenderBackendStatus` when constructing a
+/// native MetalKit engine. Because Filament C++ is not yet linked on iOS, a
+/// request for `.metal` records a clear fallback status to `.metalReduced` when
+/// using the native MetalKit renderer so Settings and the fallback banner stay honest.
+enum WorldRenderBackendResolver {
+    static func resolveForMetalKit(
+        requested: RenderBackend,
+        capability: MetalCapability = RenderBackendProbe.detectMetalCapability()
+    ) -> (backend: RenderBackend, status: RenderBackendStatus) {
+        let preFlight = RenderBackendProbe.evaluatePreFlight(
+            requested: requested,
+            capability: capability
+        )
+        if preFlight.fallbackOccurred {
+            return (preFlight.activeBackend, preFlight)
+        }
+        if requested == .metal {
+            let status = RenderBackendStatus(
+                requestedBackend: .metal,
+                activeBackend: .metalReduced,
+                capability: capability,
+                fallbackOccurred: false,
+                fallbackReason: nil,
+                noticeDismissed: false
+            )
+            return (.metalReduced, status)
+        }
+        return (.metalReduced, preFlight)
+    }
+}

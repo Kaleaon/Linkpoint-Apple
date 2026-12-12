@@ -61,6 +61,7 @@ struct ScriptDialogView: View {
                         }
                         if !dialog.message.isEmpty {
                             Text(dialog.message)
+                                .linkpointFont(.body)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         if dialog.isTextBox {
@@ -78,6 +79,7 @@ struct ScriptDialogView: View {
                             .controlSize(.large)
                             .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                             .disabled(text.isEmpty)
+                            .accessibilityHint("Sends your typed reply to the script")
                         } else {
                             // Buttons in wire order, three to a row like
                             // the official viewer's grid. The tap answers
@@ -114,6 +116,7 @@ struct ScriptDialogView: View {
                         .buttonStyle(.bordered)
                         .controlSize(.large)
                         .frame(maxWidth: .infinity, minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                        .accessibilityHint("Dismisses this script dialog without sending a reply")
                         .padding()
                     }
                     .background(.bar)

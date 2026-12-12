@@ -35,6 +35,7 @@ import SwiftUI
 struct TextModeView: View {
     @Environment(SessionBridge.self) private var bridge
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
 
     @State private var objects: [TextModeObject] = []
     @State private var landmarks: [TextModeLandmark] = []
@@ -65,6 +66,7 @@ struct TextModeView: View {
                         Text(status)
                             .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
+                            .linkpointPoliteStatus(status)
                     }
                 }
             }
@@ -108,24 +110,25 @@ struct TextModeView: View {
     /// section says so rather than hiding it.
     private var settingsSection: some View {
         Section {
-            Toggle(L10n.Shell.TextMode.skipSceneAssetDownloads.key, isOn: Binding(
-                get: { bridge.textModePreferences.noAssetFetch },
-                set: { newValue in
-                    bridge.updateTextModePreferences(
-                        TextModePreferences(noAssetFetch: newValue)
-                    )
-                    status = newValue
-                        ? "Text mode on: no textures, meshes, materials, animations, sounds or gestures will download. Nearby objects, chat and landmarks keep working."
-                        : "Text mode off: scene assets download normally."
-                }
-            ))
-            .accessibilityLabel(L10n.Shell.TextMode.skipSceneAssetDownloads.key)
+            AccessibleSwitchRow(
+                title: L10n.Shell.TextMode.skipSceneAssetDownloads.localized(in: locale),
+                isOn: Binding(
+                    get: { bridge.textModePreferences.noAssetFetch },
+                    set: { newValue in
+                        bridge.updateTextModePreferences(
+                            TextModePreferences(noAssetFetch: newValue)
+                        )
+                        status = newValue
+                            ? "Text mode on: no textures, meshes, materials, animations, sounds or gestures will download. Nearby objects, chat and landmarks keep working."
+                            : "Text mode off: scene assets download normally."
+                    }
+                ),
+                summary: L10n.Shell.TextMode.takesEffectAtOnceNo.localized(in: locale)
+            )
             .accessibilityHint("When on, the viewer downloads no textures, meshes, materials, animations, sounds or gestures. Nearby objects and chat keep working.")
-            Text(L10n.Shell.TextMode.takesEffectAtOnceNo.key)
-                .linkpointFont(.footnote)
-                .foregroundStyle(.secondary)
         } header: {
             Text(L10n.Shell.Connected.textMode.key)
+                .accessibilityAddTraits(.isHeader)
         } footer: {
             Text(L10n.Shell.TextMode.radegastStyleTextClientEverything.key)
                 .linkpointFont(.footnote)
@@ -212,6 +215,7 @@ struct TextModeView: View {
             }
         } header: {
             Text("Nearby objects")
+                .accessibilityAddTraits(.isHeader)
         } footer: {
             Text(L10n.Shell.TextMode.objectsHaveNoNamesHere.key)
                 .linkpointFont(.footnote)
@@ -290,25 +294,32 @@ struct TextModeView: View {
     /// while connected; while disconnected it shows the honest
     /// `Not connected` line.
     private var markersSection: some View {
-        Section(L10n.Shell.Minimap.markers.key) {
+        Section {
             if let snapshot = bridge.minimapSnapshot {
                 if let row = snapshot.waypointRowText() {
                     Text(row)
+                        .linkpointFont(.body)
                         .accessibilityLabel("Waypoint: \(row)")
                 } else {
                     Text(L10n.Shell.Minimap.noWaypointPromoteAPing.key)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
                 ForEach(snapshot.markers) { marker in
                     if let row = marker.textModeRow {
                         Text(row)
+                            .linkpointFont(.body)
                             .accessibilityLabel(row)
                     }
                 }
             } else {
                 Text(L10n.Shell.Minimap.notConnected.key)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             }
+        } header: {
+            Text(L10n.Shell.Minimap.markers.key)
+                .accessibilityAddTraits(.isHeader)
         }
     }
 
@@ -344,6 +355,7 @@ struct TextModeView: View {
             }
         } header: {
             Text(L10n.Shell.TextMode.moveGrabbedObject.key)
+                .accessibilityAddTraits(.isHeader)
         }
     }
 
@@ -380,6 +392,7 @@ struct TextModeView: View {
             ForEach(landmarks) { landmark in
                 HStack {
                     Text(landmark.name)
+                        .linkpointFont(.body)
                     Spacer()
                     Button(L10n.Screen.teleport.key) {
                         bridge.teleportToLandmark(id: landmark.id)
@@ -392,6 +405,7 @@ struct TextModeView: View {
             }
         } header: {
             Text(L10n.Shell.TextMode.landmarks.key)
+                .accessibilityAddTraits(.isHeader)
         }
     }
 
@@ -412,6 +426,7 @@ struct TextModeView: View {
             ForEach(gestures) { gesture in
                 HStack {
                     Text(gesture.name)
+                        .linkpointFont(.body)
                     Spacer()
                     Button(L10n.Shell.Common.play.key) {
                         let played = bridge.playGesture(itemId: gesture.id)
@@ -426,6 +441,7 @@ struct TextModeView: View {
             }
         } header: {
             Text(L10n.Shell.Connected.gestures.key)
+                .accessibilityAddTraits(.isHeader)
         }
     }
 
@@ -439,6 +455,7 @@ struct TextModeView: View {
             ForEach(animations) { animation in
                 HStack {
                     Text(animation.name)
+                        .linkpointFont(.body)
                     Spacer()
                     Button("Start") {
                         bridge.startAnimation(id: animation.id)
@@ -463,6 +480,7 @@ struct TextModeView: View {
             .buttonStyle(.bordered)
         } header: {
             Text(L10n.Shell.TextMode.animations.key)
+                .accessibilityAddTraits(.isHeader)
         }
     }
 
@@ -489,6 +507,7 @@ struct TextModeView: View {
             }
         } header: {
             Text(L10n.Shell.TextMode.world.key)
+                .accessibilityAddTraits(.isHeader)
         } footer: {
             Text(L10n.Shell.TextMode.radegastSWorldMenuVerbs.key)
                 .linkpointFont(.footnote)

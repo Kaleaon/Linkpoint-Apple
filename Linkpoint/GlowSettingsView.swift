@@ -86,6 +86,7 @@ struct GlowSettingsView: View {
                     // so in practice this blooms glowing faces —
                     // on-device tuning is still owed.
                     Text(L10n.Shell.Glow.bloomFiresOnAnyPixel.key)
+                        .linkpointFont(.footnote)
                 }
             }
             .linkpointFormSurface()

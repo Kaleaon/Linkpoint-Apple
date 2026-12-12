@@ -159,6 +159,7 @@ struct OmnifilterSettingsView: View {
                 .accessibilityAddTraits(.isHeader)
         } footer: {
             Text(L10n.Shell.Omnifilter.rulesShipOffAnAuto.key)
+                .linkpointFont(.footnote)
         }
     }
 
@@ -247,7 +248,7 @@ struct OmnifilterSettingsView: View {
                 }
                 ForEach(rules) { rule in
                     HStack {
-                        Toggle("", isOn: Binding(
+                        Toggle("Enable \(rule.displayName)", isOn: Binding(
                             get: { rule.enabled },
                             set: { newValue in
                                 var copy = draft
@@ -279,6 +280,7 @@ struct OmnifilterSettingsView: View {
                         .buttonStyle(.plain)
                         .accessibilityElement(children: .combine)
                         .accessibilityAddTraits(selectedRuleName == rule.name ? [.isButton, .isSelected] : .isButton)
+                        .accessibilityHint("Edits this message rule")
                         Spacer()
                         if rule.order > 0 {
                             Button(L10n.Shell.Common.up.key) { moveRule(rule, by: -1) }
@@ -332,6 +334,7 @@ struct OmnifilterSettingsView: View {
                 .accessibilityAddTraits(.isHeader)
         } footer: {
             Text(L10n.Shell.Omnifilter.theListIsThePriority.key)
+                .linkpointFont(.footnote)
         }
     }
 
@@ -539,8 +542,8 @@ struct OmnifilterSettingsView: View {
                         set: { delaySeconds = Double($0) }
                     ),
                     range: 0...3,
-                    step: 0.1,
-                    unit: .seconds
+                    unit: .seconds,
+                    step: 0.1
                 )
                 Text(L10n.Shell.Omnifilter.aChatReplaceHasNo.key)
                     .linkpointFont(.footnote)
@@ -741,6 +744,7 @@ struct OmnifilterSettingsView: View {
                     .accessibilityAddTraits(.isHeader)
             } footer: {
                 Text(L10n.Shell.Omnifilter.shipsOnInM2This.key)
+                    .linkpointFont(.footnote)
             }
             Section {
                 ForEach(CmdLineCommandValue.allCases, id: \.self) { command in
