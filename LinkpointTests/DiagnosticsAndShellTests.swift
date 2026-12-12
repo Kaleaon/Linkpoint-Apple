@@ -378,6 +378,142 @@ final class DiagnosticsAndShellTests: XCTestCase {
         XCTAssertFalse(AutoBugReporter.shouldAutoUpload())
     }
 
+    func testReportRedactorExpandedPatternsAndLoopbackExemption() {
+        let dirty = """
+        Bare Bearer eyJhbGciOiJIUzI1NiJ9.payload.sig
+        Contact alice.resident+test@example.com for account issues
+        Login https://alice:hunter2@grid.example.com/login
+        Cap https://sim10234.agni.lindenlab.com:12043/cap/a1b2c3d4-e5f6-7890-abcd-ef1234567890
+        LocalCap http://127.0.0.1:9000/CAPS/deadbeef-1234-5678-90ab-cdef01234567/
+        PublicIP 198.51.100.42 and 203.0.113.10:13000 and 10.0.0.5
+        Loopback http://127.0.0.1:9000/login and 127.12.34.56
+        Release v2.0.0.106
+        mfa_hash=hash_998877 mfa_token=654321 bearer=tok_inline_42 cookie=sid_xyz987 circuit_code=424242
+        """
+        let clean = ReportRedactor.redact(dirty)
+
+        // Secrets must be stripped.
+        XCTAssertFalse(clean.contains("eyJhbGciOiJIUzI1NiJ9"))
+        XCTAssertFalse(clean.contains("alice.resident+test@example.com"))
+        XCTAssertFalse(clean.contains("alice:hunter2"))
+        XCTAssertFalse(clean.contains("a1b2c3d4-e5f6-7890-abcd-ef1234567890"))
+        XCTAssertFalse(clean.contains("deadbeef-1234-5678-90ab-cdef01234567"))
+        XCTAssertFalse(clean.contains("198.51.100.42"))
+        XCTAssertFalse(clean.contains("203.0.113.10"))
+        XCTAssertFalse(clean.contains("10.0.0.5"))
+        XCTAssertFalse(clean.contains("hash_998877"))
+        XCTAssertFalse(clean.contains("654321"))
+        XCTAssertFalse(clean.contains("tok_inline_42"))
+        XCTAssertFalse(clean.contains("sid_xyz987"))
+        XCTAssertFalse(clean.contains("424242"))
+
+        // Structure and loopback addresses must be preserved.
+        XCTAssertTrue(clean.contains("Bare Bearer REDACTED"))
+        XCTAssertTrue(clean.contains("https://REDACTED@grid.example.com/login"))
+        XCTAssertTrue(clean.contains("https://sim10234.agni.lindenlab.com:12043/cap/REDACTED"))
+        XCTAssertTrue(clean.contains("http://127.0.0.1:9000/CAPS/REDACTED"))
+        XCTAssertTrue(clean.contains("http://127.0.0.1:9000/login"))
+        XCTAssertTrue(clean.contains("127.12.34.56"))
+        XCTAssertTrue(clean.contains("v2.0.0.106"))
+        XCTAssertTrue(clean.contains("mfa_hash=REDACTED"))
+        XCTAssertTrue(clean.contains("mfa_token=REDACTED"))
+        XCTAssertTrue(clean.contains("bearer=REDACTED"))
+        XCTAssertTrue(clean.contains("cookie=REDACTED"))
+        XCTAssertTrue(clean.contains("circuit_code=REDACTED"))
+
+        // Re-redacting already-redacted output must be idempotent.
+        XCTAssertEqual(ReportRedactor.redact(clean), clean)
+
+        // Context map key redaction for all new secret key classes.
+        let redactedMap = ReportRedactor.redactMap([
+            "grid": "agni",
+            "mfa_hash": "secret-mfa-hash",
+            "mfaToken": "123456",
+            "bearer": "bare-secret",
+            "cookie": "session=abc",
+            "circuit_code": "999888",
+            "circuitCode": "777666",
+        ])
+        XCTAssertEqual(redactedMap["grid"], "agni")
+        XCTAssertEqual(redactedMap["mfa_hash"], "REDACTED")
+        XCTAssertEqual(redactedMap["mfaToken"], "REDACTED")
+        XCTAssertEqual(redactedMap["bearer"], "REDACTED")
+        XCTAssertEqual(redactedMap["cookie"], "REDACTED")
+        XCTAssertEqual(redactedMap["circuit_code"], "REDACTED")
+        XCTAssertEqual(redactedMap["circuitCode"], "REDACTED")
+    }
+
+    func testDiagnosticsStorePruneEnforcesCapOldestFirstAndPreservesCrashIdFile() throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("linkpoint-prune-test-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let total = AutoBugReporter.maxStoredReports + 5
+        for i in 1...total {
+            let fileURL = tempDir.appendingPathComponent("1700000000000-ios-\(i)-abc.json")
+            try "{\"id\":\"\(i)\"}".write(to: fileURL, atomically: true, encoding: .utf8)
+        }
+        let crashIdURL = tempDir.appendingPathComponent(DiagnosticsStore.unacknowledgedCrashIdFileName)
+        try "1700000000000-ios-\(total)-abc".write(to: crashIdURL, atomically: true, encoding: .utf8)
+
+        let deleted = DiagnosticsStore.prune(maxCount: AutoBugReporter.maxStoredReports, in: tempDir)
+        XCTAssertEqual(deleted, 5)
+
+        let remaining = try FileManager.default.contentsOfDirectory(atPath: tempDir.path)
+        let remainingJson = remaining
+            .filter { $0.hasSuffix(".json") }
+            .sorted { $0.compare($1, options: .numeric) == .orderedAscending }
+        XCTAssertEqual(remainingJson.count, AutoBugReporter.maxStoredReports)
+        XCTAssertEqual(remainingJson.first, "1700000000000-ios-6-abc.json")
+        XCTAssertEqual(remainingJson.last, "1700000000000-ios-\(total)-abc.json")
+        XCTAssertTrue(remaining.contains(DiagnosticsStore.unacknowledgedCrashIdFileName))
+        XCTAssertEqual(
+            try String(contentsOf: crashIdURL, encoding: .utf8),
+            "1700000000000-ios-\(total)-abc"
+        )
+    }
+
+    func testShouldAutoUploadRequiresValidEndpointAndAuthKey() {
+        let validEndpoint = "https://linkpoint-reports.example.workers.dev/report"
+        let validKey = "lp_test_collector_key"
+
+        // All requirements satisfied -> allowed.
+        XCTAssertTrue(AutoBugReporter.shouldAutoUpload(
+            isTestHarness: false, autoUploadEnabled: true,
+            endpoint: validEndpoint, authKey: validKey))
+        XCTAssertTrue(DiagnosticsSettings.isCollectorConfigured(
+            endpoint: validEndpoint, authKey: validKey))
+
+        // Missing or whitespace-only auth key -> blocked.
+        XCTAssertFalse(AutoBugReporter.shouldAutoUpload(
+            isTestHarness: false, autoUploadEnabled: true,
+            endpoint: validEndpoint, authKey: ""))
+        XCTAssertFalse(AutoBugReporter.shouldAutoUpload(
+            isTestHarness: false, autoUploadEnabled: true,
+            endpoint: validEndpoint, authKey: "   "))
+        XCTAssertFalse(DiagnosticsSettings.isCollectorConfigured(
+            endpoint: validEndpoint, authKey: ""))
+
+        // Missing or invalid endpoint -> blocked.
+        XCTAssertFalse(AutoBugReporter.shouldAutoUpload(
+            isTestHarness: false, autoUploadEnabled: true,
+            endpoint: "", authKey: validKey))
+        XCTAssertFalse(AutoBugReporter.shouldAutoUpload(
+            isTestHarness: false, autoUploadEnabled: true,
+            endpoint: "http://example.com/report", authKey: validKey))
+        XCTAssertFalse(DiagnosticsSettings.isCollectorConfigured(
+            endpoint: "", authKey: validKey))
+
+        // Auto-send disabled or test harness -> blocked even when endpoint + key exist.
+        XCTAssertFalse(AutoBugReporter.shouldAutoUpload(
+            isTestHarness: false, autoUploadEnabled: false,
+            endpoint: validEndpoint, authKey: validKey))
+        XCTAssertFalse(AutoBugReporter.shouldAutoUpload(
+            isTestHarness: true, autoUploadEnabled: true,
+            endpoint: validEndpoint, authKey: validKey))
+    }
+
     // MARK: - TeleportSession & AccessibilityRemap
 
     func testTeleportSessionEpochGuardAndDisconnectedRetry() {
@@ -684,6 +820,11 @@ final class DiagnosticsAndShellTests: XCTestCase {
         XCTAssertEqual(AccessibleControlsDefaults.formatSliderValue(4.5, unit: .meters), "4.5 m")
         XCTAssertEqual(AccessibleControlsDefaults.formatSliderValue(1.25, unit: .multiplier), "1.25x")
         XCTAssertEqual(AccessibleControlsDefaults.formatSliderValue(120_000, unit: .integer), "120000")
+        XCTAssertEqual(AccessibleControlsDefaults.formatSliderValue(1.5, unit: .seconds), "1.5 s")
+        XCTAssertEqual(AccessibleControlsDefaults.copyButtonLabel(subject: "login URL"), "Copy login URL")
+        XCTAssertEqual(AccessibleControlsDefaults.copyButtonAnnouncement(subject: "login URL"), "Copied login URL")
+        XCTAssertEqual(AccessibleControlsDefaults.errorBannerText("Network unavailable"), "Error: Network unavailable")
+        XCTAssertEqual(AccessibleControlsDefaults.errorBannerText("Error: Already prefixed"), "Error: Already prefixed")
         XCTAssertEqual(AccessibleControlsDefaults.determinateProgressFraction(percent: 150), 1.0, accuracy: 1e-6)
         XCTAssertEqual(AccessibleControlsDefaults.determinateProgressFraction(percent: -10), 0.0, accuracy: 1e-6)
 
@@ -806,7 +947,33 @@ final class DiagnosticsAndShellTests: XCTestCase {
         // Non-SLurl links are ignored cleanly.
         XCTAssertFalse(bridge.handleExternalSlurl("https://example.com/not-a-slurl"))
     }
+
+    @MainActor
+    func testSessionBridgeNotecardSessionUsesEphemeralNoCacheConfiguration() {
+        let bridge = SessionBridge()
+        let config = bridge.notecardSessionConfiguration
+        XCTAssertNil(config.urlCache)
+        XCTAssertNil(config.httpCookieStorage)
+        XCTAssertEqual(config.requestCachePolicy, .reloadIgnoringLocalCacheData)
+    }
     #endif
+
+    // MARK: - Ephemeral URLSession for Notecard Fetches
+
+    func testNotecardFetchSessionUsesEphemeralNoCacheConfiguration() throws {
+        let session = NotecardFetchSession.makeSession()
+        defer { session.invalidateAndCancel() }
+
+        let config = session.configuration
+        XCTAssertNil(config.urlCache)
+        XCTAssertNil(config.httpCookieStorage)
+        XCTAssertEqual(config.requestCachePolicy, .reloadIgnoringLocalCacheData)
+
+        let url = try XCTUnwrap(URL(string: "https://sim.example.com/cap/viewer-asset?notecard_id=11111111-2222-3333-4444-555555555555"))
+        let request = NotecardFetchSession.makeRequest(url: url)
+        XCTAssertEqual(request.url, url)
+        XCTAssertEqual(request.cachePolicy, .reloadIgnoringLocalCacheData)
+    }
 
     // MARK: - TPV 3-gap fix, shell side (mirror cycle 110, Android 41e8d244)
 
@@ -852,5 +1019,268 @@ final class DiagnosticsAndShellTests: XCTestCase {
         XCTAssertTrue(TpvDisclosure.text.contains("not made by, affiliated with, or endorsed by Linden Lab"))
         XCTAssertTrue(TpvDisclosure.text.contains("Second Life is a trademark of Linden Lab"))
         XCTAssertTrue(TpvDisclosure.text.hasPrefix("Linkpoint is an open-source third-party viewer."))
+    }
+
+    // MARK: - Single-report lookup, lazy .ics export & cached formatters
+
+    func testDiagnosticsStoreSingleFileLoadMatchesPendingReports() throws {
+        let prefix = "test-load-\(UUID().uuidString)"
+        var savedIds: [String] = []
+        defer {
+            for id in savedIds {
+                _ = DiagnosticsStore.delete(id: id)
+            }
+        }
+
+        let encoder = JSONEncoder()
+        var targetReport: BugReport?
+        for i in 0..<5 {
+            let id = "\(prefix)-\(i)"
+            let report = BugReport(
+                id: id,
+                epochMs: 1_700_000_000_000 + Int64(i * 1000),
+                platform: "ios",
+                appVersion: "2.0.0",
+                kind: .crash,
+                title: "Crash #\(i)",
+                detail: "frame #0 at App.main() + 0x\(i)",
+                logTail: ["I/test: line \(i)"],
+                context: ["grid": "agni"]
+            )
+            let data = try encoder.encode(report)
+            let json = try XCTUnwrap(String(data: data, encoding: .utf8))
+            XCTAssertTrue(DiagnosticsStore.save(id: id, json: json))
+            savedIds.append(id)
+            if i == 3 {
+                targetReport = report
+            }
+        }
+
+        let expected = try XCTUnwrap(targetReport)
+        let rawJson = DiagnosticsStore.load(id: expected.id)
+        XCTAssertNotNil(rawJson)
+        XCTAssertNil(DiagnosticsStore.load(id: ""))
+        XCTAssertNil(DiagnosticsStore.load(id: "\(prefix)-missing"))
+
+        let direct = DiagnosticsReporter.shared.pendingReport(id: expected.id)
+        let fromScan = DiagnosticsReporter.shared.pendingReports().first(where: { $0.id == expected.id })
+        XCTAssertEqual(direct, expected)
+        XCTAssertEqual(direct, fromScan)
+        XCTAssertNil(DiagnosticsReporter.shared.pendingReport(id: "\(prefix)-missing"))
+    }
+
+    func testGroupIcsDateStringThreadSafetyAndDeterminism() {
+        let epochZero = Date(timeIntervalSince1970: 0)
+        let knownDate = Date(timeIntervalSince1970: 1_700_000_000)
+        XCTAssertEqual(GroupIcs.dateString(epochZero), "19700101T000000Z")
+        XCTAssertEqual(GroupIcs.dateString(knownDate), "20231114T221320Z")
+
+        let iterations = 200
+        let lock = NSLock()
+        var results = Array(repeating: "", count: iterations)
+        DispatchQueue.concurrentPerform(iterations: iterations) { idx in
+            let date = idx.isMultiple(of: 2) ? knownDate : epochZero
+            let formatted = GroupIcs.dateString(date)
+            lock.lock()
+            results[idx] = formatted
+            lock.unlock()
+        }
+        for idx in 0..<iterations {
+            XCTAssertEqual(results[idx], idx.isMultiple(of: 2) ? "20231114T221320Z" : "19700101T000000Z")
+        }
+    }
+
+    #if canImport(CoreTransferable) && canImport(UniformTypeIdentifiers)
+    func testGroupNoticeIcsTransferableProducesByteIdenticalOutput() throws {
+        let gId = UUID(uuidString: "00000000-0000-0000-0000-000000000042")!
+        let nId = UUID(uuidString: "00000000-0000-0000-0000-000000000043")!
+        let notice = GroupNoticeRow(
+            id: nId,
+            groupId: gId,
+            groupName: "Builders Guild",
+            fromName: "Alice Resident",
+            subject: "Live DJ Party 2026-12-15 20:30 SLT",
+            body: "Join us at secondlife://Welcome%20Hub/128/128/25 for a party!",
+            timestampMs: 1_700_000_000_000,
+            hasAttachment: false,
+            attachmentAssetType: nil,
+            attachmentName: nil,
+            attachmentState: .available
+        )
+        let fixedNow = Date(timeIntervalSince1970: 1_700_000_000)
+        let utc = TimeZone(secondsFromGMT: 0)!
+        let expectedEvent = GroupIcs.event(for: notice, now: fixedNow, defaultTimeZone: utc)
+        let expectedText = try XCTUnwrap(GroupIcs.build(expectedEvent))
+        let expectedFileName = GroupIcs.fileName(summary: expectedEvent.summary)
+
+        let transferable = GroupNoticeIcsTransferable(notice: notice)
+        XCTAssertTrue(transferable.canExport)
+        XCTAssertEqual(transferable.suggestedFileName, expectedFileName)
+
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("linkpoint-ics-test-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let exportedURL = try transferable.writeTemporaryIcsFile(
+            now: fixedNow,
+            defaultTimeZone: utc,
+            directory: tempDir
+        )
+        XCTAssertEqual(exportedURL.lastPathComponent, expectedFileName)
+        let exportedText = try String(contentsOf: exportedURL, encoding: .utf8)
+        XCTAssertEqual(exportedText, expectedText)
+    }
+    #endif
+
+    func testGitHubBugReportBuilderCachedFormatterOutputUnchanged() {
+        let report = BugReport(
+            id: "1700000000000-ios-99-def",
+            epochMs: 1_700_000_000_000,
+            platform: "ios",
+            appVersion: "2.0.0",
+            kind: .crash,
+            title: "Deterministic crash",
+            detail: "frame #0 at App.run() + 0x10",
+            logTail: [],
+            context: ["grid": "agni", "region": "Ahern"]
+        )
+        let crumbs = [
+            AutoBugBreadcrumb(timestampMs: 1_700_000_000_000, category: "nav", message: "opened world"),
+            AutoBugBreadcrumb(timestampMs: 1_700_000_060_000, category: "net", message: "connected"),
+        ]
+        let payload = GitHubBugReportBuilder.build(
+            report: report,
+            fingerprint: "0123456789abcdef01234567",
+            occurrenceCount: 1,
+            breadcrumbs: crumbs,
+            additionalNotes: "Typed notes",
+            fullMarkdown: "# Full report",
+            deviceDescription: "TestDevice (iOS 17.0)"
+        )
+        XCTAssertFalse(payload.isTruncated)
+        XCTAssertTrue(payload.body.contains("- **Timestamp:** 2023-11-14T22:13:20Z\n"))
+        XCTAssertTrue(payload.body.contains("- **Device:** TestDevice (iOS 17.0)\n"))
+        XCTAssertTrue(payload.body.contains("- `2023-11-14T22:13:20Z` [nav] opened world\n"))
+        XCTAssertTrue(payload.body.contains("- `2023-11-14T22:14:20Z` [net] connected\n"))
+        XCTAssertTrue(payload.body.contains("## User Notes\nTyped notes\n"))
+    }
+
+    func testBenchmarkSingleReportLookupVsLoadAllAcross50Reports() throws {
+        let prefix = "bench-report-\(UUID().uuidString)"
+        var savedIds: [String] = []
+        defer {
+            for id in savedIds {
+                _ = DiagnosticsStore.delete(id: id)
+            }
+        }
+
+        let encoder = JSONEncoder()
+        let sampleDetail = (0..<40).map { "frame #\($0) at Linkpoint.Renderer.draw() + 0x100" }.joined(separator: "\n")
+        for i in 0..<50 {
+            let id = "\(prefix)-\(String(format: "%02d", i))"
+            let report = BugReport(
+                id: id,
+                epochMs: 1_700_000_000_000 + Int64(i * 1000),
+                platform: "ios",
+                appVersion: "2.0.0",
+                kind: .crash,
+                title: "Benchmark crash #\(i)",
+                detail: sampleDetail,
+                logTail: ["I/bench: line 1", "I/bench: line 2"],
+                context: ["grid": "agni"]
+            )
+            let data = try encoder.encode(report)
+            let json = try XCTUnwrap(String(data: data, encoding: .utf8))
+            XCTAssertTrue(DiagnosticsStore.save(id: id, json: json))
+            savedIds.append(id)
+        }
+
+        let targetId = savedIds[25]
+        let iterations = 15
+
+        let loadAllStart = ProcessInfo.processInfo.systemUptime
+        var scannedReport: BugReport?
+        for _ in 0..<iterations {
+            scannedReport = DiagnosticsReporter.shared.pendingReports().first(where: { $0.id == targetId })
+        }
+        let loadAllElapsed = ProcessInfo.processInfo.systemUptime - loadAllStart
+
+        let singleStart = ProcessInfo.processInfo.systemUptime
+        var singleReport: BugReport?
+        for _ in 0..<iterations {
+            singleReport = DiagnosticsReporter.shared.pendingReport(id: targetId)
+        }
+        let singleElapsed = ProcessInfo.processInfo.systemUptime - singleStart
+
+        XCTAssertNotNil(singleReport)
+        XCTAssertEqual(singleReport, scannedReport)
+        XCTAssertLessThan(singleElapsed, loadAllElapsed)
+    }
+
+    func testBenchmarkRepeatedGroupIcsBuildCalls() throws {
+        let event = GroupNoticeIcsEvent(
+            uid: "bench-event@linkpoint",
+            summary: "Weekly Builders Meetup",
+            start: Date(timeIntervalSince1970: 1_700_003_600),
+            end: Date(timeIntervalSince1970: 1_700_007_200),
+            description: "Group: Builders Guild\nFrom: Alice\nCome build with us!",
+            location: "secondlife://Ahern/128/128/30",
+            stamp: Date(timeIntervalSince1970: 1_700_000_000),
+            reminders: [15]
+        )
+        let iterations = 300
+
+        let uncachedStart = ProcessInfo.processInfo.systemUptime
+        var uncachedStamp = ""
+        for _ in 0..<iterations {
+            for date in [event.stamp, event.start, event.end] {
+                let formatter = DateFormatter()
+                formatter.dateFormat = "yyyyMMdd'T'HHmmss'Z'"
+                formatter.timeZone = TimeZone(secondsFromGMT: 0)
+                formatter.locale = Locale(identifier: "en_US_POSIX")
+                uncachedStamp = formatter.string(from: date)
+            }
+        }
+        let uncachedElapsed = ProcessInfo.processInfo.systemUptime - uncachedStart
+
+        let cachedStart = ProcessInfo.processInfo.systemUptime
+        var builtIcs: String?
+        for _ in 0..<iterations {
+            builtIcs = GroupIcs.build(event)
+        }
+        let cachedElapsed = ProcessInfo.processInfo.systemUptime - cachedStart
+
+        let ics = try XCTUnwrap(builtIcs)
+        XCTAssertTrue(ics.contains("DTEND:\(uncachedStamp)\r\n"))
+        XCTAssertLessThan(cachedElapsed, uncachedElapsed)
+    }
+
+    // MARK: - Login retry eligibility & MFA token gating
+
+    func testLoginRetryEligibilityAndActiveSessionGuard() {
+        // Without an active session, initial login, failure retries, and MFA submissions are allowed.
+        XCTAssertTrue(canAttemptLogin(phase: .idle, hasActiveSession: false))
+        XCTAssertTrue(canAttemptLogin(phase: .failed, hasActiveSession: false))
+        XCTAssertTrue(canAttemptLogin(phase: .needsMfa, hasActiveSession: false))
+
+        // In-flight and connected states remain blocked to prevent overlapping login attempts.
+        XCTAssertFalse(canAttemptLogin(phase: .working, hasActiveSession: false))
+        XCTAssertFalse(canAttemptLogin(phase: .connected, hasActiveSession: false))
+
+        // An active session always blocks new login attempts regardless of phase.
+        XCTAssertFalse(canAttemptLogin(phase: .idle, hasActiveSession: true))
+        XCTAssertFalse(canAttemptLogin(phase: .failed, hasActiveSession: true))
+        XCTAssertFalse(canAttemptLogin(phase: .needsMfa, hasActiveSession: true))
+        XCTAssertFalse(canAttemptLogin(phase: .working, hasActiveSession: true))
+        XCTAssertFalse(canAttemptLogin(phase: .connected, hasActiveSession: true))
+    }
+
+    func testEffectiveLoginMfaTokenOnlyForNeedsMfaPhase() {
+        XCTAssertEqual(effectiveLoginMfaToken(phase: .needsMfa, mfaToken: "123456"), "123456")
+        XCTAssertEqual(effectiveLoginMfaToken(phase: .idle, mfaToken: "123456"), "")
+        XCTAssertEqual(effectiveLoginMfaToken(phase: .failed, mfaToken: "123456"), "")
+        XCTAssertEqual(effectiveLoginMfaToken(phase: .working, mfaToken: "123456"), "")
+        XCTAssertEqual(effectiveLoginMfaToken(phase: .connected, mfaToken: "123456"), "")
     }
 }

@@ -112,7 +112,7 @@ import UIKit
 /// `AutoBugBreadcrumb`, not `BugBreadcrumb`, so it cannot collide
 /// with the core's `BugBreadcrumb` if the base diagnostics
 /// package ever lands in commonMain and exports it into Swift.
-struct AutoBugBreadcrumb: Equatable {
+struct AutoBugBreadcrumb: Equatable, Sendable {
     let timestampMs: Int64
     let category: String
     let message: String
@@ -131,9 +131,8 @@ final class AutoBugReporter {
     /// Breadcrumb message cap — the Android `.take(240)`.
     static let breadcrumbMaxLength = 240
     /// Stored-report cap — the Android `MAX_STORED_REPORTS`.
-    /// RECORDED, NOT ENFORCED on iOS (D73.5): the iOS store has
-    /// no cap, and this chunk never deletes a queued report the
-    /// user has not dismissed.
+    /// Enforced by `DiagnosticsStore.prune(maxCount:)` after each
+    /// report save (oldest `.json` files deleted first).
     static let maxStoredReports = 50
     /// User-notes cap — the Android `.take(2000)`.
     static let userNotesMaxLength = 2000
@@ -245,10 +244,15 @@ final class AutoBugReporter {
         set { DiagnosticsSettings.autoSend = newValue }
     }
 
-    /// The upload endpoint — the EXISTING effective endpoint
-    /// (override or the Vercel default, D-BUG-5).
+    /// The upload endpoint — the override or the build-configured
+    /// Info.plist collector endpoint.
     static var uploadEndpoint: String {
         DiagnosticsSettings.effectiveEndpoint
+    }
+
+    /// The collector bearer auth key from Info.plist (`BUG_REPORT_KEY`).
+    static var uploadAuthKey: String {
+        DiagnosticsSettings.authKey
     }
 
     /// Whether this process is a test harness (XCTest linked).
@@ -261,23 +265,27 @@ final class AutoBugReporter {
 
     /// Mirror of Android 98b61e9e `shouldAutoUpload()`: automatic
     /// (unsolicited) uploads only ever run in a real app run, with
-    /// auto-send on, against a valid endpoint. iOS has no app key
-    /// (D176.2), so there is no key term. Explicit flushes
-    /// (`uploadPendingReports` / the sheet's Send now / manual
-    /// capture) are NOT gated by this — they are user actions.
-    static func shouldAutoUpload() -> Bool {
-        !isTestHarness && autoUploadEnabled && isValidEndpoint(uploadEndpoint)
+    /// auto-send on, against a valid endpoint, and with a non-empty
+    /// collector auth key. Explicit flushes (`flushBugReports` /
+    /// the sheet's Send now / manual capture) are NOT gated by
+    /// this — they are user actions.
+    static func shouldAutoUpload(
+        isTestHarness: Bool = AutoBugReporter.isTestHarness,
+        autoUploadEnabled: Bool = AutoBugReporter.autoUploadEnabled,
+        endpoint: String = AutoBugReporter.uploadEndpoint,
+        authKey: String = AutoBugReporter.uploadAuthKey
+    ) -> Bool {
+        !isTestHarness
+            && autoUploadEnabled
+            && isValidEndpoint(endpoint)
+            && !authKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     /// The Android `isValidEndpoint`: non-empty, and `https://`
     /// or loopback `http://`. Anything else is not an endpoint
     /// this reporter will POST to.
     static func isValidEndpoint(_ raw: String) -> Bool {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty { return false }
-        return trimmed.hasPrefix("https://")
-            || trimmed.hasPrefix("http://127.0.0.1")
-            || trimmed.hasPrefix("http://localhost")
+        DiagnosticsSettings.isValidEndpoint(raw)
     }
 
     // MARK: - Breadcrumbs
@@ -608,7 +616,7 @@ final class AutoBugReporter {
     func reopenCrashPrompt(_ reportId: String) {
         reviewedReportIds.removeAll { $0 == reportId }
         persistReviewedIds()
-        if let target = reporter.pendingReports().first(where: { $0.id == reportId }) {
+        if let target = reporter.pendingReport(id: reportId) {
             pendingCrashPrompt = target
             _ = DiagnosticsStore.saveUnacknowledgedCrashId(reportId)
         }
@@ -657,8 +665,9 @@ final class AutoBugReporter {
     /// flushes oldest-first and deletes only on a 2xx). A second
     /// concurrent flush returns 0 inside the reporter.
     func uploadPendingReports() {
-        let endpoint = Self.uploadEndpoint
-        guard Self.isValidEndpoint(endpoint) else { return }
+        guard DiagnosticsSettings.isCollectorConfigured(
+            endpoint: Self.uploadEndpoint, authKey: Self.uploadAuthKey
+        ) else { return }
         Task {
             _ = await reporter.flush()
         }
@@ -670,7 +679,7 @@ final class AutoBugReporter {
     /// order, not first. Documented, not faked: there is no
     /// single-report POST on iOS.
     func uploadReportNow(reportId: String) {
-        guard reporter.pendingReports().contains(where: { $0.id == reportId }) else { return }
+        guard reporter.pendingReport(id: reportId) != nil else { return }
         uploadPendingReports()
     }
 
@@ -681,8 +690,12 @@ final class AutoBugReporter {
     /// notes) { GitHubBugReportBuilder.build(...) }`) and the
     /// sheet's status notices read this; the send below is the
     /// only path that copies, opens, or marks anything.
-    func githubPayload(for report: BugReport, additionalNotes: String = "") -> GitHubIssuePayload {
-        let latest = reporter.pendingReports().first { $0.id == report.id } ?? report
+    func githubPayload(
+        for report: BugReport,
+        additionalNotes: String = "",
+        deviceDescription: String? = nil
+    ) -> GitHubIssuePayload {
+        let latest = reporter.pendingReport(id: report.id) ?? report
         let (fingerprint, occurrences): (String?, Int) = {
             lock.lock()
             defer { lock.unlock() }
@@ -697,7 +710,8 @@ final class AutoBugReporter {
             occurrenceCount: occurrences,
             breadcrumbs: breadcrumbs,
             additionalNotes: additionalNotes,
-            fullMarkdown: markdown(for: latest))
+            fullMarkdown: markdown(for: latest),
+            deviceDescription: deviceDescription)
     }
 
     /// Update a queued report's user notes (the Android
@@ -709,12 +723,7 @@ final class AutoBugReporter {
     /// the report is not queued.
     @discardableResult
     func updateUserNotes(reportId: String, notes: String) -> Bool {
-        guard reporter.pendingReports().contains(where: { $0.id == reportId }) else { return false }
-        guard let json = DiagnosticsStore.loadAll().first(where: { $0.id == reportId })?.json,
-              let data = json.data(using: .utf8),
-              var report = try? JSONDecoder().decode(BugReport.self, from: data) else {
-            return false
-        }
+        guard var report = reporter.pendingReport(id: reportId) else { return false }
         let clean = String(ReportRedactor.redact(notes).prefix(Self.userNotesMaxLength))
         report.context["userNotes"] = clean
         guard let encoded = try? JSONEncoder().encode(report),
@@ -794,7 +803,7 @@ final class AutoBugReporter {
             message: cleanNotes.isEmpty ? cleanSummary : cleanNotes,
             userNotes: cleanNotes)
         else { return nil }
-        guard let created = reporter.pendingReports().first(where: { $0.id == id }) else { return nil }
+        guard let created = reporter.pendingReport(id: id) else { return nil }
         return sendBugReportToGitHub(
             report: created, additionalNotes: cleanNotes, urlOpener: urlOpener)
     }
@@ -814,11 +823,10 @@ final class AutoBugReporter {
     /// `UIPasteboard`) — presentation is not this class's job.
     func markdown(for report: BugReport) -> String {
         let date = Date(timeIntervalSince1970: TimeInterval(report.epochMs) / 1000.0)
-        let formatter = ISO8601DateFormatter()
         var out = "# Linkpoint Bug Report\n\n"
         out += "- **ID:** `\(report.id)`\n"
         out += "- **Kind:** \(report.kind.rawValue)\n"
-        out += "- **Timestamp:** \(formatter.string(from: date))\n"
+        out += "- **Timestamp:** \(GitHubBugReportBuilder.iso8601String(from: date))\n"
         out += "- **Title:** \(report.title)\n"
         out += "- **App:** \(report.appVersion) (iOS)\n"
         if !report.detail.isEmpty {
