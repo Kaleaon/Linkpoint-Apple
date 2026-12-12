@@ -364,6 +364,7 @@
 import Foundation
 import SwiftUI
 import UIKit
+import UserNotifications
 
 // TODO(first-Xcode-build): confirm the framework module name
 // against the linkpoint-base XCFramework produced from
@@ -539,6 +540,10 @@ final class SessionBridge: ObservableObject {
     /// `WearablesTransport` so there is no retain cycle.
     lazy var wearablesController: WearablesController = WearablesController(transport: self)
     @Published private(set) var state: LoginState = .idle
+    @Published private(set) var backgroundSessionSettings: BackgroundSessionPolicy.Settings = BackgroundSessionSettingsStore.load()
+    @Published private(set) var isAutoReconnecting = false
+    @Published private(set) var reconnectingStatusText = BackgroundSessionPolicy.statusReconnecting
+    @Published private(set) var reconnectingAttempt = 0
     @Published private(set) var lastGridKey: String
     @Published private(set) var rememberedName: String
     @Published private(set) var rememberName: Bool
@@ -1073,8 +1078,23 @@ final class SessionBridge: ObservableObject {
         if case .connected = state { return true }
         return false
     }
+    /// Continuous foreground-only observer for core `teleportSession` updates.
+    private var teleportObservationTask: Task<Void, Never>?
+    /// Tracks whether the app is currently foregrounded (`ScenePhase.active`).
+    private var isForegroundActive: Bool = true
+    /// Sanitized grid-supplied `map-server-url` (never falls back to Second Life
+    /// on OpenSim or local grids).
+    @Published private(set) var mapServerURL: String? = nil
+    /// Becomes true once movement or camera updates supply a verified heading yaw.
+    private var hasVerifiedHeadingYaw: Bool = false
+    /// Hook notified on manual non-zero movement so NavigationCoordinator
+    /// cancels any active Auto-Pilot session immediately.
+    var onManualMovement: ((Int, Int, Int, Int) -> Void)?
 
     private var session: ViewerSession?
+    private var backgroundTaskID: UIBackgroundTaskIdentifier = .invalid
+    private var backgroundChatPollTask: Task<Void, Never>?
+    private lazy var backgroundController: BackgroundSessionLifecycleController = makeBackgroundController()
     /// Tracks the finite iOS background task grace window and
     /// foreground health checks (no UIBackgroundModes required).
     private var backgroundTaskTracker = BackgroundGraceReconnectPolicy.BackgroundTaskTracker()
@@ -1358,6 +1378,8 @@ final class SessionBridge: ObservableObject {
         ) { [weak self] _ in
             guard let self else { return }
             Task { @MainActor in
+                self.backgroundController.clearForLogoutOrAltSwitch()
+                self.stopBackgroundChatPolling()
                 self.clearReconnectContextAndBackgroundTask()
             }
         }
@@ -1378,6 +1400,7 @@ final class SessionBridge: ObservableObject {
         if AutoBugReporter.shouldAutoUpload() {
             flushBugReports()
         }
+        _ = backgroundController
         // Start observing GameController connect/disconnect so
         // `connectedGamepads`, `gamepadLive`, and press-to-rebind
         // capture work immediately when Settings or World opens.
@@ -2042,6 +2065,17 @@ final class SessionBridge: ObservableObject {
                         displayName: result.fullName,
                         regionName: nil
                     ))
+                    // Background session policy (gap G-426-3): retain
+                    // credentials strictly in memory for deferred
+                    // auto-relogin, seed chat/group freshness so initial
+                    // history never notifies, and request notification
+                    // authorization on demand when alerts are enabled.
+                    self.backgroundController.recordConnectedLogin(
+                        gridKey: grid.key,
+                        name: name,
+                        secret: password
+                    )
+                    self.refreshGroupChat()
                     // Voice gate: read the core's current gate state
                     // for the session UI. The core fetches
                     // SimulatorFeatures asynchronously on region entry,
@@ -2074,6 +2108,8 @@ final class SessionBridge: ObservableObject {
 
     /// Mirrors ViewerHost.logout: session.logout() then back to idle.
     func logout() {
+        backgroundController.clearForLogoutOrAltSwitch()
+        stopBackgroundChatPolling()
         clearReconnectContextAndBackgroundTask()
         guard let session else {
             clearLiveSessionState(nextState: .idle)
@@ -2133,6 +2169,7 @@ final class SessionBridge: ObservableObject {
         self.glowPostProcessingEnabled = false
         self.appliedGlowBloom = nil
         self.textModeAccount = nil
+        self.textureFetchSource.clearAll()
         // The stored camera preset file survives logout
         // (per-account, NOT cleared on connect/disconnect)
         // — only the live account binding and the live
@@ -2228,8 +2265,11 @@ final class SessionBridge: ObservableObject {
         // Retry-teleport race hardening (mirror cycle 15):
         // a teleport session never survives logout into the
         // next region — the mirror is per-session state.
+        self.stopTeleportObservation()
         self.teleportSessionStore.cancelTeleportSession()
         self.teleportSession = nil
+        self.mapServerURL = nil
+        self.hasVerifiedHeadingYaw = false
         // Voice gate & engine: tear down the installed WebRTC voice
         // engine cleanly and reset call/gate state on logout.
         self.voiceEngine?.release()
@@ -3579,6 +3619,11 @@ final class SessionBridge: ObservableObject {
         // refreshes are recorded at the next one; the id watermark
         // means none are lost, only delayed.
         recordNewChatEntries(chatRows, groupIds: groupIds, membershipNames: membershipNames)
+        evaluateBackgroundNotifications(
+            chatRows: chatRows,
+            groupIds: groupIds,
+            membershipNames: membershipNames
+        )
 
         detachedImPartners = TornOffConversations.prune(
             detachedImPartners,
@@ -3802,6 +3847,9 @@ final class SessionBridge: ObservableObject {
     /// ContentView rebuilds LoginView from these prefs when
     /// the state returns to .idle (LinkpointApp.swift:96).
     func switchToSavedAccount(_ profile: LoginProfile) {
+        backgroundController.clearForLogoutOrAltSwitch()
+        stopBackgroundChatPolling()
+        clearReconnectContextAndBackgroundTask()
         let defaults = UserDefaults.standard
         defaults.set(profile.gridKey, forKey: Prefs.gridKey)
         defaults.set(profile.name, forKey: Prefs.rememberedName)
@@ -3813,6 +3861,8 @@ final class SessionBridge: ObservableObject {
         startLocation = profile.start
         if session != nil {
             logout()
+        } else if state != .idle {
+            state = .idle
         }
     }
 
@@ -5243,17 +5293,12 @@ final class SessionBridge: ObservableObject {
     /// No-op while disconnected.
     func teleportToLandmark(id: String) {
         guard case .connected = state, let session, let landmarkId = Uuid.companion.parse(text: id) else { return }
-        // Mirror cycle 15: stamp the shell-side session before the
-        // core verb runs — the base's `teleportHome()` stamps first
-        // the same way (`ViewerSession.kt:1039`), and the offer path
-        // stamps with the destination name (`ViewerSession.kt:992`).
-        // The core's own stamp (if any) replaces this mirror once
-        // its `teleportSession` flow is observed (TODO(first-Xcode-build)).
         let name = landmarks().first { $0.id == id }?.name ?? id
         teleportSession = teleportSessionStore.startTeleportSession(
             target: .landmark(id: id, name: name)
         )
         session.teleportToLandmark(landmarkId: landmarkId)
+        startTeleportObservationIfNeeded()
     }
 
     /// The gestures in the loaded inventory (asset type 21), as the
@@ -5353,6 +5398,7 @@ final class SessionBridge: ObservableObject {
         // — `startTeleportSession("Home")` before the request).
         teleportSession = teleportSessionStore.startTeleportSession(target: .home)
         session.teleportHome()
+        startTeleportObservationIfNeeded()
     }
 
     // MARK: - Inventory workspace (Android PR #15 mirror, cycle 83)
@@ -5374,6 +5420,18 @@ final class SessionBridge: ObservableObject {
     /// unpackBoxItem reports the honest pending error through
     /// this same state machine.
     @Published var unpackProgress: UnpackProgressState = .idle
+
+    /// Foreground-only `TextureFetchSource` backed by the region `ViewerAsset`
+    /// capability and Apple `ImageIO` JPEG 2000 decoding. Honors
+    /// `textModePreferences.noAssetFetch` before touching the network.
+    lazy var textureFetchSource: ViewerAssetTextureFetchSource = ViewerAssetTextureFetchSource(
+        capabilityUrlProvider: { [weak self] in
+            (self?.session?.capabilities.value_ as? [String: String])?["ViewerAsset"]
+        },
+        isAssetFetchAllowed: { [weak self] in
+            !(self?.textModePreferences.noAssetFetch ?? false)
+        }
+    )
 
     /// Wired to the base `ViewerSession.purgeInventoryFolder` verb
     /// (BF-83-1: AIS3 DELETE `category/{id}/children`, else UDP
@@ -5439,16 +5497,20 @@ final class SessionBridge: ObservableObject {
 
     /// Cycle 463 (#117B): Rez in World row (Android
     /// session.rezInventoryItem, 2 m in front of avatar).
-    /// D342.1: no base rezInventoryItem verb on iOS — honest
-    /// pending error through the banner, never a fake rez.
     func rezInventoryItemInWorld(item: InventoryItemInfo) {
         guard case .connected = state, session != nil else {
             unpackProgress = .error(itemName: item.name, reason: UnpackStepLabels.notConnected)
             return
         }
-        unpackProgress = .error(
-            itemName: item.name,
-            reason: "Rez in World needs the base rezInventoryItem verb — not yet available on iOS.")
+        rezInventoryItem(itemId: item.id) { [weak self] error in
+            if let error {
+                Task { @MainActor in
+                    self?.unpackProgress = .error(
+                        itemName: item.name,
+                        reason: "Unable to rez \"\(item.name)\" in world: \(error.localizedDescription)")
+                }
+            }
+        }
     }
 
     /// Unpacks a boxed Inventory object (`assetType == 6`).
@@ -5692,6 +5754,26 @@ final class SessionBridge: ObservableObject {
         }
     }
 
+    /// Fetches and decodes an inventory texture (`assetType == 0`) through the
+    /// foreground-only `ViewerAssetTextureFetchSource` using Apple `ImageIO`.
+    func loadTexturePreview(assetId: UUID) async -> Result<TexturePreviewImage, Error> {
+        guard case .connected = state, session != nil else {
+            return .failure(InventoryBridgeError.noSession)
+        }
+        let result = await textureFetchSource.fetchDecodedImage(id: assetId)
+        switch result {
+        case .success(let decoded):
+            return .success(TexturePreviewImage(
+                cgImage: decoded.cgImage,
+                width: decoded.width,
+                height: decoded.height,
+                hasAlpha: decoded.hasAlpha
+            ))
+        case .failure(let error):
+            return .failure(TexturePreviewLoadError.underlying(error))
+        }
+    }
+
     /// Fetches a notecard asset (`AT_NOTECARD = 7`) through the
     /// region's `ViewerAsset` capability
     /// (`?notecard_id=<assetId>`) and extracts its UTF-8 body
@@ -5815,7 +5897,15 @@ final class SessionBridge: ObservableObject {
     /// `MapSearchTeleportPolicy.loginMapServerURL`. Clears the bounded LRU
     /// tile cache when the grid or map server URL changes.
     func configureMapServerURL(_ raw: Any?, gridKey: String) {
+        mapServerURL = MapSearchTeleportPolicy.loginMapServerURL(raw)
         worldMapTileStore.setGridContext(gridKey: gridKey, rawMapServerURL: raw)
+    }
+
+    /// Set the grid-supplied `map-server-url` after sanitizing through
+    /// `MapSearchTeleportPolicy.loginMapServerURL`. Never falls back to
+    /// Second Life tile hosts on OpenSim or local grids.
+    func setMapServerURL(_ raw: Any?) {
+        mapServerURL = MapSearchTeleportPolicy.loginMapServerURL(raw)
     }
 
     /// Synchronizes published `canTeleportBack` and `canTeleportForward` flags
@@ -5870,13 +5960,12 @@ final class SessionBridge: ObservableObject {
         let clampedX = min(255, max(0, x))
         let clampedY = min(255, max(0, y))
         let clampedZ = min(4096, max(0, z))
-        let target = TeleportTarget.directHandle(
+        let target = TeleportTarget.regionHandle(
             handle: handle,
             x: clampedX,
             y: clampedY,
             z: clampedZ,
-            label: label,
-            regionName: regionName
+            label: label
         )
         lastTeleportTarget = target
 
@@ -5940,7 +6029,7 @@ final class SessionBridge: ObservableObject {
             ))
             syncTeleportHistoryFlags()
         }
-        refreshTeleportSession()
+        dispatchRegionHandleTeleport(handle: handle, x: clampedX, y: clampedY, z: clampedZ, attemptId: attemptId)
     }
 
     /// Named-region teleport (used by SLurl Go, GridSearch sim-name fallback,
@@ -5958,7 +6047,7 @@ final class SessionBridge: ObservableObject {
         let clampedY = min(255, max(0, y))
         let clampedZ = min(4096, max(0, z))
         let label = "\(trimmed) (\(Int(clampedX)), \(Int(clampedY)), \(Int(clampedZ)))"
-        let target = TeleportTarget.namedRegion(name: trimmed, x: clampedX, y: clampedY, z: clampedZ)
+        let target = TeleportTarget.namedRegion(regionName: trimmed, x: clampedX, y: clampedY, z: clampedZ, gridHost: nil)
         lastTeleportTarget = target
 
         guard isSessionConnected else {
@@ -6010,15 +6099,6 @@ final class SessionBridge: ObservableObject {
             return
         }
 
-        if let session {
-            session.teleport(
-                regionName: trimmed,
-                x: clampedX,
-                y: clampedY,
-                z: clampedZ
-            )
-        }
-
         if recordHistory {
             teleportHistoryStore.record(TeleportHistoryRecord(
                 regionName: trimmed,
@@ -6029,7 +6109,7 @@ final class SessionBridge: ObservableObject {
             ))
             syncTeleportHistoryFlags()
         }
-        refreshTeleportSession()
+        dispatchNamedRegionTeleport(regionName: trimmed, x: clampedX, y: clampedY, z: clampedZ, attemptId: attemptId)
     }
 
     /// Teleport to the active minimap waypoint via its region handle.
@@ -6048,19 +6128,27 @@ final class SessionBridge: ObservableObject {
         )
     }
 
-    /// Teleport to a SLurl destination: stamps the shell-side
-    /// teleport session with the typed SLurl target and invokes the
-    /// core's region-coordinate `teleport(regionName:x:y:z:)` verb,
-    /// mirroring `ViewerHost.confirmPendingTeleport`.
+    /// Teleport to a SLurl / named-region destination through the core
+    /// session. Dispatches via pinned `sendChatLine` commands (`gtp` for
+    /// same-region coordinates, `mapto` for named regions) when available,
+    /// and fails gracefully under the epoch guard if disconnected or
+    /// unconsumed rather than silently stalling in `INITIATING`.
     func teleportToSlurlDestination(_ dest: SlurlDestination) {
-        guard case .connected = state, let session else { return }
-        lastTeleportTarget = .slurl(dest)
-        teleportSession = teleportSessionStore.startTeleportSession(target: .slurl(dest))
-        session.teleport(
+        let target = TeleportTarget.namedRegion(
             regionName: dest.region,
             x: Float(dest.x),
             y: Float(dest.y),
-            z: Float(dest.z)
+            z: Float(dest.z),
+            gridHost: dest.gridHost
+        )
+        let started = teleportSessionStore.startTeleportSession(target: target)
+        teleportSession = started
+        dispatchNamedRegionTeleport(
+            regionName: dest.region,
+            x: Float(dest.x),
+            y: Float(dest.y),
+            z: Float(dest.z),
+            attemptId: started.attemptId
         )
         teleportHistoryStore.record(TeleportHistoryRecord(
             regionName: dest.region,
@@ -6150,19 +6238,143 @@ final class SessionBridge: ObservableObject {
         }
     }
 
-    /// Retry the current teleport (mirror cycle 15, session 236).
-    /// Synchronous when disconnected: the session fails with "Not
-    /// connected to Second Life" and no async work is launched, so
-    /// the post-call state is deterministic (the s203 flake fix).
-    /// On the connected path a fresh session is started and the
-    /// matching core verb re-invoked from the stored typed target
-    /// (home, landmark UUID, direct handle, named region, or SLurl).
+    /// Teleport to a direct region handle + local coordinates.
+    /// Same-region handles dispatch via `gtp`; cross-region direct-handle
+    /// teleports depend on an unpinned KMP signature and fail gracefully
+    /// with an explicit user-facing notice rather than stalling in `INITIATING`.
+    func teleportToRegionHandle(handle: UInt64, x: Float, y: Float, z: Float, label: String) {
+        let target = TeleportTarget.regionHandle(handle: handle, x: x, y: y, z: z, label: label)
+        let started = teleportSessionStore.startTeleportSession(target: target)
+        teleportSession = started
+        dispatchRegionHandleTeleport(handle: handle, x: x, y: y, z: z, attemptId: started.attemptId)
+    }
+
+    private func dispatchNamedRegionTeleport(
+        regionName: String,
+        x: Float,
+        y: Float,
+        z: Float,
+        attemptId: Int64
+    ) {
+        guard case .connected = state, let session else {
+            teleportSessionStore.failTeleportSession(reason: "Not connected to Second Life", attemptId: attemptId)
+            teleportSession = teleportSessionStore.session
+            return
+        }
+        let currentRegion = minimapSnapshot?.regionName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let isSameRegion = !currentRegion.isEmpty && currentRegion.caseInsensitiveCompare(regionName) == .orderedSame
+        guard cmdLinePreferences.enabled else {
+            teleportSessionStore.failTeleportSession(
+                reason: "Enable chat commands or use a landmark to teleport to \(regionName).",
+                attemptId: attemptId
+            )
+            teleportSession = teleportSessionStore.session
+            return
+        }
+        let commandLine: String
+        if isSameRegion {
+            let word = cmdLinePreferences.word(for: .teleportPosition)
+            commandLine = "\(word) \(Int(x.rounded())) \(Int(y.rounded())) \(Int(z.rounded()))"
+        } else {
+            let word = cmdLinePreferences.word(for: .teleportRegion)
+            commandLine = "\(word) \(regionName)"
+        }
+        startTeleportObservationIfNeeded()
+        session.sendChatLine(text: commandLine, chatType: 1, channel: 0) { [weak self] consumed, error in
+            guard let self else { return }
+            Task { @MainActor in
+                if let error {
+                    self.teleportSessionStore.failTeleportSession(
+                        reason: MapSearchTeleportPolicy.slashTeleportFailure(
+                            regionName: regionName, reason: error.localizedDescription
+                        ),
+                        attemptId: attemptId
+                    )
+                    self.teleportSession = self.teleportSessionStore.session
+                    self.stopTeleportObservation()
+                } else if consumed?.boolValue != true {
+                    self.teleportSessionStore.failTeleportSession(
+                        reason: MapSearchTeleportPolicy.slashTeleportNotStarted(regionName: regionName),
+                        attemptId: attemptId
+                    )
+                    self.teleportSession = self.teleportSessionStore.session
+                    self.stopTeleportObservation()
+                } else {
+                    self.refreshTeleportSession()
+                }
+            }
+        }
+    }
+
+    private func dispatchRegionHandleTeleport(
+        handle: UInt64,
+        x: Float,
+        y: Float,
+        z: Float,
+        attemptId: Int64
+    ) {
+        guard case .connected = state else {
+            teleportSessionStore.failTeleportSession(reason: "Not connected to Second Life", attemptId: attemptId)
+            teleportSession = teleportSessionStore.session
+            return
+        }
+        if let currentHandle = minimapSnapshot?.regionHandle,
+           currentHandle != 0,
+           UInt64(bitPattern: currentHandle) == handle,
+           let regionName = minimapSnapshot?.regionName, !regionName.isEmpty {
+            dispatchNamedRegionTeleport(regionName: regionName, x: x, y: y, z: z, attemptId: attemptId)
+            return
+        }
+        // Direct-handle cross-region teleport has no pinned KMP signature yet:
+        // fail gracefully with an explicit user-facing notice instead of stalling.
+        teleportSessionStore.failTeleportSession(
+            reason: "Direct-handle teleport is not yet exported by the core runtime. Use a region name or SLurl to teleport.",
+            attemptId: attemptId
+        )
+        teleportSession = teleportSessionStore.session
+        stopTeleportObservation()
+    }
+
+    /// Retry the current teleport (mirror cycle 15, session 236) by
+    /// relaunching the stored typed `TeleportTarget` (Home, landmark UUID,
+    /// SLurl, region handle, or named region) while preserving the epoch
+    /// guard and synchronous disconnected failure rule.
     func retryTeleport() {
-        let connected = isSessionConnected
-        let fallbackTarget = lastTeleportTarget
-        teleportSessionStore.retryTeleport(isConnected: connected) { [weak self] target, _ in
-            guard let self, let resolvedTarget = target ?? fallbackTarget else { return }
-            self.dispatchCoreTeleport(for: resolvedTarget)
+        let connected: Bool
+        if case .connected = state { connected = true } else { connected = false }
+        teleportSessionStore.retryTeleportTarget(isConnected: connected) { [weak self] target, attemptId in
+            guard let self else { return }
+            switch target {
+            case .home:
+                self.session?.teleportHome()
+                self.startTeleportObservationIfNeeded()
+            case .landmark(let id, _):
+                if let landmarkId = Uuid.companion.parse(text: id), let session = self.session {
+                    session.teleportToLandmark(landmarkId: landmarkId)
+                    self.startTeleportObservationIfNeeded()
+                } else {
+                    self.teleportSessionStore.failTeleportSession(
+                        reason: "Landmark UUID is invalid or unavailable.",
+                        attemptId: attemptId
+                    )
+                }
+            case .slurl(let dest):
+                self.dispatchNamedRegionTeleport(
+                    regionName: dest.region,
+                    x: Float(dest.x),
+                    y: Float(dest.y),
+                    z: Float(dest.z),
+                    attemptId: attemptId
+                )
+            case .namedRegion(let regionName, let x, let y, let z, _):
+                self.dispatchNamedRegionTeleport(
+                    regionName: regionName, x: x, y: y, z: z, attemptId: attemptId
+                )
+            case .regionHandle(let handle, let x, let y, let z, _):
+                self.dispatchRegionHandleTeleport(
+                    handle: handle, x: x, y: y, z: z, attemptId: attemptId
+                )
+            }
         }
         teleportSession = teleportSessionStore.session
     }
@@ -6386,39 +6598,6 @@ final class SessionBridge: ObservableObject {
         }
         completion(false, "Could not join group — JoinGroup protocol codec is pending base wiring.")
     }
-
-    /// Dispatch a typed teleport target to its matching core verb.
-    /// No-op when disconnected or if a stored landmark UUID cannot
-    /// be parsed.
-    private func dispatchCoreTeleport(for target: TeleportTarget) {
-        guard let session else { return }
-        switch target {
-        case .home:
-            session.teleportHome()
-        case .landmark(let id, _):
-            guard let landmarkId = Uuid.companion.parse(text: id) else { return }
-            session.teleportToLandmark(landmarkId: landmarkId)
-        case .directHandle(let handle, let x, let y, let z, let label, let regionName):
-            teleportToRegionHandle(
-                handle,
-                x: x,
-                y: y,
-                z: z,
-                label: label,
-                regionName: regionName,
-                recordHistory: false
-            )
-        case .namedRegion(let name, let x, let y, let z):
-            teleportToRegion(name: name, x: x, y: y, z: z, recordHistory: false)
-        case .slurl(let dest):
-            session.teleport(
-                regionName: dest.region,
-                x: Float(dest.x),
-                y: Float(dest.y),
-                z: Float(dest.z)
-            )
-        }
-    }
     /// Clear the shell-side teleport session mirror and the core
     /// session (teardown). The core's `cancelTeleportSession()`
     /// nulls its session and resets its retry bookkeeping
@@ -6430,41 +6609,49 @@ final class SessionBridge: ObservableObject {
     /// TODO(first-Xcode-build): pin the `cancelTeleportSession`
     /// call shape against the built framework's generated header.
     func cancelTeleportSession() {
+        stopTeleportObservation()
         session?.cancelTeleportSession()
         teleportSessionStore.cancelTeleportSession()
         teleportSession = nil
     }
 
-    /// Re-read the core's `teleportSession` flow and publish it for
-    /// the progress sheet, mirroring `refreshCameraState()`. The
-    /// export shape is pinned against remote linkpoint-base main
-    /// b23b359b: `teleportSession: StateFlow<TeleportSessionState?>`
-    /// (ViewerSession.kt:135-136), state fields per Models.kt:386+
-    /// (no `attemptId` — the s236 epoch guard is NOT in the core
-    /// yet). A nil core value clears the mirror — that is how the
-    /// trunk's 500 ms completed auto-clear reaches the shell. A
-    /// non-nil core value REPLACES the mirror: the shell's stamped
-    /// attempt id downgrades to 0 (unstamped — the core carries no
-    /// epoch), which is the safe direction (a guarded failure with
-    /// any id then no-ops instead of clobbering). The refresh runs
-    /// when the progress sheet appears; a live StateFlow collector
-    /// is the follow-up.
-    ///
-    /// TODO(first-Xcode-build): pin the `teleportSession` `.value`
-    /// read, the `TeleportSessionState` / `TeleportPhase` Swift
-    /// spellings (Kotlin `Int` → `Int32`, `Long` millis → `Int64`,
-    /// enum cases lowerCamelCase), and the nullable `String?` /
-    /// `Long?` mappings against the built framework's generated
-    /// header.
+    private func startTeleportObservationIfNeeded() {
+        guard isForegroundActive, teleportObservationTask == nil else { return }
+        teleportObservationTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 250_000_000)
+                guard !Task.isCancelled, let self, self.isForegroundActive else { break }
+                self.refreshTeleportSession()
+                if let current = self.teleportSession, current.phase.isTerminal {
+                    break
+                }
+                if self.teleportSession == nil {
+                    break
+                }
+            }
+            self?.teleportObservationTask = nil
+        }
+    }
+
+    private func stopTeleportObservation() {
+        teleportObservationTask?.cancel()
+        teleportObservationTask = nil
+    }
+
     func refreshTeleportSession() {
         guard let session else {
             teleportSessionStore.clearSession()
             teleportSession = nil
+            stopTeleportObservation()
             return
         }
         guard let core = session.teleportSession.value_ as? linkpoint_base.TeleportSessionState else {
+            if teleportSession?.phase == .failed {
+                return
+            }
             teleportSessionStore.clearSession()
             teleportSession = nil
+            stopTeleportObservation()
             return
         }
         let previousPhase = teleportSession?.phase
@@ -6476,6 +6663,9 @@ final class SessionBridge: ObservableObject {
         // never follows the avatar across regions.
         if teleportSession?.phase == .completed && previousPhase != .completed {
             directorEndForTeleport()
+        }
+        if let phase = teleportSession?.phase, phase.isTerminal {
+            stopTeleportObservation()
         }
     }
 
@@ -7825,28 +8015,24 @@ final class SessionBridge: ObservableObject {
         // SL grids (agni / aditi) show the vector fallback too
         // until the tile fetch lands (O-U79-4).
         let gridKey = minimapAccount?.gridKey ?? ""
-        let isVectorGrid = ["osgrid", "kitely", "mock", "local", "opensim-local"].contains(gridKey)
-        // Verified avatar/camera heading yaw: prefer live core camera look vector,
-        // then cached cameraState, else fall back to verified movement body yaw.
-        let cameraYawRadians: Float? = {
-            if let coreCameraState = session.cameraState.value_ as? linkpoint_base.CameraState {
-                let liveCamera = cameraStateValue(from: coreCameraState)
-                if let liveYaw = MinimapGeometry.cameraYawRadians(from: liveCamera) {
-                    return liveYaw
-                }
-            }
-            if let camera = cameraState,
-               let camYaw = MinimapGeometry.cameraYawRadians(
-                   fromCameraPosition: (x: camera.position.x, y: camera.position.y),
-                   focus: (x: camera.focus.x, y: camera.focus.y)
-               ) {
-                return camYaw
-            }
-            if lastDispatchedMovement != nil {
-                return MinimapGeometry.cameraYawRadians(fromBodyYaw: movementBodyYaw)
-            }
-            return nil
-        }()
+        let isKnownVectorGrid = ["osgrid", "kitely", "mock", "local", "opensim-local"].contains(gridKey)
+        let hasTileHost = MapSearchTeleportPolicy.sanitizeMapServerBase(mapServerURL) != nil
+        let isVectorGrid = isKnownVectorGrid && !hasTileHost
+        var verifiedCameraYaw: Float?
+        if let coreCameraState = session.cameraState.value_ as? linkpoint_base.CameraState {
+            let liveCamera = cameraStateValue(from: coreCameraState)
+            verifiedCameraYaw = MinimapGeometry.cameraYawRadians(from: liveCamera)
+        }
+        if verifiedCameraYaw == nil,
+           let cam = cameraState,
+           let focusYaw = MinimapGeometry.cameraYawFromFocus(
+               position: (cam.position.x, cam.position.y, cam.position.z),
+               focus: (cam.focus.x, cam.focus.y, cam.focus.z)
+           ) {
+            verifiedCameraYaw = focusYaw
+        } else if verifiedCameraYaw == nil, hasVerifiedHeadingYaw {
+            verifiedCameraYaw = MinimapGeometry.cameraYawFromBodyYaw(movementBodyYaw)
+        }
         minimapSnapshot = MinimapSnapshot(
             regionName: regionName,
             regionHandle: regionHandle,
@@ -7854,7 +8040,7 @@ final class SessionBridge: ObservableObject {
             markers: markers,
             waypoint: waypoint,
             isVectorGrid: isVectorGrid,
-            cameraYawRadians: cameraYawRadians
+            cameraYawRadians: verifiedCameraYaw
         )
         // Seed current region in worldMapBlocks and record in teleport history.
         if regionHandle != 0 {
@@ -10484,29 +10670,56 @@ final class SessionBridge: ObservableObject {
         diagnosticsEndpointOverride = value
     }
 
+    // MARK: - Background session policy & scene lifecycle (gap G-426-3)
+
     /// Called from LinkpointApp on every scenePhase change.
     ///
-    /// - Coordinates `AppLifecycleCoordinator` (bounded background
-    ///   diagnostics flush, lifecycle breadcrumbs, and foreground
-    ///   auto-upload / dead-session recovery) alongside the finite
-    ///   session keepalive grace window (with no `UIBackgroundModes`
-    ///   declared in Info.plist) and background asset cache pause/resume.
+    /// - Coordinates `BackgroundSessionLifecycleController` (finite
+    ///   `UIApplication.shared.beginBackgroundTask` grace window, local
+    ///   notifications during `.background`, and deferred auto-relogin at
+    ///   `"last"` using memory-only `RetainedLogin`),
+    ///   `BackgroundGraceReconnectPolicy` (foreground health watchdog and
+    ///   recoverable `.disconnected` banner), `AppLifecycleCoordinator`
+    ///   (bounded background diagnostics flush and lifecycle breadcrumbs),
+    ///   and background asset cache pause/resume — with no fake
+    ///   `UIBackgroundModes` declared in Info.plist.
     func scenePhaseChanged(_ phase: ScenePhase) {
+        let active = (phase == .active)
+        isForegroundActive = active
+        if !active {
+            stopTeleportObservation()
+        } else if let current = teleportSession, !current.phase.isTerminal {
+            startTeleportObservationIfNeeded()
+        }
         switch phase {
         case .background:
             backgroundCacheEngine?.pause()
             foregroundWatchdogTask?.cancel()
             foregroundWatchdogTask = nil
             lifecycleCoordinator.handleScenePhase(.background)
-            if case .connected = state, session != nil {
+            backgroundController.handleSceneActivityChanged(.background)
+            if backgroundController.backgroundTaskActive {
+                startBackgroundChatPollingIfNeeded()
+            } else {
+                stopBackgroundChatPolling()
+            }
+            if case .connected = state, session != nil, backgroundSessionSettings.keepConnection {
                 beginSessionBackgroundTask()
             }
+        case .inactive:
+            // Leave backgroundCacheEngine untouched during transient system
+            // overlays so timers do not thrash.
+            stopBackgroundChatPolling()
+            backgroundController.handleSceneActivityChanged(.inactive)
+            lifecycleCoordinator.handleScenePhase(.inactive)
         case .active:
             backgroundCacheEngine?.resume()
+            stopBackgroundChatPolling()
             let snapshot = backgroundTaskTracker.handleBecomeActive(now: Date())
             if let taskId = snapshot.taskIdToEnd {
                 UIApplication.shared.endBackgroundTask(UIBackgroundTaskIdentifier(rawValue: taskId))
             }
+            backgroundController.handleSceneActivityChanged(.active)
             if case .connected(let connectedSession) = state {
                 evaluateForegroundSessionHealth(
                     connectedSession: connectedSession,
@@ -10515,11 +10728,242 @@ final class SessionBridge: ObservableObject {
                 )
             }
             lifecycleCoordinator.handleScenePhase(.active)
-        case .inactive:
-            lifecycleCoordinator.handleScenePhase(.inactive)
         @unknown default:
             lifecycleCoordinator.handleScenePhase(AppLifecyclePhase(phase))
         }
+    }
+
+    func setAutoReconnect(_ value: Bool) {
+        var next = backgroundSessionSettings
+        next.autoReconnect = value
+        applyBackgroundSessionSettings(next)
+    }
+
+    func setNotifyImGroup(_ value: Bool) {
+        var next = backgroundSessionSettings
+        next.notifyImGroup = value
+        applyBackgroundSessionSettings(next)
+    }
+
+    func setNotifyLocalChat(_ value: Bool) {
+        var next = backgroundSessionSettings
+        next.notifyLocalChat = value
+        applyBackgroundSessionSettings(next)
+    }
+
+    func setKeepConnection(_ value: Bool) {
+        var next = backgroundSessionSettings
+        next.keepConnection = value
+        applyBackgroundSessionSettings(next)
+    }
+
+    private func applyBackgroundSessionSettings(_ next: BackgroundSessionPolicy.Settings) {
+        backgroundSessionSettings = next
+        backgroundController.updateSettings(next)
+        if !backgroundController.backgroundTaskActive {
+            stopBackgroundChatPolling()
+        }
+    }
+
+    private func makeBackgroundController() -> BackgroundSessionLifecycleController {
+        BackgroundSessionLifecycleController(
+            defaults: .standard,
+            beginBackgroundTask: { [weak self] in
+                self?.beginBackgroundGraceTask() ?? false
+            },
+            endBackgroundTask: { [weak self] in
+                self?.endBackgroundGraceTask()
+            },
+            postNotification: { [weak self] payload in
+                self?.postLocalNotification(payload)
+            },
+            requestNotificationAuth: { [weak self] in
+                self?.requestNotificationAuthorizationIfNeeded()
+            },
+            currentConnectionState: { [weak self] in
+                self?.currentCoreConnectionState() ?? .disconnected
+            },
+            isNeedsMfa: { [weak self] in
+                guard let self else { return false }
+                if case .needsMfa = self.state { return true }
+                return false
+            },
+            isLoginFailed: { [weak self] in
+                guard let self else { return false }
+                if case .failed = self.state { return true }
+                return false
+            },
+            performRelogin: { [weak self] gridKey, name, secret, request in
+                guard let self else { return }
+                self.session?.voice.engine = nil
+                self.voiceEngine?.release()
+                self.voiceEngine = nil
+                self.session = nil
+                self.sessionCreatedAt = nil
+                self.state = .idle
+                self.login(
+                    grid: Self.grid(forKey: gridKey),
+                    name: name,
+                    password: secret,
+                    start: request.start,
+                    mfaToken: request.mfaToken,
+                    rememberName: self.rememberName
+                )
+            },
+            onReloginStateChanged: { [weak self] active, statusText, attempt in
+                guard let self else { return }
+                self.isAutoReconnecting = active
+                self.reconnectingStatusText = statusText
+                self.reconnectingAttempt = attempt
+            },
+            onReloginGaveUp: { [weak self] in
+                guard let self else { return }
+                if case .connected = self.state { return }
+                if case .needsMfa = self.state { return }
+                self.state = .idle
+            }
+        )
+    }
+
+    private func currentCoreConnectionState() -> BackgroundSessionPolicy.ConnectionState {
+        if let session {
+            if let raw = session.state.value_ {
+                switch String(describing: raw).uppercased() {
+                case "CONNECTED": return .connected
+                case "CONNECTING": return .connecting
+                case "RECONNECTING": return .reconnecting
+                case "LOGGING_OUT": return .loggingOut
+                case "DISCONNECTED": return .disconnected
+                default: break
+                }
+            }
+            if case .connected = state { return .connected }
+            if case .working = state { return .connecting }
+            return .disconnected
+        }
+        switch state {
+        case .working: return .connecting
+        case .connected, .disconnected, .idle, .failed, .needsMfa: return .disconnected
+        }
+    }
+
+    private func beginBackgroundGraceTask() -> Bool {
+        guard backgroundTaskID == .invalid else { return true }
+        let id = UIApplication.shared.beginBackgroundTask(
+            withName: "app.linkpoint.viewer.background-grace"
+        ) { [weak self] in
+            Task { @MainActor in
+                self?.stopBackgroundChatPolling()
+                self?.backgroundController.handleBackgroundTaskExpired()
+            }
+        }
+        guard id != .invalid else { return false }
+        backgroundTaskID = id
+        return true
+    }
+
+    private func endBackgroundGraceTask() {
+        stopBackgroundChatPolling()
+        guard backgroundTaskID != .invalid else { return }
+        let id = backgroundTaskID
+        backgroundTaskID = .invalid
+        UIApplication.shared.endBackgroundTask(id)
+    }
+
+    private func startBackgroundChatPollingIfNeeded() {
+        guard backgroundChatPollTask == nil else { return }
+        backgroundChatPollTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                guard let self, !Task.isCancelled else { break }
+                guard self.backgroundController.sceneActivity == .background,
+                      self.backgroundTaskID != .invalid,
+                      self.session != nil else { break }
+                self.refreshGroupChat()
+            }
+        }
+    }
+
+    private func stopBackgroundChatPolling() {
+        backgroundChatPollTask?.cancel()
+        backgroundChatPollTask = nil
+    }
+
+    private func evaluateBackgroundNotifications(
+        chatRows: [linkpoint_base.ChatEntry],
+        groupIds: Set<UUID>,
+        membershipNames: [String: String]
+    ) {
+        var nonGroupInputs: [BackgroundSessionChatInput] = []
+        var groupedInputs: [String: [BackgroundSessionGroupInput]] = [:]
+
+        for entry in chatRows {
+            if entry.kind == linkpoint_base.ChatKind.im,
+               let sessionId = entry.sessionId,
+               let groupId = UUID(uuidString: "\(sessionId)"),
+               groupIds.contains(groupId) {
+                let gid = groupId.uuidString
+                groupedInputs[gid, default: []].append(BackgroundSessionGroupInput(
+                    groupID: gid,
+                    outgoing: entry.outgoing,
+                    fromName: entry.fromName,
+                    text: entry.text
+                ))
+            } else {
+                let mappedKind: BackgroundSessionPolicy.ChatKind
+                if entry.kind == linkpoint_base.ChatKind.im {
+                    mappedKind = .im
+                } else if entry.kind == linkpoint_base.ChatKind.objectIm {
+                    mappedKind = .objectIm
+                } else if entry.kind == linkpoint_base.ChatKind.local {
+                    mappedKind = .local
+                } else {
+                    mappedKind = .system
+                }
+                let key = entry.sessionId.map { "\($0)" }
+                    ?? entry.fromId.map { "\($0)" }
+                nonGroupInputs.append(BackgroundSessionChatInput(
+                    id: entry.id,
+                    kind: mappedKind,
+                    outgoing: entry.outgoing,
+                    fromName: entry.fromName,
+                    text: entry.text,
+                    sessionKey: key
+                ))
+            }
+        }
+
+        backgroundController.evaluateIncomingMessages(
+            chatEntries: nonGroupInputs,
+            groupEntriesByGroup: groupedInputs,
+            groupNames: membershipNames
+        )
+    }
+
+    func requestNotificationAuthorizationIfNeeded() {
+        guard backgroundSessionSettings.notifyImGroup || backgroundSessionSettings.notifyLocalChat else {
+            return
+        }
+        UNUserNotificationCenter.current().getNotificationSettings { settings in
+            guard settings.authorizationStatus == .notDetermined else { return }
+            UNUserNotificationCenter.current().requestAuthorization(
+                options: [.alert, .sound, .badge]
+            ) { _, _ in }
+        }
+    }
+
+    private func postLocalNotification(_ payload: BackgroundSessionNotificationPayload) {
+        let content = UNMutableNotificationContent()
+        content.title = payload.title
+        content.body = payload.body
+        content.sound = .default
+        content.threadIdentifier = payload.threadIdentifier
+        let request = UNNotificationRequest(
+            identifier: payload.identifier,
+            content: content,
+            trigger: nil
+        )
+        UNUserNotificationCenter.current().add(request, withCompletionHandler: nil)
     }
 
     /// Inspects the active `ViewerSession` connection state when returning
@@ -10901,7 +11345,11 @@ extension SessionBridge: MovementDispatchFeed, MovementSessionSink {
         }
         movementLocomotion = applied.locomotion
         movementBodyYaw = applied.bodyYaw
+        hasVerifiedHeadingYaw = true
         lastDispatchedMovement = state
+        if !state.fromAutoPilot && state.hasInput {
+            onManualMovement?(state.forward, state.strafe, state.up, state.turn)
+        }
     }
 
     /// Start the W1 dispatch loop. Called by the future world view
