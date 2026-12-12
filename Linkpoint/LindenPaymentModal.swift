@@ -602,6 +602,11 @@ struct LindenPaymentView: View {
     @State private var customInput = ""
     @State private var paymentNote = ""
     @State private var submitError: String?
+    @FocusState private var focusedField: PaymentField?
+
+    private enum PaymentField {
+        case customAmount, note
+    }
 
     private var evaluation: PaymentDraftEvaluation {
         LindenPaymentModalDefaults.evaluateDraft(
@@ -746,6 +751,8 @@ struct LindenPaymentView: View {
                 }
                 .padding()
             }
+            .linkpointScreenSurface()
+            .linkpointFont(.body)
             .navigationTitle(step == .confirm ? "Confirm L$ Payment" : "Pay L$")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -781,6 +788,7 @@ struct LindenPaymentView: View {
                             isFullWidth: true,
                             accessibilityLabel: "\(amount) Linden dollars"
                         ) {
+                            focusedField = nil
                             selectedPreset = amount
                             customInput = ""
                             submitError = nil
@@ -795,6 +803,8 @@ struct LindenPaymentView: View {
                     .textFieldStyle(.roundedBorder)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
+                    .focused($focusedField, equals: .customAmount)
+                    .numericKeyboardDismissToolbar { focusedField = nil }
                     .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                     .accessibilityLabel("Custom Linden dollar amount")
                     .accessibilityIdentifier("payment_custom_amount_input")
@@ -810,6 +820,7 @@ struct LindenPaymentView: View {
                 TextField("Payment note (optional)", text: $paymentNote)
                     .textFieldStyle(.roundedBorder)
                     .autocorrectionDisabled()
+                    .focused($focusedField, equals: .note)
                     .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                     .accessibilityLabel("Payment note, optional")
                     .accessibilityIdentifier("payment_description_input")
@@ -830,6 +841,7 @@ struct LindenPaymentView: View {
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("payment_cancel_button")
                 Button(reviewLabel) {
+                    focusedField = nil
                     submitError = nil
                     step = .confirm
                 }

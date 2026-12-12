@@ -72,6 +72,8 @@ struct DirectorView: View {
             trackSettingsSection
             recorderSection
         }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
         .task(id: isPlaybackActive) {
             guard isPlaybackActive else { return }
             while !Task.isCancelled && bridge.directorPlaybackState != .idle {

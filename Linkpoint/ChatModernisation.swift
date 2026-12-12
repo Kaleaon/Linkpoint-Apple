@@ -462,6 +462,8 @@ struct DetachedConversationSheet: View {
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
             }
+            .linkpointScreenSurface()
+            .linkpointFont(.body)
             .navigationTitle(partnerName.isEmpty ? "—" : partnerName)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

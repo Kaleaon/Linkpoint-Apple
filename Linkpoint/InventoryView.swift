@@ -496,6 +496,8 @@ struct InventoryView: View {
                 bulkActionToolbar
             }
         }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
         .navigationTitle(visible.isGlobalSearch ? "Search Results" : (currentFolder?.name ?? "Inventory"))
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -1506,6 +1508,8 @@ private struct InventoryActionSheetView: View {
                     }
                 }
             }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
             .navigationTitle(target.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -1649,6 +1653,8 @@ private struct InventoryMovePickerView: View {
                     .listStyle(.plain)
                 }
             }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -1716,6 +1722,8 @@ private struct InventoryNotecardReaderView: View {
                 .padding()
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
             .navigationTitle(notecard.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
