@@ -239,7 +239,7 @@ private struct ReconnectRecoveryBannerView: View {
                     Image(systemName: "wifi.exclamationmark")
                         .foregroundStyle(.orange)
                 }
-                Text("settings.reconnect_grid")
+                Text(LocalizedStringKey("settings.reconnect_grid"))
                     .linkpointFont(.headline)
                     .linkpointHeading(.h2)
                     .accessibilityIdentifier("reconnect_banner_title")
@@ -283,7 +283,7 @@ private struct ReconnectRecoveryBannerView: View {
                     let enteredMfa = mfaCode.trimmingCharacters(in: .whitespacesAndNewlines)
                     lifecycleStore.reconnectSession(password: enteredPassword, mfaToken: enteredMfa)
                 } label: {
-                    Text("offlinegrid.retry_reconnection")
+                    Text(LocalizedStringKey("offlinegrid.retry_reconnection"))
                         .frame(maxWidth: .infinity, minHeight: minTouchTarget)
                 }
                 .buttonStyle(.borderedProminent)
@@ -296,7 +296,7 @@ private struct ReconnectRecoveryBannerView: View {
                     mfaCode = ""
                     lifecycleStore.logout()
                 } label: {
-                    Text("Log out")
+                    Text(LocalizedStringKey("shell.connected.log_out"))
                         .frame(minHeight: minTouchTarget)
                 }
                 .buttonStyle(.bordered)
@@ -326,10 +326,19 @@ private struct ReconnectRecoveryBannerView: View {
 /// dropping the user straight back to `LoginView`.
 private struct ReconnectingView: View {
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.locale) private var locale
     let statusText: String
     let attempt: Int
     let maxAttempts: Int
     let onCancel: () -> Void
+
+    private var attemptLine: String {
+        String(localized: "shell.reconnecting.attempt", locale: locale)
+            .substitutingPlaceholders([
+                "attempt": "\(attempt)",
+                "maxAttempts": "\(maxAttempts)",
+            ])
+    }
 
     var body: some View {
         VStack(spacing: 20) {
@@ -341,17 +350,17 @@ private struct ReconnectingView: View {
                 .fontWeight(.semibold)
                 .accessibilityIdentifier("reconnecting_status_text")
             if attempt > 0 {
-                Text("Attempt \(attempt) of \(maxAttempts) — returning to your last location")
+                Text(attemptLine)
                     .linkpointFont(.subheadline)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
             } else {
-                Text("Restoring your session at your last location")
+                Text(LocalizedStringKey("shell.reconnecting.restoring"))
                     .linkpointFont(.subheadline)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
             }
-            Button("Cancel and sign in manually", role: .destructive, action: onCancel)
+            Button(LocalizedStringKey("shell.reconnecting.cancel"), role: .destructive, action: onCancel)
                 .buttonStyle(.bordered)
                 .controlSize(.large)
                 .frame(minHeight: BackgroundSessionPolicy.minTouchTargetPt)
@@ -678,7 +687,9 @@ struct DockedSettingsHubView: View {
 struct DockedSessionHost: View {
     let session: ConnectedSession
     @StateObject private var window: DockedSessionWindow
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
+    @Environment(SocialChatStore.self) private var socialChatStore
     let groupTargetTrigger: Int
 
     init(session: ConnectedSession, layoutPackKey: String, groupTargetTrigger: Int = 0) {
@@ -705,8 +716,15 @@ struct DockedSessionHost: View {
     }
 
     var body: some View {
-        DockedSessionView(window: window)
-            .linkpointScreenSurface()
+        VStack(spacing: 0) {
+            if !lifecycleStore.viewerNotices.isEmpty {
+                ViewerNoticeBannerView()
+                    .padding(.horizontal)
+                    .padding(.top, 8)
+            }
+            DockedSessionView(window: window)
+        }
+        .linkpointScreenSurface()
             .onChange(of: renderingSettingsStore.appearanceLayoutKey) { _, key in
                 // O5: the one handler (D-O5-5) — every pack change
                 // (Appearance sheet tile, header quick-switcher)
@@ -730,6 +748,19 @@ struct DockedSessionHost: View {
             }
             .onChange(of: groupTargetTrigger) { _, _ in
                 window.raiseGroups()
+            }
+            .onChange(of: socialChatStore.imTarget) { _, target in
+                if target != nil {
+                    window.chatMode = .im
+                    window.raisePanel("chat")
+                }
+            }
+            .sheet(item: Binding(
+                get: { socialChatStore.profileTarget },
+                set: { target in if target == nil { socialChatStore.dismissProfile() } }
+            )) { target in
+                ResidentProfileSheet(target: target)
+                    .linkpointScreenSurface()
             }
     }
 
@@ -767,11 +798,14 @@ struct DockedSessionHost: View {
             "chat": DockedPanelBuilder(ownsNavigationStack: false) {
                 AnyView(ChatScreenView().linkpointScreenSurface())
             },
-            "chat.im": DockedPanelBuilder(ownsNavigationStack: false) {
+            "chat.im": DockedPanelBuilder(ownsNavigationStack: true) {
                 AnyView(MessagesView().linkpointScreenSurface())
             },
             "people": DockedPanelBuilder(ownsNavigationStack: false) {
                 AnyView(FriendsScreenView().linkpointScreenSurface())
+            },
+            "friends": DockedPanelBuilder(ownsNavigationStack: true) {
+                AnyView(FriendsView().linkpointScreenSurface())
             },
             "radar": DockedPanelBuilder(ownsNavigationStack: false) {
                 AnyView(RadarScreenView().linkpointScreenSurface())
@@ -931,6 +965,7 @@ struct SessionShellHost: View {
     @EnvironmentObject private var clientAoStore: ClientAoStore
     @EnvironmentObject private var clientAoAdapter: ClientAoSessionAdapter
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.locale) private var locale
 
     @State private var selectedTab: DesignPackTab = .chat
     @State private var presentedSheet: SessionPresentedSheet?
@@ -1045,14 +1080,35 @@ struct SessionShellHost: View {
     private var worldTabView: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 10) {
-                Text("Logged in as \(session.displayName)")
+                Text(
+                    String(
+                        localized: "shell.connected.logged_in_as",
+                        defaultValue: "Logged in as {name}",
+                        bundle: .main,
+                        locale: locale
+                    ).substitutingName(session.displayName)
+                )
                     .linkpointFont(22)
                 if let region = session.regionName {
-                    Text("Region: \(region)")
+                    Text(
+                        String(
+                            localized: "shell.connected.region",
+                            defaultValue: "Region: {region}",
+                            bundle: .main,
+                            locale: locale
+                        ).substitutingPlaceholders(["region": region])
+                    )
                         .linkpointFont(17)
                         .foregroundStyle(.secondary)
                 }
-                Text("Session \(session.sessionId.prefix(8))…")
+                Text(
+                    String(
+                        localized: "shell.connected.session_id",
+                        defaultValue: "Session {id}…",
+                        bundle: .main,
+                        locale: locale
+                    ).substitutingPlaceholders(["id": String(session.sessionId.prefix(8))])
+                )
                     .linkpointFont(12)
                     .foregroundStyle(.secondary)
                 Text(voiceStore.voiceAvailability.statusText)
@@ -1127,7 +1183,7 @@ struct SessionShellHost: View {
                 .foregroundStyle(.secondary)
                 .accessibilityIdentifier("voice_call_status_text")
             if voiceStore.voiceAudioInterrupted {
-                Text("Voice audio interrupted by system audio session.")
+                Text(LocalizedStringKey("shell.connected.voice_interrupted"))
                     .linkpointFont(12)
                     .foregroundStyle(.secondary)
             }
@@ -1536,6 +1592,7 @@ private enum ChatWorkspaceSection: String, CaseIterable, Hashable {
     case local = "Local Chat"
     case messages = "Messages"
     case groups = "Groups"
+    case friends = "Friends"
 }
 
 /// Sub-sections grouped inside the Inventory tab.
@@ -1579,6 +1636,7 @@ struct SessionPromptPresenter<Content: View>: View {
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(\.locale) private var locale
     @Binding var activeToolSheet: ActiveToolSheet?
     @Binding var isWaitingForToolSheetDismiss: Bool
     @ViewBuilder let content: () -> Content
@@ -1612,16 +1670,16 @@ struct SessionPromptPresenter<Content: View>: View {
                 promptCoverContent(for: kind)
             }
             .alert(
-                "Teleport to SLurl?",
+                LocalizedStringKey("shell.connected.slurl_alert_title"),
                 isPresented: $showingExternalTeleportAlert,
                 presenting: teleportStore.pendingTeleportPrompt
             ) { dest in
-                Button("Cancel", role: .cancel) {
+                Button(LocalizedStringKey("common.cancel"), role: .cancel) {
                     teleportStore.dismissPendingTeleport()
                     syncPromptPresentation()
                 }
                 .accessibilityIdentifier("external_teleport_cancel")
-                Button("Teleport") {
+                Button(LocalizedStringKey("screen.teleport")) {
                     teleportStore.confirmPendingTeleport()
                     syncPromptPresentation()
                 }
@@ -1730,9 +1788,23 @@ struct SessionPromptPresenter<Content: View>: View {
     private func externalTeleportMessage(for dest: SlurlDestination) -> String {
         var parts = [dest.toDisplayLabel()]
         if let host = dest.gridHost, !host.isEmpty {
-            parts.append("Grid host: \(host)")
+            parts.append(
+                String(
+                    localized: "shell.connected.slurl_grid_host",
+                    defaultValue: "Grid host: {host}",
+                    bundle: .main,
+                    locale: locale
+                ).substitutingPlaceholders(["host": host])
+            )
         }
-        parts.append("An external link requested an in-world teleport to this region and coordinates. Confirm to teleport now.")
+        parts.append(
+            String(
+                localized: "shell.connected.slurl_alert_body",
+                defaultValue: "An external link requested an in-world teleport to this region and coordinates. Confirm to teleport now.",
+                bundle: .main,
+                locale: locale
+            )
+        )
         return parts.joined(separator: "\n")
     }
 }
@@ -1759,6 +1831,61 @@ struct ConnectedView: View {
     @State private var inventorySection: InventoryWorkspaceSection = .inventory
     @State private var settingsPath: [SettingsDestination] = []
 
+    /// The L$ balance label (mirror cycle 77): the balance
+    /// when the core has reported one, "L$ —" until the first
+    /// MoneyBalanceReply — never a guessed number.
+    private var lindenBalanceLabel: String {
+        if let balance = commerceInventoryStore.lindenBalance {
+            return String(
+                localized: "shell.connected.linden_balance",
+                defaultValue: "L$ Balance — L$ {balance}",
+                bundle: .main,
+                locale: locale
+            ).substitutingPlaceholders(["balance": "\(balance)"])
+        }
+        return String(
+            localized: "shell.connected.linden_balance_unknown",
+            defaultValue: "L$ Balance — L$ —",
+            bundle: .main,
+            locale: locale
+        )
+    }
+
+    private var loggedInAsLine: String {
+        String(
+            localized: "shell.connected.logged_in_as",
+            defaultValue: "Logged in as {name}",
+            bundle: .main,
+            locale: locale
+        ).substitutingName(session.displayName)
+    }
+
+    private func regionLine(_ region: String) -> String {
+        String(
+            localized: "shell.connected.region",
+            defaultValue: "Region: {region}",
+            bundle: .main,
+            locale: locale
+        ).substitutingPlaceholders(["region": region])
+    }
+
+    private var sessionIdLine: String {
+        String(
+            localized: "shell.connected.session_id",
+            defaultValue: "Session {id}…",
+            bundle: .main,
+            locale: locale
+        ).substitutingPlaceholders(["id": String(session.sessionId.prefix(8))])
+    }
+
+    private var fallbackReasonLine: String {
+        renderingSettingsStore.renderBackendStatus.fallbackReason ?? String(
+            localized: "shell.connected.reduced_metal_fallback",
+            defaultValue: "Running on Reduced Metal.",
+            bundle: .main,
+            locale: locale
+        )
+    }
     var body: some View {
         SessionPromptPresenter(
             activeToolSheet: $activeToolSheet,
@@ -1793,6 +1920,12 @@ struct ConnectedView: View {
             .onChange(of: socialChatStore.groupTarget) { _, target in
                 if target != nil {
                     chatSection = .groups
+                    selectedTab = .chat
+                }
+            }
+            .onChange(of: socialChatStore.imTarget) { _, target in
+                if target != nil {
+                    chatSection = .messages
                     selectedTab = .chat
                 }
             }
@@ -1838,6 +1971,12 @@ struct ConnectedView: View {
                     .environment(socialChatStore)
             }
         }
+        .sheet(item: Binding(
+            get: { socialChatStore.profileTarget },
+            set: { target in if target == nil { socialChatStore.dismissProfile() } }
+        )) { target in
+            ResidentProfileSheet(target: target)
+        }
     }
 
     // MARK: - World Tab
@@ -1846,6 +1985,7 @@ struct ConnectedView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
+                    ViewerNoticeBannerView()
                     sessionHeaderSection
                     worldToolsBar
                 }
@@ -1875,7 +2015,7 @@ struct ConnectedView: View {
                             .overlay(Capsule().stroke(theme.scheme.primary.color.opacity(0.5), lineWidth: 1))
                     }
                     .accessibilityIdentifier("topbar_balance_pill")
-                    .accessibilityLabel("L$ Balance, \(LindenPaymentModalDefaults.balancePillLabel(for: commerceInventoryStore.lindenBalance))")
+                    .accessibilityLabel(lindenBalanceLabel)
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     NotificationBellButton()
@@ -1944,7 +2084,7 @@ struct ConnectedView: View {
     @ViewBuilder
     private var worldToolsBar: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("World Tools")
+            Text(LocalizedStringKey("shell.connected.world_tools"))
                 .linkpointFont(.headline)
                 .linkpointHeading(.h2)
             ScrollView(.horizontal, showsIndicators: false) {
@@ -2011,11 +2151,13 @@ struct ConnectedView: View {
 
                 switch chatSection {
                 case .local:
-                    LocalChatPanelView()
+                    LocalChatView()
                 case .messages:
-                    MessagesPanelView()
+                    MessagesView(embeddedInNavigationStack: true)
                 case .groups:
                     GroupChatView(embeddedInNavigationStack: true)
+                case .friends:
+                    FriendsView(embeddedInNavigationStack: true)
                 }
             }
             .background(theme.scheme.background.color)
@@ -2068,14 +2210,22 @@ struct ConnectedView: View {
 
     @ViewBuilder
     private var sessionHeaderSection: some View {
-        Text("Logged in as \(session.displayName)")
+        // Mirror cycle 144 (be19cf5b slice 6): the session
+        // header reads the shell text scale through the
+        // token — the same base sizes its semantic fonts
+        // carried (title2 22, body 17, caption 12,
+        // footnote 13), so SYSTEM renders exactly as
+        // before and Large / Extra Large scale the whole
+        // header. The buttons below keep their default
+        // fonts until the K19 token pass (O-U74-IOS-1).
+        Text(loggedInAsLine)
             .linkpointFont(22)
         if let region = session.regionName {
-            Text("Region: \(region)")
+            Text(regionLine(region))
                 .linkpointFont(17)
                 .foregroundStyle(.secondary)
         }
-        Text("Session \(session.sessionId.prefix(8))…")
+        Text(sessionIdLine)
             .linkpointFont(12)
             .foregroundStyle(.secondary)
         Text(voiceStore.voiceAvailability.statusText)
@@ -2097,7 +2247,7 @@ struct ConnectedView: View {
                 .foregroundStyle(.secondary)
         }
         if voiceStore.voiceConnected {
-            Text("Voice: \(voiceStore.voiceChannelLabel) · \(voiceStore.microphoneMuted ? "Muted" : "Mic live")")
+            Text(voiceConnectedSummaryLine)
                 .linkpointFont(13)
                 .foregroundStyle(.secondary)
         } else if let voiceStatus = voiceStore.voiceStatusMessage {
@@ -2128,26 +2278,26 @@ struct ConnectedView: View {
     private var voiceCallControlsSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             if voiceStore.voiceListenOnly && voiceStore.voiceSessionState.isActive {
-                Text("Listen-only — microphone access denied.")
+                Text(LocalizedStringKey("shell.connected.voice_listen_only"))
                     .linkpointFont(12)
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("voice_listen_only_text")
             }
             if voiceStore.voiceAudioInterrupted {
-                Text("Voice audio interrupted by system audio session.")
+                Text(LocalizedStringKey("shell.connected.voice_interrupted"))
                     .linkpointFont(12)
                     .foregroundStyle(.secondary)
             }
             HStack(spacing: 12) {
                 if voiceStore.voiceSessionState.isActive {
-                    Button("Leave voice") {
+                    Button(LocalizedStringKey("shell.connected.voice_leave")) {
                         voiceStore.leaveVoice()
                     }
                     .buttonStyle(.bordered)
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("voice_leave_button")
                 } else {
-                    Button("Join spatial voice") {
+                    Button(LocalizedStringKey("shell.connected.voice_join")) {
                         voiceStore.joinSpatialVoice()
                     }
                     .buttonStyle(.borderedProminent)
@@ -2155,7 +2305,7 @@ struct ConnectedView: View {
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("voice_join_button")
                 }
-                Button(voiceStore.microphoneMuted ? "Unmute mic" : "Mute mic") {
+                Button(LocalizedStringKey(voiceStore.microphoneMuted ? "shell.connected.voice_unmute_mic" : "shell.connected.voice_mute_mic")) {
                     voiceStore.toggleMicrophoneMute()
                 }
                 .buttonStyle(.bordered)
@@ -2192,6 +2342,24 @@ struct ConnectedView: View {
         }
     }
 
+    private var voiceConnectedSummaryLine: String {
+        let micStatus = String(
+            localized: voiceStore.microphoneMuted ? "shell.connected.voice_mic_muted" : "shell.connected.voice_mic_live",
+            defaultValue: voiceStore.microphoneMuted ? "Muted" : "Mic live",
+            bundle: .main,
+            locale: locale
+        )
+        return String(
+            localized: "shell.connected.voice_connected_summary",
+            defaultValue: "Voice: {channel} · {status}",
+            bundle: .main,
+            locale: locale
+        ).substitutingPlaceholders([
+            "channel": voiceStore.voiceChannelLabel,
+            "status": micStatus,
+        ])
+    }
+
     // MARK: - Secondary Tool Sheet Content
 
     @ViewBuilder
@@ -2200,7 +2368,7 @@ struct ConnectedView: View {
         case .radar:
             NavigationStack {
                 RadarScreenView()
-                    .navigationTitle("Radar")
+                    .navigationTitle(LocalizedStringKey("screen.radar"))
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
@@ -2282,7 +2450,6 @@ struct ConnectedSettingsHubView: View {
                         Label(AppLocalization.string(.shellLanguageTitle, locale: locale), systemImage: "globe")
                     }
                 }
-
                 Section("Audio & Privacy") {
                     NavigationLink(value: SettingsDestination.soundSettings) {
                         Label("Sound & Voice", systemImage: "speaker.wave.2")

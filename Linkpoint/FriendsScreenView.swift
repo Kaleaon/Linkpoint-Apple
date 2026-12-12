@@ -22,8 +22,8 @@ struct FriendsScreenView: View {
 
     private var filteredFriends: [FriendEntry] {
         let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty else { return socialChatStore.friendsList }
-        return socialChatStore.friendsList.filter { $0.displayName.localizedCaseInsensitiveContains(q) }
+        guard !q.isEmpty else { return socialChatStore.friendEntries }
+        return socialChatStore.friendEntries.filter { $0.displayName.localizedCaseInsensitiveContains(q) }
     }
 
     private var onlineFriends: [FriendEntry] {
@@ -44,7 +44,7 @@ struct FriendsScreenView: View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 Picker("People Section", selection: $segment) {
-                    Text("Friends (\(socialChatStore.friendsList.count))").tag(PeopleSegment.friends)
+                    Text("Friends (\(socialChatStore.friendEntries.count))").tag(PeopleSegment.friends)
                     Text("Nearby (\(socialChatStore.nearbyAvatars.count))").tag(PeopleSegment.nearby)
                 }
                 .pickerStyle(.segmented)
@@ -85,7 +85,7 @@ struct FriendsScreenView: View {
     private var friendsListView: some View {
         List {
             if filteredFriends.isEmpty {
-                Text(socialChatStore.friendsList.isEmpty
+                Text(socialChatStore.friendEntries.isEmpty
                      ? "No friends reported by the grid yet."
                      : "No friends match \"\(searchText)\".")
                     .foregroundStyle(.secondary)

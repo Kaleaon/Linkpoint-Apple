@@ -50,7 +50,7 @@ struct SoundSettingsView: View {
                         Spacer()
                         Text(voiceStore.microphoneMuted ? "Muted" : "Live")
                             .linkpointFont(.footnote)
-                            .foregroundStyle(voiceStore.microphoneMuted ? .secondary : .green)
+                            .foregroundStyle(voiceStore.microphoneMuted ? Color.secondary : Color.green)
                     }
                 }
 

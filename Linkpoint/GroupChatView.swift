@@ -300,6 +300,7 @@ private struct GroupChatInviteRowView: View {
 /// (the trunk's LaunchedEffect(gid)); leaving closes the view.
 private struct GroupSessionView: View {
     @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
     let groupId: UUID
     let groupName: String
     let onBack: () -> Void
@@ -420,7 +421,19 @@ private struct GroupSessionView: View {
                 Divider()
             }
 
-            GroupTranscriptView(lines: lines)
+            GroupTranscriptView(lines: lines, onOpenProfile: { line in
+                let targetId = line.fromId
+                    ?? (line.outgoing
+                        ? lifecycleStore.selfId
+                        : socialChatStore.resolveResidentId(
+                            name: line.fromName,
+                            selfId: lifecycleStore.selfId,
+                            signedInDisplayName: lifecycleStore.signedInDisplayName
+                        ))
+                guard let targetId else { return }
+                let displayName = line.fromName.isEmpty ? "Resident" : line.fromName
+                socialChatStore.openProfile(id: targetId, name: displayName)
+            })
             GroupSessionComposerView(
                 hint: "Message \(resolvedName)",
                 onSend: { line in socialChatStore.sendGroupChat(groupId: groupId, text: line) }
@@ -478,6 +491,7 @@ private struct GroupTranscriptView: View {
     @Environment(\.linkpointReduceMotion) private var linkpointReduceMotion
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     let lines: [GroupChatEntry]
+    let onOpenProfile: (GroupChatEntry) -> Void
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -493,12 +507,13 @@ private struct GroupTranscriptView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 HStack(spacing: 8) {
                                     Button {
-                                        socialChatStore.openResidentProfile(named: line.fromName, knownId: line.fromId)
+                                        onOpenProfile(line)
                                     } label: {
                                         Text(line.fromName)
                                             .linkpointFont(.subheadline)
                                             .fontWeight(.bold)
                                             .foregroundStyle(line.outgoing || line.isMention ? Color.accentColor : Color.secondary)
+                                            .frame(minHeight: 44, alignment: .leading)
                                     }
                                     .buttonStyle(.plain)
                                     .accessibilityLabel("Open profile for \(line.fromName)")
@@ -522,12 +537,13 @@ private struct GroupTranscriptView: View {
                                     .clipShape(RoundedRectangle(cornerRadius: 6))
                                 if line.isMention {
                                     Button {
-                                        socialChatStore.openResidentProfile(named: line.fromName, knownId: line.fromId)
+                                        onOpenProfile(line)
                                     } label: {
                                         Text("\(line.fromName) mentioned you")
                                             .linkpointFont(.caption)
                                             .fontWeight(.bold)
                                             .foregroundStyle(Color.accentColor)
+                                            .frame(minHeight: 44, alignment: .leading)
                                     }
                                     .buttonStyle(.plain)
                                     .accessibilityLabel("\(line.fromName) mentioned you. Tap to open profile.")

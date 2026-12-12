@@ -1,194 +1,250 @@
-// Linkpoint for iOS — 1-to-1 Direct Messages view (`chat.im` host,
-// Requirement 3 & O-139-4).
+// Linkpoint for iOS — 1:1 Direct / Instant Messages view (`chat.im` host).
 //
-// Lists active 1-to-1 IM threads from `SessionBridge.imChatEntries`,
-// sends messages via `SessionBridge.sendInstantMessage`, displays live
+// Unifies the modular social view (#87) and Layer A social suite (#91):
+// groups `SocialChatStore.imChatEntries` by partner via `ImThreadGrouper`,
+// sends replies via `SocialChatStore.sendInstantMessage`, displays live
 // typing indicators (`NotificationCenterPolicy.typingIndicatorLabel`),
-// wires tap-to-open-profile on partner headers and mentions, and
+// supports tap-to-open-profile on partner headers and mentions, and
 // presents `DetachedConversationSheet` when a thread is detached.
 
 import SwiftUI
 import UIKit
 
-private struct DetachedSheetTarget: Identifiable {
-    let id: UUID
-    let name: String
-}
-
 struct MessagesView: View {
+    var embeddedInNavigationStack: Bool = false
     @Environment(SocialChatStore.self) private var socialChatStore
-    @State private var openPartnerId: UUID?
-    @State private var openPartnerName: String = ""
-    @State private var detachedSheetTarget: DetachedSheetTarget?
 
-    private var knownNames: [UUID: String] {
-        var map: [UUID: String] = [:]
-        for f in socialChatStore.friendsList where !f.name.isEmpty {
-            map[f.id] = f.name
+    @State private var openPartnerId: UUID?
+    @State private var openPartnerName = ""
+    @State private var detachedSheetTarget: ResidentProfileTarget?
+
+    private var activeImTarget: ImTarget? {
+        if let pending = socialChatStore.imTarget {
+            return pending
         }
-        for n in socialChatStore.nearbyAvatars where !n.name.isEmpty {
-            if map[n.id] == nil { map[n.id] = n.name }
+        if let pending = socialChatStore.imTargetPartner {
+            return ImTarget(partnerId: pending.id, partnerName: pending.name)
         }
-        return map
+        if let openPartnerId {
+            return ImTarget(partnerId: openPartnerId, partnerName: openPartnerName)
+        }
+        return nil
     }
 
-    private var threads: [ImThreadSummary] {
-        let descriptors = socialChatStore.imChatEntries.map { entry in
-            ImMessageDescriptor(
-                id: entry.id,
-                partnerId: entry.partnerId,
-                fromName: entry.fromName,
-                text: entry.text,
-                outgoing: entry.outgoing,
-                timestampMs: entry.timestampMs,
-                isMention: entry.isMention
-            )
-        }
-        return ImThreadBuilder.buildThreads(
-            messages: descriptors,
-            knownNames: knownNames,
-            detachedPartners: socialChatStore.detachedImPartners
+    private var threads: [ImConversationSummary] {
+        ImThreadGrouper.group(
+            entries: socialChatStore.imChatEntries,
+            friends: socialChatStore.friendsList,
+            nearby: socialChatStore.nearbyResidents,
+            imTarget: activeImTarget
         )
     }
 
     var body: some View {
         Group {
-            if let partnerId = openPartnerId {
-                ImConversationDetailView(
-                    partnerId: partnerId,
-                    partnerName: resolvedPartnerName(for: partnerId, fallback: openPartnerName),
-                    onBack: { openPartnerId = nil },
-                    onDetach: {
-                        let name = resolvedPartnerName(for: partnerId, fallback: openPartnerName)
-                        socialChatStore.detachImConversation(partnerId: partnerId)
-                        detachedSheetTarget = DetachedSheetTarget(id: partnerId, name: name)
-                    }
-                )
+            if embeddedInNavigationStack {
+                messagesContent
             } else {
-                threadListView
+                NavigationStack {
+                    messagesContent
+                        .navigationTitle("Messages")
+                        .navigationBarTitleDisplayMode(.inline)
+                }
             }
         }
         .accessibilityIdentifier("messages_view")
         .onAppear {
             socialChatStore.refreshGroupChat()
-            consumeTargetIfPresent()
+            consumePendingImTarget()
+        }
+        .onChange(of: socialChatStore.imTarget) { _, _ in
+            consumePendingImTarget()
         }
         .onChange(of: socialChatStore.imTargetPartner?.id) { _, _ in
-            consumeTargetIfPresent()
+            consumePendingImTarget()
+        }
+        .task {
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                guard !Task.isCancelled else { break }
+                socialChatStore.refreshGroupChat()
+            }
         }
         .sheet(item: $detachedSheetTarget, onDismiss: {
-            if let target = detachedSheetTarget {
-                socialChatStore.reattachImConversation(partnerId: target.id)
+            if let partnerId = openPartnerId, socialChatStore.detachedImPartners.contains(partnerId) {
+                socialChatStore.reattachImConversation(partnerId: partnerId)
             }
         }) { target in
-            DetachedConversationSheet(partnerId: target.id, partnerName: target.name)
-                .environment(socialChatStore)
+            DetachedConversationSheet(
+                partnerId: target.id,
+                partnerName: target.name,
+                onOpenProfile: { id, name in
+                    detachedSheetTarget = nil
+                    socialChatStore.reattachImConversation(partnerId: target.id)
+                    socialChatStore.openResidentProfile(id: id, fallbackName: name)
+                }
+            )
+            .onDisappear {
+                if socialChatStore.detachedImPartners.contains(target.id) {
+                    socialChatStore.reattachImConversation(partnerId: target.id)
+                }
+            }
         }
     }
 
-    private var threadListView: some View {
+    @ViewBuilder
+    private var messagesContent: some View {
+        if let partnerId = openPartnerId {
+            let resolvedName = threads.first(where: { $0.id == partnerId })?.partnerName
+                ?? (openPartnerName.isEmpty ? partnerId.uuidString : openPartnerName)
+            ImThreadDetailView(
+                partnerId: partnerId,
+                partnerName: resolvedName,
+                isDetached: socialChatStore.detachedImPartners.contains(partnerId),
+                onBack: { openPartnerId = nil },
+                onDetach: {
+                    socialChatStore.detachImConversation(partnerId: partnerId)
+                    detachedSheetTarget = ResidentProfileTarget(id: partnerId, name: resolvedName)
+                },
+                onOpenProfile: { id, name in
+                    socialChatStore.openResidentProfile(id: id, fallbackName: name)
+                }
+            )
+        } else {
+            ImConversationListView(
+                threads: threads,
+                detachedPartners: socialChatStore.detachedImPartners,
+                onOpen: { thread in
+                    if socialChatStore.detachedImPartners.contains(thread.id) {
+                        detachedSheetTarget = ResidentProfileTarget(id: thread.id, name: thread.partnerName)
+                    } else {
+                        openPartnerId = thread.id
+                        openPartnerName = thread.partnerName
+                    }
+                },
+                onOpenProfile: { thread in
+                    socialChatStore.openResidentProfile(id: thread.id, fallbackName: thread.partnerName)
+                }
+            )
+        }
+    }
+
+    private func consumePendingImTarget() {
+        if let target = socialChatStore.imTarget {
+            openPartnerId = target.partnerId
+            openPartnerName = target.partnerName
+            socialChatStore.consumeImTarget()
+        } else if let target = socialChatStore.imTargetPartner {
+            openPartnerId = target.id
+            openPartnerName = target.name
+            socialChatStore.consumeImTarget()
+        }
+    }
+}
+
+private struct ImConversationListView: View {
+    @Environment(SocialChatStore.self) private var socialChatStore
+    let threads: [ImConversationSummary]
+    let detachedPartners: Set<UUID>
+    let onOpen: (ImConversationSummary) -> Void
+    let onOpenProfile: (ImConversationSummary) -> Void
+
+    var body: some View {
         List {
             if threads.isEmpty {
-                Text("No direct messages in this session yet. Open People to start a message with a friend or nearby resident.")
+                Text("No instant messages yet. Pick a resident in People to start a 1:1 conversation.")
                     .foregroundStyle(.secondary)
-                    .padding(.vertical, 8)
             } else {
                 ForEach(threads) { thread in
-                    Button {
-                        if thread.isDetached {
-                            detachedSheetTarget = DetachedSheetTarget(id: thread.id, name: thread.partnerName)
-                        } else {
-                            openPartnerId = thread.id
-                            openPartnerName = thread.partnerName
-                        }
-                    } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: "person.crop.circle.fill")
-                                .linkpointFont(.title2)
-                                .foregroundStyle(Color.accentColor)
-                                .accessibilityHidden(true)
-
-                            VStack(alignment: .leading, spacing: 2) {
-                                HStack(spacing: 6) {
-                                    Text(thread.partnerName)
-                                        .fontWeight(.semibold)
-                                        .lineLimit(1)
-                                    if thread.isDetached {
-                                        Text("Detached")
-                                            .linkpointFont(.caption2)
-                                            .fontWeight(.bold)
-                                            .padding(.horizontal, 6)
-                                            .padding(.vertical, 2)
-                                            .background(Color.accentColor.opacity(0.18))
-                                            .clipShape(RoundedRectangle(cornerRadius: 5))
+                    let isDetached = detachedPartners.contains(thread.id)
+                    let hasMention = socialChatStore.imChatEntries.contains {
+                        $0.partnerId == thread.id && !$0.outgoing && $0.isMention
+                    }
+                    HStack(spacing: 12) {
+                        Button {
+                            onOpen(thread)
+                        } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: "bubble.left.and.bubble.right.fill")
+                                    .foregroundStyle(isDetached ? Color.accentColor : Color.secondary)
+                                    .accessibilityHidden(true)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    HStack(spacing: 6) {
+                                        Text(thread.partnerName)
+                                            .fontWeight(.semibold)
+                                            .lineLimit(1)
+                                        if hasMention {
+                                            Text("@")
+                                                .linkpointFont(.caption2)
+                                                .fontWeight(.bold)
+                                                .foregroundStyle(Color.accentColor)
+                                                .accessibilityLabel("Mentioned you")
+                                        }
                                     }
-                                    if thread.hasUnreadMention {
-                                        Text("@")
-                                            .linkpointFont(.caption2)
-                                            .fontWeight(.bold)
+                                    if let typing = socialChatStore.typingIndicatorText(for: thread.id, partnerName: thread.partnerName) {
+                                        Text(typing)
+                                            .linkpointFont(.subheadline)
+                                            .italic()
                                             .foregroundStyle(Color.accentColor)
-                                            .accessibilityLabel("Mentioned you")
+                                            .lineLimit(1)
+                                    } else if let last = thread.lastEntry {
+                                        Text("\(last.outgoing ? "You" : last.fromName): \(last.text)")
+                                            .linkpointFont(.subheadline)
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(1)
+                                            .truncationMode(.tail)
+                                    } else {
+                                        Text("Tap to send a message")
+                                            .linkpointFont(.subheadline)
+                                            .foregroundStyle(.secondary)
                                     }
                                 }
-                                if let typing = socialChatStore.typingIndicatorText(for: thread.id, partnerName: thread.partnerName) {
-                                    Text(typing)
-                                        .linkpointFont(.subheadline)
-                                        .italic()
-                                        .foregroundStyle(Color.accentColor)
-                                        .lineLimit(1)
-                                } else {
-                                    Text(thread.lastMessageText)
-                                        .linkpointFont(.subheadline)
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(1)
-                                        .truncationMode(.tail)
+                                Spacer()
+                                if isDetached {
+                                    Text("Detached")
+                                        .linkpointFont(.caption)
+                                        .fontWeight(.semibold)
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 2)
+                                        .background(Color.accentColor.opacity(0.2))
+                                        .clipShape(RoundedRectangle(cornerRadius: 6))
                                 }
                             }
-                            Spacer()
-                            Text(Date(timeIntervalSince1970: TimeInterval(thread.lastTimestampMs) / 1000),
-                                 format: .dateTime.hour().minute())
-                                .linkpointFont(.caption)
-                                .foregroundStyle(.secondary)
+                            .contentShape(Rectangle())
+                            .frame(minHeight: 48)
                         }
-                        .contentShape(Rectangle())
-                        .frame(minHeight: 48)
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("im_thread_row_\(thread.id.uuidString)")
+
+                        Button {
+                            onOpenProfile(thread)
+                        } label: {
+                            Image(systemName: "person.crop.circle")
+                                .frame(minWidth: 44, minHeight: 44)
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Open profile for \(thread.partnerName)")
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("im_thread_row_\(thread.id.uuidString)")
                 }
             }
         }
         .listStyle(.plain)
-        .accessibilityIdentifier("im_threads_list")
+        .accessibilityIdentifier("im_conversations_list")
         .refreshable {
             socialChatStore.refreshGroupChat()
         }
     }
-
-    private func resolvedPartnerName(for partnerId: UUID, fallback: String) -> String {
-        if let known = knownNames[partnerId], !known.isEmpty { return known }
-        if !fallback.isEmpty { return fallback }
-        if let incoming = socialChatStore.imChatEntries.last(where: { $0.partnerId == partnerId && !$0.outgoing && !$0.fromName.isEmpty }) {
-            return incoming.fromName
-        }
-        return "Resident"
-    }
-
-    private func consumeTargetIfPresent() {
-        guard let target = socialChatStore.imTargetPartner else { return }
-        openPartnerId = target.id
-        openPartnerName = target.name
-        socialChatStore.consumeImTarget()
-    }
 }
 
-private struct ImConversationDetailView: View {
+private struct ImThreadDetailView: View {
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     let partnerId: UUID
     let partnerName: String
+    let isDetached: Bool
     let onBack: () -> Void
     let onDetach: () -> Void
+    let onOpenProfile: (UUID, String) -> Void
 
     @State private var text = ""
 
@@ -217,17 +273,18 @@ private struct ImConversationDetailView: View {
                 .accessibilityLabel("Back to messages")
 
                 Button {
-                    socialChatStore.openResidentProfile(id: partnerId, fallbackName: partnerName)
+                    onOpenProfile(partnerId, partnerName)
                 } label: {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(partnerName)
                             .linkpointFont(.headline)
                             .lineLimit(1)
-                        Text("Tap to view profile")
+                            .truncationMode(.tail)
+                        Text(isDetached ? "Detached in sheet" : "Tap name for profile")
                             .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     }
-                    .frame(minHeight: 48, alignment: .leading)
+                    .frame(minHeight: 44, alignment: .leading)
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("im_header_profile_button")
@@ -240,9 +297,9 @@ private struct ImConversationDetailView: View {
                         .labelStyle(.titleAndIcon)
                 }
                 .buttonStyle(.bordered)
+                .controlSize(.large)
                 .frame(minHeight: 48)
-                .accessibilityIdentifier("im_detach_button")
-                .accessibilityLabel("Detach conversation into sheet")
+                .accessibilityIdentifier("im_thread_detach_button")
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
@@ -256,23 +313,22 @@ private struct ImConversationDetailView: View {
                             Text("No messages with \(partnerName) in this session yet.")
                                 .foregroundStyle(.secondary)
                                 .padding(12)
+                                .frame(maxWidth: .infinity, alignment: .leading)
                         } else {
                             ForEach(lines) { line in
                                 VStack(alignment: .leading, spacing: 2) {
                                     HStack(spacing: 8) {
                                         Button {
-                                            socialChatStore.openResidentProfile(
-                                                named: line.fromName,
-                                                knownId: line.fromId ?? (line.outgoing ? nil : partnerId)
-                                            )
+                                            openSenderProfile(for: line)
                                         } label: {
-                                            Text(line.fromName)
+                                            Text(line.fromName.isEmpty ? partnerName : line.fromName)
                                                 .fontWeight(.bold)
                                                 .foregroundStyle(line.outgoing || line.isMention ? Color.accentColor : Color.secondary)
+                                                .frame(minHeight: 44, alignment: .leading)
                                         }
                                         .buttonStyle(.plain)
-                                        Text(Date(timeIntervalSince1970: TimeInterval(line.timestampMs) / 1000),
-                                             format: .dateTime.hour().minute())
+                                        .accessibilityLabel("Open profile for \(line.fromName.isEmpty ? partnerName : line.fromName)")
+                                        Text(Date(timeIntervalSince1970: TimeInterval(line.timestampMs) / 1000), format: .dateTime.hour().minute())
                                             .linkpointFont(.caption)
                                             .foregroundStyle(.secondary)
                                     }
@@ -283,14 +339,16 @@ private struct ImConversationDetailView: View {
                                         .clipShape(RoundedRectangle(cornerRadius: 6))
                                     if line.isMention {
                                         Button {
-                                            socialChatStore.openResidentProfile(named: line.fromName, knownId: line.fromId ?? partnerId)
+                                            openSenderProfile(for: line)
                                         } label: {
                                             Text("\(line.fromName) mentioned you")
                                                 .linkpointFont(.caption)
                                                 .fontWeight(.bold)
                                                 .foregroundStyle(Color.accentColor)
+                                                .frame(minHeight: 44, alignment: .leading)
                                         }
                                         .buttonStyle(.plain)
+                                        .accessibilityLabel("\(line.fromName) mentioned you. Tap to open profile.")
                                     }
                                 }
                                 .id(line.id)
@@ -306,13 +364,12 @@ private struct ImConversationDetailView: View {
                     }
                 }
                 .onChange(of: lines.count) { _, _ in
-                    if let last = lines.last {
-                        if UIAccessibility.isReduceMotionEnabled {
+                    guard let last = lines.last else { return }
+                    if UIAccessibility.isReduceMotionEnabled {
+                        proxy.scrollTo(last.id, anchor: .bottom)
+                    } else {
+                        withAnimation {
                             proxy.scrollTo(last.id, anchor: .bottom)
-                        } else {
-                            withAnimation {
-                                proxy.scrollTo(last.id, anchor: .bottom)
-                            }
                         }
                     }
                 }
@@ -348,6 +405,7 @@ private struct ImConversationDetailView: View {
                                 .buttonStyle(.bordered)
                                 .controlSize(.small)
                                 .frame(minHeight: 44)
+                                .accessibilityLabel("Mention \(name)")
                             }
                         }
                         .padding(.horizontal, 12)
@@ -362,15 +420,22 @@ private struct ImConversationDetailView: View {
                     Button("Send") { send() }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.large)
-                        .frame(minWidth: 64, minHeight: 48)
+                        .frame(minHeight: 48)
                         .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                        .accessibilityIdentifier("im_send_button")
+                        .accessibilityIdentifier("im_composer_send_button")
                 }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
         }
-        .accessibilityIdentifier("im_conversation_detail_view")
+        .accessibilityIdentifier("im_thread_detail_view")
+    }
+
+    private func openSenderProfile(for line: ImChatEntry) {
+        let resolvedId = line.fromId ?? (line.outgoing ? lifecycleStore.selfId : partnerId)
+        guard let targetId = resolvedId else { return }
+        let name = line.fromName.isEmpty ? partnerName : line.fromName
+        onOpenProfile(targetId, name)
     }
 
     private func send() {

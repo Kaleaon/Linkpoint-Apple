@@ -52,7 +52,7 @@ import Foundation
 
 /// One persisted local-chat, direct-IM, or group-chat transcript line.
 /// Field-for-field the Android `ChatLogRecord`.
-struct ChatLogRecord: Equatable {
+struct ChatLogRecord: Equatable, Identifiable {
     /// Base chat-row sequence number is NOT stored (the file is
     /// append-ordered); the epoch-ms arrival time is the record's
     /// time. `timestampMs` is `ChatEntry.timestampMs`.

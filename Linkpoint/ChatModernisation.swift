@@ -370,6 +370,7 @@ enum TornOffConversations {
 // `ImChatEntry` lives in `LocalChatModel.swift` so both `LinkpointCore`
 // (SwiftPM tests) and the `Linkpoint` app target share a single definition.
 
+#if canImport(UIKit)
 // MARK: - Detached conversation sheet
 
 /// A torn-off IM conversation, in iOS form: a sheet (never a
@@ -378,24 +379,31 @@ enum TornOffConversations {
 /// verb (`SessionBridge.sendInstantMessage`). Reattach returns
 /// the conversation to the pane only — the pc's windowClosed
 /// arm, in sheet form.
-///
-/// Host: none yet — the Messages view does not exist on iOS
-/// (LinkpointApp.swift: the chat.im builder is deliberately
-/// unwired), so nothing presents this sheet today (O-139-4).
-/// The sheet, the registry and the verbs are the landable
-/// shell-side piece; the host lands with the Messages view.
 struct DetachedConversationSheet: View {
     @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(\.dismiss) private var dismiss
 
     let partnerId: UUID
     let partnerName: String
+    var onOpenProfile: ((UUID, String) -> Void)? = nil
 
     @State private var text = ""
     @StateObject private var errorFeedback = ActionErrorFeedbackState()
 
     private var lines: [ImChatEntry] {
         socialChatStore.imChatEntries.filter { $0.partnerId == partnerId }
+    }
+
+    private func openSenderProfile(for line: ImChatEntry) {
+        let targetId = line.fromId ?? (line.outgoing ? lifecycleStore.selfId : partnerId)
+        guard let targetId else { return }
+        let name = line.fromName.isEmpty ? partnerName : line.fromName
+        if let onOpenProfile {
+            onOpenProfile(targetId, name)
+        } else {
+            socialChatStore.openProfile(id: targetId, name: name)
+        }
     }
 
     var body: some View {
@@ -412,16 +420,14 @@ struct DetachedConversationSheet: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     HStack(spacing: 8) {
                                         Button {
-                                            socialChatStore.openResidentProfile(
-                                                named: line.fromName,
-                                                knownId: line.fromId ?? (line.outgoing ? nil : partnerId)
-                                            )
+                                            openSenderProfile(for: line)
                                         } label: {
                                             Text(line.fromName)
                                                 .fontWeight(.bold)
                                                 .foregroundStyle(line.outgoing || line.isMention ? Color.accentColor : Color.secondary)
                                         }
                                         .buttonStyle(.plain)
+                                        .accessibilityLabel("Open profile for \(line.fromName)")
                                         Text(Date(timeIntervalSince1970: TimeInterval(line.timestampMs) / 1000), format: .dateTime.hour().minute())
                                             .linkpointFont(.caption)
                                             .foregroundStyle(.secondary)
@@ -433,7 +439,7 @@ struct DetachedConversationSheet: View {
                                         .clipShape(RoundedRectangle(cornerRadius: 6))
                                     if line.isMention {
                                         Button {
-                                            socialChatStore.openResidentProfile(named: line.fromName, knownId: line.fromId ?? partnerId)
+                                            openSenderProfile(for: line)
                                         } label: {
                                             Text("\(line.fromName) mentioned you")
                                                 .linkpointFont(.caption)
@@ -533,3 +539,4 @@ struct DetachedConversationSheet: View {
         }
     }
 }
+#endif
