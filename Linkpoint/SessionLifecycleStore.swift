@@ -120,6 +120,7 @@ enum InventoryBridgeError: LocalizedError {
     case notecardFetchFailed(Int)
     case invalidCreatedFolderId
     case notecardSaveUnavailable
+    case unsupportedVerb
 
     var errorDescription: String? {
         switch self {
@@ -137,6 +138,8 @@ enum InventoryBridgeError: LocalizedError {
             return "The service did not return a new folder ID."
         case .notecardSaveUnavailable:
             return "Notecard saving needs the base UpdateNotecardAgentInventory verbs — not yet available on iOS."
+        case .unsupportedVerb:
+            return "That inventory action is not available in this build yet (the shared core has no verb for it)."
         }
     }
 }

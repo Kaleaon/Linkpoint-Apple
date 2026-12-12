@@ -125,27 +125,9 @@ struct SoundSettingsView: View {
                 }
 
                 // Voice processing settings (persisted per account + mid-session track swap)
-                Section("Voice processing") {
-                    AccessibleSwitchRow(title: "Echo cancellation", isOn: Binding(
-                        get: { voiceStore.voiceProcessingSettings.echoCancellation },
-                        set: { voiceStore.setEchoCancellation($0) }
-                    ))
-                    AccessibleSwitchRow(title: "Automatic gain control", isOn: Binding(
-                        get: { voiceStore.voiceProcessingSettings.automaticGainControl },
-                        set: { voiceStore.setAutomaticGainControl($0) }
-                    ))
-                    Stepper(
-                        "Noise suppression: \(voiceStore.voiceProcessingSettings.noiseSuppressionName)",
-                        value: Binding(
-                            get: { voiceStore.voiceProcessingSettings.noiseSuppressionLevel },
-                            set: { voiceStore.setNoiseSuppressionLevel($0) }
-                        ),
-                        in: VoiceProcessingSettingsValue.nsNone...VoiceProcessingSettingsValue.nsVeryHigh
-                    )
-                    Text("Settings are saved per account and applied immediately during active WebRTC voice calls.")
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(.secondary)
-                }
+                VoiceProcessingSectionView(
+                    footerText: "Settings are saved per account and applied immediately during active WebRTC voice calls."
+                )
             }
             .linkpointFormSurface()
             .linkpointFont(.body)
