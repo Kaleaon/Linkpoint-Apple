@@ -276,19 +276,9 @@ struct AccessibilitySettingsValue: Equatable {
 }
 
 // MARK: - The shell text-scale environment
-
-/// The shell text-scale multiplier, carried through the
-/// view hierarchy so scaled surfaces read it from the
-/// environment instead of the store. LinkpointApp publishes
-/// it at the root from the saved settings (next to
-/// `\.locale` and `\.linkpointTheme`); the Accessibility
-/// sheet displays effective sizes from it, and scaled
-/// surfaces adopt it as they are touched. App-wide
-/// adoption rides the K19 typography-token pass
-/// (O-U74-IOS-1).
-private struct LinkpointTextScaleKey: EnvironmentKey {
-    static let defaultValue: CGFloat = 1.0
-}
+// `EnvironmentValues.linkpointTextScale` is defined in
+// `UiFontScale.swift` so both `LinkpointCore` (SwiftPM) and
+// the iOS app target share a single definition.
 
 /// The in-app reduce-motion preference, carried through the
 /// view hierarchy so UI animation gates combine it with the
@@ -300,11 +290,6 @@ private struct LinkpointReduceMotionKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
-    var linkpointTextScale: CGFloat {
-        get { self[LinkpointTextScaleKey.self] }
-        set { self[LinkpointTextScaleKey.self] = newValue }
-    }
-
     var linkpointReduceMotion: Bool {
         get { self[LinkpointReduceMotionKey.self] }
         set { self[LinkpointReduceMotionKey.self] = newValue }
