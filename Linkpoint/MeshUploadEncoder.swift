@@ -33,7 +33,6 @@
 // the JVM's but inflate identically, and the grid reads the inflated LLSD.
 
 import Foundation
-import Compression
 
 struct SubmeshInput {
     let name: String
@@ -443,30 +442,13 @@ enum MeshUploadEncoder {
 
     // MARK: - Encoder's computeNormals (trunk spelling: zero-length -> z = 1 only)
 
+    // Cycle 460: central SceneMath (Android PR #116);
+    // MeshUpload fallback is +Z, eps 1e-12 (old spelling
+    // set only z=1; central fallback replaces triple).
     static func computeNormals(_ p: [Float], indices idx: [Int]) -> [Float] {
-        var n = [Float](repeating: 0, count: p.count)
-        var i = 0
-        while i + 2 < idx.count {
-            let a = idx[i] * 3, b = idx[i + 1] * 3, c = idx[i + 2] * 3
-            if a + 2 < p.count && b + 2 < p.count && c + 2 < p.count {
-                let ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2]
-                let vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2]
-                let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx
-                for q in [a, b, c] { n[q] += nx; n[q + 1] += ny; n[q + 2] += nz }
-            }
-            i += 3
-        }
-        var k = 0
-        while k + 2 < n.count {
-            let l = sqrt(n[k] * n[k] + n[k + 1] * n[k + 1] + n[k + 2] * n[k + 2])
-            if l > 1e-12 {
-                n[k] /= l; n[k + 1] /= l; n[k + 2] /= l
-            } else {
-                n[k + 2] = 1
-            }
-            k += 3
-        }
-        return n
+        SceneMath.computeSmoothNormals(
+            positions: p, indices: idx,
+            eps: 1e-12, fallback: SceneMath.Vec3(0, 0, 1))
     }
 
     // MARK: - Quantize / deflate
