@@ -289,6 +289,9 @@
 		A1B2C3D4E5F602D0 /* ChatLogStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602D1 /* ChatLogStoreTests.swift */; };
 		A1B2C3D4E5F602CA /* ClientAoTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602CB /* ClientAoTests.swift */; };
 		A1B2C3D4E5F602B6 /* VirtualTouchJoystickTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602B7 /* VirtualTouchJoystickTests.swift */; };
+		A1B2C3D4E5F60412 /* SheetChromeModifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60413 /* SheetChromeModifier.swift */; };
+		A1B2C3D4E5F60414 /* WrappingFlowLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60415 /* WrappingFlowLayout.swift */; };
+		A1B2C3D4E5F60410 /* WrappingFlowLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60411 /* WrappingFlowLayoutTests.swift */; };
 		A1B2C3D4E5F600E4 /* WaypointStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600E7 /* WaypointStore.swift */; };
 		A1B2C3D4E5F600E5 /* MinimapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600E8 /* MinimapView.swift */; };
 		A1B2C3D4E5F600E9 /* Glow.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600EB /* Glow.swift */; };
@@ -692,6 +695,9 @@
 		A1B2C3D4E5F602D1 /* ChatLogStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatLogStoreTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602CB /* ClientAoTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClientAoTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602B7 /* VirtualTouchJoystickTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VirtualTouchJoystickTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60413 /* SheetChromeModifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SheetChromeModifier.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60415 /* WrappingFlowLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WrappingFlowLayout.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60411 /* WrappingFlowLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WrappingFlowLayoutTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600E7 /* WaypointStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaypointStore.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600E8 /* MinimapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinimapView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600EB /* Glow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glow.swift; sourceTree = "<group>"; };
@@ -1071,6 +1077,8 @@
 				A1B2C3D4E5F602C5 /* ClientAoStore.swift */,
 				A1B2C3D4E5F602C3 /* ClientAo.swift */,
 				A1B2C3D4E5F602B5 /* VirtualTouchJoystick.swift */,
+				A1B2C3D4E5F60413 /* SheetChromeModifier.swift */,
+				A1B2C3D4E5F60415 /* WrappingFlowLayout.swift */,
 				A1B2C3D4E5F603F5 /* LocalChatModel.swift */,
 				A1B2C3D4E5F603F7 /* LocalChatPanelView.swift */,
 				A1B2C3D4E5F603F9 /* MessagesPanelView.swift */,
@@ -1203,6 +1211,7 @@
 				A1B2C3D4E5F602D1 /* ChatLogStoreTests.swift */,
 				A1B2C3D4E5F602CB /* ClientAoTests.swift */,
 				A1B2C3D4E5F602B7 /* VirtualTouchJoystickTests.swift */,
+				A1B2C3D4E5F60411 /* WrappingFlowLayoutTests.swift */,
 				A1B2C3D4E5F603FB /* LocalChatAndMessagesTests.swift */,
 				A1B2C3D4E5F60409 /* AccountFileStoreTests.swift */,
 			);
@@ -1572,6 +1581,8 @@
 				A1B2C3D4E5F602C4 /* ClientAoStore.swift in Sources */,
 				A1B2C3D4E5F602C2 /* ClientAo.swift in Sources */,
 				A1B2C3D4E5F602B4 /* VirtualTouchJoystick.swift in Sources */,
+				A1B2C3D4E5F60412 /* SheetChromeModifier.swift in Sources */,
+				A1B2C3D4E5F60414 /* WrappingFlowLayout.swift in Sources */,
 				A1B2C3D4E5F603DD /* AvAudioSessionCoordinator.swift in Sources */,
 				A1B2C3D4E5F603DF /* IosWebRtcVoiceEngine.swift in Sources */,
 				A1B2C3D4E5F603E1 /* GameControllerInputBridge.swift in Sources */,
@@ -1691,6 +1702,7 @@
 				A1B2C3D4E5F602D0 /* ChatLogStoreTests.swift in Sources */,
 				A1B2C3D4E5F602CA /* ClientAoTests.swift in Sources */,
 				A1B2C3D4E5F602B6 /* VirtualTouchJoystickTests.swift in Sources */,
+				A1B2C3D4E5F60410 /* WrappingFlowLayoutTests.swift in Sources */,
 				A1B2C3D4E5F603FA /* LocalChatAndMessagesTests.swift in Sources */,
 				A1B2C3D4E5F60408 /* AccountFileStoreTests.swift in Sources */,
 			);

@@ -291,7 +291,6 @@ struct AccessibilitySettingsView: View {
 /// button is shipped that cannot capture.
 struct AccessibilityRemapView: View {
     @EnvironmentObject private var bridge: SessionBridge
-    @Environment(\.dismiss) private var dismiss
 
     /// The staged table — what Apply will save. Seeded
     /// from the bridge on appear and whenever the saved
@@ -311,9 +310,8 @@ struct AccessibilityRemapView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                if let first = conflicts.first {
+        Form {
+            if let first = conflicts.first {
                     Section("Conflict") {
                         AccessibleStatusBanner(
                             "“\(first.key)” is bound to \(first.labels.joined(separator: "” and “")) — the first action keeps the key and the other is unbound. Nothing is saved while a conflict stands.",
@@ -372,18 +370,13 @@ struct AccessibilityRemapView: View {
                 }
             }
             .navigationTitle("Remap keys & buttons")
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                }
-            }
+            .navigationBarTitleDisplayMode(.inline)
             .onAppear {
                 stagedTable = bridge.remapTable
             }
             .onChange(of: bridge.remapTable) { _, _ in
                 stagedTable = bridge.remapTable
             }
-        }
     }
 
     /// A binding for one action's hold/toggle picker that
