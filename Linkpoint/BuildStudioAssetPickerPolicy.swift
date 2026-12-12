@@ -33,7 +33,7 @@ import Foundation
 
 /// Typed status banner state (Android BuildStudioStatus):
 /// distinguishes error vs success styling.
-struct BuildStudioStatus: Equatable {
+struct BuildStudioStatus: Equatable, Error, Sendable {
     let message: String
     var isError: Bool = false
 }

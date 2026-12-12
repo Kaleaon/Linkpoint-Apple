@@ -340,7 +340,7 @@ struct PresenceSettingsView: View {
                         }
                     }
                     .listRowBackground(Color.clear)
-                    Text("Away and Busy trigger simulator presence animations and auto-reply at most once every 10 minutes per resident.")
+                    Text("Away and Busy send throttled IM auto-replies (at most once every 10 minutes per resident) and auto-decline teleports when enabled. Simulator Away/Busy animations await linkpoint-base presence verbs.")
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                 }

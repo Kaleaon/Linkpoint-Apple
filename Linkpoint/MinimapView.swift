@@ -816,7 +816,7 @@ struct MinimapView: View {
                     TextField("0–256", text: $waypointXInput)
                         .keyboardType(.decimalPad)
                         .textInputAutocapitalization(.never)
-                        .disableAutocorrection(true)
+                        .autocorrectionDisabled()
                         .padding(.horizontal, 12)
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                         .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
@@ -830,7 +830,7 @@ struct MinimapView: View {
                     TextField("0–256", text: $waypointYInput)
                         .keyboardType(.decimalPad)
                         .textInputAutocapitalization(.never)
-                        .disableAutocorrection(true)
+                        .autocorrectionDisabled()
                         .padding(.horizontal, 12)
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                         .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
@@ -860,18 +860,18 @@ struct MinimapView: View {
     // MARK: - SLurl destination (§6.5, mirror cycle 74)
 
     /// The "Go to region or SLurl" row: parses input live through `SlurlParser`
-    /// and teleports via `SessionBridge.teleportToSlurlDestination(_:)` when connected.
+    /// and teleports via `NavigationCoordinator.teleportToSlurl(_:)` when connected.
     private var slurlDestinationRow: some View {
         VStack(alignment: .leading, spacing: 8) {
             AccessibleSectionHeader("Go to region or SLurl")
             HStack(spacing: 12) {
                 TextField("Region/128/128/30 or secondlife://…", text: $slurlDestinationInput)
                     .textInputAutocapitalization(.never)
-                    .disableAutocorrection(true)
+                    .autocorrectionDisabled()
                     .submitLabel(.go)
                     .onSubmit {
                         if teleportStore.isSessionConnected, let dest = parsedSlurlDestination {
-                            teleportStore.teleportToSlurlDestination(dest)
+                            navigation.teleportToSlurl(dest)
                         }
                     }
                     .padding(.horizontal, 12)
