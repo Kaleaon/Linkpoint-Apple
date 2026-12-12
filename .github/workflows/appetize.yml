@@ -110,6 +110,16 @@ jobs:
             exit 1
           fi
 
+      - name: Cache Filament 1.81.0 iOS XCFrameworks
+        uses: actions/cache@v4
+        with:
+          path: Linkpoint-Apple/Linkpoint/Frameworks/Filament
+          key: ${{ runner.os }}-filament-ios-1.81.0
+
+      - name: Fetch Filament 1.81.0 iOS XCFrameworks
+        working-directory: Linkpoint-Apple
+        run: sh scripts/fetch-filament-ios-xcframeworks.sh
+
       - name: Build linkpoint_base XCFramework (simulator arm64)
         working-directory: Linkpoint-Apple
         # `sh` (not ./) — files landed via the GitHub API can lose their +x bit.

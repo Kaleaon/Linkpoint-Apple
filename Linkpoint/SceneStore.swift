@@ -1,0 +1,251 @@
+// Linkpoint for iOS — Native iOS SceneStore conforming to SceneCullIndex.
+//
+// Ingests region objects (avatars, body/HUD attachments, prims, meshes, sculpts)
+// from SessionBridge, indexes them in a SpatialOctree, resolves linked-set
+// parent-chain world transforms, and serves thread-safe queries to
+// SharedSceneCuller and BackgroundFramePrepWorker.
+
+import Foundation
+import simd
+
+/// Thread-safe native iOS scene store for the active region.
+/// Conforms to `SceneCullIndex` (`SharedSceneCuller.swift`) so both the
+/// synchronous culler and `BackgroundFramePrepWorker` query it directly.
+final class SceneStore: SceneCullIndex {
+
+    private let lock = NSLock()
+    private var objects: [Int64: SceneCullObject] = [:]
+    private var avatarIds: Set<Int64> = []
+    private var childrenByParent: [Int64: Set<Int64>] = [:]
+    private let octree = SpatialOctree()
+    private var _version: Int64 = 0
+
+    /// Monotonic revision bumped on every object upsert, removal, or clear.
+    var version: Int64 {
+        lock.lock(); defer { lock.unlock() }
+        return _version
+    }
+
+    /// Total number of objects currently stored in the active region.
+    var objectCount: Int {
+        lock.lock(); defer { lock.unlock() }
+        return objects.count
+    }
+
+    /// Total number of avatars currently stored in the active region.
+    var avatarCount: Int {
+        lock.lock(); defer { lock.unlock() }
+        return avatarIds.count
+    }
+
+    /// Upsert a single region object and update its spatial octree entry.
+    func upsert(_ object: SceneCullObject) {
+        lock.lock()
+        upsertLocked(object)
+        _version += 1
+        lock.unlock()
+    }
+
+    /// Upsert a batch of region objects under a single lock acquisition.
+    func upsertBatch(_ batch: [SceneCullObject]) {
+        guard !batch.isEmpty else { return }
+        lock.lock()
+        for object in batch {
+            upsertLocked(object)
+        }
+        _version += 1
+        lock.unlock()
+    }
+
+    /// Remove an object by local id (ObjectKill).
+    func remove(localId: Int64) {
+        lock.lock()
+        guard let removed = objects.removeValue(forKey: localId) else {
+            lock.unlock()
+            return
+        }
+        avatarIds.remove(localId)
+        if let parentId = removed.parentId {
+            childrenByParent[parentId]?.remove(localId)
+            if childrenByParent[parentId]?.isEmpty == true {
+                childrenByParent.removeValue(forKey: parentId)
+            }
+        }
+        octree.remove(id: localId)
+        _version += 1
+        lock.unlock()
+    }
+
+    /// Clear all objects on logout or region change.
+    func clear() {
+        lock.lock()
+        objects.removeAll()
+        avatarIds.removeAll()
+        childrenByParent.removeAll()
+        octree.clear()
+        _version += 1
+        lock.unlock()
+    }
+
+    /// Snapshot of all objects currently in the store.
+    func allObjects() -> [SceneCullObject] {
+        lock.lock(); defer { lock.unlock() }
+        return Array(objects.values)
+    }
+
+    // MARK: - SceneCullIndex
+
+    func object(localId: Int64) -> SceneCullObject? {
+        lock.lock(); defer { lock.unlock() }
+        return objects[localId]
+    }
+
+    /// Resolves world-space (position, rotation) for `localId`, composing
+    /// linked-set parent chains for child prims while guarding against cycles.
+    func worldTransform(localId: Int64) -> (position: SIMD3<Float>, rotation: simd_quatf)? {
+        lock.lock(); defer { lock.unlock() }
+        return worldTransformLocked(localId: localId)
+    }
+
+    func avatars() -> [SceneCullObject] {
+        lock.lock(); defer { lock.unlock() }
+        return avatarIds.compactMap { objects[$0] }
+    }
+
+    func bodyAttachments(of avatarLocalId: Int64) -> [SceneCullObject] {
+        lock.lock(); defer { lock.unlock() }
+        guard let rootIds = childrenByParent[avatarLocalId] else { return [] }
+        var result: [SceneCullObject] = []
+        for rootId in rootIds {
+            guard let root = objects[rootId], !root.isAvatar, !root.isHud else { continue }
+            result.append(root)
+            if let childIds = childrenByParent[rootId] {
+                for childId in childIds {
+                    guard let child = objects[childId], !child.isAvatar, !child.isHud else { continue }
+                    result.append(child)
+                }
+            }
+        }
+        return result
+    }
+
+    func attachmentRoot(of object: SceneCullObject) -> SceneCullObject? {
+        lock.lock(); defer { lock.unlock() }
+        return attachmentRootLocked(object)
+    }
+
+    func queryVisibleWorldObjects(
+        camera: SIMD3<Float>,
+        maxDistanceMeters: Float,
+        culler: FrustumCuller?,
+        outObjects: inout [SceneCullObject],
+        onCulled: (Int) -> Void
+    ) {
+        var ids: [Int64] = []
+        let aabbTest: ((_ min: SIMD3<Float>, _ max: SIMD3<Float>) -> Bool)? = culler.map { c in
+            { min, max in c.intersectsAabb(min: min, max: max) }
+        }
+        octree.query(
+            camera: camera,
+            maxDistanceMeters: maxDistanceMeters,
+            culler: culler,
+            outIds: &ids,
+            intersectsAabb: aabbTest,
+            onCulled: onCulled
+        )
+        lock.lock(); defer { lock.unlock() }
+        for id in ids {
+            guard let obj = objects[id] else { continue }
+            if obj.isAvatar { continue }
+            if attachmentRootLocked(obj) != nil { continue }
+            outObjects.append(obj)
+        }
+    }
+
+    // MARK: - Private locked helpers
+
+    private func upsertLocked(_ object: SceneCullObject) {
+        if let previous = objects[object.localId], previous.parentId != object.parentId {
+            if let oldParent = previous.parentId {
+                childrenByParent[oldParent]?.remove(object.localId)
+                if childrenByParent[oldParent]?.isEmpty == true {
+                    childrenByParent.removeValue(forKey: oldParent)
+                }
+            }
+        }
+        objects[object.localId] = object
+        if object.isAvatar {
+            avatarIds.insert(object.localId)
+        } else {
+            avatarIds.remove(object.localId)
+        }
+        if let parentId = object.parentId {
+            childrenByParent[parentId, default: []].insert(object.localId)
+        }
+
+        let worldPos = worldTransformLocked(localId: object.localId)?.position ?? object.position
+        let radius = max(0.5 * simd_length(object.scale), 1.0)
+        octree.upsert(id: object.localId, center: worldPos, radius: radius)
+
+        // If this object is a root with linked children, refresh their octree positions.
+        if let childIds = childrenByParent[object.localId] {
+            for childId in childIds {
+                guard let child = objects[childId] else { continue }
+                let childWorldPos = worldTransformLocked(localId: childId)?.position ?? child.position
+                let childRadius = max(0.5 * simd_length(child.scale), 1.0)
+                octree.upsert(id: childId, center: childWorldPos, radius: childRadius)
+            }
+        }
+    }
+
+    private func worldTransformLocked(
+        localId: Int64
+    ) -> (position: SIMD3<Float>, rotation: simd_quatf)? {
+        guard let obj = objects[localId] else { return nil }
+        guard let parentId = obj.parentId,
+              !obj.isAvatar,
+              obj.attachmentPoint == nil else {
+            return (obj.position, obj.rotation)
+        }
+
+        // Compose linked-set parent chain up to root (max depth 8, cycle guarded).
+        var chain: [SceneCullObject] = [obj]
+        var visited: Set<Int64> = [localId]
+        var currentParentId: Int64? = parentId
+        while let pid = currentParentId,
+              chain.count < 8,
+              !visited.contains(pid),
+              let parent = objects[pid] {
+            visited.insert(pid)
+            chain.append(parent)
+            if parent.isAvatar || parent.attachmentPoint != nil {
+                break
+            }
+            currentParentId = parent.parentId
+        }
+
+        guard let root = chain.last else { return (obj.position, obj.rotation) }
+        var worldPos = root.position
+        var worldRot = root.rotation
+        for idx in stride(from: chain.count - 2, through: 0, by: -1) {
+            let child = chain[idx]
+            worldPos = worldPos + worldRot.act(child.position)
+            worldRot = simd_normalize(worldRot * child.rotation)
+        }
+        return (worldPos, worldRot)
+    }
+
+    private func attachmentRootLocked(_ object: SceneCullObject) -> SceneCullObject? {
+        if object.attachmentPoint != nil { return object }
+        var visited: Set<Int64> = [object.localId]
+        var current: SceneCullObject? = object
+        while let parentId = current?.parentId,
+              !visited.contains(parentId),
+              let parent = objects[parentId] {
+            visited.insert(parentId)
+            if parent.attachmentPoint != nil { return parent }
+            current = parent
+        }
+        return nil
+    }
+}

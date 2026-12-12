@@ -533,7 +533,14 @@ enum ColladaToGltfConverter {
             if maxX == 0 { maxX = 0 }; if maxY == 0 { maxY = 0 }; if maxZ == 0 { maxZ = 0 }
             let posBv = appendFloats(sm.positions, target: targetArrayBuffer)
             let posAcc = accessors.count
-            accessors.append(AccessorDef(bufferView: posBv, componentType: componentFloat, count: vCount, type: "VEC3", min: [minX, minY, minZ], max: [maxX, maxY, maxZ]))
+            accessors.append(AccessorDef(
+                bufferView: posBv,
+                componentType: componentFloat,
+                count: vCount,
+                type: "VEC3",
+                min: [minX, minY, minZ],
+                max: [maxX, maxY, maxZ]
+            ))
             let normBv = appendFloats(sm.normals, target: targetArrayBuffer)
             let normAcc = accessors.count
             accessors.append(AccessorDef(bufferView: normBv, componentType: componentFloat, count: vCount, type: "VEC3", min: nil, max: nil))

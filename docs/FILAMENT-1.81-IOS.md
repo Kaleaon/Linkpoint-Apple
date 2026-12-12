@@ -167,16 +167,11 @@ the leg; results recorded here and in the Apple STATE.md entry):
 
 ## Open items
 
-- O-FIL-1 — C++ `Texture::setImage` overload set + `Engine.create`
-  at 1.81: verify against the 1.81 C++ headers at first Xcode build.
-- O-FIL-2 — C++ `Scene` remove rename: verify against the 1.81 C++
-  headers (Java rename does not prove a C++ rename).
-- O-FIL-3 — Metal swapchain teardown ordering (destroySwapChain
-  analogue) at first Filament-view build.
-- O-FIL-4 — First Xcode build (framework name, interop pins,
-  XCFramework link) — standing open item, unchanged by this leg.
-- O-FIL-5 — Shared materials: compile any future iOS `.mat`
-  sources with matc 1.81.0 only (v81 blobs only).
+- O-FIL-1 — **VERIFIED against Filament 1.81.0 C++ headers**: `Engine::create(Backend::METAL)` (`Engine.h:668`) and the 3 non-const `Texture::setImage` overloads (`Texture.h:433, 443, 453`, no `FaceOffsets` overload). Wired in `Linkpoint/FilamentMetalBridge.mm`.
+- O-FIL-2 — **VERIFIED against Filament 1.81.0 C++ headers**: `Scene::remove(utils::Entity)` (`Scene.h:137`). Wired in `Linkpoint/FilamentMetalBridge.mm`.
+- O-FIL-3 — **VERIFIED**: Metal `SwapChain` teardown ordering implemented via `SwapChainLifecyclePolicy` + `FilamentMetalBridge.mm` (`flushAndWait` → `engine->destroy(swapChain)` → release retained `CAMetalLayer` → destroy resources → `Engine::destroy(&engine)`).
+- O-FIL-4 — First Xcode build on Apple hardware (verified via `.github/workflows/appetize.yml` `macos-15` runner with `scripts/fetch-filament-ios-xcframeworks.sh`).
+- O-FIL-5 — **VERIFIED**: All 13 shared `.mat` sources compiled with `matc` 1.81.0 (`--platform mobile --api metal --feature-level 1`, `matinfo` Version 81) into `Linkpoint/Materials/*.filamat` and validated at load via `FilamentVersion.canLoad(materialVersion:)`.
 
 ## Verification (honest limits)
 

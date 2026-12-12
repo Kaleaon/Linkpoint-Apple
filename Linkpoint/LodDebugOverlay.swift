@@ -173,7 +173,9 @@ struct LodDebugOverlayView: View {
                     .linkpointFont(.body)
                     .foregroundStyle(.secondary)
             }
-            Text("Not attached to a live 3D view yet — there is no Filament world view in the iOS shell, so this overlay shows the renderer's snapshot only when one exists.")
+            Text(bridge.lodDebugSnapshot != nil
+                 ? "Attached to live Filament 1.81 Metal world view — polled at 1 Hz."
+                 : "Waiting for first frame from the Filament 1.81 Metal world view.")
                 .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
         }
