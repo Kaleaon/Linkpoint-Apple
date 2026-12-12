@@ -53,7 +53,7 @@ import SwiftUI
 /// persist per account (`MotionInterpolationStore`) and push to
 /// the core once per login.
 struct MotionInterpolationView: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
 
     /// The display values: the shipped defaults, always — in M2
     /// there is no stored value to read, and no edit to stage.
@@ -151,7 +151,7 @@ struct MotionInterpolationView: View {
                 } header: {
                     Text(L10n.Shell.Motion.motionSmoothing.key)
                 } footer: {
-                    Text("\(MotionInterpolation.m2HonestLine) The five rows show the shipped defaults as display values only — nothing here is saved, and no settings file is written. Capability `\(MotionInterpolation.capabilityKey)`: \(bridge.motionInterpolationAvailable ? "available" : "not available").")
+                    Text("\(MotionInterpolation.m2HonestLine) The five rows show the shipped defaults as display values only — nothing here is saved, and no settings file is written. Capability `\(MotionInterpolation.capabilityKey)`: \(renderingSettingsStore.motionInterpolationAvailable ? "available" : "not available").")
                 }
                 Section {
                     VStack(alignment: .leading, spacing: 4) {
@@ -161,7 +161,7 @@ struct MotionInterpolationView: View {
                         Text(L10n.Shell.Motion.oneMotionTickPerRendered.key)
                             .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
-                        Text("Tick state: \(bridge.motionTickStateLabel)")
+                        Text("Tick state: \(renderingSettingsStore.motionTickStateLabel)")
                             .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }

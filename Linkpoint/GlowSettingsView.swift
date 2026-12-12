@@ -59,7 +59,7 @@ import SwiftUI
 /// bloom options. On: "Glowing faces bloom — bright faces soften
 /// into the scene". Off: "Off — no bloom post-processing".
 struct GlowSettingsView: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(\.locale) private var locale
 
     var body: some View {
@@ -68,10 +68,10 @@ struct GlowSettingsView: View {
                     AccessibleSwitchRow(
                         title: L10n.Shell.Glow.glowBloom.localized(in: locale),
                         isOn: Binding(
-                            get: { bridge.glowOn },
-                            set: { bridge.setGlowOn($0) }
+                            get: { renderingSettingsStore.glowOn },
+                            set: { renderingSettingsStore.setGlowOn($0) }
                         ),
-                        summary: bridge.glowOn
+                        summary: renderingSettingsStore.glowOn
                             ? "Glowing faces bloom — bright faces soften into the scene"
                             : "Off — no bloom post-processing"
                     )

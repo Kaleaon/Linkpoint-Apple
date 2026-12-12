@@ -23,7 +23,7 @@ import UIKit
 /// Combined local chat transcript and composer bar for the docked `LOCAL` tab
 /// and non-docked `ConnectedView`.
 struct LocalChatPanelView: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(SocialChatStore.self) private var socialChatStore
 
     /// Optional explicit transcript height when embedded inside an outer
     /// `ScrollView` (such as `ConnectedView`). Leave `nil` in `DockedSessionView`
@@ -37,7 +37,7 @@ struct LocalChatPanelView: View {
     @State private var announceTask: Task<Void, Never>?
 
     private var entries: [LocalChatEntry] {
-        bridge.localChatEntries
+        socialChatStore.localChatEntries
     }
 
     var body: some View {
@@ -54,7 +54,7 @@ struct LocalChatPanelView: View {
         .linkpointFont(.body)
         .accessibilityIdentifier("local_chat_panel_view")
         .onAppear {
-            bridge.refreshGroupChat()
+            socialChatStore.refreshGroupChat()
             // Establish high-water mark so existing scrollback is never
             // re-announced on mount.
             _ = coalescer.ingest(entries.map(\.accessibleEntry))
@@ -73,7 +73,7 @@ struct LocalChatPanelView: View {
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
                 guard !Task.isCancelled else { break }
-                bridge.refreshGroupChat()
+                socialChatStore.refreshGroupChat()
             }
         }
     }

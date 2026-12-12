@@ -22,7 +22,6 @@ enum MapTabMode: String, CaseIterable, Identifiable {
 /// and the live Minimap strip behind a segmented mode switcher, plus a
 /// Search button opening the Places / Events / Groups directory sheet.
 struct MapTabView: View {
-    @Environment(SessionBridge.self) private var bridge
     @EnvironmentObject private var navigation: NavigationCoordinator
     @Environment(\.dismiss) private var dismiss
 
@@ -73,7 +72,6 @@ struct MapTabView: View {
             }
             .sheet(isPresented: $showingSearch) {
                 DirectorySearchSheet()
-                    .environment(bridge)
                     .environmentObject(navigation)
                     .linkpointScreenSurface()
             }
@@ -86,7 +84,7 @@ struct MapTabView: View {
 /// tiles (`MapTileLoader` + `waterColor` fallback), teleport history
 /// Back/Forward buttons, and tap-to-inspect region card.
 struct WorldMapView: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(TeleportStore.self) private var teleportStore
     @EnvironmentObject private var navigation: NavigationCoordinator
     @Environment(\.scenePhase) private var scenePhase
 
@@ -315,7 +313,7 @@ struct WorldMapView: View {
 
     @ViewBuilder
     private func selfPin(viewport: WorldMapViewport, width: Float, height: Float) -> some View {
-        if let snapshot = bridge.minimapSnapshot,
+        if let snapshot = teleportStore.minimapSnapshot,
            snapshot.regionHandle != 0,
            let selfPos = snapshot.selfPosition {
             let grid = MinimapGeometry.regionGridXY(handle: snapshot.regionHandle)
@@ -359,7 +357,7 @@ struct WorldMapView: View {
 
     private var worldMapAccessibilitySummary: String {
         var parts = ["World map"]
-        if let region = bridge.minimapSnapshot?.regionName {
+        if let region = teleportStore.minimapSnapshot?.regionName {
             parts.append("current region \(region)")
         }
         if let tap = navigation.selectedMapTap {
@@ -471,7 +469,6 @@ struct WorldMapView: View {
 // MARK: - Directory Search & Inspectors (Places, Events, Groups)
 
 struct DirectorySearchSheet: View {
-    @Environment(SessionBridge.self) private var bridge
     @EnvironmentObject private var navigation: NavigationCoordinator
     @Environment(\.dismiss) private var dismiss
 
@@ -525,17 +522,14 @@ struct DirectorySearchSheet: View {
                 case .place(let place):
                     PlaceInspectorSheet(place: place)
                         .environmentObject(navigation)
-                        .environment(bridge)
                         .linkpointScreenSurface()
                 case .event(let event):
                     EventInspectorSheet(event: event)
                         .environmentObject(navigation)
-                        .environment(bridge)
                         .linkpointScreenSurface()
                 case .group(let group):
                     GroupInspectorSheet(group: group)
                         .environmentObject(navigation)
-                        .environment(bridge)
                         .linkpointScreenSurface()
                 }
             }

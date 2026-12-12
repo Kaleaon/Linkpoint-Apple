@@ -44,7 +44,7 @@ import SwiftUI
 /// next light sync re-selects the ≤ 2 winners. Level 1 enables
 /// the sun's 4-split shadow map and its row says so.
 struct SpotShadowView: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
 
     var body: some View {
         Form {
@@ -53,8 +53,8 @@ struct SpotShadowView: View {
                     // in viewer order — the rows are verbatim from
                     // `shadowDetailLevels`, never paraphrased here.
                     Picker(L10n.Shell.Connected.shadowDetail.key, selection: Binding(
-                        get: { bridge.shadowDetail },
-                        set: { bridge.setShadowDetail($0) }
+                        get: { renderingSettingsStore.shadowDetail },
+                        set: { renderingSettingsStore.setShadowDetail($0) }
                     )) {
                         ForEach(shadowDetailLevels, id: \.value) { level in
                             VStack(alignment: .leading, spacing: 2) {
@@ -78,7 +78,7 @@ struct SpotShadowView: View {
                         Text(L10n.Shell.SpotShadow.spotShadowMapsInUse.key)
                             .linkpointFont(.headline)
                             .linkpointHeading(.h3)
-                        Text("\(bridge.spotShadowWinners.count) of \(maxSpotShadows) — the ≤ 2 winning spots by projected pixel area, gated on shadow detail ≥ 2. The count is the sync's winner set; no Filament shadow map exists yet, because there is no 3D view to apply the castShadows the sync issues — spot shadows arrive with the 3D view (M3).")
+                        Text("\(renderingSettingsStore.spotShadowWinners.count) of \(maxSpotShadows) — the ≤ 2 winning spots by projected pixel area, gated on shadow detail ≥ 2. The count is the sync's winner set; no Filament shadow map exists yet, because there is no 3D view to apply the castShadows the sync issues — spot shadows arrive with the 3D view (M3).")
                             .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                         Text(L10n.Shell.SpotShadow.slotChangesSnapTheViewer.key)
@@ -88,8 +88,8 @@ struct SpotShadowView: View {
                 } header: {
                     Text(L10n.Shell.SpotShadow.shadowMaps.key)
                 } footer: {
-                    if let options = bridge.sunShadowOptions {
-                        Text("Sun shadows \(bridge.sunShadowsActive ? "on" : "off") — 4-split map \(options.mapSize)×\(options.mapSize), fractions \(options.splitFractions.map { String(format: "%.3f", $0) }.joined(separator: ", ")). The environment dome (sky / water / clouds / stars) never casts or receives.")
+                    if let options = renderingSettingsStore.sunShadowOptions {
+                        Text("Sun shadows \(renderingSettingsStore.sunShadowsActive ? "on" : "off") — 4-split map \(options.mapSize)×\(options.mapSize), fractions \(options.splitFractions.map { String(format: "%.3f", $0) }.joined(separator: ", ")). The environment dome (sky / water / clouds / stars) never casts or receives.")
                     } else {
                         Text(L10n.Shell.SpotShadow.sunShadowsApplyAtThe.key)
                     }

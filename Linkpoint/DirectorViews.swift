@@ -50,7 +50,7 @@ import SwiftUI
 
 /// The Director timeline sheet.
 struct DirectorView: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(CameraDirectorStore.self) private var cameraDirectorStore
 
     /// The selected keyframe's id, or nil when none is selected.
     @State private var selectedKeyframeId: String?
@@ -59,7 +59,7 @@ struct DirectorView: View {
     @State private var pendingDestructiveAction: PendingDestructiveAction?
 
     private var isPlaybackActive: Bool {
-        bridge.directorPlaybackState != .idle
+        cameraDirectorStore.directorPlaybackState != .idle
     }
 
     var body: some View {
@@ -76,14 +76,14 @@ struct DirectorView: View {
         .linkpointFont(.body)
         .task(id: isPlaybackActive) {
             guard isPlaybackActive else { return }
-            while !Task.isCancelled && bridge.directorPlaybackState != .idle {
+            while !Task.isCancelled && cameraDirectorStore.directorPlaybackState != .idle {
                 try? await Task.sleep(nanoseconds: 33_333_333)
-                guard !Task.isCancelled, bridge.directorPlaybackState != .idle else { break }
-                bridge.directorTick()
+                guard !Task.isCancelled, cameraDirectorStore.directorPlaybackState != .idle else { break }
+                cameraDirectorStore.directorTick()
             }
         }
         .onDisappear {
-            bridge.directorStop()
+            cameraDirectorStore.directorStop()
         }
         .linkpointSheetChrome(title: L10n.Shell.Connected.director)
         .destructiveConfirmation($pendingDestructiveAction)
@@ -93,7 +93,7 @@ struct DirectorView: View {
 
     private var trackSection: some View {
         Section(L10n.Shell.Director.track.key) {
-            if let track = bridge.directorTrack {
+            if let track = cameraDirectorStore.directorTrack {
                 Text(track.name)
                     .linkpointFont(.headline)
                     .accessibilityLabel("Track \(track.name)")
@@ -101,18 +101,18 @@ struct DirectorView: View {
                 Text("\(track.keyframes.count) keyframes · \(formatTime(track.totalDuration())) total")
                     .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
-                if !bridge.directorValidationErrors.isEmpty {
+                if !cameraDirectorStore.directorValidationErrors.isEmpty {
                     AccessibleStatusBanner(
-                        bridge.directorValidationErrors.joined(separator: "\n"),
+                        cameraDirectorStore.directorValidationErrors.joined(separator: "\n"),
                         role: .error,
                         font: .caption
                     )
                 }
                 Picker(L10n.Shell.Director.savedTracks.key, selection: Binding(
-                    get: { bridge.directorTrack?.name ?? "" },
-                    set: { bridge.directorLoadTrack(named: $0) }
+                    get: { cameraDirectorStore.directorTrack?.name ?? "" },
+                    set: { cameraDirectorStore.directorLoadTrack(named: $0) }
                 )) {
-                    ForEach(bridge.directorTrackNames, id: \.self) { name in
+                    ForEach(cameraDirectorStore.directorTrackNames, id: \.self) { name in
                         Text(name).tag(name)
                     }
                 }
@@ -120,20 +120,20 @@ struct DirectorView: View {
                 .accessibilityLabel(L10n.Shell.Director.savedTracks.key)
                 HStack {
                     Button(L10n.Common.save.key) {
-                        bridge.directorSaveTrack()
+                        cameraDirectorStore.directorSaveTrack()
                     }
                     .buttonStyle(.bordered)
                     .accessibilityLabel("Save track")
                     Spacer()
                     Button(L10n.Shell.Common.delete.key, role: .destructive) {
-                        if let name = bridge.directorTrack?.name {
+                        if let name = cameraDirectorStore.directorTrack?.name {
                             pendingDestructiveAction = PendingDestructiveAction(
                                 title: "Delete track \"\(name)\"?",
                                 message: "This permanently deletes the saved Director track \"\(name)\" and all of its keyframes.",
                                 confirmLabel: "Delete",
                                 confirmAccessibilityLabel: "Delete track \(name)",
                                 onConfirm: {
-                                    bridge.directorDeleteTrack(named: name)
+                                    cameraDirectorStore.directorDeleteTrack(named: name)
                                 }
                             )
                         }
@@ -150,7 +150,7 @@ struct DirectorView: View {
                 TextField(L10n.Shell.Director.newTrackName.key, text: $newTrackName)
                     .accessibilityLabel(L10n.Shell.Director.newTrackName.key)
                 Button(L10n.Shell.Director.newTrack.key) {
-                    bridge.directorNewTrack(name: newTrackName)
+                    cameraDirectorStore.directorNewTrack(name: newTrackName)
                     newTrackName = ""
                 }
                 .buttonStyle(.bordered)
@@ -158,13 +158,13 @@ struct DirectorView: View {
                 .accessibilityLabel(L10n.Shell.Director.newTrack.key)
             }
             HStack {
-                Button(L10n.Shell.Director.undo.key) { bridge.directorUndo() }
+                Button(L10n.Shell.Director.undo.key) { cameraDirectorStore.directorUndo() }
                     .buttonStyle(.bordered)
-                    .disabled(!bridge.directorCanUndo)
+                    .disabled(!cameraDirectorStore.directorCanUndo)
                     .accessibilityLabel(L10n.Shell.Director.undo.key)
-                Button(L10n.Shell.Director.redo.key) { bridge.directorRedo() }
+                Button(L10n.Shell.Director.redo.key) { cameraDirectorStore.directorRedo() }
                     .buttonStyle(.bordered)
-                    .disabled(!bridge.directorCanRedo)
+                    .disabled(!cameraDirectorStore.directorCanRedo)
                     .accessibilityLabel(L10n.Shell.Director.redo.key)
                 Spacer()
                 Text(L10n.Shell.Director.v100Steps.key)
@@ -178,13 +178,13 @@ struct DirectorView: View {
 
     private var timelineSection: some View {
         Section(L10n.Shell.Director.timeline.key) {
-            if let track = bridge.directorTrack, !track.keyframes.isEmpty {
+            if let track = cameraDirectorStore.directorTrack, !track.keyframes.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(track.keyframes) { kf in
                             Button {
                                 selectedKeyframeId = kf.id
-                                bridge.directorScrub(to: kf.timeSeconds)
+                                cameraDirectorStore.directorScrub(to: kf.timeSeconds)
                             } label: {
                                 VStack {
                                     Text("K\(track.keyframes.firstIndex(where: { $0.id == kf.id }) ?? 0)")
@@ -212,14 +212,14 @@ struct DirectorView: View {
                 }
                 Slider(
                     value: Binding(
-                        get: { bridge.directorPlayheadSeconds },
-                        set: { bridge.directorScrub(to: $0) }
+                        get: { cameraDirectorStore.directorPlayheadSeconds },
+                        set: { cameraDirectorStore.directorScrub(to: $0) }
                     ),
                     in: 0...(track.totalDuration() > 0 ? track.totalDuration() : 1),
                     step: 0.1
                 )
-                .accessibilityLabel("Playhead, \(formatTime(bridge.directorPlayheadSeconds)) of \(formatTime(track.totalDuration()))")
-                Text("\(formatTime(bridge.directorPlayheadSeconds)) / \(formatTime(track.totalDuration()))")
+                .accessibilityLabel("Playhead, \(formatTime(cameraDirectorStore.directorPlayheadSeconds)) of \(formatTime(track.totalDuration()))")
+                Text("\(formatTime(cameraDirectorStore.directorPlayheadSeconds)) / \(formatTime(track.totalDuration()))")
                     .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             } else {
@@ -234,55 +234,55 @@ struct DirectorView: View {
 
     private var playbackSection: some View {
         Section(L10n.Shell.Director.playback.key) {
-            if let denial = bridge.directorDenial {
+            if let denial = cameraDirectorStore.directorDenial {
                 AccessibleStatusBanner(
                     "Director stopped: \(denial)",
                     role: .error,
                     font: .caption
                 )
                 Button(L10n.Common.dismiss.key) {
-                    bridge.directorClearDenial()
+                    cameraDirectorStore.directorClearDenial()
                 }
                 .buttonStyle(.bordered)
             }
             WrappingFlowLayout(horizontalSpacing: 8, verticalSpacing: 8) {
                 Button(L10n.Shell.Common.play.key) {
-                    bridge.directorPlay(loop: false)
+                    cameraDirectorStore.directorPlay(loop: false)
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(bridge.directorTrack == nil || bridge.cameraState == nil)
+                .disabled(cameraDirectorStore.directorTrack == nil || cameraDirectorStore.cameraState == nil)
                 .accessibilityLabel("Play track")
                 Button(L10n.Shell.Common.stop.key) {
-                    bridge.directorStop()
+                    cameraDirectorStore.directorStop()
                 }
                 .buttonStyle(.bordered)
-                .disabled(bridge.directorPlaybackState == .idle)
+                .disabled(cameraDirectorStore.directorPlaybackState == .idle)
                 .accessibilityLabel("Stop playback")
                 Button(L10n.Shell.Director.loop.key) {
-                    bridge.directorPlay(loop: true)
+                    cameraDirectorStore.directorPlay(loop: true)
                 }
                 .buttonStyle(.bordered)
-                .disabled(bridge.directorTrack == nil || bridge.cameraState == nil)
+                .disabled(cameraDirectorStore.directorTrack == nil || cameraDirectorStore.cameraState == nil)
                 .accessibilityLabel("Loop track")
-                if bridge.directorPlaybackState == .stopHold {
+                if cameraDirectorStore.directorPlaybackState == .stopHold {
                     Button(L10n.Shell.Director.resume.key) {
-                        bridge.directorResume()
+                        cameraDirectorStore.directorResume()
                     }
                     .buttonStyle(.borderedProminent)
                     .accessibilityLabel("Resume from hold")
                 }
                 Button(L10n.Shell.Director.goToStart.key) {
-                    bridge.directorGoToStart()
+                    cameraDirectorStore.directorGoToStart()
                 }
                 .buttonStyle(.bordered)
-                .disabled(bridge.directorTrack == nil)
+                .disabled(cameraDirectorStore.directorTrack == nil)
                 .accessibilityLabel(L10n.Shell.Director.goToStart.key)
             }
-            Text("State: \(bridge.directorPlaybackState.rawValue)")
+            Text("State: \(cameraDirectorStore.directorPlaybackState.rawValue)")
                 .linkpointFont(.caption)
                 .foregroundStyle(.secondary)
-                .accessibilityLabel("Playback state \(bridge.directorPlaybackState.rawValue)")
-            if bridge.directorTrack == nil || bridge.cameraState == nil {
+                .accessibilityLabel("Playback state \(cameraDirectorStore.directorPlaybackState.rawValue)")
+            if cameraDirectorStore.directorTrack == nil || cameraDirectorStore.cameraState == nil {
                 Text(L10n.Shell.Director.playbackNeedsASessionLog.key)
                     .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
@@ -295,20 +295,20 @@ struct DirectorView: View {
     private var captureSection: some View {
         Section(L10n.Shell.Director.capture.key) {
             Button(L10n.Shell.Director.captureKeyframe.key) {
-                bridge.directorCaptureKeyframe()
-                if let id = bridge.directorTrack?.keyframes.last?.id {
+                cameraDirectorStore.directorCaptureKeyframe()
+                if let id = cameraDirectorStore.directorTrack?.keyframes.last?.id {
                     selectedKeyframeId = id
                 }
             }
             .buttonStyle(.borderedProminent)
-            .disabled(bridge.directorTrack == nil || bridge.cameraState == nil)
+            .disabled(cameraDirectorStore.directorTrack == nil || cameraDirectorStore.cameraState == nil)
             .accessibilityLabel("Capture keyframe from the live camera")
             // Captures position, rotation with roll, view angle at playhead (D66.24);
             // positions are global (D66.1).
             Text(LocalizedStringKey("director.capture.description"))
                 .linkpointFont(.caption)
                 .foregroundStyle(.secondary)
-            if let track = bridge.directorTrack, let kf = track.keyframes.last {
+            if let track = cameraDirectorStore.directorTrack, let kf = track.keyframes.last {
                 Text("Last capture: \(kf.toCameraSpec(focusDistance: track.lens.focusDistance ?? 10))")
                     .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
@@ -321,12 +321,12 @@ struct DirectorView: View {
 
     private var selectedKeyframe: DirectorKeyframeValue? {
         guard let id = selectedKeyframeId else { return nil }
-        return bridge.directorTrack?.keyframes.first { $0.id == id }
+        return cameraDirectorStore.directorTrack?.keyframes.first { $0.id == id }
     }
 
     private var keyframeSection: some View {
         Section(L10n.Shell.Director.keyframe.key) {
-            if let track = bridge.directorTrack, let kf = selectedKeyframe {
+            if let track = cameraDirectorStore.directorTrack, let kf = selectedKeyframe {
                 let index = track.keyframes.firstIndex(where: { $0.id == kf.id }) ?? 0
                 let prevTime = index > 0 ? track.keyframes[index - 1].timeSeconds : nil
                 let nextTime = index + 1 < track.keyframes.count ? track.keyframes[index + 1].timeSeconds : nil
@@ -342,7 +342,7 @@ struct DirectorView: View {
                     Slider(
                         value: Binding(
                             get: { kf.timeSeconds },
-                            set: { bridge.directorMoveKeyframe(id: kf.id, to: $0) }
+                            set: { cameraDirectorStore.directorMoveKeyframe(id: kf.id, to: $0) }
                         ),
                         in: (prevTime ?? 0) + 0.001...(nextTime ?? kf.timeSeconds + 60),
                         step: 0.1
@@ -356,7 +356,7 @@ struct DirectorView: View {
                         "\(formatTime(kf.durationSeconds))",
                         value: Binding(
                             get: { kf.durationSeconds },
-                            set: { bridge.directorSetSegmentDuration(index: index, seconds: $0) }
+                            set: { cameraDirectorStore.directorSetSegmentDuration(index: index, seconds: $0) }
                         ),
                         in: 0.5...60,
                         step: 0.5
@@ -365,7 +365,7 @@ struct DirectorView: View {
                 }
                 Toggle(L10n.Shell.Director.holdHereUntilResume.key, isOn: Binding(
                     get: { kf.stop },
-                    set: { bridge.directorSetKeyframeStop(id: kf.id, stop: $0) }
+                    set: { cameraDirectorStore.directorSetKeyframeStop(id: kf.id, stop: $0) }
                 ))
                 .accessibilityLabel(L10n.Shell.Director.holdHereUntilResume.key)
                 HStack {
@@ -374,7 +374,7 @@ struct DirectorView: View {
                     Slider(
                         value: Binding(
                             get: { Double(kf.fovRadians) * 180.0 / Double.pi },
-                            set: { bridge.directorSetKeyframeFov(id: kf.id, degrees: $0) }
+                            set: { cameraDirectorStore.directorSetKeyframeFov(id: kf.id, degrees: $0) }
                         ),
                         in: 30...120,
                         step: 1
@@ -389,7 +389,7 @@ struct DirectorView: View {
                         Text("Locked: \(lock.kind.rawValue) · \(lock.joint?.rawValue ?? "—")")
                         Spacer()
                         Button(L10n.Shell.Director.clearLock.key) {
-                            bridge.directorClearKeyframeLock(id: kf.id)
+                            cameraDirectorStore.directorClearKeyframeLock(id: kf.id)
                         }
                         .buttonStyle(.bordered)
                     }
@@ -405,7 +405,7 @@ struct DirectorView: View {
                         .foregroundStyle(.secondary)
                 }
                 Button(L10n.Shell.Director.deleteKeyframe.key, role: .destructive) {
-                    bridge.directorDeleteKeyframe(id: kf.id)
+                    cameraDirectorStore.directorDeleteKeyframe(id: kf.id)
                     selectedKeyframeId = nil
                 }
                 .buttonStyle(.bordered)
@@ -422,10 +422,10 @@ struct DirectorView: View {
 
     private var trackSettingsSection: some View {
         Section(L10n.Shell.Director.trackSettings.key) {
-            if let track = bridge.directorTrack {
+            if let track = cameraDirectorStore.directorTrack {
                 Picker(L10n.Shell.Director.curve.key, selection: Binding(
                     get: { track.curve },
-                    set: { bridge.directorSetCurve($0) }
+                    set: { cameraDirectorStore.directorSetCurve($0) }
                 )) {
                     Text(L10n.Shell.Director.catmullRom.key).tag(DirectorCurveValue.catmullRom)
                     Text(L10n.Shell.Director.straight.key).tag(DirectorCurveValue.straight)
@@ -434,7 +434,7 @@ struct DirectorView: View {
                 .accessibilityLabel(L10n.Shell.Director.curve.key)
                 Picker(L10n.Shell.Director.pictureFormat.key, selection: Binding(
                     get: { track.format },
-                    set: { bridge.directorSetFormat($0) }
+                    set: { cameraDirectorStore.directorSetFormat($0) }
                 )) {
                     ForEach(DirectorFormatValue.allCases, id: \.self) { format in
                         Text(format.rawValue).tag(format)
@@ -444,12 +444,12 @@ struct DirectorView: View {
                 .accessibilityLabel(L10n.Shell.Director.pictureFormat.key)
                 Toggle(L10n.Shell.Director.evenSpeed.key, isOn: Binding(
                     get: { track.evenSpeed },
-                    set: { bridge.directorSetEvenSpeed($0) }
+                    set: { cameraDirectorStore.directorSetEvenSpeed($0) }
                 ))
                 .accessibilityLabel(L10n.Shell.Director.evenSpeed.key)
                 Toggle(L10n.Shell.Director.easeFirstLastSegment.key, isOn: Binding(
                     get: { track.smoothStartEnd },
-                    set: { bridge.directorSetSmoothStartEnd($0) }
+                    set: { cameraDirectorStore.directorSetSmoothStartEnd($0) }
                 ))
                 .accessibilityLabel("Ease first and last segment")
                 HStack {
@@ -459,7 +459,7 @@ struct DirectorView: View {
                         "\(formatTime(track.totalDuration()))",
                         value: Binding(
                             get: { track.totalDuration() },
-                            set: { bridge.directorSetTotalDuration($0) }
+                            set: { cameraDirectorStore.directorSetTotalDuration($0) }
                         ),
                         in: 1...600,
                         step: 1
@@ -471,7 +471,7 @@ struct DirectorView: View {
                     Spacer()
                     TextField("—", value: Binding(
                         get: { track.lens.focusDistance.map { Double($0) } },
-                        set: { bridge.directorSetFocusDistance($0.map { Float($0) }) }
+                        set: { cameraDirectorStore.directorSetFocusDistance($0.map { Float($0) }) }
                     ), format: .number)
                     .keyboardType(.decimalPad)
                     .multilineTextAlignment(.trailing)
@@ -487,7 +487,7 @@ struct DirectorView: View {
                     Spacer()
                     TextField("#00FF00", text: Binding(
                         get: { track.isolation.keyColor },
-                        set: { bridge.directorSetKeyColor($0) }
+                        set: { cameraDirectorStore.directorSetKeyColor($0) }
                     ))
                     .multilineTextAlignment(.trailing)
                     .frame(width: 110)
@@ -506,8 +506,8 @@ struct DirectorView: View {
     private var recorderSection: some View {
         Section(L10n.Shell.Director.recorder.key) {
             Picker(L10n.Shell.Director.framesPerSecond.key, selection: Binding(
-                get: { bridge.directorRecordFps },
-                set: { bridge.directorSetRecordFps($0) }
+                get: { cameraDirectorStore.directorRecordFps },
+                set: { cameraDirectorStore.directorSetRecordFps($0) }
             )) {
                 Text("24").tag(24)
                 Text("30").tag(30)
@@ -516,15 +516,15 @@ struct DirectorView: View {
             .pickerStyle(.segmented)
             .accessibilityLabel(L10n.Shell.Director.framesPerSecond.key)
             HStack {
-                Button(bridge.directorIsRecording ? "Stop recording" : "Record") {
-                    bridge.directorSetRecording(!bridge.directorIsRecording)
+                Button(cameraDirectorStore.directorIsRecording ? "Stop recording" : "Record") {
+                    cameraDirectorStore.directorSetRecording(!cameraDirectorStore.directorIsRecording)
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(bridge.directorPlaybackState == .idle)
-                .accessibilityLabel(bridge.directorIsRecording ? "Stop recording" : "Record")
+                .disabled(cameraDirectorStore.directorPlaybackState == .idle)
+                .accessibilityLabel(cameraDirectorStore.directorIsRecording ? "Stop recording" : "Record")
                 Spacer()
-                if bridge.directorIsRecording {
-                    let frame = bridge.directorFrameIndex()
+                if cameraDirectorStore.directorIsRecording {
+                    let frame = cameraDirectorStore.directorFrameIndex()
                     Text(frame >= 0 ? "Frame \(frame)" : "Frame —")
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)

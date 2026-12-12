@@ -93,7 +93,8 @@ import SwiftUI
 /// account, or the value is held pending for the next login).
 struct LanguageSettingsView: View {
     var embeddedInNavigationStack: Bool = false
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
 
@@ -114,8 +115,8 @@ struct LanguageSettingsView: View {
     /// Disabled otherwise: an unchanged Apply would re-POST
     /// the same value for nothing.
     private var hasStagedChange: Bool {
-        stagedCode != bridge.languagePreference.language
-            || stagedIsPublic != bridge.languagePreference.languageIsPublic
+        stagedCode != renderingSettingsStore.languagePreference.language
+            || stagedIsPublic != renderingSettingsStore.languagePreference.languageIsPublic
     }
 
     /// The resolved code for the "System language" row's
@@ -177,14 +178,14 @@ struct LanguageSettingsView: View {
                         L10n.Shell.Language.usingLanguage.formatted(
                             in: locale,
                             [
-                                "name": LanguageResolverValue.nativeName(bridge.resolvedLanguageLabel),
-                                "code": bridge.resolvedLanguageLabel,
+                                "name": LanguageResolverValue.nativeName(renderingSettingsStore.resolvedLanguageLabel),
+                                "code": renderingSettingsStore.resolvedLanguageLabel,
                             ]
                         )
                     )
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
-                    if bridge.languagePreference.purgeCacheOnNextStartup {
+                    if renderingSettingsStore.languagePreference.purgeCacheOnNextStartup {
                         Text(L10n.Shell.Language.purgePending.key)
                             .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
@@ -215,7 +216,7 @@ struct LanguageSettingsView: View {
             .onAppear {
                 seedStaged()
             }
-            .onChange(of: bridge.languagePreference) { _, _ in
+            .onChange(of: renderingSettingsStore.languagePreference) { _, _ in
                 seedStaged()
             }
     }
@@ -225,8 +226,8 @@ struct LanguageSettingsView: View {
     /// Apply, a login load). Staging never overwrites the
     /// saved value; it only follows it.
     private func seedStaged() {
-        stagedCode = bridge.languagePreference.language
-        stagedIsPublic = bridge.languagePreference.languageIsPublic
+        stagedCode = renderingSettingsStore.languagePreference.language
+        stagedIsPublic = renderingSettingsStore.languagePreference.languageIsPublic
     }
 
     /// Apply the staged values (D-LANG-3): write-then-update
@@ -236,7 +237,7 @@ struct LanguageSettingsView: View {
     /// values already match the saved preference after a
     /// successful Apply, so the button disables itself.
     private func applyStaged() {
-        lastApplyOutcome = bridge.applyLanguageSettings(
+        lastApplyOutcome = renderingSettingsStore.applyLanguageSettings(
             code: stagedCode,
             isPublic: stagedIsPublic
         )
@@ -248,8 +249,8 @@ struct LanguageSettingsView: View {
         guard let lastApplyOutcome else { return nil }
         switch lastApplyOutcome {
         case .saved:
-            let resolved = bridge.resolvedLanguageLabel
-            let gridLine = (bridge.hasLiveSession
+            let resolved = renderingSettingsStore.resolvedLanguageLabel
+            let gridLine = (lifecycleStore.hasLiveSession
                 ? L10n.Shell.Language.gridToldNow
                 : L10n.Shell.Language.gridToldOnConnect
             ).localized(in: locale)
@@ -290,11 +291,11 @@ struct LanguageSettingsView: View {
     /// (U-63 landed), and the line reports the POST result
     /// instead of assuming it.
     private var pushStateText: String {
-        switch bridge.languagePush {
+        switch renderingSettingsStore.languagePush {
         case .pushed:
             return L10n.Shell.Language.pushPushed.formatted(
                 in: locale,
-                ["code": bridge.languageGridCode]
+                ["code": renderingSettingsStore.languageGridCode]
             )
         case .sending:
             return L10n.Shell.Language.pushSending.localized(in: locale)

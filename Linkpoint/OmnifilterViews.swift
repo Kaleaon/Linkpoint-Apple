@@ -37,7 +37,7 @@ import SwiftUI
 /// placeholder pattern as Camera and Text Mode.
 struct OmnifilterSettingsView: View {
     var embeddedInNavigationStack: Bool = false
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
 
@@ -109,9 +109,9 @@ struct OmnifilterSettingsView: View {
                 }
             }
             .onAppear {
-                if draft == nil { draft = bridge.omnifilterPreferences }
-                if cmdLineDraft == nil { cmdLineDraft = bridge.cmdLinePreferences }
-                bridge.refreshFilterLog()
+                if draft == nil { draft = socialChatStore.omnifilterPreferences }
+                if cmdLineDraft == nil { cmdLineDraft = socialChatStore.cmdLinePreferences }
+                socialChatStore.refreshFilterLog()
             }
             .destructiveConfirmation($pendingDestructiveAction)
     }
@@ -146,7 +146,7 @@ struct OmnifilterSettingsView: View {
                             var copy = draft
                             copy.enabled = newValue
                             self.draft = copy
-                            bridge.updateOmnifilterPreferences(copy)
+                            socialChatStore.updateOmnifilterPreferences(copy)
                         }
                     ),
                     summary: draft.enabled
@@ -174,7 +174,7 @@ struct OmnifilterSettingsView: View {
                         self.draft = copy
                         selectedRuleName = nil
                         ruleDraft = nil
-                        bridge.updateOmnifilterPreferences(copy)
+                        socialChatStore.updateOmnifilterPreferences(copy)
                     }
                 )) {
                     ForEach(draft.ruleSets) { set in
@@ -201,7 +201,7 @@ struct OmnifilterSettingsView: View {
                         self.draft = copy
                         newSetName = ""
                         errorText = nil
-                        bridge.updateOmnifilterPreferences(copy)
+                        socialChatStore.updateOmnifilterPreferences(copy)
                     }
                     .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                     .disabled(newSetName.trimmingCharacters(in: .whitespaces).isEmpty)
@@ -220,7 +220,7 @@ struct OmnifilterSettingsView: View {
                                 self.draft = copy
                                 selectedRuleName = nil
                                 ruleDraft = nil
-                                bridge.updateOmnifilterPreferences(copy)
+                                socialChatStore.updateOmnifilterPreferences(copy)
                             }
                         )
                     }
@@ -254,7 +254,7 @@ struct OmnifilterSettingsView: View {
                                 var copy = draft
                                 copy = copyByReplacingRule(in: copy, rule, enabled: newValue)
                                 self.draft = copy
-                                bridge.updateOmnifilterPreferences(copy)
+                                socialChatStore.updateOmnifilterPreferences(copy)
                             }
                         ))
                         .labelsHidden()
@@ -322,7 +322,7 @@ struct OmnifilterSettingsView: View {
                                 self.draft = updated
                                 selectedRuleName = nil
                                 ruleDraft = nil
-                                bridge.updateOmnifilterPreferences(updated)
+                                socialChatStore.updateOmnifilterPreferences(updated)
                             }
                         )
                     }
@@ -364,7 +364,7 @@ struct OmnifilterSettingsView: View {
         set.rules = rules
         draft = draft.withRuleSet(set)
         self.draft = draft
-        bridge.updateOmnifilterPreferences(draft)
+        socialChatStore.updateOmnifilterPreferences(draft)
     }
 
     private func actionFor(_ rule: OmnifilterRuleValue) -> RuleAction {
@@ -604,7 +604,7 @@ struct OmnifilterSettingsView: View {
         self.draft = draft
         selectedRuleName = rule.name
         errorText = nil
-        bridge.updateOmnifilterPreferences(draft)
+        socialChatStore.updateOmnifilterPreferences(draft)
     }
 
     // MARK: - Import / export (notecards)
@@ -616,7 +616,7 @@ struct OmnifilterSettingsView: View {
                 .foregroundStyle(.secondary)
             if let draft {
                 Button("Export '\(draft.selectedRuleSet)' as notecard text") {
-                    exportBody = bridge.exportOmnifilterRuleSet(name: draft.selectedRuleSet)
+                    exportBody = socialChatStore.exportOmnifilterRuleSet(name: draft.selectedRuleSet)
                     if exportBody == nil {
                         errorText = "No rule set named '\(draft.selectedRuleSet)'."
                     }
@@ -648,10 +648,10 @@ struct OmnifilterSettingsView: View {
                     errorText = "Name the rule set to import as."
                     return
                 }
-                bridge.importOmnifilterRuleSet(name: name, body: importBody) { result in
+                socialChatStore.importOmnifilterRuleSet(name: name, body: importBody) { result in
                     switch result {
                     case .imported:
-                        draft = bridge.omnifilterPreferences
+                        draft = socialChatStore.omnifilterPreferences
                         importName = ""
                         importBody = ""
                         errorText = nil
@@ -676,7 +676,7 @@ struct OmnifilterSettingsView: View {
                 Text(L10n.Shell.Omnifilter.everyRuleActionIsLogged.key)
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
-                Button(L10n.Shell.Common.refresh.key) { bridge.refreshFilterLog() }
+                Button(L10n.Shell.Common.refresh.key) { socialChatStore.refreshFilterLog() }
                     .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                     .accessibilityLabel("Refresh filter log")
                 Button(L10n.Shell.Omnifilter.clearLog.key, role: .destructive) {
@@ -686,19 +686,19 @@ struct OmnifilterSettingsView: View {
                         confirmLabel: "Clear log",
                         confirmAccessibilityLabel: "Clear filter log",
                         onConfirm: {
-                            bridge.clearFilterLog()
+                            socialChatStore.clearFilterLog()
                         }
                     )
                 }
                 .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
             }
             Section {
-                if bridge.filterLogEntries.isEmpty {
+                if socialChatStore.filterLogEntries.isEmpty {
                     Text(L10n.Shell.Omnifilter.noFilterActionsYetThis.key)
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
-                ForEach(bridge.filterLogEntries) { entry in
+                ForEach(socialChatStore.filterLogEntries) { entry in
                     VStack(alignment: .leading, spacing: 2) {
                         HStack {
                             Text(entry.timeText).linkpointFont(.caption).monospacedDigit()
@@ -731,7 +731,7 @@ struct OmnifilterSettingsView: View {
                                 var copy = cmdLineDraft
                                 copy.enabled = newValue
                                 self.cmdLineDraft = copy
-                                bridge.updateCmdLinePreferences(copy)
+                                socialChatStore.updateCmdLinePreferences(copy)
                             }
                         ),
                         summary: cmdLineDraft.enabled

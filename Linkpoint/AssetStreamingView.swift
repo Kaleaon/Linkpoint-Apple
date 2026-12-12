@@ -75,7 +75,8 @@ import SwiftUI
 /// writes, simulates, or smooths.
 struct AssetStreamingView: View {
     var embeddedInNavigationStack: Bool = false
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(\.locale) private var locale
 
     /// "—" before the first real arrival (spec §3.2): nil is
@@ -90,7 +91,7 @@ struct AssetStreamingView: View {
         return "\(value)"
     }
 
-    private var snapshot: StreamingSnapshot? { bridge.streamingSnapshot }
+    private var snapshot: StreamingSnapshot? { renderingSettingsStore.streamingSnapshot }
 
     /// The card-level stale line (T17): "streaming data stale —
     /// last update Xs ago". Nil when the snapshot is fresh or
@@ -110,7 +111,7 @@ struct AssetStreamingView: View {
                     // inferred from the zeros. While the gate is on
                     // the pending rows show "—" — the queue is
                     // suppressed, not empty.
-                    if bridge.textModePreferences.noAssetFetch {
+                    if socialChatStore.textModePreferences.noAssetFetch {
                         Text(L10n.Shell.Streaming.assetFetchingOffTextMode.key)
                             .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
@@ -249,7 +250,7 @@ struct AssetStreamingView: View {
                             .foregroundStyle(.secondary)
                         // Per-frame pump shares one tick with U-68 motion extrapolation
                         // beside lp_motion_tick() once both base halves land.
-                        Text("\(L10n.Shell.Streaming.capabilitiesTickPrefix.localized(in: locale)) \(bridge.streamingTickStateLabel). \(L10n.Shell.Streaming.capabilitiesTickDetail.localized(in: locale))")
+                        Text("\(L10n.Shell.Streaming.capabilitiesTickPrefix.localized(in: locale)) \(renderingSettingsStore.streamingTickStateLabel). \(L10n.Shell.Streaming.capabilitiesTickDetail.localized(in: locale))")
                             .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
@@ -275,7 +276,7 @@ struct AssetStreamingView: View {
     /// Pending counts while the U-60 gate is on: nil ("—") —
     /// the queue is suppressed, not empty (spec §3.2).
     private func gateSuppressed(_ value: Int?) -> Int? {
-        bridge.textModePreferences.noAssetFetch ? nil : value
+        socialChatStore.textModePreferences.noAssetFetch ? nil : value
     }
 
     /// Top-waiting row (spec §3.1): asset id (short UUID) + kind
