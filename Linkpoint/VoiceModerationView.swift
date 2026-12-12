@@ -83,8 +83,7 @@ struct VoiceModerationView: View {
                 if let notice = bridge.selfModeratorMutedNotice {
                     Section {
                         HStack(alignment: .top) {
-                            Text(notice)
-                                .font(.callout)
+                            AccessibleStatusBanner(notice, role: .warning, font: .callout)
                             Spacer()
                             Button("Dismiss") {
                                 bridge.dismissSelfModeratorMuteNotice()
@@ -147,8 +146,7 @@ struct VoiceModerationView: View {
                 // action's report — success or failure reason.
                 if let status = bridge.voiceModerationStatus {
                     Section {
-                        Text(status)
-                            .font(.callout)
+                        AccessibleStatusBanner(status, role: .status, font: .callout)
                     }
                 }
             }
