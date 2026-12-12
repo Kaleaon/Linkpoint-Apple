@@ -36,6 +36,7 @@ import SwiftUI
 /// a unified Settings screen and a CHAT · 2010 screen — the same
 /// placeholder pattern as Camera and Text Mode.
 struct OmnifilterSettingsView: View {
+    var embeddedInNavigationStack: Bool = false
     @EnvironmentObject private var bridge: SessionBridge
     @Environment(\.dismiss) private var dismiss
 
@@ -70,12 +71,23 @@ struct OmnifilterSettingsView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        if embeddedInNavigationStack {
+            content
+        } else {
+            NavigationStack {
+                content
+            }
+        }
+    }
+
+    private var content: some View {
             VStack(spacing: 0) {
                 Picker("Section", selection: $tab) {
                     ForEach(Tab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
                 .pickerStyle(.segmented)
+                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                .accessibilityLabel("Message rules section")
                 .padding()
                 switch tab {
                 case .rules: rulesTab
@@ -86,8 +98,10 @@ struct OmnifilterSettingsView: View {
             .navigationTitle("Message Rules")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
+                if !embeddedInNavigationStack {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Close") { dismiss() }
+                    }
                 }
             }
             .onAppear {
@@ -95,7 +109,6 @@ struct OmnifilterSettingsView: View {
                 if cmdLineDraft == nil { cmdLineDraft = bridge.cmdLinePreferences }
                 bridge.refreshFilterLog()
             }
-        }
     }
 
     // MARK: - Rules tab
@@ -111,9 +124,7 @@ struct OmnifilterSettingsView: View {
             importExportSection
             if let errorText {
                 Section {
-                    Text(errorText)
-                        .font(.footnote)
-                        .foregroundStyle(.red)
+                    AccessibleErrorBanner(message: errorText)
                 }
             }
         }
@@ -140,13 +151,14 @@ struct OmnifilterSettingsView: View {
             }
         } header: {
             Text("Omnifilter")
+                .accessibilityAddTraits(.isHeader)
         } footer: {
             Text("Rules ship OFF. An auto-reply fires only on a rule you wrote or imported by hand — there is no suggested rule, no built-in rule, no rule imported silently.")
         }
     }
 
     private var ruleSetSection: some View {
-        Section("Rule set") {
+        Section {
             if let draft {
                 Picker("Rule set", selection: Binding(
                     get: { draft.selectedRuleSet },
@@ -165,6 +177,8 @@ struct OmnifilterSettingsView: View {
                 }
                 HStack {
                     TextField("New set name", text: $newSetName)
+                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                        .accessibilityLabel("New rule set name")
                     Button("Add set") {
                         let name = newSetName.trimmingCharacters(in: .whitespaces)
                         guard !name.isEmpty else {
@@ -183,6 +197,7 @@ struct OmnifilterSettingsView: View {
                         errorText = nil
                         bridge.updateOmnifilterPreferences(copy)
                     }
+                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                     .disabled(newSetName.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
                 if draft.selectedRuleSet != OmnifilterPreferences.defaultSetName {
@@ -194,12 +209,16 @@ struct OmnifilterSettingsView: View {
                         ruleDraft = nil
                         bridge.updateOmnifilterPreferences(copy)
                     }
+                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                 } else {
                     Text("\"Default\" always exists and cannot be removed.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
             }
+        } header: {
+            Text("Rule set")
+                .accessibilityAddTraits(.isHeader)
         }
     }
 
@@ -224,7 +243,7 @@ struct OmnifilterSettingsView: View {
                                     bridge.updateOmnifilterPreferences(copy)
                                 }
                             ),
-                            accessibilityLabel: "Enable \(rule.displayName)"
+                            accessibilityLabel: "Enable rule \(rule.displayName)"
                         )
                         Button {
                             selectedRuleName = rule.name
@@ -241,18 +260,25 @@ struct OmnifilterSettingsView: View {
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
+                            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                         }
                         .buttonStyle(.plain)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityAddTraits(selectedRuleName == rule.name ? [.isButton, .isSelected] : .isButton)
                         Spacer()
                         if rule.order > 0 {
                             Button("Up") { moveRule(rule, by: -1) }
                                 .buttonStyle(.bordered)
                                 .controlSize(.small)
+                                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                                .accessibilityLabel("Move rule \(rule.displayName) up")
                         }
                         if rule.order < rules.count - 1 {
                             Button("Down") { moveRule(rule, by: 1) }
                                 .buttonStyle(.bordered)
                                 .controlSize(.small)
+                                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                                .accessibilityLabel("Move rule \(rule.displayName) down")
                         }
                     }
                 }
@@ -264,6 +290,7 @@ struct OmnifilterSettingsView: View {
                     ruleAction = .chatReplace
                     delaySeconds = 0
                 }
+                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                 if let selected = selectedRuleName, !selected.isEmpty {
                     Button("Delete rule '\(selected)'", role: .destructive) {
                         var draft = draft
@@ -275,10 +302,12 @@ struct OmnifilterSettingsView: View {
                         ruleDraft = nil
                         bridge.updateOmnifilterPreferences(draft)
                     }
+                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                 }
             }
         } header: {
             Text("Rules")
+                .accessibilityAddTraits(.isHeader)
         } footer: {
             Text("The list IS the priority order — first enabled rule in user order wins. Reorder with Up / Down; drag-and-drop is a follow-up.")
         }
@@ -337,11 +366,13 @@ struct OmnifilterSettingsView: View {
     // MARK: - Rule editor pane (one rule)
 
     private func ruleEditorSection() -> some View {
-        Section("Edit rule") {
+        Section {
             TextField("Name", text: Binding(
                 get: { ruleDraft?.name ?? "" },
                 set: { ruleDraft?.name = $0 }
             ))
+            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+            .accessibilityLabel("Rule name")
             AccessibleSwitchRow(
                 title: "Enabled",
                 isOn: Binding(
@@ -357,6 +388,8 @@ struct OmnifilterSettingsView: View {
                 get: { ruleDraft?.sender ?? "" },
                 set: { ruleDraft?.sender = $0 }
             ))
+            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+            .accessibilityLabel("Sender pattern")
             Picker("Sender match", selection: Binding(
                 get: { ruleDraft?.senderMatch ?? .substring },
                 set: { ruleDraft?.senderMatch = $0 }
@@ -377,6 +410,8 @@ struct OmnifilterSettingsView: View {
                 get: { ruleDraft?.content ?? "" },
                 set: { ruleDraft?.content = $0 }
             ))
+            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+            .accessibilityLabel("Content pattern")
             Picker("Content match", selection: Binding(
                 get: { ruleDraft?.contentMatch ?? .substring },
                 set: { ruleDraft?.contentMatch = $0 }
@@ -396,16 +431,18 @@ struct OmnifilterSettingsView: View {
                 get: { ruleDraft?.region ?? "" },
                 set: { ruleDraft?.region = $0 }
             ))
+            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+            .accessibilityLabel("Region name, exact, empty matches any")
             TextField("Owner UUID (empty = any)", text: Binding(
                 get: { ruleDraft?.ownerId ?? "" },
                 set: { ruleDraft?.ownerId = $0 }
             ))
             .autocorrectionDisabled()
             .textInputAutocapitalization(.never)
+            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+            .accessibilityLabel("Owner UUID, empty matches any")
             if !(ruleDraft?.isOwnerValid ?? true) {
-                Text("Owner must be a UUID or empty.")
-                    .font(.footnote)
-                    .foregroundStyle(.red)
+                AccessibleErrorBanner(message: "Owner must be a UUID or empty.")
             }
             Text("The owner needle matches the dialog/offer's ownerId, never fromId (K-U65-7).")
                 .font(.footnote)
@@ -442,6 +479,8 @@ struct OmnifilterSettingsView: View {
                     get: { ruleDraft?.chatReplace ?? "" },
                     set: { ruleDraft?.chatReplace = $0 }
                 ))
+                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                .accessibilityLabel("Replacement text, empty drops the message")
                 Text("Empty replacement drops the message. A non-empty replacement rewrites the delivered line as “Omnifilter Replacement: [text]”.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
@@ -450,6 +489,8 @@ struct OmnifilterSettingsView: View {
                     get: { ruleDraft?.buttonReply ?? "" },
                     set: { ruleDraft?.buttonReply = $0 }
                 ))
+                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                .accessibilityLabel("Dialog button label to answer")
                 Text("Answers the dialog button with this label, by label — never by assuming button 0 (K-U65-8). A label that matches no button answers nothing and the dialog surfaces normally.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
@@ -458,6 +499,8 @@ struct OmnifilterSettingsView: View {
                     get: { ruleDraft?.textBoxReply ?? "" },
                     set: { ruleDraft?.textBoxReply = $0 }
                 ), axis: .vertical)
+                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                .accessibilityLabel("Text box reply text, empty submits blank")
                 Text("Empty submits blank (not Ignore) — the wire carries it as boolean true, so submitted-blank differs from ignored.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
@@ -468,25 +511,25 @@ struct OmnifilterSettingsView: View {
                     value: $delaySeconds,
                     range: 0...3,
                     step: 0.1,
-                    summary: "A Chat Replace has no delay — the rewrite is synchronous with delivery.",
-                    formatValue: { AccessibleControlsDefaults.formatSeconds($0) }
+                    unit: .seconds,
+                    summary: "A Chat Replace has no delay — the rewrite is synchronous with delivery."
                 )
             }
             if let draft = ruleDraft, draft.matchesEverything {
-                Text("This rule matches everything.")
-                    .font(.footnote)
-                    .foregroundStyle(.red)
+                AccessibleErrorBanner(message: "This rule matches everything.")
             }
             if let draft = ruleDraft,
                draft.types.contains(.tpLure) && ruleAction == .buttonReply {
-                Text("This rule can teleport you.")
-                    .font(.footnote)
-                    .foregroundStyle(.red)
+                AccessibleErrorBanner(message: "This rule can teleport you.")
             }
             Button("Save rule") {
                 saveRuleDraft()
             }
+            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
             .disabled(!(ruleDraft?.isOwnerValid ?? false))
+        } header: {
+            Text("Edit rule")
+                .accessibilityAddTraits(.isHeader)
         }
     }
 
@@ -533,7 +576,7 @@ struct OmnifilterSettingsView: View {
     // MARK: - Import / export (notecards)
 
     private var importExportSection: some View {
-        Section("Import / export") {
+        Section {
             Text("Rule sets travel as inventory notecards named “[Omnifilter] <name>” (header + version ≤ 4 validated on import; duplicate names rejected). The inventory write itself is a follow-up — no notecard-create verb exists in the core yet — so export shows the notecard body text to copy, and import pastes a body.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
@@ -544,21 +587,27 @@ struct OmnifilterSettingsView: View {
                         errorText = "No rule set named '\(draft.selectedRuleSet)'."
                     }
                 }
+                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                 if let exportBody {
                     TextEditor(text: .constant(exportBody))
                         .frame(minHeight: 120)
                         .font(.caption)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
+                        .accessibilityLabel("Exported notecard text")
                     ShareLink("Share notecard text", item: exportBody)
+                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                 }
             }
             TextField("Import as rule set named", text: $importName)
+                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                .accessibilityLabel("Import as rule set name")
             TextEditor(text: $importBody)
                 .frame(minHeight: 120)
                 .font(.caption)
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
+                .accessibilityLabel("Notecard text to import")
             Button("Import notecard") {
                 let name = importName.trimmingCharacters(in: .whitespaces)
                 guard !name.isEmpty else {
@@ -577,7 +626,11 @@ struct OmnifilterSettingsView: View {
                     }
                 }
             }
+            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
             .disabled(importName.trimmingCharacters(in: .whitespaces).isEmpty || importBody.isEmpty)
+        } header: {
+            Text("Import / export")
+                .accessibilityAddTraits(.isHeader)
         }
     }
 
@@ -590,9 +643,12 @@ struct OmnifilterSettingsView: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                 Button("Refresh") { bridge.refreshFilterLog() }
+                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                    .accessibilityLabel("Refresh filter log")
                 Button("Clear log", role: .destructive) { bridge.clearFilterLog() }
+                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
             }
-            Section("Entries (newest last, 200 max)") {
+            Section {
                 if bridge.filterLogEntries.isEmpty {
                     Text("No filter actions yet this session.")
                         .font(.footnote)
@@ -608,7 +664,11 @@ struct OmnifilterSettingsView: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
+                    .accessibilityElement(children: .combine)
                 }
+            } header: {
+                Text("Entries (newest last, 200 max)")
+                    .accessibilityAddTraits(.isHeader)
             }
         }
     }
@@ -637,10 +697,11 @@ struct OmnifilterSettingsView: View {
                 }
             } header: {
                 Text("CmdLine")
+                    .accessibilityAddTraits(.isHeader)
             } footer: {
                 Text("Ships ON. In M2 this row was visible-but-disabled with the honest line “Chat commands arrive with the U-65 core.” — live since the U-65 core landed (base 679aebeb).")
             }
-            Section("Words (shipped defaults — Firestorm 7.2.5)") {
+            Section {
                 ForEach(CmdLineCommandValue.allCases, id: \.self) { command in
                     if let cmdLineDraft {
                         HStack {
@@ -653,16 +714,23 @@ struct OmnifilterSettingsView: View {
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
+                        .accessibilityElement(children: .combine)
                     }
                 }
                 Text("Renaming a word is a follow-up — the shell renders the defaults; the words are user-configurable settings in Firestorm and the rename UI lands with them.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
+            } header: {
+                Text("Words (shipped defaults — Firestorm 7.2.5)")
+                    .accessibilityAddTraits(.isHeader)
             }
-            Section("Not in v1") {
+            Section {
                 Text("rezplat, /media, /music, /zoffset*, trkpos and the take/package family are not commands in v1 (D65.14) — each waits on a core verb that does not exist yet. Typed, they are sent as chat.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
+            } header: {
+                Text("Not in v1")
+                    .accessibilityAddTraits(.isHeader)
             }
         }
     }

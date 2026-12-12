@@ -55,21 +55,24 @@ struct MacroConsoleView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Automation script") {
+                Section {
                     TextEditor(text: $scriptText)
                         .font(.system(.body, design: .monospaced))
                         .frame(minHeight: 180)
                         .autocapitalization(.none)
                         .disableAutocorrection(true)
+                        .accessibilityLabel("Automation script editor")
                     HStack {
                         Button("Save script") {
                             saveScript()
                         }
                         .buttonStyle(.bordered)
+                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                         Spacer()
                         Text(saveNote)
                             .font(.caption)
                             .foregroundStyle(.secondary)
+                            .linkpointPoliteStatus(saveNote)
                     }
                     Button {
                         runScript()
@@ -79,29 +82,40 @@ struct MacroConsoleView: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
+                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                     .disabled(isRunning || scriptText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     Text("Runs once, as the automation-script file (LOCAL_FILE). The script also runs once at login when a file is saved.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                } header: {
+                    Text("Automation script")
+                        .accessibilityAddTraits(.isHeader)
                 }
 
-                Section("One command") {
+                Section {
                     HStack {
                         TextField("/lua say \"Hello\"", text: $commandLine)
                             .autocapitalization(.none)
                             .disableAutocorrection(true)
+                            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                            .accessibilityLabel("Single macro command")
                         Button("Run") {
                             runCommandLine()
                         }
                         .buttonStyle(.bordered)
+                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                        .accessibilityLabel("Run single command")
                         .disabled(isRunning || commandLine.trimmingCharacters(in: .whitespaces).isEmpty)
                     }
                     Text("One `/lua …` line — the core strips the \(settings.commandPrefix) prefix when present. One command, or one `on` registration.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                } header: {
+                    Text("One command")
+                        .accessibilityAddTraits(.isHeader)
                 }
 
-                Section("Output") {
+                Section {
                     if outputLines.isEmpty {
                         Text("Nothing run yet. `print` lines, the outcome, and errors with line numbers appear here.")
                             .font(.caption)
@@ -117,10 +131,15 @@ struct MacroConsoleView: View {
                         Button("Clear output", role: .destructive) {
                             outputLines = []
                         }
+                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                     }
+                } header: {
+                    Text("Output")
+                        .accessibilityAddTraits(.isHeader)
                 }
+                .linkpointPoliteStatus(outputLines.last)
 
-                Section("Callbacks") {
+                Section {
                     if callbacks.isEmpty {
                         Text("No `on chat` / `on im` callbacks registered. Register one from a script or a command line — the core fires it for inbound chat/IM only (never outbound, SYSTEM, or history rows).")
                             .font(.caption)
@@ -134,22 +153,33 @@ struct MacroConsoleView: View {
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
+                            .accessibilityElement(children: .combine)
                         }
                     }
                     Button("Refresh") {
                         refreshCallbacks()
                     }
                     .buttonStyle(.bordered)
+                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                    .accessibilityLabel("Refresh callbacks")
+                } header: {
+                    Text("Callbacks")
+                        .accessibilityAddTraits(.isHeader)
                 }
 
-                Section("Settings") {
+                Section {
                     TextField("Command prefix", text: $settings.commandPrefix)
                         .autocapitalization(.none)
                         .disableAutocorrection(true)
+                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                        .accessibilityLabel("Command prefix")
                     TextField("Script file name", text: $settings.automationScriptName)
                         .autocapitalization(.none)
                         .disableAutocorrection(true)
+                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                        .accessibilityLabel("Script file name")
                     Stepper("Max steps per run: \(settings.maxStepsPerRun)", value: $settings.maxStepsPerRun, in: MacroPreferences.maxStepsRange)
+                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                     AccessibleSwitchRow(
                         title: "Allow in-world objects to run \(settings.lslCommandPrefix) commands (LSL)",
                         isOn: $settings.acceptLslCommands,
@@ -160,11 +190,14 @@ struct MacroConsoleView: View {
                     TextField("LSL prefix", text: $settings.lslCommandPrefix)
                         .autocapitalization(.none)
                         .disableAutocorrection(true)
+                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                        .accessibilityLabel("LSL command prefix")
                     Button("Save settings") {
                         bridge.updateMacroPreferences(settings.clamped())
                         settings = bridge.macroPreferences
                     }
                     .buttonStyle(.bordered)
+                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                     Text("Enforcement: no RLVa gate exists yet — macros run with AllowAll until U-42 lands. Every macro action still goes through the same enforcement point as the equivalent manual action, so the gate will apply automatically when it exists.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -172,6 +205,9 @@ struct MacroConsoleView: View {
                         .font(.system(.caption, design: .monospaced))
                         .foregroundStyle(.secondary)
                         .textSelection(.enabled)
+                } header: {
+                    Text("Settings")
+                        .accessibilityAddTraits(.isHeader)
                 }
             }
             .navigationTitle("/lua console")

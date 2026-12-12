@@ -37,18 +37,15 @@
 //   (severity, fingerprint, occurrenceCount, reviewed) live in
 //   this class as IN-MEMORY state only (dedup map + prompt),
 //   never as persisted schema fields.
-// - D73.2 REDACTION: Android's `BugReportSanitizer` is BROADER
-//   than the staged base `ReportRedactor` (and the iOS mirror
-//   of it): it adds `mfa_?hash` / `mfa_?token` / `bearer` /
-//   `cookie` / `session_?id` / `circuit_?code` keys, a bare
-//   `Bearer …` pattern, an email pattern, a URL-credentials
-//   pattern, and an IPv4 pattern (loopback exempt). The iOS
-//   `ReportRedactor` still mirrors the staged base exactly
-//   (assignment + `Authorization:` header) — it is NOT widened
-//   here. Widening is the base package's call when it lands:
-//   if the base absorbs the sanitizer's extra patterns, the iOS
-//   mirror follows the base; until then the two redactors
-//   differ and the difference is this note, not a silent drift.
+// - D73.2 REDACTION: `ReportRedactor` in `Diagnostics.swift`
+//   covers `mfa_?hash` / `mfa_?token` / `bearer` / `cookie` /
+//   `session_?id` / `circuit_?code` keys, multi-word quoted
+//   secret values, Second Life / OpenSim `/cap/` and `/caps/`
+//   capability URLs, bare `Bearer …` tokens, `Cookie:` /
+//   `Set-Cookie:` headers, URL-embedded credentials, email
+//   addresses, and non-loopback IPv4 addresses (preserving
+//   `127.x.x.x` and `0.0.0.0`), matching the redaction claims
+//   in `CrashDetectedDialog` and `GitHubBugReportBuilder`.
 // - D73.3 PREVIOUS-RUN EXITS: Android inspects
 //   `ActivityManager.getHistoricalProcessExitReasons` on startup
 //   (API 30+) to capture native crashes and ANRs from the
@@ -112,7 +109,7 @@ import UIKit
 /// `AutoBugBreadcrumb`, not `BugBreadcrumb`, so it cannot collide
 /// with the core's `BugBreadcrumb` if the base diagnostics
 /// package ever lands in commonMain and exports it into Swift.
-struct AutoBugBreadcrumb: Equatable {
+struct AutoBugBreadcrumb: Equatable, Sendable {
     let timestampMs: Int64
     let category: String
     let message: String
@@ -281,9 +278,10 @@ final class AutoBugReporter {
             && !authKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    /// The Android `isValidEndpoint`: non-empty, and `https://`
-    /// or loopback `http://`. Anything else is not an endpoint
-    /// this reporter will POST to.
+    /// Validates the endpoint via `DiagnosticsSettings.isValidEndpoint(_:)`
+    /// (`URLComponents`-backed: `https` with a non-empty host, or `http` with
+    /// an exact loopback host `127.0.0.1`, `localhost`, or `::1`, and no
+    /// embedded credentials).
     static func isValidEndpoint(_ raw: String) -> Bool {
         DiagnosticsSettings.isValidEndpoint(raw)
     }
@@ -616,7 +614,7 @@ final class AutoBugReporter {
     func reopenCrashPrompt(_ reportId: String) {
         reviewedReportIds.removeAll { $0 == reportId }
         persistReviewedIds()
-        if let target = reporter.pendingReports().first(where: { $0.id == reportId }) {
+        if let target = reporter.pendingReport(id: reportId) {
             pendingCrashPrompt = target
             _ = DiagnosticsStore.saveUnacknowledgedCrashId(reportId)
         }
@@ -679,7 +677,7 @@ final class AutoBugReporter {
     /// order, not first. Documented, not faked: there is no
     /// single-report POST on iOS.
     func uploadReportNow(reportId: String) {
-        guard reporter.pendingReports().contains(where: { $0.id == reportId }) else { return }
+        guard reporter.pendingReport(id: reportId) != nil else { return }
         uploadPendingReports()
     }
 
@@ -690,8 +688,12 @@ final class AutoBugReporter {
     /// notes) { GitHubBugReportBuilder.build(...) }`) and the
     /// sheet's status notices read this; the send below is the
     /// only path that copies, opens, or marks anything.
-    func githubPayload(for report: BugReport, additionalNotes: String = "") -> GitHubIssuePayload {
-        let latest = reporter.pendingReports().first { $0.id == report.id } ?? report
+    func githubPayload(
+        for report: BugReport,
+        additionalNotes: String = "",
+        deviceDescription: String? = nil
+    ) -> GitHubIssuePayload {
+        let latest = reporter.pendingReport(id: report.id) ?? report
         let (fingerprint, occurrences): (String?, Int) = {
             lock.lock()
             defer { lock.unlock() }
@@ -706,7 +708,8 @@ final class AutoBugReporter {
             occurrenceCount: occurrences,
             breadcrumbs: breadcrumbs,
             additionalNotes: additionalNotes,
-            fullMarkdown: markdown(for: latest))
+            fullMarkdown: markdown(for: latest),
+            deviceDescription: deviceDescription)
     }
 
     /// Update a queued report's user notes (the Android
@@ -718,12 +721,7 @@ final class AutoBugReporter {
     /// the report is not queued.
     @discardableResult
     func updateUserNotes(reportId: String, notes: String) -> Bool {
-        guard reporter.pendingReports().contains(where: { $0.id == reportId }) else { return false }
-        guard let json = DiagnosticsStore.loadAll().first(where: { $0.id == reportId })?.json,
-              let data = json.data(using: .utf8),
-              var report = try? JSONDecoder().decode(BugReport.self, from: data) else {
-            return false
-        }
+        guard var report = reporter.pendingReport(id: reportId) else { return false }
         let clean = String(ReportRedactor.redact(notes).prefix(Self.userNotesMaxLength))
         report.context["userNotes"] = clean
         guard let encoded = try? JSONEncoder().encode(report),
@@ -803,7 +801,7 @@ final class AutoBugReporter {
             message: cleanNotes.isEmpty ? cleanSummary : cleanNotes,
             userNotes: cleanNotes)
         else { return nil }
-        guard let created = reporter.pendingReports().first(where: { $0.id == id }) else { return nil }
+        guard let created = reporter.pendingReport(id: id) else { return nil }
         return sendBugReportToGitHub(
             report: created, additionalNotes: cleanNotes, urlOpener: urlOpener)
     }
@@ -823,11 +821,10 @@ final class AutoBugReporter {
     /// `UIPasteboard`) — presentation is not this class's job.
     func markdown(for report: BugReport) -> String {
         let date = Date(timeIntervalSince1970: TimeInterval(report.epochMs) / 1000.0)
-        let formatter = ISO8601DateFormatter()
         var out = "# Linkpoint Bug Report\n\n"
         out += "- **ID:** `\(report.id)`\n"
         out += "- **Kind:** \(report.kind.rawValue)\n"
-        out += "- **Timestamp:** \(formatter.string(from: date))\n"
+        out += "- **Timestamp:** \(GitHubBugReportBuilder.iso8601String(from: date))\n"
         out += "- **Title:** \(report.title)\n"
         out += "- **App:** \(report.appVersion) (iOS)\n"
         if !report.detail.isEmpty {

@@ -24,6 +24,7 @@ on:
       - "LinkpointTests/**"
       - "Package.swift"
       - "scripts/**"
+      - "materials/**"
       - ".github/workflows/appetize.yml"
   pull_request:
     paths:
@@ -31,6 +32,7 @@ on:
       - "LinkpointTests/**"
       - "Package.swift"
       - "scripts/**"
+      - "materials/**"
       - ".github/workflows/appetize.yml"
 
 env:
@@ -78,6 +80,28 @@ jobs:
       - name: Audit accessible form control wrappers
         working-directory: Linkpoint-Apple
         run: sh scripts/check-accessible-controls.sh .
+
+      # Cycle 466 (Android PR #120): structural material freshness
+      # gate — every canonical materials/*.mat has a Metal bundle
+      # in Linkpoint/Materials, no orphan bundles, no duplicate
+      # .mat sources beside the bundles. Full recompile-and-diff
+      # gate runs via scripts/compile-materials.sh where matc
+      # 1.81.0 is available (see materials/README.md).
+      - name: Verify material bundle freshness (structural)
+        working-directory: Linkpoint-Apple
+        run: |
+          python3 - <<'PYEOF'
+          import pathlib, sys
+          src = sorted(p.stem for p in pathlib.Path("materials").glob("*.mat"))
+          bun = sorted(p.stem for p in pathlib.Path("Linkpoint/Materials").glob("*.filamat"))
+          dup = sorted(p.name for p in pathlib.Path("Linkpoint/Materials").glob("*.mat"))
+          dup += sorted(p.name for p in pathlib.Path("Linkpoint").glob("*.mat"))
+          ok = src == bun and len(src) == 20 and not dup
+          print(f"sources={len(src)} bundles={len(bun)} duplicates={dup}")
+          if not ok:
+              print(f"ERROR: stale material bundles src={src} bun={bun}", file=sys.stderr)
+              sys.exit(1)
+          PYEOF
 
       - name: Run SwiftPM unit tests (LinkpointCore)
         working-directory: Linkpoint-Apple
