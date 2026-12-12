@@ -206,12 +206,44 @@ actor WearablesCofCoordinator {
         let createdLinkIds: [UUID]
     }
 
+    // FIFO operation lock. A Swift actor alone does NOT serialize
+    // these operations: actor jobs interleave at every suspension
+    // point (await deleteItem/createLink), so concurrent COF
+    // cleanups overlapped (Appetize 48990289772: maxConcurrent 3).
+    // Every public operation holds this lock across its awaits,
+    // matching the Android COF mutex. Compound operations call the
+    // *Locked helpers directly and never re-enter a public entry,
+    // so the lock cannot self-deadlock. Ownership transfers to the
+    // longest-waiting caller on release (lockHeld stays true).
+    private var operationLockHeld = false
+    private var operationLockWaiters: [CheckedContinuation<Void, Never>] = []
+
+    private func acquireOperationLock() async {
+        if !operationLockHeld {
+            operationLockHeld = true
+            return
+        }
+        await withCheckedContinuation { continuation in
+            operationLockWaiters.append(continuation)
+        }
+    }
+
+    private func releaseOperationLock() {
+        if operationLockWaiters.isEmpty {
+            operationLockHeld = false
+        } else {
+            operationLockWaiters.removeFirst().resume()
+        }
+    }
+
     /// Best-effort deletion of COF link items. Empty list is a no-op
     /// without invoking the delete closure.
     func removeCofLinks(
         itemIds: [UUID],
         deleteItem: @Sendable (UUID) async -> Bool
     ) async -> [UUID] {
+        await acquireOperationLock()
+        defer { releaseOperationLock() }
         let lockDecision = AgentWearablesCofSyncPolicy.cofLocking(
             .removeLinks(count: itemIds.count), alreadyHoldingLock: false
         )
@@ -243,6 +275,8 @@ actor WearablesCofCoordinator {
         removedItemId: UUID,
         deleteItem: @Sendable (UUID) async -> Bool
     ) async -> [UUID] {
+        await acquireOperationLock()
+        defer { releaseOperationLock() }
         let staleIds = cofItems.compactMap { entry -> UUID? in
             let isStale = AgentWearablesCofSyncPolicy.isStaleCofEntry(
                 entryIsLink: entry.assetType == AgentWearablesCofSyncPolicy.assetLink,
@@ -262,6 +296,8 @@ actor WearablesCofCoordinator {
         targetId: UUID,
         deleteItem: @Sendable (UUID) async -> Bool
     ) async -> [UUID] {
+        await acquireOperationLock()
+        defer { releaseOperationLock() }
         let ids: Set<UUID> = [itemId, targetId]
         let staleIds = cofItems.compactMap { entry -> UUID? in
             let isStale = AgentWearablesCofSyncPolicy.isStaleCofEntry(
@@ -284,6 +320,8 @@ actor WearablesCofCoordinator {
         detachItem: @Sendable (UUID) async -> Bool,
         deleteItem: @Sendable (UUID) async -> Bool
     ) async -> SweepOutcome {
+        await acquireOperationLock()
+        defer { releaseOperationLock() }
         var detached: [UUID] = []
         var staleLinkIds: [UUID] = []
 
@@ -324,6 +362,8 @@ actor WearablesCofCoordinator {
         deleteItem: @Sendable (UUID) async -> Bool,
         createLink: @Sendable (UUID, UUID, Int, Int, String, String) async -> UUID
     ) async -> SyncOutcome {
+        await acquireOperationLock()
+        defer { releaseOperationLock() }
         // 1. Remove stale links for replaced items.
         var staleIds: [UUID] = []
         if !replacedItemIds.isEmpty {
