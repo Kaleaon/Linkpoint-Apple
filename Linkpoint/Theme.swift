@@ -1170,6 +1170,80 @@ extension View {
     }
 }
 
+// MARK: - Shared themed surface modifiers
+
+extension View {
+
+    /// Applies the active `LinkpointTheme` screen canvas:
+    /// themed background, contrasting foreground, primary accent
+    /// tint, and light/dark color scheme polarity.
+    func linkpointScreenSurface() -> some View {
+        modifier(LinkpointScreenSurfaceModifier())
+    }
+
+    /// Applies the active `LinkpointTheme` surface to native
+    /// SwiftUI `Form` and `List` containers: hides the default
+    /// grouped scroll background, paints the themed canvas and
+    /// list-row surfaces, sets foreground contrast and primary
+    /// tint, and aligns light/dark color scheme polarity.
+    func linkpointFormSurface() -> some View {
+        modifier(LinkpointFormSurfaceModifier())
+    }
+
+    /// Applies the active `LinkpointTheme` card container style:
+    /// themed surface fill, contrasting foreground, layout-pack
+    /// corner radius and hairline outline, and primary tint.
+    func linkpointCardSurface(cornerRadius: CGFloat? = nil) -> some View {
+        modifier(LinkpointCardSurfaceModifier(cornerRadius: cornerRadius))
+    }
+}
+
+private struct LinkpointScreenSurfaceModifier: ViewModifier {
+    @Environment(\.linkpointTheme) private var theme
+
+    func body(content: Content) -> some View {
+        content
+            .background(theme.scheme.background.color.ignoresSafeArea())
+            .foregroundStyle(theme.scheme.onSurface.color)
+            .tint(theme.scheme.primary.color)
+            .preferredColorScheme(theme.extra.isLight ? .light : .dark)
+    }
+}
+
+private struct LinkpointFormSurfaceModifier: ViewModifier {
+    @Environment(\.linkpointTheme) private var theme
+
+    func body(content: Content) -> some View {
+        content
+            .scrollContentBackground(.hidden)
+            .background(theme.scheme.background.color)
+            .listRowBackground(theme.scheme.surface.color)
+            .foregroundStyle(theme.scheme.onSurface.color)
+            .tint(theme.scheme.primary.color)
+            .preferredColorScheme(theme.extra.isLight ? .light : .dark)
+    }
+}
+
+private struct LinkpointCardSurfaceModifier: ViewModifier {
+    @Environment(\.linkpointTheme) private var theme
+    let cornerRadius: CGFloat?
+
+    func body(content: Content) -> some View {
+        let radius = cornerRadius ?? theme.layout.cornerMedium
+        content
+            .foregroundStyle(theme.scheme.onSurface.color)
+            .background(
+                RoundedRectangle(cornerRadius: radius)
+                    .fill(theme.scheme.surface.color)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: radius)
+                    .strokeBorder(theme.scheme.outlineVariant.color, lineWidth: theme.layout.borderWidth)
+            )
+            .tint(theme.scheme.primary.color)
+    }
+}
+
 /// The stored appearance: a layout key + a palette key. Unknown
 /// keys normalise to the defaults at parse time (via `byKey`), so
 /// a published value is always a real pack / palette.

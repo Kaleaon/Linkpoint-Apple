@@ -95,6 +95,8 @@ struct OmnifilterSettingsView: View {
                 case .chatCommands: chatCommandsTab
                 }
             }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
             .navigationTitle("Message Rules")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -223,6 +223,8 @@ struct CacheSettingsView: View {
                     Text("Local sounds, streaming media, textures, meshes & downloads. Disabling a bucket gives its share of the budget to the rest; clearing a bucket deletes its cached bytes immediately.")
                 }
             }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
             .toolbar {
                 ToolbarItem(placement: embeddedInNavigationStack ? .confirmationAction : .topBarLeading) {
                     Button("Refresh") { bridge.refreshCacheOverview() }

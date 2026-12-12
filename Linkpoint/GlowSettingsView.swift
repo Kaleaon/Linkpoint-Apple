@@ -88,6 +88,8 @@ struct GlowSettingsView: View {
                         .linkpointFont(.footnote)
                 }
             }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
             .linkpointSheetChrome(title: "Glow / bloom")
     }
 }

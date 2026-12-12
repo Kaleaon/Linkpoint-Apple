@@ -248,6 +248,8 @@ struct AssetStreamingView: View {
                         .linkpointFont(.footnote)
                 }
             }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
             .linkpointSheetChrome(
                 title: "Asset Streaming",
                 embeddedInNavigationStack: embeddedInNavigationStack

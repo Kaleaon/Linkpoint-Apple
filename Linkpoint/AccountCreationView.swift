@@ -146,6 +146,104 @@ struct JoinWebView: UIViewRepresentable {
     }
 }
 
+// MARK: - Shared managed web sheet
+
+/// Shared web-sheet host used by both `AccountCreationSheetView` and
+/// `AccountCreationDocumentView`: shows a `ProgressView` overlay while
+/// loading, clears any stale `errorLine` when a load succeeds, and
+/// recovers from load failures via `Retry` (remounting with a fresh
+/// `reloadToken`) alongside `Close`.
+///
+/// NO-LOG RULE: never logs URLs, credentials, or bridge segments.
+struct ManagedWebSheetView: View {
+    @Environment(\.linkpointTheme) private var theme
+    let title: String
+    let url: URL
+    let interceptBridge: Bool
+    let failureMessage: String
+    var loadingStatus: String? = nil
+    var retryHint: String? = nil
+    var closeHint: String? = nil
+    let onBridgeAction: (AccountCreationAction) -> Void
+    let onBlockedNavigation: () -> Void
+    let onClose: () -> Void
+    @Binding var state: ManagedWebSheetState
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ZStack {
+                JoinWebView(
+                    url: url,
+                    interceptBridge: interceptBridge,
+                    onBridgeAction: onBridgeAction,
+                    onBlockedNavigation: onBlockedNavigation,
+                    onLoadFailed: {
+                        state.handleLoadFailed()
+                    },
+                    onLoadSucceeded: {
+                        state.handleLoadSucceeded()
+                    }
+                )
+                .id(state.reloadToken)
+                .opacity(state.loadFailed ? 0 : 1)
+                .accessibilityHidden(state.loadFailed)
+
+                if state.showsProgressOverlay {
+                    ProgressView()
+                        .accessibilityLabel(loadingStatus ?? "Loading \(title)")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(theme.scheme.background.color)
+                        .linkpointLoadingStatus(loadingStatus ?? "Loading \(title)")
+                }
+
+                if state.loadFailed {
+                    VStack(spacing: 16) {
+                        AccessibleErrorBanner(message: failureMessage)
+                            .multilineTextAlignment(.center)
+                            .linkpointAssertiveAlert(failureMessage)
+                        Button("Retry") {
+                            state.retry()
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                        .accessibilityHint(retryHint ?? "Reloads \(title)")
+                        .accessibilityIdentifier("web_sheet_retry_button")
+                        Button("Close", action: onClose)
+                            .buttonStyle(.bordered)
+                            .controlSize(.large)
+                            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                            .accessibilityHint(closeHint ?? "Closes \(title)")
+                            .accessibilityIdentifier("web_sheet_close_button")
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding()
+                    .background(theme.scheme.background.color)
+                }
+            }
+
+            if let errorLine = state.errorLine {
+                AccessibleErrorBanner(message: errorLine, tint: .orange)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+                    .linkpointAssertiveAlert(errorLine)
+                    .accessibilityIdentifier("join-error")
+            }
+        }
+        .linkpointScreenSurface()
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("CLOSE", action: onClose)
+                    .accessibilityLabel("Close")
+                    .accessibilityHint(closeHint ?? "Closes \(title)")
+            }
+        }
+    }
+}
+
 // MARK: - Join sheet
 
 /// The CREATE ACCOUNT sheet: the Linden join page in a WKWebView,
@@ -157,6 +255,7 @@ struct JoinWebView: UIViewRepresentable {
 /// swipe-down, CLOSE, or a successful `join` prefill) | Failed
 /// (load error — RETRY + CLOSE, never a blank frame).
 struct AccountCreationSheetView: View {
+    @Environment(\.linkpointTheme) private var theme
     /// Called with the decoded credentials on a valid `join`
     /// handoff. The receiver writes them straight into the login
     /// form's fields — never logs them, never stores the password.
@@ -166,10 +265,7 @@ struct AccountCreationSheetView: View {
     let onClose: () -> Void
 
     @State private var document: AccountCreationDocument?
-    @State private var loading = true
-    @State private var loadFailed = false
-    @State private var errorLine: String?
-    @State private var reloadToken = UUID()
+    @State private var webState = ManagedWebSheetState()
 
     /// The honest line for a malformed handoff (Windows U-64 spec
     /// §4.2). It never includes the URL or any segment of it.
@@ -178,88 +274,24 @@ struct AccountCreationSheetView: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
-                // The web view is always mounted: it starts loading
-                // the JoinURL on creation, and the spinner overlays
-                // it until the first load finishes. A load failure
-                // replaces it with RETRY + CLOSE — never a blank
-                // frame. RETRY remounts it (new reloadToken) so it
-                // reloads the JoinURL only.
-                ZStack {
-                    JoinWebView(
-                        url: AccountCreationURLs.join,
-                        interceptBridge: true,
-                        onBridgeAction: handleBridgeAction,
-                        onBlockedNavigation: {
-                            errorLine = Self.leftFlowLine
-                        },
-                        onLoadFailed: {
-                            loading = false
-                            loadFailed = true
-                        },
-                        onLoadSucceeded: {
-                            loading = false
-                        }
-                    )
-                    .id(reloadToken)
-                    .opacity(loadFailed ? 0 : 1)
-                    .accessibilityHidden(loadFailed)
-
-                    if loading && !loadFailed {
-                        ProgressView()
-                            .accessibilityLabel("Loading account creation page")
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .background(Color(.systemBackground))
-                            .linkpointLoadingStatus("Loading account sign-up page")
-                    }
-
-                    if loadFailed {
-                        VStack(spacing: 16) {
-                            AccessibleErrorBanner(message: "Account creation couldn't load the sign-up page.")
-                                .multilineTextAlignment(.center)
-                                .linkpointAssertiveAlert("Account creation couldn't load the sign-up page.")
-                            Button("Retry") {
-                                loadFailed = false
-                                loading = true
-                                errorLine = nil
-                                reloadToken = UUID()
-                            }
-                            .buttonStyle(.borderedProminent)
-                            .controlSize(.large)
-                            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                            .accessibilityHint("Reloads the account sign-up page")
-                            Button("Close", action: onClose)
-                                .buttonStyle(.bordered)
-                                .controlSize(.large)
-                                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                                .accessibilityHint("Closes the account creation sheet")
-                        }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .padding()
-                        .background(Color(.systemBackground))
-                    }
-                }
-
-                if let errorLine {
-                    AccessibleErrorBanner(message: errorLine, tint: .orange)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 8)
-                        .linkpointAssertiveAlert(errorLine)
-                        .accessibilityIdentifier("join-error")
-                }
-            }
-            .navigationTitle("CREATE ACCOUNT")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("CLOSE", action: onClose)
-                        .accessibilityLabel("Close")
-                        .accessibilityHint("Closes the account creation sheet")
-                }
-            }
+            ManagedWebSheetView(
+                title: "CREATE ACCOUNT",
+                url: AccountCreationURLs.join,
+                interceptBridge: true,
+                failureMessage: "Account creation couldn't load the sign-up page.",
+                loadingStatus: "Loading account sign-up page",
+                retryHint: "Reloads the account sign-up page",
+                closeHint: "Closes the account creation sheet",
+                onBridgeAction: handleBridgeAction,
+                onBlockedNavigation: {
+                    webState.handleErrorMessage(Self.leftFlowLine)
+                },
+                onClose: onClose,
+                state: $webState
+            )
             .sheet(item: $document) { document in
                 AccountCreationDocumentView(document: document)
+                    .linkpointScreenSurface()
             }
         }
     }
@@ -284,7 +316,7 @@ struct AccountCreationSheetView: View {
             // no error line.
             break
         case .rejected:
-            errorLine = Self.unusableReplyLine
+            webState.handleErrorMessage(Self.unusableReplyLine)
         }
     }
 }
@@ -299,44 +331,21 @@ struct AccountCreationDocumentView: View {
     let document: AccountCreationDocument
 
     @Environment(\.dismiss) private var dismiss
-    @State private var loadFailed = false
+    @State private var webState = ManagedWebSheetState()
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
-                if loadFailed {
-                    VStack(spacing: 16) {
-                        AccessibleErrorBanner(message: "This page couldn't load.")
-                            .multilineTextAlignment(.center)
-                            .linkpointAssertiveAlert("This page couldn't load.")
-                        Button("Close") { dismiss() }
-                            .buttonStyle(.bordered)
-                            .controlSize(.large)
-                            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                            .accessibilityHint("Returns to account creation")
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .padding()
-                } else {
-                    JoinWebView(
-                        url: document.url,
-                        interceptBridge: false,
-                        onBridgeAction: { _ in },
-                        onBlockedNavigation: {},
-                        onLoadFailed: { loadFailed = true },
-                        onLoadSucceeded: {}
-                    )
-                }
-            }
-            .navigationTitle(document.title)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("CLOSE") { dismiss() }
-                        .accessibilityLabel("Close")
-                        .accessibilityHint("Returns to account creation")
-                }
-            }
+            ManagedWebSheetView(
+                title: document.title,
+                url: document.url,
+                interceptBridge: false,
+                failureMessage: "This page couldn't load.",
+                closeHint: "Returns to account creation",
+                onBridgeAction: { _ in },
+                onBlockedNavigation: {},
+                onClose: { dismiss() },
+                state: $webState
+            )
         }
     }
 }
