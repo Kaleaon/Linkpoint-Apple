@@ -67,7 +67,9 @@ func diagnosticsSummaryLines(
 /// every other value is read from the bridge at open time.
 struct DiagnosticsSummaryView: View {
     @EnvironmentObject private var bridge: SessionBridge
+    @Environment(\.dismiss) private var dismiss
     let regionName: String
+    var embeddedInNavigationStack: Bool = false
 
     private var lines: [String] {
         diagnosticsSummaryLines(
@@ -87,18 +89,35 @@ struct DiagnosticsSummaryView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    ForEach(lines, id: \.self) { line in
-                        Text(line)
+        if embeddedInNavigationStack {
+            content
+        } else {
+            NavigationStack {
+                content
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Close") { dismiss() }
+                        }
                     }
+            }
+        }
+    }
+
+    private var content: some View {
+        List {
+            Section {
+                ForEach(lines, id: \.self) { line in
+                    Text(line)
                 }
+            } header: {
+                Text("Session Diagnostics")
+                    .accessibilityAddTraits(.isHeader)
             }
-            .navigationTitle("Diagnostics")
-            .onAppear {
-                bridge.refreshDiagnosticsState()
-            }
+        }
+        .navigationTitle("Diagnostics")
+        .linkpointPoliteStatus("Diagnostics summary loaded, \(lines.count) items")
+        .onAppear {
+            bridge.refreshDiagnosticsState()
         }
     }
 }

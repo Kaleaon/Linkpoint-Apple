@@ -9,14 +9,6 @@ import Foundation
 
 // MARK: - Local chat models & composer trigger parsing
 
-/// Kind of a local chat transcript line (mirrors base `ChatKind`
-/// without importing `linkpoint_base`).
-public enum LocalChatKind: String, Equatable, Codable {
-    case local
-    case objectIm
-    case system
-}
-
 /// Wire chat type for local chat (`ChatFromViewer.ChatData.Type`):
 /// 0 = Whisper (10 m), 1 = Say (20 m), 2 = Shout (100 m).
 public enum LocalChatMode: Int32, CaseIterable, Equatable, Codable, Identifiable {
@@ -51,21 +43,10 @@ public enum LocalChatMode: Int32, CaseIterable, Equatable, Codable, Identifiable
     }
 }
 
-/// One live local chat transcript line published by `SessionBridge`
-/// from `session.chat`. Mention highlighting applies ONLY to
-/// non-system lines (`kind != .system`, F139.9 / D139.7).
-public struct LocalChatEntry: Identifiable, Equatable {
-    public let id: Int64
-    public let fromId: UUID?
-    public let fromName: String
-    public let text: String
-    public let kind: LocalChatKind
-    public let outgoing: Bool
-    public let timestampMs: Int64
-    public let history: Bool
-    public let isMention: Bool
-
-    public init(
+/// Social suite convenience initializer and emote formatting helpers
+/// on the canonical `LocalChatEntry` defined in `LocalChatModel.swift`.
+public extension LocalChatEntry {
+    init(
         id: Int64,
         fromId: UUID?,
         fromName: String,
@@ -76,27 +57,28 @@ public struct LocalChatEntry: Identifiable, Equatable {
         history: Bool,
         isMention: Bool
     ) {
-        self.id = id
-        self.fromId = fromId
-        self.fromName = fromName
-        self.text = text
-        self.kind = kind
-        self.outgoing = outgoing
-        self.timestampMs = timestampMs
-        self.history = history
-        // Guardrail (F139.9): system lines never highlight as mentions.
-        self.isMention = (kind == .system) ? false : isMention
+        self.init(
+            id: id,
+            kind: kind,
+            fromId: fromId,
+            fromName: fromName,
+            text: text,
+            outgoing: outgoing,
+            timestampMs: timestampMs,
+            history: history,
+            isMention: isMention
+        )
     }
 
     /// True when the line is a `/me` emote (leading "/me " or "/me").
-    public var isEmote: Bool {
+    var isEmote: Bool {
         let lower = text.lowercased()
         return lower == "/me" || lower.hasPrefix("/me ")
     }
 
     /// Formatted display text: `/me waves` renders as `<fromName> waves`
     /// in local chat; regular lines render verbatim.
-    public var displayText: String {
+    var displayText: String {
         guard isEmote else { return text }
         let body = String(text.dropFirst(3)).trimmingCharacters(in: .whitespaces)
         if body.isEmpty { return text }
@@ -271,11 +253,11 @@ public struct ImThreadSummary: Identifiable, Equatable {
     }
 }
 
-public enum ImThreadBuilder {
+public extension ImThreadBuilder {
     /// Group IM messages by `partnerId`, resolve each partner's best
     /// display name from known names or incoming message headers, and
     /// sort newest-first (tie-break by partner name, then UUID).
-    public static func buildThreads(
+    static func buildThreads(
         messages: [ImMessageDescriptor],
         knownNames: [UUID: String] = [:],
         detachedPartners: Set<UUID> = []
