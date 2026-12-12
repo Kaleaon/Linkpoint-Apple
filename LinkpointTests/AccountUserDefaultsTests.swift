@@ -182,7 +182,7 @@ final class AccountUserDefaultsTests: XCTestCase {
 
     // MARK: - LodPreferences
 
-    func testLodPreferencesKeyDefaultsCorruptAndLoadOnlyClamping() throws {
+    func testLodPreferencesKeyDefaultsCorruptAndSymmetricClamping() throws {
         let (defaults, suiteName) = makeIsolatedDefaults()
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
@@ -212,23 +212,29 @@ final class AccountUserDefaultsTests: XCTestCase {
             custom
         )
 
-        // Load-only clamping: save writes raw values, load clamps them.
+        // Symmetric clamping: save clamps before writing to UserDefaults.
         let outOfRange = LodPreferences(lodFactor: 10.0, drawDistance: 2048, showLodDebug: true)
         outOfRange.save(gridKey: gridKey, name: name, defaults: defaults)
 
         let rawSavedData = try XCTUnwrap(defaults.data(forKey: key))
         let rawSaved = try JSONDecoder().decode(LodPreferences.self, from: rawSavedData)
-        XCTAssertEqual(rawSaved, outOfRange)
+        XCTAssertEqual(rawSaved.lodFactor, LodPreferences.maxLodFactor, accuracy: 0.001)
+        XCTAssertEqual(rawSaved.drawDistance, LodPreferences.maxDrawDistance)
+        XCTAssertTrue(rawSaved.showLodDebug)
 
         let loaded = LodPreferences.load(gridKey: gridKey, name: name, defaults: defaults)
-        XCTAssertEqual(loaded.lodFactor, LodPreferences.maxLodFactor, accuracy: 0.001)
-        XCTAssertEqual(loaded.drawDistance, LodPreferences.maxDrawDistance)
-        XCTAssertTrue(loaded.showLodDebug)
+        XCTAssertEqual(loaded, outOfRange.clamped())
+
+        // Load also clamps raw out-of-range JSON already on disk.
+        let unclampedData = try JSONEncoder().encode(outOfRange)
+        defaults.set(unclampedData, forKey: key)
+        let loadedFromRaw = LodPreferences.load(gridKey: gridKey, name: name, defaults: defaults)
+        XCTAssertEqual(loadedFromRaw, outOfRange.clamped())
     }
 
     // MARK: - CachePreferences
 
-    func testCachePreferencesKeyDefaultsCorruptAndLoadOnlyClamping() throws {
+    func testCachePreferencesKeyDefaultsCorruptAndSymmetricClamping() throws {
         let (defaults, suiteName) = makeIsolatedDefaults()
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
@@ -261,7 +267,7 @@ final class AccountUserDefaultsTests: XCTestCase {
             custom
         )
 
-        // Load-only clamping: save writes raw values, load clamps limit and sanitizes buckets.
+        // Symmetric clamping: save clamps limit and sanitizes buckets before writing.
         let outOfRange = CachePreferences(
             totalLimitMb: 1,
             isEnabled: true,
@@ -271,13 +277,19 @@ final class AccountUserDefaultsTests: XCTestCase {
 
         let rawSavedData = try XCTUnwrap(defaults.data(forKey: key))
         let rawSaved = try JSONDecoder().decode(CachePreferences.self, from: rawSavedData)
-        XCTAssertEqual(rawSaved, outOfRange)
+        XCTAssertEqual(rawSaved.totalLimitMb, AssetCacheManager.minTotalCacheMb)
+        XCTAssertNil(rawSaved.bucketEnabled["unknown_bucket"])
+        XCTAssertEqual(rawSaved.bucketEnabled[CacheBucket.sounds.dirName], false)
+        XCTAssertEqual(rawSaved.bucketEnabled[CacheBucket.textures.dirName], true)
 
         let loaded = CachePreferences.load(gridKey: gridKey, name: name, defaults: defaults)
-        XCTAssertEqual(loaded.totalLimitMb, AssetCacheManager.minTotalCacheMb)
-        XCTAssertNil(loaded.bucketEnabled["unknown_bucket"])
-        XCTAssertEqual(loaded.bucketEnabled[CacheBucket.sounds.dirName], false)
-        XCTAssertEqual(loaded.bucketEnabled[CacheBucket.textures.dirName], true)
+        XCTAssertEqual(loaded, outOfRange.clamped())
+
+        // Load also clamps raw out-of-range JSON already on disk.
+        let unclampedData = try JSONEncoder().encode(outOfRange)
+        defaults.set(unclampedData, forKey: key)
+        let loadedFromRaw = CachePreferences.load(gridKey: gridKey, name: name, defaults: defaults)
+        XCTAssertEqual(loadedFromRaw, outOfRange.clamped())
     }
 
     // MARK: - InventoryFavouritesStore
@@ -312,4 +324,36 @@ final class AccountUserDefaultsTests: XCTestCase {
             ids
         )
     }
+
+    #if !canImport(LinkpointCore)
+    // MARK: - MacroPreferences (app target only; imports linkpoint_base)
+
+    func testMacroPreferencesSymmetricClamping() throws {
+        let (defaults, suiteName) = makeIsolatedDefaults()
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let gridKey = "agni"
+        let name = "Macro Tester"
+        let key = MacroPreferences.prefsKey(gridKey: gridKey, name: name)
+        XCTAssertEqual(key, "linkpoint.macros.agni:Macro Tester")
+
+        let outOfRange = MacroPreferences(
+            automationScriptName: "",
+            commandPrefix: "",
+            acceptLslCommands: true,
+            lslCommandPrefix: "",
+            maxStepsPerRun: 999_999
+        )
+        outOfRange.save(gridKey: gridKey, name: name, defaults: defaults)
+
+        let rawSavedData = try XCTUnwrap(defaults.data(forKey: key))
+        let rawSaved = try JSONDecoder().decode(MacroPreferences.self, from: rawSavedData)
+        XCTAssertEqual(rawSaved, outOfRange.clamped())
+
+        let unclampedData = try JSONEncoder().encode(outOfRange)
+        defaults.set(unclampedData, forKey: key)
+        let loadedFromRaw = MacroPreferences.load(gridKey: gridKey, name: name, defaults: defaults)
+        XCTAssertEqual(loadedFromRaw, outOfRange.clamped())
+    }
+    #endif
 }

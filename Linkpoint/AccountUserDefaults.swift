@@ -65,3 +65,64 @@ enum AccountUserDefaults {
         defaults.set(value, forKey: key(domain: domain, gridKey: gridKey, name: name))
     }
 }
+
+/// Protocol for per-account `Codable` preferences persisted as JSON in `UserDefaults`.
+///
+/// Conforming types declare `prefsDomain` and `default`, and optionally override
+/// `normalizedForPersistence()` (e.g. returning `clamped()`) so values are normalized
+/// symmetrically on both `load` and `save`.
+protocol AccountJSONPreferences: Codable {
+    /// Preference domain segment in `"linkpoint.<prefsDomain>.<gridKey>:<name>"`.
+    static var prefsDomain: String { get }
+
+    /// Default value returned when no preference is stored or stored data is corrupt.
+    static var `default`: Self { get }
+
+    /// Normalize or clamp values before saving and after loading.
+    /// Defaults to returning `self` unchanged.
+    func normalizedForPersistence() -> Self
+}
+
+extension AccountJSONPreferences {
+    func normalizedForPersistence() -> Self {
+        self
+    }
+
+    /// One key per account: `"linkpoint.<prefsDomain>.<gridKey>:<name>"`.
+    static func prefsKey(gridKey: String, name: String) -> String {
+        AccountUserDefaults.key(domain: prefsDomain, gridKey: gridKey, name: name)
+    }
+
+    /// Load the stored preferences for an account, or `default` when nothing
+    /// was stored or stored data is corrupt, normalized via `normalizedForPersistence()`.
+    static func load(
+        gridKey: String,
+        name: String,
+        defaults: UserDefaults = .standard
+    ) -> Self {
+        AccountUserDefaults.loadJSON(
+            Self.self,
+            domain: prefsDomain,
+            gridKey: gridKey,
+            name: name,
+            defaultValue: .default,
+            defaults: defaults
+        ).normalizedForPersistence()
+    }
+
+    /// Normalize via `normalizedForPersistence()` and persist these preferences
+    /// for an account.
+    func save(
+        gridKey: String,
+        name: String,
+        defaults: UserDefaults = .standard
+    ) {
+        AccountUserDefaults.saveJSON(
+            normalizedForPersistence(),
+            domain: Self.prefsDomain,
+            gridKey: gridKey,
+            name: name,
+            defaults: defaults
+        )
+    }
+}

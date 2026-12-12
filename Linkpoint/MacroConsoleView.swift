@@ -62,8 +62,8 @@ struct MacroConsoleView: View {
                     TextEditor(text: $scriptText)
                         .linkpointFont(.body, design: .monospaced)
                         .frame(minHeight: 180)
-                        .autocapitalization(.none)
-                        .disableAutocorrection(true)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
                         .accessibilityLabel("Automation script editor")
                     HStack {
                         Button("Save script") {
@@ -104,8 +104,8 @@ struct MacroConsoleView: View {
                 Section {
                     HStack {
                         TextField("/lua say \"Hello\"", text: $commandLine)
-                            .autocapitalization(.none)
-                            .disableAutocorrection(true)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
                             .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                             .accessibilityLabel("Single macro command")
                         Button("Run") {
@@ -183,13 +183,13 @@ struct MacroConsoleView: View {
 
                 Section {
                     TextField("Command prefix", text: $settings.commandPrefix)
-                        .autocapitalization(.none)
-                        .disableAutocorrection(true)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                         .accessibilityLabel("Command prefix")
                     TextField("Script file name", text: $settings.automationScriptName)
-                        .autocapitalization(.none)
-                        .disableAutocorrection(true)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                         .accessibilityLabel("Script file name")
                     Stepper("Max steps per run: \(settings.maxStepsPerRun)", value: $settings.maxStepsPerRun, in: MacroPreferences.maxStepsRange)
@@ -202,8 +202,8 @@ struct MacroConsoleView: View {
                             : "OFF is the safe default: another resident's object cannot drive your viewer. LSL lines are refused while this is off."
                     )
                     TextField("LSL prefix", text: $settings.lslCommandPrefix)
-                        .autocapitalization(.none)
-                        .disableAutocorrection(true)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                         .accessibilityLabel("LSL command prefix")
                     Button("Save settings") {
