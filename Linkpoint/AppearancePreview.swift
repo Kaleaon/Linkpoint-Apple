@@ -149,14 +149,14 @@ struct LiveDesignPreviewCard: View {
                         AppearancePreviewBadge(
                             text: crtEffectsEnabled ? "CRT ON" : "CRT OFF",
                             accent: crtEffectsEnabled
-                                ? theme.scheme.ok
+                                ? theme.extra.ok
                                 : theme.scheme.onSurfaceVariant,
                             layout: layout
                         )
                     } else {
                         AppearancePreviewBadge(
                             text: palette.light ? "Daylight" : "Dark",
-                            accent: theme.scheme.info,
+                            accent: theme.extra.info,
                             layout: layout
                         )
                     }
