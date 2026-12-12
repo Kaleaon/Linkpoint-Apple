@@ -879,7 +879,7 @@ final class SessionBridge {
                 completion(MacroRunSummary(outcomeText: "failed", stepsUsed: 0, logLines: [], errorText: "Not connected"))
                 return
             }
-            session.runMacro(script: text, source: .localFile) { result, error in
+            session.runMacro(text: text, source: .localFile) { result, error in
                 Task { @MainActor in
                     if let error {
                         completion(MacroRunSummary(outcomeText: "failed", stepsUsed: 0, logLines: [], errorText: error.localizedDescription))
@@ -958,14 +958,17 @@ final class SessionBridge {
             self?.session?.resolvedLanguage()
         }
         renderingSettingsStore.onApplyCoreLanguagePreference = { [weak self] pref in
-            self?.session?.updateLanguagePreference(pref: pref.toBase())
+            self?.session?.updateLanguagePreference(preference: pref.toBase())
         }
         renderingSettingsStore.onPushCoreAgentLanguage = { [weak self] pref, completion in
             guard let session = self?.session else {
                 completion(.noSession)
                 return
             }
-            session.pushAgentLanguage(pref: pref.toBase()) { ok, _ in
+            // Base has no pushAgentLanguage(pref:): apply the
+            // preference, then POST via updateAgentLanguage().
+            session.updateLanguagePreference(preference: pref.toBase())
+            session.updateAgentLanguage { ok, _ in
                 completion(ok?.boolValue == true ? .sent : .noCap)
             }
         }
@@ -2793,14 +2796,9 @@ final class SessionBridge {
             }
         }
 
-        FlowBridge.collectStateFlow(
-            session.activeGestureIds,
-            as: Set<AnyHashable>.self,
-            in: flowSubscriptions
-        ) { [weak commerceInventoryStore] rawGestures in
-            let parsed = Set((rawGestures ?? []).compactMap { UUID(uuidString: "\($0)") })
-            commerceInventoryStore?.applyActiveGestureIds(parsed)
-        }
+        // Base ViewerSession exposes no activeGestureIds flow
+        // (GesturePlayer is private) — active-gesture state is
+        // owed a base surface (U-67); do not invent one here.
 
         FlowBridge.collectStateFlow(
             session.capabilities,
