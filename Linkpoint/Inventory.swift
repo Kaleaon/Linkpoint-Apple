@@ -96,6 +96,9 @@
 // Apple build.
 
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 #if canImport(linkpoint_base)
 import linkpoint_base
 #endif
@@ -123,8 +126,18 @@ struct InventoryFolderInfo: Identifiable, Equatable, Hashable {
 
 /// One item as the shell sees it — the base `InventoryItem` fields
 /// the workspace renders or acts on (id / parentId / name /
-/// assetType / description / assetId). Permissions, sale info and
-/// flags stay in the base record; the shell never edits them.
+/// assetType / description / assetId / invType / flags).
+///
+/// Mirror cycle 462 (Android PR #117A core c99b1162): the item
+/// also carries the authentic metadata Android added — creator /
+/// owner / lastOwner / group ids, groupOwned, the five permission
+/// masks, saleType / salePrice, creationDate and crc32 — with
+/// Android's exact defaults (null ids, base/owner/nextOwner masks
+/// 0x7FFFFFFF, group/everyone 0, sale 0/0, creation 0, crc 0 =
+/// compute). `invType` / `flags` ride along (Android already had
+/// them; the shell snapshot dropped them). All defaulted, so every
+/// existing construction site is unchanged. CRC / streaming /
+/// buy logic lives in InventoryStreamingPolicy.swift.
 struct InventoryItemInfo: Identifiable, Equatable, Hashable {
     let id: UUID
     let parentId: UUID
@@ -132,6 +145,55 @@ struct InventoryItemInfo: Identifiable, Equatable, Hashable {
     let assetType: Int
     let description: String
     let assetId: UUID?
+    var invType: Int = 0
+    var flags: Int = 0
+    var creatorId: UUID = InventoryStreaming.nullUuid
+    var ownerId: UUID = InventoryStreaming.nullUuid
+    var lastOwnerId: UUID = InventoryStreaming.nullUuid
+    var groupId: UUID = InventoryStreaming.nullUuid
+    var groupOwned: Bool = false
+    var baseMask: UInt32 = 0x7FFFFFFF
+    var ownerMask: UInt32 = 0x7FFFFFFF
+    var groupMask: UInt32 = 0
+    var everyoneMask: UInt32 = 0
+    var nextOwnerMask: UInt32 = 0x7FFFFFFF
+    var saleType: Int = 0
+    var salePrice: Int = 0
+    var creationDate: Int32 = 0
+    var crc32: UInt32 = 0
+
+    /// Authentic CRC32 for UDP messages (`RezObject` /
+    /// `UpdateCreateInventoryItem`), computed per
+    /// `LLInventoryItem::getCRC32()` when `crc32` is 0
+    /// (Android `effectiveCrc32` verbatim).
+    var effectiveCrc32: UInt32 {
+        crc32 != 0 ? crc32 : computeCrc32()
+    }
+
+    func computeCrc32() -> UInt32 {
+        InventoryStreaming.computeCrc32(
+            itemId: id, parentId: parentId,
+            creatorId: creatorId, ownerId: ownerId,
+            lastOwnerId: lastOwnerId, groupId: groupId,
+            baseMask: baseMask, ownerMask: ownerMask,
+            everyoneMask: everyoneMask, groupMask: groupMask,
+            nextOwnerMask: nextOwnerMask,
+            assetId: assetId ?? InventoryStreaming.nullUuid,
+            assetType: assetType, invType: invType,
+            flags: flags, salePrice: salePrice,
+            saleType: saleType, creationDate: creationDate)
+    }
+
+    func toWearablePolicyItem() -> WearableResolutionPolicy.Item {
+        WearableResolutionPolicy.Item(
+            id: id,
+            name: name,
+            assetType: assetType,
+            invType: invType,
+            description: description,
+            assetId: assetId,
+            flags: flags)
+    }
 }
 
 /// A value-type copy of the base `InventoryState` (rootId /
@@ -186,7 +248,9 @@ struct InventorySnapshot: Equatable {
                     name: item.name,
                     assetType: Int(item.assetType),
                     description: item.description_,
-                    assetId: item.assetId.map { UUID(uuidString: "\($0)") } ?? nil)
+                    assetId: item.assetId.map { UUID(uuidString: "\($0)") } ?? nil,
+                    invType: Int(item.invType),
+                    flags: Int(item.flags))
             }
         }
         self.items = items
@@ -207,12 +271,94 @@ struct InventorySnapshot: Equatable {
         folders.values.first { $0.typeDefault == 14 }?.id
     }
 
+    /// Returns the Current Outfit system folder (`FT_CURRENT_OUTFIT = 46`),
+    /// if present in the folder skeleton.
+    func currentOutfitFolderId() -> UUID? {
+        folders.values.first { $0.typeDefault == AgentWearablesFoundationPolicy.ftCurrentOutfit }?.id
+    }
+
+    /// Returns the My Outfits system folder (`FT_MY_OUTFITS = 48`),
+    /// if present in the folder skeleton.
+    func myOutfitsFolderId() -> UUID? {
+        folders.values.first { $0.typeDefault == AgentWearablesFoundationPolicy.ftMyOutfits }?.id
+    }
+
+    /// Builds a deterministically ordered `WearableResolutionPolicy.Inventory`
+    /// across all loaded folders so `AT_LINK` chains resolve consistently.
+    func toWearablePolicyInventory() -> WearableResolutionPolicy.Inventory {
+        let sortedFolderIds = items.keys.sorted { $0.uuidString < $1.uuidString }
+        var flattened: [WearableResolutionPolicy.Item] = []
+        for folderId in sortedFolderIds {
+            if let list = items[folderId] {
+                flattened.append(contentsOf: list.map { $0.toWearablePolicyItem() })
+            }
+        }
+        return WearableResolutionPolicy.Inventory(items: flattened)
+    }
+
+    /// Follows `AT_LINK` (24) chains across loaded folders using
+    /// `WearableResolutionPolicy.Inventory.resolveItem(_:)`.
+    func resolveLinkedItem(_ item: InventoryItemInfo) -> InventoryItemInfo {
+        let resolved = toWearablePolicyInventory().resolveItem(item.toWearablePolicyItem())
+        if resolved.id == item.id { return item }
+        for list in items.values {
+            if let match = list.first(where: { $0.id == resolved.id }) {
+                return match
+            }
+        }
+        return item
+    }
+
+    /// Follows `AT_LINK` (24) chains and returns the target UUID even
+    /// when the final target item is not yet loaded.
+    func linkTargetId(_ item: InventoryItemInfo) -> UUID {
+        toWearablePolicyInventory().linkTargetId(item.toWearablePolicyItem())
+    }
+
+    /// Effective asset type after `AT_LINK` resolution and `invType`/`flags`
+    /// fallback (exact `WearableResolutionPolicy` table).
+    func effectiveAssetType(_ item: InventoryItemInfo) -> Int {
+        toWearablePolicyInventory().effectiveAssetType(item.toWearablePolicyItem())
+    }
+
+    /// Resolves which of the 17 wearable slots `item` belongs to,
+    /// using `worn` first, then `invType`/`flags`, then guarded fallback.
+    func resolveWearableSlot(
+        _ item: InventoryItemInfo,
+        worn: [WearableResolutionPolicy.Worn] = []
+    ) -> WearableResolutionPolicy.Slot? {
+        WearableResolutionPolicy.resolveWearableSlot(
+            item.toWearablePolicyItem(),
+            inventory: toWearablePolicyInventory(),
+            worn: worn)
+    }
+
+    /// Classifies `item` as one of the 17 wearable slots, an attachment
+    /// (object 6 / mesh 49), or ignored.
+    func classifyOutfitItem(
+        _ item: InventoryItemInfo,
+        worn: [WearableResolutionPolicy.Worn] = []
+    ) -> WearableResolutionPolicy.OutfitClass {
+        WearableResolutionPolicy.classifyOutfitItem(
+            item.toWearablePolicyItem(),
+            inventory: toWearablePolicyInventory(),
+            worn: worn)
+    }
+
     /// True when [folderId] is the root folder or carries a
     /// protected system `typeDefault != -1`.
     func isProtectedFolder(_ folderId: UUID) -> Bool {
         if folderId == rootId { return true }
         guard let folder = folders[folderId] else { return false }
         return folder.isProtectedDefault
+    }
+
+    /// True when [folderId] is eligible for folder purge (Empty Trash /
+    /// Lost and Found): only Trash (`typeDefault == 14`) and Lost and
+    /// Found (`typeDefault == 16`) allow purging their descendants.
+    func canPurgeFolder(_ folderId: UUID) -> Bool {
+        guard let folder = folders[folderId] else { return false }
+        return folder.typeDefault == 14 || folder.typeDefault == 16
     }
 
     /// Cycle-safe check returning true when [folderOrAncestorId]
@@ -442,6 +588,9 @@ struct InventoryActionCapabilities: Equatable {
     let canMoveToTrash: Bool
     let canDeletePermanentlyWithConfirm: Bool
     let canEmptyTrashWithConfirm: Bool
+    let canWearOrAttach: Bool
+    let canRezInWorld: Bool
+    let canToggleGestureActive: Bool
 }
 
 struct InventoryVisibleEntries: Equatable {
@@ -543,9 +692,17 @@ enum InventoryActionLogic {
                 canMove: !protectedFolder,
                 canMoveToTrash: !protectedFolder && trashId != nil && !inTrash && !isTrashRoot,
                 canDeletePermanentlyWithConfirm: !protectedFolder && (inTrash || trashId == nil),
-                canEmptyTrashWithConfirm: isTrashRoot)
+                canEmptyTrashWithConfirm: isTrashRoot,
+                canWearOrAttach: false,
+                canRezInWorld: false,
+                canToggleGestureActive: false)
         case .item(let item):
             let inTrash = state.isItemInTrash(item)
+            let canWearOrAttach = item.assetType == assetClothing
+                || item.assetType == assetBodyPart
+                || item.assetType == assetObject
+            let canRezInWorld = item.assetType == assetObject
+            let canToggleGestureActive = item.assetType == assetGesture
             return InventoryActionCapabilities(
                 isProtectedSystemFolder: false,
                 isTrashRootFolder: false,
@@ -554,8 +711,184 @@ enum InventoryActionLogic {
                 canMove: true,
                 canMoveToTrash: trashId != nil && !inTrash,
                 canDeletePermanentlyWithConfirm: inTrash || trashId == nil,
-                canEmptyTrashWithConfirm: false)
+                canEmptyTrashWithConfirm: false,
+                canWearOrAttach: canWearOrAttach,
+                canRezInWorld: canRezInWorld,
+                canToggleGestureActive: canToggleGestureActive)
         }
+    }
+}
+
+// MARK: - Multi-select bulk organisation & deep search logic
+
+/// Pure, testable selection state for bulk inventory actions (Move to
+/// Folder, Move to Trash, Delete Permanently). Protected system folders
+/// (`typeDefault != -1` or `rootId`) are never selectable.
+struct InventoryBulkSelection: Equatable {
+    var selectedFolderIds: Set<UUID> = []
+    var selectedItemIds: Set<UUID> = []
+
+    var count: Int { selectedFolderIds.count + selectedItemIds.count }
+    var isEmpty: Bool { count == 0 }
+
+    func contains(folderId: UUID) -> Bool {
+        selectedFolderIds.contains(folderId)
+    }
+
+    func contains(itemId: UUID) -> Bool {
+        selectedItemIds.contains(itemId)
+    }
+
+    /// Protected system folders (root or `typeDefault != -1`) cannot be
+    /// selected for bulk move, trash, or permanent delete.
+    func canSelectFolder(_ folderId: UUID, in snapshot: InventorySnapshot) -> Bool {
+        !snapshot.isProtectedFolder(folderId)
+    }
+
+    /// Toggles selection of [folderId]. Returns false and leaves
+    /// selection unchanged when [folderId] is a protected system folder.
+    @discardableResult
+    mutating func toggleFolder(_ folderId: UUID, in snapshot: InventorySnapshot) -> Bool {
+        if selectedFolderIds.contains(folderId) {
+            selectedFolderIds.remove(folderId)
+            return true
+        }
+        guard canSelectFolder(folderId, in: snapshot) else { return false }
+        selectedFolderIds.insert(folderId)
+        return true
+    }
+
+    mutating func toggleItem(_ itemId: UUID) {
+        if selectedItemIds.contains(itemId) {
+            selectedItemIds.remove(itemId)
+        } else {
+            selectedItemIds.insert(itemId)
+        }
+    }
+
+    mutating func clear() {
+        selectedFolderIds.removeAll()
+        selectedItemIds.removeAll()
+    }
+
+    /// Drops any selected folder or item that no longer exists in
+    /// [snapshot] or became protected.
+    mutating func prune(against snapshot: InventorySnapshot) {
+        selectedFolderIds = selectedFolderIds.filter { id in
+            snapshot.folders[id] != nil && !snapshot.isProtectedFolder(id)
+        }
+        var knownItems = Set<UUID>()
+        for list in snapshot.items.values {
+            for item in list { knownItems.insert(item.id) }
+        }
+        selectedItemIds = selectedItemIds.filter { knownItems.contains($0) }
+    }
+
+    /// Eligible destination folders for bulk move: excludes Trash,
+    /// Trash descendants, and every selected folder's own subtree
+    /// (cycle guard).
+    func eligibleMoveTargets(in snapshot: InventorySnapshot) -> [InventoryFolderInfo] {
+        snapshot.eligibleMoveTargets(movingFolderId: nil).filter { candidate in
+            !selectedFolderIds.contains { movingId in
+                snapshot.isInSubtree(candidate.id, movingId)
+            }
+        }
+    }
+
+    /// Resolves selected folders and items into non-redundant targets:
+    /// skips protected folders and skips any entry whose ancestor folder
+    /// is already selected so bulk operations never double-process a subtree.
+    func resolvedTargets(in snapshot: InventorySnapshot) -> [InventoryTarget] {
+        let validFolders = selectedFolderIds.compactMap { id -> InventoryFolderInfo? in
+            guard let folder = snapshot.folders[id], !snapshot.isProtectedFolder(id) else { return nil }
+            return folder
+        }
+        let validFolderSet = Set(validFolders.map(\.id))
+        let topLevelFolders = validFolders.filter { folder in
+            guard let parentId = folder.parentId else { return true }
+            return !validFolderSet.contains { ancestor in
+                ancestor != folder.id && snapshot.isInSubtree(parentId, ancestor)
+            }
+        }.sorted(by: inventoryNameOrder)
+
+        var seenItems = Set<UUID>()
+        var matchedItems: [InventoryItemInfo] = []
+        for list in snapshot.items.values {
+            for item in list where selectedItemIds.contains(item.id) && seenItems.insert(item.id).inserted {
+                let underSelectedFolder = validFolderSet.contains { folderId in
+                    snapshot.isInSubtree(item.parentId, folderId)
+                }
+                if !underSelectedFolder {
+                    matchedItems.append(item)
+                }
+            }
+        }
+        matchedItems.sort(by: inventoryNameOrder)
+
+        return topLevelFolders.map(InventoryTarget.folder) + matchedItems.map(InventoryTarget.item)
+    }
+
+    /// True when the grid has a Trash folder and at least one selected
+    /// target is not already in Trash.
+    func canMoveToTrash(in snapshot: InventorySnapshot) -> Bool {
+        guard snapshot.trashFolderId() != nil else { return false }
+        return resolvedTargets(in: snapshot).contains { target in
+            switch target {
+            case .folder(let folder):
+                return !snapshot.isFolderInTrash(folder.id) && folder.typeDefault != 14
+            case .item(let item):
+                return !snapshot.isItemInTrash(item)
+            }
+        }
+    }
+
+    /// True when at least one non-protected folder or item is selected.
+    func canDeletePermanently(in snapshot: InventorySnapshot) -> Bool {
+        !resolvedTargets(in: snapshot).isEmpty
+    }
+}
+
+/// Pure helpers for throttled, cancellable deep search across unloaded
+/// inventory folders.
+enum InventoryDeepSearchLogic {
+    /// Maximum number of concurrent `fetchInventoryFolder` calls during
+    /// deep search so large inventories do not stall the session.
+    static let maxConcurrentFetches = 3
+
+    /// Returns known folder UUIDs that have not yet been fetched,
+    /// excluding any in [excluded]. Ordered breadth-first from `rootId`
+    /// (with deterministic name order per level) so shallow folders load
+    /// first.
+    static func unloadedFolderIds(
+        in snapshot: InventorySnapshot,
+        excluding excluded: Set<UUID> = []
+    ) -> [UUID] {
+        var visited = Set<UUID>()
+        var result: [UUID] = []
+
+        if let rootId = snapshot.rootId, snapshot.folders[rootId] != nil {
+            var queue: [UUID] = [rootId]
+            visited.insert(rootId)
+            while !queue.isEmpty {
+                let current = queue.removeFirst()
+                if !snapshot.loaded.contains(current) && !excluded.contains(current) {
+                    result.append(current)
+                }
+                for child in snapshot.children(of: current) where visited.insert(child.id).inserted {
+                    queue.append(child.id)
+                }
+            }
+        }
+
+        let orphans = snapshot.folders.values
+            .filter { !visited.contains($0.id) }
+            .sorted(by: inventoryNameOrder)
+        for folder in orphans {
+            if !snapshot.loaded.contains(folder.id) && !excluded.contains(folder.id) {
+                result.append(folder.id)
+            }
+        }
+        return result
     }
 }
 
@@ -729,6 +1062,28 @@ enum NotecardParser {
             return false
         }
         return true
+    }
+}
+
+/// Ephemeral `URLSession` configuration and request factory for
+/// fetching notecards over the region `ViewerAsset` capability URL.
+/// Disables `URLCache` and cookie storage so bearer capability URLs
+/// and private notecard payloads are never persisted to disk.
+enum NotecardFetchSession {
+    static func makeConfiguration() -> URLSessionConfiguration {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.urlCache = nil
+        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        configuration.httpCookieStorage = nil
+        return configuration
+    }
+
+    static func makeSession() -> URLSession {
+        URLSession(configuration: makeConfiguration())
+    }
+
+    static func makeRequest(url: URL) -> URLRequest {
+        URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
     }
 }
 

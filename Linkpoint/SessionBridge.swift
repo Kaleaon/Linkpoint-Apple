@@ -379,6 +379,21 @@ enum LoginState: Equatable {
     case needsMfa(message: String)
     case failed(message: String)
     case connected(ConnectedSession)
+
+    var attemptPhase: LoginAttemptPhase {
+        switch self {
+        case .idle:
+            return .idle
+        case .working:
+            return .working
+        case .needsMfa:
+            return .needsMfa
+        case .failed:
+            return .failed
+        case .connected:
+            return .connected
+        }
+    }
 }
 
 /// What the connected screen needs from a LoginResult. The full
@@ -505,6 +520,10 @@ final class SessionBridge: ObservableObject {
     /// root gate alert and the Updates sheet read the same state.
     /// iOS has no in-app installer — see docs/SELF-UPDATE-IOS.md.
     let updates = AppUpdateController()
+    /// Single-source wearables & COF coordinator shared by
+    /// `OutfitsView` and `InventoryView`. Holds `self` weakly via
+    /// `WearablesTransport` so there is no retain cycle.
+    lazy var wearablesController: WearablesController = WearablesController(transport: self)
     @Published private(set) var state: LoginState = .idle
     @Published private(set) var lastGridKey: String
     @Published private(set) var rememberedName: String
@@ -670,10 +689,17 @@ final class SessionBridge: ObservableObject {
     /// status unknown, or unavailable with a reason. Starts
     /// `.unknown` and is refreshed from the core's
     /// `voice.availability` flow (see `refreshVoiceAvailability`).
-    /// `.webRTC` means the gate ALLOWS voice, never that a call is
-    /// up — no voice engine is installed in this shell yet, so no
-    /// live voice session can exist behind this value.
     @Published private(set) var voiceAvailability: VoiceAvailability = .unknown
+    /// Live WebRTC voice call state, driven by `session.voice.state`
+    /// and the installed `IosWebRtcVoiceEngine`.
+    @Published private(set) var voiceCallState: VoiceCallState = .idle
+    /// Whether the local microphone is muted for the active voice call.
+    @Published private(set) var voiceMicrophoneMuted: Bool = false
+    /// True when the user joined voice without microphone permission
+    /// (listen-only fallback per `WebRtcAdapterContract.listenOnlyWithoutMicrophone`).
+    @Published private(set) var voiceListenOnly: Bool = false
+    /// True while `AVAudioSession` reports an active audio interruption.
+    @Published private(set) var voiceAudioInterrupted: Bool = false
     /// Whether the local user may moderate nearby (spatial) voice
     /// right now (U-62): the core's `isNearbyChatModerator` over the
     /// core's `moderationContext()`, re-read fresh whenever the
@@ -777,6 +803,15 @@ final class SessionBridge: ObservableObject {
     /// No session push — the axes feed the world view's
     /// movement dispatch when it lands, not the core.
     let worldInputController = WorldInputController()
+    /// Viewport focus + pointer capture controller driving `worldInputController`.
+    /// `viewportFocused` defaults `false` per D-WF-IOS-1.
+    lazy var worldInputFocusController = WorldInputFocusController(input: worldInputController)
+    /// Live `GCController` observer and input binder for `worldInputController`.
+    private lazy var gameControllerBridge = GameControllerInputBridge(controller: worldInputController)
+    /// Shared `AVAudioSession` coordinator owned by the app shell.
+    private let audioSessionCoordinator = AvAudioSessionCoordinator()
+    /// Active iOS WebRTC voice engine installed on `session.voice.engine`.
+    private var voiceEngine: IosWebRtcVoiceEngine?
     /// The live minimap snapshot (U-79, mirror cycle 44): the
     /// region, self position, markers, waypoint and vector-grid
     /// flag the Minimap strip + the text-mode MARKERS section
@@ -1081,6 +1116,16 @@ final class SessionBridge: ObservableObject {
     /// common pre-login path persists straight to the remembered
     /// account's file instead.
     private var pendingPreLoginAppearance: AppearanceValue?
+    /// Dedicated ephemeral URLSession for notecard fetches so bearer
+    /// `ViewerAsset` capability URLs and private notecard payloads stay
+    /// out of `URLCache.shared` and persistent cookie storage. Reused
+    /// across fetches and invalidated on `deinit`.
+    private let notecardSession: URLSession = NotecardFetchSession.makeSession()
+
+    /// Exposes the active notecard URLSession configuration for unit tests.
+    var notecardSessionConfiguration: URLSessionConfiguration {
+        notecardSession.configuration
+    }
 
     /// Preference keys. Internal (not private) so LoginView can
     /// seed its fields from the same stored values without owning
@@ -1207,6 +1252,12 @@ final class SessionBridge: ObservableObject {
         )
         self.glowPreferences = GlowPreferences.load()
         self.glowOn = self.glowPreferences.enabled
+        // Start observing physical Bluetooth / MFi game controllers on launch.
+        self.gameControllerBridge.start()
+        // Dispatch AVAudioSession interruption notifications to @Published state on MainActor.
+        self.audioSessionCoordinator.onInterruptionChanged = { [weak self] interrupted in
+            self?.voiceAudioInterrupted = interrupted
+        }
         // GPU texture eviction (design §6): `didReceiveMemoryWarning`
         // is the iOS-only ADDITIONAL eviction trigger alongside the
         // budget rule — the OS tells us memory is scarce, so the
@@ -1241,6 +1292,10 @@ final class SessionBridge: ObservableObject {
         if AutoBugReporter.shouldAutoUpload() {
             flushBugReports()
         }
+    }
+
+    deinit {
+        notecardSession.invalidateAndCancel()
     }
 
     // MARK: - Grids
@@ -1315,8 +1370,9 @@ final class SessionBridge: ObservableObject {
     /// the request, run LoginClient.login, then start the session
     /// with the result. The MFA branch re-presents the login screen
     /// with the authenticator-code field (see LoginView).
-    func login(grid: linkpoint_base.Grid, name: String, password: String, start: String, mfaToken: String) {
-        guard case .idle = state, session == nil else { return }
+    func login(grid: linkpoint_base.Grid, name: String, password: String, start: String, mfaToken: String, rememberName: Bool) {
+        let phase = state.attemptPhase
+        guard canAttemptLogin(phase: phase, hasActiveSession: session != nil) else { return }
         // TPV compliance (mirror cycle 110, Android
         // ViewerHost.login, 41e8d244): never assert agree_to_tos
         // on the user's behalf. Login may proceed only after the
@@ -1327,6 +1383,7 @@ final class SessionBridge: ObservableObject {
             state = .failed(message: "Please read and accept \(grid.label)'s Terms of Service on the login screen before logging in.")
             return
         }
+        let resolvedMfaToken = effectiveLoginMfaToken(phase: phase, mfaToken: mfaToken)
         state = .working
         // TPV compliance (mirror cycle 110): the request carries
         // no viewerVersion / tosAccepted / criticalRead yet —
@@ -1341,7 +1398,7 @@ final class SessionBridge: ObservableObject {
             username: name,
             password: password,
             start: start,
-            mfaToken: mfaToken,
+            mfaToken: resolvedMfaToken,
             mfaHash: mfaHash(gridKey: grid.key, name: name),
             deviceId: deviceId,
             platformVersion: "iOS \(UIDevice.current.systemVersion)",
@@ -1351,7 +1408,7 @@ final class SessionBridge: ObservableObject {
             guard let self else { return }
             Task { @MainActor in
                 if let result {
-                    self.finishLogin(grid: grid, name: name, start: start, result: result)
+                    self.finishLogin(grid: grid, name: name, start: start, rememberName: rememberName, result: result)
                 } else if let failure = error as? LoginFailure {
                     // TODO(first-Xcode-build): pin the LoginFailure
                     // passthrough against the built framework — see
@@ -1383,7 +1440,8 @@ final class SessionBridge: ObservableObject {
         }
     }
 
-    private func finishLogin(grid: linkpoint_base.Grid, name: String, start: String, result: LoginResult) {
+    private func finishLogin(grid: linkpoint_base.Grid, name: String, start: String, rememberName: Bool, result: LoginResult) {
+        self.rememberName = rememberName
         if let hash = result.mfaHash, rememberName {
             saveMfaHash(hash, gridKey: grid.key, name: name)
         }
@@ -1435,6 +1493,17 @@ final class SessionBridge: ObservableObject {
         )
         self.session = session
         self.sessionCreatedAt = createdAt
+        // U-32: install the concrete iOS WebRTC voice engine once per session
+        // creation, immediately after `self.session` is assigned.
+        self.voiceEngine?.release()
+        let engine = IosWebRtcVoiceEngine(audioSession: self.audioSessionCoordinator)
+        session.voice.engine = engine
+        session.voice.gridKey = grid.key
+        self.voiceEngine = engine
+        self.voiceCallState = .idle
+        self.voiceMicrophoneMuted = false
+        self.voiceListenOnly = false
+        self.voiceAudioInterrupted = false
         // Script dialogs (mirror cycle 37): a new session starts
         // with an empty queue (the trunk's connect-clear) — a dialog
         // from the last session never survives into the next.
@@ -1452,12 +1521,21 @@ final class SessionBridge: ObservableObject {
         // no balance, no notices and no open payment target.
         clearPaymentState()
         inventorySnapshot = InventorySnapshot()
+        wearablesController.resetForLogin()
+        activeGestureIds = []
         // connect/logout return Unit, so their exported completion
         // handlers carry only the error (no result parameter).
         session.connect(result: result) { [weak self] error in
             guard let self else { return }
             Task { @MainActor in
                 if let error {
+                    self.session?.voice.engine = nil
+                    self.voiceEngine?.release()
+                    self.voiceEngine = nil
+                    self.voiceCallState = .idle
+                    self.voiceMicrophoneMuted = false
+                    self.voiceListenOnly = false
+                    self.voiceAudioInterrupted = false
                     self.session = nil
                     self.sessionCreatedAt = nil
                     self.state = .failed(message: "Could not connect: \(error.localizedDescription)")
@@ -1747,6 +1825,8 @@ final class SessionBridge: ObservableObject {
                 self.minimapAccount = nil
                 self.waypoint = nil
                 self.minimapSnapshot = nil
+                self.radarAutoPilotEngine.stop()
+                self.movementAutoPilotState = .idle
                 // E-5: the stored glow preference survives logout
                 // (global, NOT cleared on connect/disconnect)
                 // — only the live binding, the published
@@ -1809,6 +1889,8 @@ final class SessionBridge: ObservableObject {
                 // and any open payment target never survive logout.
                 self.clearPaymentState()
                 self.inventorySnapshot = InventorySnapshot()
+                self.wearablesController.resetForDisconnect()
+                self.activeGestureIds = []
                 // GPU texture eviction (design §6): a texture never
                 // survives logout into the next region — the store
                 // is per-session state.
@@ -1849,9 +1931,15 @@ final class SessionBridge: ObservableObject {
                 // next region — the mirror is per-session state.
                 self.teleportSessionStore.cancelTeleportSession()
                 self.teleportSession = nil
-                // Voice gate: the gate state belongs to the region
-                // just left — a logged-out shell reports unknown,
-                // never the previous region's answer.
+                // Voice gate & engine: tear down the installed WebRTC voice
+                // engine cleanly and reset call/gate state on logout.
+                session.voice.engine = nil
+                self.voiceEngine?.release()
+                self.voiceEngine = nil
+                self.voiceCallState = .idle
+                self.voiceMicrophoneMuted = false
+                self.voiceListenOnly = false
+                self.voiceAudioInterrupted = false
                 self.voiceAvailability = .unknown
                 // U-62: moderation state belongs to the session just
                 // left — the menu, the participant list, the self-
@@ -2891,6 +2979,9 @@ final class SessionBridge: ObservableObject {
     /// Shell AutoPilot state (trunk `autoPilot: StateFlow`,
     /// B346-2). Defaults Idle; manual input cancels it.
     @Published var movementAutoPilotState = AutoPilotState.idle
+    /// Pure AutoPilot state machine backing `followAvatar` /
+    /// `stopFollowingAvatar` from the radar resident action sheet.
+    private var radarAutoPilotEngine = AutoPilotEngine()
     /// Whether the last dispatch reached the grid (B346-1).
     @Published var movementWireState = MovementWireState.pendingBaseGapB346_1
     /// Last state handed to `setMovement` (nil until the loop
@@ -3754,18 +3845,19 @@ final class SessionBridge: ObservableObject {
     }
 
     /// Compute (and cache) the render plan for a marked object from
-    /// a supplied mesh — the renderer calls this per marked object
-    /// once its mesh exists. `eep` defaults to the trunk's default
-    /// water; the region/parcel EEP water feeds in here when the
-    /// environment sync exposes it (O85-4). Unmarked objects have no
-    /// settings and plan `.notWater` only through the mesh/surface
-    /// rules — the marker gate itself lives in
+    /// a supplied `PrimMesh` (`PrimVolume.build` for parametric prims,
+    /// `PrimMesh.triangulated()` for mesh/sculpt prims) — the renderer
+    /// calls this per marked object once its mesh exists. `eep` defaults
+    /// to the trunk's default water; the region/parcel EEP water feeds
+    /// in here when the environment sync exposes it (O85-4). Unmarked
+    /// objects have no settings and plan `.notWater` only through the
+    /// mesh/surface rules — the marker gate itself lives in
     /// `refreshWaterPrimMarkers`, as on the trunk.
     @discardableResult
     func planWaterPrim(
         objectId: UUID,
         input: WaterPrimObjectInput,
-        mesh: WaterPrimMesh,
+        mesh: PrimMesh,
         eep: WaterPrimEepWater = .defaultWater
     ) -> WaterPrimPlan {
         let settings = waterPrimSettings[objectId.uuidString] ?? WaterPrimSettings()
@@ -4894,6 +4986,10 @@ final class SessionBridge: ObservableObject {
     /// re-reads it after every fetch and every mutation.
     @Published private(set) var inventorySnapshot = InventorySnapshot()
 
+    /// Inventory item ids of gestures currently active on the simulator
+    /// this session, mirrored from the base `session.activeGestureIds`.
+    @Published private(set) var activeGestureIds: Set<UUID> = []
+
     /// Mirror cycle 342: Quick Unpacker progress (Android
     /// ViewerHost.unpackProgress). Published so InventoryView's
     /// banner renders it. D342.1 — the live flow cannot run
@@ -4902,15 +4998,10 @@ final class SessionBridge: ObservableObject {
     /// this same state machine.
     @Published var unpackProgress: UnpackProgressState = .idle
 
-    /// The base has NO purge verb (no `purgeInventoryFolder` in
-    /// ViewerSession, no `purgeFolder` in InventoryRepository /
-    /// UdpInventoryDataSource — BF-83-1). The trunk's Empty Trash
-    /// (AIS DELETE `category/{id}/children`, else UDP
-    /// PurgeInventoryDescendents) has no honest shell path until
-    /// the base lands it, so the view shows no Empty Trash row
-    /// and this stays false. Flip it only when the base verb
-    /// exists and `purgeInventoryFolder` below is wired to it.
-    let supportsPurgeInventoryFolder = false
+    /// Wired to the base `ViewerSession.purgeInventoryFolder` verb
+    /// (BF-83-1: AIS3 DELETE `category/{id}/children`, else UDP
+    /// `PurgeInventoryDescendents`). Enables Empty Trash in `InventoryView`.
+    let supportsPurgeInventoryFolder = true
 
     /// Re-reads the live base inventory state into the published
     /// snapshot. No-op while disconnected (the snapshot keeps
@@ -4918,6 +5009,14 @@ final class SessionBridge: ObservableObject {
     func refreshInventorySnapshot() {
         guard let session, let inv = session.inventory.value_ as? InventoryState else { return }
         inventorySnapshot = InventorySnapshot(inv)
+        if let rawGestures = session.activeGestureIds.value_ as? Set<AnyHashable> {
+            activeGestureIds = Set(rawGestures.compactMap { UUID(uuidString: "\($0)") })
+        }
+    }
+
+    /// True when the gesture with [itemId] is currently active on the simulator.
+    func isGestureActive(itemId: UUID) -> Bool {
+        activeGestureIds.contains(itemId)
     }
 
     /// Fetches one folder's contents (FetchInventoryDescendents2
@@ -4943,6 +5042,36 @@ final class SessionBridge: ObservableObject {
     /// ViewerHost.dismissUnpackProgress).
     func dismissUnpackProgress() {
         unpackProgress = .idle
+    }
+
+    /// Cycle 463 (#117B): manually delete a temporary rezzed
+    /// box kept in-world after an unconfirmed unpack (Android
+    /// ViewerHost.deleteUnpackedBox: delete if connected, then
+    /// Idle). D342.1: base has no deleteObject verb on iOS, so
+    /// this reports the honest pending error (box local id in
+    /// the reason) instead of pretending the box is gone.
+    func deleteUnpackedBox(localId: Int64) {
+        guard case .unconfirmed(let name, _, _) = unpackProgress else {
+            unpackProgress = .idle
+            return
+        }
+        unpackProgress = .error(
+            itemName: name,
+            reason: "Deleting the kept box (local id \(localId)) needs the base deleteObject verb — not yet available on iOS. The box is still in-world.")
+    }
+
+    /// Cycle 463 (#117B): Rez in World row (Android
+    /// session.rezInventoryItem, 2 m in front of avatar).
+    /// D342.1: no base rezInventoryItem verb on iOS — honest
+    /// pending error through the banner, never a fake rez.
+    func rezInventoryItemInWorld(item: InventoryItemInfo) {
+        guard case .connected = state, session != nil else {
+            unpackProgress = .error(itemName: item.name, reason: UnpackStepLabels.notConnected)
+            return
+        }
+        unpackProgress = .error(
+            itemName: item.name,
+            reason: "Rez in World needs the base rezInventoryItem verb — not yet available on iOS.")
     }
 
     /// Unpacks a boxed Inventory object (`assetType == 6`).
@@ -5119,14 +5248,83 @@ final class SessionBridge: ObservableObject {
         }
     }
 
+    /// Permanently purges all descendents of Trash (`typeDefault == 14`)
+    /// or Lost and Found (`typeDefault == 16`) via the base suspend
+    /// `purgeInventoryFolder` verb (BF-83-1: AIS3 DELETE
+    /// `category/{id}/children` with UDP `PurgeInventoryDescendents`
+    /// fallback). Never mutates `inventorySnapshot` locally; caller
+    /// refreshes via `refreshInventorySnapshot()` on success.
+    func purgeInventoryFolder(folderId: UUID, completion: @escaping (Error?) -> Void) {
+        guard case .connected = state, let session, let folder = Uuid.companion.parse(text: folderId.uuidString) else {
+            completion(InventoryBridgeError.noSession)
+            return
+        }
+        session.purgeInventoryFolder(folderId: folder) { error in
+            completion(error)
+        }
+    }
+
+    /// Wears a clothing/body-part item or attaches an inventory object
+    /// to the avatar via the base suspend `attachInventoryItem` verb
+    /// (BF-83-6). Pass `replace: false` to Add an attachment without
+    /// replacing existing items at the attachment point.
+    func attachInventoryItem(
+        itemId: UUID,
+        attachPoint: Int = 0,
+        replace: Bool = false,
+        completion: @escaping (Error?) -> Void
+    ) {
+        guard case .connected = state, let session, let item = Uuid.companion.parse(text: itemId.uuidString) else {
+            completion(InventoryBridgeError.noSession)
+            return
+        }
+        session.attachInventoryItem(itemId: item, attachPoint: Int32(attachPoint), replace: replace) { error in
+            completion(error)
+        }
+    }
+
+    /// Rezzes an inventory object in world in front of the avatar via
+    /// the base suspend `rezInventoryItem` verb (BF-83-6, `RezObject`).
+    func rezInventoryItem(
+        itemId: UUID,
+        distanceMeters: Float = 2.0,
+        completion: @escaping (Error?) -> Void
+    ) {
+        guard case .connected = state, let session, let item = Uuid.companion.parse(text: itemId.uuidString) else {
+            completion(InventoryBridgeError.noSession)
+            return
+        }
+        session.rezInventoryItem(itemId: item, distanceMeters: distanceMeters) { error in
+            completion(error)
+        }
+    }
+
+    /// Activates or deactivates an inventory gesture on the simulator
+    /// via the base suspend `activateGesture` verb (BF-83-6).
+    func setGestureActive(
+        itemId: UUID,
+        active: Bool,
+        completion: @escaping (Error?) -> Void
+    ) {
+        guard case .connected = state, let session, let item = Uuid.companion.parse(text: itemId.uuidString) else {
+            completion(InventoryBridgeError.noSession)
+            return
+        }
+        session.activateGesture(itemId: item, active: active) { error in
+            completion(error)
+        }
+    }
+
     /// Fetches a notecard asset (`AT_NOTECARD = 7`) through the
     /// region's `ViewerAsset` capability
     /// (`?notecard_id=<assetId>`) and extracts its UTF-8 body
     /// text via NotecardParser — the trunk's `fetchNotecardText`
     /// (ViewerSession.kt), spelled shell-side because the base
-    /// has no fetchNotecardText (BF-83-4). No disk cache: the
-    /// trunk caches in its asset disk cache; the shell re-fetches
-    /// on open / retry. The URLSession request is foreground
+    /// has no fetchNotecardText (BF-83-4). Uses the dedicated
+    /// ephemeral `notecardSession` (`urlCache == nil`,
+    /// `httpCookieStorage == nil`, `.reloadIgnoringLocalCacheData`)
+    /// so bearer capability URLs and private notecard bodies are
+    /// never persisted to disk. The URLSession request is foreground
     /// only (no background session), matching the base Apple
     /// HTTP actual's foreground-only rule.
     func fetchNotecardText(assetId: UUID, completion: @escaping (String?, Error?) -> Void) {
@@ -5144,7 +5342,8 @@ final class SessionBridge: ObservableObject {
             completion(nil, InventoryBridgeError.badCapUrl(cap))
             return
         }
-        URLSession.shared.dataTask(with: url) { data, response, error in
+        let request = NotecardFetchSession.makeRequest(url: url)
+        notecardSession.dataTask(with: request) { data, response, error in
             if let error {
                 completion(nil, error)
                 return
@@ -6077,13 +6276,111 @@ final class SessionBridge: ObservableObject {
     func refreshVoiceAvailability() {
         guard let session else {
             voiceAvailability = .unknown
+            voiceCallState = .idle
             return
         }
         guard let availability = session.voice.availability.value_ as? linkpoint_base.VoiceAvailability else {
             voiceAvailability = .unknown
+            refreshVoiceCallState()
             return
         }
         voiceAvailability = mapCoreAvailability(availability)
+        refreshVoiceCallState()
+    }
+
+    /// Synchronize the published voice call state and mute flag from
+    /// `session.voice`. Safe to call while disconnected.
+    func refreshVoiceCallState() {
+        guard let session else {
+            voiceCallState = .idle
+            voiceMicrophoneMuted = false
+            voiceListenOnly = false
+            return
+        }
+        voiceMicrophoneMuted = session.voice.microphoneMuted
+        let failureMessage = session.voice.failure.value_ as? String
+        guard let coreState = session.voice.state.value_ as? linkpoint_base.VoiceSessionState else {
+            voiceCallState = .idle
+            return
+        }
+        switch coreState {
+        case .idle:
+            voiceCallState = .idle
+        case .connecting:
+            voiceCallState = .connecting
+        case .connected:
+            voiceCallState = .connected
+        case .closing:
+            voiceCallState = .closing
+        case .closed:
+            voiceCallState = .closed
+        case .failed:
+            voiceCallState = .failed(failureMessage ?? "Voice connection failed")
+        default:
+            voiceCallState = .idle
+        }
+    }
+
+    /// Join spatial (region/parcel) WebRTC voice. Requests microphone
+    /// permission on demand from the UI/bridge layer (never inside the
+    /// voice engine); if denied, joins in listen-only mode without
+    /// attaching a microphone track.
+    func joinLocalVoice() {
+        guard let session else { return }
+        voiceCallState = .connecting
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let micGranted = await AvAudioSessionCoordinator.requestMicrophonePermission()
+            self.voiceListenOnly = !micGranted
+            if !micGranted {
+                self.voiceMicrophoneMuted = true
+                session.voice.setMicrophoneMuted(muted: true)
+            }
+            session.voice.joinLocal(parcelLocalId: nil, primary: true) { [weak self] error in
+                guard let self else { return }
+                Task { @MainActor in
+                    if let error {
+                        self.voiceCallState = .failed(error.localizedDescription)
+                    } else {
+                        self.refreshVoiceCallState()
+                    }
+                    self.refreshVoiceParticipants()
+                }
+            }
+        }
+    }
+
+    /// Leave the active WebRTC voice channel. Idempotent.
+    func leaveVoice() {
+        guard let session else {
+            voiceCallState = .idle
+            voiceListenOnly = false
+            return
+        }
+        voiceCallState = .closing
+        session.voice.leave { [weak self] _ in
+            guard let self else { return }
+            Task { @MainActor in
+                self.voiceListenOnly = false
+                self.refreshVoiceCallState()
+                self.refreshVoiceParticipants()
+            }
+        }
+    }
+
+    /// Mute or unmute the local microphone in the active voice channel.
+    func setVoiceMicrophoneMuted(_ muted: Bool) {
+        guard !voiceListenOnly else {
+            voiceMicrophoneMuted = true
+            return
+        }
+        voiceMicrophoneMuted = muted
+        session?.voice.setMicrophoneMuted(muted: muted)
+    }
+
+    /// Toggle local microphone mute state.
+    func toggleVoiceMicrophoneMute() {
+        setVoiceMicrophoneMuted(!voiceMicrophoneMuted)
     }
 
     /// Map the core's `VoiceAvailability` to the Swift mirror.
@@ -6323,6 +6620,7 @@ final class SessionBridge: ObservableObject {
     func applyVoiceProcessingSettings() {
         guard let session else { return }
         session.updateVoiceProcessingSettings(settings: voiceProcessingSettings.toBase())
+        voiceEngine?.applyVoiceProcessing(settings: voiceProcessingSettings)
     }
 
     /// Load the logged-in account's voice-processing settings from
@@ -6582,6 +6880,146 @@ final class SessionBridge: ObservableObject {
             waypoint: waypoint,
             isVectorGrid: isVectorGrid
         )
+    }
+
+    // MARK: - Radar resident actions
+
+    /// Runtime availability for radar resident actions. Profile
+    /// lookup and resident mute list have no `linkpoint_base` Swift
+    /// exports yet, so they are explicitly reported as unavailable
+    /// with user-facing reasons rather than failing silently.
+    func radarActionAvailability(for resident: RadarResident) -> RadarActionAvailability {
+        let connected: Bool
+        if case .connected = state { connected = true } else { connected = false }
+        let isFollowingTarget: Bool
+        if case .following(let targetId, _, _) = movementAutoPilotState,
+           let residentId = resident.uuid {
+            isFollowingTarget = targetId == residentId
+        } else {
+            isFollowingTarget = false
+        }
+        return RadarActionAvailability(
+            isConnected: connected,
+            hasSelfPosition: minimapSnapshot?.selfPosition != nil,
+            hasValidUUID: resident.uuid != nil,
+            directTeleportSupported: true,
+            profileLookupSupported: false,
+            avatarMuteSupported: false,
+            isFollowingTarget: isFollowingTarget
+        )
+    }
+
+    /// Teleport to a nearby resident: computes coordinates with a
+    /// 1.5 m personal-space offset via
+    /// `RadarMapGeometry.teleportToAvatarDestination`, cancels any
+    /// active AutoPilot session, and starts a teleport session on
+    /// `SessionBridge` (the same shell-side teleport-session pattern
+    /// as `teleportToSlurlDestination`).
+    ///
+    /// TODO(first-Xcode-build): wire the direct-handle coordinate
+    /// teleport call once `linkpoint_base` exports
+    /// `teleport(regionName:x:y:z:)` / `teleportToRegionHandle`.
+    @discardableResult
+    func teleportToAvatar(
+        targetId: UUID? = nil,
+        targetName: String?,
+        targetPosition: (x: Float, y: Float, z: Float),
+        targetIsCoarse: Bool = true
+    ) -> RadarActionDispatchResult {
+        _ = targetId
+        guard case .connected = state else {
+            return .disabled(reason: "Not connected to a session.")
+        }
+        guard let selfPos = minimapSnapshot?.selfPosition else {
+            return .disabled(reason: "Current region position is not available yet.")
+        }
+        let dest = RadarMapGeometry.teleportToAvatarDestination(
+            target: targetPosition,
+            myPosition: (x: Float(selfPos.x), y: Float(selfPos.y), z: Float(selfPos.z)),
+            targetIsCoarse: targetIsCoarse
+        )
+        radarAutoPilotEngine.noteTeleport()
+        movementAutoPilotState = radarAutoPilotEngine.state
+        let regionLabel = minimapSnapshot?.regionName?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let targetLabel = targetName?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let prefix: String
+        if let regionLabel, !regionLabel.isEmpty {
+            prefix = regionLabel
+        } else if let targetLabel, !targetLabel.isEmpty {
+            prefix = targetLabel
+        } else {
+            prefix = "Resident"
+        }
+        let destination = "\(prefix) (\(Int(dest.x.rounded())), \(Int(dest.y.rounded())), \(Int(dest.z.rounded())))"
+        teleportSession = teleportSessionStore.startTeleportSession(destination: destination)
+        return .startedTeleport(
+            destination: destination,
+            coords: RadarCoords(x: dest.x, y: dest.y, z: dest.z)
+        )
+    }
+
+    /// Start following a nearby resident via `AutoPilotEngine`.
+    /// Updates `movementAutoPilotState` so both the radar banner
+    /// and movement dispatch observe the active follow session.
+    @discardableResult
+    func followAvatar(
+        targetId: UUID,
+        targetName: String?,
+        targetPosition: (x: Float, y: Float, z: Float)?
+    ) -> RadarActionDispatchResult {
+        guard case .connected = state else {
+            return .disabled(reason: "Not connected to a session.")
+        }
+        guard let selfPos = minimapSnapshot?.selfPosition else {
+            return .disabled(reason: "Current region position is not available yet.")
+        }
+        let started = radarAutoPilotEngine.startFollowing(
+            targetId: targetId,
+            targetName: targetName,
+            targetPosition: targetPosition,
+            from: (x: Float(selfPos.x), y: Float(selfPos.y), z: Float(selfPos.z))
+        )
+        movementAutoPilotState = radarAutoPilotEngine.state
+        guard started else {
+            let label = targetName?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let resolved = (label?.isEmpty == false) ? label! : "Resident"
+            return .failed(reason: "\(resolved) is not nearby to follow.")
+        }
+        if case .following(let id, let resolvedName, _) = radarAutoPilotEngine.state {
+            return .startedFollow(targetId: id, targetName: resolvedName)
+        }
+        return .startedFollow(targetId: targetId, targetName: targetName ?? "Resident")
+    }
+
+    /// Stop any active AutoPilot / follow-avatar session.
+    func stopFollowingAvatar() {
+        radarAutoPilotEngine.stop()
+        movementAutoPilotState = .idle
+    }
+
+    /// Request a resident's profile. `linkpoint_base` does not
+    /// export a resident profile lookup verb yet, so this returns
+    /// an explicit `.disabled(reason:)` rather than failing silently.
+    @discardableResult
+    func requestResidentProfile(agentId: UUID, name: String?) -> RadarActionDispatchResult {
+        _ = (agentId, name)
+        guard case .connected = state else {
+            return .disabled(reason: "Not connected to a session.")
+        }
+        return .disabled(reason: RadarActionAvailability.profileMissingExportReason)
+    }
+
+    /// Mute a resident on the avatar mute list. `linkpoint_base`
+    /// does not export a resident mute-list verb yet (spatial voice
+    /// peer mute is separate), so this returns an explicit
+    /// `.disabled(reason:)` rather than failing silently.
+    @discardableResult
+    func muteAvatar(agentId: UUID, name: String?) -> RadarActionDispatchResult {
+        _ = (agentId, name)
+        guard case .connected = state else {
+            return .disabled(reason: "Not connected to a session.")
+        }
+        return .disabled(reason: RadarActionAvailability.muteMissingExportReason)
     }
 
     /// Set the waypoint from a minimap tap (§6.2, map-tap path):
@@ -8145,18 +8583,18 @@ final class SessionBridge: ObservableObject {
         waterPrimMeshSupply.request(assetId: assetId)
     }
 
-    /// The triangulated mesh for a sculpt asset id if its faces have
-    /// arrived, nil while the asset is still downloading, failed or
+    /// The triangulated `PrimMesh` for a sculpt asset id if its faces
+    /// have arrived, nil while the asset is still downloading, failed or
     /// unavailable — the world view returns no supply for that prim
     /// this sync and it is planned on a later sync.
-    func peekWaterPrimMesh(assetId: UUID) -> WaterPrimMesh? {
+    func peekWaterPrimMesh(assetId: UUID) -> PrimMesh? {
         waterPrimMeshSupply.peekTriangulated(assetId: assetId)
     }
 
-    /// Record the decoded faces for a sculpt asset id (the feed point
-    /// calls this with the base's LlMesh decode / Sculpt.build
-    /// result).
-    func noteWaterPrimMeshSupplied(assetId: UUID, mesh: WaterPrimMesh) {
+    /// Record the decoded `PrimMesh` faces for a sculpt asset id (the
+    /// feed point calls this with the base's LlMesh decode /
+    /// Sculpt.build result).
+    func noteWaterPrimMeshSupplied(assetId: UUID, mesh: PrimMesh) {
         waterPrimMeshSupply.noteSupplied(assetId: assetId, mesh: mesh)
     }
 
@@ -8276,11 +8714,15 @@ final class SessionBridge: ObservableObject {
         // closures capture the local, so they see the
         // controller once it is assigned below.
         var controller: StreamingCacheController?
+        let initialBucketEnabled = Dictionary(
+            uniqueKeysWithValues: CacheBucket.allCases.map { ($0, prefs.isBucketEnabled($0)) }
+        )
         let manager = AssetCacheManager(
             rootDir: root,
             totalLimitBytes: prefs.isEnabled
                 ? Int64(prefs.totalLimitMb) * AssetCacheManager.bytesPerMib
                 : 0,
+            bucketEnabled: initialBucketEnabled,
             externalBytesProvider: { bucket in
                 guard bucket == .streaming else { return 0 }
                 return controller?.streamingBytesUsed() ?? 0
@@ -8293,9 +8735,6 @@ final class SessionBridge: ObservableObject {
                 guard bucket == .streaming else { return }
                 controller?.clearStreamingCache()
             })
-        for bucket in CacheBucket.allCases {
-            manager.setBucketEnabled(bucket, enabled: prefs.isBucketEnabled(bucket))
-        }
         controller = StreamingCacheController(
             rootDir: root,
             streamingLimitBytes: manager.bucketLimitBytes(.streaming),
@@ -8968,11 +9407,12 @@ final class SessionBridge: ObservableObject {
         }
     }
 
-    /// Flush only when automatic sending is on (the launch /
-    /// login path). The sheet's "Send now" and a manual capture
-    /// flush regardless — those are explicit user actions.
+    /// Flush only when automatic sending is permitted (real app
+    /// context, auto-send on, valid endpoint, and non-empty auth
+    /// key). The sheet's "Send now" and a manual capture flush
+    /// regardless — those are explicit user actions.
     func flushBugReportsIfAutoSend() {
-        guard DiagnosticsSettings.autoSend else { return }
+        guard AutoBugReporter.shouldAutoUpload() else { return }
         flushBugReports()
     }
 
@@ -9007,10 +9447,17 @@ final class SessionBridge: ObservableObject {
     /// the next foregrounding surfaces the login screen again.
     /// Background UDP keepalive is an open follow-up, not assumed.
     func scenePhaseChanged(_ phase: ScenePhase) {
-        // No-op in this milestone beyond the documented contract
-        // above; the hook exists so the lifecycle decision has one
-        // home when the world view lands.
-        _ = phase
+        switch phase {
+        case .background:
+            backgroundCacheEngine?.pause()
+        case .active:
+            backgroundCacheEngine?.resume()
+        case .inactive:
+            // Leave transient system overlays unhandled so timers do not thrash.
+            break
+        @unknown default:
+            break
+        }
     }
 
     // MARK: - Device id (Keychain)
@@ -9251,6 +9698,9 @@ extension SessionBridge: MovementDispatchFeed, MovementSessionSink {
             currentAutoPilot: movementAutoPilotState,
             isSeated: movementLocomotion.isSeated)
         movementAutoPilotState = applied.autoPilot
+        if applied.autoPilot == .idle {
+            radarAutoPilotEngine.stop()
+        }
         movementLocomotion = applied.locomotion
         movementBodyYaw = applied.bodyYaw
         lastDispatchedMovement = state
@@ -9341,5 +9791,220 @@ extension SessionBridge {
     /// is not running.
     func movementTapStep(_ channel: MovementStepPulse.Channel, direction: Int) {
         movementDispatchLoop?.tapStep(channel, direction: direction)
+    }
+}
+
+// MARK: - WearablesTransport conformance
+
+extension SessionBridge: WearablesTransport {
+    var isConnected: Bool {
+        if case .connected = state { return true }
+        return false
+    }
+
+    var hasCircuit: Bool {
+        isConnected && session != nil
+    }
+
+    /// `linkpoint-base` does not yet export live wearable packet verbs
+    /// (`AgentWearablesRequest`, `AgentWearablesUpdate`,
+    /// `AgentIsNowWearing`, `AgentSetAppearance`,
+    /// `RezSingleAttachmentFromInv`, `ObjectDetach`). Keep this false
+    /// so live packet-backed actions gate cleanly while COF inspection
+    /// and save-outfit creation run against existing inventory verbs.
+    var supportsLiveWearablePackets: Bool { false }
+
+    var currentInventorySnapshot: InventorySnapshot {
+        inventorySnapshot
+    }
+
+    func canAddOutfit(layer: String?) -> Bool {
+        _ = layer
+        return true
+    }
+
+    func canRemoveOutfit(layer: String?) -> Bool {
+        _ = layer
+        return true
+    }
+
+    func canDetach(itemId: UUID) -> Bool {
+        _ = itemId
+        return true
+    }
+
+    func sendAgentWearablesRequest() async -> Bool {
+        guard supportsLiveWearablePackets, hasCircuit else { return false }
+        return false
+    }
+
+    func sendAgentWearablesUpdate(
+        serial: Int64,
+        wearables: [WearableResolutionPolicy.Worn]
+    ) async -> Bool {
+        _ = serial
+        _ = wearables
+        guard supportsLiveWearablePackets, hasCircuit else { return false }
+        return false
+    }
+
+    func sendAgentIsNowWearing(
+        wearables: [WearableResolutionPolicy.Worn]
+    ) async -> Bool {
+        _ = wearables
+        guard supportsLiveWearablePackets, hasCircuit else { return false }
+        return false
+    }
+
+    func sendAgentSetAppearance() async -> Bool {
+        guard supportsLiveWearablePackets, hasCircuit else { return false }
+        return false
+    }
+
+    func rezSingleAttachmentFromInv(
+        itemId: UUID,
+        name: String,
+        description: String,
+        attachPoint: Int
+    ) async -> Bool {
+        _ = itemId
+        _ = name
+        _ = description
+        _ = attachPoint
+        guard supportsLiveWearablePackets, hasCircuit else { return false }
+        return false
+    }
+
+    func detachObject(itemId: UUID) async -> Bool {
+        _ = itemId
+        guard supportsLiveWearablePackets, hasCircuit else { return false }
+        return false
+    }
+
+    func fetchInventoryFolder(id: UUID) async throws {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            fetchInventoryFolder(id: id) { error in
+                if let error {
+                    continuation.resume(throwing: error)
+                } else {
+                    continuation.resume()
+                }
+            }
+        }
+    }
+
+    func createInventoryFolder(parentId: UUID, name: String) async throws -> UUID {
+        guard case .connected = state, let session,
+              let parent = Uuid.companion.parse(text: parentId.uuidString) else {
+            throw InventoryBridgeError.noSession
+        }
+        return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<UUID, Error>) in
+            session.createInventoryFolder(parentId: parent, name: name, typeDefault: -1) { createdId, error in
+                if let error {
+                    continuation.resume(throwing: error)
+                    return
+                }
+                let createdUUID = createdId.flatMap { UUID(uuidString: "\($0)") }
+                guard let validId = createdUUID,
+                      InventorySnapshot.isValidCreatedFolderId(validId, parentId: parentId) else {
+                    continuation.resume(throwing: InventoryBridgeError.invalidCreatedFolderId)
+                    return
+                }
+                continuation.resume(returning: validId)
+            }
+        }
+    }
+
+    func createInventoryLink(
+        folderId: UUID,
+        targetId: UUID,
+        assetType: Int,
+        invType: Int,
+        name: String,
+        description: String
+    ) async -> UUID {
+        guard case .connected = state, let session,
+              let cap = (session.capabilities.value_ as? [String: String])?["InventoryAPIv3"],
+              !cap.isEmpty else {
+            let outcome = AgentWearablesCofSyncPolicy.createLinkOutcome(
+                aisSucceeded: false, aisIdExtracted: false,
+                udpSent: false, returnedIdParses: false)
+            return outcome == .targetIdFallback ? targetId : UUID()
+        }
+
+        let trimmedCap = cap.hasSuffix("/") ? String(cap.dropLast()) : cap
+        guard let url = URL(string: "\(trimmedCap)/category/\(folderId.uuidString.lowercased())") else {
+            return UUID()
+        }
+
+        let payload: [String: Any] = [
+            "links": [[
+                "linked_id": targetId.uuidString.lowercased(),
+                "type": assetType,
+                "inv_type": invType,
+                "name": AgentWearablesCofSyncPolicy.linkNameTruncated(name),
+                "desc": description,
+            ]],
+        ]
+        guard let body = try? JSONSerialization.data(withJSONObject: payload) else {
+            return UUID()
+        }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/llsd+json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = body
+
+        do {
+            let (data, response) = try await URLSession.shared.data(for: request)
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            let ok = (200...299).contains(status)
+            let extracted = Self.extractAisLinkUUID(from: data)
+            let outcome = AgentWearablesCofSyncPolicy.createLinkOutcome(
+                aisSucceeded: ok,
+                aisIdExtracted: extracted != nil,
+                udpSent: false,
+                returnedIdParses: true)
+            switch outcome {
+            case .aisReturnedId:
+                return extracted ?? targetId
+            case .targetIdFallback:
+                return targetId
+            case .freshRandomId:
+                return UUID()
+            }
+        } catch {
+            return UUID()
+        }
+    }
+
+    func deleteInventoryItem(itemId: UUID) async -> Bool {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+            removeInventoryItem(itemId: itemId) { error in
+                continuation.resume(returning: error == nil)
+            }
+        }
+    }
+
+    func refreshInventorySnapshot() async -> InventorySnapshot {
+        let refresh: () -> Void = self.refreshInventorySnapshot
+        refresh()
+        return inventorySnapshot
+    }
+
+    private static func extractAisLinkUUID(from data: Data) -> UUID? {
+        guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return nil
+        }
+        if let idStr = obj["item_id"] as? String, let uuid = UUID(uuidString: idStr) {
+            return uuid
+        }
+        if let links = obj["links"] as? [[String: Any]],
+           let first = links.first,
+           let idStr = (first["item_id"] as? String) ?? (first["id"] as? String),
+           let uuid = UUID(uuidString: idStr) {
+            return uuid
+        }
+        return nil
     }
 }
