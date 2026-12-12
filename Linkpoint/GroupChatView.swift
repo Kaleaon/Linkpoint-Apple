@@ -287,6 +287,7 @@ private struct GroupSessionView: View {
 
     @State private var showNotices = false
     @State private var text = ""
+    @State private var pendingDestructiveAction: PendingDestructiveAction?
 
     private var isActive: Bool {
         bridge.groupChatSessions.contains { $0.id == groupId }
@@ -371,9 +372,17 @@ private struct GroupSessionView: View {
                     .frame(minHeight: 48)
                     .accessibilityIdentifier("group_session_snooze_button")
                     if isActive {
-                        Button("Leave") {
-                            bridge.leaveGroupChat(groupId: groupId)
-                            onBack()
+                        Button("Leave", role: .destructive) {
+                            pendingDestructiveAction = PendingDestructiveAction(
+                                title: "Leave \(resolvedName)?",
+                                message: "Leaving exits this active group chat session and returns to the groups list.",
+                                confirmLabel: "Leave",
+                                confirmAccessibilityLabel: "Leave group chat \(resolvedName)",
+                                onConfirm: {
+                                    bridge.leaveGroupChat(groupId: groupId)
+                                    onBack()
+                                }
+                            )
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.large)
@@ -405,6 +414,7 @@ private struct GroupSessionView: View {
         .onChange(of: hasPendingNoticeAttachment) { _, pending in
             if pending { showNotices = true }
         }
+        .destructiveConfirmation($pendingDestructiveAction)
     }
 }
 
@@ -534,6 +544,7 @@ private struct GroupSessionComposerView: View {
     let onSend: (String) -> Bool
 
     @State private var text = ""
+    @StateObject private var errorFeedback = ActionErrorFeedbackState()
 
     private var mentionCandidates: [String] {
         guard let prefix = MentionCompletion.trailingMentionPrefix(in: text) else {
@@ -546,6 +557,14 @@ private struct GroupSessionComposerView: View {
 
     var body: some View {
         VStack(spacing: 4) {
+            if let currentError = errorFeedback.currentError {
+                ActionErrorBanner(
+                    message: currentError.message,
+                    retryLabel: currentError.retryLabel,
+                    onRetry: errorFeedback.canRetry ? { errorFeedback.retry() } : nil,
+                    onDismiss: { errorFeedback.dismiss() }
+                )
+            }
             if !mentionCandidates.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
@@ -578,8 +597,16 @@ private struct GroupSessionComposerView: View {
     }
 
     private func send() {
-        if onSend(text) {
+        let draft = text
+        guard !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        if onSend(draft) {
             text = ""
+            errorFeedback.dismiss()
+        } else {
+            errorFeedback.show(
+                "Could not send message. Check your connection and try again.",
+                onRetry: { send() }
+            )
         }
     }
 }

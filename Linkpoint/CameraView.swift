@@ -124,6 +124,7 @@ struct CameraView: View {
     @State private var showingReplaceConfirm = false
     /// True when the pending confirmed save should also apply.
     @State private var pendingSaveShouldApply = false
+    @State private var pendingDestructiveAction: PendingDestructiveAction?
 
     /// All presets the picker shows: the six built-ins first, then
     /// the user's customs in file order. A custom sharing a
@@ -218,6 +219,7 @@ struct CameraView: View {
                 Text("Saving under a built-in's name replaces it. Reset restores the defaults.")
             }
         }
+        .destructiveConfirmation($pendingDestructiveAction)
     }
 
     // MARK: - Presets
@@ -467,9 +469,17 @@ struct CameraView: View {
     private var resetSection: some View {
         Section {
             Button("Reset to defaults", role: .destructive) {
-                bridge.resetCameraPresets()
-                refresh()
-                status = "Presets reset — Rear View active, custom presets removed."
+                pendingDestructiveAction = PendingDestructiveAction(
+                    title: "Reset camera presets to defaults?",
+                    message: "This restores Rear View as the active preset and permanently deletes all custom camera presets.",
+                    confirmLabel: "Reset",
+                    confirmAccessibilityLabel: "Reset camera presets to defaults",
+                    onConfirm: {
+                        bridge.resetCameraPresets()
+                        refresh()
+                        status = "Presets reset — Rear View active, custom presets removed."
+                    }
+                )
             }
             .accessibilityLabel("Reset camera presets to defaults")
         } footer: {

@@ -547,6 +547,10 @@ final class SessionBridge {
     /// `WearablesTransport` so there is no retain cycle.
     @ObservationIgnored lazy var wearablesController: WearablesController = WearablesController(transport: self)
     private(set) var state: LoginState = .idle
+    /// Plain-language disconnect notice surfaced on the login screen
+    /// when foreground reconciliation detects that a backgrounded
+    /// session died or expired.
+    private(set) var sessionDisconnectNotice: String?
     private(set) var backgroundSessionSettings: BackgroundSessionPolicy.Settings = BackgroundSessionSettingsStore.load()
     private(set) var isAutoReconnecting = false
     private(set) var reconnectingStatusText = BackgroundSessionPolicy.statusReconnecting
@@ -1090,6 +1094,9 @@ final class SessionBridge {
     private(set) var teleportSession: TeleportSessionState?
     /// The epoch-guarded store behind `teleportSession`.
     private let teleportSessionStore = TeleportSessionStore()
+    /// Coordinator for `scenePhaseChanged(_:)` background/foreground
+    /// reconciliation.
+    private var bridgeLifecycleCoordinator = BridgeLifecycleCoordinator()
     /// Continuous foreground-only observer for core `teleportSession` updates.
     private var teleportObservationTask: Task<Void, Never>?
     /// Tracks whether the app is currently foregrounded (`ScenePhase.active`).
@@ -1525,6 +1532,7 @@ final class SessionBridge {
     ) {
         let phase = state.attemptPhase
         guard canAttemptLogin(phase: phase, hasActiveSession: session != nil) else { return }
+        sessionDisconnectNotice = nil
         // TPV compliance (mirror cycle 110, Android
         // ViewerHost.login, 41e8d244): never assert agree_to_tos
         // on the user's behalf. Login may proceed only after the
@@ -2162,8 +2170,14 @@ final class SessionBridge {
         }
     }
 
+    /// Dismisses the session-disconnect notice on the login screen.
+    func dismissSessionDisconnectNotice() {
+        sessionDisconnectNotice = nil
+    }
+
     /// Mirrors ViewerHost.logout: session.logout() then back to idle.
     func logout() {
+        sessionDisconnectNotice = nil
         backgroundController.clearForLogoutOrAltSwitch()
         stopBackgroundChatPolling()
         clearReconnectContextAndBackgroundTask()
@@ -2188,6 +2202,7 @@ final class SessionBridge {
         self.session?.voice.engine = nil
         self.session = nil
         self.sessionCreatedAt = nil
+        self.bridgeLifecycleCoordinator.reset()
         // Bug reporting (mirror cycle 35): the report
         // context belongs to the session — grid + avatar
         // name are cleared with it. The queued reports
@@ -6179,13 +6194,15 @@ final class SessionBridge {
 
     func refreshTeleportSession() {
         guard let session else {
-            teleportSessionStore.clearSession()
-            teleportSession = nil
+            if !TeleportSessionStore.shouldPreserveWhenCoreIsNil(teleportSession) {
+                teleportSessionStore.clearSession()
+                teleportSession = nil
+            }
             stopTeleportObservation()
             return
         }
         guard let core = session.teleportSession.value_ as? linkpoint_base.TeleportSessionState else {
-            if teleportSession?.phase == .failed {
+            if TeleportSessionStore.shouldPreserveWhenCoreIsNil(teleportSession) || teleportSession?.phase == .failed {
                 return
             }
             teleportSessionStore.clearSession()
@@ -10844,6 +10861,7 @@ final class SessionBridge {
         }
         switch phase {
         case .background:
+            bridgeLifecycleCoordinator.recordBackground()
             // Foreground-only voice: pause the 10 Hz spatial tick and cleanly
             // close active peer connections on background suspension while
             // preserving spatial rejoin intent for return to the foreground.
@@ -11281,6 +11299,7 @@ final class SessionBridge {
         refreshNearbyRecordingConsent()
         refreshScriptDialogs()
         refreshGroupChat()
+        refreshInventorySnapshot()
         refreshTeleportSession()
         refreshDiagnosticsState()
     }
