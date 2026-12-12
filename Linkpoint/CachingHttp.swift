@@ -49,15 +49,23 @@ final class CachingHttp {
     private let session: URLSession
     private let diskCache: DiskByteCache
     private let maxCacheableEntryBytes: Int
+    /// SSRF endpoint policy (mirror cycle 469, Android PR
+    /// #296): default public-only; a local/OpenSim grid
+    /// injects `.allowLocal` (EndpointSecurityPolicy
+    /// .policyForGrid). Validated before cache lookup so a
+    /// cached entry can never bypass the policy.
+    private let endpointPolicy: EndpointSecurityPolicy
 
     init(
         session: URLSession = URLSession(configuration: .ephemeral),
         diskCache: DiskByteCache,
-        maxCacheableEntryBytes: Int = defaultMaxCacheableEntryBytes
+        maxCacheableEntryBytes: Int = defaultMaxCacheableEntryBytes,
+        endpointPolicy: EndpointSecurityPolicy = .publicOnly
     ) {
         self.session = session
         self.diskCache = diskCache
         self.maxCacheableEntryBytes = maxCacheableEntryBytes
+        self.endpointPolicy = endpointPolicy
     }
 
     /// A cacheable GET: serve from disk when present, else fetch
@@ -67,6 +75,7 @@ final class CachingHttp {
     /// bytes — the trunk returns `HttpResponse(200, cached)` and
     /// this file does the same.
     func get(url: URL, headers: [String: String] = [:]) async throws -> (statusCode: Int, body: Data) {
+        try endpointPolicy.validateUrl(url.absoluteString)
         let cacheable = CachingHttp.isCacheableGet(url: url, headers: headers)
         let cacheKey = Self.keyPrefix + url.absoluteString
         if cacheable, let cached = diskCache.get(key: cacheKey) {
@@ -88,6 +97,7 @@ final class CachingHttp {
     /// POST is never cached (trunk `post`): straight through to
     /// the delegate session, always.
     func post(url: URL, body: Data, contentType: String, headers: [String: String] = [:]) async throws -> (statusCode: Int, body: Data) {
+        try endpointPolicy.validateUrl(url.absoluteString)
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.httpBody = body
