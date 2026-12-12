@@ -112,9 +112,11 @@ struct WorldDrawerMount: View {
                 switch cockpit.activeTool {
                 case .quickPrefs:
                     QuickPrefsView()
+                        .linkpointScreenSurface()
                         .frame(maxWidth: WorldDrawerGeometry.drawerMaxWidth)
                 case .ao:
                     WorldAoDrawer(host: aoHost)
+                        .linkpointScreenSurface()
                         .frame(maxWidth: WorldDrawerGeometry.drawerMaxWidth)
                 case .toolsMenu:
                     WorldToolsMenu(

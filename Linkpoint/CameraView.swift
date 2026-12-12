@@ -207,6 +207,8 @@ struct CameraView: View {
                     }
                 }
             }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
             .navigationTitle("Camera")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

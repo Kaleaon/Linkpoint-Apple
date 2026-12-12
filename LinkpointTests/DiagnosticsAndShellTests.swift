@@ -1463,6 +1463,132 @@ final class DiagnosticsAndShellTests: XCTestCase {
         XCTAssertTrue(TpvDisclosure.text.hasPrefix("Linkpoint is an open-source third-party viewer."))
     }
 
+    // MARK: - Shared control primitives & navigation-scoped login state
+
+    func testTimedCopyStateResetsOnlyForCurrentGeneration() {
+        XCTAssertEqual(TimedCopyDefaults.resetDelaySeconds, 2.0, accuracy: 1e-6)
+        XCTAssertEqual(TimedCopyDefaults.resetDelayNanoseconds, 2_000_000_000)
+
+        var state = TimedCopyState()
+        XCTAssertFalse(state.isCopied)
+        XCTAssertEqual(state.label(), "Copy")
+
+        let firstGen = state.markCopied()
+        XCTAssertTrue(state.isCopied)
+        XCTAssertEqual(state.label(), "Copied")
+
+        // A second tap supersedes the first timer generation.
+        let secondGen = state.markCopied()
+        XCTAssertNotEqual(firstGen, secondGen)
+        XCTAssertFalse(state.resetIfCurrent(generation: firstGen))
+        XCTAssertTrue(state.isCopied)
+
+        // Firing the current generation resets back to "Copy".
+        XCTAssertTrue(state.resetIfCurrent(generation: secondGen))
+        XCTAssertFalse(state.isCopied)
+        XCTAssertEqual(state.label(), "Copy")
+
+        // Immediate reset invalidates any pending generation.
+        let thirdGen = state.markCopied()
+        state.resetImmediately()
+        XCTAssertFalse(state.isCopied)
+        XCTAssertFalse(state.resetIfCurrent(generation: thirdGen))
+    }
+
+    func testLoginGatingPolicyMessagesAndAnnouncements() {
+        // Missing everything.
+        XCTAssertFalse(LoginGatingPolicy.canSubmit(working: false, name: "", password: "", tosAccepted: false))
+        XCTAssertEqual(
+            LoginGatingPolicy.disabledReason(working: false, name: "  ", password: "", tosAccepted: false),
+            "Enter your avatar name and password, and accept the Terms of Service to log in."
+        )
+
+        // Missing only Terms of Service.
+        XCTAssertFalse(LoginGatingPolicy.canSubmit(working: false, name: "Ada Resident", password: "secret", tosAccepted: false))
+        XCTAssertEqual(
+            LoginGatingPolicy.disabledReason(working: false, name: "Ada Resident", password: "secret", tosAccepted: false),
+            "Accept the Terms of Service above to enable Log in."
+        )
+
+        // Missing only password or only name.
+        XCTAssertEqual(
+            LoginGatingPolicy.disabledReason(working: false, name: "Ada Resident", password: "", tosAccepted: true),
+            "Enter your password to log in."
+        )
+        XCTAssertEqual(
+            LoginGatingPolicy.disabledReason(working: false, name: "   ", password: "secret", tosAccepted: true),
+            "Enter your avatar name to log in."
+        )
+
+        // Ready to submit.
+        XCTAssertTrue(LoginGatingPolicy.canSubmit(working: false, name: "Ada Resident", password: "secret", tosAccepted: true))
+        XCTAssertNil(LoginGatingPolicy.disabledReason(working: false, name: "Ada Resident", password: "secret", tosAccepted: true))
+
+        // In-flight login hides gating hint and disables button.
+        XCTAssertFalse(LoginGatingPolicy.canSubmit(working: true, name: "Ada Resident", password: "secret", tosAccepted: true))
+        XCTAssertNil(LoginGatingPolicy.disabledReason(working: true, name: "", password: "", tosAccepted: false))
+
+        // VoiceOver polite announcements for ToS toggle changes.
+        XCTAssertTrue(LoginGatingPolicy.tosAnnouncement(accepted: true, gridLabel: "Second Life").contains("accepted"))
+        XCTAssertTrue(LoginGatingPolicy.tosAnnouncement(accepted: false, gridLabel: "Second Life").contains("disabled"))
+    }
+
+    func testManagedWebSheetStateTransitionsAndErrorClearing() {
+        let initialToken = UUID()
+        var state = ManagedWebSheetState(reloadToken: initialToken)
+        XCTAssertTrue(state.isLoading)
+        XCTAssertFalse(state.loadFailed)
+        XCTAssertTrue(state.showsProgressOverlay)
+        XCTAssertNil(state.errorLine)
+
+        // Blocked navigation / malformed reply sets errorLine; subsequent load success clears it.
+        state.handleErrorMessage("This page tried to leave the account-creation flow.")
+        XCTAssertNotNil(state.errorLine)
+        state.handleLoadSucceeded()
+        XCTAssertFalse(state.isLoading)
+        XCTAssertFalse(state.loadFailed)
+        XCTAssertFalse(state.showsProgressOverlay)
+        XCTAssertNil(state.errorLine)
+
+        // Load failure hides spinner and shows failure view.
+        state.handleLoadFailed()
+        XCTAssertFalse(state.isLoading)
+        XCTAssertTrue(state.loadFailed)
+        XCTAssertFalse(state.showsProgressOverlay)
+
+        // Retry resets failure, restores spinner, clears errorLine, and rotates reloadToken.
+        state.handleErrorMessage("Stale error")
+        let retryToken = UUID()
+        state.retry(newToken: retryToken)
+        XCTAssertTrue(state.isLoading)
+        XCTAssertFalse(state.loadFailed)
+        XCTAssertTrue(state.showsProgressOverlay)
+        XCTAssertNil(state.errorLine)
+        XCTAssertEqual(state.reloadToken, retryToken)
+        XCTAssertNotEqual(state.reloadToken, initialToken)
+    }
+
+    func testLocalRegionStatusHostingGates() {
+        XCTAssertFalse(LocalRegionStatus.stopped.isHosting)
+        XCTAssertNil(LocalRegionStatus.stopped.activeLoginURL)
+        XCTAssertNil(LocalRegionStatus.stopped.activeInviteCode)
+
+        XCTAssertFalse(LocalRegionStatus.starting.isHosting)
+        XCTAssertFalse(LocalRegionStatus.failed(message: "Port in use").isHosting)
+
+        let deviceOnly = LocalRegionStatus.hosting(
+            loginURL: "http://127.0.0.1:9000/", shareable: false, inviteCode: "12345678")
+        XCTAssertTrue(deviceOnly.isHosting)
+        XCTAssertEqual(deviceOnly.activeLoginURL, "http://127.0.0.1:9000/")
+        XCTAssertNil(deviceOnly.activeInviteCode)
+
+        let shared = LocalRegionStatus.hosting(
+            loginURL: "http://192.168.1.42:9000/", shareable: true, inviteCode: "87654321")
+        XCTAssertTrue(shared.isHosting)
+        XCTAssertEqual(shared.activeLoginURL, "http://192.168.1.42:9000/")
+        XCTAssertEqual(shared.activeInviteCode, "87654321")
+    }
+
     // MARK: - Docked layout model geometry, registry & gating
 
     func testAllLayoutPacksHaveGeometryAndValidateCleanly() {

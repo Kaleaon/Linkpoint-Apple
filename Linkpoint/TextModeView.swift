@@ -87,6 +87,8 @@ struct TextModeView: View {
                     }
                 }
             }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
             .linkpointPoliteStatus(status)
             .navigationTitle("Text mode")
             .navigationBarTitleDisplayMode(.inline)
