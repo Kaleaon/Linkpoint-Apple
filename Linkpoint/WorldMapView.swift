@@ -188,7 +188,7 @@ struct WorldMapView: View {
                         .frame(minWidth: 44, minHeight: 44)
                 }
                 .buttonStyle(.bordered)
-                .disabled(!navigation.teleportHistory.canGoBack)
+                .disabled(!navigation.canGoBack)
                 .accessibilityLabel("Teleport back to previous location")
 
                 Button {
@@ -198,7 +198,7 @@ struct WorldMapView: View {
                         .frame(minWidth: 44, minHeight: 44)
                 }
                 .buttonStyle(.bordered)
-                .disabled(!navigation.teleportHistory.canGoForward)
+                .disabled(!navigation.canGoForward)
                 .accessibilityLabel("Teleport forward to next location")
 
                 Button {
@@ -503,7 +503,7 @@ struct WorldMapView: View {
         HStack(spacing: 8) {
             TextField("Region/128/128/25 or SLurl", text: $slurlInput)
                 .textInputAutocapitalization(.never)
-                .disableAutocorrection(true)
+                .autocorrectionDisabled()
                 .padding(.horizontal, 12)
                 .frame(minHeight: 44)
                 .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
@@ -765,18 +765,13 @@ struct MapDestinationGuideSectionView: View {
     }
 }
 
-/// Browsable Teleport History inside `MapTabView`, combining `TeleportStore`'s
-/// ordered history list with `NavigationCoordinator.teleportHistory` Back/Forward
-/// controls so residents can revisit any recently visited location in one tap.
+/// Browsable Teleport History inside `MapTabView`, backed by
+/// `NavigationCoordinator.teleportHistory` Back/Forward controls and stacks so
+/// residents can revisit any recently visited location in one tap.
 struct MapTeleportHistorySectionView: View {
-    @Environment(TeleportStore.self) private var teleportStore
     @EnvironmentObject private var navigation: NavigationCoordinator
 
-    private var historyRecords: [TeleportHistoryRecord] {
-        Array(teleportStore.teleportHistoryEntries.reversed())
-    }
-
-    private var coordinatorFallbackEntries: [TeleportHistoryEntry] {
+    private var historyEntries: [TeleportHistoryEntry] {
         Array(navigation.teleportHistory.backStack.reversed())
             + navigation.teleportHistory.forwardStack
     }
@@ -786,72 +781,31 @@ struct MapTeleportHistorySectionView: View {
             Section("Quick Navigation") {
                 HStack(spacing: 12) {
                     Button {
-                        if teleportStore.canTeleportBack {
-                            teleportStore.teleportBack()
-                        } else {
-                            navigation.teleportBack()
-                        }
+                        navigation.teleportBack()
                     } label: {
                         Label("Back", systemImage: "chevron.backward")
                             .frame(maxWidth: .infinity, minHeight: 44)
                     }
                     .buttonStyle(.bordered)
-                    .disabled(!teleportStore.canTeleportBack && !navigation.teleportHistory.canGoBack)
+                    .disabled(!navigation.teleportHistory.canGoBack)
                     .accessibilityLabel("Teleport back")
 
                     Button {
-                        if teleportStore.canTeleportForward {
-                            teleportStore.teleportForward()
-                        } else {
-                            navigation.teleportForward()
-                        }
+                        navigation.teleportForward()
                     } label: {
                         Label("Forward", systemImage: "chevron.forward")
                             .frame(maxWidth: .infinity, minHeight: 44)
                     }
                     .buttonStyle(.bordered)
-                    .disabled(!teleportStore.canTeleportForward && !navigation.teleportHistory.canGoForward)
+                    .disabled(!navigation.teleportHistory.canGoForward)
                     .accessibilityLabel("Teleport forward")
                 }
                 .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
             }
 
             Section("Visited Locations") {
-                if !historyRecords.isEmpty {
-                    let currentId = teleportStore.teleportHistoryStore.current?.id
-                    ForEach(historyRecords) { record in
-                        Button {
-                            _ = teleportStore.teleportToHistoryEntry(record)
-                        } label: {
-                            HStack(spacing: 12) {
-                                Image(systemName: record.id == currentId ? "location.fill" : "clock.arrow.circlepath")
-                                    .foregroundStyle(record.id == currentId ? .tint : .secondary)
-                                    .accessibilityHidden(true)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(record.regionName)
-                                        .linkpointFont(.headline)
-                                        .foregroundStyle(.primary)
-                                    Text("(\(Int(record.x)), \(Int(record.y)), \(Int(record.z)))")
-                                        .linkpointFont(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                if record.id == currentId {
-                                    Text("Current")
-                                        .linkpointFont(.caption2)
-                                        .padding(.horizontal, 8)
-                                        .padding(.vertical, 3)
-                                        .background(.quaternary, in: Capsule())
-                                }
-                            }
-                            .frame(minHeight: 44)
-                        }
-                        .accessibilityLabel(
-                            "Teleport to \(record.regionName) at \(Int(record.x)), \(Int(record.y)), \(Int(record.z))"
-                        )
-                    }
-                } else if !coordinatorFallbackEntries.isEmpty {
-                    ForEach(Array(coordinatorFallbackEntries.enumerated()), id: \.offset) { _, entry in
+                if !historyEntries.isEmpty {
+                    ForEach(Array(historyEntries.enumerated()), id: \.offset) { _, entry in
                         Button {
                             if entry.regionHandle != 0 {
                                 navigation.teleport(to: .regionHandle(

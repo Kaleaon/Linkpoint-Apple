@@ -67,7 +67,7 @@ struct GridSearchView: View {
         HStack(spacing: 8) {
             TextField(selectedTab.placeholder, text: $queryText)
                 .textInputAutocapitalization(.never)
-                .disableAutocorrection(true)
+                .autocorrectionDisabled()
                 .submitLabel(.search)
                 .onSubmit {
                     teleportStore.performGridSearch(tab: selectedTab, query: queryText)
@@ -232,6 +232,7 @@ struct GridSearchView: View {
 struct GridSearchInspectorSheet: View {
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(SocialChatStore.self) private var socialChatStore
+    @EnvironmentObject private var navigation: NavigationCoordinator
     @Environment(\.dismiss) private var dismiss
 
     let selection: GridSearchInspectorSelection
@@ -327,11 +328,8 @@ struct GridSearchInspectorSheet: View {
             }
 
             Button("Teleport to Place") {
-                if let failure = teleportStore.teleportFromInspector(
-                    name: place.name,
-                    simName: place.simName,
-                    coords: coords
-                ) {
+                navigation.teleportFromInspector(name: place.name, simName: place.simName, coords: coords)
+                if let failure = navigation.inspectorError {
                     feedbackMessage = failure
                 } else {
                     dismiss()
@@ -403,11 +401,8 @@ struct GridSearchInspectorSheet: View {
             }
 
             Button("Teleport to Event") {
-                if let failure = teleportStore.teleportFromInspector(
-                    name: event.name,
-                    simName: event.simName,
-                    coords: coords
-                ) {
+                navigation.teleportFromInspector(name: event.name, simName: event.simName, coords: coords)
+                if let failure = navigation.inspectorError {
                     feedbackMessage = failure
                 } else {
                     dismiss()

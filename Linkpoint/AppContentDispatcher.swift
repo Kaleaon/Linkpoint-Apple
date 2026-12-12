@@ -196,7 +196,6 @@ struct RadarScreenView: View {
         let residents = snapshot.map(RadarScreenModel.residents(from:)) ?? []
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                followingBanner
                 navigationAutoPilotBanner
                 if let statusBanner = statusBanner ?? navigation.lastNavigationNotice, !statusBanner.isEmpty {
                     HStack(spacing: 8) {
@@ -248,7 +247,7 @@ struct RadarScreenView: View {
                     availability: teleportStore.radarActionAvailability(
                         for: resident,
                         isConnected: isConnected,
-                        movementAutoPilotState: renderingSettingsStore.movementAutoPilotState
+                        movementAutoPilotState: navigation.autoPilotState
                     ),
                     onSendIM: { text in
                         guard let uuid = resident.uuid else {
@@ -271,14 +270,15 @@ struct RadarScreenView: View {
                         activeModal = .payment(target)
                     },
                     onTeleport: {
-                        let result = teleportStore.teleportToAvatar(
-                            isConnected: isConnected,
-                            targetId: resident.uuid,
-                            targetName: resident.displayName,
-                            targetPosition: (x: Float(resident.x), y: Float(resident.y), z: Float(resident.z)),
-                            targetIsCoarse: true
+                        let avatar = RadarNearbyAvatar(
+                            id: resident.uuid ?? UUID(),
+                            name: resident.displayName,
+                            x: Int(resident.x.rounded()),
+                            y: Int(resident.y.rounded()),
+                            z: Int(resident.z.rounded())
                         )
-                        if case .startedTeleport = result, teleportStore.teleportSession != nil {
+                        let result = navigation.teleportToAvatar(avatar)
+                        if case .startedTeleport = result, navigation.teleportSession != nil {
                             activeModal = .teleport
                         }
                         return result
@@ -311,28 +311,31 @@ struct RadarScreenView: View {
                         let availability = teleportStore.radarActionAvailability(
                             for: resident,
                             isConnected: isConnected,
-                            movementAutoPilotState: renderingSettingsStore.movementAutoPilotState
+                            movementAutoPilotState: navigation.autoPilotState
                         )
                         if availability.isFollowingTarget {
-                            renderingSettingsStore.stopFollowingAvatar()
                             navigation.stopAutoPilot()
                             statusBanner = "Stopped following \(resident.displayName)."
                             return .stoppedFollow
                         }
+                        guard isConnected else {
+                            return .disabled(reason: "Not connected to a session.")
+                        }
                         guard let uuid = resident.uuid else {
                             return .disabled(reason: "Resident ID is unavailable for following.")
                         }
-                        let result = renderingSettingsStore.followAvatar(
-                            isConnected: isConnected,
-                            selfPosition: teleportStore.minimapSnapshot?.selfPosition,
-                            targetId: uuid,
-                            targetName: resident.name,
-                            targetPosition: (x: Float(resident.x), y: Float(resident.y), z: Float(resident.z))
+                        let avatar = RadarNearbyAvatar(
+                            id: uuid,
+                            name: resident.displayName,
+                            x: Int(resident.x.rounded()),
+                            y: Int(resident.y.rounded()),
+                            z: Int(resident.z.rounded())
                         )
-                        if case .startedFollow(_, let name) = result {
-                            statusBanner = "Following \(name)."
+                        if navigation.followAvatar(avatar) {
+                            statusBanner = "Following \(resident.displayName)."
+                            return .startedFollow(targetId: uuid, targetName: resident.displayName)
                         }
-                        return result
+                        return .failed(reason: "\(resident.displayName) is not nearby to follow.")
                     },
                     onProfile: {
                         guard let uuid = resident.uuid else {
@@ -356,17 +359,17 @@ struct RadarScreenView: View {
                     activeModal = nil
                 }
             case .teleport:
-                if let teleportSession = teleportStore.teleportSession {
+                if let teleportSession = navigation.teleportSession {
                     TeleportProgressView(
                         session: teleportSession,
                         isConnected: isConnected,
-                        onRetry: { teleportStore.retryTeleport(isConnected: isConnected) },
+                        onRetry: { navigation.retryTeleport() },
                         onCancel: {
-                            teleportStore.cancelTeleportSession()
+                            navigation.cancelTeleport()
                             activeModal = nil
                         },
                         onDismiss: {
-                            teleportStore.cancelTeleportSession()
+                            navigation.cancelTeleport()
                             activeModal = nil
                         }
                     )
@@ -413,37 +416,8 @@ struct RadarScreenView: View {
             return ""
         case .walkingTo(let label, _, _, _, _):
             return "Walking to \(label)"
-        case .following(_, let targetName, _):
-            return "Following \(targetName ?? "Resident")"
-        }
-    }
-
-    @ViewBuilder
-    private var followingBanner: some View {
-        if case .following(_, let targetName, let distance) = renderingSettingsStore.movementAutoPilotState {
-            HStack(spacing: 12) {
-                Image(systemName: "figure.walk")
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Following \(targetName)")
-                        .linkpointFont(.subheadline)
-                        .fontWeight(.semibold)
-                    Text("\(Int(distance.rounded())) m away")
-                        .linkpointFont(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 8)
-                Button("Stop") {
-                    renderingSettingsStore.stopFollowingAvatar()
-                    statusBanner = "Stopped following \(targetName)."
-                }
-                .buttonStyle(.bordered)
-                .frame(minHeight: 44)
-                .accessibilityIdentifier("radar_stop_following_button")
-            }
-            .padding(12)
-            .background(theme.scheme.primaryContainer.color.opacity(0.35), in: RoundedRectangle(cornerRadius: 10))
-            .accessibilityIdentifier("radar_following_banner")
+        case .following(_, let targetName, let distance):
+            return "Following \(targetName) (\(Int(distance.rounded())) m away)"
         }
     }
 
@@ -574,7 +548,7 @@ struct RadarScreenView: View {
 
     private func residentList(snapshot: MinimapSnapshot?, residents: [RadarResident]) -> some View {
         let followingId: UUID? = {
-            if case .following(let targetId, _, _) = renderingSettingsStore.movementAutoPilotState {
+            if case .following(let targetId, _, _) = navigation.autoPilotState {
                 return targetId
             }
             return nil
@@ -985,10 +959,10 @@ private struct RadarResidentActionSheet: View {
 /// WORLD→worldViewport, MORE→MoreScreen), translated to the
 /// live iOS surfaces that exist today:
 ///
-/// - CHAT → `ChatComposerView` (live — the in-session local-chat
-///   composer; a full ChatScreen lands in a later milestone).
-/// - PEOPLE → `GroupChatView` (live — the nearest live people
-///   surface; a FriendsScreen does NOT exist on iOS yet, D357-3).
+/// - CHAT → `ChatScreenView` (live local chat transcript +
+///   enhanced composer + Messages / Groups segments).
+/// - PEOPLE → `FriendsScreenView` (typed Friends and Nearby lists
+///   with tap-to-open-profile and direct IM actions).
 /// - RADAR → `RadarScreenView` (NEW this leg — the staged-351
 ///   scope, D-MOUNT-2).
 /// - MAP → `MinimapView` (live — untouched by this leg; the MAP
@@ -1267,6 +1241,7 @@ struct AppContentDispatcherView: View {
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @EnvironmentObject private var navigation: NavigationCoordinator
 
     var layout: LayoutPack
     var radar: RadarMountInputs = RadarMountInputs()
@@ -1368,10 +1343,8 @@ struct AppContentDispatcherView: View {
     private func resolvedShellInputs() -> AppContentShellInputs {
         var copy = shell
         let originalMyProfile = shell.onOpenMyProfile
-        let originalTeleportBack = shell.onTeleportBack
-        let originalTeleportForward = shell.onTeleportForward
-        copy.canGoBack = teleportStore.canTeleportBack || shell.canGoBack
-        copy.canGoForward = teleportStore.canTeleportForward || shell.canGoForward
+        copy.canGoBack = navigation.canGoBack
+        copy.canGoForward = navigation.canGoForward
         copy.onOpenMyProfile = {
             socialChatStore.openMyProfile(
                 id: lifecycleStore.selfId,
@@ -1380,18 +1353,10 @@ struct AppContentDispatcherView: View {
             originalMyProfile()
         }
         copy.onTeleportBack = {
-            if teleportStore.canTeleportBack {
-                teleportStore.teleportBack()
-            } else {
-                originalTeleportBack()
-            }
+            navigation.teleportBack()
         }
         copy.onTeleportForward = {
-            if teleportStore.canTeleportForward {
-                teleportStore.teleportForward()
-            } else {
-                originalTeleportForward()
-            }
+            navigation.teleportForward()
         }
         return copy
     }
@@ -1407,13 +1372,13 @@ struct AppContentDispatcherView: View {
     private var activeContent: some View {
         ZStack {
             if visitedTabs.contains(.chat) {
-                LocalChatView()
+                ChatScreenView()
                     .opacity(activeTab == .chat ? 1 : 0)
                     .allowsHitTesting(activeTab == .chat)
                     .accessibilityHidden(activeTab != .chat)
             }
             if visitedTabs.contains(.people) {
-                FriendsView()
+                FriendsScreenView()
                     .opacity(activeTab == .people ? 1 : 0)
                     .allowsHitTesting(activeTab == .people)
                     .accessibilityHidden(activeTab != .people)
