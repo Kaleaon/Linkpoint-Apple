@@ -1233,13 +1233,15 @@ private struct WorldControlHostContent: View {
 /// non-design-pack chromes), and switches arms on tab selection
 /// while preserving per-tab state across switches.
 struct AppContentDispatcherView: View {
+    @Environment(SessionBridge.self) private var bridge
+
     var layout: LayoutPack
     var radar: RadarMountInputs = RadarMountInputs()
     var more: MoreMountInputs
     var shell: AppContentShellInputs
     var initialTab: DesignPackTab = .chat
     private var externalSelectedTab: Binding<DesignPackTab>?
-    private var worldContent: () -> AnyView
+    private var worldContent: (() -> AnyView)?
 
     @State private var internalSelectedTab: DesignPackTab
     @State private var visitedTabs: Set<DesignPackTab>
@@ -1252,9 +1254,7 @@ struct AppContentDispatcherView: View {
         shell: AppContentShellInputs,
         initialTab: DesignPackTab = .chat,
         selectedTab: Binding<DesignPackTab>? = nil,
-        worldContent: @escaping () -> AnyView = {
-            AnyView(WorldControlHostView())
-        }
+        worldContent: (() -> AnyView)? = nil
     ) {
         self.layout = layout
         self.radar = radar
@@ -1347,7 +1347,12 @@ struct AppContentDispatcherView: View {
                     .accessibilityHidden(activeTab != .map)
             }
             if activeTab == .world {
-                worldContent()
+                if let worldContent {
+                    worldContent()
+                } else {
+                    WorldViewportHostView()
+                        .id(bridge.renderBackend)
+                }
             }
             if visitedTabs.contains(.more) {
                 MoreHubView(
