@@ -168,11 +168,12 @@ final class ChatLinkUnreadPolicyTests: XCTestCase {
         XCTAssertEqual(counts.imTotal, 1)
         XCTAssertNil(counts.imCounts[alice])
 
-        // Muting Bob retroactively removes his unread (parity).
+        // Muting Bob retroactively removes his unread (parity),
+        // including his group message: local 1 + group 1 = 2.
         counts = cursors.counts(entries: entries, selfId: selfId,
                                 mutedIds: [muted, bob])
         XCTAssertEqual(counts.imTotal, 0)
-        XCTAssertEqual(counts.totalCount, 3)
+        XCTAssertEqual(counts.totalCount, 2)
 
         cursors.markGroupRead(groupId: group, entries: entries)
         cursors.markLocalRead(entries: entries)

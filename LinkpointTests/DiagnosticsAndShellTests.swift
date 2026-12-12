@@ -278,10 +278,10 @@ final class DiagnosticsAndShellTests: XCTestCase {
         for palette in Palettes.all {
             counts[palette.family, default: 0] += 1
         }
-        XCTAssertEqual(counts[.terminalNeon], 16, "D220: Terminal & Neon")
-        XCTAssertEqual(counts[.consoleAmber], 12, "D220: Console & Amber")
-        XCTAssertEqual(counts[.metalJewel], 12, "D220: Metal & Jewel")
-        XCTAssertEqual(counts[.daylight], 11, "D220: Daylight")
+        XCTAssertEqual(counts[.terminalNeon], 17, "D220: Terminal & Neon")
+        XCTAssertEqual(counts[.consoleAmber], 13, "D220: Console & Amber")
+        XCTAssertEqual(counts[.metalJewel], 13, "D220: Metal & Jewel")
+        XCTAssertEqual(counts[.daylight], 13, "D220: Daylight")
         XCTAssertEqual(Palettes.byKey("metro_cyan").family, .terminalNeon)
         XCTAssertEqual(Palettes.byKey("metro_zune").family, .terminalNeon)
         XCTAssertEqual(Palettes.byKey("material_design_dark").family, .terminalNeon)

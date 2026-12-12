@@ -144,21 +144,21 @@ final class FeaturedDesignComboTests: XCTestCase {
     // MARK: - Title rule (formatTitle, SettingsThemeStyle.kt:83-84)
 
     func testComboTitleUppercasesForPipBoy() {
-        let combo = FeaturedDesignCombos.all[0] // pipboy_3000
+        let combo = FeaturedDesignCombos.combo(withId: "pipboy_3000")!
         XCTAssertEqual(
             FeaturedDesignCombos.comboTitle(combo, activeLayout: LayoutPacks.pipBoy),
             "PIP-BOY 3000")
     }
 
     func testComboTitleLeavesLiquidGlassAsIs() {
-        let combo = FeaturedDesignCombos.all[3] // liquid_glass_light
+        let combo = FeaturedDesignCombos.combo(withId: "liquid_glass_light")!
         XCTAssertEqual(
             FeaturedDesignCombos.comboTitle(combo, activeLayout: LayoutPacks.liquidGlass),
             "Liquid Glass")
     }
 
     func testComboTitleUppercasesForStargate() {
-        let combo = FeaturedDesignCombos.all[2] // stargate_atlantis
+        let combo = FeaturedDesignCombos.combo(withId: "stargate_atlantis")!
         XCTAssertEqual(
             FeaturedDesignCombos.comboTitle(combo, activeLayout: LayoutPacks.stargate),
             "STARGATE ATLANTIS")
@@ -168,7 +168,7 @@ final class FeaturedDesignComboTests: XCTestCase {
         // The title casing follows the ACTIVE layout, not the
         // combo's own: the same Pip-Boy combo reads uppercased
         // under a PIP_BOY sheet and as-written under Liquid Glass.
-        let combo = FeaturedDesignCombos.all[0] // pipboy_3000
+        let combo = FeaturedDesignCombos.combo(withId: "pipboy_3000")!
         XCTAssertEqual(
             FeaturedDesignCombos.comboTitle(combo, activeLayout: LayoutPacks.liquidGlass),
             "Pip-Boy 3000")
@@ -177,25 +177,25 @@ final class FeaturedDesignComboTests: XCTestCase {
     // MARK: - Selection rule (AppearancePicker.kt:377)
 
     func testIsSelectedBothKeys() {
-        let combo = FeaturedDesignCombos.all[5] // lcars_tng
+        let combo = FeaturedDesignCombos.combo(withId: "lcars_tng")!
         XCTAssertTrue(FeaturedDesignCombos.isSelected(
             combo, currentLayoutKey: "lcars", currentPaletteKey: "lcars_tng"))
     }
 
     func testIsSelectedLayoutOnly() {
-        let combo = FeaturedDesignCombos.all[5] // lcars_tng
+        let combo = FeaturedDesignCombos.combo(withId: "lcars_tng")!
         XCTAssertFalse(FeaturedDesignCombos.isSelected(
             combo, currentLayoutKey: "lcars", currentPaletteKey: "ink"))
     }
 
     func testIsSelectedPaletteOnly() {
-        let combo = FeaturedDesignCombos.all[5] // lcars_tng
+        let combo = FeaturedDesignCombos.combo(withId: "lcars_tng")!
         XCTAssertFalse(FeaturedDesignCombos.isSelected(
             combo, currentLayoutKey: "polished", currentPaletteKey: "lcars_tng"))
     }
 
     func testIsSelectedNeither() {
-        let combo = FeaturedDesignCombos.all[5] // lcars_tng
+        let combo = FeaturedDesignCombos.combo(withId: "lcars_tng")!
         XCTAssertFalse(FeaturedDesignCombos.isSelected(
             combo, currentLayoutKey: "polished", currentPaletteKey: "ink"))
     }
