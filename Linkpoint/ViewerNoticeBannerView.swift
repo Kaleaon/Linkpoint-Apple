@@ -9,7 +9,7 @@
 import SwiftUI
 
 struct ViewerNoticeBannerView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.linkpointTheme) private var theme
 
     var body: some View {

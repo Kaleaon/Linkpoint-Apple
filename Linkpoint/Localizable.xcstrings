@@ -11437,6 +11437,75 @@
         }
       }
     },
+    "shell.reconnecting.attempt": {
+      "comment": "Shell-owned (iOS background relogin progress). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Attempt {attempt} of {maxAttempts} — returning to your last location"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tentative {attempt} sur {maxAttempts} — retour à votre dernier emplacement"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "試行 {attempt}/{maxAttempts} — 前回の場所に戻っています"
+          }
+        }
+      }
+    },
+    "shell.reconnecting.cancel": {
+      "comment": "Shell-owned (iOS background relogin cancel action). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel and sign in manually"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Annuler et se connecter manuellement"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "キャンセルして手動でログイン"
+          }
+        }
+      }
+    },
+    "shell.reconnecting.restoring": {
+      "comment": "Shell-owned (iOS background relogin progress). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restoring your session at your last location"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restauration de votre session à votre dernier emplacement"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前回の場所でセッションを復元しています"
+          }
+        }
+      }
+    },
     "shell_bug_report_a_sanitized_crash_report_is": {
       "localizations": {
         "en": {
