@@ -353,7 +353,7 @@ struct WorldViewportView: View {
 
                 if !cockpit.zenMode, let diag = bridge.sceneDiagnostics {
                     Text(diag.statsStrip)
-                        .font(.caption2.monospaced())
+                        .linkpointMonospacedFont(.caption2)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
                         .background(.ultraThinMaterial, in: Capsule())
@@ -405,7 +405,7 @@ struct WorldViewportView: View {
     private var fallbackBanner: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(bridge.renderBackendStatus.fallbackReason ?? "Running on Reduced Metal.")
-                .font(.footnote)
+                .linkpointFont(.footnote)
             HStack(spacing: 12) {
                 Button("Dismiss") { bridge.dismissRenderFallbackNotice() }
                     .buttonStyle(.bordered)
@@ -428,12 +428,12 @@ struct WorldViewportView: View {
     private func safeFallbackView(reason: String) -> some View {
         VStack(spacing: 12) {
             Image(systemName: "cube.transparent")
-                .font(.largeTitle)
+                .linkpointFont(.largeTitle)
                 .foregroundStyle(.secondary)
             Text("3D Viewport Unavailable")
-                .font(.headline)
+                .linkpointFont(.headline)
             Text(reason)
-                .font(.footnote)
+                .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal)
@@ -441,7 +441,7 @@ struct WorldViewportView: View {
                 .buttonStyle(.bordered)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(.secondarySystemBackground))
+        .linkpointScreenSurface()
         .accessibilityIdentifier("world_safe_fallback")
     }
 }
