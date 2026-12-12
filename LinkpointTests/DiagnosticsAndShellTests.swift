@@ -6,7 +6,7 @@ import XCTest
 #if canImport(UIKit)
 import UIKit
 #endif
-#if canImport(SwiftUI) && canImport(UIKit)
+#if canImport(SwiftUI)
 import SwiftUI
 #endif
 #if canImport(LinkpointCore)
@@ -1463,6 +1463,85 @@ final class DiagnosticsAndShellTests: XCTestCase {
         XCTAssertTrue(TpvDisclosure.text.hasPrefix("Linkpoint is an open-source third-party viewer."))
     }
 
+    // MARK: - Docked layout model geometry, registry & gating
+
+    func testAllLayoutPacksHaveGeometryAndValidateCleanly() {
+        let viewports = [
+            LpViewport(widthPx: 390, heightPx: 844),
+            LpViewport(widthPx: 1024, heightPx: 768),
+        ]
+        for pack in LayoutPacks.all {
+            XCTAssertNotNil(
+                LpLayoutModel.geometry[pack.key],
+                "Missing LpPackGeometry for pack \(pack.key)")
+            XCTAssertEqual(LpLayoutModel.geometryFor(pack.key).packKey, pack.key)
+            for vp in viewports {
+                let state = LpLayoutModel.defaultState(pack.key, viewport: vp)
+                let errors = LpLayoutModel.validate(state)
+                XCTAssertTrue(
+                    errors.isEmpty,
+                    "Validation errors for pack \(pack.key) at \(vp.width)x\(vp.height): \(errors)")
+            }
+        }
+    }
+
+    func testAssetUploadRegisteredAsFloatingExtraPanel() {
+        guard let def = LpLayoutModel.def("asset_upload") else {
+            XCTFail("asset_upload must be registered in LpLayoutModel.registry")
+            return
+        }
+        XCTAssertEqual(def.defaultSlot, .floating)
+        XCTAssertFalse(def.defaultOpen)
+        XCTAssertTrue(def.canFloat)
+        XCTAssertTrue(def.bridgeExtra)
+
+        let vp = LpViewport(widthPx: 390, heightPx: 844)
+        let state = LpLayoutModel.defaultState("polished", viewport: vp)
+        XCTAssertNotNil(state.panels["asset_upload"])
+        XCTAssertEqual(state.panels["asset_upload"]?.open, false)
+
+        let opened = LpLayoutModel.openPanel(state, "asset_upload")
+        XCTAssertEqual(opened.panels["asset_upload"]?.open, true)
+        XCTAssertEqual(opened.panels["asset_upload"]?.slot, .floating)
+        XCTAssertNotNil(opened.panels["asset_upload"]?.floatRectDp)
+    }
+
+    func testUnwiredPanelsClosedByDefaultAndWiredFloatingPanelsOpenCleanly() {
+        let vp = LpViewport(widthPx: 1024, heightPx: 768)
+        let state = LpLayoutModel.defaultState("polished", viewport: vp)
+
+        XCTAssertEqual(LpLayoutModel.def("radar")?.defaultOpen, false)
+        XCTAssertEqual(LpLayoutModel.def("friends")?.defaultOpen, false)
+        XCTAssertEqual(state.panels["radar"]?.open, false)
+        XCTAssertEqual(state.panels["friends"]?.open, false)
+
+        for id in ["cache", "diagnostics", "offline_grid", "transactions"] {
+            XCTAssertEqual(LpLayoutModel.def(id)?.defaultSlot, .floating, "\(id) should default to floating")
+            XCTAssertEqual(state.panels[id]?.open, false, "\(id) should start closed")
+            let opened = LpLayoutModel.openPanel(state, id)
+            XCTAssertEqual(opened.panels[id]?.open, true, "\(id) should open")
+            XCTAssertEqual(opened.panels[id]?.slot, .floating, "\(id) should open in floating slot")
+            XCTAssertNotNil(opened.panels[id]?.floatRectDp, "\(id) should have a float rect")
+        }
+    }
+
+    func testLayoutPersistenceSchemaV1RoundTripWithAssetUpload() {
+        let vp = LpViewport(widthPx: 390, heightPx: 844)
+        let base = LpLayoutModel.defaultState("pipboy", viewport: vp)
+        let opened = LpLayoutModel.openPanel(base, "asset_upload")
+        let props = LpLayoutModel.toProperties(opened)
+
+        XCTAssertEqual(props["layout.schemaVersion"], "1")
+        XCTAssertEqual(props["layout.packKey"], "pipboy")
+        XCTAssertEqual(props["layout.pack.pipboy.panel.asset_upload.open"], "true")
+        XCTAssertEqual(props["layout.pack.pipboy.panel.asset_upload.slot"], "FLOATING")
+
+        let restored = LpLayoutModel.fromProperties(props, viewport: vp)
+        XCTAssertEqual(restored.packKey, "pipboy")
+        XCTAssertEqual(restored.panels["asset_upload"]?.open, true)
+        XCTAssertEqual(restored.panels["asset_upload"]?.slot, .floating)
+    }
+
     // MARK: - Equatable Theme & LinkpointThemeCache
 
     func testLinkpointThemeAndSupportingTypesEquatable() {
@@ -1646,7 +1725,6 @@ final class DiagnosticsAndShellTests: XCTestCase {
             }
         }
     }
-
     // MARK: - Single-report lookup, lazy .ics export & cached formatters
 
     func testDiagnosticsStoreSingleFileLoadMatchesPendingReports() throws {

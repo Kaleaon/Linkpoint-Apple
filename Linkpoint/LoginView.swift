@@ -36,6 +36,7 @@ import linkpoint_base
 
 struct LoginView: View {
     @Environment(SessionBridge.self) private var bridge
+    @EnvironmentObject private var launchModals: LaunchModalCoordinator
     /// External-browser opener for FORGOT PASSWORD? (U-64 core:
     /// the official viewer opens it via LLWeb::loadURLExternal —
     /// never in a floater, never in the WKWebView sheet).
@@ -91,6 +92,10 @@ struct LoginView: View {
     /// prompt, so a cleared prompt cannot tear a nested share
     /// sheet down mid-share.
     @State private var crashDialogReport: BugReport?
+    /// Tracks the presented crash report ID so sheet `onDismiss`
+    /// can acknowledge it even after SwiftUI clears `crashDialogReport`
+    /// during an interactive swipe dismissal.
+    @State private var presentedCrashReportId: String?
 
     @FocusState private var focusedField: Field?
 
@@ -132,6 +137,26 @@ struct LoginView: View {
     private var working: Bool {
         if case .working = bridge.state { return true }
         return false
+    }
+
+    private var loginValidationInput: LoginFormValidator.Input {
+        LoginFormValidator.Input(
+            isWorking: working,
+            avatarName: name,
+            password: password,
+            tosAccepted: tosAccepted,
+            customStartMode: customStartMode,
+            customStartInput: customStartInput,
+            selectedDestination: selectedDest
+        )
+    }
+
+    private var canSubmitLogin: Bool {
+        LoginFormValidator.canSubmit(loginValidationInput)
+    }
+
+    private var isAnySecondarySheetOpen: Bool {
+        joinSheetOpen || languageSheetOpen || appearanceSheetOpen || bugReportsSheetOpen
     }
 
     /// The core JoinFlow gate for this grid (system grids only).
@@ -490,7 +515,11 @@ struct LoginView: View {
                     .frame(minHeight: 44)
                     .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
                     .submitLabel(.go)
-                    .onSubmit { attemptLogin() }
+                    .onSubmit {
+                        if canSubmitLogin {
+                            attemptLogin()
+                        }
+                    }
 
                 if let mfaMessage {
                     Text(mfaMessage)
@@ -521,10 +550,9 @@ struct LoginView: View {
                 // imply the viewer could create the account and
                 // refuses to. Changing the grid recomputes the gate
                 // at once. FORGOT PASSWORD? opens EXTERNALLY via
-                // openURL (the core URL is http as shipped —
-                // G-U64-1 CLOSED, the URL is now pinned verbatim);
-                // it never opens in a floater or the WKWebView
-                // sheet. Both buttons are disabled while a login
+                // openURL (`AccountCreationURLs.forgotPassword`,
+                // upgraded to HTTPS); it never opens in a floater
+                // or the WKWebView sheet. Both buttons are disabled while a login
                 // is in flight.
                 if createAccountAvailable || forgotPasswordAvailable {
                     HStack(spacing: 24) {
@@ -749,7 +777,7 @@ struct LoginView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
-                .disabled(working || name.trimmingCharacters(in: .whitespaces).isEmpty || password.isEmpty || !tosAccepted)
+                .disabled(!canSubmitLogin)
 
                 // Language (U-63 LANGUAGE section, mirror cycle
                 // 27): the pre-login entry to the Settings
@@ -889,8 +917,9 @@ struct LoginView: View {
         // Post-crash popup (mirror cycle 84, Android PR #20):
         // the dialog appears on login-screen appearance when an
         // unacknowledged crash awaits review — never while a
-        // login is in flight, never over another open sheet.
-        .sheet(item: $crashDialogReport) { report in
+        // login is in flight, never over another open sheet,
+        // and serialized with root update alerts via launchModals.
+        .sheet(item: $crashDialogReport, onDismiss: handleCrashSheetDismissed) { report in
             CrashDetectedDialog(report: report) { crashDialogReport = nil }
         }
         .onAppear {
@@ -900,25 +929,68 @@ struct LoginView: View {
         .onChange(of: bridge.diagnosticsPendingCrashPrompt) { _, _ in
             refreshCrashDialog()
         }
+        .onChange(of: launchModals.activeModal) { _, _ in
+            presentActiveCrashModalIfReady()
+        }
+        .onChange(of: isAnySecondarySheetOpen) { _, open in
+            if !open {
+                refreshCrashDialog()
+                presentActiveCrashModalIfReady()
+            }
+        }
     }
 
-    /// Present the post-crash dialog when the pure prompt logic
-    /// holds (Android `LoginCrashPromptLogic`, PR #20). The
-    /// dialog is presented once per prompt: `crashDialogReport`
-    /// stays set until the dialog closes it, so a state refresh
-    /// cannot re-present it underneath the user.
+    /// Enqueue the post-crash dialog with `launchModals` when the
+    /// pure prompt logic holds (Android `LoginCrashPromptLogic`, PR #20).
+    /// Actual presentation is driven by local `crashDialogReport` state
+    /// only when the coordinator makes this crash modal active, so root
+    /// update alerts and the crash sheet never collide and clearing the
+    /// prompt never tears down a nested share sheet mid-share.
     private func refreshCrashDialog() {
         guard crashDialogReport == nil else { return }
         guard let prompt = bridge.diagnosticsPendingCrashPrompt else { return }
-        let overlayOpen = joinSheetOpen || languageSheetOpen
-            || appearanceSheetOpen || bugReportsSheetOpen
         guard LoginCrashPromptLogic.shouldShowPostCrashPopup(
             pendingCrash: prompt,
             isLoginWorking: working,
-            isOverlayOpen: overlayOpen,
+            isOverlayOpen: isAnySecondarySheetOpen,
             isUnacknowledged: AutoBugReporter.shared.isUnacknowledgedCrash(prompt)
         ) else { return }
-        crashDialogReport = prompt
+        launchModals.enqueue(.crashReport(prompt))
+        presentActiveCrashModalIfReady()
+    }
+
+    private func presentActiveCrashModalIfReady() {
+        guard crashDialogReport == nil else { return }
+        guard let activeReport = launchModals.activeCrashReport else { return }
+        guard LoginCrashPromptLogic.shouldShowPostCrashPopup(
+            pendingCrash: activeReport,
+            isLoginWorking: working,
+            isOverlayOpen: isAnySecondarySheetOpen,
+            isUnacknowledged: AutoBugReporter.shared.isUnacknowledgedCrash(activeReport)
+        ) else { return }
+        presentedCrashReportId = activeReport.id
+        crashDialogReport = activeReport
+    }
+
+    /// Acknowledge the crash report on any dismissal (including
+    /// interactive swipe-down) and advance the launch modal queue.
+    private func handleCrashSheetDismissed() {
+        let dismissedId = presentedCrashReportId
+        presentedCrashReportId = nil
+        if let dismissedId {
+            bridge.dismissCrashPrompt(reportId: dismissedId)
+            launchModals.cancelAll { modal in
+                if case .crashReport(let report) = modal {
+                    return report.id == dismissedId
+                }
+                return false
+            }
+        } else {
+            launchModals.cancelAll { modal in
+                if case .crashReport = modal { return true }
+                return false
+            }
+        }
     }
 
     /// Credential prefill from a valid `join` handoff (U-64 §6):
@@ -997,6 +1069,7 @@ struct LoginView: View {
     }
 
     private func attemptLogin() {
+        guard canSubmitLogin else { return }
         focusedField = nil
         let submittedMfaCode = mfaMessage != nil ? mfaCode : ""
         if mfaMessage == nil {

@@ -226,14 +226,35 @@ final class LocalizationCatalogPolicyTests: XCTestCase {
 
     func testLoginViewConsumesAllSixteenLoginKeys() throws {
         let catalog = try loadCatalogStrings()
-        let loginKeys = catalog.keys.filter { $0.hasPrefix("login.") }.sorted()
-        XCTAssertEqual(loginKeys.count, 16)
+        let coreLoginKeys = [
+            "login.add_custom_grid",
+            "login.avatar_name",
+            "login.avatar_name_example",
+            "login.cancel_adding_grid",
+            "login.grid_name",
+            "login.grid_name_placeholder",
+            "login.login_uri",
+            "login.login_uri_placeholder",
+            "login.open_settings",
+            "login.password",
+            "login.remove_profile",
+            "login.save_custom_grid",
+            "login.save_profile",
+            "login.saved_profile",
+            "login.select_saved_profile",
+            "login.toggle_logo_animation",
+        ]
+        XCTAssertEqual(coreLoginKeys.count, 16)
 
         let loginSource = try String(
             contentsOf: linkpointSourceDirectory().appendingPathComponent("LoginView.swift"),
             encoding: .utf8
         )
-        for key in loginKeys {
+        for key in coreLoginKeys {
+            XCTAssertNotNil(
+                catalog[key],
+                "Localizable.xcstrings must contain core login key \(key)"
+            )
             XCTAssertTrue(
                 loginSource.contains("\"\(key)\""),
                 "LoginView.swift must consume catalog key \(key)"

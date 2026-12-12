@@ -92,6 +92,12 @@ import SwiftUI
 /// (pre-login — the per-account file needs the remembered
 /// account, or the value is held pending for the next login).
 struct LanguageSettingsView: View {
+    private enum ApplyStatusState: Equatable {
+        case saved(resolvedCode: String, hasLiveSession: Bool)
+        case saveFailed
+        case refused
+    }
+
     var embeddedInNavigationStack: Bool = false
     @Environment(SessionBridge.self) private var bridge
     @Environment(\.dismiss) private var dismiss
@@ -103,16 +109,10 @@ struct LanguageSettingsView: View {
     @State private var stagedCode: String = LanguagePreferenceValue.defaultCode
     /// The staged share-with-scripts flag — same staging rule.
     @State private var stagedIsPublic = true
-    /// The transient Apply status outcome (spec §3), or nil before
-    /// the first Apply. Stored as an enum so switching languages
-    /// re-renders the status line immediately in the new locale.
-    @State private var applyOutcome: ApplyOutcome?
-
-    private enum ApplyOutcome: Equatable {
-        case saved(resolvedCode: String, hasLiveSession: Bool)
-        case saveFailed
-        case refused
-    }
+    /// The transient Apply status state (spec §3), or nil before
+    /// the first Apply. Stored structurally so the rendered text
+    /// immediately follows the newly applied SwiftUI locale.
+    @State private var applyStatus: ApplyStatusState?
 
     /// True when the staged values differ from the saved
     /// preference — the only state in which Apply does work.
@@ -133,6 +133,28 @@ struct LanguageSettingsView: View {
         )
     }
 
+    private var statusLine: String? {
+        guard let applyStatus else { return nil }
+        switch applyStatus {
+        case .saved(let resolved, let hasLiveSession):
+            let key: AppLocalization.CoreKey = hasLiveSession
+                ? .shellLanguageStatusSavedConnected
+                : .shellLanguageStatusSavedOffline
+            return AppLocalization.string(
+                key,
+                locale: locale,
+                placeholders: [
+                    "name": LanguageResolverValue.nativeName(resolved),
+                    "code": resolved,
+                ]
+            )
+        case .saveFailed:
+            return AppLocalization.string(.shellLanguageStatusSaveFailed, locale: locale)
+        case .refused:
+            return AppLocalization.string(.shellLanguageStatusRefused, locale: locale)
+        }
+    }
+
     var body: some View {
         if embeddedInNavigationStack {
             content
@@ -145,45 +167,54 @@ struct LanguageSettingsView: View {
 
     private var content: some View {
             Form {
-                Section(LocalizedStringKey("shell.language.title")) {
+                Section(AppLocalization.string(.shellLanguageTitle, locale: locale)) {
                     Picker(
-                        LocalizedStringKey("shell.language.title"),
+                        AppLocalization.string(.shellLanguageTitle, locale: locale),
                         selection: $stagedCode
                     ) {
                         ForEach(LanguageResolverValue.pickerCodes, id: \.self) { code in
                             Text(pickerRowLabel(code)).tag(code)
                         }
                     }
-                    .accessibilityLabel(Text(LocalizedStringKey("shell.language.title")))
-                    Text(LocalizedStringKey("shell.language.helper"))
+                    .accessibilityLabel(AppLocalization.string(.shellLanguageTitle, locale: locale))
+                    Text(AppLocalization.string(.shellLanguageSavedChoiceExplainer, locale: locale))
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                     Toggle(
-                        LocalizedStringKey("shell.language.share_with_scripts"),
+                        AppLocalization.string(.shellLanguageShareWithScripts, locale: locale),
                         isOn: $stagedIsPublic
                     )
-                    .accessibilityLabel(Text(LocalizedStringKey("shell.language.share_with_scripts")))
-                    Text(LocalizedStringKey("shell.language.share_explainer"))
+                    .accessibilityLabel(AppLocalization.string(.shellLanguageShareWithScripts, locale: locale))
+                    Text(AppLocalization.string(.shellLanguageShareExplainer, locale: locale))
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                     // APPLY (D-LANG-3): the section's own button,
                     // never piggybacked on any SAVE CHANGES. The
                     // picker + toggle above are staged until here.
-                    Button(LocalizedStringKey("shell.language.apply")) {
+                    Button(AppLocalization.string(.shellLanguageApply, locale: locale)) {
                         applyStaged()
                     }
                     .buttonStyle(.borderedProminent)
                     .frame(minHeight: 44)
                     .disabled(!hasStagedChange)
-                    .accessibilityLabel(Text(LocalizedStringKey("shell.language.apply_a11y")))
+                    .accessibilityLabel(AppLocalization.string(.shellLanguageApplyA11y, locale: locale))
                 }
 
                 Section {
-                    Text(resolvedLanguageLine)
+                    Text(
+                        AppLocalization.string(
+                            .shellLanguageUsingResolved,
+                            locale: locale,
+                            placeholders: [
+                                "name": LanguageResolverValue.nativeName(bridge.resolvedLanguageLabel),
+                                "code": bridge.resolvedLanguageLabel,
+                            ]
+                        )
+                    )
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                     if bridge.languagePreference.purgeCacheOnNextStartup {
-                        Text(LocalizedStringKey("shell.language.purge_notice"))
+                        Text(AppLocalization.string(.shellLanguagePurgeCacheNotice, locale: locale))
                             .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
@@ -193,18 +224,18 @@ struct LanguageSettingsView: View {
                     Text(pushStateText)
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
-                    if let statusLine = applyStatusLine {
+                    if let statusLine {
                         Text(statusLine)
                             .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                 }
             }
-            .navigationTitle(LocalizedStringKey("shell.language.title"))
+            .navigationTitle(AppLocalization.string(.shellLanguageTitle, locale: locale))
             .toolbar {
                 if !embeddedInNavigationStack {
                     ToolbarItem(placement: .confirmationAction) {
-                        Button(LocalizedStringKey("shell.language.done")) { dismiss() }
+                        Button(AppLocalization.string(.commonDone, locale: locale)) { dismiss() }
                     }
                 }
             }
@@ -234,72 +265,14 @@ struct LanguageSettingsView: View {
     private func applyStaged() {
         switch bridge.applyLanguageSettings(code: stagedCode, isPublic: stagedIsPublic) {
         case .saved:
-            applyOutcome = .saved(
+            applyStatus = .saved(
                 resolvedCode: bridge.resolvedLanguageLabel,
                 hasLiveSession: bridge.hasLiveSession
             )
         case .saveFailed:
-            applyOutcome = .saveFailed
+            applyStatus = .saveFailed
         case .refused:
-            applyOutcome = .refused
-        }
-    }
-
-    private var resolvedLanguageLine: String {
-        let code = bridge.resolvedLanguageLabel
-        let native = LanguageResolverValue.nativeName(code)
-        return String(
-            localized: "shell.language.using",
-            defaultValue: "Using {name} ({code}).",
-            bundle: .main,
-            locale: locale
-        )
-        .substitutingName(native)
-        .substitutingPlaceholders(["code": code])
-    }
-
-    private var applyStatusLine: String? {
-        guard let applyOutcome else { return nil }
-        switch applyOutcome {
-        case .saved(let resolved, let hasLiveSession):
-            let gridLine = hasLiveSession
-                ? String(
-                    localized: "shell.language.status.grid_now",
-                    defaultValue: "The grid is told now.",
-                    bundle: .main,
-                    locale: locale
-                )
-                : String(
-                    localized: "shell.language.status.grid_later",
-                    defaultValue: "The grid is told when you connect.",
-                    bundle: .main,
-                    locale: locale
-                )
-            return String(
-                localized: "shell.language.status.saved",
-                defaultValue: "Interface language saved for this account — {name} ({code}). {grid}",
-                bundle: .main,
-                locale: locale
-            )
-            .substitutingName(LanguageResolverValue.nativeName(resolved))
-            .substitutingPlaceholders([
-                "code": resolved,
-                "grid": gridLine,
-            ])
-        case .saveFailed:
-            return String(
-                localized: "shell.language.status.save_failed",
-                defaultValue: "Could not save the language preference.",
-                bundle: .main,
-                locale: locale
-            )
-        case .refused:
-            return String(
-                localized: "shell.language.status.refused",
-                defaultValue: "That language is not available.",
-                bundle: .main,
-                locale: locale
-            )
+            applyStatus = .refused
         }
     }
 
@@ -311,13 +284,11 @@ struct LanguageSettingsView: View {
     private func pickerRowLabel(_ code: String) -> String {
         if code == LanguagePreferenceValue.defaultCode {
             let resolved = systemResolvedCode
-            let systemLabel = String(
-                localized: "shell.language.system_default",
-                defaultValue: "System language",
-                bundle: .main,
-                locale: locale
+            return AppLocalization.systemDefaultRowLabel(
+                systemDefaultText: AppLocalization.string(.shellLanguageSystemDefault, locale: locale),
+                nativeName: LanguageResolverValue.nativeName(resolved),
+                code: resolved
             )
-            return "\(systemLabel) (\(LanguageResolverValue.nativeName(resolved)) (\(resolved)))"
         }
         return "\(LanguageResolverValue.nativeName(code)) (\(code))"
     }
@@ -329,47 +300,21 @@ struct LanguageSettingsView: View {
     private var pushStateText: String {
         switch bridge.languagePush {
         case .pushed:
-            return String(
-                localized: "shell.language.push.pushed",
-                defaultValue: "Saved for this account and sent to the grid as {code}.",
-                bundle: .main,
-                locale: locale
-            ).substitutingPlaceholders(["code": bridge.languageGridCode])
+            return AppLocalization.string(
+                .shellLanguagePushPushed,
+                locale: locale,
+                placeholders: ["code": bridge.languageGridCode]
+            )
         case .sending:
-            return String(
-                localized: "shell.language.push.sending",
-                defaultValue: "Saved for this account. Sending the language to the grid…",
-                bundle: .main,
-                locale: locale
-            )
+            return AppLocalization.string(.shellLanguagePushSending, locale: locale)
         case .noCap:
-            return String(
-                localized: "shell.language.push.no_cap",
-                defaultValue: "Saved for this account. This region does not offer the language update, so the grid keeps the last language — the viewer still uses the one you picked.",
-                bundle: .main,
-                locale: locale
-            )
+            return AppLocalization.string(.shellLanguagePushNoCap, locale: locale)
         case .failed:
-            return String(
-                localized: "shell.language.push.failed",
-                defaultValue: "Saved for this account. The grid update failed — the viewer still uses the language you picked, and the stored value is sent again at the next login.",
-                bundle: .main,
-                locale: locale
-            )
+            return AppLocalization.string(.shellLanguagePushFailed, locale: locale)
         case .pendingBase:
-            return String(
-                localized: "shell.language.push.pending_base",
-                defaultValue: "Saved for this account. The core language call is not wired in this build yet — the stored value is sent at the next login once it is.",
-                bundle: .main,
-                locale: locale
-            )
+            return AppLocalization.string(.shellLanguagePushPendingBase, locale: locale)
         case .noSession:
-            return String(
-                localized: "shell.language.push.no_session",
-                defaultValue: "Saved for this account. There is no session right now — the stored value is pushed at the next login.",
-                bundle: .main,
-                locale: locale
-            )
+            return AppLocalization.string(.shellLanguagePushNoSession, locale: locale)
         }
     }
 }
