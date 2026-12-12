@@ -1247,7 +1247,7 @@ struct AccessibleActionRow<Content: View, SecondaryLabel: View>: View {
         self.secondaryLabel = secondaryLabel()
     }
 
-    fileprivate init(
+    private init(
         customActions: [AccessibleRowAction],
         minHeight: CGFloat,
         buttonConfig: ButtonConfig?,

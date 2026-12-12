@@ -917,33 +917,33 @@ final class SessionBridgeNavigationDriver: NavigationSessionDriver {
 
     var isConnected: Bool {
         guard let bridge else { return false }
-        if case .connected = bridge.state { return true }
+        if case .connected = bridge.lifecycleStore.state { return true }
         return false
     }
 
     var currentRegionName: String? {
-        bridge?.minimapSnapshot?.regionName
+        bridge?.teleportStore.minimapSnapshot?.regionName
     }
 
     var currentRegionHandle: Int64 {
-        bridge?.minimapSnapshot?.regionHandle ?? 0
+        bridge?.teleportStore.minimapSnapshot?.regionHandle ?? 0
     }
 
     var currentPosition: (x: Float, y: Float, z: Float)? {
-        guard let pos = bridge?.minimapSnapshot?.selfPosition else { return nil }
+        guard let pos = bridge?.teleportStore.minimapSnapshot?.selfPosition else { return nil }
         return (Float(pos.x), Float(pos.y), Float(pos.z))
     }
 
     var currentBodyYaw: Float {
-        bridge?.movementBodyYaw ?? 0
+        bridge?.renderingSettingsStore.movementBodyYaw ?? 0
     }
 
     var mapServerURL: String? {
-        bridge?.mapServerURL
+        bridge?.teleportStore.mapServerURL
     }
 
     var nearbyAvatars: [RadarNearbyAvatar] {
-        guard let markers = bridge?.minimapSnapshot?.markers else { return [] }
+        guard let markers = bridge?.teleportStore.minimapSnapshot?.markers else { return [] }
         return markers.compactMap { marker in
             guard marker.kind == .friend || marker.kind == .other || marker.kind == .party,
                   let uuid = UUID(uuidString: marker.id) else { return nil }
@@ -958,28 +958,26 @@ final class SessionBridgeNavigationDriver: NavigationSessionDriver {
     }
 
     var luaCommandPrefix: String {
-        bridge?.macroPreferences.commandPrefix ?? "/lua"
+        bridge?.socialChatStore.macroPreferences.commandPrefix ?? "/lua"
     }
 
     func currentTeleportSession() -> TeleportSessionState? {
-        bridge?.teleportSession
+        bridge?.teleportStore.teleportSession
     }
 
     func refreshCoreTeleportSession() -> TeleportSessionState? {
-        bridge?.refreshTeleportSession()
-        return bridge?.teleportSession
+        bridge?.teleportStore.teleportSession
     }
 
     func dispatchTeleportHome() -> Bool {
         guard let bridge, isConnected else { return false }
-        bridge.teleportHome()
-        return true
+        return bridge.teleportStore.teleportHome()
     }
 
     func dispatchTeleportLandmark(id: String) -> Bool {
         guard let bridge, isConnected else { return false }
-        bridge.teleportToLandmark(id: id)
-        return true
+        let name = bridge.commerceInventoryStore.landmarks().first { $0.id == id }?.name ?? id
+        return bridge.teleportStore.teleportToLandmark(itemId: id, name: name)
     }
 
     func dispatchTeleportNamedRegion(
@@ -999,8 +997,9 @@ final class SessionBridgeNavigationDriver: NavigationSessionDriver {
             z: Int(z.rounded()),
             gridHost: gridHost
         )
-        bridge.teleportToSlurlDestination(dest)
-        if let err = bridge.teleportSession?.error, bridge.teleportSession?.phase == .failed {
+        bridge.teleportStore.teleportToSlurlDestination(dest)
+        if let err = bridge.teleportStore.teleportSession?.error,
+           bridge.teleportStore.teleportSession?.phase == .failed {
             return .failure(NavigationTeleportError(message: err))
         }
         return .success(())
@@ -1016,15 +1015,16 @@ final class SessionBridgeNavigationDriver: NavigationSessionDriver {
         guard let bridge, isConnected else {
             return .failure(NavigationTeleportError(message: "Not connected to Second Life"))
         }
-        bridge.teleportToRegionHandle(handle: handle, x: x, y: y, z: z, label: label)
-        if let err = bridge.teleportSession?.error, bridge.teleportSession?.phase == .failed {
+        bridge.teleportStore.teleportToRegionHandle(handle: handle, x: x, y: y, z: z, label: label)
+        if let err = bridge.teleportStore.teleportSession?.error,
+           bridge.teleportStore.teleportSession?.phase == .failed {
             return .failure(NavigationTeleportError(message: err))
         }
         return .success(())
     }
 
     func dispatchCancelTeleport() {
-        bridge?.cancelTeleportSession()
+        bridge?.teleportStore.cancelTeleportSession()
     }
 
     func dispatchSetHome(
@@ -1039,12 +1039,12 @@ final class SessionBridgeNavigationDriver: NavigationSessionDriver {
     }
 
     func dispatchCreateLandmark(name: String, description: String) -> Bool {
-        bridge?.createLandmark(name: name, description: description) ?? false
+        bridge?.commerceInventoryStore.createLandmark(name: name, description: description) ?? false
     }
 
     func dispatchAutoPilotMovement(_ movement: AutoPilotMovement) {
         guard let bridge else { return }
-        bridge.setMovement(MovementControlState(
+        bridge.renderingSettingsStore.setMovement(MovementControlState(
             forward: movement.forward,
             strafe: movement.strafe,
             up: movement.up,
@@ -1059,7 +1059,7 @@ final class SessionBridgeNavigationDriver: NavigationSessionDriver {
 
     func dispatchLookAt(yaw: Float) {
         guard let bridge else { return }
-        bridge.setMovement(MovementControlState(
+        bridge.renderingSettingsStore.setMovement(MovementControlState(
             forward: 0,
             strafe: 0,
             up: 0,

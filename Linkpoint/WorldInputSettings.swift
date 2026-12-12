@@ -259,123 +259,12 @@ struct WorldInputSettingsView: View {
 
     var body: some View {
         Form {
-            Section("Keyboard & controller") {
-                inputToggle(
-                    title: "Hardware Keyboard",
-                    subtitle: "World keys (WASD, arrows, E/C, F, Space) drive the avatar and camera.",
-                    isOn: binding(\.keyboardEnabled),
-                    label: "Hardware keyboard",
-                    hint: "Off means no world key is consumed — the keyboard types into text fields and drives menus only.")
-                inputToggle(
-                    title: "Game Controller",
-                    subtitle: "A connected controller drives the avatar and camera.",
-                    isOn: binding(\.gamepadEnabled),
-                    label: "Game controller",
-                    hint: "Off means the controller feeds nothing — the keyboard and touch stay the only inputs.")
-            }
-
-            Section("Controller mapping") {
-                NavigationLink {
-                    GamepadMappingDiagramView(controller: controller) { next in
-                        applyConfig(next)
-                    }
-                } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Visual Controller Mapping")
-                        Text("\(config.matchingGamepadPreset()?.label ?? "Custom") Gamepad · Jump \(config.boundButton(for: .jumpFlyUp)?.displayLabel ?? "Unbound") · Fly \(config.boundButton(for: .toggleFly)?.displayLabel ?? "Unbound")")
-                            .linkpointFont(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .frame(minHeight: 48)
-                .accessibilityLabel("Visual controller mapping, \(config.matchingGamepadPreset()?.label ?? "Custom") gamepad")
-                .accessibilityHint("Opens the gamepad diagram: tap a controller button to rebind it, pick a preset, or restore SL Standard.")
-            }
-
-            Section("Sensitivity & axes") {
-                inputSlider(
-                    name: "Stick Deadzone",
-                    value: binding(\.stickDeadzone),
-                    range: 0.04...0.40,
-                    valueText: "\(Int((config.stickDeadzone * 100).rounded()))%",
-                    label: "Stick deadzone",
-                    hint: "The stick deflection ignored as noise, as a percentage.")
-                inputSlider(
-                    name: "Camera Look Sensitivity",
-                    value: binding(\.lookSensitivity),
-                    range: 0.25...2.5,
-                    valueText: String(format: "%.2f×", config.lookSensitivity),
-                    label: "Camera look sensitivity",
-                    hint: "How fast the camera turns for a given keyboard or stick movement.")
-                inputSlider(
-                    name: "Keyboard Turn Speed",
-                    value: binding(\.turnSpeedRadPerSec),
-                    range: 0.8...4.0,
-                    valueText: String(format: "%.1f rad/s", config.turnSpeedRadPerSec),
-                    label: "Keyboard turn speed",
-                    hint: "How fast the avatar turns while a turn key is held.")
-                inputToggle(
-                    title: "Invert Look Y (Pitch)",
-                    subtitle: nil,
-                    isOn: binding(\.invertLookY),
-                    label: "Invert look Y",
-                    hint: "Reverses the up/down look direction.")
-                inputToggle(
-                    title: "Invert Look X (Yaw)",
-                    subtitle: nil,
-                    isOn: binding(\.invertLookX),
-                    label: "Invert look X",
-                    hint: "Reverses the left/right look direction.")
-            }
-
-            Section("Touch joystick") {
-                Picker("Control style", selection: $controlStyle) {
-                    ForEach(MovementControlStyle.allCases, id: \.self) { style in
-                        Text(style.label).tag(style)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .frame(minHeight: 48)
-                .accessibilityLabel("Movement control style")
-                .accessibilityHint("D-Pad is the on-screen directional pad; Touch Joystick is the draggable thumbstick.")
-                Picker("Joystick direction", selection: $horizontalMode) {
-                    ForEach(JoystickHorizontalMode.allCases, id: \.self) { mode in
-                        Text(mode.label).tag(mode)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .frame(minHeight: 48)
-                .disabled(controlStyle != .joystick)
-                .accessibilityLabel("Joystick horizontal direction")
-                .accessibilityHint("Turn steers left and right; Strafe sidesteps left and right. Only used when the control style is Touch Joystick.")
-            } footer: {
-                Text("The touch joystick is the on-screen strafe control: Strafe mode sidesteps, Turn mode steers. It drives the same movement axes as the keyboard and controller; the world view applies them when it lands.")
-                    .linkpointFont(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            Section("Key bindings") {
-                ForEach(Self.categories, id: \.self) { category in
-                    Section(category.rawValue) {
-                        ForEach(WorldAction.allCases.filter { $0.category == category }, id: \.self) { action in
-                            bindingRow(action: action)
-                        }
-                    }
-                }
-            }
-
-            Section {
-                Button("Reset controls to viewer defaults") {
-                    let next = WorldInputConfig.default
-                    applyConfig(next)
-                }
-                .frame(minHeight: 48)
-                .accessibilityHint("Restores the viewer defaults: keyboard and controller on, deadzone 15%, sensitivity 1.00×, turn speed 2.1 rad/s, no inversion, standard Second Life keys.")
-            } footer: {
-                Text("Key bindings are captured on this pane, not in the Accessibility remap editor — that table is a separate, older mapping. The touch joystick (Control style → Touch Joystick) is the on-screen strafe control: Strafe mode sidesteps, Turn mode steers. Bare Tab can be bound deliberately; Shift+Tab always moves focus and can never be bound. The settings persist now; the world view applies them when it lands.")
-                    .linkpointFont(.caption)
-                    .foregroundStyle(.secondary)
-            }
+            keyboardControllerSection
+            controllerMappingSection
+            sensitivitySection
+            touchJoystickSection
+            keyBindingsSection
+            resetControlsSection
         }
         .linkpointFormSurface()
         .linkpointFont(.body)
@@ -542,6 +431,138 @@ struct WorldInputSettingsView: View {
             .onChange(of: capture.cancelled) { _, cancelled in
                 if cancelled { showingCapture = false }
             }
+        }
+    }
+
+    @ViewBuilder private var keyboardControllerSection: some View {
+        Section("Keyboard & controller") {
+            inputToggle(
+                title: "Hardware Keyboard",
+                subtitle: "World keys (WASD, arrows, E/C, F, Space) drive the avatar and camera.",
+                isOn: binding(\.keyboardEnabled),
+                label: "Hardware keyboard",
+                hint: "Off means no world key is consumed — the keyboard types into text fields and drives menus only.")
+            inputToggle(
+                title: "Game Controller",
+                subtitle: "A connected controller drives the avatar and camera.",
+                isOn: binding(\.gamepadEnabled),
+                label: "Game controller",
+                hint: "Off means the controller feeds nothing — the keyboard and touch stay the only inputs.")
+        }
+    }
+
+    @ViewBuilder private var controllerMappingSection: some View {
+        Section("Controller mapping") {
+            NavigationLink {
+                GamepadMappingDiagramView(controller: controller) { next in
+                    applyConfig(next)
+                }
+            } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Visual Controller Mapping")
+                    Text("\(config.matchingGamepadPreset()?.label ?? "Custom") Gamepad · Jump \(config.boundButton(for: .jumpFlyUp)?.displayLabel ?? "Unbound") · Fly \(config.boundButton(for: .toggleFly)?.displayLabel ?? "Unbound")")
+                        .linkpointFont(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .frame(minHeight: 48)
+            .accessibilityLabel("Visual controller mapping, \(config.matchingGamepadPreset()?.label ?? "Custom") gamepad")
+            .accessibilityHint("Opens the gamepad diagram: tap a controller button to rebind it, pick a preset, or restore SL Standard.")
+        }
+    }
+
+    @ViewBuilder private var sensitivitySection: some View {
+        Section("Sensitivity & axes") {
+            inputSlider(
+                name: "Stick Deadzone",
+                value: binding(\.stickDeadzone),
+                range: 0.04...0.40,
+                valueText: "\(Int((config.stickDeadzone * 100).rounded()))%",
+                label: "Stick deadzone",
+                hint: "The stick deflection ignored as noise, as a percentage.")
+            inputSlider(
+                name: "Camera Look Sensitivity",
+                value: binding(\.lookSensitivity),
+                range: 0.25...2.5,
+                valueText: String(format: "%.2f×", config.lookSensitivity),
+                label: "Camera look sensitivity",
+                hint: "How fast the camera turns for a given keyboard or stick movement.")
+            inputSlider(
+                name: "Keyboard Turn Speed",
+                value: binding(\.turnSpeedRadPerSec),
+                range: 0.8...4.0,
+                valueText: String(format: "%.1f rad/s", config.turnSpeedRadPerSec),
+                label: "Keyboard turn speed",
+                hint: "How fast the avatar turns while a turn key is held.")
+            inputToggle(
+                title: "Invert Look Y (Pitch)",
+                subtitle: nil,
+                isOn: binding(\.invertLookY),
+                label: "Invert look Y",
+                hint: "Reverses the up/down look direction.")
+            inputToggle(
+                title: "Invert Look X (Yaw)",
+                subtitle: nil,
+                isOn: binding(\.invertLookX),
+                label: "Invert look X",
+                hint: "Reverses the left/right look direction.")
+        }
+    }
+
+    @ViewBuilder private var touchJoystickSection: some View {
+        Section {
+            Picker("Control style", selection: $controlStyle) {
+                ForEach(MovementControlStyle.allCases, id: \.self) { style in
+                    Text(style.label).tag(style)
+                }
+            }
+            .pickerStyle(.segmented)
+            .frame(minHeight: 48)
+            .accessibilityLabel("Movement control style")
+            .accessibilityHint("D-Pad is the on-screen directional pad; Touch Joystick is the draggable thumbstick.")
+            Picker("Joystick direction", selection: $horizontalMode) {
+                ForEach(JoystickHorizontalMode.allCases, id: \.self) { mode in
+                    Text(mode.label).tag(mode)
+                }
+            }
+            .pickerStyle(.segmented)
+            .frame(minHeight: 48)
+            .disabled(controlStyle != .joystick)
+            .accessibilityLabel("Joystick horizontal direction")
+            .accessibilityHint("Turn steers left and right; Strafe sidesteps left and right. Only used when the control style is Touch Joystick.")
+        } header: {
+            Text("Touch joystick")
+        } footer: {
+            Text("The touch joystick is the on-screen strafe control: Strafe mode sidesteps, Turn mode steers. It drives the same movement axes as the keyboard and controller; the world view applies them when it lands.")
+                .linkpointFont(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder private var keyBindingsSection: some View {
+        Section("Key bindings") {
+            ForEach(Self.categories, id: \.self) { category in
+                Section(category.rawValue) {
+                    ForEach(WorldAction.allCases.filter { $0.category == category }, id: \.self) { action in
+                        bindingRow(action: action)
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var resetControlsSection: some View {
+        Section {
+            Button("Reset controls to viewer defaults") {
+                let next = WorldInputConfig.default
+                applyConfig(next)
+            }
+            .frame(minHeight: 48)
+            .accessibilityHint("Restores the viewer defaults: keyboard and controller on, deadzone 15%, sensitivity 1.00×, turn speed 2.1 rad/s, no inversion, standard Second Life keys.")
+        } footer: {
+            Text("Key bindings are captured on this pane, not in the Accessibility remap editor — that table is a separate, older mapping. The touch joystick (Control style → Touch Joystick) is the on-screen strafe control: Strafe mode sidesteps, Turn mode steers. Bare Tab can be bound deliberately; Shift+Tab always moves focus and can never be bound. The settings persist now; the world view applies them when it lands.")
+                .linkpointFont(.caption)
+                .foregroundStyle(.secondary)
         }
     }
 

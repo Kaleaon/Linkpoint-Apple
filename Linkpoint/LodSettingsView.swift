@@ -42,7 +42,7 @@ import SwiftUI
 /// the logged-in account, and applied to the renderer on the next
 /// frame — no relog, no rebuild.
 struct LodSettingsView: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @State private var lodFactorDraft: Float = LodPreferences.defaultLodFactor
     @State private var drawDistanceDraft: Double = Double(LodPreferences.defaultDrawDistance)
     @State private var showLodDebugDraft: Bool = false
@@ -58,12 +58,12 @@ struct LodSettingsView: View {
                         step: 0.01,
                         summary: "Raises how long objects hold higher detail as you move away. Cap 4.0 is a Linkpoint choice — the viewer's upper clamp is unpinned.",
                         accessibilityLabelOverride: "L O D factor",
-                        onEditingChanged: { _ in bridge.setLodFactor(lodFactorDraft) },
+                        onEditingChanged: { _ in renderingSettingsStore.setLodFactor(lodFactorDraft) },
                         formatValue: { LodDebugFormat.lodFactorText($0) }
                     )
                     Button("RESET") {
                         lodFactorDraft = LodPreferences.defaultLodFactor
-                        bridge.setLodFactor(lodFactorDraft)
+                        renderingSettingsStore.setLodFactor(lodFactorDraft)
                     }
                     .accessibilityLabel("Reset L O D factor to 1.0")
                     // Avatar LOD factor (spec §3.2) — DISABLED until
@@ -87,7 +87,7 @@ struct LodSettingsView: View {
                         range: Double(LodPreferences.minDrawDistance)...Double(LodPreferences.maxDrawDistance),
                         step: 1,
                         summary: "Distance cull only — frustum culling is a later chunk. Draw distance removes objects; LOD factor degrades them.",
-                        onEditingChanged: { _ in bridge.setDrawDistance(Int(drawDistanceDraft)) },
+                        onEditingChanged: { _ in renderingSettingsStore.setDrawDistance(Int(drawDistanceDraft)) },
                         formatValue: { AccessibleControlsDefaults.formatWholeMeters($0) }
                     )
                 } header: {
@@ -103,7 +103,7 @@ struct LodSettingsView: View {
                         accessibilityLabelOverride: "Show L O D debug overlay"
                     )
                     .onChange(of: showLodDebugDraft) { _, newValue in
-                        bridge.setShowLodDebug(newValue)
+                        renderingSettingsStore.setShowLodDebug(newValue)
                     }
                 }
                 if showLodDebugDraft {
@@ -122,9 +122,9 @@ struct LodSettingsView: View {
                 // Load the live values into the draft — the bridge
                 // owns the persisted prefs; the draft is display state
                 // only, and every edit is saved immediately.
-                lodFactorDraft = bridge.lodFactor
-                drawDistanceDraft = Double(bridge.drawDistance)
-                showLodDebugDraft = bridge.showLodDebug
+                lodFactorDraft = renderingSettingsStore.lodFactor
+                drawDistanceDraft = Double(renderingSettingsStore.drawDistance)
+                showLodDebugDraft = renderingSettingsStore.showLodDebug
             }
             .linkpointSheetChrome(title: "LOD Settings")
     }

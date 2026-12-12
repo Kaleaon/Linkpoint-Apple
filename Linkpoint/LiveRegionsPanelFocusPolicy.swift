@@ -1,0 +1,430 @@
+// Linkpoint for iOS — local live regions + non-modal panel
+// focus policy (mirror cycle 497).
+//
+// Source: Android PR #268 "Extend local live regions and
+// non-modal panel focus across Compose UI", merge
+// f3131b1cecb583d32e74550402e3d0df36c50fb6 (20 files
+// +1455/-92). PR #237 is tooling-only, not this target.
+//
+// Prior iOS credit (not re-mirrored): AccessibleControls.swift
+// already carries linkpointPoliteStatus/linkpointAssertiveAlert
+// (VoiceOver announcement convention), the original
+// ChatAnnouncementCoalescer (scrollback baseline, outgoing/
+// muted filter, 1.5 s throttle), formatCoalescedChatAnnouncement,
+// and merged-row spoken descriptions. This file adds only the
+// PR #268 delta as pure policy: group-chat coalescing with
+// per-group high-water marks, suppress-without-replay,
+// discardPending, transition-keyed Auto-Pilot/waypoint
+// announcements, the single MCP approval expiry warning,
+// structured slash-command dispatch results, and the
+// non-modal panel focus transfer/restore decision.
+//
+// iOS translation (touch, single-window, safe areas, strict
+// lifecycle; never a macOS copy): Compose LiveRegionMode /
+// paneTitle / FocusRequester have no iOS analogue. Polite vs
+// assertive stays the existing VoiceOver announcement
+// convention; panel focus is an @AccessibilityFocusState
+// decision (header element id in, restore element id out) for
+// the live wiring, which is owed — no view is rewired here.
+//
+// Defects in the Android shape NOT copied:
+// - suppress cleared ALL pending (chat suppress dropped queued
+//   group announcements and vice versa); here suppress drops
+//   only its own channel's pending.
+// - blank text/sender checks were isBlank on Android but the
+//   existing iOS coalescer used isEmpty; whitespace-only text
+//   is filtered and whitespace-only sender reads "Unknown".
+// - high-water marks assumed id-sorted snapshots and could
+//   regress on out-of-order rows; marks only move forward.
+// - focus restore fired on dispose even if transfer never
+//   happened; restore is emitted only after a transfer and
+//   only to a still-present restore target.
+//
+// UNVERIFIED-ON-APPLE (no Xcode in sandbox; Appetize owed).
+
+import Foundation
+
+// MARK: - Group-chat coalesced formatting (PR #268)
+
+enum LiveRegionsPanelFocusPolicy {
+    /// Formats one or more newly arrived group-chat entries
+    /// coalesced within one throttle window. Exact Android
+    /// copy: single with/without group label, burst with/
+    /// without group label, empty -> "".
+    static func formatCoalescedGroupChatAnnouncement(
+        entries: [GroupChatEntry],
+        groupNames: [UUID: String] = [:]
+    ) -> String {
+        guard let latest = entries.last else { return "" }
+        let sender = latest.fromName.trimmingCharacters(in: .whitespaces).isEmpty
+            ? "Unknown" : latest.fromName
+        let groupLabel = groupNames[latest.groupId].flatMap {
+            $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0
+        }
+        if entries.count == 1 {
+            if let groupLabel {
+                return "Incoming in \(groupLabel) from \(sender): \(latest.text)"
+            }
+            return "Incoming group message from \(sender): \(latest.text)"
+        }
+        if let groupLabel {
+            return "\(entries.count) new group messages. Latest in \(groupLabel) from \(sender): \(latest.text)"
+        }
+        return "\(entries.count) new group messages. Latest from \(sender): \(latest.text)"
+    }
+
+    /// TransitionPoliteAnnouncer gate: only a non-blank
+    /// announcement renders/updates the polite live region.
+    static func transitionAnnouncement(_ announcement: String) -> String? {
+        announcement.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? nil : announcement
+    }
+}
+
+// MARK: - Chat + group coalescer (PR #268 delta)
+
+/// Unified pending queue over chat/IM and group-chat entries,
+/// mirroring the extended Android ChatAnnouncementCoalescer.
+/// First ingest of each channel establishes its baseline
+/// (per-group for group chat) so scrollback is never spoken.
+/// `suppress` advances the high-water mark and drops that
+/// channel's pending so suppressed arrivals never replay.
+final class LiveRegionChatCoalescer {
+    let throttleMs: Int64
+
+    private enum PendingItem {
+        case chat(AccessibleChatEntry)
+        case group(GroupChatEntry, groupName: String?)
+    }
+
+    private var initialized = false
+    private var lastSeenId: Int64 = .min
+    private var initializedGroup = false
+    private var lastSeenGroupIds: [UUID: Int64] = [:]
+    private var lastEmitMs: Int64 = .min
+    private var pending: [PendingItem] = []
+
+    var hasPending: Bool { !pending.isEmpty }
+
+    init(throttleMs: Int64 = AccessibleControlsDefaults.chatAnnounceThrottleMs) {
+        self.throttleMs = throttleMs
+    }
+
+    /// Clears queued announcements without resetting marks.
+    func discardPending() {
+        pending.removeAll()
+    }
+
+    @discardableResult
+    func ingest(
+        _ entries: [AccessibleChatEntry],
+        mutedIds: Set<UUID> = [],
+        suppress: Bool = false
+    ) -> Bool {
+        if !initialized {
+            initialized = true
+            lastSeenId = entries.map(\.id).max() ?? .min
+            return false
+        }
+        var added = false
+        for entry in entries {
+            if entry.id <= lastSeenId { continue }
+            lastSeenId = max(lastSeenId, entry.id)
+            if suppress { continue }
+            if entry.outgoing { continue }
+            if let fromId = entry.fromId, mutedIds.contains(fromId) { continue }
+            if entry.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { continue }
+            pending.append(.chat(entry))
+            added = true
+        }
+        if suppress {
+            pending.removeAll { if case .chat = $0 { return true }; return false }
+            return false
+        }
+        return added
+    }
+
+    @discardableResult
+    func ingestGroupChat(
+        _ entries: [GroupChatEntry],
+        groupNames: [UUID: String] = [:],
+        mutedIds: Set<UUID> = [],
+        suppress: Bool = false
+    ) -> Bool {
+        if !initializedGroup {
+            initializedGroup = true
+            for entry in entries {
+                lastSeenGroupIds[entry.groupId] =
+                    max(lastSeenGroupIds[entry.groupId] ?? .min, entry.id)
+            }
+            return false
+        }
+        var added = false
+        for entry in entries {
+            let prev = lastSeenGroupIds[entry.groupId] ?? .min
+            if entry.id <= prev { continue }
+            lastSeenGroupIds[entry.groupId] = max(prev, entry.id)
+            if suppress { continue }
+            if entry.outgoing { continue }
+            if let fromId = entry.fromId, mutedIds.contains(fromId) { continue }
+            if entry.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { continue }
+            pending.append(.group(entry, groupName: groupNames[entry.groupId]))
+            added = true
+        }
+        if suppress {
+            pending.removeAll { if case .group = $0 { return true }; return false }
+            return false
+        }
+        return added
+    }
+
+    func remainingDelayMs(nowMs: Int64) -> Int64 {
+        if pending.isEmpty { return 0 }
+        if lastEmitMs == .min { return throttleMs }
+        return max(0, throttleMs - max(0, nowMs - lastEmitMs))
+    }
+
+    /// Flushes if the throttle window elapsed (or forced).
+    /// All-chat and all-group snapshots use their exact
+    /// formatters; a mixed snapshot speaks the burst count
+    /// with the latest sender/body, as Android does.
+    func flush(nowMs: Int64, force: Bool = false) -> String? {
+        if pending.isEmpty { return nil }
+        if !force && lastEmitMs != .min && (nowMs - lastEmitMs) < throttleMs {
+            return nil
+        }
+        let snapshot = pending
+        pending.removeAll()
+        lastEmitMs = nowMs
+        let chatEntries: [AccessibleChatEntry] = snapshot.compactMap {
+            if case .chat(let entry) = $0 { return entry }
+            return nil
+        }
+        if chatEntries.count == snapshot.count {
+            return AccessibleControlsDefaults.formatCoalescedChatAnnouncement(
+                entries: chatEntries)
+        }
+        let groupItems: [(GroupChatEntry, String?)] = snapshot.compactMap {
+            if case .group(let entry, let name) = $0 { return (entry, name) }
+            return nil
+        }
+        if groupItems.count == snapshot.count {
+            var names: [UUID: String] = [:]
+            for (entry, name) in groupItems {
+                if let name, !name.trimmingCharacters(in: .whitespaces).isEmpty {
+                    names[entry.groupId] = name
+                }
+            }
+            return LiveRegionsPanelFocusPolicy.formatCoalescedGroupChatAnnouncement(
+                entries: groupItems.map(\.0), groupNames: names)
+        }
+        switch snapshot[snapshot.count - 1] {
+        case .chat(let entry):
+            let sender = entry.fromName.trimmingCharacters(in: .whitespaces).isEmpty
+                ? "Unknown" : entry.fromName
+            let body = AccessibleControlsDefaults.formatChatBodyText(entry: entry)
+            return "\(snapshot.count) new messages. Latest from \(sender): \(body)"
+        case .group(let entry, _):
+            let sender = entry.fromName.trimmingCharacters(in: .whitespaces).isEmpty
+                ? "Unknown" : entry.fromName
+            return "\(snapshot.count) new messages. Latest from \(sender): \(entry.text)"
+        }
+    }
+}
+
+// MARK: - Auto-Pilot / waypoint transition announcements
+
+struct AutoPilotTransitionSnapshot: Equatable {
+    let key: String
+    let active: Bool
+    let activeAnnouncement: String?
+    let stoppedAnnouncement: String
+}
+
+enum AutoPilotAnnouncementHelper {
+    static func snapshot(for state: AutoPilotState) -> AutoPilotTransitionSnapshot {
+        switch state {
+        case .idle:
+            return AutoPilotTransitionSnapshot(
+                key: "autopilot:idle", active: false,
+                activeAnnouncement: nil,
+                stoppedAnnouncement: "Auto-Pilot stopped")
+        case .following(let targetId, let targetName, _):
+            return AutoPilotTransitionSnapshot(
+                key: "autopilot:following:\(targetId.uuidString.lowercased())",
+                active: true,
+                activeAnnouncement: "Following \(targetName)",
+                stoppedAnnouncement: "Auto-Pilot stopped")
+        case .walkingTo(let label, let targetX, let targetY, _, _):
+            return AutoPilotTransitionSnapshot(
+                key: "autopilot:walking:\(label):\(Int(targetX.rounded())):\(Int(targetY.rounded()))",
+                active: true,
+                activeAnnouncement: "Walking to \(label)",
+                stoppedAnnouncement: "Arrived at \(label)")
+        }
+    }
+
+    /// Waypoint wins over Auto-Pilot state when present;
+    /// blank label falls back to "(x, y)".
+    static func snapshot(
+        waypointLabel: String?,
+        waypointX: Float?,
+        waypointY: Float?,
+        autoPilotState: AutoPilotState
+    ) -> AutoPilotTransitionSnapshot {
+        guard let waypointX, let waypointY else {
+            return snapshot(for: autoPilotState)
+        }
+        let destLabel: String
+        if let waypointLabel,
+           !waypointLabel.trimmingCharacters(in: .whitespaces).isEmpty {
+            destLabel = waypointLabel
+        } else {
+            destLabel = "(\(Int(waypointX.rounded())), \(Int(waypointY.rounded())))"
+        }
+        return AutoPilotTransitionSnapshot(
+            key: "waypoint:\(destLabel):\(Int(waypointX.rounded())):\(Int(waypointY.rounded()))",
+            active: true,
+            activeAnnouncement: "Walking to waypoint \(destLabel)",
+            stoppedAnnouncement: "Waypoint navigation ended")
+    }
+}
+
+/// Emits polite speech only on discrete transitions; repeated
+/// snapshots (10 Hz distance ticks, same key) never re-speak.
+/// The stopped message is the previous active snapshot's.
+final class AutoPilotAnnouncementTracker {
+    private var lastKey: String?
+    private var wasActive = false
+    private var lastStoppedMessage = "Auto-Pilot stopped"
+
+    func onTransition(_ snapshot: AutoPilotTransitionSnapshot) -> String? {
+        if snapshot.key == lastKey { return nil }
+        let prevWasActive = wasActive
+        lastKey = snapshot.key
+        wasActive = snapshot.active
+        if snapshot.active {
+            lastStoppedMessage = snapshot.stoppedAnnouncement
+            return snapshot.activeAnnouncement
+        }
+        return prevWasActive ? lastStoppedMessage : nil
+    }
+}
+
+// MARK: - MCP approval announcements
+
+enum McpHudAnnouncementDefaults {
+    static let expiryWarningThresholdSec: Int64 = 10
+
+    static func formatExpiryWarningAnnouncement(
+        toolTitle: String, remainingSec: Int64
+    ) -> String {
+        "\(max(1, remainingSec)) seconds remaining to approve or deny \(toolTitle)."
+    }
+
+    static func formatKillSwitchAlert() -> String {
+        "MCP emergency kill switch engaged. All agent actions halted."
+    }
+
+    static func formatPendingCountStatus(pendingCount: Int) -> String {
+        switch pendingCount {
+        case 0: return "No pending MCP approvals."
+        case 1: return "1 pending MCP approval."
+        default: return "\(pendingCount) pending MCP approvals."
+        }
+    }
+}
+
+/// At most one expiry warning per approval request (one
+/// instance per request id), when the countdown first reaches
+/// the 10 s threshold; 500 ms ticks never spam speech.
+final class McpApprovalExpiryTracker {
+    private var warned = false
+
+    func onTick(remainingSec: Int64, toolTitle: String) -> String? {
+        if warned || remainingSec <= 0
+            || remainingSec > McpHudAnnouncementDefaults.expiryWarningThresholdSec {
+            return nil
+        }
+        warned = true
+        return McpHudAnnouncementDefaults.formatExpiryWarningAnnouncement(
+            toolTitle: toolTitle, remainingSec: remainingSec)
+    }
+}
+
+// MARK: - Slash-command dispatch result
+
+/// Structured dispatch outcome: valid commands announce
+/// politely, unmatched resident queries/errors assertively,
+/// and error preserves the input text (clearInput false).
+enum SlashCommandDispatchResult: Equatable {
+    case ignored
+    case chatSent
+    case status(message: String)
+    case error(message: String, clearInput: Bool = false)
+
+    var clearInput: Bool {
+        switch self {
+        case .ignored: return false
+        case .chatSent, .status: return true
+        case .error(_, let clear): return clear
+        }
+    }
+
+    enum AnnouncementKind: Equatable {
+        case none
+        case polite
+        case assertive
+    }
+
+    var announcement: (kind: AnnouncementKind, message: String?) {
+        switch self {
+        case .ignored, .chatSent:
+            return (.none, nil)
+        case .status(let message):
+            return (.polite, message)
+        case .error(let message, _):
+            return (.assertive, message)
+        }
+    }
+}
+
+// MARK: - Non-modal panel focus decision
+
+/// Pure transfer/restore decision for a non-modal panel
+/// (WCAG 2.4.3 / G59), in iOS parameters: element ids for
+/// @AccessibilityFocusState, single window, no keyboard
+/// focus ring. Transfer on mount or focus-key change;
+/// restore on dispose only if a transfer happened and the
+/// restore target is still present.
+struct NonModalPanelFocusPolicy: Equatable {
+    private(set) var focusedPanelId: String?
+    private var lastFocusKey: String?
+
+    enum Action: Equatable {
+        case none
+        case transfer(panelId: String)
+        case restore(elementId: String)
+    }
+
+    mutating func panelMounted(
+        panelId: String, focusKey: String
+    ) -> Action {
+        if focusedPanelId == panelId && lastFocusKey == focusKey {
+            return .none
+        }
+        focusedPanelId = panelId
+        lastFocusKey = focusKey
+        return .transfer(panelId: panelId)
+    }
+
+    mutating func panelDisposed(
+        panelId: String, restoreElementId: String?, restoreTargetPresent: Bool
+    ) -> Action {
+        guard focusedPanelId == panelId else { return .none }
+        focusedPanelId = nil
+        lastFocusKey = nil
+        guard let restoreElementId, restoreTargetPresent else { return .none }
+        return .restore(elementId: restoreElementId)
+    }
+}
