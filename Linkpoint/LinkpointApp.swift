@@ -171,6 +171,7 @@ struct ContentView: View {
     private func connectedShell(for session: ConnectedSession) -> some View {
         if DockedLayoutFlag.isEnabled() {
             DockedSessionHost(
+                session: session,
                 layoutPackKey: bridge.appearanceLayoutKey)
         } else {
             SessionShellHost(session: session)
@@ -358,11 +359,302 @@ private final class DockedWindowRef {
 /// TODO(first-Xcode-build): the `@StateObject` + weak-ref-box
 /// wiring is a first-build pin (T125.3) — no Xcode compile on
 /// this VM, Apple proof pending.
+/// Shared session chrome applied to both `ConnectedView` and
+/// `DockedSessionHost`: runs the initial session-state refresh on
+/// appear, observes `bridge.groupTarget`, and attaches all four
+/// session-level prompts (teleport progress sheet, script dialog
+/// sheet, L$ payment modal sheet, and external SLurl confirm alert).
+struct SessionChromeModifier: ViewModifier {
+    @Environment(SessionBridge.self) private var bridge
+    let onGroupTarget: () -> Void
+
+    private var isConnected: Bool {
+        if case .connected = bridge.state { return true }
+        return false
+    }
+
+    private var teleportPollActive: Bool {
+        isConnected && bridge.teleportSession != nil
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear(perform: refreshSessionStateOnAppear)
+            .onChange(of: bridge.groupTarget) { _, target in
+                if target != nil {
+                    onGroupTarget()
+                }
+            }
+            .sheet(isPresented: Binding(
+                get: { bridge.teleportSession != nil },
+                set: { showing in if !showing { bridge.cancelTeleportSession() } }
+            )) {
+                if let teleportSession = bridge.teleportSession {
+                    TeleportProgressView(
+                        session: teleportSession,
+                        isConnected: isConnected,
+                        onRetry: { bridge.retryTeleport() },
+                        onCancel: { bridge.cancelTeleportSession() },
+                        onDismiss: { bridge.cancelTeleportSession() }
+                    )
+                    .task(id: teleportPollActive) {
+                        guard teleportPollActive else { return }
+                        bridge.refreshTeleportSession()
+                        while !Task.isCancelled && isConnected && bridge.teleportSession != nil {
+                            do {
+                                try await Task.sleep(for: .milliseconds(250))
+                            } catch {
+                                break
+                            }
+                            guard !Task.isCancelled && isConnected && bridge.teleportSession != nil else {
+                                break
+                            }
+                            bridge.refreshTeleportSession()
+                        }
+                    }
+                }
+            }
+            .sheet(isPresented: Binding(
+                get: { bridge.scriptDialogs.first != nil },
+                set: { showing in if !showing, let dialog = bridge.scriptDialogs.first { bridge.dismissScriptDialog(dialog) } }
+            )) {
+                if bridge.scriptDialogs.first != nil {
+                    ScriptDialogView()
+                }
+            }
+            .sheet(item: Binding(
+                get: { bridge.paymentTarget },
+                set: { target in if target == nil { bridge.dismissPaymentModal() } }
+            )) { target in
+                LindenPaymentView(target: target, onDismiss: { bridge.dismissPaymentModal() })
+            }
+            .alert(
+                "Teleport to SLurl?",
+                isPresented: Binding(
+                    get: { bridge.pendingTeleportPrompt != nil },
+                    set: { showing in if !showing { bridge.dismissPendingTeleport() } }
+                ),
+                presenting: bridge.pendingTeleportPrompt
+            ) { dest in
+                Button("Cancel", role: .cancel) {
+                    bridge.dismissPendingTeleport()
+                }
+                .accessibilityIdentifier("external_teleport_cancel")
+                Button("Teleport") {
+                    bridge.confirmPendingTeleport()
+                }
+                .accessibilityIdentifier("external_teleport_confirm")
+            } message: { dest in
+                Text(externalTeleportMessage(for: dest))
+            }
+    }
+
+    private func refreshSessionStateOnAppear() {
+        bridge.refreshVoiceAvailability()
+        bridge.refreshModerationContext()
+        bridge.refreshVoiceParticipants()
+        bridge.refreshNearbyRecordingConsent()
+        bridge.refreshScriptDialogs()
+        bridge.refreshGroupChat()
+        bridge.refreshLindenBalance()
+    }
+
+    /// The confirm dialog's message, mirroring Android Root.kt:
+    /// the destination label, the grid host when the link named
+    /// one, and the confirm line.
+    private func externalTeleportMessage(for dest: SlurlDestination) -> String {
+        var parts = [dest.toDisplayLabel()]
+        if let host = dest.gridHost, !host.isEmpty {
+            parts.append("Grid host: \(host)")
+        }
+        parts.append("An external link requested an in-world teleport to this region and coordinates. Confirm to teleport now.")
+        return parts.joined(separator: "\n")
+    }
+}
+
+private extension View {
+    func sessionChrome(onGroupTarget: @escaping () -> Void) -> some View {
+        modifier(SessionChromeModifier(onGroupTarget: onGroupTarget))
+    }
+}
+
+/// Grouped settings and feature launcher hub for the docked window's
+/// `settings` panel: hosts `DockedLayoutSettingsView` plus sheet
+/// launchers for all settings and feature sheets from `ConnectedView`.
+struct DockedSettingsHubView: View {
+    let session: ConnectedSession
+    @Environment(SessionBridge.self) private var bridge
+    @EnvironmentObject private var clientAoStore: ClientAoStore
+    @EnvironmentObject private var clientAoAdapter: ClientAoSessionAdapter
+    @State private var activeSheet: DockedSettingsSheet?
+
+    private enum DockedSettingsSheet: String, Identifiable {
+        case appearance
+        case language
+        case accessibility
+        case savedAccounts
+        case balance
+        case graphics
+        case shadowDetail
+        case glow
+        case lod
+        case motionSmoothing
+        case assetStreaming
+        case quickPrefs
+        case controls
+        case clientAo
+        case gestures
+        case director
+        case localRegion
+        case privacy
+        case omnifilter
+        case chatLogs
+        case cache
+        case diagnostics
+        case bugReports
+        case updates
+
+        var id: String { rawValue }
+    }
+
+    private var lindenBalanceLabel: String {
+        if let balance = bridge.lindenBalance {
+            return "L$ Balance — L$ \(balance)"
+        }
+        return "L$ Balance — L$ —"
+    }
+
+    var body: some View {
+        Form {
+            Section("Layout & Session") {
+                NavigationLink("Docked layout") {
+                    DockedLayoutSettingsView()
+                }
+                Button("Appearance") { activeSheet = .appearance }
+                Button("Language") { activeSheet = .language }
+                Button("Accessibility") { activeSheet = .accessibility }
+                Button("Saved accounts") { activeSheet = .savedAccounts }
+                Button(lindenBalanceLabel) {
+                    bridge.refreshLindenBalance()
+                    activeSheet = .balance
+                }
+                .accessibilityIdentifier("docked_settings_balance_button")
+            }
+
+            Section("Graphics & Rendering") {
+                Button("Graphics") { activeSheet = .graphics }
+                Button("Shadow detail") { activeSheet = .shadowDetail }
+                Button("Glow / bloom") { activeSheet = .glow }
+                Button("LOD") { activeSheet = .lod }
+                Button("Motion smoothing") { activeSheet = .motionSmoothing }
+                Button("Asset streaming") { activeSheet = .assetStreaming }
+            }
+
+            Section("Controls & World") {
+                Button("Quick-Prefs") { activeSheet = .quickPrefs }
+                Button("Controls") { activeSheet = .controls }
+                Button("Animation overrider") { activeSheet = .clientAo }
+                Button("Gestures") { activeSheet = .gestures }
+                Button("Director") { activeSheet = .director }
+                Button("Local Region") { activeSheet = .localRegion }
+            }
+
+            Section("Chat & Privacy") {
+                Button("Privacy") { activeSheet = .privacy }
+                Button("Message rules") { activeSheet = .omnifilter }
+                Button("Chat logs") { activeSheet = .chatLogs }
+            }
+
+            Section("System & Diagnostics") {
+                Button("Cache") { activeSheet = .cache }
+                Button("Diagnostics") { activeSheet = .diagnostics }
+                Button("Bug reports") { activeSheet = .bugReports }
+                Button("Updates") { activeSheet = .updates }
+            }
+        }
+        .sheet(item: $activeSheet) { sheet in
+            sheetView(for: sheet)
+        }
+    }
+
+    @ViewBuilder
+    private func sheetView(for sheet: DockedSettingsSheet) -> some View {
+        switch sheet {
+        case .appearance:
+            AppearanceView()
+        case .language:
+            LanguageSettingsView()
+        case .accessibility:
+            AccessibilitySettingsView()
+        case .savedAccounts:
+            SavedAccountsSheet()
+                .environment(bridge)
+        case .balance:
+            BalanceAndPaymentsView()
+        case .graphics:
+            GraphicsSettingsView()
+                .environment(bridge)
+        case .shadowDetail:
+            SpotShadowView()
+        case .glow:
+            GlowSettingsView()
+                .environment(bridge)
+        case .lod:
+            LodSettingsView()
+        case .motionSmoothing:
+            MotionInterpolationView()
+        case .assetStreaming:
+            AssetStreamingView()
+        case .quickPrefs:
+            QuickPrefsView()
+                .environment(bridge)
+        case .controls:
+            NavigationStack {
+                WorldInputSettingsView(
+                    controller: bridge.worldInputController,
+                    onChange: { next in
+                        _ = bridge.applyWorldInputConfig(next)
+                    },
+                    onControlStyleChange: { next in
+                        bridge.setMovementControlStyle(next)
+                    }
+                )
+            }
+        case .clientAo:
+            ClientAoSettingsView(store: clientAoStore, adapter: clientAoAdapter)
+        case .gestures:
+            GesturesView()
+        case .director:
+            DirectorView()
+        case .localRegion:
+            LocalRegionView()
+        case .privacy:
+            RecordingConsentView()
+        case .omnifilter:
+            OmnifilterSettingsView()
+        case .chatLogs:
+            ChatLogHistoryView()
+                .environment(bridge)
+        case .cache:
+            CacheSettingsView()
+                .environment(bridge)
+        case .diagnostics:
+            DiagnosticsSummaryView(regionName: session.regionName ?? "")
+        case .bugReports:
+            BugReportsView()
+        case .updates:
+            UpdateSettingsView(controller: bridge.updates)
+        }
+    }
+}
+
 struct DockedSessionHost: View {
+    let session: ConnectedSession
     @StateObject private var window: DockedSessionWindow
     @Environment(SessionBridge.self) private var bridge
 
-    init(layoutPackKey: String) {
+    init(session: ConnectedSession, layoutPackKey: String) {
+        self.session = session
         // The window is built once per host identity. The
         // viewport here is provisional (iPhone 14 logical
         // points): `DockedSessionView`'s `.task(id: proxy.size)`
@@ -373,7 +665,7 @@ struct DockedSessionHost: View {
             initialState: DockedSessionWindow.loadLayoutState(
                 packKey: layoutPackKey,
                 viewport: LpViewport(widthPx: 390, heightPx: 844)),
-            panelBuilders: Self.panelBuilders(),
+            panelBuilders: Self.panelBuilders(session: session),
             onStateChange: {
                 DockedSessionWindow.saveLayoutState($0)
             },
@@ -385,6 +677,9 @@ struct DockedSessionHost: View {
 
     var body: some View {
         DockedSessionView(window: window)
+            .sessionChrome {
+                window.raisePanel("groups")
+            }
             .onChange(of: bridge.appearanceLayoutKey) { _, key in
                 // O5: the one handler (D-O5-5) — every pack change
                 // (Appearance sheet tile, header quick-switcher)
@@ -406,18 +701,20 @@ struct DockedSessionHost: View {
     /// The builders map (the `Main.kt:2892` step, iOS form):
     /// every panel view the shell already builds today, handed
     /// to the adapter to re-parent — never rebuilt (D-O2-9
-    /// carried). Views take no constructor arguments; each reads
-    /// the session bridge from the environment, which flows down
-    /// from `LinkpointApp`'s `.environmentObject(bridge)`.
+    /// carried). Views read the session bridge from the
+    /// environment, which flows down from `LinkpointApp`'s
+    /// `.environment(bridge)`.
     ///
-    /// Wired (15): world_3d (honest not-landed placeholder — the
+    /// Wired (19): world_3d (honest not-landed placeholder — the
     /// 3D view has not landed on iOS yet, M5.1 carried), chat
     /// (`LocalChatPanelView`: scrollable local transcript +
     /// speech-range/channel composer), chat.im (`MessagesPanelView`:
     /// 1-on-1 IM threads + `DetachedConversationSheet` host), radar,
-    /// map, offers, groups, inventory, outfits, asset_upload, settings
-    /// (the T125.1 toggle pane itself), automation, text_mode, camera,
-    /// voice.
+    /// map, offers, groups, inventory, outfits, asset_upload,
+    /// settings (`DockedSettingsHubView`), cache (`CacheSettingsView`),
+    /// diagnostics (`DiagnosticsSummaryView`), transactions
+    /// (`BalanceAndPaymentsView`), offline_grid (`LocalRegionView`),
+    /// automation, text_mode, camera, voice.
     ///
     /// Every other unwired tab id has no iOS view yet and rides the
     /// MORE · LEGACY list until its O4 migration; the adapter's
@@ -426,7 +723,7 @@ struct DockedSessionHost: View {
     /// Poser / PhotoTools are NOT wired: their files are staged
     /// untracked pieces, not in the tree — referencing them
     /// would break the Xcode build.
-    private static func panelBuilders() -> [String: () -> AnyView] {
+    private static func panelBuilders(session: ConnectedSession) -> [String: () -> AnyView] {
         [
             "world_3d": {
                 AnyView(
@@ -442,7 +739,11 @@ struct DockedSessionHost: View {
             "inventory": { AnyView(InventoryView()) },
             "outfits": { AnyView(OutfitsView()) },
             "asset_upload": { AnyView(AssetUploadView().environment(\.linkpointSheetPresentationContext, .dockedPanel)) },
-            "settings": { AnyView(DockedLayoutSettingsView()) },
+            "settings": { AnyView(DockedSettingsHubView(session: session)) },
+            "cache": { AnyView(CacheSettingsView()) },
+            "diagnostics": { AnyView(DiagnosticsSummaryView(regionName: session.regionName ?? "")) },
+            "transactions": { AnyView(BalanceAndPaymentsView()) },
+            "offline_grid": { AnyView(LocalRegionView()) },
             "automation": { AnyView(MacroConsoleView()) },
             "text_mode": { AnyView(TextModeView()) },
             "camera": { AnyView(CameraView()) },
@@ -1158,7 +1459,6 @@ struct ConnectedSettingsHubView: View {
                         Label(AppLocalization.string(.screenCache, locale: locale), systemImage: "internaldrive")
                     }
                 }
-
                 Section("World & Input") {
                     NavigationLink(value: SettingsDestination.controls) {
                         Label(AppLocalization.string(.shellActionControls, locale: locale), systemImage: "gamecontroller")
