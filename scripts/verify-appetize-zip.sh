@@ -71,12 +71,38 @@ fi
 
 unzip -q "$ZIP" -d "$WORK/unzipped"
 
+command -v python3 >/dev/null 2>&1 || { echo "FAIL: python3 is required to validate archive paths" >&2; exit 1; }
+
+# Reject any symlink in the extracted archive whose resolved target escapes $WORK/unzipped.
+python3 - "$WORK/unzipped" <<'PY'
+import os, sys
+
+root_real = os.path.realpath(sys.argv[1])
+for dirpath, dirnames, filenames in os.walk(root_real, followlinks=False):
+    for name in dirnames + filenames:
+        entry = os.path.join(dirpath, name)
+        if os.path.islink(entry):
+            target = os.path.realpath(entry)
+            try:
+                contained = os.path.commonpath([root_real, target]) == root_real
+            except ValueError:
+                contained = False
+            if not contained:
+                rel = os.path.relpath(entry, root_real)
+                print(
+                    f"FAIL: symlink '{rel}' resolves outside archive root ({os.readlink(entry)})",
+                    file=sys.stderr,
+                )
+                sys.exit(1)
+PY
+
 APP_COUNT="$(find "$WORK/unzipped" -maxdepth 2 -name '*.app' -type d | wc -l | tr -d ' ')"
 [ "$APP_COUNT" = "1" ] || { echo "FAIL: expected exactly 1 .app bundle, found $APP_COUNT" >&2; find "$WORK/unzipped" -maxdepth 2 | head -50 >&2; exit 1; }
 APP="$(find "$WORK/unzipped" -maxdepth 2 -name '*.app' -type d | head -1)"
 echo "OK: one .app bundle: $(basename "$APP")"
 
 PLIST="$APP/Info.plist"
+[ ! -L "$PLIST" ] || { echo "FAIL: $PLIST must not be a symlink" >&2; exit 1; }
 [ -f "$PLIST" ] || { echo "FAIL: $APP has no Info.plist" >&2; exit 1; }
 
 # Read a plist key with PlistBuddy (macOS) or python3 (anywhere).
@@ -110,8 +136,40 @@ case "$CAPS" in
 esac
 
 EXEC_NAME="$(plist_get CFBundleExecutable)"
+case "$EXEC_NAME" in
+  ""|"."|*/*|*..*)
+    echo "FAIL: invalid CFBundleExecutable '$EXEC_NAME' (must be a plain filename inside the .app bundle)" >&2
+    exit 1
+    ;;
+esac
 EXEC="$APP/$EXEC_NAME"
+[ ! -L "$EXEC" ] || { echo "FAIL: executable '$EXEC_NAME' must not be a symlink" >&2; exit 1; }
 [ -f "$EXEC" ] || { echo "FAIL: executable '$EXEC_NAME' not found in the .app bundle" >&2; ls "$APP" >&2; exit 1; }
+python3 - "$APP" "$EXEC" <<'PY'
+import os, stat, sys
+
+app_real = os.path.realpath(sys.argv[1])
+exec_path = sys.argv[2]
+try:
+    st = os.lstat(exec_path)
+except OSError as exc:
+    print(f"FAIL: cannot stat executable '{exec_path}': {exc}", file=sys.stderr)
+    sys.exit(1)
+
+if stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode):
+    print(f"FAIL: executable '{exec_path}' must be a regular non-symlink file", file=sys.stderr)
+    sys.exit(1)
+
+exec_real = os.path.realpath(exec_path)
+try:
+    contained = exec_real != app_real and os.path.commonpath([app_real, exec_real]) == app_real
+except ValueError:
+    contained = False
+
+if not contained:
+    print(f"FAIL: executable '{exec_path}' resolves outside the .app bundle", file=sys.stderr)
+    sys.exit(1)
+PY
 [ -x "$EXEC" ] || echo "WARN: executable is not marked +x inside the zip (zip should preserve it)"
 echo "OK: executable present: $EXEC_NAME ($(wc -c < "$EXEC" | tr -d ' ') bytes)"
 
