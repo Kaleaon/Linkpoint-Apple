@@ -338,6 +338,7 @@ public final class ScreenSubViewRegistry: ObservableObject {
 /// Theming rides the iOS design-pack tokens at the call site;
 /// this view takes plain colours so it stays pack-agnostic.
 public struct ThemedSegmentedSubViewBar: View {
+    @Environment(\.linkpointTheme) private var theme
     public var entries: [SubViewEntry]
     public var selectedId: String
     public var onSelect: (String) -> Void
@@ -396,7 +397,7 @@ public struct ThemedSegmentedSubViewBar: View {
                            minHeight: SystemDialogSheetPolicy.minTouchTargetPt)
                     .frame(maxWidth: scrollable ? nil : .infinity)
                     .padding(.horizontal, 10)
-                    .background(selected ? Color.accentColor.opacity(0.25)
+                    .background(selected ? theme.scheme.primary.color.opacity(0.25)
                                          : Color.clear)
                     .clipShape(RoundedRectangle(cornerRadius: 8))
                 }

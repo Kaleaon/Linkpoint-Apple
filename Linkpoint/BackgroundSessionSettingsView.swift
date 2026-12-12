@@ -80,6 +80,8 @@ struct BackgroundSessionSettingsView: View {
                 Text("iOS does not allow indefinite background connections or fake audio/VoIP modes. Linkpoint can only stay connected during a short, system-determined grace window when you switch apps, and local message alerts deliver only while the app is still alive in that window. After iOS suspends the app, auto-reconnect waits until you return to Linkpoint and restores your session at your last location. Swiping the app closed ends the session.")
             }
         }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
         .navigationTitle("Background & Notifications")
         .navigationBarTitleDisplayMode(.inline)
     }

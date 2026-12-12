@@ -13,7 +13,7 @@ import XCTest
 private final class MockNavigationDriver: NavigationSessionDriver {
     var isConnected: Bool = true
     var currentRegionName: String? = "Ahern"
-    var currentRegionHandle: Int64 = Int64(MapSearchTeleportPolicy.gridToRegionHandle(gridX: 1000, gridY: 1000))
+    var currentRegionHandle: Int64 = Int64(MapSearchTeleportPolicy.regionHandle(gridX: 1000, gridY: 1000))
     var currentPosition: (x: Float, y: Float, z: Float)? = (128, 128, 25)
     var currentBodyYaw: Float = 0
     var mapServerURL: String? = "https://map.secondlife.com"
@@ -109,7 +109,7 @@ final class NavigationCoordinatorTests: XCTestCase {
         XCTAssertEqual(coordinator.teleportSession?.target, .landmark(id: "lm-uuid-123", name: "Sandbox Plaza"))
 
         let failedLandmark = TeleportSessionState(
-            phase: .failed, destination: "Sandbox Plaza", target: .landmark(id: "lm-uuid-123", name: "Sandbox Plaza"),
+            destination: "Sandbox Plaza", target: .landmark(id: "lm-uuid-123", name: "Sandbox Plaza"), phase: .failed,
             error: "Timed out", attemptId: coordinator.teleportSession?.attemptId ?? 1
         )
         coordinator.observeTeleportUpdate(failedLandmark)
@@ -121,8 +121,8 @@ final class NavigationCoordinatorTests: XCTestCase {
         coordinator.teleportToSlurl(dest)
         XCTAssertEqual(driver.namedRegionCalls.count, 1)
         coordinator.observeTeleportUpdate(TeleportSessionState(
-            phase: .failed, destination: dest.toDisplayLabel(),
-            target: .namedRegion(regionName: "Morris", x: 100, y: 150, z: 30, gridHost: nil),
+            destination: dest.toDisplayLabel(),
+            target: .namedRegion(regionName: "Morris", x: 100, y: 150, z: 30, gridHost: nil), phase: .failed,
             error: "Region offline", attemptId: coordinator.teleportSession?.attemptId ?? 2
         ))
         coordinator.retryTeleport()
@@ -133,7 +133,7 @@ final class NavigationCoordinatorTests: XCTestCase {
         coordinator.teleportHome()
         XCTAssertEqual(driver.homeCalls, 1)
         coordinator.observeTeleportUpdate(TeleportSessionState(
-            phase: .failed, destination: "Home", target: .home,
+            destination: "Home", target: .home, phase: .failed,
             error: "Interrupted", attemptId: coordinator.teleportSession?.attemptId ?? 3
         ))
         coordinator.retryTeleport()
@@ -143,7 +143,7 @@ final class NavigationCoordinatorTests: XCTestCase {
         driver.regionHandleResult = .failure(NavigationTeleportError(
             message: "Direct-handle teleport is not yet supported on this runtime."
         ))
-        let handle = MapSearchTeleportPolicy.gridToRegionHandle(gridX: 1005, gridY: 1002)
+        let handle = MapSearchTeleportPolicy.regionHandle(gridX: 1005, gridY: 1002)
         coordinator.teleport(to: .regionHandle(handle: handle, x: 64, y: 64, z: 25, label: "Grid (1005, 1002)"))
         XCTAssertEqual(coordinator.teleportSession?.phase, .failed)
         XCTAssertEqual(coordinator.teleportSession?.error, "Direct-handle teleport is not yet supported on this runtime.")
@@ -169,7 +169,7 @@ final class NavigationCoordinatorTests: XCTestCase {
         let coordinator = NavigationCoordinator(driver: driver)
         coordinator.teleportToLandmark(id: "lm-1", name: "Plaza")
         coordinator.observeTeleportUpdate(TeleportSessionState(
-            phase: .failed, destination: "Plaza", target: .landmark(id: "lm-1", name: "Plaza"),
+            destination: "Plaza", target: .landmark(id: "lm-1", name: "Plaza"), phase: .failed,
             error: "Timeout", attemptId: coordinator.teleportSession?.attemptId ?? 1
         ))
         driver.isConnected = false
@@ -194,8 +194,8 @@ final class NavigationCoordinatorTests: XCTestCase {
             transactionId: txId,
             itemId: realItemId,
             folderId: folderId,
-            assetId: assetId,
             callbackId: 42,
+            assetId: assetId,
             name: "Ahern (128, 128, 25)",
             description: "Ahern — 128, 128, 25"
         )
@@ -212,13 +212,13 @@ final class NavigationCoordinatorTests: XCTestCase {
         let driver = MockNavigationDriver()
         let coordinator = NavigationCoordinator(driver: driver)
         let synthetic = coordinator.createSyntheticLandmark(transactionId: txId, folderId: folderId, customName: nil)
-        XCTAssertTrue(synthetic.isSynthetic)
+        XCTAssertTrue(synthetic.isPendingReconciliation)
         XCTAssertEqual(synthetic.id, txId)
 
         let reconciled = coordinator.reconcileCreatedInventoryItem(packetBody: body)
         XCTAssertNotNil(reconciled)
         XCTAssertEqual(reconciled?.id, realItemId)
-        XCTAssertEqual(reconciled?.isSynthetic, false)
+        XCTAssertEqual(reconciled?.isPendingReconciliation, false)
         XCTAssertEqual(coordinator.landmarkReconciler.items.count, 1)
         XCTAssertEqual(coordinator.landmarkReconciler.items.first?.id, realItemId)
     }
@@ -246,14 +246,14 @@ final class NavigationCoordinatorTests: XCTestCase {
         // Failed teleport does not record departure.
         coordinator.teleport(to: .namedRegion(regionName: "Morris", x: 128, y: 128, z: 25, gridHost: nil))
         coordinator.observeTeleportUpdate(TeleportSessionState(
-            phase: .failed, destination: "Morris", error: "Blocked", attemptId: 1
+            destination: "Morris", phase: .failed, error: "Blocked", attemptId: 1
         ))
         XCTAssertFalse(coordinator.teleportHistory.canGoBack)
 
         // Successful teleport records departure ("Ahern").
         coordinator.teleport(to: .namedRegion(regionName: "Morris", x: 128, y: 128, z: 25, gridHost: nil))
         coordinator.observeTeleportUpdate(TeleportSessionState(
-            phase: .completed, destination: "Morris", regionName: "Morris", stepPercent: 100, attemptId: 2
+            destination: "Morris", regionName: "Morris", phase: .completed, stepPercent: 100, attemptId: 2
         ))
         XCTAssertTrue(coordinator.teleportHistory.canGoBack)
         XCTAssertEqual(coordinator.teleportHistory.backStack.last?.regionName, "Ahern")
@@ -269,7 +269,7 @@ final class NavigationCoordinatorTests: XCTestCase {
         driver.namedRegionResult = .success(())
         coordinator.teleportBack()
         coordinator.observeTeleportUpdate(TeleportSessionState(
-            phase: .completed, destination: "Ahern", regionName: "Ahern", stepPercent: 100, attemptId: 4
+            destination: "Ahern", regionName: "Ahern", phase: .completed, stepPercent: 100, attemptId: 4
         ))
         XCTAssertFalse(coordinator.teleportHistory.canGoBack)
         XCTAssertTrue(coordinator.teleportHistory.canGoForward)
@@ -279,18 +279,19 @@ final class NavigationCoordinatorTests: XCTestCase {
     // MARK: - Defect #4: AutoPilot Stall Detection & Cancellation
 
     func testAutoPilotStallTimeoutManualCancelAndTeleportCancel() {
-        var engine = AutoPilotEngine(stallTimeoutTicks: 3)
+        var engine = AutoPilotEngine()
+        engine.stallTimeoutTicks = 3
         engine.startWalkingTo(x: 200, y: 128, z: 25, label: "Plaza", from: (128, 128, 25))
         // Stationary across 3 ticks -> stalls.
         for i in 1...2 {
-            let step = engine.step(myPosition: (128, 128, 25), bodyYaw: 0, targetPosition: nil)
+            let step = engine.step(myPosition: (128, 128, 25), bodyYaw: 0)
             if case .steering = step {
                 XCTAssertLessThan(i, 3)
             } else {
                 XCTFail("Expected steering before stall timeout")
             }
         }
-        let stalled = engine.step(myPosition: (128, 128, 25), bodyYaw: 0, targetPosition: nil)
+        let stalled = engine.step(myPosition: (128, 128, 25), bodyYaw: 0)
         if case .stalled(let msg) = stalled {
             XCTAssertTrue(msg.contains("stalled"))
         } else {
