@@ -311,7 +311,7 @@ enum QuickPrefsMath {
 /// Android's `tool_panel_close` provides — T20 records that Android
 /// has no swipe/outside-tap dismissal, and neither is invented here).
 struct QuickPrefsView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.dismiss) private var dismiss
 
     // Movement chips read the 338-staged store directly (the store
@@ -363,9 +363,7 @@ struct QuickPrefsView: View {
 
     private var presenceSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Presence")
-                .linkpointFont(.headline)
-                .accessibilityAddTraits(.isHeader)
+            AccessibleSectionHeader("Presence")
             HStack(spacing: 8) {
                 ForEach(PresenceStatus.allCases, id: \.self) { status in
                     Button(status.shortLabel) {
@@ -390,9 +388,7 @@ struct QuickPrefsView: View {
 
     private var movementSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Movement & Controls")
-                .linkpointFont(.headline)
-                .accessibilityAddTraits(.isHeader)
+            AccessibleSectionHeader("Movement & Controls")
             HStack(spacing: 8) {
                 ForEach(MovementControlStyle.allCases, id: \.self) { style in
                     Button(style.shortLabel) {
@@ -478,9 +474,7 @@ struct QuickPrefsView: View {
     private var cameraSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Camera Presets")
-                    .linkpointFont(.headline)
-                    .accessibilityAddTraits(.isHeader)
+                AccessibleSectionHeader("Camera Presets")
                 Spacer()
                 Button("Reset") {
                     // T2: Reset is NOT Rear — it applies the Rear
@@ -524,9 +518,7 @@ struct QuickPrefsView: View {
 
     private var skySection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Sky & Lighting")
-                .linkpointFont(.headline)
-                .accessibilityAddTraits(.isHeader)
+            AccessibleSectionHeader("Sky & Lighting")
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     ForEach(QuickSkyPreset.allCases, id: \.self) { preset in
@@ -555,9 +547,7 @@ struct QuickPrefsView: View {
 
     private var graphicsSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Graphics & Performance")
-                .linkpointFont(.headline)
-                .accessibilityAddTraits(.isHeader)
+            AccessibleSectionHeader("Graphics & Performance")
             AccessibleLabeledSlider(
                 label: "Draw Distance",
                 value: $drawDistanceDraft,

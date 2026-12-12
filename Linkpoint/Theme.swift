@@ -50,7 +50,7 @@ import SwiftUI
 /// Compose's `Color(0xFF…)` uses, so the catalogue hex values map
 /// 1:1). No alpha: every catalogue token is opaque, and the
 /// contrast math forces opacity the same way the core does.
-struct LinkpointRGB {
+struct LinkpointRGB: Equatable {
     var red: Double
     var green: Double
     var blue: Double
@@ -157,6 +157,43 @@ enum ColorContrast {
         return whiteMin >= blackMin ? .white : .black
     }
 
+    /// Adjust `fg` so it meets `minRatio` against every surface in
+    /// `backgrounds`, preserving hue where possible by searching
+    /// lightness toward white or black.
+    static func ensureMinContrastAgainstAll(
+        _ fg: LinkpointRGB,
+        backgrounds: [LinkpointRGB],
+        minRatio: Double = wcagAAText
+    ) -> LinkpointRGB {
+        if backgrounds.isEmpty || backgrounds.allSatisfy({ contrastRatio(fg, $0) >= minRatio }) {
+            return fg
+        }
+        let avgLum = backgrounds.reduce(0.0) { $0 + relativeLuminance($1) } / Double(backgrounds.count)
+        let towardWhite = searchTowardAll(fg, .white, backgrounds, minRatio)
+        let towardBlack = searchTowardAll(fg, .black, backgrounds, minRatio)
+        let preferLight = avgLum < 0.35
+        let primaryCandidate = preferLight ? towardWhite : towardBlack
+        let fallbackCandidate = preferLight ? towardBlack : towardWhite
+        if let primaryCandidate { return primaryCandidate }
+        if let fallbackCandidate { return fallbackCandidate }
+        let whiteMin = backgrounds.map { contrastRatio(.white, $0) }.min() ?? 1.0
+        let blackMin = backgrounds.map { contrastRatio(.black, $0) }.min() ?? 1.0
+        return whiteMin >= blackMin ? .white : .black
+    }
+
+    /// Composite a `tintAlpha` tint of `fg` over `surface` and
+    /// adjust `fg` in lightness until it meets `minRatio` against
+    /// the composited capsule background (WCAG 1.4.3 / G18).
+    static func ensureMinContrastOnTintedSurface(
+        fg: LinkpointRGB,
+        surface: LinkpointRGB,
+        tintAlpha: Double = 0.15,
+        minRatio: Double = wcagAAText
+    ) -> LinkpointRGB {
+        let tintedBackground = blend(surface, fg, fraction: tintAlpha)
+        return ensureMinContrast(fg: fg, bg: tintedBackground, minRatio: minRatio)
+    }
+
     /// Picks the best legible foreground on `container`: keeps
     /// `preferred` if it meets `minRatio`, otherwise tries
     /// `alternate`, otherwise adjusts `preferred` via
@@ -206,11 +243,32 @@ enum ColorContrast {
         }
         return blend(fg, target, fraction: hi)
     }
+
+    private static func searchTowardAll(
+        _ fg: LinkpointRGB, _ target: LinkpointRGB,
+        _ backgrounds: [LinkpointRGB], _ minRatio: Double
+    ) -> LinkpointRGB? {
+        if !backgrounds.allSatisfy({ contrastRatio(target, $0) >= minRatio }) {
+            return nil
+        }
+        var lo = 0.0
+        var hi = 1.0
+        for _ in 0..<16 {
+            let mid = (lo + hi) * 0.5
+            let c = blend(fg, target, fraction: mid)
+            if backgrounds.allSatisfy({ contrastRatio(c, $0) >= minRatio }) {
+                hi = mid
+            } else {
+                lo = mid
+            }
+        }
+        return blend(fg, target, fraction: hi)
+    }
 }
 
 /// Structural navigation chrome for a layout pack — the Android
 /// NavChrome enum, same twelve cases, same meanings.
-enum NavChrome {
+enum NavChrome: Equatable {
     /// Floating rounded glass/pill bottom dock (swaps to side rail on wide screens).
     case bottomDock
     /// 1dp wireframe monospace terminal command bar (swaps to wireframe rail on wide screens).
@@ -263,7 +321,7 @@ extension NavChrome {
 /// pack — the Android LayoutPack data class, same fields, same
 /// values. Any of the 17 layout packs pairs orthogonally with any of
 /// the 56 Ktheme palettes (design §7: geometry ⊥ colour).
-struct LayoutPack {
+struct LayoutPack: Equatable {
     var key: String
     var name: String
     var subtitle: String
@@ -598,7 +656,7 @@ enum PaletteFamily: String, CaseIterable {
 
 /// One Ktheme colour pack — the Android PaletteDef class: key,
 /// name, light flag, note, and the token map (0xAARRGGBB).
-struct PaletteDef {
+struct PaletteDef: Equatable {
     var key: String
     var name: String
     var light: Bool
@@ -636,7 +694,7 @@ struct PaletteDef {
 /// Material 3 slots Android's `buildLinkpointColorScheme` fills,
 /// as RGB values. Every slot is set (no Material default purple /
 /// grey bleed); text pairs are WCAG-enforced by the builder.
-struct LinkpointScheme {
+struct LinkpointScheme: Equatable {
     var primary: LinkpointRGB
     var onPrimary: LinkpointRGB
     var primaryContainer: LinkpointRGB
@@ -677,7 +735,7 @@ struct LinkpointScheme {
 
 /// The extra tokens a palette carries beyond the scheme — the
 /// Android LinkpointColors class, same fields.
-struct LinkpointExtraColors {
+struct LinkpointExtraColors: Equatable {
     var ok: LinkpointRGB
     var warn: LinkpointRGB
     var info: LinkpointRGB
@@ -707,6 +765,8 @@ func buildLinkpointScheme(palette: PaletteDef, layout: LayoutPack = LayoutPacks.
     let rawBg: LinkpointRGB = forceVoid ? .black : palette.color("bg")
     let rawSurf: LinkpointRGB = forceVoid ? LinkpointRGB(hex: 0xFF0E0E14) : palette.color("surf")
     let rawSurf2: LinkpointRGB = forceVoid ? LinkpointRGB(hex: 0xFF1A1A24) : palette.color("surf2")
+    let surfLow = ColorContrast.blend(rawBg, rawSurf, fraction: 0.55)
+    let accentSurfaces = [rawBg, rawSurf, surfLow, rawSurf2]
 
     let rawInk: LinkpointRGB = (forceVoid && palette.light)
         ? LinkpointRGB(hex: 0xFFF4F6FA) : palette.color("ink")
@@ -716,8 +776,8 @@ func buildLinkpointScheme(palette: PaletteDef, layout: LayoutPack = LayoutPacks.
     let ink = ColorContrast.ensureMinContrastAgainstBoth(rawInk, bg1: rawBg, bg2: rawSurf)
     let ink2 = ColorContrast.ensureMinContrastAgainstBoth(rawInk2, bg1: rawBg, bg2: rawSurf)
 
-    let pri = ColorContrast.ensureMinContrastAgainstBoth(
-        palette.color("pri"), bg1: rawBg, bg2: rawSurf, minRatio: ColorContrast.wcagAAChrome)
+    let pri = ColorContrast.ensureMinContrastAgainstAll(
+        palette.color("pri"), backgrounds: accentSurfaces, minRatio: ColorContrast.wcagAAText)
     let onPri = ColorContrast.bestOnColor(container: pri, preferred: palette.color("onpri"), alternate: ink)
 
     let rawPriC: LinkpointRGB = (forceVoid && palette.light)
@@ -725,8 +785,8 @@ func buildLinkpointScheme(palette: PaletteDef, layout: LayoutPack = LayoutPacks.
     let onPriC = ColorContrast.bestOnColor(
         container: rawPriC, preferred: palette.color("onpriC"), alternate: ink)
 
-    let sec = ColorContrast.ensureMinContrastAgainstBoth(
-        palette.color("sec"), bg1: rawBg, bg2: rawSurf, minRatio: ColorContrast.wcagAAChrome)
+    let sec = ColorContrast.ensureMinContrastAgainstAll(
+        palette.color("sec"), backgrounds: accentSurfaces, minRatio: ColorContrast.wcagAAText)
     let onSec = ColorContrast.bestOnColor(container: sec, preferred: palette.color("onsec"), alternate: ink)
 
     let secContainer: LinkpointRGB = effectiveLight
@@ -735,8 +795,8 @@ func buildLinkpointScheme(palette: PaletteDef, layout: LayoutPack = LayoutPacks.
     let onSecContainer = ColorContrast.bestOnColor(
         container: secContainer, preferred: ink, alternate: rawBg)
 
-    let tert = ColorContrast.ensureMinContrastAgainstBoth(
-        palette.color("sec2"), bg1: rawBg, bg2: rawSurf, minRatio: ColorContrast.wcagAAChrome)
+    let tert = ColorContrast.ensureMinContrastAgainstAll(
+        palette.color("sec2"), backgrounds: accentSurfaces, minRatio: ColorContrast.wcagAAText)
     let onTert = ColorContrast.bestOnColor(container: tert, preferred: rawBg, alternate: ink)
 
     let tertContainer: LinkpointRGB = effectiveLight
@@ -756,11 +816,10 @@ func buildLinkpointScheme(palette: PaletteDef, layout: LayoutPack = LayoutPacks.
 
     let rawOutv: LinkpointRGB = forceVoid
         ? ColorContrast.blend(pri, rawSurf2, fraction: 0.55) : palette.color("outv")
-    let outv = ColorContrast.ensureMinContrastAgainstBoth(
-        rawOutv, bg1: rawBg, bg2: rawSurf, minRatio: ColorContrast.wcagAAChrome)
+    let outv = ColorContrast.ensureMinContrastAgainstAll(
+        rawOutv, backgrounds: [rawBg, rawSurf, surfLow], minRatio: ColorContrast.wcagAAChrome)
 
     let surfLowest: LinkpointRGB = effectiveLight ? .white : rawBg
-    let surfLow = ColorContrast.blend(rawBg, rawSurf, fraction: 0.55)
     let surfDefault = rawSurf
     let surfHigh = rawSurf2
     let surfHighest: LinkpointRGB = effectiveLight
@@ -834,15 +893,15 @@ func buildLinkpointExtraColors(palette: PaletteDef, layout: LayoutPack = LayoutP
     // accents on tool-panel containers, not only on bg/surf, so
     // they must hold chrome contrast against this third surface too.
     let surf2: LinkpointRGB = forceVoid ? LinkpointRGB(hex: 0xFF1A1A24) : palette.color("surf2")
+    let surfLow = ColorContrast.blend(bg, surf, fraction: 0.55)
+    let statusSurfaces = [bg, surf, surfLow, surf2]
     let ink = ColorContrast.ensureMinContrastAgainstBoth(
         (forceVoid && palette.light) ? LinkpointRGB(hex: 0xFFF4F6FA) : palette.color("ink"),
         bg1: bg, bg2: surf)
 
     func statusToken(_ raw: LinkpointRGB) -> LinkpointRGB {
-        ColorContrast.ensureMinContrast(
-            fg: ColorContrast.ensureMinContrastAgainstBoth(
-                raw, bg1: bg, bg2: surf, minRatio: ColorContrast.wcagAAChrome),
-            bg: surf2, minRatio: ColorContrast.wcagAAChrome)
+        ColorContrast.ensureMinContrastAgainstAll(
+            raw, backgrounds: statusSurfaces, minRatio: ColorContrast.wcagAAText)
     }
     let ok = statusToken(palette.color("ok"))
     let warn = statusToken(palette.color("warn"))
@@ -873,7 +932,7 @@ func buildLinkpointExtraColors(palette: PaletteDef, layout: LayoutPack = LayoutP
 /// One resolved theme: palette + layout + their built scheme and
 /// extra tokens. The bridge publishes the current theme; views read
 /// it from the environment.
-struct LinkpointTheme {
+struct LinkpointTheme: Equatable {
     var palette: PaletteDef
     var layout: LayoutPack
     var scheme: LinkpointScheme
@@ -935,6 +994,20 @@ enum LinkpointAccent {
         }
     }
 
+    /// Returns a WCAG AA (4.5:1) legible foreground for a capsule
+    /// tinted with `accent` at `alpha` over `surface`.
+    func tintedCapsuleForeground(
+        _ accent: LinkpointRGB,
+        on surface: LinkpointRGB,
+        alpha: Double = 0.15
+    ) -> LinkpointRGB {
+        ColorContrast.ensureMinContrastOnTintedSurface(
+            fg: accent,
+            surface: surface,
+            tintAlpha: alpha,
+            minRatio: ColorContrast.wcagAAText)
+    }
+
     /// The foreground token the theme pairs with `accent` when it
     /// is one of the scheme's or Linkpoint's accent slots
     /// (secondary / tertiary / error / ok / warn / info / badge).
@@ -982,6 +1055,58 @@ enum LinkpointAccent {
             fg: accent,
             bg: effectiveBg,
             minRatio: ColorContrast.wcagAAText)
+    }
+}
+
+/// Caches the most recently resolved `LinkpointTheme` for a
+/// `(paletteKey, layoutKey, glassEffectsEnabled)` triple so repeated
+/// reads avoid recomputing WCAG 2.1 contrast math.
+struct LinkpointThemeCache {
+    private var cachedPaletteKey: String
+    private var cachedLayoutKey: String
+    private var cachedGlassEffectsEnabled: Bool
+    private(set) var theme: LinkpointTheme
+    private(set) var resolveCount: Int = 1
+
+    init(
+        paletteKey: String = AppearanceValue.default.paletteKey,
+        layoutKey: String = AppearanceValue.default.layoutKey,
+        glassEffectsEnabled: Bool = AppearanceValue.default.glassEffectsEnabled
+    ) {
+        self.cachedPaletteKey = paletteKey
+        self.cachedLayoutKey = layoutKey
+        self.cachedGlassEffectsEnabled = glassEffectsEnabled
+        self.theme = LinkpointTheme.resolve(
+            paletteKey: paletteKey,
+            layoutKey: layoutKey,
+            glassEffectsEnabled: glassEffectsEnabled
+        )
+    }
+
+    /// Returns the cached theme when keys are unchanged, or resolves
+    /// and caches a new theme when any key differs.
+    @discardableResult
+    mutating func resolve(
+        paletteKey: String,
+        layoutKey: String,
+        glassEffectsEnabled: Bool = true
+    ) -> LinkpointTheme {
+        if cachedPaletteKey == paletteKey
+            && cachedLayoutKey == layoutKey
+            && cachedGlassEffectsEnabled == glassEffectsEnabled
+        {
+            return theme
+        }
+        cachedPaletteKey = paletteKey
+        cachedLayoutKey = layoutKey
+        cachedGlassEffectsEnabled = glassEffectsEnabled
+        resolveCount += 1
+        theme = LinkpointTheme.resolve(
+            paletteKey: paletteKey,
+            layoutKey: layoutKey,
+            glassEffectsEnabled: glassEffectsEnabled
+        )
+        return theme
     }
 }
 
@@ -1048,7 +1173,7 @@ extension View {
 /// The stored appearance: a layout key + a palette key. Unknown
 /// keys normalise to the defaults at parse time (via `byKey`), so
 /// a published value is always a real pack / palette.
-struct AppearanceValue {
+struct AppearanceValue: Equatable {
     var layoutKey: String
     var paletteKey: String
     /// Whether glass effects are enabled for this account — the Android `Prefs.glassEffectsEnabled` (Prefs.kt:29-32). Default true; missing `glass=` line in an old file reads as true.
@@ -1108,44 +1233,33 @@ enum AppearanceStore {
     /// reuses this file.
     static let fileName = "appearance.txt"
 
+    private static let store = AccountFileStore(
+        category: "appearance",
+        sanitizationPolicy: .preserveUnderscoreRuns
+    )
+
     /// The account's appearance directory:
     /// Application Support/linkpoint/appearance/<grid>_<name>/.
     /// The name is sanitized the same way as the file name.
     static func settingsDirectory(gridKey: String, name: String) -> URL? {
-        guard let support = FileManager.default.urls(
-            for: .applicationSupportDirectory, in: .userDomainMask
-        ).first else {
-            return nil
-        }
-        let account = "\(sanitize(gridKey))_\(sanitize(name))"
-        return support
-            .appendingPathComponent("linkpoint", isDirectory: true)
-            .appendingPathComponent("appearance", isDirectory: true)
-            .appendingPathComponent(account, isDirectory: true)
+        store.directory(gridKey: gridKey, name: name)
     }
 
     /// The account's settings file URL.
     static func settingsURL(gridKey: String, name: String) -> URL? {
-        settingsDirectory(gridKey: gridKey, name: name)?
-            .appendingPathComponent(fileName, isDirectory: false)
+        store.fileURL(fileName: fileName, gridKey: gridKey, name: name)
     }
 
     /// True when the account has a settings file on disk.
     static func exists(gridKey: String, name: String) -> Bool {
-        guard let url = settingsURL(gridKey: gridKey, name: name) else {
-            return false
-        }
-        return FileManager.default.fileExists(atPath: url.path)
+        store.exists(fileName: fileName, gridKey: gridKey, name: name)
     }
 
     /// Load the account's settings file text, or nil when there is
     /// no file (the bridge then uses the defaults). A file that
     /// cannot be decoded as UTF-8 is treated as absent.
     static func load(gridKey: String, name: String) -> String? {
-        guard let url = settingsURL(gridKey: gridKey, name: name) else {
-            return nil
-        }
-        return try? String(contentsOf: url, encoding: .utf8)
+        store.loadString(fileName: fileName, gridKey: gridKey, name: name)
     }
 
     /// Save settings text as the account's settings file, creating
@@ -1154,18 +1268,7 @@ enum AppearanceStore {
     /// the save landed.
     @discardableResult
     static func save(_ text: String, gridKey: String, name: String) -> Bool {
-        guard let url = settingsURL(gridKey: gridKey, name: name),
-              let directory = settingsDirectory(gridKey: gridKey, name: name) else {
-            return false
-        }
-        do {
-            try FileManager.default.createDirectory(
-                at: directory, withIntermediateDirectories: true)
-            try text.write(to: url, atomically: true, encoding: .utf8)
-            return true
-        } catch {
-            return false
-        }
+        store.saveString(text, fileName: fileName, gridKey: gridKey, name: name)
     }
 
     /// The shared sanitizer: letters/digits/`-_.` survive, anything
@@ -1173,7 +1276,6 @@ enum AppearanceStore {
     /// a grid key or avatar name like `../../x` from escaping the
     /// account directory.
     static func sanitize(_ raw: String) -> String {
-        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_."))
-        return String(raw.unicodeScalars.map { allowed.contains($0) ? Character($0) : "_" })
+        store.sanitize(raw)
     }
 }

@@ -60,7 +60,7 @@ final class ThemeContrastAuditTests: XCTestCase {
                     let ratio = ColorContrast.contrastRatio(capsuleFg, capsuleBg)
                     XCTAssertGreaterThanOrEqual(
                         ratio,
-                        ColorContrast.wcagAANormalText,
+                        ColorContrast.wcagAAText,
                         "tintedCapsuleForeground(\(name)) failed for \(palette.key) + \(layout.key): \(ratio)"
                     )
                 }
@@ -74,7 +74,7 @@ final class ThemeContrastAuditTests: XCTestCase {
         let capsuleBg = theme.tintedCapsuleBackground(for: strongAccent)
         XCTAssertGreaterThanOrEqual(
             ColorContrast.contrastRatio(strongAccent, capsuleBg),
-            ColorContrast.wcagAANormalText
+            ColorContrast.wcagAAText
         )
         XCTAssertEqual(theme.tintedCapsuleForeground(for: strongAccent), strongAccent)
     }
@@ -86,7 +86,7 @@ final class ThemeContrastAuditTests: XCTestCase {
                 let ratio = ColorContrast.contrastRatio(theme.extra.onWarn, theme.extra.warn)
                 XCTAssertGreaterThanOrEqual(
                     ratio,
-                    ColorContrast.wcagAANormalText,
+                    ColorContrast.wcagAAText,
                     "onWarn vs warn failed for \(palette.key) + \(layout.key): \(ratio)"
                 )
             }

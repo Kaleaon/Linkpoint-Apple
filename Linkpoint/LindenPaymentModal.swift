@@ -589,7 +589,7 @@ private extension Array {
 /// confirmation review showing recipient name, object owner name,
 /// and exact L$ amount before transmitting `MoneyTransferRequest`.
 struct LindenPaymentView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     let target: PaymentTarget
     let onDismiss: () -> Void
 
@@ -701,19 +701,13 @@ struct LindenPaymentView: View {
                     if target.isResident == false && loadingPayPrice {
                         // Before PayPriceReply arrives, object presets
                         // + custom input stay HIDDEN (loading state).
-                        HStack {
-                            ProgressView()
-                                .accessibilityHidden(true)
-                            Text("Loading pay prices…")
-                                .linkpointFont(.body)
-                                .foregroundStyle(.secondary)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .linkpointLoadingStatus("Loading pay prices")
-                        .accessibilityIdentifier("payment_pay_price_loading")
+                        AccessibleLoadingRow("Loading pay prices…")
+                            .accessibilityIdentifier("payment_pay_price_loading")
                     } else if target.isResident == false && payPriceLoadFailed && payPrice == nil {
-                        AccessibleErrorBanner(
-                            message: "The core has no pay-price request verb yet — the object’s prices cannot be read. Nothing was sent."
+                        AccessibleStatusBanner(
+                            "The core has no pay-price request verb yet — the object’s prices cannot be read. Nothing was sent.",
+                            role: .error,
+                            font: .body
                         )
                         HStack {
                             Spacer()
@@ -730,11 +724,13 @@ struct LindenPaymentView: View {
                             .accessibilityIdentifier("payment_retry_pay_price")
                         }
                     } else if target.isResident == false && payPrice?.isPayable == false {
-                        Text("This object has hidden all L$ payment buttons and custom input.")
-                            .linkpointFont(.body)
-                            .foregroundStyle(.secondary)
-                            .linkpointPoliteStatus("This object has hidden all Linden dollar payment buttons and custom input.")
-                            .accessibilityIdentifier("payment_not_payable_message")
+                        AccessibleStatusBanner(
+                            "This object has hidden all L$ payment buttons and custom input.",
+                            role: .status,
+                            font: .body,
+                            announcement: "This object has hidden all Linden dollar payment buttons and custom input."
+                        )
+                        .accessibilityIdentifier("payment_not_payable_message")
                         HStack {
                             Spacer()
                             Button("Close", action: onDismiss)
@@ -776,7 +772,7 @@ struct LindenPaymentView: View {
             if !presets.isEmpty {
                 Text(target.isResident ? "Quick Amounts" : "Vendor Amounts")
                     .linkpointFont(.headline)
-                    .accessibilityAddTraits(.isHeader)
+                    .linkpointHeading(.h2)
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 100))], spacing: 8) {
                     ForEach(presets, id: \.self) { amount in
                         AccessibleFilterChip(
@@ -802,6 +798,7 @@ struct LindenPaymentView: View {
                     .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                     .accessibilityLabel("Custom Linden dollar amount")
                     .accessibilityIdentifier("payment_custom_amount_input")
+                    .accessibilityHint(validationText ?? "")
                     .onChange(of: customInput) { _, newValue in
                         let clean = LindenPaymentModalDefaults.sanitizeDigitsInput(newValue)
                         if clean != newValue { customInput = clean }
@@ -822,7 +819,7 @@ struct LindenPaymentView: View {
                     }
             }
             if let issue = submitError ?? validationText {
-                AccessibleErrorBanner(message: issue)
+                AccessibleStatusBanner(issue, role: .error)
                     .accessibilityIdentifier("payment_validation_error")
             }
             HStack {
@@ -860,7 +857,7 @@ struct LindenPaymentView: View {
                 Text("Please confirm exact payment details")
                     .linkpointFont(.subheadline)
                     .bold()
-                    .accessibilityAddTraits(.isHeader)
+                    .linkpointHeading(.h2)
                 confirmationRow(
                     label: target.isResident ? "Recipient" : "Object",
                     value: recipientName,
@@ -894,7 +891,7 @@ struct LindenPaymentView: View {
             .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
             .accessibilityIdentifier("payment_confirmation_summary")
             if let issue = submitError ?? validationText {
-                AccessibleErrorBanner(message: issue)
+                AccessibleStatusBanner(issue, role: .error)
                     .accessibilityIdentifier("payment_confirm_error")
             }
             HStack {
@@ -993,7 +990,7 @@ struct LindenPaymentView: View {
 /// target; notices with no target are rows, not buttons.
 struct BalanceAndPaymentsView: View {
     var embeddedInNavigationStack: Bool = false
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @State private var noticeTarget: PaymentTarget?
@@ -1058,7 +1055,7 @@ struct BalanceAndPaymentsView: View {
 
                     Text("Session Payment Notices (\(bridge.paymentNotices.count))")
                         .linkpointFont(.headline)
-                        .accessibilityAddTraits(.isHeader)
+                        .linkpointHeading(.h2)
 
                     if bridge.paymentNotices.isEmpty {
                         Text("No payments yet this session.")

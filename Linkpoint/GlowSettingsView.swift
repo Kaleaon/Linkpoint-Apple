@@ -59,12 +59,10 @@ import SwiftUI
 /// bloom options. On: "Glowing faces bloom — bright faces soften
 /// into the scene". Off: "Off — no bloom post-processing".
 struct GlowSettingsView: View {
-    @EnvironmentObject private var bridge: SessionBridge
-    @Environment(\.dismiss) private var dismiss
+    @Environment(SessionBridge.self) private var bridge
 
     var body: some View {
-        NavigationStack {
-            Form {
+        Form {
                 Section {
                     AccessibleSwitchRow(
                         title: "Glow / bloom",
@@ -90,13 +88,6 @@ struct GlowSettingsView: View {
                         .linkpointFont(.footnote)
                 }
             }
-            .navigationTitle("Glow / bloom")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
-                }
-            }
-        }
+            .linkpointSheetChrome(title: "Glow / bloom")
     }
 }

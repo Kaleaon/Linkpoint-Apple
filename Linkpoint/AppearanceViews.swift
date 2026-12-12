@@ -38,9 +38,8 @@ import SwiftUI
 
 struct AppearanceView: View {
     var embeddedInNavigationStack: Bool = false
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.linkpointTheme) private var theme
-    @Environment(\.dismiss) private var dismiss
     @State private var family: PaletteFamily = .all
 
     /// Which preset groups are expanded — empty at first, so all
@@ -71,17 +70,7 @@ struct AppearanceView: View {
     }
 
     var body: some View {
-        if embeddedInNavigationStack {
-            content
-        } else {
-            NavigationStack {
-                content
-            }
-        }
-    }
-
-    private var content: some View {
-            ScrollView {
+        ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     // The live preview card (cycle 350, R2): Android
                     // mounts `LiveDesignPreviewCard` first in the
@@ -112,11 +101,14 @@ struct AppearanceView: View {
                     )
                     Divider()
                         .background(theme.scheme.outlineVariant.color)
-                    Text(theme.header("Layout pack"))
-                        .linkpointFont(.headline)
-                        .fontWeight(.semibold)
-                        .foregroundStyle(theme.scheme.primary.color)
-                        .accessibilityAddTraits(.isHeader)
+                    AccessibleSectionHeader(
+                        "Layout pack",
+                        level: .h2,
+                        useThemeHeaderCasing: true,
+                        font: .headline,
+                        fontWeight: .semibold,
+                        foregroundColor: theme.scheme.primary.color
+                    )
                     Text("Structural geometry and navigation chrome — pairs independently with any colour pack.")
                         .linkpointFont(.caption)
                         .foregroundStyle(theme.scheme.onSurfaceVariant.color)
@@ -144,11 +136,14 @@ struct AppearanceView: View {
                     // DisclosureGroup whose rows appear only while
                     // it is expanded.
                     HStack(alignment: .center) {
-                        Text(theme.header("Colour Presets (\(Palettes.all.count))"))
-                            .linkpointFont(.headline)
-                            .fontWeight(.semibold)
-                            .foregroundStyle(theme.scheme.primary.color)
-                            .accessibilityAddTraits(.isHeader)
+                        AccessibleSectionHeader(
+                            "Colour Presets (\(Palettes.all.count))",
+                            level: .h2,
+                            useThemeHeaderCasing: true,
+                            font: .headline,
+                            fontWeight: .semibold,
+                            foregroundColor: theme.scheme.primary.color
+                        )
                         Spacer()
                         Button(allVisibleExpanded ? "Minimize all" : "Expand all") {
                             expandAllHapticCount += 1
@@ -214,13 +209,11 @@ struct AppearanceView: View {
                 }
                 .padding()
             }
-            .navigationTitle(theme.header("Theme & Layout"))
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
-                }
-            }
             .background(theme.scheme.background.color)
+            .linkpointSheetChrome(
+                title: theme.header("Theme & Layout"),
+                embeddedInNavigationStack: embeddedInNavigationStack
+            )
     }
 }
 
@@ -581,7 +574,7 @@ private struct ActivePresetSummaryCard: View {
         .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
         .overlay(
             RoundedRectangle(cornerRadius: theme.layout.cornerSmall)
-                .stroke(theme.scheme.outlineVariant.color.opacity(0.7), lineWidth: 1))
+                .stroke(theme.scheme.outlineVariant.color, lineWidth: 1))
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Active colour preset: \(palette.name), \(group.label) group")
         .accessibilityHint("Tap any preset group below to expand")
@@ -695,7 +688,11 @@ private struct PresetGroupHeaderStrip: View {
 
     @Environment(\.linkpointTheme) private var theme
 
-    private var groupAccent: Color { theme.presetGroupAccent(group).color }
+    private var groupAccentRGB: LinkpointRGB { theme.presetGroupAccent(group) }
+    private var groupAccent: Color { groupAccentRGB.color }
+    private var headerSurface: LinkpointRGB {
+        isExpanded ? theme.scheme.surfaceContainer : theme.scheme.surfaceContainerLow
+    }
 
     /// The Android `PresetGroupHeaderStrip` marker — the trunk `when`
     /// arms, via `SettingsThemeStyle.headerMark(for:)` (cycle 349):
@@ -743,11 +740,16 @@ private struct PresetGroupHeaderStrip: View {
                         .fontWeight(.semibold)
                         .foregroundStyle(groupAccent)
                         .lineLimit(2)
+                        .linkpointHeading(.h3)
                     if let name = activePresetName {
                         Text(name)
                             .linkpointFont(.caption2)
                             .fontWeight(.semibold)
-                            .foregroundStyle(theme.tintedCapsuleForeground(for: theme.scheme.primary).color)
+                            .foregroundStyle(
+                                theme.tintedCapsuleForeground(
+                                    theme.scheme.primary,
+                                    on: headerSurface
+                                ).color)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
                             .background(theme.scheme.primary.color.opacity(0.15), in: Capsule())
@@ -776,7 +778,11 @@ private struct PresetGroupHeaderStrip: View {
             Text("\(count) presets")
                 .linkpointFont(.caption2)
                 .fontWeight(.semibold)
-                .foregroundStyle(theme.tintedCapsuleForeground(for: theme.presetGroupAccent(group)).color)
+                .foregroundStyle(
+                    theme.tintedCapsuleForeground(
+                        groupAccentRGB,
+                        on: headerSurface
+                    ).color)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 4)
                 .background(groupAccent.opacity(0.15), in: Capsule())

@@ -59,7 +59,7 @@ import SwiftUI
 /// Presented from ConnectedView ("Voice moderation").
 struct VoiceModerationView: View {
     var embeddedInNavigationStack: Bool = false
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -83,9 +83,7 @@ struct VoiceModerationView: View {
                 if let notice = bridge.selfModeratorMutedNotice {
                     Section {
                         HStack(alignment: .top) {
-                            Text(notice)
-                                .linkpointFont(.callout)
-                                .linkpointAssertiveAlert(notice)
+                            AccessibleStatusBanner(notice, role: .warning, font: .callout)
                             Spacer()
                             Button("Dismiss") {
                                 bridge.dismissSelfModeratorMuteNotice()
@@ -157,9 +155,7 @@ struct VoiceModerationView: View {
                 // action's report — success or failure reason.
                 if let status = bridge.voiceModerationStatus {
                     Section {
-                        Text(status)
-                            .linkpointFont(.callout)
-                            .linkpointPoliteStatus(status)
+                        AccessibleStatusBanner(status, role: .status, font: .callout)
                     }
                 }
             }
@@ -188,7 +184,7 @@ struct VoiceModerationView: View {
 /// personal-mute button (separate affordance, D-VMM-5), and the
 /// moderation context menu (hidden when not a moderator, D-VMM-3).
 private struct VoiceParticipantRowView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     let row: VoiceParticipantRow
 
     /// The row's trust rank for the menu header — display-only.
