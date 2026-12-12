@@ -1346,6 +1346,7 @@ extension AccessibleActionRow where SecondaryLabel == EmptyView {
 /// on/off value; the row adds the 44pt floor and the combined
 /// label).
 struct AccessibleSwitchRow: View {
+    @Environment(\.linkpointTheme) private var theme
     let title: String
     let summary: String?
     @Binding var isOn: Bool
@@ -1373,6 +1374,7 @@ struct AccessibleSwitchRow: View {
                 }
             }
         }
+        .tint(theme.scheme.primary.color)
         .disabled(!enabled)
         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
         .accessibilityElement(children: .combine)
@@ -1598,6 +1600,7 @@ struct AccessiblePanelTrigger<Content: View>: View {
 /// non-color cues (checkmark icon, bold text, heavier border) plus
 /// the `.isSelected` accessibility trait (WCAG 1.4.1, 4.1.2, 2.5.8).
 struct AccessibleFilterChip: View {
+    @Environment(\.linkpointTheme) private var theme
     let label: String
     let isSelected: Bool
     var tint: Color = .accentColor
@@ -1656,7 +1659,7 @@ struct AccessibleFilterChip: View {
             )
             .foregroundStyle(isSelected ? tint : .primary)
             .background(
-                isSelected ? tint.opacity(0.15) : Color(.secondarySystemBackground),
+                isSelected ? tint.opacity(0.15) : theme.scheme.surfaceVariant.color,
                 in: RoundedRectangle(cornerRadius: 10)
             )
             .overlay(

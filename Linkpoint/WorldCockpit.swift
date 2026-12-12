@@ -209,6 +209,7 @@ struct WorldCockpitChip: View {
 /// `Arrangement.spacedBy(6.dp)`). The host supplies the state
 /// binding and the actions; the row itself owns no session.
 struct WorldEssentialsCockpit: View {
+    @Environment(\.linkpointTheme) private var theme
     @Binding var state: WorldCockpitState
 
     /// Open the voice controls (`VoiceMixerView`). When nil on iOS,
@@ -317,6 +318,7 @@ struct WorldEssentialsCockpit: View {
                 }
             }
         }
+        .tint(theme.scheme.primary.color)
     }
 }
 

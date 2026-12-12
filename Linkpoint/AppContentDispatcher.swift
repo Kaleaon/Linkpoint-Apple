@@ -1299,11 +1299,13 @@ struct AppContentDispatcherView: View {
                 }
             }
         }
+        .linkpointScreenSurface()
         .onChange(of: activeTab) { _, tab in
             visitedTabs.insert(tab)
         }
         .sheet(isPresented: $showingOutfits) {
             OutfitsView()
+                .linkpointScreenSurface()
         }
     }
 

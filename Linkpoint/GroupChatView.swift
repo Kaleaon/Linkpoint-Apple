@@ -85,6 +85,8 @@ struct GroupChatView: View {
                 )
             }
         }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
         .linkpointSheetChrome(
             title: AppLocalization.string(.screenGroups, locale: locale),
             embeddedInNavigationStack: embeddedInNavigationStack

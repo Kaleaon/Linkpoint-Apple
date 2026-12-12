@@ -154,6 +154,8 @@ struct MinimapView: View {
             }
             .padding()
         }
+        .linkpointScreenSurface()
+        .linkpointFont(.body)
         .onAppear {
             startForegroundPolling()
         }

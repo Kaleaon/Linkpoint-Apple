@@ -1043,7 +1043,7 @@ public struct DockedSessionView: View {
                     }
                 } label: {
                     Text("PANELS")
-                        .font(.caption.weight(.semibold))
+                        .linkpointFont(.caption, weight: .semibold)
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
                         .frame(minHeight: 44)
@@ -1056,7 +1056,7 @@ public struct DockedSessionView: View {
                     window.toggleZen()
                 } label: {
                     Text(window.state.zen ? "Exit Zen" : "Zen")
-                        .font(.caption.weight(.semibold))
+                        .linkpointFont(.caption, weight: .semibold)
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
                         .frame(minWidth: 44, minHeight: 44)
@@ -1083,9 +1083,9 @@ public struct DockedSessionView: View {
                             .lineLimit(1)
                             .truncationMode(.tail)
                         Image(systemName: "chevron.down")
-                            .font(.caption2)
+                            .linkpointFont(.caption2)
                     }
-                    .font(.caption.weight(.medium))
+                    .linkpointFont(.caption, weight: .medium)
                     .frame(minWidth: 44, minHeight: 44)
                 }
                 .buttonStyle(.bordered)
@@ -1101,7 +1101,7 @@ public struct DockedSessionView: View {
                         showingLegacyList = true
                     } label: {
                         Text("MORE · LEGACY")
-                            .font(.caption2.weight(.semibold))
+                            .linkpointFont(.caption2, weight: .semibold)
                             .lineLimit(1)
                             .fixedSize(horizontal: true, vertical: false)
                             .frame(minHeight: 44)
@@ -1117,7 +1117,7 @@ public struct DockedSessionView: View {
                     bridge.logout()
                 } label: {
                     Text("Log out")
-                        .font(.caption.weight(.semibold))
+                        .linkpointFont(.caption, weight: .semibold)
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
                         .frame(minWidth: 44, minHeight: 44)
@@ -1287,17 +1287,23 @@ public struct DockedSessionView: View {
     private func floatingSheetView(id: String) -> some View {
         if window.panelOwnsNavigationStack(id) {
             window.panelView(id: id)
+                .linkpointScreenSurface()
+                .linkpointFont(.body)
                 .environment(\.linkpointSheetPresentationContext, .modalSheet)
         } else {
             NavigationStack {
                 if window.panelProvidesCloseButton(id) {
                     window.panelView(id: id)
+                        .linkpointScreenSurface()
+                        .linkpointFont(.body)
                         .environment(\.linkpointSheetPresentationContext, .modalSheet)
                         .navigationTitle(
                             LpLayoutModel.def(id)?.title ?? id)
                         .navigationBarTitleDisplayMode(.inline)
                 } else {
                     window.panelView(id: id)
+                        .linkpointScreenSurface()
+                        .linkpointFont(.body)
                         .environment(\.linkpointSheetPresentationContext, .modalSheet)
                         .navigationTitle(
                             LpLayoutModel.def(id)?.title ?? id)
@@ -1336,7 +1342,7 @@ public struct DockedSessionView: View {
                                     Text(LpLayoutModel.def(id)?.title ?? id)
                                     Spacer()
                                     Text("Ready")
-                                        .font(.caption)
+                                        .linkpointFont(.caption)
                                         .foregroundStyle(.secondary)
                                 }
                                 .frame(minHeight: 44)
@@ -1352,7 +1358,7 @@ public struct DockedSessionView: View {
                                     .foregroundStyle(.secondary)
                                 Spacer()
                                 Text("Not wired")
-                                    .font(.caption)
+                                    .linkpointFont(.caption)
                                     .foregroundStyle(.tertiary)
                             }
                             .frame(minHeight: 44)
@@ -1361,6 +1367,8 @@ public struct DockedSessionView: View {
                     }
                 }
             }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
             .navigationTitle("MORE · LEGACY")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -106,6 +106,8 @@ struct LinkpointApp: App {
                 // Button, and LabeledContent controls.
                 .linkpointFont(.body)
                 .environment(\.linkpointTextScale, bridge.accessibilitySettings.textScale.multiplier)
+                .tint(bridge.appearanceTheme.scheme.primary.color)
+                .preferredColorScheme(bridge.appearanceTheme.extra.isLight ? .light : .dark)
                 // Accessibility reduce motion (U-74): the saved
                 // in-app reduce-motion toggle, published for UI
                 // transition gates to combine with the iOS
@@ -659,6 +661,7 @@ struct DockedSessionHost: View {
 
     var body: some View {
         DockedSessionView(window: window)
+            .linkpointScreenSurface()
             .onChange(of: bridge.appearanceLayoutKey) { _, key in
                 // O5: the one handler (D-O5-5) — every pack change
                 // (Appearance sheet tile, header quick-switcher)
@@ -710,64 +713,66 @@ struct DockedSessionHost: View {
             "world_3d": DockedPanelBuilder(ownsNavigationStack: false) {
                 AnyView(
                     Text("The 3D world view lands in a later milestone — this cycle is the login milestone.")
-                        .accessibilityLabel("3D world view not available yet"))
+                        .linkpointFont(.body)
+                        .accessibilityLabel("3D world view not available yet")
+                        .linkpointScreenSurface())
             },
             "chat": DockedPanelBuilder(ownsNavigationStack: false) {
-                AnyView(LocalChatPanelView())
+                AnyView(LocalChatPanelView().linkpointScreenSurface())
             },
             "chat.im": DockedPanelBuilder(ownsNavigationStack: false) {
-                AnyView(MessagesPanelView())
+                AnyView(MessagesPanelView().linkpointScreenSurface())
             },
             "radar": DockedPanelBuilder(ownsNavigationStack: false) {
-                AnyView(RadarScreenView())
+                AnyView(RadarScreenView().linkpointScreenSurface())
             },
             "map": DockedPanelBuilder(ownsNavigationStack: true) {
-                AnyView(MapTabView())
+                AnyView(MapTabView().linkpointScreenSurface())
             },
             "offers": DockedPanelBuilder(ownsNavigationStack: false) {
-                AnyView(PendingOffersBannerView())
+                AnyView(PendingOffersBannerView().linkpointScreenSurface())
             },
             "groups": DockedPanelBuilder(ownsNavigationStack: true) {
-                AnyView(GroupChatView())
+                AnyView(GroupChatView().linkpointScreenSurface())
             },
             "inventory": DockedPanelBuilder(ownsNavigationStack: true) {
-                AnyView(InventoryView())
+                AnyView(InventoryView().linkpointScreenSurface())
             },
             "outfits": DockedPanelBuilder(ownsNavigationStack: true) {
-                AnyView(OutfitsView())
+                AnyView(OutfitsView().linkpointScreenSurface())
             },
             "asset_upload": DockedPanelBuilder(
                 ownsNavigationStack: true,
                 hasCloseToolbarItem: true
             ) {
-                AnyView(AssetUploadView())
+                AnyView(AssetUploadView().linkpointScreenSurface())
             },
             "settings": DockedPanelBuilder(ownsNavigationStack: false) {
-                AnyView(DockedSettingsHubView(session: session))
+                AnyView(DockedSettingsHubView(session: session).linkpointScreenSurface())
             },
             "cache": DockedPanelBuilder(ownsNavigationStack: true) {
-                AnyView(CacheSettingsView())
+                AnyView(CacheSettingsView().linkpointScreenSurface())
             },
             "diagnostics": DockedPanelBuilder(ownsNavigationStack: true) {
-                AnyView(DiagnosticsSummaryView(regionName: session.regionName ?? ""))
+                AnyView(DiagnosticsSummaryView(regionName: session.regionName ?? "").linkpointScreenSurface())
             },
             "transactions": DockedPanelBuilder(ownsNavigationStack: true) {
-                AnyView(BalanceAndPaymentsView())
+                AnyView(BalanceAndPaymentsView().linkpointScreenSurface())
             },
             "offline_grid": DockedPanelBuilder(ownsNavigationStack: true) {
-                AnyView(LocalRegionView())
+                AnyView(LocalRegionView().linkpointScreenSurface())
             },
             "automation": DockedPanelBuilder(ownsNavigationStack: true) {
-                AnyView(MacroConsoleView())
+                AnyView(MacroConsoleView().linkpointScreenSurface())
             },
             "text_mode": DockedPanelBuilder(ownsNavigationStack: true) {
-                AnyView(TextModeView())
+                AnyView(TextModeView().linkpointScreenSurface())
             },
             "camera": DockedPanelBuilder(ownsNavigationStack: true) {
-                AnyView(CameraView())
+                AnyView(CameraView().linkpointScreenSurface())
             },
             "voice": DockedPanelBuilder(ownsNavigationStack: true) {
-                AnyView(VoiceMixerView())
+                AnyView(VoiceMixerView().linkpointScreenSurface())
             },
         ]
     }
@@ -1769,7 +1774,8 @@ struct ConnectedView: View {
                 }
                 .padding()
             }
-            .background(theme.scheme.background.color)
+            .linkpointScreenSurface()
+            .linkpointFont(.body)
             .background(
                 WorldKeyCommandHostView(focusController: bridge.worldInputFocusController)
                     .frame(width: 0, height: 0)
@@ -2262,6 +2268,8 @@ struct ConnectedSettingsHubView: View {
                     .accessibilityIdentifier("settings_logout_button")
                 }
             }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
             .navigationTitle("Settings")
             .navigationDestination(for: SettingsDestination.self) { destination in
                 destinationView(for: destination)
@@ -2673,6 +2681,7 @@ struct UnavailableFeatureSheetView: View {
                     .accessibilityIdentifier("unavailable_destination_dismiss_button")
             }
             .padding(.vertical, 24)
+            .linkpointScreenSurface()
             .navigationTitle("Not Available Yet")
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {

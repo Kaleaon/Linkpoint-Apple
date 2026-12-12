@@ -60,6 +60,8 @@ struct DockedLayoutSettingsView: View {
                 .accessibilityIdentifier("docked_settings_logout_button")
             }
         }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
         .navigationTitle("Docked layout")
         .navigationBarTitleDisplayMode(.inline)
     }

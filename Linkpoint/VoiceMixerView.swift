@@ -30,7 +30,7 @@ struct VoiceMixerView: View {
                     Section {
                         HStack(alignment: .top) {
                             Text(notice)
-                                .font(.callout)
+                                .linkpointFont(.callout)
                             Spacer()
                             Button("Dismiss") {
                                 bridge.dismissSelfModeratorMuteNotice()
@@ -49,11 +49,11 @@ struct VoiceMixerView: View {
                                 bridge.voiceConnected ? bridge.voiceChannelLabel : "Not connected",
                                 systemImage: bridge.voiceConnected ? "waveform.circle.fill" : "waveform.circle"
                             )
-                            .font(.headline)
+                            .linkpointFont(.headline)
                             Spacer()
                             if bridge.voiceListenOnly {
                                 Text("Listen-only")
-                                    .font(.caption.weight(.semibold))
+                                    .linkpointFont(.caption, weight: .semibold)
                                     .padding(.horizontal, 8)
                                     .padding(.vertical, 3)
                                     .background(Color.orange.opacity(0.18))
@@ -62,12 +62,12 @@ struct VoiceMixerView: View {
                         }
 
                         Text(bridge.voiceAvailability.statusText)
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
 
                         if let status = bridge.voiceStatusMessage {
                             Text(status)
-                                .font(.footnote)
+                                .linkpointFont(.footnote)
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -110,7 +110,7 @@ struct VoiceMixerView: View {
                             )
                             Spacer()
                             Text(bridge.microphoneMuted ? "Unmute" : "Mute")
-                                .font(.subheadline.weight(.semibold))
+                                .linkpointFont(.subheadline, weight: .semibold)
                         }
                     }
                     .tint(bridge.microphoneMuted ? .secondary : .green)
@@ -120,7 +120,7 @@ struct VoiceMixerView: View {
                     if bridge.voiceMicrophonePermissionDenied {
                         HStack {
                             Text("Microphone access is off in iOS Settings. Voice runs in listen-only mode.")
-                                .font(.footnote)
+                                .linkpointFont(.footnote)
                                 .foregroundStyle(.secondary)
                             Spacer()
                             Button("Settings") {
@@ -140,7 +140,7 @@ struct VoiceMixerView: View {
                         ForEach(bridge.groupMemberships) { group in
                             HStack {
                                 Text(group.name)
-                                    .font(.body)
+                                    .linkpointFont(.body)
                                 Spacer()
                                 Button("Join") {
                                     bridge.joinGroupVoice(groupId: group.id, groupName: group.name)
@@ -162,7 +162,7 @@ struct VoiceMixerView: View {
                                 ? "No other speakers in voice range right now."
                                 : "Join spatial or group voice to see active speakers and adjust volumes."
                         )
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                     } else {
                         ForEach(bridge.voiceParticipants) { row in
@@ -175,7 +175,7 @@ struct VoiceMixerView: View {
                 if let moderationStatus = bridge.voiceModerationStatus {
                     Section("Moderation") {
                         Text(moderationStatus)
-                            .font(.callout)
+                            .linkpointFont(.callout)
                     }
                 }
 
@@ -205,6 +205,8 @@ struct VoiceMixerView: View {
                     .accessibilityIdentifier("voice_mixer_open_sound_settings")
                 }
             }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
             .navigationTitle("Voice Mixer")
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -214,6 +216,7 @@ struct VoiceMixerView: View {
             .sheet(isPresented: $showingSoundSettings) {
                 SoundSettingsView()
                     .environment(bridge)
+                    .linkpointScreenSurface()
             }
             .onAppear {
                 // D-VMM-6: refresh moderation eligibility and participants fresh
@@ -252,27 +255,27 @@ private struct VoiceMixerParticipantRow: View {
                         Image(systemName: row.speaking ? "waveform" : "person.fill")
                             .foregroundStyle(row.speaking ? .green : .secondary)
                         Text(row.displayName)
-                            .font(.body.weight(.medium))
+                            .linkpointFont(.body, weight: .medium)
                     }
                     HStack(spacing: 8) {
                         if let speaking = row.speakingText {
                             Text(speaking)
-                                .font(.caption)
+                                .linkpointFont(.caption)
                                 .foregroundStyle(.green)
                         }
                         Text("Level \(row.levelPercent)%")
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                         if let muted = row.mutedTag {
                             Text(muted)
-                                .font(.caption)
+                                .linkpointFont(.caption)
                                 .foregroundStyle(.orange)
                         }
                     }
                 }
                 Spacer()
                 Text("\(VoiceSpeakerGain.percent(for: bridge.peerGain(for: row.id)))%")
-                    .font(.caption.monospacedDigit())
+                    .linkpointFont(.caption, monospacedDigit: true)
                     .foregroundStyle(.secondary)
             }
 
@@ -283,7 +286,7 @@ private struct VoiceMixerParticipantRow: View {
             // Per-speaker volume slider (server-side gain map, 0%–200%)
             HStack(spacing: 8) {
                 Image(systemName: "speaker.fill")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
                 Slider(
                     value: gainBinding,
@@ -292,7 +295,7 @@ private struct VoiceMixerParticipantRow: View {
                 )
                 .accessibilityLabel("Volume for \(row.displayName)")
                 Image(systemName: "speaker.wave.3.fill")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             }
 

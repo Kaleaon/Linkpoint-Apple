@@ -296,6 +296,7 @@
 		A1B2C3D4E5F603FE /* AssetUploadCacheAndAllocationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603FF /* AssetUploadCacheAndAllocationTests.swift */; };
 		A1B2C3D4E5F60404 /* AppLifecycleCoordinatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60405 /* AppLifecycleCoordinatorTests.swift */; };
 		A1B2C3D4E5F60406 /* LoginLocalizationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60407 /* LoginLocalizationTests.swift */; };
+		A1B2C3D4E5F6040A /* ThemedSurfaceTypographyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6040B /* ThemedSurfaceTypographyTests.swift */; };
 		A1B2C3D4E5F6040C /* LoginTransportSecurityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6040D /* LoginTransportSecurityTests.swift */; };
 		A1B2C3D4E5F60416 /* NavigationCoordinatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60417 /* NavigationCoordinatorTests.swift */; };
 		A1B2C3D4E5F60418 /* UiFontScaleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60419 /* UiFontScaleTests.swift */; };
@@ -743,6 +744,7 @@
 		A1B2C3D4E5F603FF /* AssetUploadCacheAndAllocationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssetUploadCacheAndAllocationTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60405 /* AppLifecycleCoordinatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLifecycleCoordinatorTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60407 /* LoginLocalizationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginLocalizationTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6040B /* ThemedSurfaceTypographyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThemedSurfaceTypographyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6040D /* LoginTransportSecurityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginTransportSecurityTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60417 /* NavigationCoordinatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NavigationCoordinatorTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60419 /* UiFontScaleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UiFontScaleTests.swift; sourceTree = "<group>"; };
@@ -1308,6 +1310,7 @@
 				A1B2C3D4E5F603FF /* AssetUploadCacheAndAllocationTests.swift */,
 				A1B2C3D4E5F60405 /* AppLifecycleCoordinatorTests.swift */,
 				A1B2C3D4E5F60407 /* LoginLocalizationTests.swift */,
+				A1B2C3D4E5F6040B /* ThemedSurfaceTypographyTests.swift */,
 				A1B2C3D4E5F6040D /* LoginTransportSecurityTests.swift */,
 				A1B2C3D4E5F60417 /* NavigationCoordinatorTests.swift */,
 				A1B2C3D4E5F60419 /* UiFontScaleTests.swift */,
@@ -1839,6 +1842,7 @@
 				A1B2C3D4E5F603FE /* AssetUploadCacheAndAllocationTests.swift in Sources */,
 				A1B2C3D4E5F60404 /* AppLifecycleCoordinatorTests.swift in Sources */,
 				A1B2C3D4E5F60406 /* LoginLocalizationTests.swift in Sources */,
+				A1B2C3D4E5F6040A /* ThemedSurfaceTypographyTests.swift in Sources */,
 				A1B2C3D4E5F6040C /* LoginTransportSecurityTests.swift in Sources */,
 				A1B2C3D4E5F60416 /* NavigationCoordinatorTests.swift in Sources */,
 				A1B2C3D4E5F60418 /* UiFontScaleTests.swift in Sources */,

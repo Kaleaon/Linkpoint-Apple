@@ -156,6 +156,7 @@ struct JoinWebView: UIViewRepresentable {
 ///
 /// NO-LOG RULE: never logs URLs, credentials, or bridge segments.
 struct ManagedWebSheetView: View {
+    @Environment(\.linkpointTheme) private var theme
     let title: String
     let url: URL
     let interceptBridge: Bool
@@ -188,7 +189,7 @@ struct ManagedWebSheetView: View {
                 if state.showsProgressOverlay {
                     ProgressView()
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(Color(.systemBackground))
+                        .background(theme.scheme.background.color)
                         .linkpointLoadingStatus(loadingStatus ?? "Loading \(title)")
                 }
 
@@ -211,7 +212,7 @@ struct ManagedWebSheetView: View {
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .padding()
-                    .background(Color(.systemBackground))
+                    .background(theme.scheme.background.color)
                 }
             }
 
@@ -223,6 +224,7 @@ struct ManagedWebSheetView: View {
                     .accessibilityIdentifier("join-error")
             }
         }
+        .linkpointScreenSurface()
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -245,6 +247,7 @@ struct ManagedWebSheetView: View {
 /// swipe-down, CLOSE, or a successful `join` prefill) | Failed
 /// (load error — RETRY + CLOSE, never a blank frame).
 struct AccountCreationSheetView: View {
+    @Environment(\.linkpointTheme) private var theme
     /// Called with the decoded credentials on a valid `join`
     /// handoff. The receiver writes them straight into the login
     /// form's fields — never logs them, never stores the password.
@@ -278,6 +281,7 @@ struct AccountCreationSheetView: View {
             )
             .sheet(item: $document) { document in
                 AccountCreationDocumentView(document: document)
+                    .linkpointScreenSurface()
             }
         }
     }

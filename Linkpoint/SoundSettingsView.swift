@@ -39,7 +39,7 @@ struct SoundSettingsView: View {
                             Label("Open Voice Mixer", systemImage: "waveform")
                             Spacer()
                             Text(bridge.voiceConnected ? bridge.voiceChannelLabel : "Disconnected")
-                                .font(.footnote)
+                                .linkpointFont(.footnote)
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -49,7 +49,7 @@ struct SoundSettingsView: View {
                         Text("Microphone")
                         Spacer()
                         Text(bridge.microphoneMuted ? "Muted" : "Live")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(bridge.microphoneMuted ? .secondary : .green)
                     }
                 }
@@ -66,7 +66,7 @@ struct SoundSettingsView: View {
                             Text("Master volume")
                             Spacer()
                             Text("\(Int((bridge.soundAudioSettings.masterVolume * 100).rounded()))%")
-                                .font(.caption.monospacedDigit())
+                                .linkpointFont(.caption, monospacedDigit: true)
                                 .foregroundStyle(.secondary)
                         }
                         Slider(
@@ -85,7 +85,7 @@ struct SoundSettingsView: View {
                             Text("Voice volume")
                             Spacer()
                             Text("\(Int((bridge.soundAudioSettings.voiceVolume * 100).rounded()))%")
-                                .font(.caption.monospacedDigit())
+                                .linkpointFont(.caption, monospacedDigit: true)
                                 .foregroundStyle(.secondary)
                         }
                         Slider(
@@ -104,7 +104,7 @@ struct SoundSettingsView: View {
                             Text("Parcel media stream")
                             Spacer()
                             Text("\(Int((bridge.soundAudioSettings.parcelStreamVolume * 100).rounded()))%")
-                                .font(.caption.monospacedDigit())
+                                .linkpointFont(.caption, monospacedDigit: true)
                                 .foregroundStyle(.secondary)
                         }
                         Slider(
@@ -143,14 +143,17 @@ struct SoundSettingsView: View {
                         in: VoiceProcessingSettingsValue.nsNone...VoiceProcessingSettingsValue.nsVeryHigh
                     )
                     Text("Settings are saved per account and applied immediately during active WebRTC voice calls.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
             }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
             .navigationTitle(MoreScreen.sound.label)
             .sheet(isPresented: $showingVoiceMixer) {
                 VoiceMixerView()
                     .environment(bridge)
+                    .linkpointScreenSurface()
             }
     }
 }

@@ -213,6 +213,8 @@ struct VoiceModerationView: View {
                     }
                 }
             }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
             .linkpointPoliteStatus(bridge.voiceModerationStatus)
             .navigationTitle("Voice moderation")
             .toolbar {
