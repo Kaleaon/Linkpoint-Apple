@@ -319,11 +319,13 @@ enum WorldCameraMath {
         scale: SIMD3<Float>
     ) -> simd_float4x4 {
         var raw = [Float](repeating: 0, count: 16)
-        _ = SceneMath.composeTrsMatrix(
-            into: &raw,
+        SceneMath.composeTrsMatrix(
             position: SceneMath.Vec3(position.x, position.y, position.z),
             rotation: SceneMath.Quat(rotation.imag.x, rotation.imag.y, rotation.imag.z, rotation.real),
-            scale: SceneMath.Vec3(scale.x, scale.y, scale.z)
+            sx: scale.x,
+            sy: scale.y,
+            sz: scale.z,
+            into: &raw
         )
         return simd_float4x4(columns: (
             SIMD4<Float>(raw[0], raw[1], raw[2], raw[3]),
@@ -350,7 +352,7 @@ enum WorldProceduralGeometry {
         let dy = y - 128.0
         let distFromPlaza = sqrt(dx * dx + dy * dy)
         // Flat central welcome plaza (radius 18 m) at z = 22 m, gently rolling terrain outside.
-        let blend = SceneMath.smoothstep(edge0: 14.0, edge1: 36.0, x: distFromPlaza)
+        let blend = SceneMath.smoothstep(14.0, 36.0, distFromPlaza)
         let hills = sin(x * 0.055) * cos(y * 0.055) * 4.5
             + sin((x + y) * 0.025) * 2.5
         return 22.0 + hills * blend
