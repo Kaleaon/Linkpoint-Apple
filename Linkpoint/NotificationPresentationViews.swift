@@ -48,32 +48,35 @@ struct AlertToastHostView: View {
 
     var body: some View {
         let toasts = coordinator.activeAlertToasts
-        if !toasts.isEmpty {
-            VStack(spacing: 8) {
-                ForEach(toasts) { item in
-                    AlertToastCardView(
-                        item: item,
-                        onDismiss: {
-                            coordinator.dismissAlertToast(id: item.id)
-                        }
-                    )
-                    .transition(cardTransition)
+        VStack(spacing: 0) {
+            if !toasts.isEmpty {
+                VStack(spacing: 8) {
+                    ForEach(toasts) { item in
+                        AlertToastCardView(
+                            item: item,
+                            onDismiss: {
+                                coordinator.dismissAlertToast(id: item.id)
+                            }
+                        )
+                        .transition(cardTransition)
+                    }
                 }
+                .frame(maxWidth: 460)
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .frame(maxWidth: .infinity, alignment: .top)
+                .accessibilityIdentifier("alert_toast_host")
             }
-            .frame(maxWidth: 460)
-            .padding(.horizontal, 16)
-            .padding(.top, 8)
-            .frame(maxWidth: .infinity, alignment: .top)
-            .animation(
-                reduceMotion ? .easeInOut(duration: 0.15) : .spring(response: 0.32, dampingFraction: 0.86),
-                value: toasts.map(\.id)
-            )
-            .gatedSensoryFeedback(.warning, trigger: coordinator.alertFeedbackTick)
-            .onChange(of: toasts.last?.id) { _, newId in
-                guard let newId, let latest = toasts.first(where: { $0.id == newId }) else { return }
-                announceToastForVoiceOver(latest)
+        }
+        .animation(
+            reduceMotion ? .easeInOut(duration: 0.15) : .spring(response: 0.32, dampingFraction: 0.86),
+            value: toasts.map(\.id)
+        )
+        .onChange(of: toasts.map(\.id)) { oldIds, _ in
+            let previous = Set(oldIds)
+            for item in toasts where !previous.contains(item.id) {
+                announceToastForVoiceOver(item)
             }
-            .accessibilityIdentifier("alert_toast_host")
         }
     }
 
@@ -376,7 +379,8 @@ struct LoadUrlCautionModalView: View {
                         }
                         .buttonStyle(.bordered)
                         .accessibilityIdentifier("load_url_caution_copy")
-                    } else if let reason = rejectedReason {
+                    } else {
+                        let reason = rejectedReason ?? "Malformed URL"
                         HStack(alignment: .top, spacing: 8) {
                             Image(systemName: "exclamationmark.shield.fill")
                                 .foregroundStyle(theme.scheme.error.color)

@@ -2954,7 +2954,7 @@ final class SessionBridge {
     /// modal alert, or automatic `LoadURL` popup surfaces while Do Not Disturb
     /// is off. Respects master mute and haptic preference settings.
     private func playAlertFeedback() {
-        if !renderingSettingsStore.soundAudioSettings.masterMuted {
+        if !voiceStore.soundAudioSettings.masterMuted {
             AudioServicesPlaySystemSound(1007)
         }
         if renderingSettingsStore.graphicsRenderPreferences.hapticFeedbackEnabled {

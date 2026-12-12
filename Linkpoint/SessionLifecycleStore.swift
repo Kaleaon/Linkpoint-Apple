@@ -454,8 +454,11 @@ final class SessionLifecycleStore {
         startLocation = profile.start
         if hasLiveSession {
             logout()
-        } else if state != .idle {
-            state = .idle
+        } else {
+            clearNotificationsForSessionEnd(summary: "Expired (switched account)")
+            if state != .idle {
+                state = .idle
+            }
         }
     }
 
@@ -734,13 +737,11 @@ final class SessionLifecycleStore {
         }
     }
 
-    // MARK: - Logout Reset
-
-    func resetForLogout() {
+    private func clearNotificationsForSessionEnd(summary: String) {
         if activeNotificationAgentId != nil {
             notifications = NotificationCenterPolicy.expireSessionBound(
                 notifications,
-                summary: "Expired (logged out)"
+                summary: summary
             )
             persistNotifications()
         }
@@ -748,6 +749,12 @@ final class SessionLifecycleStore {
         notifications = []
         doNotDisturb = false
         activeNotificationAgentId = nil
+    }
+
+    // MARK: - Logout Reset
+
+    func resetForLogout() {
+        clearNotificationsForSessionEnd(summary: "Expired (logged out)")
         clearViewerNotices()
         sessionCapabilities = [:]
         state = .idle

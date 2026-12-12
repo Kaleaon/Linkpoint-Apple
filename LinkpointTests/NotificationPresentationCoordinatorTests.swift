@@ -15,6 +15,7 @@ final class NotificationPresentationCoordinatorTests: XCTestCase {
 
     // MARK: - Test Helpers
 
+    @MainActor
     private final class FakeTimerScheduler {
         struct ScheduledTimer {
             let id: Int

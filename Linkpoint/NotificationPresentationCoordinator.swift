@@ -253,6 +253,7 @@ public final class NotificationPresentationCoordinator {
 
     private func enqueueAlertToast(_ record: NotificationRecord) {
         guard !isDoNotDisturb() else { return }
+        guard !activeAlertToasts.contains(where: { $0.id == record.id }) else { return }
         let key = coalesceKey(for: record)
         let now = clockMs()
         pruneExpiredCoalesceKeys(now: now)
