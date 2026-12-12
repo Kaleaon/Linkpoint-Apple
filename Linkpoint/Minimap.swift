@@ -265,7 +265,7 @@ struct MinimapWaypoint: Codable, Equatable {
 
 /// One marker on the minimap. Region-local metres; z already in
 /// metres (the bridge converts CoarseLocation z ×4 — spec §4.1).
-struct MinimapMarker: Identifiable {
+struct MinimapMarker: Identifiable, Equatable {
     /// Stable id: the avatar's full id string, `waypoint` for the
     /// flag, `ping-<n>` for a ping pin.
     var id: String
@@ -397,6 +397,44 @@ enum MinimapGeometry {
             x: min(max(selfPosition.x + offset.dx, 0), regionSizeMetres),
             y: min(max(selfPosition.y + offset.dy, 0), regionSizeMetres)
         )
+    }
+
+    /// Heading-up mapping: rotates `(offsetDx, offsetDy)` clockwise by
+    /// the camera bearing (derived from `yawRadians`, where forward2d is
+    /// `(-sin yaw, cos yaw)` and bearing is `-yaw`) so the facing
+    /// direction points straight up on the minimap canvas.
+    static func rotatedOffset(
+        offsetDx: Double, offsetDy: Double,
+        cameraYawRadians: Float
+    ) -> (dx: Double, dy: Double) {
+        let bearingRad = -Double(cameraYawRadians)
+        let c = cos(bearingRad)
+        let s = sin(bearingRad)
+        // Rotate vector by +bearingRad around Z so bearing points to +Y (north/up).
+        return (
+            dx: offsetDx * c - offsetDy * s,
+            dy: offsetDx * s + offsetDy * c
+        )
+    }
+
+    /// Derive `cameraYawRadians` (compatible with `cameraBearingDegrees`)
+    /// from camera `position` and `focus` in region-local coordinates.
+    /// Returns nil when horizontal look vector is degenerate.
+    static func cameraYawFromFocus(
+        position: (x: Float, y: Float, z: Float),
+        focus: (x: Float, y: Float, z: Float)
+    ) -> Float? {
+        let dx = Double(focus.x - position.x)
+        let dy = Double(focus.y - position.y)
+        guard hypot(dx, dy) > 1e-4 else { return nil }
+        // Bearing clockwise from north (+Y) is atan2(dx, dy); cameraYawRadians = -bearing.
+        return Float(-atan2(dx, dy))
+    }
+
+    /// Derive `cameraYawRadians` from SL body yaw (0 = east +X, pi/2 = north +Y).
+    static func cameraYawFromBodyYaw(_ bodyYawRadians: Float) -> Float {
+        let bearing = (Double.pi / 2.0) - Double(bodyYawRadians)
+        return Float(-bearing)
     }
 
     /// Bearing is `atan2(dx, dy)` from north, clockwise, in
@@ -622,7 +660,7 @@ extension MinimapGeometry {
 /// poll; no new event kind is proposed for the minimap's refresh).
 /// Nil while disconnected — the view shows the honest
 /// `Not connected` state instead (§2).
-struct MinimapSnapshot {
+struct MinimapSnapshot: Equatable {
     /// The current region name, when known.
     var regionName: String?
     /// The current region handle.
@@ -654,15 +692,37 @@ struct MinimapSnapshot {
     /// verified heading source.
     var cameraYawRadians: Float? = nil
 
+    static func == (lhs: MinimapSnapshot, rhs: MinimapSnapshot) -> Bool {
+        let sameSelfPosition: Bool
+        switch (lhs.selfPosition, rhs.selfPosition) {
+        case (nil, nil):
+            sameSelfPosition = true
+        case let (l?, r?):
+            sameSelfPosition = l.x == r.x && l.y == r.y && l.z == r.z
+        default:
+            sameSelfPosition = false
+        }
+        return lhs.regionName == rhs.regionName
+            && lhs.regionHandle == rhs.regionHandle
+            && sameSelfPosition
+            && lhs.markers == rhs.markers
+            && lhs.waypoint == rhs.waypoint
+            && lhs.isVectorGrid == rhs.isVectorGrid
+            && lhs.cameraYawRadians == rhs.cameraYawRadians
+    }
+
     /// The status line (§2): real text only. `live minimap ·
     /// span 128 m · north-up` (or `rotated` when map rotation is
     /// active) when live; `vector grid — no map tiles on this grid`
     /// on OpenSim; never a mock count.
-    func statusLine(zoom: MinimapZoom, rotated: Bool = false) -> String {
+    func statusLine(zoom: MinimapZoom, rotated: Bool = false, hasTiles: Bool = false) -> String {
         let span = Int(zoom.spanMetres)
         let orientation = rotated ? "rotated" : "north-up"
         if isVectorGrid {
             return "live minimap · span \(span) m · \(orientation) · vector grid — no map tiles on this grid"
+        }
+        if hasTiles {
+            return "live minimap · span \(span) m · \(orientation)"
         }
         return "live minimap · span \(span) m · \(orientation) · tile image not fetched yet"
     }

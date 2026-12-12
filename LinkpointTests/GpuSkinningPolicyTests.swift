@@ -1,16 +1,21 @@
 // Mirror cycle 429 (STAGED) — XCTest for GpuSkinningPolicy.
 // Apple proof pending: no Xcode in the staging sandbox.
 import XCTest
+#if canImport(LinkpointCore)
+@testable import LinkpointCore
+#else
 @testable import Linkpoint
+#endif
 
 final class GpuSkinningPolicyTests: XCTestCase {
     typealias P = GpuSkinningPolicy
 
     private func variant(
-        fullbright: Bool = false, alpha: Float = 1,
-        invisible: Bool = false, bom: Bool = false,
+        fullbright: Bool = false, bom: Bool = false,
+        mode: P.AlphaMode? = nil, alpha: Float = 1,
+        invisible: Bool = false,
         texAlpha: Bool = false, fullyTransparent: Bool = false,
-        mode: P.AlphaMode? = nil, glow: Float = 0
+        glow: Float = 0
     ) -> P.Variant {
         P.requiredVariant(
             fullbright: fullbright, alpha: alpha,

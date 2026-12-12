@@ -23,7 +23,7 @@ import UIKit
 /// Combined local chat transcript and composer bar for the docked `LOCAL` tab
 /// and non-docked `ConnectedView`.
 struct LocalChatPanelView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
 
     /// Optional explicit transcript height when embedded inside an outer
     /// `ScrollView` (such as `ConnectedView`). Leave `nil` in `DockedSessionView`
@@ -50,6 +50,8 @@ struct LocalChatPanelView: View {
                 .padding(.horizontal, 10)
                 .padding(.vertical, 8)
         }
+        .linkpointScreenSurface()
+        .linkpointFont(.body)
         .accessibilityIdentifier("local_chat_panel_view")
         .onAppear {
             bridge.refreshGroupChat()
@@ -156,15 +158,15 @@ private struct LocalChatRowView: View {
                     .foregroundStyle(senderColor)
                 if line.kind == .objectIm {
                     Text("Object")
-                        .font(.caption2)
+                        .linkpointFont(.caption2)
                         .foregroundStyle(.secondary)
                 }
                 Text(Date(timeIntervalSince1970: TimeInterval(line.timestampMs) / 1000), format: .dateTime.hour().minute())
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             }
             Text(line.text)
-                .font(line.kind == .system ? .footnote : .body)
+                .linkpointFont(line.kind == .system ? .footnote : .body)
                 .fontWeight(line.isMention ? .bold : .regular)
                 .foregroundStyle(line.kind == .system ? Color.secondary : Color.primary)
                 .padding(line.isMention ? 6 : 0)
@@ -172,7 +174,7 @@ private struct LocalChatRowView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 6))
             if line.isMention {
                 Text("\(senderLabel) mentioned you")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .fontWeight(.bold)
                     .foregroundStyle(Color.accentColor)
                     .accessibilityLabel("\(senderLabel) mentioned you")

@@ -26,7 +26,6 @@ import UIKit
 ///   hosting starts (the engine picks the private Wi-Fi
 ///   address then).
 struct LocalRegionView: View {
-    @Environment(\.dismiss) private var dismiss
     @StateObject private var runtime = LocalRegionRuntime()
     @State private var shareable: Bool
 
@@ -35,11 +34,10 @@ struct LocalRegionView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
+        Form {
                 Section {
                     Text("A compact, single-region OpenSim-compatible sandbox with terrain, objects, local chat and a starter inventory. Resident names and inventory identities are saved on this device. After starting it, choose On-device Local Region on the login screen. Public-internet hosting, scripts and physics are not available in this first runtime.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 } header: {
                     Text("Your Local Region")
@@ -51,19 +49,36 @@ struct LocalRegionView: View {
                 }
 
                 Section {
-                    // Disabled until BF-180-2 (the embedded
-                    // server engine) lands: a Run switch that
-                    // reports Hosting with no socket behind it
-                    // would be a fake.
-                    AccessibleSwitchRow(
-                        title: "Run local region",
-                        isOn: .constant(false),
-                        enabled: false
-                    )
-                    .accessibilityIdentifier("settings_local_region_toggle")
-                    Text("Hosting runs only while the app is in the foreground — iOS has no Android-style foreground service to keep a region listening in the background.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                    switch runtime.status {
+                    case .stopped:
+                        // Read-only status notice until BF-180-2
+                        // (the embedded server engine) lands.
+                        UnavailableCapabilityRow(
+                            title: "Run local region",
+                            detail: "On-device hosting is not available in this build yet. Hosting runs only while the app is in the foreground — iOS has no Android-style foreground service to keep a region listening in the background.",
+                            systemImage: "server.rack"
+                        )
+                        .accessibilityIdentifier("settings_local_region_toggle")
+                    case .starting:
+                        HStack(spacing: 10) {
+                            ProgressView()
+                            Text("Starting local region…")
+                        }
+                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                        .accessibilityIdentifier("settings_local_region_toggle")
+                    case .hosting:
+                        LabeledContent("Local region", value: "Hosting")
+                            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                            .accessibilityIdentifier("settings_local_region_toggle")
+                    case .failed(let message):
+                        UnavailableCapabilityRow(
+                            title: "Local region failed",
+                            detail: message,
+                            systemImage: "exclamationmark.triangle",
+                            statusLabel: "Failed"
+                        )
+                        .accessibilityIdentifier("settings_local_region_toggle")
+                    }
                 } header: {
                     Text("Hosting")
                         .accessibilityAddTraits(.isHeader)
@@ -84,7 +99,7 @@ struct LocalRegionView: View {
                     Text(shareable
                          ? "Other Linkpoint viewers on the same local network can visit."
                          : "Only this app on this device can connect.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 } header: {
                     Text("Access")
@@ -92,49 +107,50 @@ struct LocalRegionView: View {
                 }
 
                 Section {
-                    HStack {
-                        Text(runtime.pendingLoginURL)
-                            .font(.footnote)
-                            .textSelection(.enabled)
-                        Spacer()
-                        AccessibleCopyButton(
-                            subject: "login URL",
-                            valueToCopy: runtime.pendingLoginURL
-                        )
-                        .accessibilityIdentifier("settings_local_region_copy_url")
-                    }
-                    if shareable {
+                    if case .hosting(let loginURL, let hostingShareable, let inviteCode) = runtime.status {
                         HStack {
-                            Text("Invite code: \(runtime.settings.inviteCode)")
-                                .font(.footnote)
+                            Text(loginURL)
+                                .linkpointFont(.footnote)
                                 .textSelection(.enabled)
                             Spacer()
-                            AccessibleCopyButton(
-                                subject: "invite code",
-                                valueToCopy: runtime.settings.inviteCode
-                            )
-                            .accessibilityIdentifier("settings_local_region_copy_code")
+                            TimedCopyButton(valueToCopy: loginURL, subject: "login URL")
+                                .accessibilityIdentifier("settings_local_region_copy_url")
                         }
-                        Text("Add this login URL as a custom grid on the visiting Linkpoint, then use the invite code as its password. Anyone with the shared code can choose a resident name. Use trusted Wi-Fi only; traffic is not encrypted.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
+                        if hostingShareable {
+                            let resolvedCode = inviteCode ?? runtime.settings.inviteCode
+                            HStack {
+                                Text("Invite code: \(resolvedCode)")
+                                    .linkpointFont(.footnote)
+                                    .textSelection(.enabled)
+                                Spacer()
+                                TimedCopyButton(valueToCopy: resolvedCode, subject: "invite code")
+                                    .accessibilityIdentifier("settings_local_region_copy_code")
+                            }
+                            Text("Add this login URL as a custom grid on the visiting Linkpoint, then use the invite code as its password. Anyone with the shared code can choose a resident name. Use trusted Wi-Fi only; traffic is not encrypted.")
+                                .linkpointFont(.footnote)
+                                .foregroundStyle(.secondary)
+                        } else {
+                            Text("Device-only mode is active. Switch Access to Share on Wi-Fi/LAN to invite other viewers on this network.")
+                                .linkpointFont(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
                     } else {
-                        Text("The share address appears after the server starts. Visitors enter it as a custom grid login URL.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
+                        UnavailableCapabilityRow(
+                            title: "Join details",
+                            detail: shareable
+                                ? "The LAN login URL and invite code copy actions appear once on-device hosting is active."
+                                : "The login URL copy action appears once on-device hosting is active.",
+                            systemImage: "link"
+                        )
+                        .accessibilityIdentifier("settings_local_region_join_unavailable")
                     }
                 } header: {
                     Text("Join")
                         .accessibilityAddTraits(.isHeader)
                 }
             }
-            .navigationTitle("Local Region")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
-                }
-            }
-        }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
+            .linkpointSheetChrome(title: "Local Region")
     }
 }

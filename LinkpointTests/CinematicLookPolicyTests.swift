@@ -2,7 +2,11 @@
 // 087c87c7 CinematicLook contract. Runs at first Xcode build;
 // Apple proof pending (no Xcode in the staging sandbox).
 import XCTest
+#if canImport(LinkpointCore)
+@testable import LinkpointCore
+#else
 @testable import Linkpoint
+#endif
 
 final class CinematicLookPolicyTests: XCTestCase {
     func testDefaultsResolveNeutralAndInactive() {

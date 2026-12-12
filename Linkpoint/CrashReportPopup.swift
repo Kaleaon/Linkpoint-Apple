@@ -479,7 +479,7 @@ struct CrashDetectedDialog: View {
     @State private var sharePayload: GitHubIssuePayload?
     @State private var launchFailed = false
     @State private var sendNotice: String?
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.openURL) private var openURL
 
     init(report: BugReport, onClose: @escaping () -> Void = {}) {
@@ -504,20 +504,21 @@ struct CrashDetectedDialog: View {
         previewNotes = notes
         return built
     }
-
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Linkpoint crashed during your previous session. Passwords, auth tokens, session IDs, capability URLs, and public IPs were redacted automatically.")
-                        .font(.subheadline)
+                        .linkpointFont(.subheadline)
                     Text(report.title)
-                        .font(.headline)
+                        .linkpointFont(.headline)
+                        .linkpointHeading(.h2)
                     Text("\(report.kind.rawValue) · \(Self.dateString(epochMs: report.epochMs))")
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                     TextField("What were you doing when it crashed? (optional)", text: $notes, axis: .vertical)
                         .lineLimit(1...4)
+                        .disabled(sendNotice != nil)
                         .padding(.horizontal, 12)
                         .frame(minHeight: 44)
                         .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
@@ -529,7 +530,7 @@ struct CrashDetectedDialog: View {
                     .accessibilityIdentifier("crash_dialog_toggle_trace")
                     if showTrace {
                         Text(report.detail.isEmpty ? "No stack trace captured." : report.detail)
-                            .font(.system(.caption, design: .monospaced))
+                            .linkpointFont(.caption, design: .monospaced)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(8)
                             .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
@@ -543,56 +544,66 @@ struct CrashDetectedDialog: View {
                     }
                     if let sendNotice {
                         AccessibleStatusBanner(sendNotice, role: .status)
-                    }
-                    Button {
-                        sendToGitHub()
-                    } label: {
-                        Label("Send bug report", systemImage: "ladybug")
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(.red)
-                    .accessibilityLabel("Send bug report to GitHub")
-                    .accessibilityIdentifier("crash_dialog_send_github")
-                    HStack(spacing: 8) {
+                            .accessibilityIdentifier("crash_dialog_send_notice")
                         Button {
-                            sharePayload = currentPayload()
-                        } label: {
-                            Label("Share", systemImage: "square.and.arrow.up")
-                                .frame(maxWidth: .infinity, minHeight: 44)
-                        }
-                        .buttonStyle(.bordered)
-                        .accessibilityIdentifier("crash_dialog_share")
-                        Button {
-                            AutoBugReporter.shared.uploadReportNow(reportId: report.id)
-                            AutoBugReporter.shared.dismissCrashPrompt(report.id)
-                            bridge.refreshDiagnosticsState()
                             onClose()
                         } label: {
-                            Label("Upload", systemImage: "icloud.and.arrow.up")
+                            Text("Done")
                                 .frame(maxWidth: .infinity, minHeight: 44)
                         }
-                        .buttonStyle(.bordered)
-                        .accessibilityIdentifier("crash_dialog_upload")
-                    }
-                    HStack(spacing: 8) {
-                        Button("Copy Markdown") {
-                            UIPasteboard.general.string = currentPayload().fullMarkdown
-                            AutoBugReporter.shared.dismissCrashPrompt(report.id)
-                            bridge.refreshDiagnosticsState()
-                            onClose()
+                        .buttonStyle(.borderedProminent)
+                        .accessibilityIdentifier("crash_dialog_done")
+                    } else {
+                        Button {
+                            sendToGitHub()
+                        } label: {
+                            Label("Send bug report", systemImage: "ladybug")
+                                .frame(maxWidth: .infinity, minHeight: 44)
                         }
-                        .frame(minHeight: 44)
-                        .accessibilityIdentifier("crash_dialog_copy")
-                        Spacer()
-                        Button("Not now") {
-                            AutoBugReporter.shared.dismissCrashPrompt(report.id)
-                            bridge.refreshDiagnosticsState()
-                            onClose()
+                        .buttonStyle(.borderedProminent)
+                        .tint(.red)
+                        .accessibilityLabel("Send bug report to GitHub")
+                        .accessibilityIdentifier("crash_dialog_send_github")
+                        HStack(spacing: 8) {
+                            Button {
+                                sharePayload = currentPayload()
+                            } label: {
+                                Label("Share", systemImage: "square.and.arrow.up")
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                            }
+                            .buttonStyle(.bordered)
+                            .accessibilityIdentifier("crash_dialog_share")
+                            Button {
+                                AutoBugReporter.shared.uploadReportNow(reportId: report.id)
+                                AutoBugReporter.shared.dismissCrashPrompt(report.id)
+                                bridge.refreshDiagnosticsState()
+                                onClose()
+                            } label: {
+                                Label("Upload", systemImage: "icloud.and.arrow.up")
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                            }
+                            .buttonStyle(.bordered)
+                            .accessibilityIdentifier("crash_dialog_upload")
                         }
-                        .frame(minHeight: 44)
-                        .accessibilityLabel("Dismiss crash report prompt")
-                        .accessibilityIdentifier("crash_dialog_dismiss")
+                        HStack(spacing: 8) {
+                            Button("Copy Markdown") {
+                                UIPasteboard.general.string = currentPayload().fullMarkdown
+                                AutoBugReporter.shared.dismissCrashPrompt(report.id)
+                                bridge.refreshDiagnosticsState()
+                                onClose()
+                            }
+                            .frame(minHeight: 44)
+                            .accessibilityIdentifier("crash_dialog_copy")
+                            Spacer()
+                            Button("Not now") {
+                                AutoBugReporter.shared.dismissCrashPrompt(report.id)
+                                bridge.refreshDiagnosticsState()
+                                onClose()
+                            }
+                            .frame(minHeight: 44)
+                            .accessibilityLabel("Dismiss crash report prompt")
+                            .accessibilityIdentifier("crash_dialog_dismiss")
+                        }
                     }
                     if launchFailed {
                         AccessibleStatusBanner(
@@ -603,6 +614,8 @@ struct CrashDetectedDialog: View {
                 }
                 .padding(16)
             }
+            .linkpointScreenSurface()
+            .linkpointFont(.body)
             .navigationTitle("Previous Crash Detected")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -664,10 +677,11 @@ struct CrashDetectedDialog: View {
             report: report, additionalNotes: notes,
             urlOpener: { url in openURL(url) })
         if launched {
+            previewPayload = payload
+            previewNotes = notes
             sendNotice = payload.isTruncated
                 ? "Opened GitHub issue on Kaleaon/Linkpoint-Apple (full report copied to clipboard)."
                 : "Opened pre-filled GitHub issue on Kaleaon/Linkpoint-Apple."
-            onClose()
         } else {
             launchFailed = true
             sharePayload = payload

@@ -44,7 +44,7 @@ import SwiftUI
 /// The oldest unanswered script dialog (llDialog), or text box
 /// (llTextBox) when the dialog asks for typed text.
 struct ScriptDialogView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @State private var text = ""
     @State private var notice: String?
     @State private var noticeIsError = false
@@ -56,7 +56,7 @@ struct ScriptDialogView: View {
                     VStack(alignment: .leading, spacing: 12) {
                         if !dialog.ownerName.isEmpty {
                             Text("Owner: \(dialog.ownerName)")
-                                .font(.subheadline)
+                                .linkpointFont(.subheadline)
                                 .foregroundStyle(.secondary)
                         }
                         if !dialog.message.isEmpty {
@@ -101,6 +101,12 @@ struct ScriptDialogView: View {
                         if let notice {
                             AccessibleStatusBanner(notice, role: noticeIsError ? .error : .status)
                         }
+                    }
+                    .padding()
+                }
+                .safeAreaInset(edge: .bottom) {
+                    VStack(spacing: 0) {
+                        Divider()
                         Button("Ignore", role: .cancel) {
                             bridge.dismissScriptDialog(dialog)
                             reset()
@@ -108,10 +114,12 @@ struct ScriptDialogView: View {
                         .buttonStyle(.bordered)
                         .controlSize(.large)
                         .frame(maxWidth: .infinity, minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                        .padding(.top, 8)
+                        .padding()
                     }
-                    .padding()
+                    .background(.bar)
                 }
+                .linkpointScreenSurface()
+                .linkpointFont(.body)
                 .navigationTitle(dialog.displayObjectName)
                 .navigationBarTitleDisplayMode(.inline)
             }

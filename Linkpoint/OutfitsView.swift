@@ -10,16 +10,16 @@
 import SwiftUI
 
 struct OutfitsView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
 
     var body: some View {
         OutfitsContentView(controller: bridge.wearablesController)
-            .environmentObject(bridge)
+            .environment(bridge)
     }
 }
 
 private struct OutfitsContentView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @ObservedObject var controller: WearablesController
     @Environment(\.dismiss) private var dismiss
 
@@ -40,7 +40,7 @@ private struct OutfitsContentView: View {
                     Section {
                         Label {
                             Text(WearablesController.liveWearablesUnavailableNotice)
-                                .font(.caption)
+                                .linkpointFont(.caption)
                                 .foregroundStyle(.secondary)
                         } icon: {
                             Image(systemName: "info.circle")
@@ -55,7 +55,7 @@ private struct OutfitsContentView: View {
                     Section {
                         HStack(alignment: .center, spacing: 12) {
                             Text(notice)
-                                .font(.footnote)
+                                .linkpointFont(.footnote)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             Button("Dismiss") {
                                 controller.clearNotice()
@@ -71,7 +71,7 @@ private struct OutfitsContentView: View {
                 Section {
                     if wornEntries.isEmpty {
                         Text("No worn wearables synced yet.")
-                            .font(.subheadline)
+                            .linkpointFont(.subheadline)
                             .foregroundStyle(.secondary)
                             .frame(minHeight: 44)
                     } else {
@@ -93,7 +93,7 @@ private struct OutfitsContentView: View {
                 Section("Attachments (\(attachments.count))") {
                     if attachments.isEmpty {
                         Text("No additional attachments in Current Outfit.")
-                            .font(.subheadline)
+                            .linkpointFont(.subheadline)
                             .foregroundStyle(.secondary)
                             .frame(minHeight: 44)
                     } else {
@@ -114,7 +114,7 @@ private struct OutfitsContentView: View {
                 Section("My Outfits (\(outfits.count))") {
                     if outfits.isEmpty {
                         Text("No saved outfits found in My Outfits.")
-                            .font(.subheadline)
+                            .linkpointFont(.subheadline)
                             .foregroundStyle(.secondary)
                             .frame(minHeight: 44)
                     } else {
@@ -126,7 +126,7 @@ private struct OutfitsContentView: View {
                                     Label(folder.name, systemImage: "hanger")
                                     Spacer()
                                     Image(systemName: "chevron.right")
-                                        .font(.caption)
+                                        .linkpointFont(.caption)
                                         .foregroundStyle(.secondary)
                                 }
                                 .frame(minHeight: 44)
@@ -138,6 +138,8 @@ private struct OutfitsContentView: View {
                     }
                 }
             }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
             .navigationTitle("Outfits")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -188,6 +190,7 @@ private struct OutfitsContentView: View {
                         selectedOutfitFolder = nil
                         Task { _ = await controller.wearOutfitFolder(folder, replace: false) }
                     })
+                .linkpointScreenSurface()
                 .presentationDetents([.medium])
             }
             .alert("Save Current Outfit", isPresented: $showingSaveOutfitAlert) {
@@ -220,12 +223,12 @@ private struct WornWearableRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(entry.slot.label)
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .fontWeight(.semibold)
                         .foregroundStyle(.secondary)
                     if isMandatory {
                         Text("Required")
-                            .font(.caption2)
+                            .linkpointFont(.caption2)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
                             .background(Color.secondary.opacity(0.16), in: Capsule())
@@ -234,21 +237,21 @@ private struct WornWearableRow: View {
                                     AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha))
                     } else if entry.slot.isBomLayer {
                         Text("BoM")
-                            .font(.caption2)
+                            .linkpointFont(.caption2)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
                             .background(Color.accentColor.opacity(0.14), in: Capsule())
                     }
                 }
                 Text(WearableResolutionPolicy.isBlank(entry.name) ? entry.slot.label : entry.name)
-                    .font(.body)
+                    .linkpointFont(.body)
                     .lineLimit(1)
                 Text(
                     isMandatory
                         ? "Required body part cannot be removed without a replacement"
                         : "Remove from \(entry.slot.label)"
                 )
-                .font(.caption2)
+                .linkpointFont(.caption2)
                 .foregroundStyle(
                     isMandatory
                         ? Color.primary.opacity(AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha)
@@ -260,7 +263,7 @@ private struct WornWearableRow: View {
                 onTakeOff()
             } label: {
                 Text("Take Off")
-                    .font(.subheadline)
+                    .linkpointFont(.subheadline)
                     .frame(minWidth: 44, minHeight: 44)
                     .padding(.horizontal, 8)
             }
@@ -286,10 +289,10 @@ private struct WornAttachmentRow: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(WearableResolutionPolicy.isBlank(resolvedName) ? item.name : resolvedName)
-                    .font(.body)
+                    .linkpointFont(.body)
                     .lineLimit(1)
                 Text("Attachment")
-                    .font(.caption2)
+                    .linkpointFont(.caption2)
                     .foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -298,7 +301,7 @@ private struct WornAttachmentRow: View {
                 onDetach()
             } label: {
                 Text("Detach")
-                    .font(.subheadline)
+                    .linkpointFont(.subheadline)
                     .frame(minWidth: 44, minHeight: 44)
                     .padding(.horizontal, 8)
             }
@@ -332,7 +335,7 @@ private struct OutfitActionSheetView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Replace Current Outfit")
                                 Text("Replaces clothing and attachments while preserving required body parts")
-                                    .font(.caption)
+                                    .linkpointFont(.caption)
                                     .foregroundStyle(.secondary)
                             }
                         } icon: {
@@ -353,7 +356,7 @@ private struct OutfitActionSheetView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Add to Current Outfit")
                                 Text("Wears and attaches items from this folder without removing current items")
-                                    .font(.caption)
+                                    .linkpointFont(.caption)
                                     .foregroundStyle(.secondary)
                             }
                         } icon: {
@@ -368,6 +371,8 @@ private struct OutfitActionSheetView: View {
                     .accessibilityIdentifier("outfits_sheet_add")
                 }
             }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
             .navigationTitle(folder.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

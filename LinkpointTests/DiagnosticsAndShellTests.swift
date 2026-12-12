@@ -1,9 +1,12 @@
 import Foundation
+#if canImport(Observation)
+import Observation
+#endif
 import XCTest
 #if canImport(UIKit)
 import UIKit
 #endif
-#if canImport(SwiftUI) && canImport(UIKit)
+#if canImport(SwiftUI)
 import SwiftUI
 #endif
 #if canImport(LinkpointCore)
@@ -1286,6 +1289,78 @@ final class DiagnosticsAndShellTests: XCTestCase {
     }
 
     @MainActor
+    func testSessionBridgeObservableGranularityAndCachedTheme() {
+        final class Counter: @unchecked Sendable {
+            var value = 0
+        }
+
+        let bridge = SessionBridge()
+
+        // Reading appearanceTheme must NOT invalidate during hot-path
+        // lighting, minimap, or idle director calls.
+        let themeInvalidations = Counter()
+        withObservationTracking {
+            _ = bridge.appearanceTheme
+        } onChange: {
+            themeInvalidations.value += 1
+        }
+        _ = bridge.syncFilamentLights(
+            cameraPosition: [128, 128, 25],
+            frameInterval: 1.0 / 60.0
+        )
+        bridge.refreshMinimap()
+        bridge.directorTick()
+        XCTAssertEqual(themeInvalidations.value, 0)
+
+        // Renderer-only per-frame bindings are @ObservationIgnored:
+        // flipping waterUnderwater via syncFilamentLights must not
+        // notify SwiftUI observers.
+        let ignoredInvalidations = Counter()
+        withObservationTracking {
+            _ = bridge.filamentLightCount
+            _ = bridge.waterUnderwater
+            _ = bridge.waterFogBinding
+            _ = bridge.projectorMaterialBinding
+        } onChange: {
+            ignoredInvalidations.value += 1
+        }
+        _ = bridge.syncFilamentLights(
+            cameraPosition: [128, 128, 5],
+            frameInterval: 1.0 / 60.0
+        )
+        XCTAssertTrue(bridge.waterUnderwater)
+        XCTAssertEqual(ignoredInvalidations.value, 0)
+
+        // Switching palette updates appearanceTheme once and notifies
+        // observers of appearanceTheme.
+        let initialPaletteKey = bridge.appearancePaletteKey
+        let targetPaletteKey = initialPaletteKey == "lcars" ? "ink" : "lcars"
+        let paletteChangeInvalidations = Counter()
+        withObservationTracking {
+            _ = bridge.appearanceTheme
+        } onChange: {
+            paletteChangeInvalidations.value += 1
+        }
+        bridge.setPalette(targetPaletteKey)
+        XCTAssertEqual(paletteChangeInvalidations.value, 1)
+        XCTAssertEqual(bridge.appearanceTheme.palette.key, targetPaletteKey)
+
+        // Re-applying the same palette key is a cache hit with zero
+        // invalidations.
+        let repeatPaletteInvalidations = Counter()
+        withObservationTracking {
+            _ = bridge.appearanceTheme
+        } onChange: {
+            repeatPaletteInvalidations.value += 1
+        }
+        bridge.setPalette(targetPaletteKey)
+        XCTAssertEqual(repeatPaletteInvalidations.value, 0)
+
+        // Restore original palette key.
+        bridge.setPalette(initialPaletteKey)
+    }
+
+    @MainActor
     func testAccessibleActionRowContainerAndCustomActions() {
         var triggered: [String] = []
         let row = AccessibleActionRow(
@@ -1388,6 +1463,314 @@ final class DiagnosticsAndShellTests: XCTestCase {
         XCTAssertTrue(TpvDisclosure.text.hasPrefix("Linkpoint is an open-source third-party viewer."))
     }
 
+    // MARK: - Shared control primitives & navigation-scoped login state
+
+    func testTimedCopyStateResetsOnlyForCurrentGeneration() {
+        XCTAssertEqual(TimedCopyDefaults.resetDelaySeconds, 2.0, accuracy: 1e-6)
+        XCTAssertEqual(TimedCopyDefaults.resetDelayNanoseconds, 2_000_000_000)
+
+        var state = TimedCopyState()
+        XCTAssertFalse(state.isCopied)
+        XCTAssertEqual(state.label(), "Copy")
+
+        let firstGen = state.markCopied()
+        XCTAssertTrue(state.isCopied)
+        XCTAssertEqual(state.label(), "Copied")
+
+        // A second tap supersedes the first timer generation.
+        let secondGen = state.markCopied()
+        XCTAssertNotEqual(firstGen, secondGen)
+        XCTAssertFalse(state.resetIfCurrent(generation: firstGen))
+        XCTAssertTrue(state.isCopied)
+
+        // Firing the current generation resets back to "Copy".
+        XCTAssertTrue(state.resetIfCurrent(generation: secondGen))
+        XCTAssertFalse(state.isCopied)
+        XCTAssertEqual(state.label(), "Copy")
+
+        // Immediate reset invalidates any pending generation.
+        let thirdGen = state.markCopied()
+        state.resetImmediately()
+        XCTAssertFalse(state.isCopied)
+        XCTAssertFalse(state.resetIfCurrent(generation: thirdGen))
+    }
+
+    func testLoginGatingPolicyMessagesAndAnnouncements() {
+        // Missing everything.
+        XCTAssertFalse(LoginGatingPolicy.canSubmit(working: false, name: "", password: "", tosAccepted: false))
+        XCTAssertEqual(
+            LoginGatingPolicy.disabledReason(working: false, name: "  ", password: "", tosAccepted: false),
+            "Enter your avatar name and password, and accept the Terms of Service to log in."
+        )
+
+        // Missing only Terms of Service.
+        XCTAssertFalse(LoginGatingPolicy.canSubmit(working: false, name: "Ada Resident", password: "secret", tosAccepted: false))
+        XCTAssertEqual(
+            LoginGatingPolicy.disabledReason(working: false, name: "Ada Resident", password: "secret", tosAccepted: false),
+            "Accept the Terms of Service above to enable Log in."
+        )
+
+        // Missing only password or only name.
+        XCTAssertEqual(
+            LoginGatingPolicy.disabledReason(working: false, name: "Ada Resident", password: "", tosAccepted: true),
+            "Enter your password to log in."
+        )
+        XCTAssertEqual(
+            LoginGatingPolicy.disabledReason(working: false, name: "   ", password: "secret", tosAccepted: true),
+            "Enter your avatar name to log in."
+        )
+
+        // Ready to submit.
+        XCTAssertTrue(LoginGatingPolicy.canSubmit(working: false, name: "Ada Resident", password: "secret", tosAccepted: true))
+        XCTAssertNil(LoginGatingPolicy.disabledReason(working: false, name: "Ada Resident", password: "secret", tosAccepted: true))
+
+        // In-flight login hides gating hint and disables button.
+        XCTAssertFalse(LoginGatingPolicy.canSubmit(working: true, name: "Ada Resident", password: "secret", tosAccepted: true))
+        XCTAssertNil(LoginGatingPolicy.disabledReason(working: true, name: "", password: "", tosAccepted: false))
+
+        // VoiceOver polite announcements for ToS toggle changes.
+        XCTAssertTrue(LoginGatingPolicy.tosAnnouncement(accepted: true, gridLabel: "Second Life").contains("accepted"))
+        XCTAssertTrue(LoginGatingPolicy.tosAnnouncement(accepted: false, gridLabel: "Second Life").contains("disabled"))
+    }
+
+    func testManagedWebSheetStateTransitionsAndErrorClearing() {
+        let initialToken = UUID()
+        var state = ManagedWebSheetState(reloadToken: initialToken)
+        XCTAssertTrue(state.isLoading)
+        XCTAssertFalse(state.loadFailed)
+        XCTAssertTrue(state.showsProgressOverlay)
+        XCTAssertNil(state.errorLine)
+
+        // Blocked navigation / malformed reply sets errorLine; subsequent load success clears it.
+        state.handleErrorMessage("This page tried to leave the account-creation flow.")
+        XCTAssertNotNil(state.errorLine)
+        state.handleLoadSucceeded()
+        XCTAssertFalse(state.isLoading)
+        XCTAssertFalse(state.loadFailed)
+        XCTAssertFalse(state.showsProgressOverlay)
+        XCTAssertNil(state.errorLine)
+
+        // Load failure hides spinner and shows failure view.
+        state.handleLoadFailed()
+        XCTAssertFalse(state.isLoading)
+        XCTAssertTrue(state.loadFailed)
+        XCTAssertFalse(state.showsProgressOverlay)
+
+        // Retry resets failure, restores spinner, clears errorLine, and rotates reloadToken.
+        state.handleErrorMessage("Stale error")
+        let retryToken = UUID()
+        state.retry(newToken: retryToken)
+        XCTAssertTrue(state.isLoading)
+        XCTAssertFalse(state.loadFailed)
+        XCTAssertTrue(state.showsProgressOverlay)
+        XCTAssertNil(state.errorLine)
+        XCTAssertEqual(state.reloadToken, retryToken)
+        XCTAssertNotEqual(state.reloadToken, initialToken)
+    }
+
+    func testLocalRegionStatusHostingGates() {
+        XCTAssertFalse(LocalRegionStatus.stopped.isHosting)
+        XCTAssertNil(LocalRegionStatus.stopped.activeLoginURL)
+        XCTAssertNil(LocalRegionStatus.stopped.activeInviteCode)
+
+        XCTAssertFalse(LocalRegionStatus.starting.isHosting)
+        XCTAssertFalse(LocalRegionStatus.failed(message: "Port in use").isHosting)
+
+        let deviceOnly = LocalRegionStatus.hosting(
+            loginURL: "http://127.0.0.1:9000/", shareable: false, inviteCode: "12345678")
+        XCTAssertTrue(deviceOnly.isHosting)
+        XCTAssertEqual(deviceOnly.activeLoginURL, "http://127.0.0.1:9000/")
+        XCTAssertNil(deviceOnly.activeInviteCode)
+
+        let shared = LocalRegionStatus.hosting(
+            loginURL: "http://192.168.1.42:9000/", shareable: true, inviteCode: "87654321")
+        XCTAssertTrue(shared.isHosting)
+        XCTAssertEqual(shared.activeLoginURL, "http://192.168.1.42:9000/")
+        XCTAssertEqual(shared.activeInviteCode, "87654321")
+    }
+
+    // MARK: - Docked layout model geometry, registry & gating
+
+    func testAllLayoutPacksHaveGeometryAndValidateCleanly() {
+        let viewports = [
+            LpViewport(widthPx: 390, heightPx: 844),
+            LpViewport(widthPx: 1024, heightPx: 768),
+        ]
+        for pack in LayoutPacks.all {
+            XCTAssertNotNil(
+                LpLayoutModel.geometry[pack.key],
+                "Missing LpPackGeometry for pack \(pack.key)")
+            XCTAssertEqual(LpLayoutModel.geometryFor(pack.key).packKey, pack.key)
+            for vp in viewports {
+                let state = LpLayoutModel.defaultState(pack.key, viewport: vp)
+                let errors = LpLayoutModel.validate(state)
+                XCTAssertTrue(
+                    errors.isEmpty,
+                    "Validation errors for pack \(pack.key) at \(vp.width)x\(vp.height): \(errors)")
+            }
+        }
+    }
+
+    func testAssetUploadRegisteredAsFloatingExtraPanel() {
+        guard let def = LpLayoutModel.def("asset_upload") else {
+            XCTFail("asset_upload must be registered in LpLayoutModel.registry")
+            return
+        }
+        XCTAssertEqual(def.defaultSlot, .floating)
+        XCTAssertFalse(def.defaultOpen)
+        XCTAssertTrue(def.canFloat)
+        XCTAssertTrue(def.bridgeExtra)
+
+        let vp = LpViewport(widthPx: 390, heightPx: 844)
+        let state = LpLayoutModel.defaultState("polished", viewport: vp)
+        XCTAssertNotNil(state.panels["asset_upload"])
+        XCTAssertEqual(state.panels["asset_upload"]?.open, false)
+
+        let opened = LpLayoutModel.openPanel(state, "asset_upload")
+        XCTAssertEqual(opened.panels["asset_upload"]?.open, true)
+        XCTAssertEqual(opened.panels["asset_upload"]?.slot, .floating)
+        XCTAssertNotNil(opened.panels["asset_upload"]?.floatRectDp)
+    }
+
+    func testUnwiredPanelsClosedByDefaultAndWiredFloatingPanelsOpenCleanly() {
+        let vp = LpViewport(widthPx: 1024, heightPx: 768)
+        let state = LpLayoutModel.defaultState("polished", viewport: vp)
+
+        XCTAssertEqual(LpLayoutModel.def("radar")?.defaultOpen, false)
+        XCTAssertEqual(LpLayoutModel.def("friends")?.defaultOpen, false)
+        XCTAssertEqual(state.panels["radar"]?.open, false)
+        XCTAssertEqual(state.panels["friends"]?.open, false)
+
+        for id in ["cache", "diagnostics", "offline_grid", "transactions"] {
+            XCTAssertEqual(LpLayoutModel.def(id)?.defaultSlot, .floating, "\(id) should default to floating")
+            XCTAssertEqual(state.panels[id]?.open, false, "\(id) should start closed")
+            let opened = LpLayoutModel.openPanel(state, id)
+            XCTAssertEqual(opened.panels[id]?.open, true, "\(id) should open")
+            XCTAssertEqual(opened.panels[id]?.slot, .floating, "\(id) should open in floating slot")
+            XCTAssertNotNil(opened.panels[id]?.floatRectDp, "\(id) should have a float rect")
+        }
+    }
+
+    func testLayoutPersistenceSchemaV1RoundTripWithAssetUpload() {
+        let vp = LpViewport(widthPx: 390, heightPx: 844)
+        let base = LpLayoutModel.defaultState("pipboy", viewport: vp)
+        let opened = LpLayoutModel.openPanel(base, "asset_upload")
+        let props = LpLayoutModel.toProperties(opened)
+
+        XCTAssertEqual(props["layout.schemaVersion"], "1")
+        XCTAssertEqual(props["layout.packKey"], "pipboy")
+        XCTAssertEqual(props["layout.pack.pipboy.panel.asset_upload.open"], "true")
+        XCTAssertEqual(props["layout.pack.pipboy.panel.asset_upload.slot"], "FLOATING")
+
+        let restored = LpLayoutModel.fromProperties(props, viewport: vp)
+        XCTAssertEqual(restored.packKey, "pipboy")
+        XCTAssertEqual(restored.panels["asset_upload"]?.open, true)
+        XCTAssertEqual(restored.panels["asset_upload"]?.slot, .floating)
+    }
+
+    // MARK: - Equatable Theme & LinkpointThemeCache
+
+    func testLinkpointThemeAndSupportingTypesEquatable() {
+        let rgbA = LinkpointRGB(hex: 0xFF112233)
+        let rgbB = LinkpointRGB(hex: 0xFF112233)
+        let rgbC = LinkpointRGB(hex: 0xFF445566)
+        XCTAssertEqual(rgbA, rgbB)
+        XCTAssertNotEqual(rgbA, rgbC)
+
+        XCTAssertEqual(LayoutPacks.polished, LayoutPacks.byKey("polished"))
+        XCTAssertNotEqual(LayoutPacks.polished, LayoutPacks.lcars)
+
+        XCTAssertEqual(Palettes.byKey("ink"), Palettes.byKey("ink"))
+        XCTAssertNotEqual(Palettes.byKey("ink"), Palettes.byKey("lcars"))
+
+        let theme1 = LinkpointTheme.resolve(paletteKey: "ink", layoutKey: "polished", glassEffectsEnabled: true)
+        let theme2 = LinkpointTheme.resolve(paletteKey: "ink", layoutKey: "polished", glassEffectsEnabled: true)
+        let themeDifferentPalette = LinkpointTheme.resolve(paletteKey: "lcars", layoutKey: "polished", glassEffectsEnabled: true)
+        let themeDifferentLayout = LinkpointTheme.resolve(paletteKey: "ink", layoutKey: "lcars", glassEffectsEnabled: true)
+        let themeDifferentGlass = LinkpointTheme.resolve(paletteKey: "ink", layoutKey: "polished", glassEffectsEnabled: false)
+
+        XCTAssertEqual(theme1, theme2)
+        XCTAssertEqual(theme1.scheme, theme2.scheme)
+        XCTAssertEqual(theme1.extra, theme2.extra)
+        XCTAssertNotEqual(theme1, themeDifferentPalette)
+        XCTAssertNotEqual(theme1, themeDifferentLayout)
+        XCTAssertNotEqual(theme1, themeDifferentGlass)
+    }
+
+    func testLinkpointThemeCacheHitAndInvalidation() {
+        var cache = LinkpointThemeCache(
+            paletteKey: "ink",
+            layoutKey: "polished",
+            glassEffectsEnabled: true
+        )
+        XCTAssertEqual(cache.resolveCount, 1)
+
+        // Repeated reads with identical keys must hit the cache.
+        let initialTheme = cache.theme
+        for _ in 0..<25 {
+            let hit = cache.resolve(paletteKey: "ink", layoutKey: "polished", glassEffectsEnabled: true)
+            XCTAssertEqual(hit, initialTheme)
+        }
+        XCTAssertEqual(cache.resolveCount, 1)
+
+        // Changing paletteKey invalidates and resolves once.
+        let lcarsTheme = cache.resolve(paletteKey: "lcars", layoutKey: "polished", glassEffectsEnabled: true)
+        XCTAssertEqual(cache.resolveCount, 2)
+        XCTAssertEqual(lcarsTheme.palette.key, "lcars")
+        XCTAssertNotEqual(lcarsTheme, initialTheme)
+
+        // Changing layoutKey invalidates and resolves once.
+        let terminalTheme = cache.resolve(paletteKey: "lcars", layoutKey: "terminal", glassEffectsEnabled: true)
+        XCTAssertEqual(cache.resolveCount, 3)
+        XCTAssertEqual(terminalTheme.layout.key, "terminal")
+
+        // Changing glassEffectsEnabled invalidates and resolves once.
+        let noGlassTheme = cache.resolve(paletteKey: "lcars", layoutKey: "terminal", glassEffectsEnabled: false)
+        XCTAssertEqual(cache.resolveCount, 4)
+        XCTAssertFalse(noGlassTheme.glassEffectsEnabled)
+
+        // Repeated read after mutation hits cache again.
+        _ = cache.resolve(paletteKey: "lcars", layoutKey: "terminal", glassEffectsEnabled: false)
+        XCTAssertEqual(cache.resolveCount, 4)
+    }
+
+    func testLinkpointThemeCacheBenchmark() {
+        let iterations = 500
+        let paletteKey = "ink"
+        let layoutKey = "polished"
+
+        let uncachedStart = CFAbsoluteTimeGetCurrent()
+        var lastUncached = LinkpointTheme.default
+        for _ in 0..<iterations {
+            lastUncached = LinkpointTheme.resolve(
+                paletteKey: paletteKey,
+                layoutKey: layoutKey,
+                glassEffectsEnabled: true
+            )
+        }
+        let uncachedElapsed = CFAbsoluteTimeGetCurrent() - uncachedStart
+
+        var cache = LinkpointThemeCache(
+            paletteKey: paletteKey,
+            layoutKey: layoutKey,
+            glassEffectsEnabled: true
+        )
+        let cachedStart = CFAbsoluteTimeGetCurrent()
+        var lastCached = LinkpointTheme.default
+        for _ in 0..<iterations {
+            lastCached = cache.resolve(
+                paletteKey: paletteKey,
+                layoutKey: layoutKey,
+                glassEffectsEnabled: true
+            )
+        }
+        let cachedElapsed = CFAbsoluteTimeGetCurrent() - cachedStart
+
+        XCTAssertEqual(lastCached, lastUncached)
+        XCTAssertEqual(cache.resolveCount, 1)
+        XCTAssertLessThan(cachedElapsed, uncachedElapsed)
+    }
+
     // MARK: - WCAG 2.2 Level AA Contrast Floors (Theme.swift)
 
     func testAllPaletteAndLayoutCombinationsMeetWcagAAAccentStatusAndBorderFloors() {
@@ -1468,7 +1851,6 @@ final class DiagnosticsAndShellTests: XCTestCase {
             }
         }
     }
-
     // MARK: - Single-report lookup, lazy .ics export & cached formatters
 
     func testDiagnosticsStoreSingleFileLoadMatchesPendingReports() throws {
