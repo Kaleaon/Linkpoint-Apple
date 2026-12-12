@@ -388,6 +388,7 @@ struct DetachedConversationSheet: View {
     var onOpenProfile: ((UUID, String) -> Void)? = nil
 
     @State private var text = ""
+    @StateObject private var errorFeedback = ActionErrorFeedbackState()
 
     private var lines: [ImChatEntry] {
         bridge.imChatEntries.filter { $0.partnerId == partnerId }
@@ -455,6 +456,16 @@ struct DetachedConversationSheet: View {
                     }
                     .padding(.vertical, 6)
                 }
+                if let currentError = errorFeedback.currentError {
+                    ActionErrorBanner(
+                        message: currentError.message,
+                        retryLabel: currentError.retryLabel,
+                        onRetry: errorFeedback.canRetry ? { errorFeedback.retry() } : nil,
+                        onDismiss: { errorFeedback.dismiss() }
+                    )
+                    .padding(.horizontal, 12)
+                    .padding(.top, 6)
+                }
                 HStack(spacing: 8) {
                     TextField("Message \(partnerName)", text: $text)
                         .textFieldStyle(.roundedBorder)
@@ -488,8 +499,16 @@ struct DetachedConversationSheet: View {
     }
 
     private func send() {
-        if bridge.sendInstantMessage(partnerId: partnerId, text: text) {
+        let draft = text
+        guard !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        if bridge.sendInstantMessage(partnerId: partnerId, text: draft) {
             text = ""
+            errorFeedback.dismiss()
+        } else {
+            errorFeedback.show(
+                "Could not send instant message. Check your connection and try again.",
+                onRetry: { send() }
+            )
         }
     }
 }

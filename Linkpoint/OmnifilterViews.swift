@@ -52,6 +52,7 @@ struct OmnifilterSettingsView: View {
     @State private var importBody = ""
     @State private var exportBody: String?
     @State private var cmdLineDraft: CmdLinePreferences?
+    @State private var pendingDestructiveAction: PendingDestructiveAction?
 
     private enum Tab: String, CaseIterable {
         case rules = "Rules"
@@ -111,6 +112,7 @@ struct OmnifilterSettingsView: View {
                 if cmdLineDraft == nil { cmdLineDraft = bridge.cmdLinePreferences }
                 bridge.refreshFilterLog()
             }
+            .destructiveConfirmation($pendingDestructiveAction)
     }
 
     // MARK: - Rules tab
@@ -203,13 +205,22 @@ struct OmnifilterSettingsView: View {
                     .disabled(newSetName.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
                 if draft.selectedRuleSet != OmnifilterPreferences.defaultSetName {
-                    Button("Delete set '\(draft.selectedRuleSet)'", role: .destructive) {
-                        var copy = draft
-                        copy = copy.withoutRuleSet(draft.selectedRuleSet)
-                        self.draft = copy
-                        selectedRuleName = nil
-                        ruleDraft = nil
-                        bridge.updateOmnifilterPreferences(copy)
+                    let setName = draft.selectedRuleSet
+                    Button("Delete set '\(setName)'", role: .destructive) {
+                        pendingDestructiveAction = PendingDestructiveAction(
+                            title: "Delete rule set '\(setName)'?",
+                            message: "This permanently deletes the rule set '\(setName)' and every rule inside it.",
+                            confirmLabel: "Delete set",
+                            confirmAccessibilityLabel: "Delete rule set \(setName)",
+                            onConfirm: {
+                                guard var copy = self.draft else { return }
+                                copy = copy.withoutRuleSet(setName)
+                                self.draft = copy
+                                selectedRuleName = nil
+                                ruleDraft = nil
+                                bridge.updateOmnifilterPreferences(copy)
+                            }
+                        )
                     }
                     .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                 } else {
@@ -295,14 +306,22 @@ struct OmnifilterSettingsView: View {
                 .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                 if let selected = selectedRuleName, !selected.isEmpty {
                     Button("Delete rule '\(selected)'", role: .destructive) {
-                        var draft = draft
-                        var set = draft.selected()
-                        set.rules.removeAll { $0.name == selected }
-                        draft = draft.withRuleSet(set)
-                        self.draft = draft
-                        selectedRuleName = nil
-                        ruleDraft = nil
-                        bridge.updateOmnifilterPreferences(draft)
+                        pendingDestructiveAction = PendingDestructiveAction(
+                            title: "Delete rule '\(selected)'?",
+                            message: "This removes rule '\(selected)' from the active rule set.",
+                            confirmLabel: "Delete rule",
+                            confirmAccessibilityLabel: "Delete rule \(selected)",
+                            onConfirm: {
+                                guard var updated = self.draft else { return }
+                                var set = updated.selected()
+                                set.rules.removeAll { $0.name == selected }
+                                updated = updated.withRuleSet(set)
+                                self.draft = updated
+                                selectedRuleName = nil
+                                ruleDraft = nil
+                                bridge.updateOmnifilterPreferences(updated)
+                            }
+                        )
                     }
                     .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                 }
@@ -656,8 +675,18 @@ struct OmnifilterSettingsView: View {
                 Button("Refresh") { bridge.refreshFilterLog() }
                     .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                     .accessibilityLabel("Refresh filter log")
-                Button("Clear log", role: .destructive) { bridge.clearFilterLog() }
-                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                Button("Clear log", role: .destructive) {
+                    pendingDestructiveAction = PendingDestructiveAction(
+                        title: "Clear filter log?",
+                        message: "This removes all logged filter actions from this session's audit trail.",
+                        confirmLabel: "Clear log",
+                        confirmAccessibilityLabel: "Clear filter log",
+                        onConfirm: {
+                            bridge.clearFilterLog()
+                        }
+                    )
+                }
+                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
             }
             Section {
                 if bridge.filterLogEntries.isEmpty {
