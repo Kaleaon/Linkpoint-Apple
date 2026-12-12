@@ -1,5 +1,11 @@
 import Foundation
+#if canImport(Observation)
+import Observation
+#endif
 import XCTest
+#if canImport(UIKit)
+import UIKit
+#endif
 #if canImport(SwiftUI) && canImport(UIKit)
 import SwiftUI
 #endif
@@ -1096,6 +1102,81 @@ final class DiagnosticsAndShellTests: XCTestCase {
         XCTAssertEqual(coalescer.flush(nowMs: 3_500), "Incoming from Alice: (shouts) watch out")
     }
 
+    func testAccessibilityAnnouncementPriorityPayloadAndDeduplication() {
+        // Trimming and blank suppression (blank/whitespace strings never post).
+        XCTAssertNil(AccessibleControlsDefaults.announcementPayload(nil, priority: .polite))
+        XCTAssertNil(AccessibleControlsDefaults.announcementPayload("", priority: .assertive))
+        XCTAssertNil(AccessibleControlsDefaults.announcementPayload("   \n\t  ", priority: .polite))
+
+        // Priority mapping: .polite queues behind speech (true), .assertive interrupts (false).
+        let polite = AccessibleControlsDefaults.announcementPayload("  Settings saved. \n", priority: .polite)
+        XCTAssertEqual(
+            polite,
+            AccessibilityAnnouncementPayload(
+                text: "Settings saved.",
+                priority: .polite,
+                queueBehindSpeech: true
+            )
+        )
+
+        let assertive = AccessibleControlsDefaults.announcementPayload("  Key conflict detected  ", priority: .assertive)
+        XCTAssertEqual(
+            assertive,
+            AccessibilityAnnouncementPayload(
+                text: "Key conflict detected",
+                priority: .assertive,
+                queueBehindSpeech: false
+            )
+        )
+
+        // Live-region deduplication suppresses consecutive identical strings on SwiftUI re-render.
+        let first = AccessibleControlsDefaults.resolveLiveRegionAnnouncement(
+            "Loading pay prices…",
+            priority: .polite,
+            lastAnnounced: nil
+        )
+        XCTAssertEqual(first.payload?.text, "Loading pay prices…")
+        XCTAssertEqual(first.payload?.queueBehindSpeech, true)
+        XCTAssertEqual(first.nextLastAnnounced, "Loading pay prices…")
+
+        // Same status (even with surrounding whitespace) does not speak twice.
+        let duplicate = AccessibleControlsDefaults.resolveLiveRegionAnnouncement(
+            "  Loading pay prices…  ",
+            priority: .polite,
+            lastAnnounced: first.nextLastAnnounced
+        )
+        XCTAssertNil(duplicate.payload)
+        XCTAssertEqual(duplicate.nextLastAnnounced, "Loading pay prices…")
+
+        // Transitioning to a different message speaks immediately with its priority.
+        let errorStep = AccessibleControlsDefaults.resolveLiveRegionAnnouncement(
+            "Payment failed",
+            priority: .assertive,
+            lastAnnounced: duplicate.nextLastAnnounced
+        )
+        XCTAssertEqual(errorStep.payload?.text, "Payment failed")
+        XCTAssertEqual(errorStep.payload?.queueBehindSpeech, false)
+        XCTAssertEqual(errorStep.nextLastAnnounced, "Payment failed")
+
+        // Clearing to nil/blank resets lastAnnounced so a later recurrence speaks again.
+        let cleared = AccessibleControlsDefaults.resolveLiveRegionAnnouncement(
+            "   ",
+            priority: .assertive,
+            lastAnnounced: errorStep.nextLastAnnounced
+        )
+        XCTAssertNil(cleared.payload)
+        XCTAssertNil(cleared.nextLastAnnounced)
+
+        let recurred = AccessibleControlsDefaults.resolveLiveRegionAnnouncement(
+            "Payment failed",
+            priority: .assertive,
+            lastAnnounced: cleared.nextLastAnnounced
+        )
+        XCTAssertEqual(recurred.payload?.text, "Payment failed")
+        XCTAssertEqual(recurred.payload?.queueBehindSpeech, false)
+        XCTAssertEqual(recurred.nextLastAnnounced, "Payment failed")
+    }
+
     func testAccessibleRowActionNormalizationAndMinimapZoomClamp() {
         var invoked: [String] = []
         let normalized = AccessibleControlsDefaults.normalizedRowActions([
@@ -1157,6 +1238,28 @@ final class DiagnosticsAndShellTests: XCTestCase {
                 ColorContrast.contrastRatio(colors.borderColor, colors.effectiveBackground), 2.95)
         }
 
+        // Priority-aware NSAttributedString queuing attribute verification.
+        if let politePayload = AccessibleControlsDefaults.announcementPayload("Saved", priority: .polite) {
+            let attributed = LinkpointAccessibilityAnnouncer.attributedAnnouncement(for: politePayload)
+            XCTAssertEqual(attributed.string, "Saved")
+            XCTAssertEqual(
+                attributed.attribute(.accessibilitySpeechQueueAnnouncement, at: 0, effectiveRange: nil) as? Bool,
+                true
+            )
+        } else {
+            XCTFail("Expected non-nil polite announcement payload")
+        }
+        if let assertivePayload = AccessibleControlsDefaults.announcementPayload("Conflict", priority: .assertive) {
+            let attributed = LinkpointAccessibilityAnnouncer.attributedAnnouncement(for: assertivePayload)
+            XCTAssertEqual(attributed.string, "Conflict")
+            XCTAssertEqual(
+                attributed.attribute(.accessibilitySpeechQueueAnnouncement, at: 0, effectiveRange: nil) as? Bool,
+                false
+            )
+        } else {
+            XCTFail("Expected non-nil assertive announcement payload")
+        }
+
         // Mirror Cycle 81 map grid, radar compass, and logo scaling parity.
         let tiles = MapGridAccessibility.tilesAround(gridX: 1000, gridY: 1000)
         XCTAssertEqual(tiles.count, 25)
@@ -1183,6 +1286,78 @@ final class DiagnosticsAndShellTests: XCTestCase {
 
         // Non-SLurl links are ignored cleanly.
         XCTAssertFalse(bridge.handleExternalSlurl("https://example.com/not-a-slurl"))
+    }
+
+    @MainActor
+    func testSessionBridgeObservableGranularityAndCachedTheme() {
+        final class Counter: @unchecked Sendable {
+            var value = 0
+        }
+
+        let bridge = SessionBridge()
+
+        // Reading appearanceTheme must NOT invalidate during hot-path
+        // lighting, minimap, or idle director calls.
+        let themeInvalidations = Counter()
+        withObservationTracking {
+            _ = bridge.appearanceTheme
+        } onChange: {
+            themeInvalidations.value += 1
+        }
+        _ = bridge.syncFilamentLights(
+            cameraPosition: [128, 128, 25],
+            frameInterval: 1.0 / 60.0
+        )
+        bridge.refreshMinimap()
+        bridge.directorTick()
+        XCTAssertEqual(themeInvalidations.value, 0)
+
+        // Renderer-only per-frame bindings are @ObservationIgnored:
+        // flipping waterUnderwater via syncFilamentLights must not
+        // notify SwiftUI observers.
+        let ignoredInvalidations = Counter()
+        withObservationTracking {
+            _ = bridge.filamentLightCount
+            _ = bridge.waterUnderwater
+            _ = bridge.waterFogBinding
+            _ = bridge.projectorMaterialBinding
+        } onChange: {
+            ignoredInvalidations.value += 1
+        }
+        _ = bridge.syncFilamentLights(
+            cameraPosition: [128, 128, 5],
+            frameInterval: 1.0 / 60.0
+        )
+        XCTAssertTrue(bridge.waterUnderwater)
+        XCTAssertEqual(ignoredInvalidations.value, 0)
+
+        // Switching palette updates appearanceTheme once and notifies
+        // observers of appearanceTheme.
+        let initialPaletteKey = bridge.appearancePaletteKey
+        let targetPaletteKey = initialPaletteKey == "lcars" ? "ink" : "lcars"
+        let paletteChangeInvalidations = Counter()
+        withObservationTracking {
+            _ = bridge.appearanceTheme
+        } onChange: {
+            paletteChangeInvalidations.value += 1
+        }
+        bridge.setPalette(targetPaletteKey)
+        XCTAssertEqual(paletteChangeInvalidations.value, 1)
+        XCTAssertEqual(bridge.appearanceTheme.palette.key, targetPaletteKey)
+
+        // Re-applying the same palette key is a cache hit with zero
+        // invalidations.
+        let repeatPaletteInvalidations = Counter()
+        withObservationTracking {
+            _ = bridge.appearanceTheme
+        } onChange: {
+            repeatPaletteInvalidations.value += 1
+        }
+        bridge.setPalette(targetPaletteKey)
+        XCTAssertEqual(repeatPaletteInvalidations.value, 0)
+
+        // Restore original palette key.
+        bridge.setPalette(initialPaletteKey)
     }
 
     @MainActor
@@ -1367,6 +1542,189 @@ final class DiagnosticsAndShellTests: XCTestCase {
         XCTAssertEqual(restored.panels["asset_upload"]?.slot, .floating)
     }
 
+    // MARK: - Equatable Theme & LinkpointThemeCache
+
+    func testLinkpointThemeAndSupportingTypesEquatable() {
+        let rgbA = LinkpointRGB(hex: 0xFF112233)
+        let rgbB = LinkpointRGB(hex: 0xFF112233)
+        let rgbC = LinkpointRGB(hex: 0xFF445566)
+        XCTAssertEqual(rgbA, rgbB)
+        XCTAssertNotEqual(rgbA, rgbC)
+
+        XCTAssertEqual(LayoutPacks.polished, LayoutPacks.byKey("polished"))
+        XCTAssertNotEqual(LayoutPacks.polished, LayoutPacks.lcars)
+
+        XCTAssertEqual(Palettes.byKey("ink"), Palettes.byKey("ink"))
+        XCTAssertNotEqual(Palettes.byKey("ink"), Palettes.byKey("lcars"))
+
+        let theme1 = LinkpointTheme.resolve(paletteKey: "ink", layoutKey: "polished", glassEffectsEnabled: true)
+        let theme2 = LinkpointTheme.resolve(paletteKey: "ink", layoutKey: "polished", glassEffectsEnabled: true)
+        let themeDifferentPalette = LinkpointTheme.resolve(paletteKey: "lcars", layoutKey: "polished", glassEffectsEnabled: true)
+        let themeDifferentLayout = LinkpointTheme.resolve(paletteKey: "ink", layoutKey: "lcars", glassEffectsEnabled: true)
+        let themeDifferentGlass = LinkpointTheme.resolve(paletteKey: "ink", layoutKey: "polished", glassEffectsEnabled: false)
+
+        XCTAssertEqual(theme1, theme2)
+        XCTAssertEqual(theme1.scheme, theme2.scheme)
+        XCTAssertEqual(theme1.extra, theme2.extra)
+        XCTAssertNotEqual(theme1, themeDifferentPalette)
+        XCTAssertNotEqual(theme1, themeDifferentLayout)
+        XCTAssertNotEqual(theme1, themeDifferentGlass)
+    }
+
+    func testLinkpointThemeCacheHitAndInvalidation() {
+        var cache = LinkpointThemeCache(
+            paletteKey: "ink",
+            layoutKey: "polished",
+            glassEffectsEnabled: true
+        )
+        XCTAssertEqual(cache.resolveCount, 1)
+
+        // Repeated reads with identical keys must hit the cache.
+        let initialTheme = cache.theme
+        for _ in 0..<25 {
+            let hit = cache.resolve(paletteKey: "ink", layoutKey: "polished", glassEffectsEnabled: true)
+            XCTAssertEqual(hit, initialTheme)
+        }
+        XCTAssertEqual(cache.resolveCount, 1)
+
+        // Changing paletteKey invalidates and resolves once.
+        let lcarsTheme = cache.resolve(paletteKey: "lcars", layoutKey: "polished", glassEffectsEnabled: true)
+        XCTAssertEqual(cache.resolveCount, 2)
+        XCTAssertEqual(lcarsTheme.palette.key, "lcars")
+        XCTAssertNotEqual(lcarsTheme, initialTheme)
+
+        // Changing layoutKey invalidates and resolves once.
+        let terminalTheme = cache.resolve(paletteKey: "lcars", layoutKey: "terminal", glassEffectsEnabled: true)
+        XCTAssertEqual(cache.resolveCount, 3)
+        XCTAssertEqual(terminalTheme.layout.key, "terminal")
+
+        // Changing glassEffectsEnabled invalidates and resolves once.
+        let noGlassTheme = cache.resolve(paletteKey: "lcars", layoutKey: "terminal", glassEffectsEnabled: false)
+        XCTAssertEqual(cache.resolveCount, 4)
+        XCTAssertFalse(noGlassTheme.glassEffectsEnabled)
+
+        // Repeated read after mutation hits cache again.
+        _ = cache.resolve(paletteKey: "lcars", layoutKey: "terminal", glassEffectsEnabled: false)
+        XCTAssertEqual(cache.resolveCount, 4)
+    }
+
+    func testLinkpointThemeCacheBenchmark() {
+        let iterations = 500
+        let paletteKey = "ink"
+        let layoutKey = "polished"
+
+        let uncachedStart = CFAbsoluteTimeGetCurrent()
+        var lastUncached = LinkpointTheme.default
+        for _ in 0..<iterations {
+            lastUncached = LinkpointTheme.resolve(
+                paletteKey: paletteKey,
+                layoutKey: layoutKey,
+                glassEffectsEnabled: true
+            )
+        }
+        let uncachedElapsed = CFAbsoluteTimeGetCurrent() - uncachedStart
+
+        var cache = LinkpointThemeCache(
+            paletteKey: paletteKey,
+            layoutKey: layoutKey,
+            glassEffectsEnabled: true
+        )
+        let cachedStart = CFAbsoluteTimeGetCurrent()
+        var lastCached = LinkpointTheme.default
+        for _ in 0..<iterations {
+            lastCached = cache.resolve(
+                paletteKey: paletteKey,
+                layoutKey: layoutKey,
+                glassEffectsEnabled: true
+            )
+        }
+        let cachedElapsed = CFAbsoluteTimeGetCurrent() - cachedStart
+
+        XCTAssertEqual(lastCached, lastUncached)
+        XCTAssertEqual(cache.resolveCount, 1)
+        XCTAssertLessThan(cachedElapsed, uncachedElapsed)
+    }
+
+    // MARK: - WCAG 2.2 Level AA Contrast Floors (Theme.swift)
+
+    func testAllPaletteAndLayoutCombinationsMeetWcagAAAccentStatusAndBorderFloors() {
+        for palette in Palettes.all {
+            for layout in LayoutPacks.all {
+                let theme = LinkpointTheme.resolve(paletteKey: palette.key, layoutKey: layout.key)
+                let scheme = theme.scheme
+                let extra = theme.extra
+
+                let textSurfaces: [(String, LinkpointRGB)] = [
+                    ("background", scheme.background),
+                    ("surface", scheme.surface),
+                    ("surfaceContainerLow", scheme.surfaceContainerLow),
+                    ("surfaceContainerHigh", scheme.surfaceContainerHigh),
+                ]
+                let textTokens: [(String, LinkpointRGB)] = [
+                    ("primary", scheme.primary),
+                    ("secondary", scheme.secondary),
+                    ("tertiary", scheme.tertiary),
+                    ("ok", extra.ok),
+                    ("warn", extra.warn),
+                    ("info", extra.info),
+                    ("badge", extra.badge),
+                ]
+                for (tokenName, tokenColor) in textTokens {
+                    for (surfaceName, surfaceColor) in textSurfaces {
+                        XCTAssertGreaterThanOrEqual(
+                            ColorContrast.contrastRatio(tokenColor, surfaceColor),
+                            ColorContrast.wcagAAText,
+                            "AA text floor: \(palette.key)/\(layout.key) \(tokenName) on \(surfaceName)"
+                        )
+                    }
+                }
+
+                let borderSurfaces: [(String, LinkpointRGB)] = [
+                    ("background", scheme.background),
+                    ("surface", scheme.surface),
+                    ("surfaceContainerLow", scheme.surfaceContainerLow),
+                ]
+                for (surfaceName, surfaceColor) in borderSurfaces {
+                    XCTAssertGreaterThanOrEqual(
+                        ColorContrast.contrastRatio(scheme.outlineVariant, surfaceColor),
+                        ColorContrast.wcagAAChrome,
+                        "AA chrome floor: \(palette.key)/\(layout.key) outlineVariant on \(surfaceName)"
+                    )
+                }
+            }
+        }
+    }
+
+    func testAllPaletteAndLayoutCombinationsMeetWcagAATintedCapsuleFloors() {
+        let capsuleAlpha = 0.15
+        for palette in Palettes.all {
+            for layout in LayoutPacks.all {
+                let theme = LinkpointTheme.resolve(paletteKey: palette.key, layoutKey: layout.key)
+                let capsuleSurfaces: [(String, LinkpointRGB)] = [
+                    ("surfaceContainerLow", theme.scheme.surfaceContainerLow),
+                    ("surfaceContainer", theme.scheme.surfaceContainer),
+                ]
+                var capsuleAccents: [(String, LinkpointRGB)] = [
+                    ("primary", theme.scheme.primary),
+                ]
+                for family in PaletteFamily.presetGroupOrder {
+                    capsuleAccents.append(("presetGroupAccent.\(family.tagName)", theme.presetGroupAccent(family)))
+                }
+
+                for (accentName, accentColor) in capsuleAccents {
+                    for (surfaceName, surfaceColor) in capsuleSurfaces {
+                        let compositedBg = ColorContrast.blend(surfaceColor, accentColor, fraction: capsuleAlpha)
+                        let fg = theme.tintedCapsuleForeground(accentColor, on: surfaceColor, alpha: capsuleAlpha)
+                        XCTAssertGreaterThanOrEqual(
+                            ColorContrast.contrastRatio(fg, compositedBg),
+                            ColorContrast.wcagAAText,
+                            "AA tinted capsule floor: \(palette.key)/\(layout.key) \(accentName) on \(surfaceName)"
+                        )
+                    }
+                }
+            }
+        }
+    }
     // MARK: - Single-report lookup, lazy .ics export & cached formatters
 
     func testDiagnosticsStoreSingleFileLoadMatchesPendingReports() throws {

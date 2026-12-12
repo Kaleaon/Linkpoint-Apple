@@ -1,7 +1,11 @@
 // Mirror cycle 434 (iOS, STAGED): XCTest mirror of Android PR76
 // f8a07de4 tests. UNVERIFIED-ON-APPLE (no Xcode).
 import XCTest
+#if canImport(LinkpointCore)
+@testable import LinkpointCore
+#else
 @testable import Linkpoint
+#endif
 
 final class NotificationCenterPolicyTests: XCTestCase {
     typealias P = NotificationCenterPolicy

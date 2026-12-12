@@ -881,7 +881,7 @@ public final class DockedSessionWindow: ObservableObject {
 /// end-point); moving a sheet is a later gesture, not this chunk.
 public struct DockedSessionView: View {
     @ObservedObject public var window: DockedSessionWindow
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @State private var showingLegacyList = false
 
     public init(window: DockedSessionWindow) {
@@ -1037,7 +1037,7 @@ public struct DockedSessionView: View {
 
             if window.state.zen {
                 Text("Layout applies when Zen is off")
-                    .font(.caption2)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
                     .accessibilityLabel(
                         "Layout \(activePack.name) applies when Zen is off")
@@ -1065,6 +1065,7 @@ public struct DockedSessionView: View {
                     .frame(
                         width: proxy.size.width,
                         height: proxy.size.height)
+                    .linkpointLandmarkRegion("3D world view", sortPriority: 1)
 
                 if !window.state.zen {
                     // Side docks + bottom chat, at their model rects.
@@ -1079,26 +1080,37 @@ public struct DockedSessionView: View {
                                 .offset(
                                     x: CGFloat(rect.xDp),
                                     y: CGFloat(rect.yDp))
+                                .linkpointLandmarkRegion(def.title, sortPriority: 4)
                         }
                     }
                     chatDock(in: proxy.size)
+                        .linkpointLandmarkRegion("Chat dock", sortPriority: 3)
 
                     // Minimap corner (empty when the Map panel is
                     // open — the full map is visible in the dock
                     // then, and the corner would duplicate it).
                     if window.showsMinimapCorner() {
                         let geo = LpLayoutModel.geometryFor(window.state.packKey)
-                        window.panelView(id: "map")
-                            .frame(
-                                width: CGFloat(geo.minimapSizeDp),
-                                height: CGFloat(geo.minimapSizeDp))
-                            .offset(
-                                x: proxy.size.width - CGFloat(geo.minimapSizeDp),
-                                y: proxy.size.height
-                                    - CGFloat(geo.chatBarHeightDp)
-                                    - CGFloat(geo.minimapSizeDp))
-                            .onTapGesture { window.raisePanel("map") }
-                            .accessibilityLabel("Map — tap to open the full map")
+                        AccessiblePanelTrigger(
+                            accessibilityLabel: "Map — open the full map",
+                            action: { window.raisePanel("map") }
+                        ) {
+                            window.panelView(id: "map")
+                                .frame(
+                                    width: CGFloat(geo.minimapSizeDp),
+                                    height: CGFloat(geo.minimapSizeDp))
+                        }
+                        .frame(
+                            width: CGFloat(geo.minimapSizeDp),
+                            height: CGFloat(geo.minimapSizeDp))
+                        .offset(
+                            x: proxy.size.width - CGFloat(geo.minimapSizeDp),
+                            y: proxy.size.height
+                                - CGFloat(geo.chatBarHeightDp)
+                                - CGFloat(geo.minimapSizeDp))
+                        .linkpointLandmarkRegion(
+                            "Minimap — tap to open the full map",
+                            sortPriority: 2)
                     }
                 }
             }
@@ -1113,6 +1125,7 @@ public struct DockedSessionView: View {
         }
         .safeAreaInset(edge: .top, spacing: 0) {
             topToolbar()
+                .linkpointLandmarkRegion("Session toolbar", sortPriority: 5)
         }
         .sheet(item: floatingSheetBinding) { sheet in
             floatingSheetView(id: sheet.id)
