@@ -142,13 +142,15 @@ struct FrustumCuller {
 /// sentinel UUIDs follow the official viewer's `LLAvatarAppearanceDefines`.
 enum AvatarTextureSlots {
     // Classic layer slots (fallbacks when a simulator sends unbaked textures).
+    // s1126: canonical LLAvatarAppearanceDefines order —
+    // shirt/pants are 1/2, bodypaint 5/6 (was swapped).
     static let headBodypaint: Int = 0
-    static let upperBodypaint: Int = 1
-    static let lowerBodypaint: Int = 2
+    static let upperShirt: Int = 1
+    static let lowerPants: Int = 2
     static let eyesIris: Int = 3
     static let hair: Int = 4
-    static let upperShirt: Int = 5
-    static let lowerPants: Int = 6
+    static let upperBodypaint: Int = 5
+    static let lowerBodypaint: Int = 6
     static let skirt: Int = 18
 
     // Server-side baked / Bakes on Mesh slots.
