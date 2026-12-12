@@ -318,7 +318,7 @@ struct LayoutWireframePreview: View {
             RoundedRectangle(cornerRadius: wireframeCornerRadius)
                 .fill(frameBackground)
             switch chrome {
-            case .bottomDock:
+            case .bottomDock, .frutigerAero, .pspXmb, .macAqua:
                 VStack(spacing: 2) {
                     RoundedRectangle(cornerRadius: 4)
                         .fill(surface)
@@ -329,7 +329,7 @@ struct LayoutWireframePreview: View {
                         .padding(.horizontal, 3)
                 }
                 .padding(3)
-            case .bottomTerminal:
+            case .bottomTerminal, .winampClassic, .win95Classic:
                 VStack(spacing: 2) {
                     Rectangle().fill(muted).frame(height: 5)
                     Rectangle().fill(surface)
