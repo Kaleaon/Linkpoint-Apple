@@ -634,7 +634,19 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     var measuredFps: Int = 0
     /// Measured VRAM MB supplied by the concrete renderer subclass.
     var measuredVramMb: Int = 0
+    /// Measured culled object count from the active culling pipeline.
+    var measuredCulledCount: Int = 0
+    /// Optional per-frame drawn records supplied by the active culling pipeline.
+    var measuredDrawnRecords: [DiagnosticDrawnRecord]?
+    /// Optional per-frame visible avatar count supplied by the active culling pipeline.
+    var measuredAvatarCount: Int?
+    /// Optional render-pipeline & post-processing telemetry supplied by the active engine.
+    var pipelineTelemetry: RenderPipelineTelemetry?
 
+    /// Optional locomotion snapshot provider polled once per frame by active engines.
+    var locomotionProvider: (() -> MovementLocomotionState)?
+    /// Optional callback fired with measured FPS (~1 Hz) for adaptive quality.
+    var onFpsSample: ((Int) -> Void)?
     /// Optional callback fired whenever camera coupling updates the avatar heading.
     var onCoupledAvatarYawChanged: ((Float) -> Void)?
     /// Optional callback fired whenever HUD layout or scene targets change (to invalidate a11y nodes).
@@ -654,25 +666,26 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     }
 
     var diagnosticsSnapshot: SceneDiagnosticsSnapshot {
-        let records = scenePrims.map { prim in
+        let records = measuredDrawnRecords ?? scenePrims.map { prim in
             DiagnosticDrawnRecord(
                 localId: prim.localId,
                 geometryKind: prim.isAvatar ? "avatar" : "prim",
                 meshLod: nil,
-                skinningMode: "rigid",
+                skinningMode: prim.isAvatar ? "skinned" : "rigid",
                 faceCount: 6
             )
         }
-        let avatarCount = scenePrims.filter(\.isAvatar).count
+        let avatarCount = measuredAvatarCount ?? scenePrims.filter(\.isAvatar).count
         return SceneDiagnostics.buildSnapshot(
             backend: backend,
             drawn: records,
             objectsInRegion: scenePrims.count,
-            culled: 0,
+            culled: measuredCulledCount,
             avatars: avatarCount,
             jellyDolls: 0,
             fps: measuredFps,
-            vramUsedMb: measuredVramMb
+            vramUsedMb: measuredVramMb,
+            pipelineTelemetry: pipelineTelemetry
         )
     }
 
@@ -847,13 +860,15 @@ class BaseWorldRenderEngine: WorldRenderEngine {
 // MARK: - Backend Selection Helper
 
 /// Resolves the effective backend + `RenderBackendStatus` when constructing a
-/// native MetalKit engine. Because Filament C++ is not yet linked on iOS, a
-/// request for `.metal` records a clear fallback status to `.metalReduced` when
-/// using the native MetalKit renderer so Settings and the fallback banner stay honest.
+/// 3D world render engine. On Metal 3 devices, `.metal` selects the native
+/// Filament Metal backend (`FilamentWorldRenderEngine`) with
+/// `fallbackOccurred == false`; on pre-Metal-3 devices or when Filament is
+/// unavailable, it falls back cleanly to `.metalReduced` (`MetalWorldRenderEngine`).
 enum WorldRenderBackendResolver {
-    static func resolveForMetalKit(
+    static func resolve(
         requested: RenderBackend,
-        capability: MetalCapability = RenderBackendProbe.detectMetalCapability()
+        capability: MetalCapability = RenderBackendProbe.detectMetalCapability(),
+        filamentAvailable: Bool = true
     ) -> (backend: RenderBackend, status: RenderBackendStatus) {
         let preFlight = RenderBackendProbe.evaluatePreFlight(
             requested: requested,
@@ -863,16 +878,26 @@ enum WorldRenderBackendResolver {
             return (preFlight.activeBackend, preFlight)
         }
         if requested == .metal {
+            if filamentAvailable {
+                return (.metal, preFlight)
+            }
             let status = RenderBackendStatus(
                 requestedBackend: .metal,
                 activeBackend: .metalReduced,
                 capability: capability,
-                fallbackOccurred: false,
-                fallbackReason: nil,
+                fallbackOccurred: true,
+                fallbackReason: "Filament Metal backend unavailable on this build. Running on Reduced Metal.",
                 noticeDismissed: false
             )
             return (.metalReduced, status)
         }
         return (.metalReduced, preFlight)
+    }
+
+    static func resolveForMetalKit(
+        requested: RenderBackend,
+        capability: MetalCapability = RenderBackendProbe.detectMetalCapability()
+    ) -> (backend: RenderBackend, status: RenderBackendStatus) {
+        resolve(requested: requested, capability: capability, filamentAvailable: true)
     }
 }

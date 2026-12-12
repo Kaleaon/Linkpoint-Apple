@@ -24,7 +24,7 @@ final class WorldViewportHostController: ObservableObject {
     @Published var selectedPick: WorldPickResult?
     @Published var initErrorMessage: String?
 
-    private(set) var engine: MetalWorldRenderEngine?
+    private(set) var engine: (any WorldRenderEngine)?
     private(set) var focusController: WorldInputFocusController?
     private weak var boundRenderingStore: RenderingSettingsStore?
 
@@ -41,50 +41,81 @@ final class WorldViewportHostController: ObservableObject {
         self.focusController = focus
 
         let capability = RenderBackendProbe.detectMetalCapability()
-        let selection = WorldRenderBackendResolver.resolveForMetalKit(
+        let selection = WorldRenderBackendResolver.resolve(
             requested: renderingStore.renderBackend,
             capability: capability
         )
 
-        do {
-            let metalEngine = try MetalWorldRenderEngine(requestedBackend: selection.backend)
-            metalEngine.avatarYaw = renderingStore.movementBodyYaw
-            metalEngine.hoverHeight = renderingStore.quickPrefsHoverHeight
-            metalEngine.isFlying = renderingStore.quickPrefsIsFlying
-            metalEngine.locomotionProvider = { [weak renderingStore] in
+        let createdEngine: any WorldRenderEngine
+        let resolvedStatus: RenderBackendStatus
+
+        if selection.backend == .metal {
+            do {
+                createdEngine = try FilamentWorldRenderEngine(requireMetal3: true)
+                resolvedStatus = selection.status
+            } catch let filamentError {
+                // Automatic fallback to Reduced Metal (MetalWorldRenderEngine) with honest banner.
+                let fallbackStatus = RenderBackendProbe.buildInitFailureFallback(
+                    requested: renderingStore.renderBackend,
+                    capability: capability,
+                    error: filamentError
+                )
+                do {
+                    createdEngine = try MetalWorldRenderEngine(requestedBackend: .metalReduced)
+                    resolvedStatus = fallbackStatus
+                } catch {
+                    renderingStore.updateRenderBackendStatus(fallbackStatus)
+                    self.engine = nil
+                    self.initErrorMessage = fallbackStatus.fallbackReason ?? error.localizedDescription
+                    return
+                }
+            }
+        } else {
+            do {
+                createdEngine = try MetalWorldRenderEngine(requestedBackend: .metalReduced)
+                resolvedStatus = selection.status
+            } catch {
+                let fallbackStatus = RenderBackendProbe.buildInitFailureFallback(
+                    requested: renderingStore.renderBackend,
+                    capability: capability,
+                    error: error
+                )
+                renderingStore.updateRenderBackendStatus(fallbackStatus)
+                self.engine = nil
+                self.initErrorMessage = fallbackStatus.fallbackReason ?? error.localizedDescription
+                return
+            }
+        }
+
+        createdEngine.avatarYaw = renderingStore.movementBodyYaw
+        createdEngine.hoverHeight = renderingStore.quickPrefsHoverHeight
+        createdEngine.isFlying = renderingStore.quickPrefsIsFlying
+        if let baseEngine = createdEngine as? BaseWorldRenderEngine {
+            baseEngine.locomotionProvider = { [weak renderingStore] in
                 renderingStore?.movementLocomotion ?? .neutral
             }
-            metalEngine.onCoupledAvatarYawChanged = { [weak renderingStore] yaw in
+            baseEngine.onCoupledAvatarYawChanged = { [weak renderingStore] yaw in
                 DispatchQueue.main.async {
                     renderingStore?.noteCameraCoupledAvatarYaw(yaw)
                 }
             }
-            metalEngine.onFpsSample = { [weak renderingStore] fps in
+            baseEngine.onFpsSample = { [weak renderingStore] fps in
                 DispatchQueue.main.async {
                     renderingStore?.feedAdaptiveFpsSample(fps)
                 }
             }
-
-            self.engine = metalEngine
-            self.initErrorMessage = nil
-
-            renderingStore.updateRenderBackendStatus(selection.status)
-            renderingStore.onMovementOrbitYaw = { [weak metalEngine] radians in
-                metalEngine?.orbitByYaw(radians)
-            }
-            renderingStore.startMovementDispatch()
-            metalEngine.start()
-            syncFromStore(renderingStore: renderingStore, aoStore: aoStore, aoAdapter: aoAdapter)
-        } catch {
-            let fallbackStatus = RenderBackendProbe.buildInitFailureFallback(
-                requested: renderingStore.renderBackend,
-                capability: capability,
-                error: error
-            )
-            renderingStore.updateRenderBackendStatus(fallbackStatus)
-            self.engine = nil
-            self.initErrorMessage = fallbackStatus.fallbackReason ?? error.localizedDescription
         }
+
+        self.engine = createdEngine
+        self.initErrorMessage = nil
+
+        renderingStore.updateRenderBackendStatus(resolvedStatus)
+        renderingStore.onMovementOrbitYaw = { [weak createdEngine] radians in
+            createdEngine?.orbitByYaw(radians)
+        }
+        renderingStore.startMovementDispatch()
+        createdEngine.start()
+        syncFromStore(renderingStore: renderingStore, aoStore: aoStore, aoAdapter: aoAdapter)
     }
 
     func detach() {
