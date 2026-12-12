@@ -10,7 +10,11 @@
 // target + staged-349..352 files in the tree).
 
 import XCTest
+#if canImport(LinkpointCore)
+@testable import LinkpointCore
+#else
 @testable import Linkpoint
+#endif
 
 final class DesignPackShellsTests: XCTestCase {
 
@@ -301,5 +305,47 @@ final class DesignPackShellsTests: XCTestCase {
 
     func testWideWidthThreshold() {
         XCTAssertEqual(DesignPackShellDispatch.wideWidthThreshold, 680)
+    }
+
+    // MARK: - §11. Adaptive fallback shell
+
+    func testAdaptiveFallbackShellConstantsAndTouchTargets() {
+        XCTAssertEqual(AdaptiveFallbackShellStyle.rootIdentifier, "shell_adaptive_fallback_root")
+        XCTAssertEqual(AdaptiveFallbackShellStyle.headerIdentifier, "shell_adaptive_fallback_header")
+        XCTAssertEqual(AdaptiveFallbackShellStyle.railIdentifier, "shell_adaptive_fallback_rail")
+        XCTAssertEqual(AdaptiveFallbackShellStyle.dockIdentifier, "shell_adaptive_fallback_dock")
+        XCTAssertGreaterThanOrEqual(AdaptiveFallbackShellStyle.tabMinTouchTarget, 44)
+        XCTAssertGreaterThanOrEqual(AdaptiveFallbackShellStyle.railWidth, 64)
+    }
+
+    func testAdaptiveFallbackShellNavigationModeAndDockVisibility() {
+        XCTAssertEqual(AdaptiveFallbackShellStyle.navigationMode(isWide: false), .bottomDock)
+        XCTAssertEqual(AdaptiveFallbackShellStyle.navigationMode(isWide: true), .sideRail)
+        XCTAssertTrue(AdaptiveFallbackShellStyle.showsBottomDock(isWide: false, isKeyboardVisible: false))
+        XCTAssertFalse(AdaptiveFallbackShellStyle.showsBottomDock(isWide: false, isKeyboardVisible: true))
+        XCTAssertFalse(AdaptiveFallbackShellStyle.showsBottomDock(isWide: true, isKeyboardVisible: false))
+        XCTAssertFalse(AdaptiveFallbackShellStyle.showsBottomDock(isWide: true, isKeyboardVisible: true))
+    }
+
+    func testAdaptiveFallbackShellCoversAllThirteenNonBespokeChromes() {
+        let fallbackChromes: [NavChrome] = [
+            .bottomDock, .bottomTerminal, .lcarsSplitFrame, .topPivot,
+            .leftRail, .bottomEditorial, .orbitalHud, .compactDock,
+            .winampClassic, .win95Classic, .frutigerAero, .pspXmb, .macAqua,
+        ]
+        XCTAssertEqual(fallbackChromes.count, 13)
+        for chrome in fallbackChromes {
+            XCTAssertTrue(
+                AdaptiveFallbackShellStyle.usesFallbackShell(for: chrome),
+                "\(chrome) should render via AdaptiveFallbackShellView")
+        }
+        let bespokeChromes: [NavChrome] = [
+            .pipBoy, .stargateCommand, .liquidGlass, .m3Expressive,
+        ]
+        for chrome in bespokeChromes {
+            XCTAssertFalse(
+                AdaptiveFallbackShellStyle.usesFallbackShell(for: chrome),
+                "\(chrome) must continue using its bespoke shell")
+        }
     }
 }

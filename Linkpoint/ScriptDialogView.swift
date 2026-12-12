@@ -44,72 +44,94 @@ import SwiftUI
 /// The oldest unanswered script dialog (llDialog), or text box
 /// (llTextBox) when the dialog asks for typed text.
 struct ScriptDialogView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @State private var text = ""
     @State private var notice: String?
+    @State private var noticeIsError = false
 
     var body: some View {
         if let dialog = bridge.scriptDialogs.first {
             NavigationStack {
-                VStack(alignment: .leading, spacing: 12) {
-                    if !dialog.ownerName.isEmpty {
-                        Text("Owner: \(dialog.ownerName)")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
-                    if !dialog.message.isEmpty {
-                        Text(dialog.message)
-                    }
-                    if dialog.isTextBox {
-                        TextField("Your reply", text: $text)
-                            .textFieldStyle(.roundedBorder)
-                            .autocorrectionDisabled()
-                            .textInputAutocapitalization(.never)
-                        Button("Submit") {
-                            submitText(dialog: dialog)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        if !dialog.ownerName.isEmpty {
+                            Text("Owner: \(dialog.ownerName)")
+                                .linkpointFont(.subheadline)
+                                .foregroundStyle(.secondary)
                         }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.large)
-                        .disabled(text.isEmpty)
-                    } else {
-                        // Buttons in wire order, three to a row like
-                        // the official viewer's grid. The tap answers
-                        // by wire-order INDEX, not by label — two
-                        // buttons may share a label, and the sim
-                        // hears the index.
-                        ForEach(buttonRows(dialog: dialog), id: \.first?.0) { row in
-                            HStack(spacing: 8) {
-                                ForEach(row, id: \.0) { pair in
-                                    Button(pair.1.isEmpty ? "—" : pair.1) {
-                                        answerButton(dialog: dialog, index: pair.0)
+                        if !dialog.message.isEmpty {
+                            Text(dialog.message)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        if dialog.isTextBox {
+                            TextField("Your reply", text: $text)
+                                .textFieldStyle(.roundedBorder)
+                                .autocorrectionDisabled()
+                                .textInputAutocapitalization(.never)
+                                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                                .accessibilityLabel("Your reply")
+                                .accessibilityHint(noticeIsError ? (notice ?? "") : "")
+                            Button("Submit") {
+                                submitText(dialog: dialog)
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.large)
+                            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                            .disabled(text.isEmpty)
+                        } else {
+                            // Buttons in wire order, three to a row like
+                            // the official viewer's grid. The tap answers
+                            // by wire-order INDEX, not by label — two
+                            // buttons may share a label, and the sim
+                            // hears the index.
+                            ForEach(buttonRows(dialog: dialog), id: \.first?.0) { row in
+                                HStack(spacing: 8) {
+                                    ForEach(row, id: \.0) { pair in
+                                        Button(pair.1.isEmpty ? "—" : pair.1) {
+                                            answerButton(dialog: dialog, index: pair.0)
+                                        }
+                                        .buttonStyle(.bordered)
+                                        .controlSize(.large)
+                                        .frame(maxWidth: .infinity, minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                                        .accessibilityLabel(pair.1.isEmpty ? "Blank option \(pair.0 + 1)" : pair.1)
                                     }
-                                    .buttonStyle(.bordered)
-                                    .controlSize(.large)
-                                    .frame(maxWidth: .infinity)
                                 }
                             }
                         }
+                        if let notice {
+                            AccessibleStatusBanner(notice, role: noticeIsError ? .error : .status)
+                        }
                     }
-                    if let notice {
-                        Text(notice)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Button("Ignore", role: .cancel) {
-                        bridge.dismissScriptDialog(dialog)
-                        reset()
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.large)
-                    .frame(maxWidth: .infinity)
+                    .padding()
                 }
-                .padding()
+                .safeAreaInset(edge: .bottom) {
+                    VStack(spacing: 0) {
+                        Divider()
+                        Button("Ignore", role: .cancel) {
+                            bridge.dismissScriptDialog(dialog)
+                            reset()
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.large)
+                        .frame(maxWidth: .infinity, minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                        .padding()
+                    }
+                    .background(.bar)
+                }
                 .navigationTitle(dialog.displayObjectName)
                 .navigationBarTitleDisplayMode(.inline)
             }
+            .linkpointPoliteStatus(dialogAnnouncement(for: dialog))
             .onChange(of: dialog.id) { _, _ in reset() }
         }
+    }
+
+    private func dialogAnnouncement(for dialog: ScriptDialog) -> String {
+        let sender = dialog.displayObjectName == "—" ? "unknown object" : dialog.displayObjectName
+        if dialog.message.isEmpty {
+            return "Script dialog from \(sender)"
+        }
+        return "Script dialog from \(sender): \(dialog.message)"
     }
 
     /// Wire-order (index, label) pairs, three to a row.
@@ -123,8 +145,10 @@ struct ScriptDialogView: View {
         case .sent:
             reset()
         case .pendingCoreVerb:
+            noticeIsError = false
             notice = "The reply is ready, but the core has no text-box reply verb yet — it sends once that lands. The dialog stays queued."
         case .refused(let reason):
+            noticeIsError = true
             notice = reason
         }
     }
@@ -134,8 +158,10 @@ struct ScriptDialogView: View {
         case .sent:
             reset()
         case .pendingCoreVerb:
+            noticeIsError = false
             notice = "Your reply is ready — it sends once the core's text-box reply verb lands. The dialog stays queued."
         case .refused(let reason):
+            noticeIsError = true
             notice = reason
         }
     }
@@ -143,6 +169,7 @@ struct ScriptDialogView: View {
     private func reset() {
         text = ""
         notice = nil
+        noticeIsError = false
     }
 }
 

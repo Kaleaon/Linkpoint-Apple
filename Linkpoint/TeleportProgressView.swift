@@ -6,9 +6,10 @@
 // teleportSession`): phase + destination + elapsed + the retry /
 // cancel / dismiss actions. It reads the shell mirror only — the
 // core's `teleportSession` flow is observed through
-// `SessionBridge.refreshTeleportSession()` (wired on appear; a live
-// StateFlow collector is the follow-up), and the view never claims
-// to know what the grid did beyond what the mirror holds.
+// `SessionBridge.refreshTeleportSession()` (polled every 250 ms
+// while the sheet is presented; a push-based StateFlow collector is
+// the follow-up), and the view never claims to know what the grid
+// did beyond what the mirror holds.
 //
 // Corrections applied this cycle (Android spec, cycle 17):
 // - Phases are the TRUNK enum (Models.kt:105-113, remote
@@ -37,15 +38,12 @@
 //   stays enabled while FAILED: the s236 synchronous rule fails it
 //   deterministically with "Not connected to Second Life" and
 //   launches no async work, so enabling it is safe.
-// - LANDMARK RETRY IS PENDING, never faked: there is no
-//   session-level landmark teleport verb in the trunk, and the
-//   shell does not retain the landmark id a retry would need —
-//   `retryTeleport` re-launches "Home" only (see
-//   docs/TELEPORT-UI-IOS.md). The base remote main DOES carry
-//   `teleportToLandmark(landmarkId:)` (ViewerSession.kt:2325), so
-//   the bridge's existing landmark verb call is pinned at the
-//   Kotlin level; the retry launch for a landmark is the pending
-//   half.
+// - TYPED TARGET RETRY: `TeleportSessionState` carries a typed
+//   `TeleportTarget` (home, landmark UUID + name, or SLurl region
+//   with coordinates) that survives core progress refreshes so
+//   `SessionBridge.retryTeleport()` dispatches the matching core
+//   verb across all three destination types (see
+//   docs/TELEPORT-UI-IOS.md for first-Xcode-build export pins).
 // - No orbit / teleport-target controls are built here (U-66
 //   territory). No macOS code is copied (translation, never copy).
 //
@@ -200,16 +198,18 @@ struct TeleportProgressView: View {
 
     var body: some View {
         NavigationStack {
-            VStack(alignment: .leading, spacing: 16) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
                 // Phase + progress: a determinate bar while the
                 // teleport is in flight; the terminal phase label
                 // once it is over.
                 HStack {
                     Text("Teleport")
-                        .font(.title2)
+                        .linkpointFont(.title2)
+                        .linkpointHeading(.h1)
                     Spacer()
                     Text(session.phase.displayName)
-                        .font(.headline)
+                        .linkpointFont(.headline)
                         .accessibilityLabel("Teleport phase: \(session.phase.displayName)")
                 }
                 if !session.phase.isTerminal {
@@ -252,10 +252,10 @@ struct TeleportProgressView: View {
                             outlineVariant: theme.scheme.outlineVariant)
                         HStack {
                             Text(milestone.label)
-                                .font(.subheadline)
+                                .linkpointFont(.subheadline)
                             Spacer()
                             Text(state)
-                                .font(.subheadline)
+                                .linkpointFont(.subheadline)
                                 .fontWeight(.semibold)
                         }
                         .padding(.horizontal, 10)
@@ -274,22 +274,22 @@ struct TeleportProgressView: View {
                 // its region).
                 HStack {
                     Text("Destination")
-                        .font(.subheadline)
+                        .linkpointFont(.subheadline)
                         .foregroundStyle(.secondary)
                     Spacer()
                     Text(TeleportProgressLogic.destinationDisplay(for: session))
-                        .font(.body)
+                        .linkpointFont(.body)
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel("Destination: \(TeleportProgressLogic.destinationDisplay(for: session))")
                 if let region = session.regionName, region != session.destination {
                     HStack {
                         Text("Region")
-                            .font(.subheadline)
+                            .linkpointFont(.subheadline)
                             .foregroundStyle(.secondary)
                         Spacer()
                         Text(region)
-                            .font(.body)
+                            .linkpointFont(.body)
                     }
                     .accessibilityElement(children: .combine)
                     .accessibilityLabel("Region: \(region)")
@@ -298,7 +298,7 @@ struct TeleportProgressView: View {
                 // error when the attempt failed.
                 if !session.statusText.isEmpty {
                     Text(session.statusText)
-                        .font(.body)
+                        .linkpointFont(.body)
                         .accessibilityLabel("Status: \(session.statusText)")
                         // Mirror cycle 90 (PR #12): the status
                         // text is a polite live region on the trunk.
@@ -306,7 +306,7 @@ struct TeleportProgressView: View {
                 }
                 if let error = session.error {
                     Text(error)
-                        .font(.body)
+                        .linkpointFont(.body)
                         .foregroundStyle(.red)
                         .accessibilityLabel("Error: \(error)")
                         // Mirror cycle 90 (PR #12): the error
@@ -319,14 +319,14 @@ struct TeleportProgressView: View {
                 TimelineView(.periodic(from: .now, by: 1)) { timeline in
                     HStack {
                         Text("Elapsed")
-                            .font(.subheadline)
+                            .linkpointFont(.subheadline)
                             .foregroundStyle(.secondary)
                         Spacer()
                         Text(TeleportProgressLogic.elapsedText(
                             from: session.startedAt,
                             to: session.completedAt ?? timeline.date
                         ))
-                        .font(.body.monospacedDigit())
+                        .linkpointFont(.body, monospacedDigit: true)
                     }
                     .accessibilityElement(children: .combine)
                     .accessibilityLabel("Elapsed time: \(TeleportProgressLogic.elapsedText(from: session.startedAt, to: session.completedAt ?? timeline.date))")
@@ -337,49 +337,113 @@ struct TeleportProgressView: View {
                 // base s236 port lands.
                 if let attemptText = TeleportProgressLogic.attemptDebugText(for: session) {
                     Text(attemptText)
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                         .accessibilityLabel(attemptText)
                 }
                 if !isConnected && session.phase == .failed {
                     Text("Not connected — retry will fail immediately.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                         .accessibilityLabel("Not connected. Retry will fail immediately.")
                 }
-                Spacer()
-                // Actions: Retry only while FAILED (the cycle-17
-                // gate); Cancel only while non-terminal; Dismiss
-                // only once terminal.
-                Button("Retry teleport") {
-                    onRetry()
                 }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .frame(maxWidth: .infinity)
-                .disabled(!TeleportProgressLogic.canRetry(session: session))
-                .accessibilityLabel("Retry teleport to \(TeleportProgressLogic.destinationDisplay(for: session))")
-                Button("Cancel", role: .cancel) {
-                    onCancel()
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.large)
-                .frame(maxWidth: .infinity)
-                .disabled(!TeleportProgressLogic.canCancel(session: session))
-                .accessibilityLabel("Cancel teleport")
-                if TeleportProgressLogic.canDismiss(session: session) {
-                    Button("Dismiss") {
-                        onDismiss()
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.large)
-                    .frame(maxWidth: .infinity)
-                    .accessibilityLabel("Dismiss teleport progress")
-                }
+                .padding()
             }
-            .padding()
+            .safeAreaInset(edge: .bottom) {
+                VStack(spacing: 0) {
+                    Divider()
+                    // Actions: Retry only while FAILED (the cycle-17
+                    // gate); Cancel only while non-terminal; Dismiss
+                    // only once terminal.
+                    VStack(spacing: 10) {
+                        Button("Retry teleport") {
+                            onRetry()
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                        .frame(maxWidth: .infinity)
+                        .disabled(!TeleportProgressLogic.canRetry(session: session))
+                        .accessibilityLabel("Retry teleport to \(TeleportProgressLogic.destinationDisplay(for: session))")
+                        Button("Cancel", role: .cancel) {
+                            onCancel()
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.large)
+                        .frame(maxWidth: .infinity)
+                        .disabled(!TeleportProgressLogic.canCancel(session: session))
+                        .accessibilityLabel("Cancel teleport")
+                        if TeleportProgressLogic.canDismiss(session: session) {
+                            Button("Dismiss") {
+                                onDismiss()
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.large)
+                            .frame(maxWidth: .infinity)
+                            .accessibilityLabel("Dismiss teleport progress")
+                        }
+                    }
+                    .padding()
+                }
+                .background(.bar)
+            }
             .navigationTitle("Teleport")
             .navigationBarTitleDisplayMode(.inline)
         }
     }
 }
+
+/// Non-conflicting root/sheet overlay host for `TeleportProgressView`.
+///
+/// Using an overlay rather than a SwiftUI `.sheet` avoids iOS's
+/// one-modal-at-a-time conflict so teleports initiated from inside
+/// presented sheets (such as `TextModeView`, `MinimapView`, or
+/// directory inspector sheets) surface immediately without dismissing
+/// the presenter.
+struct TeleportProgressOverlayModifier: ViewModifier {
+    @Environment(SessionBridge.self) private var bridge
+    @EnvironmentObject private var navigation: NavigationCoordinator
+
+    private var isConnected: Bool {
+        if case .connected = bridge.state { return true }
+        return false
+    }
+
+    func body(content: Content) -> some View {
+        ZStack {
+            content
+            if let teleportSession = bridge.teleportSession {
+                Color.black.opacity(0.45)
+                    .ignoresSafeArea()
+                    .accessibilityHidden(true)
+                TeleportProgressView(
+                    session: teleportSession,
+                    isConnected: isConnected,
+                    onRetry: { navigation.retryTeleport() },
+                    onCancel: { navigation.cancelTeleport() },
+                    onDismiss: { navigation.cancelTeleport() }
+                )
+                .frame(maxWidth: 500, maxHeight: 580)
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .shadow(color: .black.opacity(0.28), radius: 18, x: 0, y: 8)
+                .padding()
+                .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                .zIndex(100)
+                .onAppear {
+                    bridge.refreshTeleportSession()
+                    navigation.observeTeleportUpdate(teleportSession)
+                }
+            }
+        }
+        .animation(.easeInOut(duration: 0.2), value: bridge.teleportSession != nil)
+    }
+}
+
+extension View {
+    /// Mounts the non-conflicting `TeleportProgressView` overlay above
+    /// this view whenever `SessionBridge.teleportSession` is active.
+    func teleportProgressOverlay() -> some View {
+        modifier(TeleportProgressOverlayModifier())
+    }
+}
+

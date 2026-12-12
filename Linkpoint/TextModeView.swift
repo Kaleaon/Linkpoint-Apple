@@ -33,7 +33,7 @@
 import SwiftUI
 
 struct TextModeView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.dismiss) private var dismiss
 
     @State private var objects: [TextModeObject] = []
@@ -63,11 +63,12 @@ struct TextModeView: View {
                 if let status {
                     Section {
                         Text(status)
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                 }
             }
+            .linkpointPoliteStatus(status)
             .navigationTitle("Text mode")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -92,6 +93,7 @@ struct TextModeView: View {
                 LindenPaymentView(target: target, onDismiss: { paymentTarget = nil })
             }
         }
+        .teleportProgressOverlay()
     }
 
     // MARK: - Settings
@@ -118,13 +120,13 @@ struct TextModeView: View {
             .accessibilityLabel("Skip scene-asset downloads")
             .accessibilityHint("When on, the viewer downloads no textures, meshes, materials, animations, sounds or gestures. Nearby objects and chat keep working.")
             Text("Takes effect at once — no restart, no reconnect. Applies to this account only, and survives logout.")
-                .font(.footnote)
+                .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
         } header: {
             Text("Text mode")
         } footer: {
             Text("Radegast-style text client: everything except the 3D view. VoiceOver reads this whole screen from the native controls.")
-                .font(.footnote)
+                .linkpointFont(.footnote)
         }
     }
 
@@ -134,88 +136,134 @@ struct TextModeView: View {
         Section {
             if objects.isEmpty {
                 Text("No objects in the region yet — they arrive with ObjectUpdate traffic. The local OpenSim sends it; a quiet region stays empty.")
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             }
             ForEach(objects) { object in
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                        Text(objectLabel(object))
-                            .font(.body)
-                        Spacer()
-                        if object.isAvatar {
-                            Text("avatar")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                AccessibleActionRow(customActions: objectCustomActions(for: object)) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text(objectLabel(object))
+                                .linkpointFont(.body)
+                            Spacer()
+                            if object.isAvatar {
+                                Text("avatar")
+                                    .linkpointFont(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            if object.isAnimeshRoot {
+                                Text("animesh")
+                                    .linkpointFont(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
                         }
-                        if object.isAnimeshRoot {
-                            Text("animesh")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    HStack(spacing: 12) {
-                        Button("Touch") {
-                            bridge.touchObject(localId: object.localId)
-                            status = "Touched object \(object.localId)."
-                        }
-                        .buttonStyle(.bordered)
-                        Button("Grab") {
-                            bridge.grabObject(localId: object.localId)
-                            selectedLocalId = object.localId
-                            status = "Grabbed object \(object.localId). Release it below, or move it with the controls in the next section."
-                        }
-                        .buttonStyle(.bordered)
-                        Button("Release") {
-                            bridge.releaseGrab(localId: object.localId)
-                            if selectedLocalId == object.localId { selectedLocalId = nil }
-                            status = "Released object \(object.localId)."
-                        }
-                        .buttonStyle(.bordered)
-                        Button(selectedLocalId == object.localId ? "Selected ✓" : "Select") {
-                            selectedLocalId = object.localId
-                        }
-                        .buttonStyle(.bordered)
-                        .accessibilityLabel("Select object \(object.localId) for moving")
-                        // Pay L$ (mirror cycle 77): opens the
-                        // CONFIRMED payment sheet — never a direct
-                        // pay verb on a tap. Shown only when the
-                        // object's full id has arrived (a UUID
-                        // string); without it there is no payment
-                        // target to open, and none is invented.
-                        // Avatars pay as residents, objects as
-                        // in-world objects; the name is "" until
-                        // the grid sends one — the sheet shows "—".
-                        if let fullId = object.fullId, let uuid = UUID(uuidString: fullId) {
-                            Button("Pay") {
-                                paymentTarget = object.isAvatar
-                                    ? .resident(id: uuid, name: "")
-                                    // Mirror cycle 86 (PR #18): the
-                                    // target goes through the
-                                    // zero-UUID owner fallback — the
-                                    // base SimObject carries no owner
-                                    // id yet, so both ids are nil
-                                    // today (BF-86-2); the rule is
-                                    // vector-pinned in the factory.
-                                    : PaymentTarget.objectTarget(
-                                        id: uuid, name: "", localId: object.localId,
-                                        knownOwnerId: nil, objectOwnerId: nil)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityLabel(accessibilityLabel(object))
+
+                        WrappingFlowLayout(horizontalSpacing: 8, verticalSpacing: 8) {
+                            Button("Touch") {
+                                touchObject(object)
                             }
                             .buttonStyle(.bordered)
-                            .accessibilityLabel("Pay L$ to object \(object.localId)")
+                            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+
+                            Button("Grab") {
+                                grabObject(object)
+                            }
+                            .buttonStyle(.bordered)
+                            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+
+                            Button("Release") {
+                                releaseObject(object)
+                            }
+                            .buttonStyle(.bordered)
+                            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+
+                            Button(selectedLocalId == object.localId ? "Selected ✓" : "Select") {
+                                selectObject(object)
+                            }
+                            .buttonStyle(.bordered)
+                            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                            .accessibilityLabel("Select object \(object.localId) for moving")
+
+                            // Pay L$ (mirror cycle 77): opens the
+                            // CONFIRMED payment sheet — never a direct
+                            // pay verb on a tap. Shown only when the
+                            // object's full id has arrived (a UUID
+                            // string); without it there is no payment
+                            // target to open, and none is invented.
+                            // Avatars pay as residents, objects as
+                            // in-world objects; the name is "" until
+                            // the grid sends one — the sheet shows "—".
+                            if let fullId = object.fullId, let uuid = UUID(uuidString: fullId) {
+                                Button("Pay") {
+                                    payObject(object, uuid: uuid)
+                                }
+                                .buttonStyle(.bordered)
+                                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                                .accessibilityLabel("Pay L$ to object \(object.localId)")
+                            }
                         }
+                        .controlSize(.small)
                     }
-                    .controlSize(.small)
                 }
-                .accessibilityElement(children: .combine)
-                .accessibilityLabel(accessibilityLabel(object))
             }
         } header: {
             Text("Nearby objects")
         } footer: {
             Text("Objects have no names here — the grid sends names separately, and this shell does not fetch them yet. Touch is a tap (grab + release); Grab holds until Release.")
-                .font(.footnote)
+                .linkpointFont(.footnote)
         }
+    }
+
+    private func touchObject(_ object: TextModeObject) {
+        bridge.touchObject(localId: object.localId)
+        status = "Touched object \(object.localId)."
+    }
+
+    private func grabObject(_ object: TextModeObject) {
+        bridge.grabObject(localId: object.localId)
+        selectedLocalId = object.localId
+        status = "Grabbed object \(object.localId). Release it below, or move it with the controls in the next section."
+    }
+
+    private func releaseObject(_ object: TextModeObject) {
+        bridge.releaseGrab(localId: object.localId)
+        if selectedLocalId == object.localId { selectedLocalId = nil }
+        status = "Released object \(object.localId)."
+    }
+
+    private func selectObject(_ object: TextModeObject) {
+        selectedLocalId = object.localId
+        status = "Selected object \(object.localId) for moving."
+    }
+
+    private func payObject(_ object: TextModeObject, uuid: UUID) {
+        paymentTarget = object.isAvatar
+            ? .resident(id: uuid, name: "")
+            // Mirror cycle 86 (PR #18): the
+            // target goes through the
+            // zero-UUID owner fallback — the
+            // base SimObject carries no owner
+            // id yet, so both ids are nil
+            // today (BF-86-2); the rule is
+            // vector-pinned in the factory.
+            : PaymentTarget.objectTarget(
+                id: uuid, name: "", localId: object.localId,
+                knownOwnerId: nil, objectOwnerId: nil)
+    }
+
+    private func objectCustomActions(for object: TextModeObject) -> [AccessibleRowAction] {
+        var actions: [AccessibleRowAction] = [
+            AccessibleRowAction(name: "Touch") { touchObject(object) },
+            AccessibleRowAction(name: "Grab") { grabObject(object) },
+            AccessibleRowAction(name: "Release") { releaseObject(object) },
+            AccessibleRowAction(name: "Select") { selectObject(object) },
+        ]
+        if let fullId = object.fullId, let uuid = UUID(uuidString: fullId) {
+            actions.append(AccessibleRowAction(name: "Pay") { payObject(object, uuid: uuid) })
+        }
+        return actions
     }
 
     private func objectLabel(_ object: TextModeObject) -> String {
@@ -289,7 +337,7 @@ struct TextModeView: View {
                 .accessibilityLabel("Move grabbed object \(selectedLocalId) to the position above")
             } else {
                 Text("Select an object above (after grabbing it) to move it.")
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             }
         } header: {
@@ -324,7 +372,7 @@ struct TextModeView: View {
             .buttonStyle(.bordered)
             if landmarks.isEmpty {
                 Text("No landmarks in the Landmarks folder yet — they appear after the folder is fetched.")
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             }
             ForEach(landmarks) { landmark in
@@ -351,12 +399,12 @@ struct TextModeView: View {
         Section {
             if bridge.textModePreferences.noAssetFetch {
                 Text("Gesture play needs the asset fetch — turn “Skip scene-asset downloads” off to play a gesture.")
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             }
             if gestures.isEmpty {
                 Text("No gestures in the loaded inventory yet.")
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             }
             ForEach(gestures) { gesture in
@@ -383,7 +431,7 @@ struct TextModeView: View {
         Section {
             if animations.isEmpty {
                 Text("No animations in the loaded inventory yet.")
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             }
             ForEach(animations) { animation in
@@ -441,7 +489,7 @@ struct TextModeView: View {
             Text("World")
         } footer: {
             Text("Radegast's World-menu verbs, in iOS form. Fly, always-run and the rest of the menu arrive with the full text shell.")
-                .font(.footnote)
+                .linkpointFont(.footnote)
         }
     }
 

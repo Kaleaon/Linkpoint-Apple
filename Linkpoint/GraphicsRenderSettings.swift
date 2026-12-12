@@ -63,10 +63,9 @@
 //   (`draw_distance_meters`, …); iOS stores one blob — the KEYS
 //   are pinned in the doc for cross-platform debugging, the blob
 //   is the iOS store.
-// - `hapticFeedbackEnabled` is a persisted pref key ONLY (default
-//   true, trunk parity). iOS has NO haptics infra (O115.1 stands);
-//   the view shows the toggle DISABLED with the honest line and
-//   nothing here performs haptics.
+// - `hapticFeedbackEnabled` is persisted per account (default
+//   true, trunk parity) and injected into SwiftUI via
+//   `@Environment(\.hapticsEnabled)` to gate all app haptics.
 //
 // RELATIONSHIP TO `LodPreferences` (F116.3, a trap, not a merge):
 // iOS already has `LodPreferences` (cycle 14) with VIEWER defaults
@@ -745,11 +744,19 @@ struct DevicePowerState: Equatable {
         )
     }
 
-    /// Live display refresh rate from `UIScreen` (60 Hz, or 120 Hz
-    /// on ProMotion). Sanitized to the trunk's 24–240 Hz window.
+    /// Live display refresh rate from the active `UIWindowScene` screen
+    /// (60 Hz, or 120 Hz on ProMotion), falling back to 60 Hz if no window
+    /// scene is connected. Sanitized to the trunk's 24–240 Hz window.
+    @MainActor
     static func currentDisplayRefreshHz() -> Float {
         #if canImport(UIKit)
-        return AdaptiveVSyncController.sanitizeRefreshHz(Float(UIScreen.main.maximumFramesPerSecond))
+        let windowScenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let activeScene = windowScenes.first { $0.activationState == .foregroundActive }
+            ?? windowScenes.first { $0.activationState == .foregroundInactive }
+            ?? windowScenes.first
+        let rawHz = activeScene.map { Float($0.screen.maximumFramesPerSecond) }
+            ?? AdaptiveVSyncController.defaultRefreshHz
+        return AdaptiveVSyncController.sanitizeRefreshHz(rawHz)
         #else
         // No UIKit (SwiftPM on macOS): no display to query; 60 Hz is the
         // standard fallback and already inside the 24–240 Hz window.
@@ -1153,8 +1160,8 @@ struct GraphicsRenderPreferences: Codable, Equatable {
     /// preloader engine has no iOS equivalent yet (O116.6).
     var predictiveTexturePreloading: Bool
     /// Tactile haptic feedback (default on). Trunk key
-    /// `haptic_feedback_enabled`. PREF KEY ONLY — iOS has no
-    /// haptics infra (O115.1); nothing performs haptics here.
+    /// `haptic_feedback_enabled`. Gates all SwiftUI `.sensoryFeedback`
+    /// triggers via `@Environment(\.hapticsEnabled)`.
     var hapticFeedbackEnabled: Bool
     /// User-saved named graphics presets (max 12). Trunk key
     /// `saved_graphics_presets_v1` (JSON, `SavedGraphicsPresetCodec`).
@@ -1315,31 +1322,37 @@ struct GraphicsRenderPreferences: Codable, Equatable {
 
     // MARK: - Per-account persistence (UserDefaults)
 
+    private static let prefsDomain = "graphicsRender"
+
     /// One key per account: the grid key and the avatar name the
     /// bridge logged in with. No password or token ever lives here.
     static func prefsKey(gridKey: String, name: String) -> String {
-        "linkpoint.graphicsRender.\(gridKey):\(name)"
+        AccountUserDefaults.key(domain: prefsDomain, gridKey: gridKey, name: name)
     }
 
     /// Load the stored preferences for an account, or the trunk
     /// defaults when nothing was ever stored. A stored value
     /// outside its range is clamped, never trusted as-is; an
     /// unknown stored vsync key resolves to Adaptive.
-    static func load(gridKey: String, name: String) -> GraphicsRenderPreferences {
-        let key = prefsKey(gridKey: gridKey, name: name)
-        guard
-            let data = UserDefaults.standard.data(forKey: key),
-            let stored = try? JSONDecoder().decode(GraphicsRenderPreferences.self, from: data)
-        else {
-            return .default
-        }
-        return stored.clamped()
+    static func load(gridKey: String, name: String, defaults: UserDefaults = .standard) -> GraphicsRenderPreferences {
+        AccountUserDefaults.loadJSON(
+            GraphicsRenderPreferences.self,
+            domain: prefsDomain,
+            gridKey: gridKey,
+            name: name,
+            defaultValue: .default,
+            defaults: defaults
+        ).clamped()
     }
 
     /// Store these preferences for an account.
-    func save(gridKey: String, name: String) {
-        let key = Self.prefsKey(gridKey: gridKey, name: name)
-        guard let data = try? JSONEncoder().encode(clamped()) else { return }
-        UserDefaults.standard.set(data, forKey: key)
+    func save(gridKey: String, name: String, defaults: UserDefaults = .standard) {
+        AccountUserDefaults.saveJSON(
+            clamped(),
+            domain: Self.prefsDomain,
+            gridKey: gridKey,
+            name: name,
+            defaults: defaults
+        )
     }
 }

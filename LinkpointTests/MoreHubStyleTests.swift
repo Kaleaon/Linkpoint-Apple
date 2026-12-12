@@ -7,7 +7,11 @@
 // from the staged file — the tests fail if the staged file
 // drifts from the trunk.
 import XCTest
+#if canImport(LinkpointCore)
+@testable import LinkpointCore
+#else
 @testable import Linkpoint
+#endif
 
 final class MoreHubStyleTests: XCTestCase {
 
@@ -309,5 +313,39 @@ final class MoreHubStyleTests: XCTestCase {
         XCTAssertTrue(MoreHubStyle.sectionTitleHasDivider(.bottomEditorial))
         XCTAssertFalse(MoreHubStyle.sectionTitleHasDivider(.lcarsSplitFrame))
         XCTAssertFalse(MoreHubStyle.sectionTitleHasDivider(.pipBoy))
+    }
+
+    // MARK: iOS destination routing
+
+    func testMoreScreenRouteMapsBackedSoundSettingsAndNineUnavailable() {
+        XCTAssertEqual(MoreScreen.inventory.route, .inventory)
+        XCTAssertEqual(MoreScreen.groups.route, .groups)
+        XCTAssertEqual(MoreScreen.gestures.route, .gestures)
+        XCTAssertEqual(MoreScreen.assetUpload.route, .assetUpload)
+        XCTAssertEqual(MoreScreen.controls.route, .controls)
+        XCTAssertEqual(MoreScreen.diagnostics.route, .diagnostics)
+        XCTAssertEqual(MoreScreen.sound.route, .sound)
+        XCTAssertEqual(MoreScreen.settings.route, .settings)
+
+        let unbuilt: [MoreScreen] = [
+            .outfits, .gridSearch, .areaSearch, .objects,
+            .parcel, .contacts, .blocked, .calendar, .developerSettings,
+        ]
+        XCTAssertEqual(unbuilt.count, 9)
+        for screen in unbuilt {
+            XCTAssertEqual(screen.route, .unavailable(screen))
+            let notice = UnavailableFeatureNotice.forScreen(screen)
+            XCTAssertEqual(notice.id, screen.rawValue)
+            XCTAssertEqual(notice.title, screen.label)
+            XCTAssertFalse(notice.message.isEmpty)
+        }
+    }
+
+    func testUnavailableProfileNoticeIsNonEmpty() {
+        let notice = UnavailableFeatureNotice.profile
+        XCTAssertEqual(notice.id, "profile")
+        XCTAssertFalse(notice.title.isEmpty)
+        XCTAssertFalse(notice.message.isEmpty)
+        XCTAssertFalse(notice.sfSymbol.isEmpty)
     }
 }

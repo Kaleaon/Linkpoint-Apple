@@ -362,9 +362,10 @@
 //   see LinkpointApp.swift).
 
 import Foundation
-import Security
+import Observation
 import SwiftUI
 import UIKit
+import UserNotifications
 
 // TODO(first-Xcode-build): confirm the framework module name
 // against the linkpoint-base XCFramework produced from
@@ -373,13 +374,42 @@ import UIKit
 import linkpoint_base
 
 /// The login state machine, mirroring Android's LoginUi
-/// (Idle / Working / NeedsMfa / Failed) plus the connected state.
+/// (Idle / Working / NeedsMfa / Failed) plus the connected and
+/// recoverable disconnected states.
 enum LoginState: Equatable {
     case idle
     case working
     case needsMfa(message: String)
     case failed(message: String)
     case connected(ConnectedSession)
+    case disconnected(DisconnectedSession)
+
+    var attemptPhase: LoginAttemptPhase {
+        switch self {
+        case .idle:
+            return .idle
+        case .working:
+            return .working
+        case .needsMfa:
+            return .needsMfa
+        case .failed:
+            return .failed
+        case .connected, .disconnected:
+            return .connected
+        }
+    }
+}
+
+/// Recoverable disconnected session state shown when iOS suspends
+/// the app and the UDP circuit expires. Keeps the connected shell
+/// mounted while presenting a localized reconnect banner.
+struct DisconnectedSession: Equatable {
+    let session: ConnectedSession
+    let reasonKey: String?
+    let isReconnecting: Bool
+    let needsPassword: Bool
+    let needsMfa: Bool
+    let errorMessage: String?
 }
 
 /// What the connected screen needs from a LoginResult. The full
@@ -499,36 +529,45 @@ struct MacroCallbackSummary: Identifiable {
 }
 
 @MainActor
-final class SessionBridge: ObservableObject {
+@Observable
+final class SessionBridge {
     /// The App Store update controller (mirror cycle 76): the
     /// throttled launch check + the Settings manual check + the
     /// "Open App Store" hand-off. Owned by the bridge so both the
     /// root gate alert and the Updates sheet read the same state.
     /// iOS has no in-app installer — see docs/SELF-UPDATE-IOS.md.
     let updates = AppUpdateController()
-    @Published private(set) var state: LoginState = .idle
-    @Published private(set) var lastGridKey: String
-    @Published private(set) var rememberedName: String
-    @Published private(set) var rememberName: Bool
-    @Published private(set) var startLocation: String
+    /// Single-source wearables & COF coordinator shared by
+    /// `OutfitsView` and `InventoryView`. Holds `self` weakly via
+    /// `WearablesTransport` so there is no retain cycle.
+    @ObservationIgnored lazy var wearablesController: WearablesController = WearablesController(transport: self)
+    private(set) var state: LoginState = .idle
+    private(set) var backgroundSessionSettings: BackgroundSessionPolicy.Settings = BackgroundSessionSettingsStore.load()
+    private(set) var isAutoReconnecting = false
+    private(set) var reconnectingStatusText = BackgroundSessionPolicy.statusReconnecting
+    private(set) var reconnectingAttempt = 0
+    private(set) var lastGridKey: String
+    private(set) var rememberedName: String
+    private(set) var rememberName: Bool
+    private(set) var startLocation: String
     /// The graphics render preferences for the logged-in account
     /// (mirror cycle 116 — the render-settings half of trunk
     /// `6bb511b5`): trunk defaults until a session loads the
     /// account's stored values. The settings UI that edits these
     /// is `GraphicsSettingsView`.
-    @Published private(set) var graphicsRenderPreferences: GraphicsRenderPreferences = .default
+    private(set) var graphicsRenderPreferences: GraphicsRenderPreferences = .default
     /// The selected 3D rendering backend (mirror cycle 177, trunk
     /// `24c0ee3d`): full Metal by default; Reduced Metal when the
     /// user picks it or the probe falls back. Derived from the
     /// stored `renderBackendKey` on login; the settings UI changes
     /// it through `setRenderBackend`.
-    @Published private(set) var renderBackend: RenderBackend = .default
+    private(set) var renderBackend: RenderBackend = .default
     /// Live 3D render engine capability probe & full-Metal ->
     /// Reduced-Metal auto-fallback state (the trunk's
     /// `renderBackendStatus`). Initialized from the live device
     /// probe; the renderer leg reports runtime init failures
     /// through `updateRenderBackendStatus`.
-    @Published private(set) var renderBackendStatus: RenderBackendStatus = RenderBackendStatus.initial(
+    private(set) var renderBackendStatus: RenderBackendStatus = RenderBackendStatus.initial(
         requested: .default, capability: RenderBackendProbe.detectMetalCapability())
     /// The DeltaFPS adaptive-quality session (mirror cycle 142, pc
     /// `be19cf5b` slice 5): the PC `SessionWindow`'s nullable
@@ -540,28 +579,28 @@ final class SessionBridge: ObservableObject {
     /// frame-rate samples", "stepped down to Low-Mid …"). Updated
     /// whenever the session arms or a step applies; it NEVER
     /// reports a frame rate, because nothing feeds one yet.
-    @Published private(set) var adaptiveQualityStatus: String = "Adaptive quality off"
+    private(set) var adaptiveQualityStatus: String = "Adaptive quality off"
     /// The animesh preferences for the logged-in account (U-58):
     /// viewer defaults until a session loads the account's stored
     /// values. The settings UI that edits these is a later chunk.
-    @Published private(set) var animeshPreferences: AnimeshPreferences = .default
+    private(set) var animeshPreferences: AnimeshPreferences = .default
     /// The macro preferences for the logged-in account (U-59):
     /// viewer defaults until a session loads the account's stored
     /// values. The `/lua` console edits these (see MacroConsoleView).
-    @Published private(set) var macroPreferences: MacroPreferences = .default
+    private(set) var macroPreferences: MacroPreferences = .default
     /// The text-mode preferences for the logged-in account (U-60):
     /// viewer defaults until a session loads the account's stored
     /// values. The text-mode view edits these (see TextModeView);
     /// the stored value is the core's v1 text, not JSON — see
     /// TextModePreferences.swift for why.
-    @Published private(set) var textModePreferences: TextModePreferences = .default
+    private(set) var textModePreferences: TextModePreferences = .default
     /// The camera preset settings for the logged-in account (U-61):
     /// viewer defaults (Rear View active, no customs) until a
     /// session loads the account's stored file. The camera view
     /// edits these (see CameraView); the stored value is the core's
     /// `# linkpoint-camera-presets v1` text — see
     /// CameraPresets.swift for why the file, not JSON, is the store.
-    @Published private(set) var cameraPresetSettings: CameraPresetSettingsValue = .default
+    private(set) var cameraPresetSettings: CameraPresetSettingsValue = .default
     /// The glow / bloom preference (E-5, mirror cycle 45): the
     /// viewer's `RenderGlow`, persisted GLOBALLY — one fixed
     /// `linkpoint.glowOn` key, NOT per account (interim, scope
@@ -577,142 +616,142 @@ final class SessionBridge: ObservableObject {
     /// read-out reads from. Nil until a preset is applied or the
     /// live camera is driven — the core's default state (Rear View
     /// at the origin) is the fallback, never an invented position.
-    @Published private(set) var cameraState: CameraStateValue?
+    private(set) var cameraState: CameraStateValue?
     /// The LEAP `getCamera` reply for the current camera state
     /// (U-61): position, rotation, fov, focus — read-only, rebuilt
     /// by `refreshCameraState()` from `cameraState`. Nil while
     /// there is no camera state to report.
-    @Published private(set) var leapCameraReply: LeapCameraReply?
+    private(set) var leapCameraReply: LeapCameraReply?
     /// The Director track being edited / played (U-66, mirror
     /// cycle 33): the shell's Swift mirror of the core track
     /// (`DirectorTrackValue`). Nil while no track is loaded —
     /// track editing works offline, capture / playback need a
     /// session (a live camera to capture from and to drive).
-    @Published private(set) var directorTrack: DirectorTrackValue?
+    private(set) var directorTrack: DirectorTrackValue?
     /// The account's saved Director track names, alphabetical
     /// (DirectorStore). Empty while logged out or with no files.
-    @Published private(set) var directorTrackNames: [String] = []
+    private(set) var directorTrackNames: [String] = []
     /// The Director playback state (U-66): idle / delay / playing /
     /// stop-hold / end-hold, published by the player on every
     /// play / stop / scrub / tick.
-    @Published private(set) var directorPlaybackState: DirectorPlaybackStateValue = .idle
+    private(set) var directorPlaybackState: DirectorPlaybackStateValue = .idle
     /// The Director playhead in track seconds, published by the
     /// player on every scrub / tick.
-    @Published private(set) var directorPlayheadSeconds: Double = 0.0
+    private(set) var directorPlayheadSeconds: Double = 0.0
     /// The last RLVa gate denial reason (D66.8), or nil. Shown as
     /// the denial banner in the Director sheet; cleared by
     /// `directorClearDenial()`.
-    @Published private(set) var directorDenial: String?
+    private(set) var directorDenial: String?
     /// The current track's validation errors (live — every edit
     /// re-validates). The file is written by Save only when this
     /// list is empty.
-    @Published private(set) var directorValidationErrors: [String] = []
+    private(set) var directorValidationErrors: [String] = []
     /// True while the recorder seam is capturing (U-66 recorder
     /// UI): the playback clock runs and the frame index is live.
     /// There is no encoder in this build — see DirectorViews.
-    @Published private(set) var directorIsRecording: Bool = false
+    private(set) var directorIsRecording: Bool = false
     /// The recorder seam's frames per second (24 / 30 / 60).
-    @Published private(set) var directorRecordFps: Int = 30
+    private(set) var directorRecordFps: Int = 30
     /// Undo / redo availability for the Director track (100 steps,
     /// bridge-owned).
-    @Published private(set) var directorCanUndo: Bool = false
-    @Published private(set) var directorCanRedo: Bool = false
+    private(set) var directorCanUndo: Bool = false
+    private(set) var directorCanRedo: Bool = false
     /// Bug reporting (mirror cycle 35): the queued reports for
     /// the Bug reports sheet, oldest first, re-read from
     /// `bug-reports/` whenever the sheet appears or a capture /
     /// flush lands. Empty until the first capture — the shell
     /// never invents reports.
-    @Published private(set) var diagnosticsPendingReports: [BugReport] = []
+    private(set) var diagnosticsPendingReports: [BugReport] = []
     /// The queued-report count (files on disk + the in-memory
     /// fallback for failed writes). The sheet's "Send now" button
     /// disables on 0.
-    @Published private(set) var diagnosticsPendingCount: Int = 0
+    private(set) var diagnosticsPendingCount: Int = 0
     /// The last flush outcome in one human line ("Sent 2
     /// report(s)", "Send failed — 1 report(s) still queued",
     /// "Nothing to send", "Never flushed").
-    @Published private(set) var diagnosticsLastFlush: String = "Never flushed"
+    private(set) var diagnosticsLastFlush: String = "Never flushed"
     /// The pending post-crash prompt (mirror cycle 84, PR #20):
     /// the first unacknowledged CRASH-kind report in the queue,
     /// re-read with the rest of the diagnostics state. LoginView
     /// shows the CrashDetectedDialog sheet over it; nil means
     /// no popup this launch.
-    @Published private(set) var diagnosticsPendingCrashPrompt: BugReport?
+    private(set) var diagnosticsPendingCrashPrompt: BugReport?
     /// How many CRASH-kind reports are queued — the login
     /// screen's "Send bug report (N saved)" count (PR #20).
-    @Published private(set) var diagnosticsCrashCount: Int = 0
+    private(set) var diagnosticsCrashCount: Int = 0
     /// Ids already sent to GitHub (persisted reviewed/sent
     /// lists, D84.2) — the Bug reports sheet badges them "Sent".
-    @Published private(set) var diagnosticsSentReportIds: [String] = []
+    private(set) var diagnosticsSentReportIds: [String] = []
     /// The auto-send toggle (default ON, Joe's order) — viewer-wide,
     /// read from DiagnosticsSettings at launch, written on flip.
-    @Published private(set) var diagnosticsAutoSend: Bool = DiagnosticsSettings.autoSend
+    private(set) var diagnosticsAutoSend: Bool = DiagnosticsSettings.autoSend
     /// The endpoint override text (empty = the Vercel default) —
     /// viewer-wide, read from DiagnosticsSettings at launch.
-    @Published private(set) var diagnosticsEndpointOverride: String = DiagnosticsSettings.endpointOverride
+    private(set) var diagnosticsEndpointOverride: String = DiagnosticsSettings.endpointOverride
     /// Layout packs + theme (mirror cycle 35): the current layout
     /// pack key + colour pack key, published so ContentView's theme
     /// environment re-resolves live on every tap. Defaults are
     /// polished / ink (Android's defaults); a remembered account's
     /// stored appearance governs from launch, a logged-in account's
     /// from login.
-    @Published private(set) var appearanceLayoutKey: String = AppearanceValue.default.layoutKey
-    @Published private(set) var appearancePaletteKey: String = AppearanceValue.default.paletteKey
+    private(set) var appearanceLayoutKey: String = AppearanceValue.default.layoutKey
+    private(set) var appearancePaletteKey: String = AppearanceValue.default.paletteKey
     /// Whether Liquid Glass AGSL refractive shaders, frosted blur, and animated silk-wave effects are enabled for this account — the Android `ViewerHost.glassEffectsEnabled` (ViewerHost.kt:346-348). Default true, matching Android; a remembered account's stored value governs from launch, a logged-in account's from login.
-    @Published private(set) var glassEffectsEnabled: Bool = AppearanceValue.default.glassEffectsEnabled
+    private(set) var glassEffectsEnabled: Bool = AppearanceValue.default.glassEffectsEnabled
 
-    /// The resolved theme for the current keys — the environment
-    /// value ContentView injects. Recomputed on every read, so a
-    /// key change re-themes the app with no reload.
-    var appearanceTheme: LinkpointTheme {
-        LinkpointTheme.resolve(paletteKey: appearancePaletteKey, layoutKey: appearanceLayoutKey, glassEffectsEnabled: glassEffectsEnabled)
-    }
+    @ObservationIgnored private var themeCache = LinkpointThemeCache()
+
+    /// The resolved theme for the current keys — cached and updated
+    /// only when `appearanceLayoutKey`, `appearancePaletteKey`, or
+    /// `glassEffectsEnabled` changes.
+    private(set) var appearanceTheme: LinkpointTheme = LinkpointTheme.default
     /// The region's voice gate state (voice gate, base 5569886f):
     /// what the session UI shows — voice available (WebRTC),
     /// status unknown, or unavailable with a reason. Starts
     /// `.unknown` and is refreshed from the core's
     /// `voice.availability` flow (see `refreshVoiceAvailability`).
-    @Published private(set) var voiceAvailability: VoiceAvailability = .unknown
+    private(set) var voiceAvailability: VoiceAvailability = .unknown
     /// Live WebRTC voice call state, driven by `session.voice.state`
     /// and the installed `IosWebRtcVoiceEngine`.
-    @Published private(set) var voiceCallState: VoiceCallState = .idle
+    private(set) var voiceCallState: VoiceCallState = .idle
     /// Whether the local microphone is muted for the active voice call.
-    @Published private(set) var voiceMicrophoneMuted: Bool = false
+    private(set) var voiceMicrophoneMuted: Bool = false
     /// True when the user joined voice without microphone permission
     /// (listen-only fallback per `WebRtcAdapterContract.listenOnlyWithoutMicrophone`).
-    @Published private(set) var voiceListenOnly: Bool = false
+    private(set) var voiceListenOnly: Bool = false
     /// True while `AVAudioSession` reports an active audio interruption.
-    @Published private(set) var voiceAudioInterrupted: Bool = false
+    private(set) var voiceAudioInterrupted: Bool = false
     /// Whether the local user may moderate nearby (spatial) voice
     /// right now (U-62): the core's `isNearbyChatModerator` over the
     /// core's `moderationContext()`, re-read fresh whenever the
     /// moderation sheet appears and after every moderation action
     /// (D-VMM-6). False while disconnected or while the context is
     /// unavailable — never faked, never cached at login.
-    @Published private(set) var isVoiceModerator: Bool = false
+    private(set) var isVoiceModerator: Bool = false
     /// The current-region voice participants (U-62): the spatial
     /// channel's rows, from `voice.participants`. Empty until a
     /// voice session joins — the shell never invents participants.
-    @Published private(set) var voiceParticipants: [VoiceParticipantRow] = []
+    private(set) var voiceParticipants: [VoiceParticipantRow] = []
     /// The voice-processing settings for the logged-in account
     /// (U-62): viewer defaults until a session loads the account's
     /// stored file. The settings UI edits these (see
     /// VoiceModerationView); the stored value is the core's v1
     /// text, not JSON — see VoiceProcessingSettingsStore for why.
-    @Published private(set) var voiceProcessingSettings: VoiceProcessingSettingsValue = .default
+    private(set) var voiceProcessingSettings: VoiceProcessingSettingsValue = .default
     /// Whether a moderator currently has the local user muted (U-62):
     /// the last `VoiceEvent.SelfModeratorMuted` value. The core cut
     /// the microphone on mute; it never re-enables it on unmute.
-    @Published private(set) var selfModeratorMuted: Bool = false
+    private(set) var selfModeratorMuted: Bool = false
     /// The self-mute notice waiting to be shown (U-62): set by the
     /// `SelfModeratorMuted` feed point, dismissed by the sheet.
     /// Nil when no notice is waiting.
-    @Published private(set) var selfModeratorMutedNotice: String?
+    private(set) var selfModeratorMutedNotice: String?
     /// The last moderation action's report (U-62, D-VMM-7): the
     /// success line or the failure reason. Nil until the first
     /// action. The row tag updates when the `"m"` echo arrives —
     /// not before; this line is the invocation report, never a
     /// confirmation of effect.
-    @Published private(set) var voiceModerationStatus: String?
+    private(set) var voiceModerationStatus: String?
     /// The recording-consent value for the logged-in account
     /// (U-67, mirror cycle 22), in consent terms: `true` means
     /// consent to be recorded (toggle OFF, the default), `false`
@@ -721,17 +760,17 @@ final class SessionBridge: ObservableObject {
     /// (B8.17, unlanded — the push seam reports `.pendingBase`
     /// until then). Never read as the opt-out directly — use
     /// `recordingConsentOptOut`, the single polarity mapping.
-    @Published private(set) var recordingConsent: Bool = RecordingConsent.defaultConsent
+    private(set) var recordingConsent: Bool = RecordingConsent.defaultConsent
     /// The nearby avatars' recording-consent states (U-67, spec
     /// §3): the `lp_nearby_json` ride-home, self row only on
     /// SL/OpenSim until a distribution channel exists. Empty until
     /// the base half lands the field — the shell never invents
     /// rows, and an absent field is unknown, never fabricated.
-    @Published private(set) var nearbyRecordingConsent: [NearbyAvatarConsent] = []
+    private(set) var nearbyRecordingConsent: [NearbyAvatarConsent] = []
     /// The last session-flag push attempt (U-67, spec §2.2).
     /// `.pendingBase` while B8.17 is unlanded — the stored value
     /// is re-pushed at the next login once the call exists.
-    @Published private(set) var recordingConsentPush: RecordingConsentPushResult = .noSession
+    private(set) var recordingConsentPush: RecordingConsentPushResult = .noSession
     /// The motion-interpolation settings for the logged-in account
     /// (U-68, mirror cycle 23): the five viewer-named settings
     /// with their shipped defaults. M2: display values only — the
@@ -740,7 +779,7 @@ final class SessionBridge: ObservableObject {
     /// surface exists in base yet). When the U-68 milestone lands,
     /// this loads the account's stored file at login and the
     /// sheet edits it live.
-    @Published private(set) var motionSettings: MotionInterpolationSettings = .default
+    private(set) var motionSettings: MotionInterpolationSettings = .default
     /// Whether motion interpolation is available (U-68, spec §4,
     /// D-U68-5): the single capabilities key
     /// `motion_interpolation`, `false` in M2 and `true` at the
@@ -756,7 +795,7 @@ final class SessionBridge: ObservableObject {
     /// stored file. The Language sheet edits this (see
     /// LanguageSettingsView); the stored value is the core's v1
     /// text, not JSON — see LanguagePreferenceStore for why.
-    @Published private(set) var languagePreference: LanguagePreferenceValue = .default
+    private(set) var languagePreference: LanguagePreferenceValue = .default
     /// The accessibility settings for the logged-in account
     /// (U-74, mirror cycle 43): the five fields of the `# 
     /// linkpoint-accessibility-settings v1` format (text
@@ -766,13 +805,13 @@ final class SessionBridge: ObservableObject {
     /// Accessibility sheet edits this (see
     /// AccessibilitySettingsView). No session push in v1 —
     /// the base half does not exist yet (D-A11Y-10).
-    @Published private(set) var accessibilitySettings: AccessibilitySettingsValue = .default
+    private(set) var accessibilitySettings: AccessibilitySettingsValue = .default
     /// The input remap table for the logged-in account
     /// (U-74, mirror cycle 43): diffs only against the
     /// WASD + QE fixture, all HOLD. The Remap editor edits
     /// this (see AccessibilityRemapView). The effect waits
     /// on the keyboard/controller input path.
-    @Published private(set) var remapTable: AccessibilityRemapTable = .default
+    private(set) var remapTable: AccessibilityRemapTable = .default
     /// The world-input controller (mirror cycle 78): the
     /// hardware keyboard + gamepad binding model for the 3D
     /// world viewport (`WorldInputController` — the trunk's
@@ -787,9 +826,11 @@ final class SessionBridge: ObservableObject {
     let worldInputController = WorldInputController()
     /// Viewport focus + pointer capture controller driving `worldInputController`.
     /// `viewportFocused` defaults `false` per D-WF-IOS-1.
-    lazy var worldInputFocusController = WorldInputFocusController(input: worldInputController)
-    /// Live `GCController` observer and input binder for `worldInputController`.
-    private lazy var gameControllerBridge = GameControllerInputBridge(controller: worldInputController)
+    @ObservationIgnored lazy var worldInputFocusController = WorldInputFocusController(input: worldInputController)
+    /// Live GameController adapter (O-U74-IOS-3) feeding
+    /// `worldInputController` with connected gamepads, live visual-mapper
+    /// state, press-to-rebind capture, and in-world stick/button inputs.
+    @ObservationIgnored lazy var hardwareInputAdapter = WorldHardwareInputAdapter(controller: worldInputController)
     /// Shared `AVAudioSession` coordinator owned by the app shell.
     private let audioSessionCoordinator = AvAudioSessionCoordinator()
     /// Active iOS WebRTC voice engine installed on `session.voice.engine`.
@@ -801,7 +842,7 @@ final class SessionBridge: ObservableObject {
     /// `Not connected` state instead. Refreshed by
     /// `refreshMinimap()` on appear + the 1 s poll (§4.7); a live
     /// StateFlow collector is the follow-up.
-    @Published private(set) var minimapSnapshot: MinimapSnapshot?
+    private(set) var minimapSnapshot: MinimapSnapshot?
     /// The Omnifilter preferences for the logged-in account (U-65):
     /// viewer defaults (OFF, "Default" set, zero rules) until a
     /// session loads the account's stored values. The Message Rules
@@ -809,14 +850,14 @@ final class SessionBridge: ObservableObject {
     /// value is the Swift model's JSON, per account — see
     /// OmnifilterPreferences.swift for why the core's LLSD text is
     /// export/inspection only.
-    @Published private(set) var omnifilterPreferences: OmnifilterPreferences = .default
+    private(set) var omnifilterPreferences: OmnifilterPreferences = .default
     /// The CmdLine preferences for the logged-in account (U-65):
     /// viewer defaults (ON, Firestorm's 20 shipped words) until a
     /// session loads the account's stored values. The Chat Commands
     /// tab edits these (see OmnifilterSettingsView); the stored
     /// value is the Swift model's JSON, per account — see
     /// CmdLinePreferences.swift.
-    @Published private(set) var cmdLinePreferences: CmdLinePreferences = .default
+    private(set) var cmdLinePreferences: CmdLinePreferences = .default
     /// The visible filter log for the live session (U-65): one row
     /// per rule action (drop / replace / auto-answer), newest last,
     /// capped at 200 rows by the core. Session-scoped — the core
@@ -824,13 +865,13 @@ final class SessionBridge: ObservableObject {
     /// logout. Read by polling `session.filterLog.value` (the
     /// WinUI spec §4 pattern — no 1 Hz event flood, no new event
     /// kind); a live StateFlow collector is the follow-up.
-    @Published private(set) var filterLogEntries: [FilterLogEntryRow] = []
+    private(set) var filterLogEntries: [FilterLogEntryRow] = []
     /// The last agent-language push attempt (U-63): the result
     /// of posting `{language, language_is_public}` to the
     /// UpdateAgentLanguage cap. `.noCap` when the region does not
     /// offer the cap (OpenSim 0.9.3.0 offers it once requested —
     /// U-63 live leg) — the grid keeps the last language either way; the viewer still uses the pick.
-    @Published private(set) var languagePush: LanguagePushResult = .noSession
+    private(set) var languagePush: LanguagePushResult = .noSession
     /// The resolved UI language for the logged-in account
     /// (U-63): the core's `resolvedLanguage()` while a session
     /// is live, the Swift ladder's answer before login. The
@@ -893,10 +934,10 @@ final class SessionBridge: ObservableObject {
     let textureStore = GpuTextureStore()
     /// Uploaded textures currently held, for diagnostics (mirrors
     /// Android `GpuTextures.textureCount`).
-    @Published private(set) var textureCount: Int = 0
+    private(set) var textureCount: Int = 0
     /// Exact GPU bytes currently held (mirrors Android
     /// `GpuTextures.textureBytesUsed`).
-    @Published private(set) var textureBytesUsed: Int64 = 0
+    private(set) var textureBytesUsed: Int64 = 0
     /// The per-session mesh LOD store (design §6, mirror cycle
     /// 13): the renderer's per-(asset, LOD) decoded-mesh cache +
     /// selection shape. The store itself is not @Published — the
@@ -904,23 +945,23 @@ final class SessionBridge: ObservableObject {
     /// `refreshMeshLodDiagnostics()` after every store call the
     /// bridge makes.
     let meshLodStore = MeshLodStore()
-    /// `RenderVolumeLODFactor` (viewer default 1.0, mirrors
-    /// Android `WorldRenderer.lodFactor`); the LOD UI prefs wiring
-    /// landed in mirror cycle 14 (`LodPreferences`,
-    /// `setLodFactor` / `setDrawDistance` / `setShowLodDebug`).
-    @Published var lodFactor: Float = MeshLod.defaultLodFactor
+    /// `RenderVolumeLODFactor` (reconciled default 1.25x from
+    /// `GraphicsRenderPreferences` / `WorldRenderOptimization`);
+    /// kept synchronized with `graphicsRenderPreferences.lodFactor`.
+    var lodFactor: Float = LodPreferences.defaultLodFactor
     /// Draw distance in metres — the trunk's distance cull
-    /// (default 192, the trunk's MAX_DISTANCE). NOT lodFactor
-    /// (K-LOD-2): it removes objects, lodFactor degrades them.
-    @Published var drawDistance: Int = LodPreferences.defaultDrawDistance
+    /// (reconciled default 128 m from `GraphicsRenderPreferences` /
+    /// `WorldRenderOptimization`). NOT lodFactor (K-LOD-2): it
+    /// removes objects, lodFactor degrades them.
+    var drawDistance: Int = LodPreferences.defaultDrawDistance
     /// Show the LOD debug overlay (default off). Shell-side state —
     /// the overlay is a shell rendering choice over renderer data,
     /// not a renderer mode.
-    @Published var showLodDebug: Bool = false
+    var showLodDebug: Bool = false
     /// The latest LOD debug snapshot the renderer reported, or nil
     /// before the first frame — the overlay shows "—", never zeros,
     /// until a snapshot exists. Session state, never persisted.
-    @Published private(set) var lodDebugSnapshot: LodDebugSnapshot?
+    private(set) var lodDebugSnapshot: LodDebugSnapshot?
     /// The account the stored LOD preferences belong to, so an edit
     /// while connected persists under the right key. Nil while
     /// logged out. The per-account shape is the shell's existing
@@ -932,11 +973,11 @@ final class SessionBridge: ObservableObject {
     /// sheet shows "—", never zeros, until one exists. The
     /// overview is session state (a snapshot), never persisted;
     /// the preferences behind it are per-account.
-    @Published private(set) var cacheOverview: CacheOverview?
+    private(set) var cacheOverview: CacheOverview?
     /// The cache preferences for the logged-in account (total
     /// limit, global enable, per-bucket flags). The Cache sheet
     /// reads these; the defaults stand before login.
-    @Published private(set) var cachePreferences: CachePreferences = .default
+    private(set) var cachePreferences: CachePreferences = .default
     /// True once a per-account cache manager exists (after
     /// login). The Cache sheet's controls are disabled until
     /// then — the cache root is per-account (D75.1), so there
@@ -954,6 +995,7 @@ final class SessionBridge: ObservableObject {
     /// logout; the bytes stay on disk under the account root.
     private var cacheManager: AssetCacheManager?
     private var streamingCacheController: StreamingCacheController?
+    private let cacheOverviewCoordinator = CacheOverviewRefreshCoordinator()
     /// The cycle-120 background asset cache engine (write-behind
     /// glTF cache + avatar prefetch + auto-purge monitor). Built
     /// with the cache manager on login, stopped on logout; the
@@ -973,12 +1015,28 @@ final class SessionBridge: ObservableObject {
     /// preloader (the two scene-source protocols share method
     /// names with different object types — see the conformance
     /// note at the end of this file).
-    private lazy var preloadSceneSource = SessionBridgePreloadSource(bridge: self)
+    @ObservationIgnored private lazy var preloadSceneSource = SessionBridgePreloadSource(bridge: self)
+    /// Dedicated iOS scene lifecycle coordinator (background diagnostics flush
+    /// with bounded UIKit background task + foreground dead-session recovery).
+    @ObservationIgnored private lazy var lifecycleCoordinator = AppLifecycleCoordinator(
+        checkSessionStatus: { [weak self] in
+            self?.currentLifecycleSessionStatus() ?? .none
+        },
+        onSessionDisconnected: { [weak self] message in
+            self?.clearLiveSessionState(nextState: .failed(message: message))
+        },
+        onSessionStillConnected: { [weak self] in
+            self?.refreshLiveSessionSurfaces()
+        },
+        onForegroundAutoUpload: { [weak self] in
+            self?.flushBugReportsIfAutoSend()
+        }
+    )
     /// Decoded (asset, LOD) records currently held, for
     /// diagnostics.
-    @Published private(set) var meshLodCount: Int = 0
+    private(set) var meshLodCount: Int = 0
     /// Mesh LOD failures currently recorded, for diagnostics.
-    @Published private(set) var meshLodFailedCount: Int = 0
+    private(set) var meshLodFailedCount: Int = 0
     /// The shell-side teleport session mirror (mirror cycle 15,
     /// retry-teleport race hardening — see docs/TELEPORT-SESSION-
     /// IOS.md and `TeleportSession.swift`). Stamped when a teleport
@@ -986,11 +1044,35 @@ final class SessionBridge: ObservableObject {
     /// state, never persisted — the core's `teleportSession`
     /// StateFlow is NOT observed yet (TODO(first-Xcode-build)), so
     /// this tracks the shell's own attempts only.
-    @Published private(set) var teleportSession: TeleportSessionState?
+    private(set) var teleportSession: TeleportSessionState?
     /// The epoch-guarded store behind `teleportSession`.
     private let teleportSessionStore = TeleportSessionStore()
+    /// Continuous foreground-only observer for core `teleportSession` updates.
+    private var teleportObservationTask: Task<Void, Never>?
+    /// Tracks whether the app is currently foregrounded (`ScenePhase.active`).
+    private var isForegroundActive: Bool = true
+    /// Sanitized grid-supplied `map-server-url` (never falls back to Second Life
+    /// on OpenSim or local grids).
+    private(set) var mapServerURL: String? = nil
+    /// Becomes true once movement or camera updates supply a verified heading yaw.
+    private var hasVerifiedHeadingYaw: Bool = false
+    /// Hook notified on manual non-zero movement so NavigationCoordinator
+    /// cancels any active Auto-Pilot session immediately.
+    var onManualMovement: ((Int, Int, Int, Int) -> Void)?
 
     private var session: ViewerSession?
+    private var backgroundTaskID: UIBackgroundTaskIdentifier = .invalid
+    private var backgroundChatPollTask: Task<Void, Never>?
+    @ObservationIgnored private lazy var backgroundController: BackgroundSessionLifecycleController = makeBackgroundController()
+    /// Tracks the finite iOS background task grace window and
+    /// foreground health checks (no UIBackgroundModes required).
+    private var backgroundTaskTracker = BackgroundGraceReconnectPolicy.BackgroundTaskTracker()
+    /// RAM-only reconnect parameters for the active session. Never
+    /// persisted to UserDefaults, Keychain, or disk; cleared on
+    /// explicit logout, fatal auth failure, or process termination.
+    private var reconnectContext: BackgroundGraceReconnectPolicy.InMemoryReconnectContext?
+    /// Delayed post-foreground watchdog health re-check task.
+    private var foregroundWatchdogTask: Task<Void, Never>?
     private let http = linkpoint_base.HttpCFNetworkKt.createHttp()
     /// Wall-clock time the current ViewerSession was constructed
     /// (U-58): the core's animation clock (`animationNow()`) is
@@ -1098,6 +1180,16 @@ final class SessionBridge: ObservableObject {
     /// common pre-login path persists straight to the remembered
     /// account's file instead.
     private var pendingPreLoginAppearance: AppearanceValue?
+    /// Dedicated ephemeral URLSession for notecard fetches so bearer
+    /// `ViewerAsset` capability URLs and private notecard payloads stay
+    /// out of `URLCache.shared` and persistent cookie storage. Reused
+    /// across fetches and invalidated on `deinit`.
+    private let notecardSession: URLSession = NotecardFetchSession.makeSession()
+
+    /// Exposes the active notecard URLSession configuration for unit tests.
+    var notecardSessionConfiguration: URLSessionConfiguration {
+        notecardSession.configuration
+    }
 
     /// Preference keys. Internal (not private) so LoginView can
     /// seed its fields from the same stored values without owning
@@ -1187,9 +1279,11 @@ final class SessionBridge: ObservableObject {
         if let remembered = rememberedLanguageAccount() {
             let appearance = AppearanceValue.parse(AppearanceStore.load(
                 gridKey: remembered.gridKey, name: remembered.name))
-            self.appearanceLayoutKey = appearance.layoutKey
-            self.appearancePaletteKey = appearance.paletteKey
-            self.glassEffectsEnabled = appearance.glassEffectsEnabled
+            self.applyAppearance(
+                layoutKey: appearance.layoutKey,
+                paletteKey: appearance.paletteKey,
+                glassEffectsEnabled: appearance.glassEffectsEnabled
+            )
         }
         // U-74 accessibility (mirror cycle 43): the same
         // pre-login rule — a REMEMBERED account's stored
@@ -1224,8 +1318,6 @@ final class SessionBridge: ObservableObject {
         )
         self.glowPreferences = GlowPreferences.load()
         self.glowOn = self.glowPreferences.enabled
-        // Start observing physical Bluetooth / MFi game controllers on launch.
-        self.gameControllerBridge.start()
         // Dispatch AVAudioSession interruption notifications to @Published state on MainActor.
         self.audioSessionCoordinator.onInterruptionChanged = { [weak self] interrupted in
             self?.voiceAudioInterrupted = interrupted
@@ -1247,6 +1339,21 @@ final class SessionBridge: ObservableObject {
                 self.evictTexturesForMemoryWarning()
             }
         }
+        // Clear any volatile in-memory reconnect credential and end
+        // any active background task immediately when the process
+        // terminates (no password ever survives process lifetime).
+        NotificationCenter.default.addObserver(
+            forName: UIApplication.willTerminateNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            guard let self else { return }
+            Task { @MainActor in
+                self.backgroundController.clearForLogoutOrAltSwitch()
+                self.stopBackgroundChatPolling()
+                self.clearReconnectContextAndBackgroundTask()
+            }
+        }
         // Bug reporting (mirror cycle 35): restore the on-device
         // queue (a crashed run's reports go out first) and flush
         // on a background Task when automatic sending is on.
@@ -1264,6 +1371,15 @@ final class SessionBridge: ObservableObject {
         if AutoBugReporter.shouldAutoUpload() {
             flushBugReports()
         }
+        _ = backgroundController
+        // Start observing GameController connect/disconnect so
+        // `connectedGamepads`, `gamepadLive`, and press-to-rebind
+        // capture work immediately when Settings or World opens.
+        hardwareInputAdapter.start()
+    }
+
+    deinit {
+        notecardSession.invalidateAndCancel()
     }
 
     // MARK: - Grids
@@ -1285,8 +1401,8 @@ final class SessionBridge: ObservableObject {
         var all = [
             linkpoint_base.Grid(key: "agni", label: "Second Life (Main Grid - Agni)", loginUrl: "https://login.agni.lindenlab.com/cgi-bin/login.cgi"),
             linkpoint_base.Grid(key: "aditi", label: "Second Life Beta (Aditi)", loginUrl: "https://login.aditi.lindenlab.com/cgi-bin/login.cgi"),
-            linkpoint_base.Grid(key: "osgrid", label: "OSgrid (OpenSim)", loginUrl: "http://login.osgrid.org/"),
-            linkpoint_base.Grid(key: "kitely", label: "Kitely (OpenSim)", loginUrl: "http://login.kitely.com/"),
+            linkpoint_base.Grid(key: "osgrid", label: "OSgrid (OpenSim)", loginUrl: "https://login.osgrid.org/"),
+            linkpoint_base.Grid(key: "kitely", label: "Kitely (OpenSim)", loginUrl: "https://login.kitely.com/"),
             linkpoint_base.Grid(key: LocalRegion.gridKey, label: LocalRegion.gridLabel, loginUrl: LocalRegion.localLoginURL),
         ]
 #if DEBUG
@@ -1334,12 +1450,28 @@ final class SessionBridge: ObservableObject {
 
     // MARK: - Login / logout
 
+    /// The session backing the connected shell, preserved across
+    /// `.connected` and `.disconnected` recovery states so SwiftUI
+    /// keeps `ConnectedView` / `DockedSessionHost` mounted without
+    /// tearing down view identity.
+    var activeShellSession: ConnectedSession? {
+        switch state {
+        case .connected(let session):
+            return session
+        case .disconnected(let disconnected):
+            return disconnected.session
+        default:
+            return nil
+        }
+    }
+
     /// Mirrors ViewerHost.login: guard against a double login, build
     /// the request, run LoginClient.login, then start the session
     /// with the result. The MFA branch re-presents the login screen
     /// with the authenticator-code field (see LoginView).
-    func login(grid: linkpoint_base.Grid, name: String, password: String, start: String, mfaToken: String) {
-        guard case .idle = state, session == nil else { return }
+    func login(grid: linkpoint_base.Grid, name: String, password: String, start: String, mfaToken: String, rememberName: Bool) {
+        let phase = state.attemptPhase
+        guard canAttemptLogin(phase: phase, hasActiveSession: session != nil) else { return }
         // TPV compliance (mirror cycle 110, Android
         // ViewerHost.login, 41e8d244): never assert agree_to_tos
         // on the user's behalf. Login may proceed only after the
@@ -1350,6 +1482,7 @@ final class SessionBridge: ObservableObject {
             state = .failed(message: "Please read and accept \(grid.label)'s Terms of Service on the login screen before logging in.")
             return
         }
+        let resolvedMfaToken = effectiveLoginMfaToken(phase: phase, mfaToken: mfaToken)
         state = .working
         // TPV compliance (mirror cycle 110): the request carries
         // no viewerVersion / tosAccepted / criticalRead yet —
@@ -1364,7 +1497,7 @@ final class SessionBridge: ObservableObject {
             username: name,
             password: password,
             start: start,
-            mfaToken: mfaToken,
+            mfaToken: resolvedMfaToken,
             mfaHash: mfaHash(gridKey: grid.key, name: name),
             deviceId: deviceId,
             platformVersion: "iOS \(UIDevice.current.systemVersion)",
@@ -1374,7 +1507,7 @@ final class SessionBridge: ObservableObject {
             guard let self else { return }
             Task { @MainActor in
                 if let result {
-                    self.finishLogin(grid: grid, name: name, start: start, result: result)
+                    self.finishLogin(grid: grid, name: name, start: start, rememberName: rememberName, password: password, result: result)
                 } else if let failure = error as? LoginFailure {
                     // TODO(first-Xcode-build): pin the LoginFailure
                     // passthrough against the built framework — see
@@ -1406,7 +1539,153 @@ final class SessionBridge: ObservableObject {
         }
     }
 
-    private func finishLogin(grid: linkpoint_base.Grid, name: String, start: String, result: LoginResult) {
+    /// Re-establishes a dropped session from the recoverable
+    /// `.disconnected` state using the active session's grid, avatar
+    /// name, start location, device ID, and Keychain MFA hash. Uses
+    /// the RAM-only in-memory credential when available and prompts
+    /// for a password only when none is held in memory.
+    func reconnectSession(password: String? = nil, mfaToken: String = "") {
+        guard case .disconnected(let disconnected) = state, !disconnected.isReconnecting else { return }
+        guard var context = reconnectContext else {
+            state = .disconnected(DisconnectedSession(
+                session: disconnected.session,
+                reasonKey: disconnected.reasonKey,
+                isReconnecting: false,
+                needsPassword: true,
+                needsMfa: false,
+                errorMessage: "Session details are no longer available. Please log out and sign in again."
+            ))
+            return
+        }
+        let providedPassword = (password?.isEmpty == false) ? password : nil
+        if let providedPassword {
+            context.updatePassword(providedPassword)
+            reconnectContext = context
+        }
+        guard let effectivePassword = providedPassword ?? context.password, !effectivePassword.isEmpty else {
+            state = .disconnected(DisconnectedSession(
+                session: disconnected.session,
+                reasonKey: disconnected.reasonKey,
+                isReconnecting: false,
+                needsPassword: true,
+                needsMfa: disconnected.needsMfa,
+                errorMessage: disconnected.errorMessage
+            ))
+            return
+        }
+        let grid = Self.grid(forKey: context.gridKey)
+        guard TosAcceptance.isAccepted(gridKey: grid.key) else {
+            state = .disconnected(DisconnectedSession(
+                session: disconnected.session,
+                reasonKey: disconnected.reasonKey,
+                isReconnecting: false,
+                needsPassword: !context.hasPassword,
+                needsMfa: false,
+                errorMessage: "Please accept \(grid.label)'s Terms of Service before reconnecting."
+            ))
+            return
+        }
+        foregroundWatchdogTask?.cancel()
+        foregroundWatchdogTask = nil
+        session = nil
+        sessionCreatedAt = nil
+        state = .disconnected(DisconnectedSession(
+            session: disconnected.session,
+            reasonKey: disconnected.reasonKey,
+            isReconnecting: true,
+            needsPassword: false,
+            needsMfa: false,
+            errorMessage: nil
+        ))
+        let request = LoginRequest(
+            grid: grid,
+            username: context.avatarName,
+            password: effectivePassword,
+            start: context.startLocation,
+            mfaToken: mfaToken,
+            mfaHash: mfaHash(gridKey: grid.key, name: context.avatarName),
+            deviceId: deviceId,
+            platformVersion: "iOS \(UIDevice.current.systemVersion)",
+            platform: "iOS"
+        )
+        LoginClient.shared.login(http: http, req: request) { [weak self] result, error in
+            guard let self else { return }
+            Task { @MainActor in
+                // If the user explicitly logged out while reconnect was in flight, abort cleanly.
+                guard case .disconnected = self.state else { return }
+                if let result {
+                    self.finishLogin(
+                        grid: grid,
+                        name: context.avatarName,
+                        start: context.startLocation,
+                        rememberName: self.rememberName,
+                        password: effectivePassword,
+                        result: result,
+                        reconnectingFrom: disconnected
+                    )
+                } else if let failure = error as? LoginFailure {
+                    if failure.code == "critical_message" {
+                        self.criticalMessageSeenGridKey = grid.key
+                    }
+                    let outcome = BackgroundGraceReconnectPolicy.handleReconnectFailure(
+                        code: failure.code,
+                        mfaRequired: failure.mfaRequired,
+                        message: failure.message,
+                        context: &self.reconnectContext
+                    )
+                    self.state = .disconnected(DisconnectedSession(
+                        session: disconnected.session,
+                        reasonKey: disconnected.reasonKey,
+                        isReconnecting: false,
+                        needsPassword: outcome.needsPassword,
+                        needsMfa: outcome.needsMfa,
+                        errorMessage: outcome.errorMessage
+                    ))
+                } else if let error {
+                    let outcome = BackgroundGraceReconnectPolicy.handleReconnectFailure(
+                        code: nil,
+                        mfaRequired: false,
+                        message: "Could not connect: \(error.localizedDescription)",
+                        context: &self.reconnectContext
+                    )
+                    self.state = .disconnected(DisconnectedSession(
+                        session: disconnected.session,
+                        reasonKey: disconnected.reasonKey,
+                        isReconnecting: false,
+                        needsPassword: outcome.needsPassword,
+                        needsMfa: outcome.needsMfa,
+                        errorMessage: outcome.errorMessage
+                    ))
+                } else {
+                    let outcome = BackgroundGraceReconnectPolicy.handleReconnectFailure(
+                        code: nil,
+                        mfaRequired: false,
+                        message: "Reconnection failed",
+                        context: &self.reconnectContext
+                    )
+                    self.state = .disconnected(DisconnectedSession(
+                        session: disconnected.session,
+                        reasonKey: disconnected.reasonKey,
+                        isReconnecting: false,
+                        needsPassword: outcome.needsPassword,
+                        needsMfa: outcome.needsMfa,
+                        errorMessage: outcome.errorMessage
+                    ))
+                }
+            }
+        }
+    }
+
+    private func finishLogin(
+        grid: linkpoint_base.Grid,
+        name: String,
+        start: String,
+        rememberName: Bool,
+        password: String,
+        result: LoginResult,
+        reconnectingFrom: DisconnectedSession? = nil
+    ) {
+        self.rememberName = rememberName
         if let hash = result.mfaHash, rememberName {
             saveMfaHash(hash, gridKey: grid.key, name: name)
         }
@@ -1486,6 +1765,8 @@ final class SessionBridge: ObservableObject {
         // no balance, no notices and no open payment target.
         clearPaymentState()
         inventorySnapshot = InventorySnapshot()
+        wearablesController.resetForLogin()
+        activeGestureIds = []
         // connect/logout return Unit, so their exported completion
         // handlers carry only the error (no result parameter).
         session.connect(result: result) { [weak self] error in
@@ -1501,8 +1782,28 @@ final class SessionBridge: ObservableObject {
                     self.voiceAudioInterrupted = false
                     self.session = nil
                     self.sessionCreatedAt = nil
-                    self.state = .failed(message: "Could not connect: \(error.localizedDescription)")
+                    if let disconnected = reconnectingFrom {
+                        self.state = .disconnected(DisconnectedSession(
+                            session: disconnected.session,
+                            reasonKey: disconnected.reasonKey,
+                            isReconnecting: false,
+                            needsPassword: !(self.reconnectContext?.hasPassword ?? false),
+                            needsMfa: false,
+                            errorMessage: "Could not connect: \(error.localizedDescription)"
+                        ))
+                    } else {
+                        self.reconnectContext = nil
+                        self.state = .failed(message: "Could not connect: \(error.localizedDescription)")
+                    }
                 } else {
+                    // Retain session reconnect metadata strictly in
+                    // RAM for foreground recovery; never persisted.
+                    self.reconnectContext = BackgroundGraceReconnectPolicy.InMemoryReconnectContext(
+                        gridKey: grid.key,
+                        avatarName: name,
+                        startLocation: start,
+                        password: password
+                    )
                     // U-58: load this account's animesh preferences
                     // and push them into the core before the world
                     // view can meet an animesh.
@@ -1574,17 +1875,18 @@ final class SessionBridge: ObservableObject {
                     // directory is not an error — the list is empty.
                     self.directorAccount = (gridKey: grid.key, name: name)
                     self.directorRefreshTrackNames()
-                    // LOD UI (design §6, mirror cycle 14): load this
-                    // account's LOD preferences and apply them
-                    // BEFORE the world view can meet the renderer —
-                    // the stored lodFactor is the factor the
-                    // resolver uses from the first frame, not
-                    // applied after the default has already been
-                    // shown. A missing file is not an error — the
-                    // viewer defaults stand.
-                    let lodPrefs = LodPreferences.load(gridKey: grid.key, name: name)
+                    // LOD UI (design §6, mirror cycle 14): reconcile
+                    // drawDistance and lodFactor from
+                    // `graphicsRenderPreferences` (single source of
+                    // truth) while preserving the persisted
+                    // `showLodDebug` toggle.
+                    let storedLodPrefs = LodPreferences.load(gridKey: grid.key, name: name)
+                    let reconciledLodPrefs = LodPreferences.reconciled(
+                        with: self.graphicsRenderPreferences,
+                        showLodDebug: storedLodPrefs.showLodDebug
+                    )
                     self.lodAccount = (gridKey: grid.key, name: name)
-                    self.applyLodPreferences(lodPrefs)
+                    self.applyLodPreferences(reconciledLodPrefs)
                     // Streaming cache (mirror cycle 75): build
                     // this account's cache manager + streaming
                     // controller BEFORE any fetcher can meet the
@@ -1726,6 +2028,17 @@ final class SessionBridge: ObservableObject {
                         displayName: result.fullName,
                         regionName: nil
                     ))
+                    // Background session policy (gap G-426-3): retain
+                    // credentials strictly in memory for deferred
+                    // auto-relogin, seed chat/group freshness so initial
+                    // history never notifies, and request notification
+                    // authorization on demand when alerts are enabled.
+                    self.backgroundController.recordConnectedLogin(
+                        gridKey: grid.key,
+                        name: name,
+                        secret: password
+                    )
+                    self.refreshGroupChat()
                     // Voice gate: read the core's current gate state
                     // for the session UI. The core fetches
                     // SimulatorFeatures asynchronously on region entry,
@@ -1758,221 +2071,243 @@ final class SessionBridge: ObservableObject {
 
     /// Mirrors ViewerHost.logout: session.logout() then back to idle.
     func logout() {
+        backgroundController.clearForLogoutOrAltSwitch()
+        stopBackgroundChatPolling()
+        clearReconnectContextAndBackgroundTask()
         guard let session else {
-            state = .idle
+            clearLiveSessionState(nextState: .idle)
             return
         }
         state = .working
         session.logout { [weak self] _ in
             guard let self else { return }
             Task { @MainActor in
-                self.session = nil
-                self.sessionCreatedAt = nil
-                // Bug reporting (mirror cycle 35): the report
-                // context belongs to the session — grid + avatar
-                // name are cleared with it. The queued reports
-                // themselves survive logout (device-scoped, not
-                // account-scoped) and still go out at the next
-                // launch / login.
-                DiagnosticsReporter.shared.clearContext()
-                // The stored preferences survive logout (per-account,
-                // NOT cleared on connect/disconnect) — only the live
-                // account binding is dropped. The core forgets the
-                // registered callbacks on its own (`macros.clear()`).
-                self.macroAccount = nil
-                self.animeshAccount = nil
-                // U-79: the waypoint file survives logout
-                // (per-account, NOT cleared on connect/disconnect)
-                // — only the live account binding, the in-memory
-                // waypoint and the snapshot are dropped.
-                self.minimapAccount = nil
-                self.waypoint = nil
-                self.minimapSnapshot = nil
-                // E-5: the stored glow preference survives logout
-                // (global, NOT cleared on connect/disconnect)
-                // — only the live binding, the published
-                // options and the post-processing gate are dropped.
-                self.glowBloomOptions = nil
-                self.glowPostProcessingEnabled = false
-                self.appliedGlowBloom = nil
-                self.textModeAccount = nil
-                // The stored camera preset file survives logout
-                // (per-account, NOT cleared on connect/disconnect)
-                // — only the live account binding and the live
-                // camera state are dropped. The core resets its own
-                // camera state on disconnect.
-                self.cameraAccount = nil
-                self.cameraState = nil
-                self.leapCameraReply = nil
-                // U-66: the Director track files survive logout
-                // (per-account, NOT cleared on connect/disconnect)
-                // — only the live account binding, the in-memory
-                // track and the player state are dropped. Playback
-                // ends with the session (the player resets, the
-                // pre-play view is gone with the session).
-                self.directorAccount = nil
-                self.directorPlayer.reset()
-                self.directorTrack = nil
-                self.directorTrackNames = []
-                self.directorPlaybackState = .idle
-                self.directorPlayheadSeconds = 0.0
-                self.directorDenial = nil
-                self.directorValidationErrors = []
-                self.directorIsRecording = false
-                self.directorUndoStack = []
-                self.directorRedoStack = []
-                self.directorCanUndo = false
-                self.directorCanRedo = false
-                // E-3: a light never survives logout into the next
-                // region — the registry is per-session state.
-                self.clearLights()
-                // Script dialogs (mirror cycle 37): unanswered
-                // dialogs never survive logout — the queue is
-                // per-session state, cleared like the trunk's
-                // connect-clear.
-                self.clearScriptDialogs()
-                // Group chat / notices / offers (mirror cycle 82,
-                // PR #5): groups, sessions, notices, invites,
-                // offers, transcript lines and attachment answers
-                // never survive logout.
-                self.clearGroupChat()
-                // Killer Frost water prims (mirror cycle 85): the
-                // marker tracker, parsed settings, plan cache and
-                // pending fetches never survive logout.
-                self.clearWaterPrimPlans()
-                // Reflections cubemap (mirror cycle 93): the
-                // manager, the region-water bind and the sync
-                // throttle never survive logout — a cubemap
-                // built for one region must never rebind into
-                // the next.
-                self.clearEnvironmentState()
-                // L$ payments (mirror cycle 77): balance, notices
-                // and any open payment target never survive logout.
-                self.clearPaymentState()
-                self.inventorySnapshot = InventorySnapshot()
-                // GPU texture eviction (design §6): a texture never
-                // survives logout into the next region — the store
-                // is per-session state.
-                self.clearTextures()
-                // Mesh LOD (design §6): a mesh never survives
-                // logout into the next region — the store is
-                // per-session state.
-                self.clearMeshLods()
-                // LOD UI (design §6, mirror cycle 14): the stored
-                // LOD preferences survive logout (per-account, NOT
-                // cleared on connect/disconnect) — only the live
-                // account binding is dropped. The debug snapshot is
-                // session state, never persisted: on logout it is
-                // gone, and on the next login the overlay starts
-                // at "—" until the first frame.
-                self.lodAccount = nil
-                self.clearLodDebugSnapshot()
-                // Streaming cache (mirror cycle 75): the cached
-                // bytes survive logout (per-account, NOT cleared)
-                // — only the live manager reference, the
-                // controller, the account binding and the
-                // overview are dropped. The next login rebuilds
-                // the manager on the same per-account root and
-                // the scan picks the persisted entries back up.
-                self.cacheAccount = nil
-                self.cacheManager = nil
-                self.streamingCacheController = nil
-                self.cacheOverview = nil
-                // Background asset cache engine (mirror cycle 120):
-                // stop the writer/monitor/prefetch timers; the
-                // cached bytes survive logout (per-account, NOT
-                // cleared) — only the live engine is dropped. The
-                // next login rebuilds it on the same manager root.
-                self.backgroundCacheEngine?.stop()
-                self.backgroundCacheEngine = nil
-                // Retry-teleport race hardening (mirror cycle 15):
-                // a teleport session never survives logout into the
-                // next region — the mirror is per-session state.
-                self.teleportSessionStore.cancelTeleportSession()
-                self.teleportSession = nil
-                // Voice gate & engine: tear down the installed WebRTC voice
-                // engine cleanly and reset call/gate state on logout.
-                session.voice.engine = nil
-                self.voiceEngine?.release()
-                self.voiceEngine = nil
-                self.voiceCallState = .idle
-                self.voiceMicrophoneMuted = false
-                self.voiceListenOnly = false
-                self.voiceAudioInterrupted = false
-                self.voiceAvailability = .unknown
-                // U-62: moderation state belongs to the session just
-                // left — the menu, the participant list, the self-
-                // mute flag and the last status line are all gone on
-                // logout. The stored settings file survives logout
-                // (per-account, NOT cleared on connect/disconnect)
-                // — only the live account binding is dropped.
-                self.voiceProcessingAccount = nil
-                self.isVoiceModerator = false
-                self.voiceParticipants = []
-                self.selfModeratorMuted = false
-                self.selfModeratorMutedNotice = nil
-                self.voiceModerationStatus = nil
-                // U-67: the session flag is cleared with the
-                // session (T17) — the live binding, the nearby
-                // snapshot and the last push result are all gone
-                // on logout. The stored file survives logout
-                // (per-account, NOT cleared on connect/disconnect)
-                // — only the live account binding is dropped, and
-                // the next login re-pushes the stored value.
-                self.recordingConsentAccount = nil
-                self.recordingConsent = RecordingConsent.defaultConsent
-                self.nearbyRecordingConsent = []
-                self.recordingConsentPush = .noSession
-                // U-63: the stored language file survives logout
-                // (per-account, NOT cleared on connect/disconnect)
-                // — only the live account binding is dropped, and
-                // the next login re-pushes the stored value. The
-                // live preference falls back to the REMEMBERED
-                // account's stored value (D-LANG-5 — a remembered
-                // account is a chosen one), or the viewer default
-                // when there is none, so the login screen never
-                // shows the previous account's language as its
-                // own when nothing was remembered.
-                self.languageAccount = nil
-                self.languagePreference = self.rememberedLanguagePreference()
-                self.languagePush = .noSession
-                // World input (mirror cycle 78): the stored
-                // config file survives logout (per-account, NOT
-                // cleared on connect/disconnect) — only the live
-                // account binding is dropped, and the next login
-                // re-loads the stored value. Held movement keys
-                // are cleared with the session — a key held
-                // across logout must never keep the avatar moving
-                // on the next login.
-                self.worldInputAccount = nil
-                self.worldInputController.clearHeld()
-                // Layout packs + theme (mirror cycle 35): the stored
-                // appearance file survives logout (per-account, NOT
-                // cleared on connect/disconnect) — only the live
-                // account binding is dropped, and the next login
-                // re-loads the stored value. The live appearance
-                // falls back to the REMEMBERED account's stored
-                // value, or the polished / ink defaults when there
-                // is none, so the login screen never wears the
-                // previous account's theme as its own.
-                self.appearanceAccount = nil
-                let rememberedAppearance = self.rememberedAppearance()
-                self.appearanceLayoutKey = rememberedAppearance.layoutKey
-                self.appearancePaletteKey = rememberedAppearance.paletteKey
-                self.glassEffectsEnabled = rememberedAppearance.glassEffectsEnabled
-                // U-65: the stored Omnifilter + CmdLine files survive
-                // logout (per-account, NOT cleared on
-                // connect/disconnect) — only the live account
-                // bindings are dropped, and the next login re-pushes
-                // the stored values. The filter log is session state:
-                // the core clears it on disconnect, and the mirror
-                // is cleared here with it.
-                self.omnifilterAccount = nil
-                self.cmdLineAccount = nil
-                self.filterLogEntries = []
-                self.state = .idle
+                self.clearLiveSessionState(nextState: .idle)
             }
         }
+    }
+
+    /// Resets all live per-session state without touching persisted per-account
+    /// preferences or queued device-scoped diagnostic reports. Shared by explicit
+    /// `logout()` and foreground dead-session recovery in `AppLifecycleCoordinator`
+    /// so both paths clear the exact same fields.
+    func clearLiveSessionState(nextState: LoginState = .idle) {
+        self.session?.voice.engine = nil
+        self.session = nil
+        self.sessionCreatedAt = nil
+        // Bug reporting (mirror cycle 35): the report
+        // context belongs to the session — grid + avatar
+        // name are cleared with it. The queued reports
+        // themselves survive logout (device-scoped, not
+        // account-scoped) and still go out at the next
+        // launch / login.
+        DiagnosticsReporter.shared.clearContext()
+        // The stored preferences survive logout (per-account,
+        // NOT cleared on connect/disconnect) — only the live
+        // account binding is dropped. The core forgets the
+        // registered callbacks on its own (`macros.clear()`).
+        self.macroAccount = nil
+        self.animeshAccount = nil
+        // U-79: the waypoint file survives logout
+        // (per-account, NOT cleared on connect/disconnect)
+        // — only the live account binding, the in-memory
+        // waypoint and the snapshot are dropped.
+        self.minimapAccount = nil
+        self.waypoint = nil
+        self.minimapSnapshot = nil
+        self.radarAutoPilotEngine.stop()
+        self.movementAutoPilotState = .idle
+        // E-5: the stored glow preference survives logout
+        // (global, NOT cleared on connect/disconnect)
+        // — only the live binding, the published
+        // options and the post-processing gate are dropped.
+        self.glowBloomOptions = nil
+        self.glowPostProcessingEnabled = false
+        self.appliedGlowBloom = nil
+        self.textModeAccount = nil
+        self.textureFetchSource.clearAll()
+        // The stored camera preset file survives logout
+        // (per-account, NOT cleared on connect/disconnect)
+        // — only the live account binding and the live
+        // camera state are dropped. The core resets its own
+        // camera state on disconnect.
+        self.cameraAccount = nil
+        self.cameraState = nil
+        self.leapCameraReply = nil
+        // U-66: the Director track files survive logout
+        // (per-account, NOT cleared on connect/disconnect)
+        // — only the live account binding, the in-memory
+        // track and the player state are dropped. Playback
+        // ends with the session (the player resets, the
+        // pre-play view is gone with the session).
+        self.directorAccount = nil
+        self.directorPlayer.reset()
+        self.directorTrack = nil
+        self.directorTrackNames = []
+        self.directorPlaybackState = .idle
+        self.directorPlayheadSeconds = 0.0
+        self.directorDenial = nil
+        self.directorValidationErrors = []
+        self.directorIsRecording = false
+        self.directorUndoStack = []
+        self.directorRedoStack = []
+        self.directorCanUndo = false
+        self.directorCanRedo = false
+        // E-3: a light never survives logout into the next
+        // region — the registry is per-session state.
+        self.clearLights()
+        // Script dialogs (mirror cycle 37): unanswered
+        // dialogs never survive logout — the queue is
+        // per-session state, cleared like the trunk's
+        // connect-clear.
+        self.clearScriptDialogs()
+        // Group chat / notices / offers (mirror cycle 82,
+        // PR #5): groups, sessions, notices, invites,
+        // offers, transcript lines and attachment answers
+        // never survive logout.
+        self.clearGroupChat()
+        // Killer Frost water prims (mirror cycle 85): the
+        // marker tracker, parsed settings, plan cache and
+        // pending fetches never survive logout.
+        self.clearWaterPrimPlans()
+        // Reflections cubemap (mirror cycle 93): the
+        // manager, the region-water bind and the sync
+        // throttle never survive logout — a cubemap
+        // built for one region must never rebind into
+        // the next.
+        self.clearEnvironmentState()
+        // L$ payments (mirror cycle 77): balance, notices
+        // and any open payment target never survive logout.
+        self.clearPaymentState()
+        self.inventorySnapshot = InventorySnapshot()
+        self.wearablesController.resetForDisconnect()
+        self.activeGestureIds = []
+        // GPU texture eviction (design §6): a texture never
+        // survives logout into the next region — the store
+        // is per-session state.
+        self.clearTextures()
+        // Mesh LOD (design §6): a mesh never survives
+        // logout into the next region — the store is
+        // per-session state.
+        self.clearMeshLods()
+        // LOD UI (design §6, mirror cycle 14): the stored
+        // LOD preferences survive logout (per-account, NOT
+        // cleared on connect/disconnect) — only the live
+        // account binding is dropped. The debug snapshot is
+        // session state, never persisted: on logout it is
+        // gone, and on the next login the overlay starts
+        // at "—" until the first frame.
+        self.lodAccount = nil
+        self.clearLodDebugSnapshot()
+        // Streaming cache (mirror cycle 75): the cached
+        // bytes survive logout (per-account, NOT cleared)
+        // — only the live manager reference, the
+        // controller, the account binding and the
+        // overview are dropped. The next login rebuilds
+        // the manager on the same per-account root and
+        // the scan picks the persisted entries back up.
+        self.cacheAccount = nil
+        self.cacheManager = nil
+        self.streamingCacheController = nil
+        self.cacheOverviewCoordinator.reset()
+        self.cacheOverview = nil
+        // Background asset cache engine (mirror cycle 120):
+        // stop the writer/monitor/prefetch timers; the
+        // cached bytes survive logout (per-account, NOT
+        // cleared) — only the live engine is dropped. The
+        // next login rebuilds it on the same manager root.
+        self.backgroundCacheEngine?.stop()
+        self.backgroundCacheEngine = nil
+        // Retry-teleport race hardening (mirror cycle 15):
+        // a teleport session never survives logout into the
+        // next region — the mirror is per-session state.
+        self.stopTeleportObservation()
+        self.teleportSessionStore.cancelTeleportSession()
+        self.teleportSession = nil
+        self.mapServerURL = nil
+        self.hasVerifiedHeadingYaw = false
+        // Voice gate & engine: tear down the installed WebRTC voice
+        // engine cleanly and reset call/gate state on logout.
+        self.voiceEngine?.release()
+        self.voiceEngine = nil
+        self.voiceCallState = .idle
+        self.voiceMicrophoneMuted = false
+        self.voiceListenOnly = false
+        self.voiceAudioInterrupted = false
+        self.voiceAvailability = .unknown
+        // U-62: moderation state belongs to the session just
+        // left — the menu, the participant list, the self-
+        // mute flag and the last status line are all gone on
+        // logout. The stored settings file survives logout
+        // (per-account, NOT cleared on connect/disconnect)
+        // — only the live account binding is dropped.
+        self.voiceProcessingAccount = nil
+        self.isVoiceModerator = false
+        self.voiceParticipants = []
+        self.selfModeratorMuted = false
+        self.selfModeratorMutedNotice = nil
+        self.voiceModerationStatus = nil
+        // U-67: the session flag is cleared with the
+        // session (T17) — the live binding, the nearby
+        // snapshot and the last push result are all gone
+        // on logout. The stored file survives logout
+        // (per-account, NOT cleared on connect/disconnect)
+        // — only the live account binding is dropped, and
+        // the next login re-pushes the stored value.
+        self.recordingConsentAccount = nil
+        self.recordingConsent = RecordingConsent.defaultConsent
+        self.nearbyRecordingConsent = []
+        self.recordingConsentPush = .noSession
+        // U-63: the stored language file survives logout
+        // (per-account, NOT cleared on connect/disconnect)
+        // — only the live account binding is dropped, and
+        // the next login re-pushes the stored value. The
+        // live preference falls back to the REMEMBERED
+        // account's stored value (D-LANG-5 — a remembered
+        // account is a chosen one), or the viewer default
+        // when there is none, so the login screen never
+        // shows the previous account's language as its
+        // own when nothing was remembered.
+        self.languageAccount = nil
+        self.languagePreference = self.rememberedLanguagePreference()
+        self.languagePush = .noSession
+        // World input (mirror cycle 78): the stored
+        // config file survives logout (per-account, NOT
+        // cleared on connect/disconnect) — only the live
+        // account binding is dropped, and the next login
+        // re-loads the stored value. Held movement keys
+        // are cleared with the session — a key held
+        // across logout must never keep the avatar moving
+        // on the next login.
+        self.worldInputAccount = nil
+        self.worldInputController.clearHeld()
+        // Layout packs + theme (mirror cycle 35): the stored
+        // appearance file survives logout (per-account, NOT
+        // cleared on connect/disconnect) — only the live
+        // account binding is dropped, and the next login
+        // re-loads the stored value. The live appearance
+        // falls back to the REMEMBERED account's stored
+        // value, or the polished / ink defaults when there
+        // is none, so the login screen never wears the
+        // previous account's theme as its own.
+        self.appearanceAccount = nil
+        let rememberedAppearance = self.rememberedAppearance()
+        self.applyAppearance(
+            layoutKey: rememberedAppearance.layoutKey,
+            paletteKey: rememberedAppearance.paletteKey,
+            glassEffectsEnabled: rememberedAppearance.glassEffectsEnabled
+        )
+        // U-65: the stored Omnifilter + CmdLine files survive
+        // logout (per-account, NOT cleared on
+        // connect/disconnect) — only the live account
+        // bindings are dropped, and the next login re-pushes
+        // the stored values. The filter log is session state:
+        // the core clears it on disconnect, and the mirror
+        // is cleared here with it.
+        self.omnifilterAccount = nil
+        self.cmdLineAccount = nil
+        self.filterLogEntries = []
+        self.state = nextState
     }
 
     // MARK: - Animesh (U-58)
@@ -2005,13 +2340,22 @@ final class SessionBridge: ObservableObject {
     /// (O116.5); until then the trunk defaults stand at the
     /// renderer and these prefs are settings-only.
     func updateGraphicsRenderPreferences(_ preferences: GraphicsRenderPreferences) {
-        graphicsRenderPreferences = preferences
+        let clamped = preferences.clamped()
+        graphicsRenderPreferences = clamped
         // The committed prefs carry the backend key: keep the
         // published selection in step (backend changes themselves
         // go through `setRenderBackend`, which also persists).
-        renderBackend = RenderBackend.byKey(preferences.renderBackendKey)
+        renderBackend = RenderBackend.byKey(clamped.renderBackendKey)
         if let account = graphicsRenderAccount {
-            preferences.save(gridKey: account.gridKey, name: account.name)
+            clamped.save(gridKey: account.gridKey, name: account.name)
+        }
+        // Keep bridged `lodFactor` and `drawDistance` synchronized
+        // with `GraphicsRenderPreferences` as the single source of
+        // truth.
+        let reconciledLod = LodPreferences.reconciled(with: clamped, showLodDebug: showLodDebug)
+        applyLodPreferences(reconciledLod)
+        if let account = lodAccount {
+            reconciledLod.save(gridKey: account.gridKey, name: account.name)
         }
         // A manual settings change re-arms adaptive quality from the
         // new preferences — the PC's `armAdaptiveQuality` on
@@ -2120,10 +2464,15 @@ final class SessionBridge: ObservableObject {
     /// (the PC re-pins `currentLevel` after applying for exactly
     /// this reason; here the session already holds it).
     private func applyAdaptivePreset(_ preset: GraphicsPreset, reason: String) {
-        let next = graphicsRenderPreferences.applyingPreset(preset)
+        let next = graphicsRenderPreferences.applyingPreset(preset).clamped()
         graphicsRenderPreferences = next
         if let account = graphicsRenderAccount {
             next.save(gridKey: account.gridKey, name: account.name)
+        }
+        let reconciledLod = LodPreferences.reconciled(with: next, showLodDebug: showLodDebug)
+        applyLodPreferences(reconciledLod)
+        if let account = lodAccount {
+            reconciledLod.save(gridKey: account.gridKey, name: account.name)
         }
         adaptiveQualityStatus = "Adaptive quality stepped to \(preset.label) (\(reason))"
     }
@@ -2424,17 +2773,19 @@ final class SessionBridge: ObservableObject {
 
     /// Run one composer line through the chat pipeline (U-65 §6.1):
     /// trim → `/lua` prefix first (U-59, never chat, never a CmdLine
-    /// word) → the core's `sendChatLine` (channel 0; the core runs
-    /// the CmdLine word match and consumes the line when a word
-    /// matches, reporting as a local system line) → ordinary chat.
-    /// A malformed command is consumed with a usage report — it is
-    /// never sent as chat. The composer is channel-0 only (D65.15);
-    /// the core enforces the channel rule.
+    /// word) → chat-type/channel triggers (`/me`, `/whisper`, `/shout`,
+    /// `/<channel>`) → the core's `sendChatLine` (with resolved `chatType`
+    /// and `channel`; CmdLine word matching only intercepts channel 0).
     ///
     /// TODO(first-Xcode-build): pin the `sendChatLine(text:chatType:channel:)`
     /// completion-handler spelling (a suspend fun returning Bool)
     /// against the built framework's generated header.
-    func sendChatLine(_ line: String, completion: @escaping (ChatComposerOutcome) -> Void) {
+    func sendChatLine(
+        _ line: String,
+        speechRange: LocalChatSpeechRange = .say,
+        channel: Int = 0,
+        completion: @escaping (ChatComposerOutcome) -> Void
+    ) {
         guard let session else {
             completion(.notConnected)
             return
@@ -2443,10 +2794,15 @@ final class SessionBridge: ObservableObject {
         // (ChatComposer.classify) — the bridge performs only the
         // side effects it names. The `.cmdLineCandidate` and `.chat`
         // routes both go through the core's `sendChatLine`: the core
-        // runs the word match and consumes the line when a word
-        // matches, or sends it as chat otherwise.
+        // runs the word match on channel 0 and consumes the line when
+        // a word matches, or sends it as chat with the resolved
+        // `chatType` and `channel` otherwise.
         switch ChatComposer.classify(
-            line: line, luaPrefix: macroPreferences.commandPrefix, cmdLine: cmdLinePreferences
+            line: line,
+            luaPrefix: macroPreferences.commandPrefix,
+            cmdLine: cmdLinePreferences,
+            speechRange: speechRange,
+            channel: channel
         ) {
         case .empty:
             completion(.empty)
@@ -2457,23 +2813,29 @@ final class SessionBridge: ObservableObject {
             // for a line typed in the composer — the console's
             // `.console` source would be the wrong trust level.
             session.runMacroCommand(
-                line: line.trimmingCharacters(in: .whitespaces), source: .chatLine
-            ) { _, _ in
+                line: line.trimmingCharacters(in: .whitespacesAndNewlines), source: .chatLine
+            ) { [weak self] _, _ in
                 Task { @MainActor in
+                    self?.refreshGroupChat()
                     completion(.macro)
                 }
             }
-        case .cmdLineCandidate, .chat:
+        case .cmdLineCandidate(_, let text, let chatType, let resolvedChannel),
+             .chat(let text, let chatType, let resolvedChannel):
             session.sendChatLine(
-                text: line.trimmingCharacters(in: .whitespaces), chatType: 1, channel: 0
+                text: text,
+                chatType: Int32(chatType),
+                channel: Int32(resolvedChannel)
             ) { [weak self] consumed, error in
-                guard self != nil else { return }
+                guard let self else { return }
                 Task { @MainActor in
                     if error != nil {
                         completion(.notConnected)
                     } else if consumed?.boolValue == true {
+                        self.refreshGroupChat()
                         completion(.consumed)
                     } else {
+                        self.refreshGroupChat()
                         completion(.sent)
                     }
                 }
@@ -2699,7 +3061,7 @@ final class SessionBridge: ObservableObject {
     /// flow is the source of truth: this queue is a cap-25
     /// drop-oldest mirror of the core's ScriptDialog offers, never
     /// a second decode.
-    @Published private(set) var scriptDialogs: [ScriptDialog] = []
+    private(set) var scriptDialogs: [ScriptDialog] = []
 
     /// The base offers behind the mirrored dialogs, keyed by the
     /// shell dialog's id — the bridge answers/dismisses through the
@@ -2710,19 +3072,19 @@ final class SessionBridge: ObservableObject {
     /// (`MoneyBalanceReply`, Low 313) as the last reply left it —
     /// nil until the first reply lands. The core is the authority;
     /// this is a read-only mirror, never a local ledger.
-    @Published private(set) var lindenBalance: Int?
+    private(set) var lindenBalance: Int?
 
     /// Session payment notices (mirror cycle 77): local-only until
     /// the base lands a `paymentNotices` feed (O-PAY-1) — today
     /// nothing is ever sent (live transfers are Joe-gated), so the
     /// list stays empty and the balance sheet shows its empty
     /// state honestly. Never fabricated from chat text.
-    @Published private(set) var paymentNotices: [PaymentNotice] = []
+    private(set) var paymentNotices: [PaymentNotice] = []
 
     /// Active L$ payment modal target (mirror cycle 77, the trunk's
     /// `ViewerHost.paymentTarget`): set by `openPaymentModal`, read
     /// by ConnectedView's payment sheet, cleared on dismiss/logout.
-    @Published private(set) var paymentTarget: PaymentTarget?
+    private(set) var paymentTarget: PaymentTarget?
 
     /// Shell-local group-owned object state (mirror cycle 86,
     /// PR #18): the trunk keeps `_objectOwners`,
@@ -2802,27 +3164,27 @@ final class SessionBridge: ObservableObject {
     // MARK: - Group chat / notices / offers (mirror cycle 82, PR #5)
 
     /// The membership list (`session.groups`), as shell rows.
-    @Published private(set) var groupMemberships: [GroupMembership] = []
+    private(set) var groupMemberships: [GroupMembership] = []
     /// The base's known group chat sessions (`groupStore.chats`).
-    @Published private(set) var groupChatSessions: [GroupChatSessionRow] = []
+    private(set) var groupChatSessions: [GroupChatSessionRow] = []
     /// The base's full group notices (`groupStore.notices`), oldest
     /// first (the base's map loses arrival order across the Swift
     /// bridge, so the rows are ordered by timestamp — the arrival
     /// order approximation, never claimed as exact).
-    @Published private(set) var groupNotices: [GroupNoticeRow] = []
+    private(set) var groupNotices: [GroupNoticeRow] = []
     /// Unanswered chat-session invitations (`groupStore.invites`).
-    @Published private(set) var groupChatInvites: [GroupChatInviteRow] = []
+    private(set) var groupChatInvites: [GroupChatInviteRow] = []
     /// Answerable pending offers for the banner (Lure / Friend /
     /// Inventory / GroupInvite only — see refreshGroupChat).
-    @Published private(set) var pendingOffers: [PendingOfferRow] = []
+    private(set) var pendingOffers: [PendingOfferRow] = []
     /// Group-chat transcript lines: the base `chat` flow filtered
     /// to ChatKind.IM rows with a session id (the group id). The
     /// 1-to-1 list never sees these rows — the view filters by
     /// group, exactly as the trunk filters its groupChat map.
-    @Published private(set) var groupChatEntries: [GroupChatEntry] = []
+    private(set) var groupChatEntries: [GroupChatEntry] = []
     /// A group to open from outside the Groups sheet (the trunk's
     /// `ViewerHost.groupTarget`); the sheet consumes it on open.
-    @Published private(set) var groupTarget: GroupTarget?
+    private(set) var groupTarget: GroupTarget?
 
     /// The base offers behind the banner rows, keyed by the shell
     /// row's id — the bridge answers through the offer object the
@@ -2853,7 +3215,7 @@ final class SessionBridge: ObservableObject {
     /// account's file at login, saved on every change; cleared
     /// (in memory) on logout — the file keeps the state for the
     /// next login.
-    @Published private(set) var groupSnoozes: [UUID: Int64] = [:]
+    private(set) var groupSnoozes: [UUID: Int64] = [:]
     /// The account the in-memory snoozes belong to.
     private var groupSnoozeAccount: (gridKey: String, name: String)?
     /// Per-account inventory favourites for this account:
@@ -2861,7 +3223,7 @@ final class SessionBridge: ObservableObject {
     /// UserDefaults entry at login, saved on every change;
     /// cleared (in memory) on logout — the store keeps the
     /// state for the next login. Mirror cycle 140.
-    @Published private(set) var inventoryFavouriteIds: Set<UUID> = []
+    private(set) var inventoryFavouriteIds: Set<UUID> = []
     /// The account the in-memory favourites belong to.
     private var inventoryFavouritesAccount: (gridKey: String, name: String)?
 
@@ -2872,7 +3234,7 @@ final class SessionBridge: ObservableObject {
     /// Loaded once at bridge init from the UserDefaults JSON
     /// store; the store keeps the list across logout — only
     /// the live session state clears there, never this list.
-    @Published private(set) var savedProfiles: [LoginProfile] = []
+    private(set) var savedProfiles: [LoginProfile] = []
 
     /// Presence (mirror cycle 343, Android a60b1d1c
     /// `ViewerHost.setPresenceStatus` /
@@ -2885,7 +3247,7 @@ final class SessionBridge: ObservableObject {
     /// surface mirrors this to the simulator yet (see
     /// LANDING-NOTE §7) — the config is held + persisted
     /// here, never faked as live on the grid.
-    @Published private(set) var presenceConfig: PresenceConfig = PresenceConfig()
+    private(set) var presenceConfig: PresenceConfig = PresenceConfig()
     /// The IM auto-reply rate limiter (Android
     /// `PresenceAutoReplyPolicy`, 10 minutes per sender).
     /// Consulted by `presenceAutoReplyText` only — the
@@ -2903,25 +3265,25 @@ final class SessionBridge: ObservableObject {
     /// Always Run (Android `ViewerSession._alwaysRun`,
     /// default false). Session-only: the `setAlwaysRun`
     /// message send is pending the base verb.
-    @Published var quickPrefsAlwaysRun: Bool = false
+    var quickPrefsAlwaysRun: Bool = false
     /// Hover height in metres, clamped to ±0.50, dead-zoned
     /// at 0.004 (spec §3.4, T6). Persisted per avatar (trunk
     /// key `avatar_hover_z_<UUID>`); grid sync pending.
-    @Published var quickPrefsHoverHeight: Float = 0
+    var quickPrefsHoverHeight: Float = 0
     /// Flight Mode switch state (Android WorldScreen-local
     /// `fly`). Session-only UI state: the climb logic has no
     /// iOS owner until the world view lands.
-    @Published var quickPrefsIsFlying: Bool = false
+    var quickPrefsIsFlying: Bool = false
     /// Active sky preset highlight (T4: local fiction — never
     /// read back from the environment). Default Region.
-    @Published var quickPrefsSkyPreset: QuickSkyPreset = .region
+    var quickPrefsSkyPreset: QuickSkyPreset = .region
     /// Active camera preset highlight (T4: local fiction).
     /// Default Rear.
-    @Published var quickPrefsCameraPreset: QuickCameraPreset = .rear
+    var quickPrefsCameraPreset: QuickCameraPreset = .rear
     /// Max avatar complexity in ARC (trunk key
     /// `max_avatar_complexity`, default 120,000). Quantised
     /// to 5,000-ARC steps on write (T17).
-    @Published var quickPrefsMaxAvatarComplexity: Int = QuickPrefsMath.complexityDefault
+    var quickPrefsMaxAvatarComplexity: Int = QuickPrefsMath.complexityDefault
 
     /// Movement dispatch state (mirror cycle 346 W1, Android
     /// a60b1d1c `WorldScreen.kt` dispatch loop +
@@ -2934,16 +3296,19 @@ final class SessionBridge: ObservableObject {
     /// verb — the loop dispatches into `setMovement` below and
     /// the state is visible to the world view + diagnostics.
     /// Published locomotion snapshot (trunk `_locomotion`).
-    @Published var movementLocomotion = MovementLocomotionState()
+    var movementLocomotion = MovementLocomotionState()
     /// Shell AutoPilot state (trunk `autoPilot: StateFlow`,
     /// B346-2). Defaults Idle; manual input cancels it.
-    @Published var movementAutoPilotState = AutoPilotState.idle
+    var movementAutoPilotState = AutoPilotState.idle
+    /// Pure AutoPilot state machine backing `followAvatar` /
+    /// `stopFollowingAvatar` from the radar resident action sheet.
+    @ObservationIgnored private var radarAutoPilotEngine = AutoPilotEngine()
     /// Whether the last dispatch reached the grid (B346-1).
-    @Published var movementWireState = MovementWireState.pendingBaseGapB346_1
+    var movementWireState = MovementWireState.pendingBaseGapB346_1
     /// Last state handed to `setMovement` (nil until the loop
     /// runs once). Diagnostics + the world view read this, not
     /// the grid.
-    @Published private(set) var lastDispatchedMovement: MovementControlState?
+    private(set) var lastDispatchedMovement: MovementControlState?
     /// Body yaw in radians (0 faces east, trunk
     /// `ViewerSession.bodyYaw`). Updated by `setMovement`;
     /// the future world view / renderer feeds live yaw here —
@@ -2967,15 +3332,15 @@ final class SessionBridge: ObservableObject {
     /// 338-GATED: `MovementControlStyle`,
     /// `MovementPreferences`, and `TouchJoystickState` all
     /// live in staged-338 `VirtualTouchJoystick.swift`.
-    @Published var movementControlStyle: MovementControlStyle = MovementPreferences.controlStyle()
+    var movementControlStyle: MovementControlStyle = MovementPreferences.controlStyle()
     /// Counts style changes; the movement pad observes it.
-    @Published private(set) var movementJoystickResetEpoch: Int = 0
+    private(set) var movementJoystickResetEpoch: Int = 0
     /// Last joystick state the pad reported (staged-338
     /// `TouchJoystickState`). `.neutral` until the pad moves.
     private(set) var movementJoystickState = TouchJoystickState.neutral
     /// Held on-screen pad buttons (W6 DPad column + W7 Fly
     /// Up/Down), reported by the pad views.
-    @Published var movementPressedButtonsState = MovementPressedButtons.none
+    var movementPressedButtonsState = MovementPressedButtons.none
 
     /// The account the chat-log file belongs to (mirror cycle 340,
     /// Android a60b1d1c): set at login, cleared at logout. The file
@@ -2991,19 +3356,23 @@ final class SessionBridge: ObservableObject {
     /// Application Support directory — logging is then
     /// unavailable, never an error).
     private let chatLogStore = ChatLogStore.appStore()
+    /// Non-IM local, object, and system chat lines from `session.chat.value_`,
+    /// in arrival order, feeding `LocalChatPanelView` and its VoiceOver
+    /// announcement coalescer.
+    private(set) var localChatEntries: [LocalChatEntry] = []
     /// 1-to-1 IM lines: ChatKind.IM rows whose session id is NOT
-    /// a group id, in arrival order. The Messages view does not
-    /// exist yet — the detached sheet reads these.
-    @Published private(set) var imChatEntries: [ImChatEntry] = []
+    /// a group id, in arrival order. Feeds `MessagesPanelView` and
+    /// `DetachedConversationSheet`.
+    private(set) var imChatEntries: [ImChatEntry] = []
     /// Detached (torn-off) IM partners, in-memory only (the pc
     /// keeps no file for these either): a partner here has its
     /// conversation in the detached sheet instead of the
     /// Messages pane.
-    @Published private(set) var detachedImPartners: Set<UUID> = []
+    private(set) var detachedImPartners: Set<UUID> = []
     /// Mention-completion candidates for the composers: distinct
     /// sender names the shell has seen (nearby avatars, friends,
     /// group-chat senders), excluding the resident themself.
-    @Published private(set) var mentionCandidateNames: [String] = []
+    private(set) var mentionCandidateNames: [String] = []
 
     /// Re-read the core's group state and publish it for the Groups
     /// sheet + the offers banner. The core is the source of truth:
@@ -3128,10 +3497,52 @@ final class SessionBridge: ObservableObject {
                 } ?? false
             )
         }
+        // Non-IM local, object, and system lines for `LocalChatPanelView`.
+        // Mention detection applies `MentionDetector.isMention` and
+        // explicitly excludes `ChatKind.system` rows (docs/CHAT-MODERNISATION-IOS.md,
+        // F139.9 / O-139-5).
+        // TODO(first-Xcode-build): pin `ChatKind.local`, `ChatKind.objectIm`,
+        // `ChatKind.system`, and `ChatKind.im` spellings against the generated
+        // `linkpoint_base` XCFramework header.
+        localChatEntries = chatRows.compactMap { entry in
+            let localKind: LocalChatKind
+            if entry.kind == linkpoint_base.ChatKind.local {
+                localKind = .local
+            } else if entry.kind == linkpoint_base.ChatKind.objectIm {
+                localKind = .objectIm
+            } else if entry.kind == linkpoint_base.ChatKind.system {
+                localKind = .system
+            } else {
+                return nil
+            }
+            let isMention: Bool
+            if localKind != .system, let mentionName {
+                isMention = MentionDetector.isMention(
+                    text: entry.text,
+                    fromName: entry.fromName,
+                    outgoing: entry.outgoing,
+                    history: entry.history,
+                    fullName: mentionName
+                )
+            } else {
+                isMention = false
+            }
+            return LocalChatEntry(
+                id: entry.id,
+                kind: localKind,
+                fromId: entry.fromId.map { UUID(uuidString: "\($0)") } ?? nil,
+                fromName: entry.fromName,
+                text: entry.text,
+                outgoing: entry.outgoing,
+                timestampMs: entry.timestampMs,
+                history: entry.history,
+                isMention: isMention
+            )
+        }
         // 1-to-1 IM lines (mirror cycle 139): IM rows whose
-        // session id is a partner, not a group — the detached
-        // sheet's transcript source. Group ids are the membership
-        // + session ids; a 1-to-1 session id is never one of them.
+        // session id is a partner, not a group — the Messages pane
+        // and detached sheet's transcript source. Group ids are the
+        // membership + session ids; a 1-to-1 session id is never one of them.
         let groupIds = Set(groupMemberships.map(\.id))
             .union(groupChatSessions.map(\.id))
         imChatEntries = chatRows.compactMap { entry in
@@ -3166,6 +3577,11 @@ final class SessionBridge: ObservableObject {
         // refreshes are recorded at the next one; the id watermark
         // means none are lost, only delayed.
         recordNewChatEntries(chatRows, groupIds: groupIds, membershipNames: membershipNames)
+        evaluateBackgroundNotifications(
+            chatRows: chatRows,
+            groupIds: groupIds,
+            membershipNames: membershipNames
+        )
 
         detachedImPartners = TornOffConversations.prune(
             detachedImPartners,
@@ -3257,6 +3673,7 @@ final class SessionBridge: ObservableObject {
         // are per-account, not per-session: only the in-memory
         // map clears here — the file keeps the state for the
         // next login, which reloads it.
+        localChatEntries = []
         imChatEntries = []
         mentionCandidateNames = []
         detachedImPartners = []
@@ -3388,6 +3805,9 @@ final class SessionBridge: ObservableObject {
     /// ContentView rebuilds LoginView from these prefs when
     /// the state returns to .idle (LinkpointApp.swift:96).
     func switchToSavedAccount(_ profile: LoginProfile) {
+        backgroundController.clearForLogoutOrAltSwitch()
+        stopBackgroundChatPolling()
+        clearReconnectContextAndBackgroundTask()
         let defaults = UserDefaults.standard
         defaults.set(profile.gridKey, forKey: Prefs.gridKey)
         defaults.set(profile.name, forKey: Prefs.rememberedName)
@@ -3399,6 +3819,8 @@ final class SessionBridge: ObservableObject {
         startLocation = profile.start
         if session != nil {
             logout()
+        } else if state != .idle {
+            state = .idle
         }
     }
 
@@ -3716,7 +4138,7 @@ final class SessionBridge: ObservableObject {
     /// draws water in their place. Plans are computed on demand
     /// (`planWaterPrim`) from a supplied mesh; the cache is
     /// per-session state, cleared with the settings below.
-    @Published private(set) var waterPrimPlans: [String: WaterPrimPlan] = [:]
+    private(set) var waterPrimPlans: [String: WaterPrimPlan] = [:]
 
     /// Parsed description settings per marked object full id (the
     /// trunk's `_waterPrims`). The renderer reads the face-0
@@ -3732,6 +4154,11 @@ final class SessionBridge: ObservableObject {
     private var waterPrimPendingFetches: Set<String> = []
 
     private var waterPrimTracker = WaterPrimTracker()
+
+    /// Per-object sync cache (plan, surface footprint, side walls, displacer
+    /// cut, local bounds, and geometry generation) so steady-state 500 ms
+    /// sync ticks skip geometry rebuilds for static water prims.
+    private var waterPrimSyncCache = WaterPrimSyncCache()
 
     /// The mesh/sculpt prim supply (cycle 104, Android 3b0b7c70):
     /// the cached, request-once store the world view reads when it
@@ -3776,6 +4203,7 @@ final class SessionBridge: ObservableObject {
                 waterPrimSettings.removeValue(forKey: cleared.uuidString)
                 waterPrimPlans.removeValue(forKey: cleared.uuidString)
                 waterPrimPendingFetches.remove(cleared.uuidString)
+                waterPrimSyncCache.remove(objectId: cleared)
             case .none:
                 break
             }
@@ -3788,6 +4216,7 @@ final class SessionBridge: ObservableObject {
         }
         waterPrimPendingFetches.formIntersection(liveStrings)
         waterPrimTracker.prune(live)
+        waterPrimSyncCache.prune(keeping: live)
     }
 
     /// A marked prim's description arrived (the trunk's
@@ -3818,7 +4247,10 @@ final class SessionBridge: ObservableObject {
     ) -> WaterPrimPlan {
         let settings = waterPrimSettings[objectId.uuidString] ?? WaterPrimSettings()
         let plan = WaterPrimRender.planFor(input, settings: settings, mesh: mesh, eep: eep)
-        waterPrimPlans[objectId.uuidString] = plan
+        let key = objectId.uuidString
+        if waterPrimPlans[key] != plan {
+            waterPrimPlans[key] = plan
+        }
         return plan
     }
 
@@ -3831,7 +4263,7 @@ final class SessionBridge: ObservableObject {
 
     /// Marked water prims currently drawn (the trunk's
     /// `WorldStats.waterPrims`).
-    @Published private(set) var waterPrimDrawCount = 0
+    private(set) var waterPrimDrawCount = 0
 
     /// Canonical UUID strings of the marked prims whose own faces
     /// are hidden because the prim is drawn as water (the trunk's
@@ -3943,41 +4375,31 @@ final class SessionBridge: ObservableObject {
         var entries: [WaterPrimRendererEntry] = []
         var displacers: [WaterPrimRender.WaterPrimDisplacerCutGeometry] = []
         var hidden: Set<String> = []
+        let eye = CameraVec3(x: camera[0], y: camera[1], z: camera[2])
         for id in waterPrimTracker.markedIds {
             guard let supply = supplyFor(id) else { continue }
             if supply.isAvatar || supply.isAttachment { continue }
-            let plan = planWaterPrim(objectId: id, input: supply.input,
-                                     mesh: supply.mesh, eep: eep)
-            switch plan {
+            let key = id.uuidString
+            let settings = waterPrimSettings[key] ?? WaterPrimSettings()
+            let cached = waterPrimSyncCache.resolve(
+                objectId: id, supply: supply, settings: settings, eep: eep)
+            if waterPrimPlans[key] != cached.plan {
+                waterPrimPlans[key] = cached.plan
+            }
+            switch cached.plan {
             case .displacer:
                 // A displacer, not water: resolve it to a
                 // world-space footprint + Z range (cycle 89,
                 // Android dedb0723). Its own faces stay drawn —
                 // it never joins `entries` or `hidden`.
-                let settings = waterPrimSettings[id.uuidString] ?? WaterPrimSettings()
-                if let cut = WaterPrimRender.displacerCut(
-                    input: supply.input, settings: settings, mesh: supply.mesh,
-                    worldPosition: supply.worldPosition,
-                    worldRotation: supply.worldRotation) {
+                if let cut = cached.displacerCut {
                     displacers.append(cut)
                 }
             case .water:
-                guard case let .water(_, _, waterLevel: level, _, _, _, _) = plan else { break }
-                let geometry = WaterPrimRender.surfaceFootprint(
-                    plan: plan, mesh: supply.mesh,
-                    worldPosition: supply.worldPosition,
-                    worldRotation: supply.worldRotation,
-                    scale: supply.input.scale)
+                guard case let .water(_, _, waterLevel: level, _, _, _, _) = cached.plan else { break }
+                let geometry = cached.geometry
                 if geometry.indexCount == 0 || geometry.indexCount > WaterPrimRenderer.maxIndexCount { continue }
-                // The finite-box side walls (cycle 88, Android
-                // b8e4fb27): built from the mesh's local bounds, bottom
-                // to the plan's water level; empty for non-finite
-                // plans, pitched boxes and cylinders.
-                let walls = WaterPrimRender.wallGeometry(
-                    plan: plan, mesh: supply.mesh,
-                    worldPosition: supply.worldPosition,
-                    worldRotation: supply.worldRotation,
-                    scale: supply.input.scale)
+                let walls = cached.walls
                 // The underwater variant (cycle 92, Android
                 // 84017d51; spec §4 "camera inside"): decided here
                 // at plan time, while the mesh is in hand — the eye
@@ -3987,16 +4409,17 @@ final class SessionBridge: ObservableObject {
                 // the underwater variant while it holds, unless
                 // the description sets `U0`. `camera` is [x, y, z],
                 // as the uniforms already assume.
-                let eye = CameraVec3(x: camera[0], y: camera[1], z: camera[2])
                 let underwater = WaterPrimRender.isEyeInsideVolume(
                     mesh: supply.mesh, eye: eye, waterLevel: level,
                     worldPosition: supply.worldPosition,
                     worldRotation: supply.worldRotation,
-                    scale: supply.input.scale)
+                    scale: supply.input.scale,
+                    localBounds: cached.localBounds)
                 entries.append(WaterPrimRendererEntry(
-                    plan: plan, geometry: geometry, walls: walls,
-                    rotation: supply.worldRotation, underwater: underwater))
-                hidden.insert(id.uuidString)
+                    plan: cached.plan, geometry: geometry, walls: walls,
+                    rotation: supply.worldRotation, underwater: underwater,
+                    geometryGeneration: cached.geometryGeneration))
+                hidden.insert(key)
             case .notWater:
                 break
             }
@@ -4008,7 +4431,10 @@ final class SessionBridge: ObservableObject {
             light: light, sky: sky, camera: camera,
             timeSeconds: timeSeconds, pixelAngle: pixelAngle,
             normalMapAvailable: normalMapAvailable)
-        waterPrimDrawCount = waterPrimRenderer.drawnCount
+        let newDrawCount = waterPrimRenderer.drawnCount
+        if waterPrimDrawCount != newDrawCount {
+            waterPrimDrawCount = newDrawCount
+        }
     }
 
     /// The reflections-cubemap bind for prim water (mirror cycle
@@ -4267,6 +4693,7 @@ final class SessionBridge: ObservableObject {
         waterPrimSettings = [:]
         waterPrimPlans = [:]
         waterPrimPendingFetches = []
+        waterPrimSyncCache.clear()
         waterPrimMeshSupply.clear()
         waterPrimRenderer.destroy()
         waterHiddenObjectIds = []
@@ -4824,15 +5251,12 @@ final class SessionBridge: ObservableObject {
     /// No-op while disconnected.
     func teleportToLandmark(id: String) {
         guard case .connected = state, let session, let landmarkId = Uuid.companion.parse(text: id) else { return }
-        // Mirror cycle 15: stamp the shell-side session before the
-        // core verb runs — the base's `teleportHome()` stamps first
-        // the same way (`ViewerSession.kt:1039`), and the offer path
-        // stamps with the destination name (`ViewerSession.kt:992`).
-        // The core's own stamp (if any) replaces this mirror once
-        // its `teleportSession` flow is observed (TODO(first-Xcode-build)).
         let name = landmarks().first { $0.id == id }?.name ?? id
-        teleportSession = teleportSessionStore.startTeleportSession(destination: name)
+        teleportSession = teleportSessionStore.startTeleportSession(
+            target: .landmark(id: id, name: name)
+        )
         session.teleportToLandmark(landmarkId: landmarkId)
+        startTeleportObservationIfNeeded()
     }
 
     /// The gestures in the loaded inventory (asset type 21), as the
@@ -4930,8 +5354,9 @@ final class SessionBridge: ObservableObject {
         // Mirror cycle 15: stamp the shell-side session before the
         // core verb runs, as the base does (`ViewerSession.kt:1039`
         // — `startTeleportSession("Home")` before the request).
-        teleportSession = teleportSessionStore.startTeleportSession(destination: "Home")
+        teleportSession = teleportSessionStore.startTeleportSession(target: .home)
         session.teleportHome()
+        startTeleportObservationIfNeeded()
     }
 
     // MARK: - Inventory workspace (Android PR #15 mirror, cycle 83)
@@ -4940,7 +5365,11 @@ final class SessionBridge: ObservableObject {
     /// InventoryView re-renders when the base state moves. The
     /// base is the authority; the snapshot is a read — the view
     /// re-reads it after every fetch and every mutation.
-    @Published private(set) var inventorySnapshot = InventorySnapshot()
+    private(set) var inventorySnapshot = InventorySnapshot()
+
+    /// Inventory item ids of gestures currently active on the simulator
+    /// this session, mirrored from the base `session.activeGestureIds`.
+    private(set) var activeGestureIds: Set<UUID> = []
 
     /// Mirror cycle 342: Quick Unpacker progress (Android
     /// ViewerHost.unpackProgress). Published so InventoryView's
@@ -4948,17 +5377,24 @@ final class SessionBridge: ObservableObject {
     /// until base lands the unpack verbs; until then
     /// unpackBoxItem reports the honest pending error through
     /// this same state machine.
-    @Published var unpackProgress: UnpackProgressState = .idle
+    var unpackProgress: UnpackProgressState = .idle
 
-    /// The base has NO purge verb (no `purgeInventoryFolder` in
-    /// ViewerSession, no `purgeFolder` in InventoryRepository /
-    /// UdpInventoryDataSource — BF-83-1). The trunk's Empty Trash
-    /// (AIS DELETE `category/{id}/children`, else UDP
-    /// PurgeInventoryDescendents) has no honest shell path until
-    /// the base lands it, so the view shows no Empty Trash row
-    /// and this stays false. Flip it only when the base verb
-    /// exists and `purgeInventoryFolder` below is wired to it.
-    let supportsPurgeInventoryFolder = false
+    /// Foreground-only `TextureFetchSource` backed by the region `ViewerAsset`
+    /// capability and Apple `ImageIO` JPEG 2000 decoding. Honors
+    /// `textModePreferences.noAssetFetch` before touching the network.
+    @ObservationIgnored lazy var textureFetchSource: ViewerAssetTextureFetchSource = ViewerAssetTextureFetchSource(
+        capabilityUrlProvider: { [weak self] in
+            (self?.session?.capabilities.value_ as? [String: String])?["ViewerAsset"]
+        },
+        isAssetFetchAllowed: { [weak self] in
+            !(self?.textModePreferences.noAssetFetch ?? false)
+        }
+    )
+
+    /// Wired to the base `ViewerSession.purgeInventoryFolder` verb
+    /// (BF-83-1: AIS3 DELETE `category/{id}/children`, else UDP
+    /// `PurgeInventoryDescendents`). Enables Empty Trash in `InventoryView`.
+    let supportsPurgeInventoryFolder = true
 
     /// Re-reads the live base inventory state into the published
     /// snapshot. No-op while disconnected (the snapshot keeps
@@ -4966,6 +5402,14 @@ final class SessionBridge: ObservableObject {
     func refreshInventorySnapshot() {
         guard let session, let inv = session.inventory.value_ as? InventoryState else { return }
         inventorySnapshot = InventorySnapshot(inv)
+        if let rawGestures = session.activeGestureIds.value_ as? Set<AnyHashable> {
+            activeGestureIds = Set(rawGestures.compactMap { UUID(uuidString: "\($0)") })
+        }
+    }
+
+    /// True when the gesture with [itemId] is currently active on the simulator.
+    func isGestureActive(itemId: UUID) -> Bool {
+        activeGestureIds.contains(itemId)
     }
 
     /// Fetches one folder's contents (FetchInventoryDescendents2
@@ -5011,16 +5455,20 @@ final class SessionBridge: ObservableObject {
 
     /// Cycle 463 (#117B): Rez in World row (Android
     /// session.rezInventoryItem, 2 m in front of avatar).
-    /// D342.1: no base rezInventoryItem verb on iOS — honest
-    /// pending error through the banner, never a fake rez.
     func rezInventoryItemInWorld(item: InventoryItemInfo) {
         guard case .connected = state, session != nil else {
             unpackProgress = .error(itemName: item.name, reason: UnpackStepLabels.notConnected)
             return
         }
-        unpackProgress = .error(
-            itemName: item.name,
-            reason: "Rez in World needs the base rezInventoryItem verb — not yet available on iOS.")
+        rezInventoryItem(itemId: item.id) { [weak self] error in
+            if let error {
+                Task { @MainActor in
+                    self?.unpackProgress = .error(
+                        itemName: item.name,
+                        reason: "Unable to rez \"\(item.name)\" in world: \(error.localizedDescription)")
+                }
+            }
+        }
     }
 
     /// Unpacks a boxed Inventory object (`assetType == 6`).
@@ -5197,14 +5645,103 @@ final class SessionBridge: ObservableObject {
         }
     }
 
+    /// Permanently purges all descendents of Trash (`typeDefault == 14`)
+    /// or Lost and Found (`typeDefault == 16`) via the base suspend
+    /// `purgeInventoryFolder` verb (BF-83-1: AIS3 DELETE
+    /// `category/{id}/children` with UDP `PurgeInventoryDescendents`
+    /// fallback). Never mutates `inventorySnapshot` locally; caller
+    /// refreshes via `refreshInventorySnapshot()` on success.
+    func purgeInventoryFolder(folderId: UUID, completion: @escaping (Error?) -> Void) {
+        guard case .connected = state, let session, let folder = Uuid.companion.parse(text: folderId.uuidString) else {
+            completion(InventoryBridgeError.noSession)
+            return
+        }
+        session.purgeInventoryFolder(folderId: folder) { error in
+            completion(error)
+        }
+    }
+
+    /// Wears a clothing/body-part item or attaches an inventory object
+    /// to the avatar via the base suspend `attachInventoryItem` verb
+    /// (BF-83-6). Pass `replace: false` to Add an attachment without
+    /// replacing existing items at the attachment point.
+    func attachInventoryItem(
+        itemId: UUID,
+        attachPoint: Int = 0,
+        replace: Bool = false,
+        completion: @escaping (Error?) -> Void
+    ) {
+        guard case .connected = state, let session, let item = Uuid.companion.parse(text: itemId.uuidString) else {
+            completion(InventoryBridgeError.noSession)
+            return
+        }
+        session.attachInventoryItem(itemId: item, attachPoint: Int32(attachPoint), replace: replace) { error in
+            completion(error)
+        }
+    }
+
+    /// Rezzes an inventory object in world in front of the avatar via
+    /// the base suspend `rezInventoryItem` verb (BF-83-6, `RezObject`).
+    func rezInventoryItem(
+        itemId: UUID,
+        distanceMeters: Float = 2.0,
+        completion: @escaping (Error?) -> Void
+    ) {
+        guard case .connected = state, let session, let item = Uuid.companion.parse(text: itemId.uuidString) else {
+            completion(InventoryBridgeError.noSession)
+            return
+        }
+        session.rezInventoryItem(itemId: item, distanceMeters: distanceMeters) { error in
+            completion(error)
+        }
+    }
+
+    /// Activates or deactivates an inventory gesture on the simulator
+    /// via the base suspend `activateGesture` verb (BF-83-6).
+    func setGestureActive(
+        itemId: UUID,
+        active: Bool,
+        completion: @escaping (Error?) -> Void
+    ) {
+        guard case .connected = state, let session, let item = Uuid.companion.parse(text: itemId.uuidString) else {
+            completion(InventoryBridgeError.noSession)
+            return
+        }
+        session.activateGesture(itemId: item, active: active) { error in
+            completion(error)
+        }
+    }
+
+    /// Fetches and decodes an inventory texture (`assetType == 0`) through the
+    /// foreground-only `ViewerAssetTextureFetchSource` using Apple `ImageIO`.
+    func loadTexturePreview(assetId: UUID) async -> Result<TexturePreviewImage, Error> {
+        guard case .connected = state, session != nil else {
+            return .failure(InventoryBridgeError.noSession)
+        }
+        let result = await textureFetchSource.fetchDecodedImage(id: assetId)
+        switch result {
+        case .success(let decoded):
+            return .success(TexturePreviewImage(
+                cgImage: decoded.cgImage,
+                width: decoded.width,
+                height: decoded.height,
+                hasAlpha: decoded.hasAlpha
+            ))
+        case .failure(let error):
+            return .failure(TexturePreviewLoadError.underlying(error))
+        }
+    }
+
     /// Fetches a notecard asset (`AT_NOTECARD = 7`) through the
     /// region's `ViewerAsset` capability
     /// (`?notecard_id=<assetId>`) and extracts its UTF-8 body
     /// text via NotecardParser — the trunk's `fetchNotecardText`
     /// (ViewerSession.kt), spelled shell-side because the base
-    /// has no fetchNotecardText (BF-83-4). No disk cache: the
-    /// trunk caches in its asset disk cache; the shell re-fetches
-    /// on open / retry. The URLSession request is foreground
+    /// has no fetchNotecardText (BF-83-4). Uses the dedicated
+    /// ephemeral `notecardSession` (`urlCache == nil`,
+    /// `httpCookieStorage == nil`, `.reloadIgnoringLocalCacheData`)
+    /// so bearer capability URLs and private notecard bodies are
+    /// never persisted to disk. The URLSession request is foreground
     /// only (no background session), matching the base Apple
     /// HTTP actual's foreground-only rule.
     func fetchNotecardText(assetId: UUID, completion: @escaping (String?, Error?) -> Void) {
@@ -5219,10 +5756,11 @@ final class SessionBridge: ObservableObject {
         }
         let separator = cap.contains("?") ? "&" : "?"
         guard let url = URL(string: "\(cap)\(separator)notecard_id=\(assetId.uuidString)") else {
-            completion(nil, InventoryBridgeError.badCapUrl(cap))
+            completion(nil, InventoryBridgeError.badCapUrl)
             return
         }
-        URLSession.shared.dataTask(with: url) { data, response, error in
+        let request = NotecardFetchSession.makeRequest(url: url)
+        notecardSession.dataTask(with: request) { data, response, error in
             if let error {
                 completion(nil, error)
                 return
@@ -5254,13 +5792,13 @@ final class SessionBridge: ObservableObject {
     /// `ViewerHost.pendingLoginDestination`. Consumed by LoginView
     /// (which applies the grid key + start location, then calls
     /// `consumePendingLoginDestination()`).
-    @Published private(set) var pendingLoginDestination: SlurlDestination?
+    private(set) var pendingLoginDestination: SlurlDestination?
 
     /// The SLurl destination awaiting in-session teleport
     /// confirmation, mirroring `ViewerHost.pendingTeleportPrompt`.
     /// The ConnectedView alert presents it; confirm / dismiss
     /// clear it through the methods below.
-    @Published private(set) var pendingTeleportPrompt: SlurlDestination?
+    private(set) var pendingTeleportPrompt: SlurlDestination?
 
     /// Handles an external SLurl deep link (`secondlife://`,
     /// `sl://`, `hop://`, `maps.secondlife.com/secondlife/`),
@@ -5313,42 +5851,173 @@ final class SessionBridge: ObservableObject {
         teleportToSlurlDestination(dest)
     }
 
-    /// Teleport to a SLurl destination: stamps the shell-side
-    /// teleport session (destination = the SLurl display label),
-    /// mirroring `ViewerHost.confirmPendingTeleport`'s
-    /// `session.teleport(region, x, y, z)` call shape.
-    ///
-    /// TODO(first-Xcode-build): the live call — the core's
-    /// direct-handle `teleport(regionName:x:y:z:)` — has no pinned
-    /// Swift export yet (the direct-handle teleport verb; the same
-    /// gap `retryTeleport`'s named-region branch already records).
-    /// The freshly-started INITIATING session is left in place for
-    /// the live leg to drive, exactly as `retryTeleport` does.
+    /// Set the grid-supplied `map-server-url` after sanitizing through
+    /// `MapSearchTeleportPolicy.loginMapServerURL`. Never falls back to
+    /// Second Life tile hosts on OpenSim or local grids.
+    func setMapServerURL(_ raw: Any?) {
+        mapServerURL = MapSearchTeleportPolicy.loginMapServerURL(raw)
+    }
+
+    /// Teleport to a SLurl / named-region destination through the core
+    /// session. Dispatches via pinned `sendChatLine` commands (`gtp` for
+    /// same-region coordinates, `mapto` for named regions) when available,
+    /// and fails gracefully under the epoch guard if disconnected or
+    /// unconsumed rather than silently stalling in `INITIATING`.
     func teleportToSlurlDestination(_ dest: SlurlDestination) {
-        teleportSession = teleportSessionStore.startTeleportSession(
-            destination: dest.toDisplayLabel()
+        let target = TeleportTarget.namedRegion(
+            regionName: dest.region,
+            x: Float(dest.x),
+            y: Float(dest.y),
+            z: Float(dest.z),
+            gridHost: dest.gridHost
+        )
+        let started = teleportSessionStore.startTeleportSession(target: target)
+        teleportSession = started
+        dispatchNamedRegionTeleport(
+            regionName: dest.region,
+            x: Float(dest.x),
+            y: Float(dest.y),
+            z: Float(dest.z),
+            attemptId: started.attemptId
         )
     }
 
-    /// Retry the current teleport (mirror cycle 15, session 236).
-    /// Synchronous when disconnected: the session fails with "Not
-    /// connected to Second Life" and no async work is launched, so
-    /// the post-call state is deterministic (the s203 flake fix).
-    /// On the connected path a fresh session is started and the
-    /// matching verb re-invoked where one exists ("Home" →
-    /// `teleportHome()`); a named-region / landmark retry has no
-    /// Swift-side launch yet — no core `teleport(regionName:)` call
-    /// from Swift until the export is confirmed at first Xcode
-    /// build — so the freshly-started INITIATING session is left in
-    /// place for the live leg to drive. No-op when no teleport
-    /// session exists. See docs/TELEPORT-SESSION-IOS.md.
+    /// Teleport to a direct region handle + local coordinates.
+    /// Same-region handles dispatch via `gtp`; cross-region direct-handle
+    /// teleports depend on an unpinned KMP signature and fail gracefully
+    /// with an explicit user-facing notice rather than stalling in `INITIATING`.
+    func teleportToRegionHandle(handle: UInt64, x: Float, y: Float, z: Float, label: String) {
+        let target = TeleportTarget.regionHandle(handle: handle, x: x, y: y, z: z, label: label)
+        let started = teleportSessionStore.startTeleportSession(target: target)
+        teleportSession = started
+        dispatchRegionHandleTeleport(handle: handle, x: x, y: y, z: z, attemptId: started.attemptId)
+    }
+
+    private func dispatchNamedRegionTeleport(
+        regionName: String,
+        x: Float,
+        y: Float,
+        z: Float,
+        attemptId: Int64
+    ) {
+        guard case .connected = state, let session else {
+            teleportSessionStore.failTeleportSession(reason: "Not connected to Second Life", attemptId: attemptId)
+            teleportSession = teleportSessionStore.session
+            return
+        }
+        let currentRegion = minimapSnapshot?.regionName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let isSameRegion = !currentRegion.isEmpty && currentRegion.caseInsensitiveCompare(regionName) == .orderedSame
+        guard cmdLinePreferences.enabled else {
+            teleportSessionStore.failTeleportSession(
+                reason: "Enable chat commands or use a landmark to teleport to \(regionName).",
+                attemptId: attemptId
+            )
+            teleportSession = teleportSessionStore.session
+            return
+        }
+        let commandLine: String
+        if isSameRegion {
+            let word = cmdLinePreferences.word(for: .teleportPosition)
+            commandLine = "\(word) \(Int(x.rounded())) \(Int(y.rounded())) \(Int(z.rounded()))"
+        } else {
+            let word = cmdLinePreferences.word(for: .teleportRegion)
+            commandLine = "\(word) \(regionName)"
+        }
+        startTeleportObservationIfNeeded()
+        session.sendChatLine(text: commandLine, chatType: 1, channel: 0) { [weak self] consumed, error in
+            guard let self else { return }
+            Task { @MainActor in
+                if let error {
+                    self.teleportSessionStore.failTeleportSession(
+                        reason: MapSearchTeleportPolicy.slashTeleportFailure(
+                            regionName: regionName, reason: error.localizedDescription
+                        ),
+                        attemptId: attemptId
+                    )
+                    self.teleportSession = self.teleportSessionStore.session
+                    self.stopTeleportObservation()
+                } else if consumed?.boolValue != true {
+                    self.teleportSessionStore.failTeleportSession(
+                        reason: MapSearchTeleportPolicy.slashTeleportNotStarted(regionName: regionName),
+                        attemptId: attemptId
+                    )
+                    self.teleportSession = self.teleportSessionStore.session
+                    self.stopTeleportObservation()
+                } else {
+                    self.refreshTeleportSession()
+                }
+            }
+        }
+    }
+
+    private func dispatchRegionHandleTeleport(
+        handle: UInt64,
+        x: Float,
+        y: Float,
+        z: Float,
+        attemptId: Int64
+    ) {
+        guard case .connected = state else {
+            teleportSessionStore.failTeleportSession(reason: "Not connected to Second Life", attemptId: attemptId)
+            teleportSession = teleportSessionStore.session
+            return
+        }
+        if let currentHandle = minimapSnapshot?.regionHandle,
+           currentHandle != 0,
+           UInt64(bitPattern: currentHandle) == handle,
+           let regionName = minimapSnapshot?.regionName, !regionName.isEmpty {
+            dispatchNamedRegionTeleport(regionName: regionName, x: x, y: y, z: z, attemptId: attemptId)
+            return
+        }
+        // Direct-handle cross-region teleport has no pinned KMP signature yet:
+        // fail gracefully with an explicit user-facing notice instead of stalling.
+        teleportSessionStore.failTeleportSession(
+            reason: "Direct-handle teleport is not yet exported by the core runtime. Use a region name or SLurl to teleport.",
+            attemptId: attemptId
+        )
+        teleportSession = teleportSessionStore.session
+        stopTeleportObservation()
+    }
+
+    /// Retry the current teleport (mirror cycle 15, session 236) by
+    /// relaunching the stored typed `TeleportTarget` (Home, landmark UUID,
+    /// SLurl, region handle, or named region) while preserving the epoch
+    /// guard and synchronous disconnected failure rule.
     func retryTeleport() {
         let connected: Bool
         if case .connected = state { connected = true } else { connected = false }
-        teleportSessionStore.retryTeleport(isConnected: connected) { [weak self] destination, _ in
+        teleportSessionStore.retryTeleportTarget(isConnected: connected) { [weak self] target, attemptId in
             guard let self else { return }
-            if destination.lowercased() == "home" {
+            switch target {
+            case .home:
                 self.session?.teleportHome()
+                self.startTeleportObservationIfNeeded()
+            case .landmark(let id, _):
+                if let landmarkId = Uuid.companion.parse(text: id), let session = self.session {
+                    session.teleportToLandmark(landmarkId: landmarkId)
+                    self.startTeleportObservationIfNeeded()
+                } else {
+                    self.teleportSessionStore.failTeleportSession(
+                        reason: "Landmark UUID is invalid or unavailable.",
+                        attemptId: attemptId
+                    )
+                }
+            case .slurl(let dest):
+                self.dispatchNamedRegionTeleport(
+                    regionName: dest.region,
+                    x: Float(dest.x),
+                    y: Float(dest.y),
+                    z: Float(dest.z),
+                    attemptId: attemptId
+                )
+            case .namedRegion(let regionName, let x, let y, let z, _):
+                self.dispatchNamedRegionTeleport(
+                    regionName: regionName, x: x, y: y, z: z, attemptId: attemptId
+                )
+            case .regionHandle(let handle, let x, let y, let z, _):
+                self.dispatchRegionHandleTeleport(
+                    handle: handle, x: x, y: y, z: z, attemptId: attemptId
+                )
             }
         }
         teleportSession = teleportSessionStore.session
@@ -5365,48 +6034,63 @@ final class SessionBridge: ObservableObject {
     /// TODO(first-Xcode-build): pin the `cancelTeleportSession`
     /// call shape against the built framework's generated header.
     func cancelTeleportSession() {
+        stopTeleportObservation()
         session?.cancelTeleportSession()
         teleportSessionStore.cancelTeleportSession()
         teleportSession = nil
     }
 
-    /// Re-read the core's `teleportSession` flow and publish it for
-    /// the progress sheet, mirroring `refreshCameraState()`. The
-    /// export shape is pinned against remote linkpoint-base main
-    /// b23b359b: `teleportSession: StateFlow<TeleportSessionState?>`
-    /// (ViewerSession.kt:135-136), state fields per Models.kt:386+
-    /// (no `attemptId` — the s236 epoch guard is NOT in the core
-    /// yet). A nil core value clears the mirror — that is how the
-    /// trunk's 500 ms completed auto-clear reaches the shell. A
-    /// non-nil core value REPLACES the mirror: the shell's stamped
-    /// attempt id downgrades to 0 (unstamped — the core carries no
-    /// epoch), which is the safe direction (a guarded failure with
-    /// any id then no-ops instead of clobbering). The refresh runs
-    /// when the progress sheet appears; a live StateFlow collector
-    /// is the follow-up.
-    ///
-    /// TODO(first-Xcode-build): pin the `teleportSession` `.value`
-    /// read, the `TeleportSessionState` / `TeleportPhase` Swift
-    /// spellings (Kotlin `Int` → `Int32`, `Long` millis → `Int64`,
-    /// enum cases lowerCamelCase), and the nullable `String?` /
-    /// `Long?` mappings against the built framework's generated
-    /// header.
+    private func startTeleportObservationIfNeeded() {
+        guard isForegroundActive, teleportObservationTask == nil else { return }
+        teleportObservationTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 250_000_000)
+                guard !Task.isCancelled, let self, self.isForegroundActive else { break }
+                self.refreshTeleportSession()
+                if let current = self.teleportSession, current.phase.isTerminal {
+                    break
+                }
+                if self.teleportSession == nil {
+                    break
+                }
+            }
+            self?.teleportObservationTask = nil
+        }
+    }
+
+    private func stopTeleportObservation() {
+        teleportObservationTask?.cancel()
+        teleportObservationTask = nil
+    }
+
     func refreshTeleportSession() {
         guard let session else {
+            teleportSessionStore.clearSession()
             teleportSession = nil
+            stopTeleportObservation()
             return
         }
         guard let core = session.teleportSession.value_ as? linkpoint_base.TeleportSessionState else {
+            if teleportSession?.phase == .failed {
+                return
+            }
+            teleportSessionStore.clearSession()
             teleportSession = nil
+            stopTeleportObservation()
             return
         }
         let previousPhase = teleportSession?.phase
-        teleportSession = teleportSessionState(from: core)
+        let preservedTarget = teleportSession?.target ?? teleportSessionStore.session?.target
+        let mapped = teleportSessionState(from: core, target: preservedTarget)
+        teleportSession = teleportSessionStore.syncFromCore(mapped)
         // U-66 (D66.1): a completed teleport ends Director playback
         // (the camera returns to its pre-play view) — the track
         // never follows the avatar across regions.
         if teleportSession?.phase == .completed && previousPhase != .completed {
             directorEndForTeleport()
+        }
+        if let phase = teleportSession?.phase, phase.isTerminal {
+            stopTeleportObservation()
         }
     }
 
@@ -5414,14 +6098,20 @@ final class SessionBridge: ObservableObject {
     /// one-to-one; millis become `Date(timeIntervalSince1970:
     /// millis / 1000)`. The core state carries no `attemptId` (the
     /// s236 epoch guard is not in the core yet), so the mirror is
-    /// stamped 0 — unstamped legacy, never a fabricated id. An
-    /// unrecognised core phase is a compile-time exhaustive-switch
-    /// failure, not a runtime guess: no phase is ever fabricated
-    /// from an unknown value.
-    private func teleportSessionState(from core: linkpoint_base.TeleportSessionState) -> TeleportSessionState {
+    /// stamped 0 — unstamped legacy, never a fabricated id. The
+    /// shell-side typed `target` is carried forward so retries keep
+    /// landmark UUIDs and SLurl coordinates. An unrecognised core
+    /// phase is a compile-time exhaustive-switch failure, not a
+    /// runtime guess: no phase is ever fabricated from an unknown
+    /// value.
+    private func teleportSessionState(
+        from core: linkpoint_base.TeleportSessionState,
+        target: TeleportTarget? = nil
+    ) -> TeleportSessionState {
         TeleportSessionState(
             active: core.active,
             destination: core.destination,
+            target: target,
             regionName: core.regionName,
             phase: teleportPhaseValue(from: core.phase),
             stepPercent: Int(core.stepPercent),
@@ -5562,14 +6252,19 @@ final class SessionBridge: ObservableObject {
     /// against the built framework's generated header.
     func refreshCameraState() {
         guard let session else {
-            cameraState = nil
-            leapCameraReply = nil
+            if cameraState != nil { cameraState = nil }
+            if leapCameraReply != nil { leapCameraReply = nil }
             return
         }
         guard let coreState = session.cameraState.value_ as? linkpoint_base.CameraState else { return }
         let state = cameraStateValue(from: coreState)
-        cameraState = state
-        leapCameraReply = LeapCameraReply.getCameraReply(state: state)
+        if cameraState != state {
+            cameraState = state
+        }
+        let reply = LeapCameraReply.getCameraReply(state: state)
+        if leapCameraReply != reply {
+            leapCameraReply = reply
+        }
     }
 
     /// Drive the live camera to an explicit state (U-61, D61.3):
@@ -5876,7 +6571,7 @@ final class SessionBridge: ObservableObject {
         if let view = directorPlayer.tick(currentCamera: camera) {
             driveCamera(to: view)
         }
-        if !directorPlayer.isActive {
+        if !directorPlayer.isActive && directorIsRecording {
             directorIsRecording = false
         }
         directorPublishPlayback()
@@ -6068,8 +6763,14 @@ final class SessionBridge: ObservableObject {
 
     /// Publishes the player's state + playhead for the sheet.
     private func directorPublishPlayback() {
-        directorPlaybackState = directorPlayer.state
-        directorPlayheadSeconds = directorPlayer.trackTimeSeconds
+        let nextState = directorPlayer.state
+        if directorPlaybackState != nextState {
+            directorPlaybackState = nextState
+        }
+        let nextPlayhead = directorPlayer.trackTimeSeconds
+        if directorPlayheadSeconds != nextPlayhead {
+            directorPlayheadSeconds = nextPlayhead
+        }
     }
 
     /// Replaces the current track wholesale (load / new): the old
@@ -6680,7 +7381,9 @@ final class SessionBridge: ObservableObject {
     /// until the first Xcode build.
     func refreshMinimap() {
         guard let session else {
-            minimapSnapshot = nil
+            if minimapSnapshot != nil {
+                minimapSnapshot = nil
+            }
             return
         }
         let region = session.region.value_ as? linkpoint_base.RegionInfo
@@ -6750,15 +7453,176 @@ final class SessionBridge: ObservableObject {
         // SL grids (agni / aditi) show the vector fallback too
         // until the tile fetch lands (O-U79-4).
         let gridKey = minimapAccount?.gridKey ?? ""
-        let isVectorGrid = ["osgrid", "kitely", "mock", "local", "opensim-local"].contains(gridKey)
-        minimapSnapshot = MinimapSnapshot(
+        let isKnownVectorGrid = ["osgrid", "kitely", "mock", "local", "opensim-local"].contains(gridKey)
+        let hasTileHost = MapSearchTeleportPolicy.sanitizeMapServerBase(mapServerURL) != nil
+        let isVectorGrid = isKnownVectorGrid && !hasTileHost
+        var verifiedCameraYaw: Float?
+        if let coreCameraState = session.cameraState.value_ as? linkpoint_base.CameraState {
+            let liveCamera = cameraStateValue(from: coreCameraState)
+            verifiedCameraYaw = MinimapGeometry.cameraYawRadians(from: liveCamera)
+        }
+        if verifiedCameraYaw == nil,
+           let cam = cameraState,
+           let focusYaw = MinimapGeometry.cameraYawFromFocus(
+               position: (cam.position.x, cam.position.y, cam.position.z),
+               focus: (cam.focus.x, cam.focus.y, cam.focus.z)
+           ) {
+            verifiedCameraYaw = focusYaw
+        } else if verifiedCameraYaw == nil, hasVerifiedHeadingYaw {
+            verifiedCameraYaw = MinimapGeometry.cameraYawFromBodyYaw(movementBodyYaw)
+        }
+        let nextSnapshot = MinimapSnapshot(
             regionName: regionName,
             regionHandle: regionHandle,
             selfPosition: selfPosition,
             markers: markers,
             waypoint: waypoint,
-            isVectorGrid: isVectorGrid
+            isVectorGrid: isVectorGrid,
+            cameraYawRadians: verifiedCameraYaw
         )
+        if minimapSnapshot != nextSnapshot {
+            minimapSnapshot = nextSnapshot
+        }
+    }
+
+    // MARK: - Radar resident actions
+
+    /// Runtime availability for radar resident actions. Profile
+    /// lookup and resident mute list have no `linkpoint_base` Swift
+    /// exports yet, so they are explicitly reported as unavailable
+    /// with user-facing reasons rather than failing silently.
+    func radarActionAvailability(for resident: RadarResident) -> RadarActionAvailability {
+        let connected: Bool
+        if case .connected = state { connected = true } else { connected = false }
+        let isFollowingTarget: Bool
+        if case .following(let targetId, _, _) = movementAutoPilotState,
+           let residentId = resident.uuid {
+            isFollowingTarget = targetId == residentId
+        } else {
+            isFollowingTarget = false
+        }
+        return RadarActionAvailability(
+            isConnected: connected,
+            hasSelfPosition: minimapSnapshot?.selfPosition != nil,
+            hasValidUUID: resident.uuid != nil,
+            directTeleportSupported: true,
+            profileLookupSupported: false,
+            avatarMuteSupported: false,
+            isFollowingTarget: isFollowingTarget
+        )
+    }
+
+    /// Teleport to a nearby resident: computes coordinates with a
+    /// 1.5 m personal-space offset via
+    /// `RadarMapGeometry.teleportToAvatarDestination`, cancels any
+    /// active AutoPilot session, and starts a teleport session on
+    /// `SessionBridge` (the same shell-side teleport-session pattern
+    /// as `teleportToSlurlDestination`).
+    ///
+    /// TODO(first-Xcode-build): wire the direct-handle coordinate
+    /// teleport call once `linkpoint_base` exports
+    /// `teleport(regionName:x:y:z:)` / `teleportToRegionHandle`.
+    @discardableResult
+    func teleportToAvatar(
+        targetId: UUID? = nil,
+        targetName: String?,
+        targetPosition: (x: Float, y: Float, z: Float),
+        targetIsCoarse: Bool = true
+    ) -> RadarActionDispatchResult {
+        _ = targetId
+        guard case .connected = state else {
+            return .disabled(reason: "Not connected to a session.")
+        }
+        guard let selfPos = minimapSnapshot?.selfPosition else {
+            return .disabled(reason: "Current region position is not available yet.")
+        }
+        let dest = RadarMapGeometry.teleportToAvatarDestination(
+            target: targetPosition,
+            myPosition: (x: Float(selfPos.x), y: Float(selfPos.y), z: Float(selfPos.z)),
+            targetIsCoarse: targetIsCoarse
+        )
+        radarAutoPilotEngine.noteTeleport()
+        movementAutoPilotState = radarAutoPilotEngine.state
+        let regionLabel = minimapSnapshot?.regionName?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let targetLabel = targetName?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let prefix: String
+        if let regionLabel, !regionLabel.isEmpty {
+            prefix = regionLabel
+        } else if let targetLabel, !targetLabel.isEmpty {
+            prefix = targetLabel
+        } else {
+            prefix = "Resident"
+        }
+        let destination = "\(prefix) (\(Int(dest.x.rounded())), \(Int(dest.y.rounded())), \(Int(dest.z.rounded())))"
+        teleportSession = teleportSessionStore.startTeleportSession(destination: destination)
+        return .startedTeleport(
+            destination: destination,
+            coords: RadarCoords(x: dest.x, y: dest.y, z: dest.z)
+        )
+    }
+
+    /// Start following a nearby resident via `AutoPilotEngine`.
+    /// Updates `movementAutoPilotState` so both the radar banner
+    /// and movement dispatch observe the active follow session.
+    @discardableResult
+    func followAvatar(
+        targetId: UUID,
+        targetName: String?,
+        targetPosition: (x: Float, y: Float, z: Float)?
+    ) -> RadarActionDispatchResult {
+        guard case .connected = state else {
+            return .disabled(reason: "Not connected to a session.")
+        }
+        guard let selfPos = minimapSnapshot?.selfPosition else {
+            return .disabled(reason: "Current region position is not available yet.")
+        }
+        let started = radarAutoPilotEngine.startFollowing(
+            targetId: targetId,
+            targetName: targetName,
+            targetPosition: targetPosition,
+            from: (x: Float(selfPos.x), y: Float(selfPos.y), z: Float(selfPos.z))
+        )
+        movementAutoPilotState = radarAutoPilotEngine.state
+        guard started else {
+            let label = targetName?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let resolved = (label?.isEmpty == false) ? label! : "Resident"
+            return .failed(reason: "\(resolved) is not nearby to follow.")
+        }
+        if case .following(let id, let resolvedName, _) = radarAutoPilotEngine.state {
+            return .startedFollow(targetId: id, targetName: resolvedName)
+        }
+        return .startedFollow(targetId: targetId, targetName: targetName ?? "Resident")
+    }
+
+    /// Stop any active AutoPilot / follow-avatar session.
+    func stopFollowingAvatar() {
+        radarAutoPilotEngine.stop()
+        movementAutoPilotState = .idle
+    }
+
+    /// Request a resident's profile. `linkpoint_base` does not
+    /// export a resident profile lookup verb yet, so this returns
+    /// an explicit `.disabled(reason:)` rather than failing silently.
+    @discardableResult
+    func requestResidentProfile(agentId: UUID, name: String?) -> RadarActionDispatchResult {
+        _ = (agentId, name)
+        guard case .connected = state else {
+            return .disabled(reason: "Not connected to a session.")
+        }
+        return .disabled(reason: RadarActionAvailability.profileMissingExportReason)
+    }
+
+    /// Mute a resident on the avatar mute list. `linkpoint_base`
+    /// does not export a resident mute-list verb yet (spatial voice
+    /// peer mute is separate), so this returns an explicit
+    /// `.disabled(reason:)` rather than failing silently.
+    @discardableResult
+    func muteAvatar(agentId: UUID, name: String?) -> RadarActionDispatchResult {
+        _ = (agentId, name)
+        guard case .connected = state else {
+            return .disabled(reason: "Not connected to a session.")
+        }
+        return .disabled(reason: RadarActionAvailability.muteMissingExportReason)
     }
 
     /// Set the waypoint from a minimap tap (§6.2, map-tap path):
@@ -6766,9 +7630,10 @@ final class SessionBridge: ObservableObject {
     /// Same-region only — the minimap shows only the current
     /// region, so a tap can never set a cross-region waypoint.
     /// Setting replaces the old waypoint (one slot, no queue).
-    func setWaypointFromMapTap(x: Double, y: Double, z: Double) {
-        guard let regionHandle = minimapSnapshot?.regionHandle else { return }
-        waypoint = MinimapWaypoint(
+    @discardableResult
+    func setWaypointFromMapTap(x: Double, y: Double, z: Double) -> MinimapWaypoint? {
+        guard let regionHandle = minimapSnapshot?.regionHandle else { return nil }
+        let newWaypoint = MinimapWaypoint(
             regionHandle: regionHandle,
             regionName: minimapSnapshot?.regionName,
             x: x, y: y, z: z,
@@ -6777,8 +7642,26 @@ final class SessionBridge: ObservableObject {
             pingType: nil,
             createdAtMs: Int64(Date().timeIntervalSince1970 * 1000)
         )
+        waypoint = newWaypoint
         persistWaypoint()
         refreshMinimap()
+        return newWaypoint
+    }
+
+    /// Teleport to a minimap waypoint by constructing a `SlurlDestination`
+    /// from the waypoint's region name (falling back to the current region
+    /// for same-region waypoints) and clamped coordinates, then delegating
+    /// to `teleportToSlurlDestination(_:)`. No-op if no region name can be
+    /// resolved (such as a cross-region waypoint lacking `regionName`).
+    func teleportToWaypoint(_ waypoint: MinimapWaypoint) {
+        let currentHandle = minimapSnapshot?.regionHandle ?? waypoint.regionHandle
+        guard let destination = waypoint.slurlDestination(
+            currentRegionName: minimapSnapshot?.regionName,
+            currentRegionHandle: currentHandle
+        ) else {
+            return
+        }
+        teleportToSlurlDestination(destination)
     }
 
     /// Set the waypoint from a chat SLURL link (§6.2, chat-link
@@ -7363,7 +8246,7 @@ final class SessionBridge: ObservableObject {
     /// priority-free, F342.6), so there is nothing to poll — the
     /// sheet says so instead of fabricating a queue. Cleared on
     /// logout with the session.
-    @Published private(set) var streamingSnapshot: StreamingSnapshot? = nil
+    private(set) var streamingSnapshot: StreamingSnapshot? = nil
 
     /// The streaming capabilities (spec §8.1
     /// `lp_streaming_capabilities_json`, proposed-only): every
@@ -7457,7 +8340,7 @@ final class SessionBridge: ObservableObject {
     let filamentLightSync = FilamentLightSync()
     /// Filament light entities currently held, for diagnostics
     /// (mirrors Android `WorldStats.lights`).
-    @Published private(set) var filamentLightCount: Int = 0
+    @ObservationIgnored private(set) var filamentLightCount: Int = 0
 
     /// Shadow detail (design §6, E-3 spot shadows, mirror cycle
     /// 25; E-7 sun shadows, mirror cycle 40): the viewer's
@@ -7467,7 +8350,7 @@ final class SessionBridge: ObservableObject {
     /// (`SunShadow.swift` + `syncSunShadow` below). Global,
     /// stored in UserDefaults under `Prefs.shadowDetail`; the
     /// Shadow Detail sheet edits it (see `SpotShadowView`).
-    @Published private(set) var shadowDetail: Int = shadowDetailDefault
+    private(set) var shadowDetail: Int = shadowDetailDefault
 
     /// Whether glow / bloom is on (E-5, mirror cycle 45): the
     /// viewer's `RenderGlow`, persisted globally
@@ -7478,13 +8361,13 @@ final class SessionBridge: ObservableObject {
     /// instead. Loaded from the global key on login success (see
     /// `finishLogin`); the stored preference survives logout —
     /// only the live binding is dropped.
-    @Published private(set) var glowOn: Bool = glowDefault
+    private(set) var glowOn: Bool = glowDefault
 
     /// The Filament bloom options the view applies (E-5): the
     /// resolved `GlowBloomOptions` from `syncGlow`, refreshed on
     /// the ~1/s environment cadence, not per frame. Nil until the
     /// first sync applies; cleared with the lights on logout.
-    @Published private(set) var glowBloomOptions: GlowBloomOptions?
+    private(set) var glowBloomOptions: GlowBloomOptions?
 
     /// Whether the view is post-processed (E-5): true iff glow is
     /// on — bloom only runs inside the post chain, mirroring the
@@ -7492,7 +8375,7 @@ final class SessionBridge: ObservableObject {
     /// view applies `ToneMapping.LINEAR` with it, so the
     /// display-ready in-shader colour is not tone-mapped twice.
     /// Cleared with the lights on logout.
-    @Published private(set) var glowPostProcessingEnabled: Bool = false
+    private(set) var glowPostProcessingEnabled: Bool = false
 
     /// The localIds of the spot lights casting shadows this
     /// frame — the ≤ 2 winners `syncFilamentLights` selected.
@@ -7500,7 +8383,7 @@ final class SessionBridge: ObservableObject {
     /// while the gate is off or no spot is in range. Refreshed
     /// after every sync; cleared with the lights on logout /
     /// region change.
-    @Published private(set) var spotShadowWinners: Set<Int64> = []
+    private(set) var spotShadowWinners: Set<Int64> = []
 
     /// The sun shadow-map options the Filament view applies to
     /// the sun light (design §6, E-7 sun shadows, mirror cycle
@@ -7514,14 +8397,14 @@ final class SessionBridge: ObservableObject {
     /// Published so the Filament view reads it per frame;
     /// refreshed on the ~1/s environment cadence, not per frame.
     /// Cleared with the lights on logout / region change.
-    @Published private(set) var sunShadowOptions: SunShadowOptions?
+    private(set) var sunShadowOptions: SunShadowOptions?
 
     /// Whether sun shadows are active as the sync sees them —
     /// the `shadowDetail ≥ 1` gate. The view issues the runtime
     /// `setShadowCaster` toggle only when this flips (see
     /// `syncSunShadow`). Published beside `sunShadowOptions`;
     /// cleared with the lights.
-    @Published private(set) var sunShadowsActive: Bool = false
+    private(set) var sunShadowsActive: Bool = false
 
     /// The sun shadow options last applied to the sun light
     /// instance, for the hysteresis re-apply rule
@@ -7583,7 +8466,7 @@ final class SessionBridge: ObservableObject {
     /// Published so the Filament view reads it per frame; the
     /// bound projector's light is NOT among the entities (its
     /// local id is suppressed in the sync below).
-    @Published private(set) var projectorMaterialBinding: ProjectorMaterialBinding = .unbound
+    @ObservationIgnored private(set) var projectorMaterialBinding: ProjectorMaterialBinding = .unbound
 
     /// The water settings the shell knows (design §6, E-4
     /// underwater bullet, mirror cycle 32): the `Env.Water`
@@ -7610,7 +8493,7 @@ final class SessionBridge: ObservableObject {
     /// placeholder eye). Published so the Filament view reads
     /// it per frame; opaque lit / terrain / opaque unlit
     /// instances take NONE of these uniforms.
-    @Published private(set) var waterFogBinding: WaterFogBinding = WaterFogBinding(
+    @ObservationIgnored private(set) var waterFogBinding: WaterFogBinding = WaterFogBinding(
         parameters: .default, eye: [0, 0, WaterFog.defaultWaterHeight]
     )
 
@@ -7624,7 +8507,7 @@ final class SessionBridge: ObservableObject {
     /// (O-GL-1) declares uRoughness / uReflectionLod / uSpecular.
     /// Refreshed after every `syncFilamentLights`, beside the fog
     /// bind. Cleared with the lights on logout / region change.
-    @Published private(set) var waterGlintBinding: WaterGlintBinding?
+    @ObservationIgnored private(set) var waterGlintBinding: WaterGlintBinding?
 
     /// The underwater-variant per-sync material bind (design §6, E-4
     /// water bullet, mirror cycle 37): the `WaterUnderwaterBinding`
@@ -7634,7 +8517,7 @@ final class SessionBridge: ObservableObject {
     /// bind). Nil until the scene light is wired (O-WF-1) and the
     /// rebuilt set (O-GL-1) provides `underwater.filamat`. Cleared
     /// with the lights.
-    @Published private(set) var waterUnderwaterBinding: WaterUnderwaterBinding?
+    @ObservationIgnored private(set) var waterUnderwaterBinding: WaterUnderwaterBinding?
 
     /// Whether the water entity currently shows the underwater
     /// variant (design §6, E-4 water bullet, mirror cycle 37): the
@@ -7645,7 +8528,7 @@ final class SessionBridge: ObservableObject {
     /// trunk swaps at the ~1/s sync cadence). Published so the view
     /// swaps on the flag, not on a per-frame height test of its own.
     /// Refreshed in `syncFilamentLights`, cleared with the lights.
-    @Published private(set) var waterUnderwater = false
+    @ObservationIgnored private(set) var waterUnderwater = false
 
     /// Feed the water settings into the shell (E-4). THE FEED
     /// POINT: the base EEP water-settings port must call this
@@ -8054,24 +8937,37 @@ final class SessionBridge: ObservableObject {
         let boundProjector = selectBoundProjector(
             candidates: projectorCandidates
         ) { residentProjectorTextureWidths[$0] }
-        let actions = filamentLightSync.sync(
-            faded: faded,
+        let shadowWinners = selectSpotShadowLights(
+            specs: specs,
             camera: cameraPosition,
             cameraAt: cameraAt,
             shadowDetail: shadowDetail,
+            excludingLocalId: boundProjector?.localId
+        )
+        let actions = filamentLightSync.sync(
+            specs: specs,
+            faded: faded,
+            shadowWinners: shadowWinners,
             suppressedLocalId: boundProjector?.localId
         )
-        filamentLightCount = filamentLightSync.lightsCount
+        let nextLightCount = filamentLightSync.lightsCount
+        if filamentLightCount != nextLightCount {
+            filamentLightCount = nextLightCount
+        }
         // Bind (or unbind) the projector into the lit materials
         // — nil when no textured spot is resident, which clears
         // the term. The view pushes this into every cached lit
         // and lit-masked instance each frame.
+        let nextProjectorBinding: ProjectorMaterialBinding
         if let bound = boundProjector {
-            projectorMaterialBinding = ProjectorMaterialBinding(
+            nextProjectorBinding = ProjectorMaterialBinding(
                 projector: bound, texture: bound.texture
             )
         } else {
-            projectorMaterialBinding = .unbound
+            nextProjectorBinding = .unbound
+        }
+        if projectorMaterialBinding != nextProjectorBinding {
+            projectorMaterialBinding = nextProjectorBinding
         }
         // Water fog (design §6, E-4 underwater bullet, mirror
         // cycle 32): push the per-sync fog parameters + the
@@ -8085,17 +8981,21 @@ final class SessionBridge: ObservableObject {
         // masked-lit instances — opaque lit / terrain /
         // opaque unlit take none (the viewer fogs no opaque
         // object directly).
-        waterFogBinding = WaterFogBinding(
-            parameters: WaterFogParameters(
-                fogColor: waterFogSettings.fogColor,
-                fogDensity: waterFogSettings.fogDensity,
-                fogMod: waterFogSettings.fogMod,
-                waterHeight: waterFogSettings.waterHeight,
-                lightDirectionZ: lightDirectionZ,
-                eyeZ: cameraPosition[2]
-            ),
+        let fogParameters = WaterFogParameters(
+            fogColor: waterFogSettings.fogColor,
+            fogDensity: waterFogSettings.fogDensity,
+            fogMod: waterFogSettings.fogMod,
+            waterHeight: waterFogSettings.waterHeight,
+            lightDirectionZ: lightDirectionZ,
+            eyeZ: cameraPosition[2]
+        )
+        let nextWaterFogBinding = WaterFogBinding(
+            parameters: fogParameters,
             eye: cameraPosition
         )
+        if waterFogBinding != nextWaterFogBinding {
+            waterFogBinding = nextWaterFogBinding
+        }
         // PBR glint + underwater variant (design §6, E-4 water
         // bullet, mirror cycle 37): the trunk's
         // `EnvironmentRenderer` glint bind + the eye-crossing swap,
@@ -8111,44 +9011,44 @@ final class SessionBridge: ObservableObject {
         // and the underwater uniforms ONLY into the underwater
         // instance, and ONLY once the rebuilt shared `.filamat` set
         // (O-GL-1) declares them.
+        let nextWaterGlintBinding: WaterGlintBinding?
+        let nextWaterUnderwaterBinding: WaterUnderwaterBinding?
         if let lightDiffuse, let lightDirection, let surfaceAmbient {
             let glintParameters = WaterGlintParameters(
                 blurMultiplier: waterFogSettings.blurMultiplier,
                 lightDiffuse: lightDiffuse,
                 lightDirection: lightDirection
             )
-            waterGlintBinding = WaterGlintBinding(parameters: glintParameters)
-            let fogParameters = WaterFogParameters(
-                fogColor: waterFogSettings.fogColor,
-                fogDensity: waterFogSettings.fogDensity,
-                fogMod: waterFogSettings.fogMod,
-                waterHeight: waterFogSettings.waterHeight,
-                lightDirectionZ: lightDirectionZ,
-                eyeZ: cameraPosition[2]
-            )
-            waterUnderwaterBinding = WaterUnderwaterBinding(
+            nextWaterGlintBinding = WaterGlintBinding(parameters: glintParameters)
+            nextWaterUnderwaterBinding = WaterUnderwaterBinding(
                 fogParameters: fogParameters,
                 eye: cameraPosition,
                 surfaceAmbient: surfaceAmbient,
                 lightColor: lightDiffuse
             )
         } else {
-            waterGlintBinding = nil
-            waterUnderwaterBinding = nil
+            nextWaterGlintBinding = nil
+            nextWaterUnderwaterBinding = nil
         }
-        waterUnderwater = WaterFog.cameraUnderWater(
+        if waterGlintBinding != nextWaterGlintBinding {
+            waterGlintBinding = nextWaterGlintBinding
+        }
+        if waterUnderwaterBinding != nextWaterUnderwaterBinding {
+            waterUnderwaterBinding = nextWaterUnderwaterBinding
+        }
+        let nextWaterUnderwater = WaterFog.cameraUnderWater(
             eyeZ: cameraPosition[2], waterHeight: waterFogSettings.waterHeight
         )
+        if waterUnderwater != nextWaterUnderwater {
+            waterUnderwater = nextWaterUnderwater
+        }
         // The authoritative winner set is the selection itself —
         // the actions alone would lose winners that kept their
         // slot (no create emitted for them). The bound projector
         // is excluded: no shadow map exists for it.
-        spotShadowWinners = selectSpotShadowLights(
-            specs: specs.filter { $0.localId != boundProjector?.localId },
-            camera: cameraPosition,
-            cameraAt: cameraAt,
-            shadowDetail: shadowDetail
-        )
+        if spotShadowWinners != shadowWinners {
+            spotShadowWinners = shadowWinners
+        }
         return actions
     }
 
@@ -8373,10 +9273,26 @@ final class SessionBridge: ObservableObject {
     }
 
     /// Replace the LOD preferences for the logged-in account:
-    /// persist under the account's key and apply. The settings UI
-    /// calls this; until it lands, the viewer defaults stand.
+    /// synchronize `lodFactor` and `drawDistance` into
+    /// `graphicsRenderPreferences` (single source of truth), persist
+    /// both stores under the account's key, and apply. Backward-
+    /// compatible entry point for callers outside `GraphicsSettingsView`.
     func updateLodPreferences(_ preferences: LodPreferences) {
         let clamped = preferences.clamped()
+        let renderChanged =
+            abs(graphicsRenderPreferences.lodFactor - clamped.lodFactor) > 0.0001
+            || Int(graphicsRenderPreferences.drawDistanceMeters.rounded()) != clamped.drawDistance
+        if renderChanged {
+            var updatedGraphics = graphicsRenderPreferences
+            updatedGraphics.lodFactor = clamped.lodFactor
+            updatedGraphics.drawDistanceMeters = Float(clamped.drawDistance)
+            let clampedGraphics = updatedGraphics.clamped()
+            graphicsRenderPreferences = clampedGraphics
+            if let account = graphicsRenderAccount {
+                clampedGraphics.save(gridKey: account.gridKey, name: account.name)
+            }
+            armAdaptiveQuality()
+        }
         applyLodPreferences(clamped)
         if let account = lodAccount {
             clamped.save(gridKey: account.gridKey, name: account.name)
@@ -8453,11 +9369,15 @@ final class SessionBridge: ObservableObject {
         // closures capture the local, so they see the
         // controller once it is assigned below.
         var controller: StreamingCacheController?
+        let initialBucketEnabled = Dictionary(
+            uniqueKeysWithValues: CacheBucket.allCases.map { ($0, prefs.isBucketEnabled($0)) }
+        )
         let manager = AssetCacheManager(
             rootDir: root,
             totalLimitBytes: prefs.isEnabled
                 ? Int64(prefs.totalLimitMb) * AssetCacheManager.bytesPerMib
                 : 0,
+            bucketEnabled: initialBucketEnabled,
             externalBytesProvider: { bucket in
                 guard bucket == .streaming else { return 0 }
                 return controller?.streamingBytesUsed() ?? 0
@@ -8470,9 +9390,6 @@ final class SessionBridge: ObservableObject {
                 guard bucket == .streaming else { return }
                 controller?.clearStreamingCache()
             })
-        for bucket in CacheBucket.allCases {
-            manager.setBucketEnabled(bucket, enabled: prefs.isBucketEnabled(bucket))
-        }
         controller = StreamingCacheController(
             rootDir: root,
             streamingLimitBytes: manager.bucketLimitBytes(.streaming),
@@ -8487,10 +9404,19 @@ final class SessionBridge: ObservableObject {
         // just built. A previous engine (re-login) is stopped
         // first — its hooks detach from the old manager's caches.
         backgroundCacheEngine?.stop()
-        let engine = BackgroundAssetCacheEngine(cacheManager: manager) { [weak self] _ in
-            // The monitor timer fires on a utility queue; the
-            // bridge is @MainActor, so hop to main.
-            DispatchQueue.main.async { self?.refreshCacheOverview() }
+        let engine = BackgroundAssetCacheEngine(cacheManager: manager) { [weak self, weak manager] overview in
+            // The monitor timer fires on a utility queue with a precomputed
+            // CacheOverview; hop to @MainActor and assign directly without
+            // recomputing manager.overview() on the main thread.
+            Task { @MainActor [weak self, weak manager] in
+                guard let self, let manager else { return }
+                self.cacheOverviewCoordinator.publishPrecomputed(
+                    overview,
+                    from: manager,
+                    isCurrentManager: { [weak self] candidate in self?.cacheManager === candidate },
+                    apply: { [weak self] value in self?.cacheOverview = value }
+                )
+            }
         }
         engine.start()
         engine.startAvatarPrefetcher(
@@ -8510,14 +9436,18 @@ final class SessionBridge: ObservableObject {
 
     /// Refresh the published cache overview from the manager
     /// (the Cache sheet's Refresh button + the sheet's
-    /// onAppear). A nil manager leaves the overview nil — the
-    /// sheet shows "—", never zeros, before login.
+    /// onAppear) on a background utility task so `@MainActor`
+    /// never blocks on filesystem or cache locks. Overlapping
+    /// requests are coalesced with a sequence counter so older
+    /// snapshots cannot overwrite newer ones. A nil manager
+    /// leaves the overview nil — the sheet shows "—", never
+    /// zeros, before login.
     func refreshCacheOverview() {
-        guard let manager = cacheManager else {
-            cacheOverview = nil
-            return
-        }
-        cacheOverview = manager.overview()
+        cacheOverviewCoordinator.refresh(
+            manager: cacheManager,
+            isCurrentManager: { [weak self] candidate in self?.cacheManager === candidate },
+            apply: { [weak self] value in self?.cacheOverview = value }
+        )
     }
 
     /// The current cache preferences value, for the settings UI.
@@ -9024,16 +9954,20 @@ final class SessionBridge: ObservableObject {
             AppearanceStore.save(
                 AppearanceValue.serialize(pending),
                 gridKey: account.gridKey, name: account.name)
-            appearanceLayoutKey = pending.layoutKey
-            appearancePaletteKey = pending.paletteKey
-            glassEffectsEnabled = pending.glassEffectsEnabled
+            applyAppearance(
+                layoutKey: pending.layoutKey,
+                paletteKey: pending.paletteKey,
+                glassEffectsEnabled: pending.glassEffectsEnabled
+            )
             return
         }
         let parsed = AppearanceValue.parse(AppearanceStore.load(
             gridKey: account.gridKey, name: account.name))
-        appearanceLayoutKey = parsed.layoutKey
-        appearancePaletteKey = parsed.paletteKey
-        glassEffectsEnabled = parsed.glassEffectsEnabled
+        applyAppearance(
+            layoutKey: parsed.layoutKey,
+            paletteKey: parsed.paletteKey,
+            glassEffectsEnabled: parsed.glassEffectsEnabled
+        )
     }
 
     /// Apply a layout pack now (the theme re-resolves live) and
@@ -9041,21 +9975,53 @@ final class SessionBridge: ObservableObject {
     /// remembered account's file, else held pending for the next
     /// login.
     func setLayout(_ key: String) {
-        appearanceLayoutKey = LayoutPacks.byKey(key).key
+        applyAppearance(
+            layoutKey: LayoutPacks.byKey(key).key,
+            paletteKey: appearancePaletteKey,
+            glassEffectsEnabled: glassEffectsEnabled
+        )
         saveAppearance()
     }
 
     /// Apply a colour pack now (the theme re-resolves live) and
     /// persist it, same rule as `setLayout`.
     func setPalette(_ key: String) {
-        appearancePaletteKey = Palettes.byKey(key).key
+        applyAppearance(
+            layoutKey: appearanceLayoutKey,
+            paletteKey: Palettes.byKey(key).key,
+            glassEffectsEnabled: glassEffectsEnabled
+        )
         saveAppearance()
     }
 
     /// Apply the glass-effects choice now (the theme re-resolves live) and persist it, same rule as `setLayout` — the Android `ViewerHost.setGlassEffectsEnabled` (ViewerHost.kt:946-949).
     func setGlassEffectsEnabled(_ enabled: Bool) {
-        glassEffectsEnabled = enabled
+        applyAppearance(
+            layoutKey: appearanceLayoutKey,
+            paletteKey: appearancePaletteKey,
+            glassEffectsEnabled: enabled
+        )
         saveAppearance()
+    }
+
+    private func applyAppearance(layoutKey: String, paletteKey: String, glassEffectsEnabled: Bool) {
+        if appearanceLayoutKey != layoutKey {
+            appearanceLayoutKey = layoutKey
+        }
+        if appearancePaletteKey != paletteKey {
+            appearancePaletteKey = paletteKey
+        }
+        if self.glassEffectsEnabled != glassEffectsEnabled {
+            self.glassEffectsEnabled = glassEffectsEnabled
+        }
+        let nextTheme = themeCache.resolve(
+            paletteKey: appearancePaletteKey,
+            layoutKey: appearanceLayoutKey,
+            glassEffectsEnabled: self.glassEffectsEnabled
+        )
+        if appearanceTheme != nextTheme {
+            appearanceTheme = nextTheme
+        }
     }
 
     private func saveAppearance() {
@@ -9178,24 +10144,436 @@ final class SessionBridge: ObservableObject {
         diagnosticsEndpointOverride = value
     }
 
-    /// Called from LinkpointApp on every scenePhase change. v1 does
-    /// not tear the session down on backgrounding and declares no
-    /// background modes: iOS may suspend the app, and on return the
-    /// bridge re-reads state. If the session died while suspended,
-    /// the next foregrounding surfaces the login screen again.
-    /// Background UDP keepalive is an open follow-up, not assumed.
+    // MARK: - Background session policy & scene lifecycle (gap G-426-3)
+
+    /// Called from LinkpointApp on every scenePhase change.
+    ///
+    /// - Coordinates `BackgroundSessionLifecycleController` (finite
+    ///   `UIApplication.shared.beginBackgroundTask` grace window, local
+    ///   notifications during `.background`, and deferred auto-relogin at
+    ///   `"last"` using memory-only `RetainedLogin`),
+    ///   `BackgroundGraceReconnectPolicy` (foreground health watchdog and
+    ///   recoverable `.disconnected` banner), `AppLifecycleCoordinator`
+    ///   (bounded background diagnostics flush and lifecycle breadcrumbs),
+    ///   and background asset cache pause/resume — with no fake
+    ///   `UIBackgroundModes` declared in Info.plist.
     func scenePhaseChanged(_ phase: ScenePhase) {
+        let active = (phase == .active)
+        isForegroundActive = active
+        if !active {
+            stopTeleportObservation()
+        } else if let current = teleportSession, !current.phase.isTerminal {
+            startTeleportObservationIfNeeded()
+        }
         switch phase {
         case .background:
             backgroundCacheEngine?.pause()
+            foregroundWatchdogTask?.cancel()
+            foregroundWatchdogTask = nil
+            lifecycleCoordinator.handleScenePhase(.background)
+            backgroundController.handleSceneActivityChanged(.background)
+            if backgroundController.backgroundTaskActive {
+                startBackgroundChatPollingIfNeeded()
+            } else {
+                stopBackgroundChatPolling()
+            }
+            if case .connected = state, session != nil, backgroundSessionSettings.keepConnection {
+                beginSessionBackgroundTask()
+            }
+        case .inactive:
+            // Leave backgroundCacheEngine untouched during transient system
+            // overlays so timers do not thrash.
+            stopBackgroundChatPolling()
+            backgroundController.handleSceneActivityChanged(.inactive)
+            lifecycleCoordinator.handleScenePhase(.inactive)
         case .active:
             backgroundCacheEngine?.resume()
-        case .inactive:
-            // Leave transient system overlays unhandled so timers do not thrash.
-            break
+            stopBackgroundChatPolling()
+            let snapshot = backgroundTaskTracker.handleBecomeActive(now: Date())
+            if let taskId = snapshot.taskIdToEnd {
+                UIApplication.shared.endBackgroundTask(UIBackgroundTaskIdentifier(rawValue: taskId))
+            }
+            backgroundController.handleSceneActivityChanged(.active)
+            if case .connected(let connectedSession) = state {
+                evaluateForegroundSessionHealth(
+                    connectedSession: connectedSession,
+                    elapsedBackgroundSeconds: snapshot.elapsedBackgroundSeconds,
+                    didExpire: snapshot.didExpire
+                )
+            }
+            lifecycleCoordinator.handleScenePhase(.active)
         @unknown default:
-            break
+            lifecycleCoordinator.handleScenePhase(AppLifecyclePhase(phase))
         }
+    }
+
+    func setAutoReconnect(_ value: Bool) {
+        var next = backgroundSessionSettings
+        next.autoReconnect = value
+        applyBackgroundSessionSettings(next)
+    }
+
+    func setNotifyImGroup(_ value: Bool) {
+        var next = backgroundSessionSettings
+        next.notifyImGroup = value
+        applyBackgroundSessionSettings(next)
+    }
+
+    func setNotifyLocalChat(_ value: Bool) {
+        var next = backgroundSessionSettings
+        next.notifyLocalChat = value
+        applyBackgroundSessionSettings(next)
+    }
+
+    func setKeepConnection(_ value: Bool) {
+        var next = backgroundSessionSettings
+        next.keepConnection = value
+        applyBackgroundSessionSettings(next)
+    }
+
+    private func applyBackgroundSessionSettings(_ next: BackgroundSessionPolicy.Settings) {
+        backgroundSessionSettings = next
+        backgroundController.updateSettings(next)
+        if !backgroundController.backgroundTaskActive {
+            stopBackgroundChatPolling()
+        }
+    }
+
+    private func makeBackgroundController() -> BackgroundSessionLifecycleController {
+        BackgroundSessionLifecycleController(
+            defaults: .standard,
+            beginBackgroundTask: { [weak self] in
+                self?.beginBackgroundGraceTask() ?? false
+            },
+            endBackgroundTask: { [weak self] in
+                self?.endBackgroundGraceTask()
+            },
+            postNotification: { [weak self] payload in
+                self?.postLocalNotification(payload)
+            },
+            requestNotificationAuth: { [weak self] in
+                self?.requestNotificationAuthorizationIfNeeded()
+            },
+            currentConnectionState: { [weak self] in
+                self?.currentCoreConnectionState() ?? .disconnected
+            },
+            isNeedsMfa: { [weak self] in
+                guard let self else { return false }
+                if case .needsMfa = self.state { return true }
+                return false
+            },
+            isLoginFailed: { [weak self] in
+                guard let self else { return false }
+                if case .failed = self.state { return true }
+                return false
+            },
+            performRelogin: { [weak self] gridKey, name, secret, request in
+                guard let self else { return }
+                self.session?.voice.engine = nil
+                self.voiceEngine?.release()
+                self.voiceEngine = nil
+                self.session = nil
+                self.sessionCreatedAt = nil
+                self.state = .idle
+                self.login(
+                    grid: Self.grid(forKey: gridKey),
+                    name: name,
+                    password: secret,
+                    start: request.start,
+                    mfaToken: request.mfaToken,
+                    rememberName: self.rememberName
+                )
+            },
+            onReloginStateChanged: { [weak self] active, statusText, attempt in
+                guard let self else { return }
+                self.isAutoReconnecting = active
+                self.reconnectingStatusText = statusText
+                self.reconnectingAttempt = attempt
+            },
+            onReloginGaveUp: { [weak self] in
+                guard let self else { return }
+                if case .connected = self.state { return }
+                if case .needsMfa = self.state { return }
+                self.state = .idle
+            }
+        )
+    }
+
+    private func currentCoreConnectionState() -> BackgroundSessionPolicy.ConnectionState {
+        if let session {
+            if let raw = session.state.value_ {
+                switch String(describing: raw).uppercased() {
+                case "CONNECTED": return .connected
+                case "CONNECTING": return .connecting
+                case "RECONNECTING": return .reconnecting
+                case "LOGGING_OUT": return .loggingOut
+                case "DISCONNECTED": return .disconnected
+                default: break
+                }
+            }
+            if case .connected = state { return .connected }
+            if case .working = state { return .connecting }
+            return .disconnected
+        }
+        switch state {
+        case .working: return .connecting
+        case .connected, .disconnected, .idle, .failed, .needsMfa: return .disconnected
+        }
+    }
+
+    private func beginBackgroundGraceTask() -> Bool {
+        guard backgroundTaskID == .invalid else { return true }
+        let id = UIApplication.shared.beginBackgroundTask(
+            withName: "app.linkpoint.viewer.background-grace"
+        ) { [weak self] in
+            Task { @MainActor in
+                self?.stopBackgroundChatPolling()
+                self?.backgroundController.handleBackgroundTaskExpired()
+            }
+        }
+        guard id != .invalid else { return false }
+        backgroundTaskID = id
+        return true
+    }
+
+    private func endBackgroundGraceTask() {
+        stopBackgroundChatPolling()
+        guard backgroundTaskID != .invalid else { return }
+        let id = backgroundTaskID
+        backgroundTaskID = .invalid
+        UIApplication.shared.endBackgroundTask(id)
+    }
+
+    private func startBackgroundChatPollingIfNeeded() {
+        guard backgroundChatPollTask == nil else { return }
+        backgroundChatPollTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                guard let self, !Task.isCancelled else { break }
+                guard self.backgroundController.sceneActivity == .background,
+                      self.backgroundTaskID != .invalid,
+                      self.session != nil else { break }
+                self.refreshGroupChat()
+            }
+        }
+    }
+
+    private func stopBackgroundChatPolling() {
+        backgroundChatPollTask?.cancel()
+        backgroundChatPollTask = nil
+    }
+
+    private func evaluateBackgroundNotifications(
+        chatRows: [linkpoint_base.ChatEntry],
+        groupIds: Set<UUID>,
+        membershipNames: [String: String]
+    ) {
+        var nonGroupInputs: [BackgroundSessionChatInput] = []
+        var groupedInputs: [String: [BackgroundSessionGroupInput]] = [:]
+
+        for entry in chatRows {
+            if entry.kind == linkpoint_base.ChatKind.im,
+               let sessionId = entry.sessionId,
+               let groupId = UUID(uuidString: "\(sessionId)"),
+               groupIds.contains(groupId) {
+                let gid = groupId.uuidString
+                groupedInputs[gid, default: []].append(BackgroundSessionGroupInput(
+                    groupID: gid,
+                    outgoing: entry.outgoing,
+                    fromName: entry.fromName,
+                    text: entry.text
+                ))
+            } else {
+                let mappedKind: BackgroundSessionPolicy.ChatKind
+                if entry.kind == linkpoint_base.ChatKind.im {
+                    mappedKind = .im
+                } else if entry.kind == linkpoint_base.ChatKind.objectIm {
+                    mappedKind = .objectIm
+                } else if entry.kind == linkpoint_base.ChatKind.local {
+                    mappedKind = .local
+                } else {
+                    mappedKind = .system
+                }
+                let key = entry.sessionId.map { "\($0)" }
+                    ?? entry.fromId.map { "\($0)" }
+                nonGroupInputs.append(BackgroundSessionChatInput(
+                    id: entry.id,
+                    kind: mappedKind,
+                    outgoing: entry.outgoing,
+                    fromName: entry.fromName,
+                    text: entry.text,
+                    sessionKey: key
+                ))
+            }
+        }
+
+        backgroundController.evaluateIncomingMessages(
+            chatEntries: nonGroupInputs,
+            groupEntriesByGroup: groupedInputs,
+            groupNames: membershipNames
+        )
+    }
+
+    func requestNotificationAuthorizationIfNeeded() {
+        guard backgroundSessionSettings.notifyImGroup || backgroundSessionSettings.notifyLocalChat else {
+            return
+        }
+        UNUserNotificationCenter.current().getNotificationSettings { settings in
+            guard settings.authorizationStatus == .notDetermined else { return }
+            UNUserNotificationCenter.current().requestAuthorization(
+                options: [.alert, .sound, .badge]
+            ) { _, _ in }
+        }
+    }
+
+    private func postLocalNotification(_ payload: BackgroundSessionNotificationPayload) {
+        let content = UNMutableNotificationContent()
+        content.title = payload.title
+        content.body = payload.body
+        content.sound = .default
+        content.threadIdentifier = payload.threadIdentifier
+        let request = UNNotificationRequest(
+            identifier: payload.identifier,
+            content: content,
+            trigger: nil
+        )
+        UNUserNotificationCenter.current().add(request, withCompletionHandler: nil)
+    }
+
+    /// Inspects the active `ViewerSession` connection state when returning
+    /// to the foreground so a session that died while suspended is torn down
+    /// cleanly instead of leaving stale UI in place.
+    private func currentLifecycleSessionStatus() -> LifecycleSessionStatus {
+        guard case .connected = state else {
+            return .none
+        }
+        guard let session else {
+            return .disconnected
+        }
+        if let connectionState = session.state.value_ as? linkpoint_base.ConnectionState,
+           connectionState == linkpoint_base.ConnectionState.disconnected {
+            return .disconnected
+        }
+        return .connected
+    }
+
+    private func beginSessionBackgroundTask() {
+        guard backgroundTaskTracker.prepareForBackground(isConnected: true, now: Date()) else { return }
+        let taskId = UIApplication.shared.beginBackgroundTask(
+            withName: BackgroundGraceReconnectPolicy.backgroundTaskName
+        ) { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.handleBackgroundTaskExpiration()
+            }
+        }
+        let rawId = taskId == .invalid
+            ? BackgroundGraceReconnectPolicy.invalidTaskIdentifier
+            : taskId.rawValue
+        if let previousId = backgroundTaskTracker.recordStartedTask(id: rawId) {
+            UIApplication.shared.endBackgroundTask(UIBackgroundTaskIdentifier(rawValue: previousId))
+        }
+    }
+
+    private func handleBackgroundTaskExpiration() {
+        if let taskId = backgroundTaskTracker.handleExpiration() {
+            UIApplication.shared.endBackgroundTask(UIBackgroundTaskIdentifier(rawValue: taskId))
+        }
+    }
+
+    private func clearReconnectContextAndBackgroundTask() {
+        reconnectContext = nil
+        foregroundWatchdogTask?.cancel()
+        foregroundWatchdogTask = nil
+        if let taskId = backgroundTaskTracker.resetForLogoutOrTermination() {
+            UIApplication.shared.endBackgroundTask(UIBackgroundTaskIdentifier(rawValue: taskId))
+        }
+    }
+
+    private var isCoreSessionConnected: Bool {
+        guard let session else { return false }
+        if let connectionState = session.state.value_ as? linkpoint_base.ConnectionState {
+            return connectionState == linkpoint_base.ConnectionState.connected
+        }
+        return true
+    }
+
+    private func evaluateForegroundSessionHealth(
+        connectedSession: ConnectedSession,
+        elapsedBackgroundSeconds: TimeInterval?,
+        didExpire: Bool
+    ) {
+        foregroundWatchdogTask?.cancel()
+        foregroundWatchdogTask = nil
+
+        let decision = BackgroundGraceReconnectPolicy.evaluateForegroundHealth(
+            coreIsConnected: isCoreSessionConnected,
+            elapsedBackgroundSeconds: elapsedBackgroundSeconds,
+            didExpire: didExpire
+        )
+        switch decision {
+        case .stayConnectedAndRefresh(let scheduleWatchdogRecheck):
+            refreshLiveSessionSurfaces()
+            if scheduleWatchdogRecheck {
+                scheduleForegroundWatchdogRecheck(connectedSession: connectedSession)
+            }
+        case .transitionToDisconnected(let reasonKey):
+            transitionToRecoverableDisconnected(
+                connectedSession: connectedSession,
+                reasonKey: reasonKey
+            )
+        }
+    }
+
+    private func scheduleForegroundWatchdogRecheck(connectedSession: ConnectedSession) {
+        let delayNs = UInt64(BackgroundGraceReconnectPolicy.watchdogRecheckDelaySeconds * 1_000_000_000)
+        foregroundWatchdogTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: delayNs)
+            guard let self, !Task.isCancelled else { return }
+            guard case .connected(let current) = self.state, current == connectedSession else { return }
+            if !self.isCoreSessionConnected {
+                self.transitionToRecoverableDisconnected(
+                    connectedSession: current,
+                    reasonKey: BackgroundGraceReconnectPolicy.disconnectedNoResponseKey
+                )
+            }
+        }
+    }
+
+    private func transitionToRecoverableDisconnected(
+        connectedSession: ConnectedSession,
+        reasonKey: String
+    ) {
+        foregroundWatchdogTask?.cancel()
+        foregroundWatchdogTask = nil
+        if let liveSession = session {
+            // Release the dead core session without resetting bridge
+            // state to `.idle` or clearing `reconnectContext`.
+            liveSession.logout { _ in }
+            session = nil
+            sessionCreatedAt = nil
+        }
+        state = .disconnected(DisconnectedSession(
+            session: connectedSession,
+            reasonKey: reasonKey,
+            isReconnecting: false,
+            needsPassword: !(reconnectContext?.hasPassword ?? false),
+            needsMfa: false,
+            errorMessage: nil
+        ))
+    }
+
+    /// Refreshes live in-session surfaces after returning to `.active`
+    /// within the background grace window.
+    func refreshLiveSessionSurfaces() {
+        guard case .connected = state else { return }
+        refreshVoiceAvailability()
+        refreshModerationContext()
+        refreshVoiceParticipants()
+        refreshNearbyRecordingConsent()
+        refreshScriptDialogs()
+        refreshGroupChat()
+        refreshTeleportSession()
+        refreshDiagnosticsState()
     }
 
     // MARK: - Device id (Keychain)
@@ -9205,57 +10583,22 @@ final class SessionBridge: ObservableObject {
     /// Keychain, not UserDefaults: it must survive app updates and
     /// must not be trivially readable alongside the preferences.
     private var deviceId: String {
-        if let existing = keychainRead(service: "linkpoint.device-id", account: "device") {
-            return existing
+        KeychainStore.shared.readOrCreate(
+            service: "linkpoint.device-id",
+            account: "device"
+        ) {
+            UUID().uuidString
         }
-        let fresh = UUID().uuidString
-        keychainWrite(fresh, service: "linkpoint.device-id", account: "device")
-        return fresh
     }
 
     // MARK: - MFA hash (Keychain)
 
     private func mfaHash(gridKey: String, name: String) -> String {
-        keychainRead(service: "linkpoint.mfa-hash", account: "\(gridKey):\(name)") ?? ""
+        KeychainStore.shared.read(service: "linkpoint.mfa-hash", account: "\(gridKey):\(name)") ?? ""
     }
 
     private func saveMfaHash(_ hash: String, gridKey: String, name: String) {
-        keychainWrite(hash, service: "linkpoint.mfa-hash", account: "\(gridKey):\(name)")
-    }
-
-    // MARK: - Keychain helpers (default access group)
-
-    private func keychainRead(service: String, account: String) -> String? {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
-            kSecReturnData as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne,
-        ]
-        var item: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
-              let data = item as? Data,
-              let value = String(data: data, encoding: .utf8) else {
-            return nil
-        }
-        return value
-    }
-
-    private func keychainWrite(_ value: String, service: String, account: String) {
-        guard let data = value.data(using: .utf8) else { return }
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
-        ]
-        if SecItemCopyMatching(query as CFDictionary, nil) == errSecSuccess {
-            SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
-        } else {
-            var attributes = query
-            attributes[kSecValueData as String] = data
-            SecItemAdd(attributes as CFDictionary, nil)
-        }
+        KeychainStore.shared.write(hash, service: "linkpoint.mfa-hash", account: "\(gridKey):\(name)")
     }
 }
 
@@ -9269,7 +10612,7 @@ enum InventoryBridgeError: LocalizedError {
     case noSession
     case noTrashFolder
     case noViewerAssetCap
-    case badCapUrl(String)
+    case badCapUrl
     case notecardFetchFailed(Int)
     case invalidCreatedFolderId
     /// D342.4: notecard create/save needs the base
@@ -9284,8 +10627,8 @@ enum InventoryBridgeError: LocalizedError {
             return "This grid has no Trash folder."
         case .noViewerAssetCap:
             return "This region does not offer the ViewerAsset capability."
-        case .badCapUrl(let cap):
-            return "The ViewerAsset capability URL is not usable: \(cap)"
+        case .badCapUrl:
+            return "The ViewerAsset capability URL is not usable."
         case .notecardFetchFailed(let status):
             return "Could not download notecard (HTTP \(status))."
         case .invalidCreatedFolderId:
@@ -9465,15 +10808,31 @@ extension SessionBridge: MovementDispatchFeed, MovementSessionSink {
     /// stays `.pendingBaseGapB346_1` until the base verb lands.
     /// When it lands, this is the one place that gains the send.
     func setMovement(_ state: MovementControlState) {
+        let currentMovementAutoPilot: MovementAutoPilotState
+        switch movementAutoPilotState {
+        case .idle:
+            currentMovementAutoPilot = .idle
+        case .following:
+            currentMovementAutoPilot = .following
+        case .walkingTo:
+            currentMovementAutoPilot = .walkingTo
+        }
         let applied = MovementSessionApply.apply(
             state,
             alwaysRun: quickPrefsAlwaysRun,
-            currentAutoPilot: movementAutoPilotState,
+            currentAutoPilot: currentMovementAutoPilot,
             isSeated: movementLocomotion.isSeated)
-        movementAutoPilotState = applied.autoPilot
+        if applied.autoPilot == .idle {
+            movementAutoPilotState = .idle
+            radarAutoPilotEngine.stop()
+        }
         movementLocomotion = applied.locomotion
         movementBodyYaw = applied.bodyYaw
+        hasVerifiedHeadingYaw = true
         lastDispatchedMovement = state
+        if !state.fromAutoPilot && state.hasInput {
+            onManualMovement?(state.forward, state.strafe, state.up, state.turn)
+        }
     }
 
     /// Start the W1 dispatch loop. Called by the future world view
@@ -9561,5 +10920,220 @@ extension SessionBridge {
     /// is not running.
     func movementTapStep(_ channel: MovementStepPulse.Channel, direction: Int) {
         movementDispatchLoop?.tapStep(channel, direction: direction)
+    }
+}
+
+// MARK: - WearablesTransport conformance
+
+extension SessionBridge: WearablesTransport {
+    var isConnected: Bool {
+        if case .connected = state { return true }
+        return false
+    }
+
+    var hasCircuit: Bool {
+        isConnected && session != nil
+    }
+
+    /// `linkpoint-base` does not yet export live wearable packet verbs
+    /// (`AgentWearablesRequest`, `AgentWearablesUpdate`,
+    /// `AgentIsNowWearing`, `AgentSetAppearance`,
+    /// `RezSingleAttachmentFromInv`, `ObjectDetach`). Keep this false
+    /// so live packet-backed actions gate cleanly while COF inspection
+    /// and save-outfit creation run against existing inventory verbs.
+    var supportsLiveWearablePackets: Bool { false }
+
+    var currentInventorySnapshot: InventorySnapshot {
+        inventorySnapshot
+    }
+
+    func canAddOutfit(layer: String?) -> Bool {
+        _ = layer
+        return true
+    }
+
+    func canRemoveOutfit(layer: String?) -> Bool {
+        _ = layer
+        return true
+    }
+
+    func canDetach(itemId: UUID) -> Bool {
+        _ = itemId
+        return true
+    }
+
+    func sendAgentWearablesRequest() async -> Bool {
+        guard supportsLiveWearablePackets, hasCircuit else { return false }
+        return false
+    }
+
+    func sendAgentWearablesUpdate(
+        serial: Int64,
+        wearables: [WearableResolutionPolicy.Worn]
+    ) async -> Bool {
+        _ = serial
+        _ = wearables
+        guard supportsLiveWearablePackets, hasCircuit else { return false }
+        return false
+    }
+
+    func sendAgentIsNowWearing(
+        wearables: [WearableResolutionPolicy.Worn]
+    ) async -> Bool {
+        _ = wearables
+        guard supportsLiveWearablePackets, hasCircuit else { return false }
+        return false
+    }
+
+    func sendAgentSetAppearance() async -> Bool {
+        guard supportsLiveWearablePackets, hasCircuit else { return false }
+        return false
+    }
+
+    func rezSingleAttachmentFromInv(
+        itemId: UUID,
+        name: String,
+        description: String,
+        attachPoint: Int
+    ) async -> Bool {
+        _ = itemId
+        _ = name
+        _ = description
+        _ = attachPoint
+        guard supportsLiveWearablePackets, hasCircuit else { return false }
+        return false
+    }
+
+    func detachObject(itemId: UUID) async -> Bool {
+        _ = itemId
+        guard supportsLiveWearablePackets, hasCircuit else { return false }
+        return false
+    }
+
+    func fetchInventoryFolder(id: UUID) async throws {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            fetchInventoryFolder(id: id) { error in
+                if let error {
+                    continuation.resume(throwing: error)
+                } else {
+                    continuation.resume()
+                }
+            }
+        }
+    }
+
+    func createInventoryFolder(parentId: UUID, name: String) async throws -> UUID {
+        guard case .connected = state, let session,
+              let parent = Uuid.companion.parse(text: parentId.uuidString) else {
+            throw InventoryBridgeError.noSession
+        }
+        return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<UUID, Error>) in
+            session.createInventoryFolder(parentId: parent, name: name, typeDefault: -1) { createdId, error in
+                if let error {
+                    continuation.resume(throwing: error)
+                    return
+                }
+                let createdUUID = createdId.flatMap { UUID(uuidString: "\($0)") }
+                guard let validId = createdUUID,
+                      InventorySnapshot.isValidCreatedFolderId(validId, parentId: parentId) else {
+                    continuation.resume(throwing: InventoryBridgeError.invalidCreatedFolderId)
+                    return
+                }
+                continuation.resume(returning: validId)
+            }
+        }
+    }
+
+    func createInventoryLink(
+        folderId: UUID,
+        targetId: UUID,
+        assetType: Int,
+        invType: Int,
+        name: String,
+        description: String
+    ) async -> UUID {
+        guard case .connected = state, let session,
+              let cap = (session.capabilities.value_ as? [String: String])?["InventoryAPIv3"],
+              !cap.isEmpty else {
+            let outcome = AgentWearablesCofSyncPolicy.createLinkOutcome(
+                aisSucceeded: false, aisIdExtracted: false,
+                udpSent: false, returnedIdParses: false)
+            return outcome == .targetIdFallback ? targetId : UUID()
+        }
+
+        let trimmedCap = cap.hasSuffix("/") ? String(cap.dropLast()) : cap
+        guard let url = URL(string: "\(trimmedCap)/category/\(folderId.uuidString.lowercased())") else {
+            return UUID()
+        }
+
+        let payload: [String: Any] = [
+            "links": [[
+                "linked_id": targetId.uuidString.lowercased(),
+                "type": assetType,
+                "inv_type": invType,
+                "name": AgentWearablesCofSyncPolicy.linkNameTruncated(name),
+                "desc": description,
+            ]],
+        ]
+        guard let body = try? JSONSerialization.data(withJSONObject: payload) else {
+            return UUID()
+        }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/llsd+json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = body
+
+        do {
+            let (data, response) = try await URLSession.shared.data(for: request)
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            let ok = (200...299).contains(status)
+            let extracted = Self.extractAisLinkUUID(from: data)
+            let outcome = AgentWearablesCofSyncPolicy.createLinkOutcome(
+                aisSucceeded: ok,
+                aisIdExtracted: extracted != nil,
+                udpSent: false,
+                returnedIdParses: true)
+            switch outcome {
+            case .aisReturnedId:
+                return extracted ?? targetId
+            case .targetIdFallback:
+                return targetId
+            case .freshRandomId:
+                return UUID()
+            }
+        } catch {
+            return UUID()
+        }
+    }
+
+    func deleteInventoryItem(itemId: UUID) async -> Bool {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+            removeInventoryItem(itemId: itemId) { error in
+                continuation.resume(returning: error == nil)
+            }
+        }
+    }
+
+    func refreshInventorySnapshot() async -> InventorySnapshot {
+        let refresh: () -> Void = self.refreshInventorySnapshot
+        refresh()
+        return inventorySnapshot
+    }
+
+    private static func extractAisLinkUUID(from data: Data) -> UUID? {
+        guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return nil
+        }
+        if let idStr = obj["item_id"] as? String, let uuid = UUID(uuidString: idStr) {
+            return uuid
+        }
+        if let links = obj["links"] as? [[String: Any]],
+           let first = links.first,
+           let idStr = (first["item_id"] as? String) ?? (first["id"] as? String),
+           let uuid = UUID(uuidString: idStr) {
+            return uuid
+        }
+        return nil
     }
 }

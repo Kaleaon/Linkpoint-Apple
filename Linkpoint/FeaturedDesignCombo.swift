@@ -32,11 +32,9 @@
 // - Swatch dots are the trunk's three tokens (`bg`, `pri`, `sec`
 //   — `AppearancePicker.kt:399-408`), 10 pt, from the combo's
 //   palette via `PaletteDef.color(_:)`.
-// - NO haptic on tap (D356-1): Android performs
-//   `HapticEffect.CHIP_TAP`, but iOS has no haptics infra
-//   (O115.1 stands) and neither `LayoutPackTile` nor
-//   `PaletteRow` performs one. The chip taps silently like
-//   every other tile in this sheet.
+// - Gated haptic on tap: performs `.selection` feedback via
+//   `.gatedSensoryFeedback`, respecting `@Environment(\.hapticsEnabled)`
+//   (Graphics & Quality → Haptic feedback).
 // - The strip mounts between the live preview card (staged-350)
 //   and the "Layout pack" header — the trunk order
 //   (`AppearancePicker.kt:175-193`): card, combos strip,
@@ -198,10 +196,23 @@ struct FeaturedDesignCombosStrip: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
+            #if canImport(UIKit)
+            AccessibleSectionHeader(
+                "Featured Design Combos",
+                level: .h2,
+                useThemeHeaderCasing: true,
+                font: .subheadline,
+                fontWeight: .semibold,
+                foregroundColor: theme.scheme.primary.color
+            )
+            #else
             Text(theme.header("Featured Design Combos"))
-                .font(.subheadline)
+                .linkpointFont(.subheadline)
                 .fontWeight(.semibold)
                 .foregroundStyle(theme.scheme.primary.color)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityHeading(.h2)
+            #endif
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(FeaturedDesignCombos.all) { combo in
@@ -234,6 +245,7 @@ private struct FeaturedDesignComboChip: View {
     var onTap: () -> Void
 
     @Environment(\.linkpointTheme) private var theme
+    @State private var tapHapticCount = 0
 
     /// The combo's palette — resolved through `Palettes.byKey`,
     /// so an unknown key falls back to the first palette (`ink`),
@@ -243,7 +255,10 @@ private struct FeaturedDesignComboChip: View {
     private var shape: SettingsShape { SettingsThemeStyle.buttonShape(activeLayout) }
 
     var body: some View {
-        Button(action: onTap) {
+        Button(action: {
+            tapHapticCount += 1
+            onTap()
+        }) {
             HStack(spacing: 6) {
                 HStack(spacing: 2) {
                     ForEach(FeaturedDesignCombos.chipSwatchTokens, id: \.self) { token in
@@ -256,7 +271,7 @@ private struct FeaturedDesignComboChip: View {
                     }
                 }
                 Text(FeaturedDesignCombos.comboTitle(combo, activeLayout: activeLayout))
-                    .font(.subheadline)
+                    .linkpointFont(.subheadline)
                     .fontWeight(selected ? .bold : .medium)
                     .foregroundStyle(theme.scheme.onSurface.color)
                     .lineLimit(1)
@@ -273,6 +288,7 @@ private struct FeaturedDesignComboChip: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("featured_combo_\(combo.id)")
+        .gatedSensoryFeedback(.selection, trigger: tapHapticCount)
     }
 
     /// The chip border, drawn in the chip's own shape — the trunk

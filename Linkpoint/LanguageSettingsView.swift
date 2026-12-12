@@ -92,7 +92,8 @@ import SwiftUI
 /// (pre-login — the per-account file needs the remembered
 /// account, or the value is held pending for the next login).
 struct LanguageSettingsView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    var embeddedInNavigationStack: Bool = false
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.dismiss) private var dismiss
 
     /// The staged picker code — what Apply will save. Seeded
@@ -126,7 +127,16 @@ struct LanguageSettingsView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        if embeddedInNavigationStack {
+            content
+        } else {
+            NavigationStack {
+                content
+            }
+        }
+    }
+
+    private var content: some View {
             Form {
                 Section("shell.language.title") {
                     Picker(
@@ -139,7 +149,7 @@ struct LanguageSettingsView: View {
                     }
                     .accessibilityLabel("Language")
                     Text("The saved choice wins. \"System language\" follows this device; anything else is the language the viewer uses until you change it.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                     Toggle(
                         "shell.language.share_with_scripts",
@@ -147,7 +157,7 @@ struct LanguageSettingsView: View {
                     )
                     .accessibilityLabel("Share my language with scripts")
                     Text("shell.language.share_explainer")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                     // APPLY (D-LANG-3): the section's own button,
                     // never piggybacked on any SAVE CHANGES. The
@@ -162,30 +172,32 @@ struct LanguageSettingsView: View {
 
                 Section {
                     Text("Using \(LanguageResolverValue.nativeName(bridge.resolvedLanguageLabel)) (\(bridge.resolvedLanguageLabel)).")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                     if bridge.languagePreference.purgeCacheOnNextStartup {
                         Text("The language changed — the inventory-name cache will be purged on the next start so default item names retranslate. This device has no inventory-name cache yet, so the flag clears with nothing to purge.")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                 }
 
                 Section {
                     Text(pushStateText)
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                     if let statusLine {
                         Text(statusLine)
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                 }
             }
             .navigationTitle("shell.language.title")
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                if !embeddedInNavigationStack {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { dismiss() }
+                    }
                 }
             }
             .onAppear {
@@ -194,7 +206,6 @@ struct LanguageSettingsView: View {
             .onChange(of: bridge.languagePreference) { _, _ in
                 seedStaged()
             }
-        }
     }
 
     /// Seed the staged values from the saved preference — on

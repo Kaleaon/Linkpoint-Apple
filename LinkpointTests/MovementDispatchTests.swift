@@ -14,7 +14,11 @@
 // are called on the main actor, exactly as the bridge calls them.
 
 import XCTest
+#if canImport(LinkpointCore)
+@testable import LinkpointCore
+#else
 @testable import Linkpoint
+#endif
 
 @MainActor
 final class MovementDispatchTests: XCTestCase {
@@ -388,18 +392,18 @@ final class MovementDispatchTests: XCTestCase {
         }
     }
 
-    func testPulseMappingTurnOrbitIsPlus008BothWays() {
+    func testPulseMappingTurnOrbitIsPlus008BothWays() throws {
         // The trunk passes KEY_TAP_TURN_RAD (+0.08) as `orbitStepRad`
         // for BOTH turns and multiplies by `dir` in `pulseTurnStep`
         // — the mapping carries the magnitude, the loop applies
         // the direction. A signed mapping here would double-negate
         // TURN_RIGHT (this test pins the fix).
         XCTAssertEqual(
-            MovementPulseMapping.step(for: .turnLeft)?.orbitStepRad, 0.08, accuracy: 0.0001)
+            try XCTUnwrap(MovementPulseMapping.step(for: .turnLeft)?.orbitStepRad), 0.08, accuracy: 0.0001)
         XCTAssertEqual(
-            MovementPulseMapping.step(for: .turnRight)?.orbitStepRad, 0.08, accuracy: 0.0001)
+            try XCTUnwrap(MovementPulseMapping.step(for: .turnRight)?.orbitStepRad), 0.08, accuracy: 0.0001)
         XCTAssertEqual(
-            MovementPulseMapping.step(for: .moveForward)?.orbitStepRad, 0, accuracy: 0.0001)
+            try XCTUnwrap(MovementPulseMapping.step(for: .moveForward)?.orbitStepRad), 0, accuracy: 0.0001)
     }
 
     func testPulseMappingIgnoresNonMovementActions() {
@@ -431,7 +435,7 @@ final class MovementDispatchTests: XCTestCase {
         let (feed, sink, loop) = makeLoop()
         feed.movementAxes = WorldInputAxes(moveForward: 1)
         loop.tick(stepMs: 16)
-        XCTAssertEqual(sink.receceived.count, 1)
+        XCTAssertEqual(sink.received.count, 1)
         feed.movementAxes = WorldInputAxes()
         loop.tick(stepMs: 16)
         XCTAssertEqual(sink.received.count, 2)
