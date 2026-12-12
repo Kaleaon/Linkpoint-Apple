@@ -17,6 +17,7 @@
 import SwiftUI
 
 struct BugReportsView: View {
+    var embeddedInNavigationStack: Bool = false
     @EnvironmentObject private var bridge: SessionBridge
     @Environment(\.openURL) private var openURL
     @State private var manualTitle = ""
@@ -28,7 +29,16 @@ struct BugReportsView: View {
     @State private var githubNotice: String?
 
     var body: some View {
-        NavigationStack {
+        if embeddedInNavigationStack {
+            content
+        } else {
+            NavigationStack {
+                content
+            }
+        }
+    }
+
+    private var content: some View {
             List {
                 Section("Status") {
                     Text("\(bridge.diagnosticsPendingCount) report(s) queued on this device")
@@ -174,7 +184,6 @@ struct BugReportsView: View {
             .sheet(item: $sharePayload) { payload in
                 CrashReportShareSheet(text: payload.fullMarkdown)
             }
-        }
     }
 
     /// One queued report to GitHub (PR #20): the payload is
