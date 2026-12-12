@@ -48,7 +48,7 @@ import SwiftUI
 /// the value is held pending for the next login).
 struct AccessibilitySettingsView: View {
     var embeddedInNavigationStack: Bool = false
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.dismiss) private var dismiss
 
     /// Staged values — what Apply will save. Seeded from
@@ -65,6 +65,7 @@ struct AccessibilitySettingsView: View {
     /// first Apply. A failed write reports here and the
     /// session value is unchanged.
     @State private var statusLine: String?
+    @State private var statusIsError = false
 
     /// True when the staged values differ from the saved
     /// settings, or a field-of-view reset is staged — the
@@ -112,7 +113,7 @@ struct AccessibilitySettingsView: View {
                     }
                     .accessibilityLabel("Text size")
                     Text("System follows this device's Dynamic Type. Large and Extra Large apply the shell multiplier on top of it — body text 16 pt renders at \(effectiveSize(base: 16)) pt at your pick.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
 
@@ -124,7 +125,7 @@ struct AccessibilitySettingsView: View {
                     }
                     .accessibilityLabel("Colourblind preset")
                     Text("One Okabe-Ito cue mapping for every preset — cues are recoloured, never filtered. This shell has no chat screen yet, so no cue is recoloured in this build; the preset is saved and chat name colours will use it when the chat screen lands.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
 
@@ -133,7 +134,7 @@ struct AccessibilitySettingsView: View {
                         .disabled(true)
                         .accessibilityLabel("High contrast (unavailable)")
                     Text("High-contrast theme arrives with the Ktheme mint.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
 
@@ -141,7 +142,7 @@ struct AccessibilitySettingsView: View {
                     Toggle("Reduce motion", isOn: $stagedReduceMotion)
                         .accessibilityLabel("Reduce motion")
                     Text("On: UI transitions become crossfades — no parallax, no camera bob. Interaction feedback still shows. The 0.2 s light fade is a light, not UI motion, and is unchanged.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
 
@@ -151,31 +152,31 @@ struct AccessibilitySettingsView: View {
                     }
                     .accessibilityLabel("Remap keys and buttons")
                     Text("Keyboard table with a hold/toggle column and a conflict banner. Rebinding a key needs the keyboard/controller input path — that wiring is a follow-up; hold/toggle choices save now.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
 
                 Section("Comfort field of view") {
                     Text("Active preset “\(bridge.cameraPresetSettings.activePreset().name)” — field of view \(String(format: "%.1f", activeFovDegrees))°.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                     Toggle("Reset to Standard (60°) on Apply", isOn: $stagedResetFovToStandard)
                         .disabled(fovAlreadyStandard)
                         .accessibilityLabel("Reset field of view to Standard on Apply")
                     Text("Standard is the official 60° field of view. Narrow is not offered until the camera-preset range pins its value.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
 
                 Section("Live captions") {
                     Text("Live captions unavailable — the voice engine has no audio tap. iOS Live Captions (in iOS Settings > Accessibility) covers calls.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
 
                 Section("Screen reader") {
                     Text("Screen reader: VoiceOver reads native controls. For a text-only session, enable Text Mode — the text client is the screen-reader half (U-60).")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
 
@@ -191,12 +192,10 @@ struct AccessibilitySettingsView: View {
                     .disabled(!hasStagedChange)
                     .accessibilityLabel("Apply accessibility settings")
                     Text("Saved for this account. The grid is told when the U-74 base half lands — there is no session push in this build.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                     if let statusLine {
-                        Text(statusLine)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
+                        AccessibleStatusBanner(statusLine, role: statusIsError ? .error : .status)
                     }
                 }
             }
@@ -245,25 +244,32 @@ struct AccessibilitySettingsView: View {
         case .saved:
             break
         case .saveFailed:
+            statusIsError = true
             statusLine = "Could not save the accessibility settings."
             return
         }
         if stagedResetFovToStandard {
             switch bridge.applyComfortFovStandard() {
             case .applied:
+                statusIsError = false
                 statusLine = "Accessibility settings saved for this account — field of view reset to Standard (60°)."
             case .savedOffline:
+                statusIsError = false
                 statusLine = "Accessibility settings saved for this account — field of view reset to Standard (60°), applied when you connect."
             case .alreadyStandard:
+                statusIsError = false
                 statusLine = "Accessibility settings saved for this account — the field of view was already Standard."
             case .noAccount:
+                statusIsError = false
                 statusLine = "Accessibility settings saved for this account — no account to reset the field of view for yet."
             case .saveFailed:
+                statusIsError = true
                 statusLine = "Accessibility settings saved, but the field-of-view reset could not be saved."
                 stagedResetFovToStandard = false
                 return
             }
         } else {
+            statusIsError = false
             statusLine = "Accessibility settings saved for this account."
         }
         stagedResetFovToStandard = false
@@ -284,8 +290,7 @@ struct AccessibilitySettingsView: View {
 /// GameController / UIKeyCommand input path — no capture
 /// button is shipped that cannot capture.
 struct AccessibilityRemapView: View {
-    @EnvironmentObject private var bridge: SessionBridge
-    @Environment(\.dismiss) private var dismiss
+    @Environment(SessionBridge.self) private var bridge
 
     /// The staged table — what Apply will save. Seeded
     /// from the bridge on appear and whenever the saved
@@ -294,6 +299,7 @@ struct AccessibilityRemapView: View {
     /// The transient Apply status line, or nil before the
     /// first Apply.
     @State private var statusLine: String?
+    @State private var statusIsError = false
 
     /// The staged table's conflicts (action-vs-action —
     /// one key, two actions). Apply is blocked while any
@@ -304,26 +310,26 @@ struct AccessibilityRemapView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                if let first = conflicts.first {
+        Form {
+            if let first = conflicts.first {
                     Section("Conflict") {
-                        Text("“\(first.key)” is bound to \(first.labels.joined(separator: "” and “")) — the first action keeps the key and the other is unbound. Nothing is saved while a conflict stands.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
+                        AccessibleStatusBanner(
+                            "“\(first.key)” is bound to \(first.labels.joined(separator: "” and “")) — the first action keeps the key and the other is unbound. Nothing is saved while a conflict stands.",
+                            role: .warning
+                        )
                         Button("Replace — unbind \(first.labels.dropFirst().joined(separator: " and "))") {
                             replaceConflict(first)
                         }
                         .accessibilityLabel("Replace — unbind the other action")
                         Text("Swap (exchange the two bindings) arrives with key capture — it needs the rebound action's previous key to exchange, and there is no capture yet.")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                 }
 
                 Section("Keyboard — Avatar mode") {
                     Text("Live hardware keyboard and game controller rebinding is available in Settings → Controls. This legacy Accessibility remap table still saves hold/toggle choices per account.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                     ForEach(AccessibilityRemapAction.avatarActions, id: \.label) { action in
                         HStack {
@@ -342,7 +348,7 @@ struct AccessibilityRemapView: View {
                             .accessibilityLabel("\(action.label) hold or toggle")
                         } else {
                             Text("Hold only")
-                                .font(.footnote)
+                                .linkpointFont(.footnote)
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -356,28 +362,21 @@ struct AccessibilityRemapView: View {
                     .disabled(!conflicts.isEmpty || stagedTable == bridge.remapTable)
                     .accessibilityLabel("Apply remap table")
                     Text("Saved for this account, in the input mappings file. The effect waits on the keyboard/controller input path.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                     if let statusLine {
-                        Text(statusLine)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
+                        AccessibleStatusBanner(statusLine, role: statusIsError ? .error : .status)
                     }
                 }
             }
             .navigationTitle("Remap keys & buttons")
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                }
-            }
+            .navigationBarTitleDisplayMode(.inline)
             .onAppear {
                 stagedTable = bridge.remapTable
             }
             .onChange(of: bridge.remapTable) { _, _ in
                 stagedTable = bridge.remapTable
             }
-        }
     }
 
     /// A binding for one action's hold/toggle picker that
@@ -408,12 +407,15 @@ struct AccessibilityRemapView: View {
     /// guard, not the only one).
     private func applyStaged() {
         guard conflicts.isEmpty else {
+            statusIsError = true
             statusLine = "Resolve the key conflict first — nothing is saved while two actions share a key."
             return
         }
         if bridge.applyRemapTable(stagedTable) {
+            statusIsError = false
             statusLine = "Remap table saved for this account."
         } else {
+            statusIsError = true
             statusLine = "Could not save the remap table."
         }
     }

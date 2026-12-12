@@ -26,7 +26,6 @@ import UIKit
 ///   hosting starts (the engine picks the private Wi-Fi
 ///   address then).
 struct LocalRegionView: View {
-    @Environment(\.dismiss) private var dismiss
     @StateObject private var runtime = LocalRegionRuntime()
     @State private var shareable: Bool
 
@@ -35,11 +34,10 @@ struct LocalRegionView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
+        Form {
                 Section {
                     Text("A compact, single-region OpenSim-compatible sandbox with terrain, objects, local chat and a starter inventory. Resident names and inventory identities are saved on this device. After starting it, choose On-device Local Region on the login screen. Public-internet hosting, scripts and physics are not available in this first runtime.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 } header: {
                     Text("Your Local Region")
@@ -62,7 +60,7 @@ struct LocalRegionView: View {
                     )
                     .accessibilityIdentifier("settings_local_region_toggle")
                     Text("Hosting runs only while the app is in the foreground — iOS has no Android-style foreground service to keep a region listening in the background.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 } header: {
                     Text("Hosting")
@@ -84,7 +82,7 @@ struct LocalRegionView: View {
                     Text(shareable
                          ? "Other Linkpoint viewers on the same local network can visit."
                          : "Only this app on this device can connect.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 } header: {
                     Text("Access")
@@ -94,7 +92,7 @@ struct LocalRegionView: View {
                 Section {
                     HStack {
                         Text(runtime.pendingLoginURL)
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .textSelection(.enabled)
                         Spacer()
                         AccessibleCopyButton(
@@ -106,7 +104,7 @@ struct LocalRegionView: View {
                     if shareable {
                         HStack {
                             Text("Invite code: \(runtime.settings.inviteCode)")
-                                .font(.footnote)
+                                .linkpointFont(.footnote)
                                 .textSelection(.enabled)
                             Spacer()
                             AccessibleCopyButton(
@@ -116,11 +114,11 @@ struct LocalRegionView: View {
                             .accessibilityIdentifier("settings_local_region_copy_code")
                         }
                         Text("Add this login URL as a custom grid on the visiting Linkpoint, then use the invite code as its password. Anyone with the shared code can choose a resident name. Use trusted Wi-Fi only; traffic is not encrypted.")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     } else {
                         Text("The share address appears after the server starts. Visitors enter it as a custom grid login URL.")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                 } header: {
@@ -128,13 +126,6 @@ struct LocalRegionView: View {
                         .accessibilityAddTraits(.isHeader)
                 }
             }
-            .navigationTitle("Local Region")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
-                }
-            }
-        }
+            .linkpointSheetChrome(title: "Local Region")
     }
 }

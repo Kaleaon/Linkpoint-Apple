@@ -75,8 +75,7 @@ import SwiftUI
 /// writes, simulates, or smooths.
 struct AssetStreamingView: View {
     var embeddedInNavigationStack: Bool = false
-    @EnvironmentObject private var bridge: SessionBridge
-    @Environment(\.dismiss) private var dismiss
+    @Environment(SessionBridge.self) private var bridge
 
     /// "—" before the first real arrival (spec §3.2): nil is
     /// "no snapshot yet", never a measured zero.
@@ -103,22 +102,7 @@ struct AssetStreamingView: View {
     }
 
     var body: some View {
-        if embeddedInNavigationStack {
-            content
-        } else {
-            NavigationStack {
-                content
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button("Close") { dismiss() }
-                        }
-                    }
-            }
-        }
-    }
-
-    private var content: some View {
-            Form {
+        Form {
                 Section {
                     // The U-60 gate line (spec §3.2): the header
                     // reads the gate state from the snapshot, never
@@ -127,13 +111,13 @@ struct AssetStreamingView: View {
                     // suppressed, not empty.
                     if bridge.textModePreferences.noAssetFetch {
                         Text("Asset fetching off (text mode — U-60)")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                             .linkpointPoliteStatus("Asset fetching off, text mode")
                     }
                     if let staleLine {
                         Text(staleLine)
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                             .linkpointPoliteStatus(staleLine)
                     }
@@ -190,14 +174,14 @@ struct AssetStreamingView: View {
                     }
                     // Bandwidth-adaptation claim pending (spec §5.3).
                     Text(LocalizedStringKey("streaming.network.bandwidth_note"))
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                     LabeledContent("Disk Cache Capacity") {
                         Text("Displayed budget")
                             .foregroundStyle(.secondary)
                     }
                     Text(LocalizedStringKey("streaming.network.cache_budget_note"))
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 } header: {
                     Text("NETWORK")
@@ -212,13 +196,13 @@ struct AssetStreamingView: View {
                     // stay NOT CONNECTED until their fetchers are
                     // wired (U-69 surface, spec §3).
                     Text(LocalizedStringKey("streaming.cache.status_note"))
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                     // Persistent cache store landed in mirror cycle 75
                     // (StreamingCache.swift — DiskByteCache + AssetCacheManager,
                     // per-account Caches root, LRU eviction); fetchers not wired yet.
                     Text(LocalizedStringKey("streaming.cache.store_note"))
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 } header: {
                     Text("CACHE")
@@ -234,14 +218,14 @@ struct AssetStreamingView: View {
                     // -limit sentence is carried verbatim, so the
                     // M3 drag hint and tooltip inherit it unchanged.
                     Text(LocalizedStringKey("streaming.ondemand.limit_note"))
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                     Text(LocalizedStringKey("streaming.ondemand.availability_note"))
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                     // Mesh/material on-demand is a follow-up (O-U69-3).
                     Text(LocalizedStringKey("streaming.ondemand.scope_note"))
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 } header: {
                     Text("ON-DEMAND FETCH")
@@ -253,15 +237,15 @@ struct AssetStreamingView: View {
                 Section {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Streaming capabilities")
-                            .font(.headline)
-                            .accessibilityAddTraits(.isHeader)
+                            .linkpointFont(.headline)
+                            .linkpointHeading(.h3)
                         Text(LocalizedStringKey("streaming.capabilities.summary"))
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                         // Per-frame pump shares one tick with U-68 motion extrapolation
                         // beside lp_motion_tick() once both base halves land.
                         Text("\(String(localized: "streaming.capabilities.tick_prefix")) \(bridge.streamingTickStateLabel). \(String(localized: "streaming.capabilities.tick_detail"))")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                 } header: {
@@ -274,7 +258,10 @@ struct AssetStreamingView: View {
                     Text(LocalizedStringKey("streaming.capabilities.footer"))
                 }
             }
-            .navigationTitle("Asset Streaming")
+            .linkpointSheetChrome(
+                title: "Asset Streaming",
+                embeddedInNavigationStack: embeddedInNavigationStack
+            )
     }
 
     /// Pending counts while the U-60 gate is on: nil ("—") —
