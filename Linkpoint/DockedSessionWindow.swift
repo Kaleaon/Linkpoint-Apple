@@ -963,7 +963,8 @@ public final class DockedSessionWindow: ObservableObject {
 /// end-point); moving a sheet is a later gesture, not this chunk.
 public struct DockedSessionView: View {
     @ObservedObject public var window: DockedSessionWindow
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @State private var showingLegacyList = false
     @State private var pendingLegacyPanelId: String?
 
@@ -1070,7 +1071,7 @@ public struct DockedSessionView: View {
                 Menu {
                     ForEach(LayoutPacks.all, id: \.key) { pack in
                         Button {
-                            bridge.setLayout(pack.key)
+                            renderingSettingsStore.setLayout(pack.key)
                         } label: {
                             if pack.key == window.state.packKey {
                                 Label("\(pack.name) (\(pack.key))", systemImage: "checkmark")
@@ -1117,7 +1118,7 @@ public struct DockedSessionView: View {
                 }
 
                 Button(role: .destructive) {
-                    bridge.logout()
+                    lifecycleStore.logout()
                 } label: {
                     Text("Log out")
                         .linkpointFont(.caption, weight: .semibold)

@@ -614,7 +614,8 @@ private extension Array {
     /// confirmation review showing recipient name, object owner name,
     /// and exact L$ amount before transmitting `MoneyTransferRequest`.
     struct LindenPaymentView: View {
-        @Environment(SessionBridge.self) private var bridge
+        @Environment(SessionLifecycleStore.self) private var lifecycleStore
+        @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
         @Environment(\.locale) private var locale
         let target: PaymentTarget
         let onDismiss: () -> Void
@@ -638,10 +639,10 @@ private extension Array {
             LindenPaymentModalDefaults.evaluateDraft(
                 selectedPreset: selectedPreset,
                 customInput: customInput,
-                currentBalance: bridge.lindenBalance,
+                currentBalance: commerceInventoryStore.lindenBalance,
                 isResident: target.isResident,
                 targetId: target.targetId,
-                selfId: bridge.selfId,
+                selfId: lifecycleStore.selfId,
                 payPrice: payPrice
             )
         }
@@ -663,7 +664,7 @@ private extension Array {
             guard target.isResident == false else { return nil }
             // Nil when unknown — the view shows "—" and the submit
             // passes nil; never invent an owner name (O-PAY-2).
-            return bridge.paymentOwnerName(for: target)
+            return commerceInventoryStore.paymentOwnerName(for: target)
         }
 
         private var validationText: String? {
@@ -696,15 +697,15 @@ private extension Array {
                                     Text("Your Balance")
                                         .linkpointFont(.caption)
                                         .foregroundStyle(.secondary)
-                                    Text(bridge.lindenBalance.map { "L$ \($0)" } ?? "L$ —")
+                                    Text(commerceInventoryStore.lindenBalance.map { "L$ \($0)" } ?? "L$ —")
                                         .linkpointFont(.headline)
                                         .accessibilityLabel(
-                                            bridge.lindenBalance.map { "\($0) Linden dollars" } ?? "Balance unavailable"
+                                            commerceInventoryStore.lindenBalance.map { "\($0) Linden dollars" } ?? "Balance unavailable"
                                         )
                                         .accessibilityIdentifier("payment_current_balance")
                                 }
                                 Button("Refresh") {
-                                    bridge.refreshLindenBalance()
+                                    commerceInventoryStore.refreshLindenBalance()
                                 }
                                 .buttonStyle(.bordered)
                                 .controlSize(.small)
@@ -933,8 +934,8 @@ private extension Array {
                     )
                     confirmationRow(
                         label: "Balance After",
-                        value: bridge.lindenBalance.map { "L$ \($0 - confirmedAmount)" } ?? "L$ —",
-                        spokenValue: bridge.lindenBalance.map { "\($0 - confirmedAmount) Linden dollars" } ?? "Balance unavailable"
+                        value: commerceInventoryStore.lindenBalance.map { "L$ \($0 - confirmedAmount)" } ?? "L$ —",
+                        spokenValue: commerceInventoryStore.lindenBalance.map { "\($0 - confirmedAmount) Linden dollars" } ?? "Balance unavailable"
                     )
                     if target.isResident && !cleanNote.isEmpty {
                         confirmationRow(label: "Note", value: cleanNote)
@@ -990,7 +991,7 @@ private extension Array {
         }
 
         private func load() {
-            bridge.refreshLindenBalance()
+            commerceInventoryStore.refreshLindenBalance()
             switch target {
             case .resident:
                 loadingPayPrice = false
@@ -998,7 +999,7 @@ private extension Array {
             case .inWorldObject:
                 loadingPayPrice = true
                 payPricePresentation = nil
-                let outcome = bridge.requestObjectPayPrice(objectId: target.targetId, ownerId: target.ownerId)
+                let outcome = commerceInventoryStore.requestObjectPayPrice(objectId: target.targetId, ownerId: target.ownerId)
                 let presentation = LindenPaymentModalDefaults.payPricePresentation(for: outcome)
                 payPricePresentation = presentation
                 loadingPayPrice = false
@@ -1014,7 +1015,7 @@ private extension Array {
         }
 
         private func confirmSend(amount: Int, note: String) {
-            let result = bridge.submitConfirmedPayment(
+            let result = commerceInventoryStore.submitConfirmedPayment(
                 target: target,
                 amount: amount,
                 isResident: target.isResident,
@@ -1045,7 +1046,7 @@ private extension Array {
     /// target; notices with no target are rows, not buttons.
     struct BalanceAndPaymentsView: View {
         var embeddedInNavigationStack: Bool = false
-        @Environment(SessionBridge.self) private var bridge
+        @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
         @Environment(\.dismiss) private var dismiss
         @Environment(\.locale) private var locale
         @Environment(\.openURL) private var openURL
@@ -1068,7 +1069,7 @@ private extension Array {
                     }
                 }
             }
-            .onAppear { bridge.refreshLindenBalance() }
+            .onAppear { commerceInventoryStore.refreshLindenBalance() }
         }
 
         private var balanceContent: some View {
@@ -1080,14 +1081,14 @@ private extension Array {
                                 Text(AppLocalization.string(.paymentBalanceCurrent, locale: locale))
                                     .linkpointFont(.caption)
                                     .foregroundStyle(.secondary)
-                                Text(LindenPaymentModalDefaults.balancePillLabel(for: bridge.lindenBalance))
+                                Text(LindenPaymentModalDefaults.balancePillLabel(for: commerceInventoryStore.lindenBalance))
                                     .linkpointFont(.title3)
                                     .bold()
                                     .accessibilityIdentifier("balance_dialog_amount")
                             }
                             Spacer()
                             Button(AppLocalization.string(.paymentBalanceRefresh, locale: locale)) {
-                                bridge.refreshLindenBalance()
+                                commerceInventoryStore.refreshLindenBalance()
                             }
                             .buttonStyle(.bordered)
                             .controlSize(.large)
@@ -1113,13 +1114,13 @@ private extension Array {
                         AppLocalization.string(
                             .paymentBalanceNoticesHeader,
                             locale: locale,
-                            placeholders: ["count": "\(bridge.paymentNotices.count)"]
+                            placeholders: ["count": "\(commerceInventoryStore.paymentNotices.count)"]
                         )
                     )
                     .linkpointFont(.headline)
                     .linkpointHeading(.h2)
 
-                    if bridge.paymentNotices.isEmpty {
+                    if commerceInventoryStore.paymentNotices.isEmpty {
                         Text(AppLocalization.string(.paymentBalanceNoPayments, locale: locale))
                             .linkpointFont(.body)
                             .foregroundStyle(.secondary)
@@ -1127,7 +1128,7 @@ private extension Array {
                             .accessibilityIdentifier("balance_dialog_empty_notices")
                     } else {
                         VStack(spacing: 8) {
-                            ForEach(bridge.paymentNotices) { notice in
+                            ForEach(commerceInventoryStore.paymentNotices) { notice in
                                 paymentNoticeRow(notice)
                             }
                         }

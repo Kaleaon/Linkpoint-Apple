@@ -26,62 +26,62 @@
 
         private(set) var engine: MetalWorldRenderEngine?
         private(set) var focusController: WorldInputFocusController?
-        private weak var boundBridge: SessionBridge?
+        private weak var boundRenderingStore: RenderingSettingsStore?
 
-        func attachIfNeeded(bridge: SessionBridge, aoStore: ClientAoStore, aoAdapter: ClientAoSessionAdapter) {
-            if boundBridge === bridge && (engine != nil || initErrorMessage != nil) {
-                syncFromBridge(bridge: bridge, aoStore: aoStore, aoAdapter: aoAdapter)
+        func attachIfNeeded(renderingStore: RenderingSettingsStore, aoStore: ClientAoStore, aoAdapter: ClientAoSessionAdapter) {
+            if boundRenderingStore === renderingStore && (engine != nil || initErrorMessage != nil) {
+                syncFromStore(renderingStore: renderingStore, aoStore: aoStore, aoAdapter: aoAdapter)
                 return
             }
             detach()
-            boundBridge = bridge
+            boundRenderingStore = renderingStore
 
-            let focus = WorldInputFocusController(input: bridge.worldInputController)
+            let focus = WorldInputFocusController(input: renderingStore.worldInputController)
             focus.worldActive = true
             self.focusController = focus
 
             let capability = RenderBackendProbe.detectMetalCapability()
             let selection = WorldRenderBackendResolver.resolveForMetalKit(
-                requested: bridge.renderBackend,
+                requested: renderingStore.renderBackend,
                 capability: capability
             )
 
             do {
                 let metalEngine = try MetalWorldRenderEngine(requestedBackend: selection.backend)
-                metalEngine.avatarYaw = bridge.movementBodyYaw
-                metalEngine.hoverHeight = bridge.quickPrefsHoverHeight
-                metalEngine.isFlying = bridge.quickPrefsIsFlying
-                metalEngine.locomotionProvider = { [weak bridge] in
-                    bridge?.movementLocomotion ?? .neutral
+                metalEngine.avatarYaw = renderingStore.movementBodyYaw
+                metalEngine.hoverHeight = renderingStore.quickPrefsHoverHeight
+                metalEngine.isFlying = renderingStore.quickPrefsIsFlying
+                metalEngine.locomotionProvider = { [weak renderingStore] in
+                    renderingStore?.movementLocomotion ?? .neutral
                 }
-                metalEngine.onCoupledAvatarYawChanged = { [weak bridge] yaw in
+                metalEngine.onCoupledAvatarYawChanged = { [weak renderingStore] yaw in
                     DispatchQueue.main.async {
-                        bridge?.noteCameraCoupledAvatarYaw(yaw)
+                        renderingStore?.noteCameraCoupledAvatarYaw(yaw)
                     }
                 }
-                metalEngine.onFpsSample = { [weak bridge] fps in
+                metalEngine.onFpsSample = { [weak renderingStore] fps in
                     DispatchQueue.main.async {
-                        bridge?.feedAdaptiveFpsSample(fps)
+                        renderingStore?.feedAdaptiveFpsSample(fps)
                     }
                 }
 
                 self.engine = metalEngine
                 self.initErrorMessage = nil
 
-                bridge.updateRenderBackendStatus(selection.status)
-                bridge.onMovementOrbitYaw = { [weak metalEngine] radians in
+                renderingStore.updateRenderBackendStatus(selection.status)
+                renderingStore.onMovementOrbitYaw = { [weak metalEngine] radians in
                     metalEngine?.orbitByYaw(radians)
                 }
-                bridge.startMovementDispatch()
+                renderingStore.startMovementDispatch()
                 metalEngine.start()
-                syncFromBridge(bridge: bridge, aoStore: aoStore, aoAdapter: aoAdapter)
+                syncFromStore(renderingStore: renderingStore, aoStore: aoStore, aoAdapter: aoAdapter)
             } catch {
                 let fallbackStatus = RenderBackendProbe.buildInitFailureFallback(
-                    requested: bridge.renderBackend,
+                    requested: renderingStore.renderBackend,
                     capability: capability,
                     error: error
                 )
-                bridge.updateRenderBackendStatus(fallbackStatus)
+                renderingStore.updateRenderBackendStatus(fallbackStatus)
                 self.engine = nil
                 self.initErrorMessage = fallbackStatus.fallbackReason ?? error.localizedDescription
             }
@@ -92,11 +92,11 @@
             focusController?.overlayOpen = false
             focusController = nil
 
-            if let bridge = boundBridge {
-                bridge.onMovementOrbitYaw = nil
-                bridge.stopMovementDispatch()
+            if let renderingStore = boundRenderingStore {
+                renderingStore.onMovementOrbitYaw = nil
+                renderingStore.stopMovementDispatch()
             }
-            boundBridge = nil
+            boundRenderingStore = nil
 
             engine?.tearDown()
             engine = nil
@@ -113,17 +113,17 @@
             }
         }
 
-        func syncFromBridge(bridge: SessionBridge, aoStore: ClientAoStore, aoAdapter: ClientAoSessionAdapter) {
-            bottomEnd.isFlying = bridge.quickPrefsIsFlying
-            bottomEnd.localHoverHeight = bridge.quickPrefsHoverHeight
+        func syncFromStore(renderingStore: RenderingSettingsStore, aoStore: ClientAoStore, aoAdapter: ClientAoSessionAdapter) {
+            bottomEnd.isFlying = renderingStore.quickPrefsIsFlying
+            bottomEnd.localHoverHeight = renderingStore.quickPrefsHoverHeight
             if let engine {
-                engine.isFlying = bridge.quickPrefsIsFlying
-                engine.hoverHeight = bridge.quickPrefsHoverHeight
+                engine.isFlying = renderingStore.quickPrefsIsFlying
+                engine.hoverHeight = renderingStore.quickPrefsHoverHeight
                 bottomEnd.wornHuds = engine.hudLayout.wornHuds
                 bottomEnd.displayedHudId = engine.hudLayout.displayedHudId
                 cockpit.cameraModeLabel = engine.cameraState.mode.label
             }
-            cockpit.isSeated = bridge.movementLocomotion.isSeated
+            cockpit.isSeated = renderingStore.movementLocomotion.isSeated
             cockpit.aoEnabled = aoStore.profile.enabled
             cockpit.aoSlotShortLabel = aoAdapter.runtime.detectedSlot.shortLabel
             focusController?.overlayOpen = cockpit.activeTool != .none || selectedPick != nil
@@ -150,10 +150,12 @@
 
     /// Shared 3D world viewport host mounted in `DockedSessionHost`,
     /// `ConnectedView`, and `AppContentDispatcherView`, keyed by
-    /// `bridge.renderBackend` so switching backends cleanly tears down and
+    /// `renderingSettingsStore.renderBackend` so switching backends cleanly tears down and
     /// recreates the engine.
     struct WorldViewportHostView: View {
-        @Environment(SessionBridge.self) private var bridge
+        @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
+        @Environment(SessionLifecycleStore.self) private var lifecycleStore
+        @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
         @EnvironmentObject private var clientAoStore: ClientAoStore
         @EnvironmentObject private var clientAoAdapter: ClientAoSessionAdapter
         @Environment(\.scenePhase) private var scenePhase
@@ -178,7 +180,7 @@
             .accessibilityIdentifier("world_viewport_host")
             .onAppear {
                 controller.attachIfNeeded(
-                    bridge: bridge,
+                    renderingStore: renderingSettingsStore,
                     aoStore: clientAoStore,
                     aoAdapter: clientAoAdapter
                 )
@@ -189,20 +191,20 @@
             .onChange(of: scenePhase) { _, phase in
                 controller.handleScenePhase(phase)
             }
-            .onChange(of: bridge.quickPrefsIsFlying) { _, _ in
-                controller.syncFromBridge(bridge: bridge, aoStore: clientAoStore, aoAdapter: clientAoAdapter)
+            .onChange(of: renderingSettingsStore.quickPrefsIsFlying) { _, _ in
+                controller.syncFromStore(renderingStore: renderingSettingsStore, aoStore: clientAoStore, aoAdapter: clientAoAdapter)
             }
-            .onChange(of: bridge.quickPrefsHoverHeight) { _, _ in
-                controller.syncFromBridge(bridge: bridge, aoStore: clientAoStore, aoAdapter: clientAoAdapter)
+            .onChange(of: renderingSettingsStore.quickPrefsHoverHeight) { _, _ in
+                controller.syncFromStore(renderingStore: renderingSettingsStore, aoStore: clientAoStore, aoAdapter: clientAoAdapter)
             }
-            .onChange(of: bridge.movementLocomotion) { _, _ in
-                controller.syncFromBridge(bridge: bridge, aoStore: clientAoStore, aoAdapter: clientAoAdapter)
+            .onChange(of: renderingSettingsStore.movementLocomotion) { _, _ in
+                controller.syncFromStore(renderingStore: renderingSettingsStore, aoStore: clientAoStore, aoAdapter: clientAoAdapter)
             }
             .onChange(of: clientAoStore.profile.enabled) { _, _ in
-                controller.syncFromBridge(bridge: bridge, aoStore: clientAoStore, aoAdapter: clientAoAdapter)
+                controller.syncFromStore(renderingStore: renderingSettingsStore, aoStore: clientAoStore, aoAdapter: clientAoAdapter)
             }
             .onChange(of: clientAoAdapter.runtime.detectedSlot) { _, _ in
-                controller.syncFromBridge(bridge: bridge, aoStore: clientAoStore, aoAdapter: clientAoAdapter)
+                controller.syncFromStore(renderingStore: renderingSettingsStore, aoStore: clientAoStore, aoAdapter: clientAoAdapter)
             }
             .onChange(of: controller.cockpit.activeTool) { _, nextTool in
                 if nextTool != .none {
@@ -215,20 +217,17 @@
             }
             .sheet(isPresented: $showingGesturesSheet) {
                 GesturesView()
-                    .environment(bridge)
             }
             .sheet(isPresented: $showingCameraSheet) {
                 CameraView()
-                    .environment(bridge)
             }
             .sheet(isPresented: $showingDiagnosticsSheet) {
                 DiagnosticsSummaryView(regionName: activeRegionName)
-                    .environment(bridge)
             }
         }
 
         private var activeRegionName: String {
-            if case .connected(let session) = bridge.state {
+            if case .connected(let session) = lifecycleStore.state {
                 return session.regionName ?? ""
             }
             return ""
@@ -242,7 +241,7 @@
                     focusController: focus,
                     onPickResult: { pick in
                         if controller.cockpit.quickTouchEnabled, let pick {
-                            bridge.touchObject(
+                            commerceInventoryStore.touchObject(
                                 localId: pick.localId,
                                 face: pick.face,
                                 uv: (pick.uv.x, pick.uv.y),
@@ -253,7 +252,7 @@
                         }
                     },
                     onActivateHudPrim: { localId in
-                        bridge.touchObject(
+                        commerceInventoryStore.touchObject(
                             localId: localId,
                             face: 0,
                             uv: (0.5, 0.5),
@@ -290,7 +289,7 @@
                                 state: $controller.cockpit,
                                 onOpenVoiceControls: onOpenVoiceControls,
                                 onStandUp: {
-                                    bridge.standUp()
+                                    commerceInventoryStore.standUp()
                                 }
                             )
                         } else {
@@ -310,7 +309,7 @@
                     .padding(.top, 8)
                     .padding(.horizontal, 8)
 
-                    if !controller.cockpit.zenMode && bridge.renderBackendStatus.showFallbackBanner {
+                    if !controller.cockpit.zenMode && renderingSettingsStore.renderBackendStatus.showFallbackBanner {
                         renderFallbackBanner
                             .padding(.horizontal, 10)
                     }
@@ -362,7 +361,7 @@
                         HStack(alignment: .bottom, spacing: 8) {
                             WorldMovementPad(
                                 bottomClearance: bottomClearance,
-                                hardwareInputActive: bridge.worldInputController.axes.hardwareActive,
+                                hardwareInputActive: renderingSettingsStore.worldInputController.axes.hardwareActive,
                                 joystickHorizontalMode: MovementPreferences.horizontalMode()
                             )
                             Spacer(minLength: 0)
@@ -386,29 +385,29 @@
                     }
                 },
                 onSetHoverHeight: { height, syncImmediately in
-                    bridge.setQuickPrefsHoverHeight(height, syncImmediately: syncImmediately)
-                    controller.engine?.hoverHeight = bridge.quickPrefsHoverHeight
-                    controller.bottomEnd.localHoverHeight = bridge.quickPrefsHoverHeight
+                    renderingSettingsStore.setQuickPrefsHoverHeight(height, syncImmediately: syncImmediately)
+                    controller.engine?.hoverHeight = renderingSettingsStore.quickPrefsHoverHeight
+                    controller.bottomEnd.localHoverHeight = renderingSettingsStore.quickPrefsHoverHeight
                 },
                 onToggleFly: { nextFly in
-                    bridge.setQuickPrefsFlying(nextFly)
+                    renderingSettingsStore.setQuickPrefsFlying(nextFly)
                     controller.engine?.isFlying = nextFly
                     controller.bottomEnd.isFlying = nextFly
                     if !nextFly {
-                        var pressed = bridge.movementPressedButtonsState
+                        var pressed = renderingSettingsStore.movementPressedButtonsState
                         pressed.up = false
                         pressed.down = false
-                        bridge.noteMovementPadPressed(pressed)
+                        renderingSettingsStore.noteMovementPadPressed(pressed)
                     }
                 },
                 onFlyStep: { direction in
-                    bridge.movementTapStep(.up, direction: direction)
+                    renderingSettingsStore.movementTapStep(.up, direction: direction)
                 },
                 onFlyPressedChanged: { up, down in
-                    var pressed = bridge.movementPressedButtonsState
+                    var pressed = renderingSettingsStore.movementPressedButtonsState
                     if let up { pressed.up = up }
                     if let down { pressed.down = down }
-                    bridge.noteMovementPadPressed(pressed)
+                    renderingSettingsStore.noteMovementPadPressed(pressed)
                 },
                 onHudScaleBy: { delta in
                     controller.engine?.adjustHudScale(delta: delta)
@@ -439,17 +438,17 @@
 
         private var renderFallbackBanner: some View {
             VStack(alignment: .leading, spacing: 6) {
-                Text(bridge.renderBackendStatus.fallbackReason ?? "Running on Reduced Metal.")
+                Text(renderingSettingsStore.renderBackendStatus.fallbackReason ?? "Running on Reduced Metal.")
                     .linkpointFont(.footnote)
                     .foregroundStyle(.primary)
                 HStack(spacing: 12) {
-                    Button("Dismiss") { bridge.dismissRenderFallbackNotice() }
+                    Button("Dismiss") { renderingSettingsStore.dismissRenderFallbackNotice() }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
                         .frame(minHeight: 48)
                         .accessibilityIdentifier("render_fallback_dismiss_button")
                     Button("Open Graphics Settings") {
-                        bridge.dismissRenderFallbackNotice()
+                        renderingSettingsStore.dismissRenderFallbackNotice()
                         onOpenGraphicsSettings()
                     }
                     .buttonStyle(.bordered)
@@ -476,7 +475,7 @@
                 }
                 Spacer(minLength: 0)
                 Button("Touch") {
-                    bridge.touchObject(
+                    commerceInventoryStore.touchObject(
                         localId: pick.localId,
                         face: pick.face,
                         uv: (pick.uv.x, pick.uv.y),
@@ -487,12 +486,9 @@
                 .frame(minHeight: 48)
                 .accessibilityIdentifier("world_pick_touch_button")
 
-                Button(
-                    action: { controller.dismissPick() },
-                    label: {
-                        Image(systemName: "xmark")
-                    }
-                )
+                Button(action: { controller.dismissPick() }, label: {
+                    Image(systemName: "xmark")
+                })
                 .buttonStyle(.bordered)
                 .frame(minWidth: 48, minHeight: 48)
                 .accessibilityLabel("Close object selection")

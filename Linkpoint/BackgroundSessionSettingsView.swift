@@ -15,7 +15,7 @@ import SwiftUI
 
 struct BackgroundSessionSettingsView: View {
     var embeddedInNavigationStack: Bool = false
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -57,13 +57,13 @@ struct BackgroundSessionSettingsView: View {
 
             Section {
                 Toggle(isOn: Binding(
-                    get: { bridge.backgroundSessionSettings.keepConnection },
-                    set: { bridge.setKeepConnection($0) }
+                    get: { lifecycleStore.backgroundSessionSettings.keepConnection },
+                    set: { lifecycleStore.setKeepConnection($0) }
                 )) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Request Brief Background Grace Time")
                         Text(
-                            bridge.backgroundSessionSettings.keepConnection
+                            lifecycleStore.backgroundSessionSettings.keepConnection
                                 ? "Active — asks iOS for a short system-limited grace window during brief app switches before iOS suspends the app"
                                 : "Off — lets iOS suspend immediately when you leave Linkpoint"
                         )
@@ -89,11 +89,11 @@ struct BackgroundSessionSettingsView: View {
     private func isOn(for key: String) -> Bool {
         switch key {
         case BackgroundSessionSettingsStore.Keys.autoReconnect:
-            return bridge.backgroundSessionSettings.autoReconnect
+            return lifecycleStore.backgroundSessionSettings.autoReconnect
         case BackgroundSessionSettingsStore.Keys.notifyImGroup:
-            return bridge.backgroundSessionSettings.notifyImGroup
+            return lifecycleStore.backgroundSessionSettings.notifyImGroup
         case BackgroundSessionSettingsStore.Keys.notifyLocalChat:
-            return bridge.backgroundSessionSettings.notifyLocalChat
+            return lifecycleStore.backgroundSessionSettings.notifyLocalChat
         default:
             return false
         }
@@ -105,11 +105,11 @@ struct BackgroundSessionSettingsView: View {
             set: { value in
                 switch key {
                 case BackgroundSessionSettingsStore.Keys.autoReconnect:
-                    bridge.setAutoReconnect(value)
+                    lifecycleStore.setAutoReconnect(value)
                 case BackgroundSessionSettingsStore.Keys.notifyImGroup:
-                    bridge.setNotifyImGroup(value)
+                    lifecycleStore.setNotifyImGroup(value)
                 case BackgroundSessionSettingsStore.Keys.notifyLocalChat:
-                    bridge.setNotifyLocalChat(value)
+                    lifecycleStore.setNotifyLocalChat(value)
                 default:
                     break
                 }

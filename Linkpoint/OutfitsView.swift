@@ -10,16 +10,15 @@
 import SwiftUI
 
 struct OutfitsView: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
 
     var body: some View {
-        OutfitsContentView(controller: bridge.wearablesController)
-            .environment(bridge)
+        OutfitsContentView(controller: commerceInventoryStore.wearablesController)
     }
 }
 
 private struct OutfitsContentView: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @ObservedObject var controller: WearablesController
     @Environment(\.dismiss) private var dismiss
 
@@ -27,7 +26,7 @@ private struct OutfitsContentView: View {
     @State private var showingSaveOutfitAlert = false
     @State private var newOutfitName = ""
 
-    private var snapshot: InventorySnapshot { bridge.inventorySnapshot }
+    private var snapshot: InventorySnapshot { commerceInventoryStore.inventorySnapshot }
     private var wornEntries: [WearableResolutionPolicy.Worn] { controller.wornSorted }
     private var attachments: [InventoryItemInfo] { controller.wornAttachments(in: snapshot) }
     private var outfits: [InventoryFolderInfo] { controller.myOutfitFolders(in: snapshot) }

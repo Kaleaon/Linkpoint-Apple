@@ -253,11 +253,11 @@ final class PresenceAutoReplyPolicy {
     /// Android's ChatScreen header is NOT here — cycle 340's
     /// "Chat logs" button is its iOS form.
     struct PresenceStatusChip: View {
-        @Environment(SessionBridge.self) private var bridge
+        @Environment(SocialChatStore.self) private var socialChatStore
         let onTap: () -> Void
 
         private var tint: Color {
-            switch bridge.presenceConfig.status {
+            switch socialChatStore.presenceConfig.status {
             case .online: return .accentColor
             case .away: return .orange
             case .busy: return .red
@@ -267,9 +267,9 @@ final class PresenceAutoReplyPolicy {
         var body: some View {
             Button(action: onTap) {
                 HStack(spacing: 6) {
-                    Image(systemName: bridge.presenceConfig.status.systemImage)
+                    Image(systemName: socialChatStore.presenceConfig.status.systemImage)
                         .linkpointFont(.caption)
-                    Text(bridge.presenceConfig.status.label)
+                    Text(socialChatStore.presenceConfig.status.label)
                         .linkpointFont(.subheadline)
                         .fontWeight(.semibold)
                         .lineLimit(1)
@@ -285,7 +285,7 @@ final class PresenceAutoReplyPolicy {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("presence_status_chip")
-            .accessibilityLabel("Presence status \(bridge.presenceConfig.status.label). Tap to change.")
+            .accessibilityLabel("Presence status \(socialChatStore.presenceConfig.status.label). Tap to change.")
         }
     }
 
@@ -297,7 +297,7 @@ final class PresenceAutoReplyPolicy {
     /// seeded from the `config` passed at presentation; the live
     /// status always comes from the bridge.
     struct PresenceSettingsView: View {
-        @Environment(SessionBridge.self) private var bridge
+        @Environment(SocialChatStore.self) private var socialChatStore
         @Environment(\.linkpointTheme) private var theme
         @Environment(\.dismiss) private var dismiss
 
@@ -355,7 +355,7 @@ final class PresenceAutoReplyPolicy {
                     }
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Save") {
-                            bridge.updatePresenceSettings(
+                            socialChatStore.updatePresenceSettings(
                                 awayMessage: awayDraft,
                                 busyMessage: busyDraft,
                                 busyAutoDeclineTp: autoDeclineTp
@@ -370,9 +370,9 @@ final class PresenceAutoReplyPolicy {
         }
 
         private func statusButton(_ status: PresenceStatus) -> some View {
-            let active = bridge.presenceConfig.status == status
+            let active = socialChatStore.presenceConfig.status == status
             return Button {
-                bridge.setPresenceStatus(status)
+                socialChatStore.setPresenceStatus(status)
             } label: {
                 HStack(spacing: 4) {
                     Image(systemName: status.systemImage)
@@ -401,7 +401,7 @@ final class PresenceAutoReplyPolicy {
     /// duplicated here. The sheet-presentation state lives in the
     /// sheet; this section only fires `onOpenSettings`.
     struct AltSwitcherPresenceSection: View {
-        @Environment(SessionBridge.self) private var bridge
+        @Environment(SocialChatStore.self) private var socialChatStore
         @Environment(\.linkpointTheme) private var theme
         let onOpenSettings: () -> Void
 
@@ -424,9 +424,9 @@ final class PresenceAutoReplyPolicy {
                 }
                 HStack(spacing: 6) {
                     ForEach(PresenceStatus.allCases, id: \.self) { status in
-                        let active = bridge.presenceConfig.status == status
+                        let active = socialChatStore.presenceConfig.status == status
                         Button {
-                            bridge.setPresenceStatus(status)
+                            socialChatStore.setPresenceStatus(status)
                         } label: {
                             HStack(spacing: 4) {
                                 Image(systemName: status.systemImage)
