@@ -104,8 +104,9 @@ final class PresenceTests: XCTestCase {
         let defaults = UserDefaults(suiteName: suiteName)!
         defer { defaults.removePersistentDomain(forName: suiteName) }
         // Old blob with only a status — the messages + flag
-        // fall back to the struct defaults (synthesized Codable
-        // uses default values for missing keys).
+        // fall back to the struct defaults (decodeIfPresent in
+        // PresenceConfig's custom init(from:); synthesized Codable
+        // would fail the whole blob on the missing keys).
         let partial = Data("{\"status\":\"AWAY\"}".utf8)
         defaults.set(partial, forKey: PresenceStore.defaultsKey)
         let loaded = PresenceStore.load(from: defaults)
