@@ -424,6 +424,8 @@ private struct GroupSessionNoticeListView: View {
 /// the trunk's primary / tertiary split, translated to the iOS
 /// theme (no palette values invented).
 private struct GroupTranscriptView: View {
+    @Environment(\.linkpointReduceMotion) private var linkpointReduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     let lines: [GroupChatEntry]
 
     var body: some View {
@@ -480,7 +482,10 @@ private struct GroupTranscriptView: View {
             }
             .onChange(of: lines.count) { _, _ in
                 if let last = lines.last {
-                    if UIAccessibility.isReduceMotionEnabled {
+                    if AccessibilityMotion.shouldReduceMotion(
+                        inApp: linkpointReduceMotion,
+                        system: systemReduceMotion
+                    ) {
                         proxy.scrollTo(last.id, anchor: .bottom)
                     } else {
                         withAnimation {

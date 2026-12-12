@@ -1059,60 +1059,71 @@ private struct InventoryFolderRow: View {
     let onOpenActions: () -> Void
 
     var body: some View {
-        HStack(spacing: 12) {
-            if isSelecting {
-                if isSelectable {
-                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                        .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
-                        .accessibilityHidden(true)
-                } else {
-                    Image(systemName: "lock.fill")
-                        .foregroundStyle(.tertiary)
-                        .accessibilityHidden(true)
+        AccessibleActionRow(customActions: isSelecting ? [] : [
+            AccessibleRowAction(name: "Folder actions", handler: onOpenActions)
+        ]) {
+            HStack(spacing: 12) {
+                Button(action: {
+                    if isSelecting && !isSelectable { return }
+                    onOpen()
+                }) {
+                    HStack(spacing: 12) {
+                        if isSelecting {
+                            if isSelectable {
+                                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                                    .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
+                                    .accessibilityHidden(true)
+                            } else {
+                                Image(systemName: "lock.fill")
+                                    .foregroundStyle(.tertiary)
+                                    .accessibilityHidden(true)
+                            }
+                        }
+                        Image(systemName: "folder.fill")
+                            .foregroundStyle(isSelecting && !isSelectable ? .tertiary : .secondary)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(folder.name)
+                                .lineLimit(1)
+                                .foregroundStyle(isSelecting && !isSelectable ? .secondary : .primary)
+                            if showLocation, let parentId = folder.parentId {
+                                Text(snapshot.folderBreadcrumb(parentId))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                        }
+                        Spacer()
+                    }
+                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                    .contentShape(Rectangle())
                 }
-            }
-            Image(systemName: "folder.fill")
-                .foregroundStyle(isSelecting && !isSelectable ? .tertiary : .secondary)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(folder.name)
-                    .lineLimit(1)
-                    .foregroundStyle(isSelecting && !isSelectable ? .secondary : .primary)
-                if showLocation, let parentId = folder.parentId {
-                    Text(snapshot.folderBreadcrumb(parentId))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-            }
-            Spacer()
-            if !isSelecting {
-                Button {
-                    onOpenActions()
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .frame(minWidth: 44, minHeight: 44)
-                }
-                .accessibilityLabel("Folder actions")
                 .buttonStyle(.plain)
+                .disabled(isSelecting && !isSelectable)
+                .accessibilityLabel(
+                    isSelecting && !isSelectable
+                        ? "Protected system folder, \(folder.name), cannot be selected"
+                        : "Folder, \(folder.name)"
+                )
+                .accessibilityAddTraits(isSelecting && isSelected ? .isSelected : [])
+                .simultaneousGesture(LongPressGesture().onEnded { _ in
+                    if isSelecting && !isSelectable { return }
+                    onOpenActions()
+                })
+
+                if !isSelecting {
+                    Button(action: onOpenActions) {
+                        Image(systemName: "ellipsis")
+                            .frame(
+                                minWidth: AccessibleControlsDefaults.minControlRowHeight,
+                                minHeight: AccessibleControlsDefaults.minControlRowHeight
+                            )
+                    }
+                    .accessibilityLabel("Folder actions")
+                    .buttonStyle(.plain)
+                }
             }
         }
-        .frame(minHeight: 44)
-        .contentShape(Rectangle())
-        .onTapGesture {
-            if isSelecting && !isSelectable { return }
-            onOpen()
-        }
-        .onLongPressGesture {
-            if isSelecting && !isSelectable { return }
-            onOpenActions()
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(
-            isSelecting && !isSelectable
-                ? "Protected system folder, \(folder.name), cannot be selected"
-                : "Folder, \(folder.name)"
-        )
-        .accessibilityAddTraits(isSelecting && isSelected ? [.isButton, .isSelected] : .isButton)
     }
 }
 
@@ -1149,43 +1160,53 @@ private struct InventoryItemRow: View {
     }
 
     var body: some View {
-        HStack(spacing: 12) {
-            if isSelecting {
-                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                    .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
-                    .accessibilityHidden(true)
-            }
-            if let icon = leadingIcon {
-                Image(systemName: icon)
-                    .foregroundStyle(.secondary)
-            }
-            VStack(alignment: .leading, spacing: 2) {
-                Text((isFavourite ? "★ " : "") + item.name)
-                    .lineLimit(1)
-                Text(subtitle)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-            }
-            Spacer()
-            if !isSelecting {
-                Button {
-                    onOpenActions()
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .frame(minWidth: 44, minHeight: 44)
+        AccessibleActionRow(customActions: isSelecting ? [] : [
+            AccessibleRowAction(name: "Item actions", handler: onOpenActions)
+        ]) {
+            HStack(spacing: 12) {
+                Button(action: onPrimaryTap) {
+                    HStack(spacing: 12) {
+                        if isSelecting {
+                            Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                                .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
+                                .accessibilityHidden(true)
+                        }
+                        if let icon = leadingIcon {
+                            Image(systemName: icon)
+                                .foregroundStyle(.secondary)
+                                .accessibilityHidden(true)
+                        }
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text((isFavourite ? "★ " : "") + item.name)
+                                .lineLimit(1)
+                            Text(subtitle)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(2)
+                        }
+                        Spacer()
+                    }
+                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                    .contentShape(Rectangle())
                 }
-                .accessibilityLabel("Item actions")
                 .buttonStyle(.plain)
+                .accessibilityLabel("\(InventoryActionLogic.assetTypeLabel(item.assetType)), \(item.name)")
+                .accessibilityAddTraits(isSelecting && isSelected ? .isSelected : [])
+                .simultaneousGesture(LongPressGesture().onEnded { _ in onOpenActions() })
+
+                if !isSelecting {
+                    Button(action: onOpenActions) {
+                        Image(systemName: "ellipsis")
+                            .frame(
+                                minWidth: AccessibleControlsDefaults.minControlRowHeight,
+                                minHeight: AccessibleControlsDefaults.minControlRowHeight
+                            )
+                    }
+                    .accessibilityLabel("Item actions")
+                    .buttonStyle(.plain)
+                }
             }
         }
-        .frame(minHeight: 44)
-        .contentShape(Rectangle())
-        .onTapGesture(perform: onPrimaryTap)
-        .onLongPressGesture(perform: onOpenActions)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(InventoryActionLogic.assetTypeLabel(item.assetType)), \(item.name)")
-        .accessibilityAddTraits(isSelecting && isSelected ? [.isButton, .isSelected] : .isButton)
     }
 }
 
@@ -1590,27 +1611,42 @@ private struct InventoryMovePickerView: View {
                 } else {
                     List(destinations) { dest in
                         let isCurrentParent = dest.id == currentParentId
-                        HStack(spacing: 12) {
-                            Image(systemName: "folder.fill")
-                                .foregroundStyle(.secondary)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(dest.name.isEmpty ? "My Inventory" : dest.name)
-                                    .lineLimit(1)
-                                Text(isCurrentParent
-                                     ? "\(snapshot.folderBreadcrumb(dest.id)) · Current folder"
-                                     : snapshot.folderBreadcrumb(dest.id))
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                            }
-                        }
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
-                        .onTapGesture {
+                        let breadcrumb = snapshot.folderBreadcrumb(dest.id)
+                        Button {
                             guard !isCurrentParent else { return }
                             onPick(dest)
+                        } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: "folder.fill")
+                                    .foregroundStyle(.secondary)
+                                    .accessibilityHidden(true)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(dest.name.isEmpty ? "My Inventory" : dest.name)
+                                        .lineLimit(1)
+                                    Text(isCurrentParent
+                                         ? "\(breadcrumb) · Current folder"
+                                         : breadcrumb)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                }
+                                Spacer()
+                            }
+                            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                            .contentShape(Rectangle())
                         }
-                        .accessibilityLabel("Move to \(snapshot.folderBreadcrumb(dest.id))")
+                        .buttonStyle(.plain)
+                        .disabled(isCurrentParent)
+                        .accessibilityLabel(
+                            isCurrentParent
+                                ? "\(breadcrumb), current folder"
+                                : "Move to \(breadcrumb)"
+                        )
+                        .accessibilityHint(
+                            isCurrentParent
+                                ? "Current parent folder, unavailable as a move destination."
+                                : "Double-tap to move here."
+                        )
                     }
                     .listStyle(.plain)
                 }
