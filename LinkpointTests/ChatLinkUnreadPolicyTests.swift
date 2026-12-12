@@ -1,0 +1,221 @@
+// Mirror cycle 485 (iOS): behaviour tests for the PR #276
+// inline chat-link + read-cursor policy. Mirrors Android
+// ChatLinkParserTest / ChatReadCursorTest assertions without
+// its source-string contracts. UNVERIFIED-ON-APPLE.
+
+import XCTest
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
+
+final class ChatLinkUnreadPolicyTests: XCTestCase {
+    func testDetectsSecondlifeSlAndHopSlurls() {
+        let text = "Meet at secondlife://Ahern/128/128/30 or "
+            + "sl://Sandbox%20Cordova/64/64/25 or "
+            + "hop://hg.osgrid.org:80/Wright%20Plaza/128/128/23"
+        let spans = InlineChatLinkParser.parse(text)
+        XCTAssertEqual(spans.count, 3)
+        XCTAssertEqual(spans[0].kind, .slurl)
+        XCTAssertEqual(spans[0].rawText, "secondlife://Ahern/128/128/30")
+        XCTAssertEqual(spans[0].slurl?.region, "Ahern")
+        XCTAssertEqual(spans[0].slurl?.x, 128)
+        XCTAssertEqual(spans[0].slurl?.y, 128)
+        XCTAssertEqual(spans[0].slurl?.z, 30)
+        XCTAssertEqual(spans[1].slurl?.region, "Sandbox Cordova")
+        XCTAssertEqual(spans[2].slurl?.region, "Wright Plaza")
+        XCTAssertEqual(spans[2].slurl?.gridHost, "hg.osgrid.org:80")
+        for span in spans {
+            let slice = (text as NSString).substring(with: NSRange(
+                location: span.utf16Start,
+                length: span.utf16EndExclusive - span.utf16Start
+            ))
+            XCTAssertEqual(slice, span.rawText)
+        }
+    }
+
+    func testDetectsWebMapSlurlsWithAndWithoutScheme() {
+        let text = "Links: https://maps.secondlife.com/secondlife/Ahern/10/20/30, "
+            + "http://slurl.com/secondlife/Morris/40/50/60, and "
+            + "maps.secondlife.com/secondlife/Dore/12/34/56."
+        let spans = InlineChatLinkParser.parse(text)
+        XCTAssertEqual(spans.count, 3)
+        XCTAssertTrue(spans.allSatisfy { $0.kind == .slurl })
+        XCTAssertEqual(spans[0].slurl?.region, "Ahern")
+        XCTAssertEqual(spans[1].slurl?.region, "Morris")
+        XCTAssertEqual(spans[2].slurl?.region, "Dore")
+        XCTAssertEqual(spans[2].url,
+                       "https://maps.secondlife.com/secondlife/Dore/12/34/56")
+        XCTAssertEqual(spans[2].rawText,
+                       "maps.secondlife.com/secondlife/Dore/12/34/56")
+    }
+
+    func testDetectsHttpAndHttpsWebUrlsSeparateFromSlurls() {
+        let text = "Docs at https://community.secondlife.com/forums/ "
+            + "and http://example.org/guide?page=2#top!"
+        let spans = InlineChatLinkParser.parse(text)
+        XCTAssertEqual(spans.count, 2)
+        XCTAssertEqual(spans[0].kind, .web)
+        XCTAssertEqual(spans[0].url, "https://community.secondlife.com/forums/")
+        XCTAssertNil(spans[0].slurl)
+        XCTAssertEqual(spans[1].kind, .web)
+        XCTAssertEqual(spans[1].url, "http://example.org/guide?page=2#top")
+    }
+
+    func testStripsTrailingPunctuationWithoutBreakingBalancedParens() {
+        let text = "See (secondlife://Ahern/128/128/30), "
+            + "[https://example.com/path], "
+            + "https://en.wikipedia.org/wiki/Second_Life_(game)!, and "
+            + "https://example.org/faq?a=1?"
+        let spans = InlineChatLinkParser.parse(text)
+        XCTAssertEqual(spans.count, 4)
+        XCTAssertEqual(spans[0].rawText, "secondlife://Ahern/128/128/30")
+        XCTAssertEqual(spans[0].slurl?.z, 30)
+        XCTAssertEqual(spans[1].rawText, "https://example.com/path")
+        XCTAssertEqual(spans[2].rawText,
+                       "https://en.wikipedia.org/wiki/Second_Life_(game)")
+        XCTAssertEqual(spans[3].rawText, "https://example.org/faq?a=1")
+    }
+
+    func testIgnoresPlainTextMalformedAndMidWordSchemes() {
+        XCTAssertTrue(InlineChatLinkParser.parse("").isEmpty)
+        XCTAssertTrue(InlineChatLinkParser
+            .parse("Just normal chat with Ahern/128/128/30.").isEmpty)
+        XCTAssertTrue(InlineChatLinkParser
+            .parse("Broken secondlife:// and https:// alone").isEmpty)
+        XCTAssertTrue(InlineChatLinkParser
+            .parse("javascript:alert(1) mailto:test@example.com").isEmpty)
+        // Android's regex matches this mid-word; iOS requires a
+        // boundary (defect not copied).
+        XCTAssertTrue(InlineChatLinkParser
+            .parse("xhttps://example.org/path").isEmpty)
+    }
+
+    func testTapRoutesAndCautionRecord() {
+        let spans = InlineChatLinkParser.parse(
+            "Meet at secondlife://Ahern/128/128/30! Guide: https://community.secondlife.com."
+        )
+        XCTAssertEqual(spans.count, 2)
+        XCTAssertEqual(InlineChatLinkParser.tapRoute(for: spans[0]),
+                       .slurlConfirmation(url: "secondlife://Ahern/128/128/30"))
+        XCTAssertEqual(InlineChatLinkParser.tapRoute(for: spans[1]),
+                       .webCaution(url: "https://community.secondlife.com",
+                                   host: "community.secondlife.com"))
+        let record = InlineChatLinkParser.webCautionRecord(
+            span: spans[1], senderName: " Alice ", body: "Guide",
+            nextId: 7, nowMs: 1000
+        )
+        XCTAssertEqual(record?.id, "chat_link:7:1000")
+        XCTAssertEqual(record?.title, "Web link in chat")
+        XCTAssertEqual(record?.subtitle, "Alice")
+        XCTAssertEqual(record?.status, .unread)
+        XCTAssertEqual(record?.requiresCaution, true)
+        XCTAssertEqual(record?.host, "community.secondlife.com")
+        // SLURL spans and invalid web spans get no caution record.
+        XCTAssertNil(InlineChatLinkParser.webCautionRecord(
+            span: spans[0], senderName: nil, body: "",
+            nextId: 8, nowMs: 1000
+        ))
+        let invalid = InlineChatLinkSpan(
+            utf16Start: 0, utf16EndExclusive: 8, rawText: "https://",
+            url: "https://", kind: .web, slurl: nil
+        )
+        XCTAssertNil(InlineChatLinkParser.webCautionRecord(
+            span: invalid, senderName: nil, body: "",
+            nextId: 9, nowMs: 1000
+        ))
+        XCTAssertNil(InlineChatLinkParser.tapRoute(for: invalid))
+        XCTAssertEqual(InlineChatLinkParser.minimumTapTargetPoints, 44)
+    }
+
+    func testReadCursorsTrackChannelsAndExcludeOutgoingSelfMutedSystem() {
+        let selfId = UUID()
+        let alice = UUID()
+        let bob = UUID()
+        let muted = UUID()
+        let group = UUID()
+        func entry(_ id: Int64, _ channel: ChatUnreadChannel,
+                   outgoing: Bool = false, sender: UUID?,
+                   counts: Bool = true) -> ChatUnreadEntry {
+            ChatUnreadEntry(id: id, channel: channel,
+                            outgoing: outgoing, senderId: sender,
+                            countsTowardUnread: counts)
+        }
+        var entries: [ChatUnreadEntry] = [
+            entry(1, .local, sender: nil, counts: false),
+            entry(2, .local, sender: alice),
+            entry(3, .local, outgoing: true, sender: selfId),
+            entry(4, .local, sender: selfId),
+            entry(5, .im(sessionId: alice), sender: alice),
+            entry(6, .im(sessionId: alice), sender: alice),
+            entry(7, .im(sessionId: bob), sender: bob),
+            entry(8, .im(sessionId: muted), sender: muted),
+            entry(9, .group(groupId: group), sender: alice),
+            entry(10, .group(groupId: group), sender: bob),
+        ]
+        var cursors = ChatReadCursorState()
+        cursors.registerNonUnreadLocal(id: 1)
+        var counts = cursors.counts(entries: entries, selfId: selfId,
+                                    mutedIds: [muted])
+        XCTAssertEqual(counts.localCount, 1)
+        XCTAssertEqual(counts.imCounts[alice], 2)
+        XCTAssertEqual(counts.imCounts[bob], 1)
+        XCTAssertNil(counts.imCounts[muted])
+        XCTAssertEqual(counts.imTotal, 3)
+        XCTAssertEqual(counts.groupTotal, 2)
+        XCTAssertEqual(counts.totalCount, 6)
+
+        cursors.markImRead(sessionId: alice, entries: entries)
+        counts = cursors.counts(entries: entries, selfId: selfId,
+                                mutedIds: [muted])
+        XCTAssertEqual(counts.localCount, 1)
+        XCTAssertEqual(counts.imTotal, 1)
+        XCTAssertNil(counts.imCounts[alice])
+
+        // Muting Bob retroactively removes his unread (parity).
+        counts = cursors.counts(entries: entries, selfId: selfId,
+                                mutedIds: [muted, bob])
+        XCTAssertEqual(counts.imTotal, 0)
+        XCTAssertEqual(counts.totalCount, 3)
+
+        cursors.markGroupRead(groupId: group, entries: entries)
+        cursors.markLocalRead(entries: entries)
+        counts = cursors.counts(entries: entries, selfId: selfId,
+                                mutedIds: [muted])
+        XCTAssertEqual(counts.totalCount, 1)
+
+        // A new Alice IM past her cursor counts again; cursors
+        // never move backward.
+        entries.append(entry(11, .im(sessionId: alice), sender: alice))
+        cursors.advanceIm(sessionId: alice, to: 1)
+        counts = cursors.counts(entries: entries, selfId: selfId,
+                                mutedIds: [muted])
+        XCTAssertEqual(counts.imCounts[alice], 1)
+        XCTAssertEqual(counts.totalCount, 2)
+
+        cursors.markAllImsRead(entries: entries)
+        cursors.markAllGroupsRead(entries: entries)
+        counts = cursors.counts(entries: entries, selfId: selfId,
+                                mutedIds: [muted])
+        XCTAssertEqual(counts.totalCount, 0)
+        XCTAssertNil(counts.tabBadgeText)
+
+        cursors.reset()
+        XCTAssertEqual(cursors.localCursorId, 0)
+        XCTAssertTrue(cursors.imCursorIds.isEmpty)
+    }
+
+    func testBadgeTextCapsAndHides() {
+        XCTAssertNil(ChatUnreadCounts485.badgeText(for: 0))
+        XCTAssertNil(ChatUnreadCounts485.badgeText(for: -1))
+        XCTAssertEqual(ChatUnreadCounts485.badgeText(for: 1), "1")
+        XCTAssertEqual(ChatUnreadCounts485.badgeText(for: 99), "99")
+        XCTAssertEqual(ChatUnreadCounts485.badgeText(for: 100), "99+")
+        var counts = ChatUnreadCounts485()
+        counts.localCount = 60
+        counts.imCounts[UUID()] = 50
+        XCTAssertEqual(counts.totalCount, 110)
+        XCTAssertEqual(counts.tabBadgeText, "99+")
+    }
+}

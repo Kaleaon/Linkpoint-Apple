@@ -283,8 +283,8 @@ final class InventoryParentBatchSortPolicyTests: XCTestCase {
         XCTAssertEqual(state.totalSortPasses, 55)
         XCTAssertEqual(state.parentByItem.count, 1040)
         for (_, list) in state.items {
-            XCTAssertEqual(list.map(\.name.lowercased()),
-                           list.map(\.name.lowercased()).sorted())
+            XCTAssertEqual(list.map { $0.name.lowercased() },
+                           list.map { $0.name.lowercased() }.sorted())
             XCTAssertEqual(Set(list.map(\.id)).count, list.count)
         }
         XCTAssertTrue(state.indexIsConsistent)
