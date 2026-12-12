@@ -46,7 +46,11 @@ public enum LoginTransportSecurity {
     /// preserving `https` and all other schemes unchanged. Returns `nil`
     /// if `urlString` cannot be parsed into a valid `URL`.
     public static func upgradingHTTPToHTTPS(_ urlString: String) -> URL? {
-        guard var components = URLComponents(string: urlString) else {
+        // URLComponents percent-encodes stray spaces on modern
+        // Foundation instead of failing; a string containing
+        // whitespace was never a URL.
+        guard urlString.rangeOfCharacter(from: .whitespacesAndNewlines) == nil,
+              var components = URLComponents(string: urlString) else {
             return nil
         }
         if components.scheme?.lowercased() == "http" {
