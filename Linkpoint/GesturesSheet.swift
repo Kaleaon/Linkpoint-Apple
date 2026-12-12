@@ -84,6 +84,8 @@ struct GesturesView: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Refresh") { gestures = commerceInventoryStore.gestures() }

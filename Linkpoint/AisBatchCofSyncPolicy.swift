@@ -168,13 +168,21 @@ enum AisBatchCofSyncPolicy {
         return []
     }
 
+    /// Single-link create failure carrying the HTTP status
+    /// (Android AisHttpException).
+    struct HttpError: Error, Equatable {
+        var statusCode: Int
+    }
+
     /// Single-link create: blank / target / folder id is an error
     /// carrying the HTTP status (Android AisHttpException).
     static func singleLinkOutcome(statusCode: Int, linkId: String?,
                                   folderId: String, targetId: String)
-        -> Result<String, Int> {
+        -> Result<String, HttpError> {
         guard isValidLinkId(linkId, folderId: folderId, targetId: targetId),
-              let linkId else { return .failure(statusCode) }
+              let linkId else {
+            return .failure(HttpError(statusCode: statusCode))
+        }
         return .success(linkId)
     }
 

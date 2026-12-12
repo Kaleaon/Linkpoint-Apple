@@ -50,6 +50,8 @@ struct LocalChatPanelView: View {
                 .padding(.horizontal, 10)
                 .padding(.vertical, 8)
         }
+        .linkpointScreenSurface()
+        .linkpointFont(.body)
         .accessibilityIdentifier("local_chat_panel_view")
         .onAppear {
             socialChatStore.refreshGroupChat()

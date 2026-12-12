@@ -209,7 +209,7 @@ final class SessionLifecycleStore {
     @ObservationIgnored var onBackgroundSessionSettingsChanged: ((BackgroundSessionPolicy.Settings) -> Void)?
     @ObservationIgnored var onSwitchSavedAccount: (() -> Void)?
 #if canImport(linkpoint_base)
-    @ObservationIgnored var onLoginRequested: ((linkpoint_base.Grid, String, String, String, String, Bool) -> Void)?
+    @ObservationIgnored var onLoginRequested: ((linkpoint_base.Grid, String, String, String, String, Bool, Bool) -> Void)?
 #endif
 
     /// The session backing the connected shell, preserved across
@@ -266,6 +266,7 @@ final class SessionLifecycleStore {
 #if canImport(UIKit)
     let updates = AppUpdateController()
 #endif
+    let launchModals = LaunchModalCoordinator()
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -326,9 +327,10 @@ final class SessionLifecycleStore {
         password: String,
         start: String,
         mfaToken: String,
-        rememberName: Bool? = nil
+        rememberName: Bool? = nil,
+        allowInsecureHTTP: Bool = false
     ) {
-        onLoginRequested?(grid, name, password, start, mfaToken, rememberName ?? self.rememberName)
+        onLoginRequested?(grid, name, password, start, mfaToken, rememberName ?? self.rememberName, allowInsecureHTTP)
     }
 #endif
 

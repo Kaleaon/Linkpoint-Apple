@@ -144,6 +144,6 @@ final class AisBatchCofSyncPolicyTests: XCTestCase {
                        .failure)
         XCTAssertEqual(P.singleLinkOutcome(statusCode: 200, linkId: "cof",
                                            folderId: "cof", targetId: "t"),
-                       .failure(200))
+                       .failure(.init(statusCode: 200)))
     }
 }

@@ -247,8 +247,12 @@ struct ChatComposerView: View {
                     .foregroundStyle(.secondary)
             }
         }
+        .padding(12)
+        .linkpointCardSurface()
+        .linkpointFont(.body)
         .sheet(isPresented: $showingPresenceSettings) {
             PresenceSettingsView(config: socialChatStore.presenceConfig)
+                .linkpointScreenSurface()
         }
     }
 

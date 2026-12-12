@@ -76,6 +76,8 @@ struct MessagesPanelView: View {
                 )
             }
         }
+        .linkpointScreenSurface()
+        .linkpointFont(.body)
         .accessibilityIdentifier("messages_panel_view")
         .onAppear {
             socialChatStore.refreshGroupChat()
@@ -109,6 +111,7 @@ struct MessagesPanelView: View {
                 partnerId: thread.partnerId,
                 partnerName: thread.partnerName
             )
+            .linkpointScreenSurface()
         }
     }
 
@@ -219,6 +222,7 @@ private struct MessagesThreadListView: View {
             }
         }
         .listStyle(.plain)
+        .linkpointFormSurface()
         .accessibilityIdentifier("messages_thread_list")
         .refreshable {
             socialChatStore.refreshGroupChat()

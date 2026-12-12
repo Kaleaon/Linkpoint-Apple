@@ -94,14 +94,77 @@ struct VoiceModerationView: View {
                     }
                 }
 
+                Section("Spatial voice") {
+                    Text(voiceStore.voiceSessionState.statusText)
+                        .linkpointFont(.subheadline)
+                        .foregroundStyle(.secondary)
+                    if let failure = voiceStore.voiceFailureMessage, !failure.isEmpty {
+                        Text(failure)
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(.red)
+                    }
+                    HStack(spacing: 12) {
+                        if voiceStore.voiceSessionState.isActive {
+                            Button("Leave voice") {
+                                voiceStore.leaveVoice()
+                            }
+                            .buttonStyle(.bordered)
+                            .frame(minHeight: 44)
+                            .accessibilityIdentifier("voice_sheet_leave_button")
+                        } else {
+                            Button("Join spatial voice") {
+                                voiceStore.joinSpatialVoice()
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(!voiceStore.voiceAvailability.permitsJoin)
+                            .frame(minHeight: 44)
+                            .accessibilityIdentifier("voice_sheet_join_button")
+                        }
+                        Button(voiceStore.microphoneMuted ? "Unmute mic" : "Mute mic") {
+                            voiceStore.toggleMicrophoneMute()
+                        }
+                        .buttonStyle(.bordered)
+                        .frame(minHeight: 44)
+                        .accessibilityIdentifier("voice_sheet_mute_button")
+                    }
+                    Text(voiceStore.isPushToTalkActive ? "Talking (release to mute)" : "Hold to talk")
+                        .linkpointFont(16, weight: .medium)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(
+                            RoundedRectangle(cornerRadius: 10)
+                                .fill(voiceStore.isPushToTalkActive ? Color.accentColor : Color.secondary.opacity(0.18))
+                        )
+                        .foregroundStyle(voiceStore.isPushToTalkActive ? Color.white : Color.primary)
+                        .contentShape(Rectangle())
+                        .gesture(
+                            DragGesture(minimumDistance: 0)
+                                .onChanged { _ in
+                                    if !voiceStore.isPushToTalkActive {
+                                        voiceStore.setPushToTalk(true)
+                                    }
+                                }
+                                .onEnded { _ in
+                                    voiceStore.setPushToTalk(false)
+                                }
+                        )
+                        .accessibilityAddTraits(.isButton)
+                        .accessibilityLabel("Push to talk")
+                        .accessibilityValue(voiceStore.isPushToTalkActive ? "Active" : "Inactive")
+                        .accessibilityIdentifier("voice_sheet_ptt_button")
+                }
+
                 Section("Nearby voice") {
                     if voiceStore.voiceParticipants.isEmpty {
                         Text("No one is in voice range.")
                             .linkpointFont(.body)
                             .foregroundStyle(.secondary)
-                        Text("Join spatial voice to see nearby participants in this region.")
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(.secondary)
+                        Text(
+                            bridge.voiceSessionState.isConnected
+                                ? "Connected to spatial voice — nearby speakers appear here as they join."
+                                : "Join spatial voice above to connect and talk with nearby avatars."
+                        )
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
                     } else {
                         ForEach(voiceStore.voiceParticipants) { row in
                             VoiceParticipantRowView(row: row)
@@ -150,6 +213,8 @@ struct VoiceModerationView: View {
                     }
                 }
             }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
             .linkpointPoliteStatus(voiceStore.voiceModerationStatus)
             .navigationTitle("Voice moderation")
             .toolbar {

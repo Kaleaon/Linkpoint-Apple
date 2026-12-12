@@ -729,6 +729,8 @@ struct GraphicsSettingsView: View {
                 }
                 .accessibilityIdentifier("settings_graphics_reset_button")
             }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
             .onAppear {
                 prefs = renderingSettingsStore.graphicsRenderPreferences
                 qualityLevelDraft = Double(WorldRenderOptimization.nearestPresetLevel(
