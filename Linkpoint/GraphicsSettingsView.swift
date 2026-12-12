@@ -177,7 +177,8 @@ struct GraphicsSettingsView: View {
                     Text("3D Render Engine")
                         .accessibilityAddTraits(.isHeader)
                 } footer: {
-                    Text("The Metal world view does not exist yet, so the choice persists and the renderer leg applies it (O116.5). Changing the engine tears the world view down and remounts it — no relog.")
+                    // Persisted now; Metal renderer leg applies it (O116.5).
+                    Text(LocalizedStringKey("settings.graphics.engine.footer"))
                         .linkpointFont(.footnote)
                 }
 
@@ -294,8 +295,8 @@ struct GraphicsSettingsView: View {
                     )
                     .accessibilityIdentifier("settings_adaptive_quality_toggle")
                     Text(prefs.adaptiveQualityEnabled
-                        ? "\(bridge.adaptiveQualityStatus). Steps the quality preset down on sustained low FPS (below 24) and back up on sustained headroom (above 55) — never above the preset you chose. The Metal world view does not exist yet, so no frame-rate samples arrive and the level stays at your preset until the renderer leg wires the feed."
-                        : "Off — your quality preset is never changed automatically. Turn it on to let the viewer step the preset down on sustained low FPS (below 24) and back up on sustained headroom (above 55), never above the preset you chose.")
+                        ? "\(bridge.adaptiveQualityStatus). \(String(localized: "settings.graphics.adaptive.enabled_detail"))"
+                        : String(localized: "settings.graphics.adaptive.disabled_detail"))
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                         .accessibilityIdentifier("settings_adaptive_quality_summary")
@@ -304,7 +305,9 @@ struct GraphicsSettingsView: View {
                     Text("Adaptive Quality (DeltaFPS)")
                         .accessibilityAddTraits(.isHeader)
                 } footer: {
-                    Text("Mirroring linkpoint-pc be19cf5b slice 5. A step needs 6 low samples to drop (about 3 s at ~2 samples/sec), 20 high samples to restore, and a 10-sample cooldown after every change — a single busy frame never flaps the settings.")
+                    // Mirroring linkpoint-pc be19cf5b slice 5 (6 low samples to drop,
+                    // 20 high samples to restore, 10-sample cooldown).
+                    Text(LocalizedStringKey("settings.graphics.adaptive.footer"))
                         .linkpointFont(.footnote)
                 }
 
@@ -426,13 +429,15 @@ struct GraphicsSettingsView: View {
                 }
 
                 Section {
+                    // Matches RenderVolumeLODFactor (0.5x–4.0x, default 1.25x, cap 4.0);
+                    // reconciled with LodPreferences in GraphicsSettingsView (O116.1).
                     AccessibleLabeledSlider(
                         label: "Object & Mesh Detail (LOD Factor)",
                         value: $lodFactorDraft,
                         range: WorldRenderOptimization.minLodFactor...WorldRenderOptimization.maxLodFactor,
                         unit: .multiplier,
                         step: 0.05,
-                        summary: "Matches RenderVolumeLODFactor (0.5x–4.0x, default 1.25x). Higher keeps distant mesh detail; lower boosts FPS. Cap 4.0 is a Linkpoint choice — the viewer's upper clamp is unpinned.",
+                        summary: String(localized: "settings.graphics.lod.description"),
                         onEditingChanged: { editing in
                             if !editing {
                                 var updated = prefs
@@ -483,7 +488,9 @@ struct GraphicsSettingsView: View {
                     Text("Mesh & Avatars")
                         .accessibilityAddTraits(.isHeader)
                 } footer: {
-                    Text("VRAM budget, avatar complexity, shadow scale, and dynamic sky arrive with the renderer leg — they are not re-created here (O116.2).")
+                    // VRAM budget, avatar complexity, shadow scale, and dynamic sky
+                    // arrive with the renderer leg — not re-created here (O116.2).
+                    Text(LocalizedStringKey("settings.graphics.mesh_avatars.footer"))
                         .linkpointFont(.footnote)
                 }
 
@@ -646,7 +653,10 @@ struct GraphicsSettingsView: View {
                     Text("Aurora Atmosphere & Shaders")
                         .accessibilityAddTraits(.isHeader)
                 } footer: {
-                    Text("Mirror cycle 181 (Android c6c98df0). The Metal world view does not exist yet, so these settings persist and the renderer leg applies them (O116.5). Force Sky Aurora Preview lives in the PhotoTools drawer on Android, not here — it rides that drawer's iOS landing (O181-2).")
+                    // Mirror cycle 181 (Android c6c98df0); settings persist until the
+                    // Metal renderer leg applies them (O116.5). Force Sky Aurora Preview
+                    // rides the PhotoTools drawer iOS landing (O181-2).
+                    Text(LocalizedStringKey("settings.graphics.aurora.footer"))
                         .linkpointFont(.footnote)
                 }
 

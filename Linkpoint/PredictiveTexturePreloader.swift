@@ -142,13 +142,15 @@ struct FrustumCuller {
 /// sentinel UUIDs follow the official viewer's `LLAvatarAppearanceDefines`.
 enum AvatarTextureSlots {
     // Classic layer slots (fallbacks when a simulator sends unbaked textures).
+    // s1126: canonical LLAvatarAppearanceDefines order —
+    // shirt/pants are 1/2, bodypaint 5/6 (was swapped).
     static let headBodypaint: Int = 0
-    static let upperBodypaint: Int = 1
-    static let lowerBodypaint: Int = 2
+    static let upperShirt: Int = 1
+    static let lowerPants: Int = 2
     static let eyesIris: Int = 3
     static let hair: Int = 4
-    static let upperShirt: Int = 5
-    static let lowerPants: Int = 6
+    static let upperBodypaint: Int = 5
+    static let lowerBodypaint: Int = 6
     static let skirt: Int = 18
 
     // Server-side baked / Bakes on Mesh slots.
@@ -156,13 +158,13 @@ enum AvatarTextureSlots {
     static let upperBaked: Int = 9
     static let lowerBaked: Int = 10
     static let eyesBaked: Int = 11
-    static let skirtBaked: Int = 12
-    static let hairBaked: Int = 19
-    static let leftArmBaked: Int = 20
-    static let leftLegBaked: Int = 21
-    static let aux1Baked: Int = 22
-    static let aux2Baked: Int = 23
-    static let aux3Baked: Int = 24
+    static let skirtBaked: Int = 19
+    static let hairBaked: Int = 20
+    static let leftArmBaked: Int = 40
+    static let leftLegBaked: Int = 41
+    static let aux1Baked: Int = 42
+    static let aux2Baked: Int = 43
+    static let aux3Baked: Int = 44
 
     /// Official `IMG_INVISIBLE`: fully hides the avatar/attachment face.
     static let imgInvisible = UUID(uuidString: "38b86f85-2575-52a9-a531-23108d8da837")!

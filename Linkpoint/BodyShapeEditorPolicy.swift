@@ -1,0 +1,301 @@
+// Mirror cycle 487 (iOS): Android PR #192 merge
+// 48c5234575c85df9d58439e7ae7fe68b035681f6 (14 files
+// +2301/-13) "persist LLWearable shape edits" — categorized
+// visual-param sliders, Body Shape editor decision logic,
+// RLVa shape gating, ShapeSaveResult, upload routes.
+// Linux landed this target cycle 486; this is the iOS leg.
+//
+// Credited, not duplicated: cycle 479 SsaShapeSaveBakePolicy
+// (LLWearable v22 codec, SSA route decision, two-step
+// UpdateAgentInventory, canModify owner∩base), cycle 422 COF
+// sync, cycle 456 RLVa engine, cycle 476 wearable link fetch,
+// AppearanceViews/OutfitsView surfaces. The 83-row
+// avatar_lad.xml slider table itself is base-owned (U-67)
+// and absent on iOS, so specs arrive as input and this file
+// pins the contract they must satisfy — never invented here.
+// Live saveWornShape/saveWornShapeAs verbs are base (U-67).
+//
+// iOS PARAMETERS (translation, never Android/macOS copy):
+// single-window touch shell, category chips + sliders in a
+// sheet (not ModalBottomSheet), 44pt touch floor (not
+// 48dp), safe-area insets, VoiceOver labels per slider,
+// strict lifecycle: backgrounding mid-save never strands
+// the pending-leave action — it resolves on the save
+// result or cancels, per pendingLeaveOutcome below.
+// No Xcode here: UNVERIFIED-ON-APPLE, Appetize owed.
+//
+// Android defects recorded, NOT copied:
+//  - PR body claims 70 sliders / 11 categories (incl. Arms,
+//    Extremities); tests pin 9 categories and >=80 sliders
+//    (code comment 83). The pinned numbers govern here.
+//  - categoryLabelRes falls back to Body for unknown
+//    categories (Arms/Extremities arms exist but no slider
+//    uses them); here unknown category -> nil label key.
+//  - shouldHighlightSaveAs (!canModify || !dirty) vs the
+//    screen highlighting on !canModifyShape only; the
+//    logic-object rule is mirrored, screen divergence noted.
+//  - Missing new_asset fabricates old/random UUID on
+//    success; here that is an error, never a fabricated id.
+//  - FIFO pendingAssetUploads waiter matching + tx-id asset
+//    fallback; here waiters key by transaction, NULL asset
+//    is an error.
+//  - Fetch failure -> fresh default asset silently discards
+//    unedited params/permissions (cf. cycle 479 guard);
+//    explicit confirmation required, never silent.
+//  - Synthetic worn item when inventory lookup misses, and
+//    the triple RLVa gate also blocking Save-As (a new item
+//    the user owns) — recorded; gate order below is exact
+//    for in-place, Save-As gate flagged for base review.
+
+import Foundation
+
+/// One editable shape slider (Android ShapeSliderSpec).
+struct ShapeSliderSpec: Equatable {
+    /// avatar_lad.xml visual parameter ID.
+    var id: Int
+    /// Byte index in the 249-byte AvatarAppearance payload.
+    var paramIndex: Int
+    var label: String
+    var category: String
+    var defaultNormalized: Double = 0.5
+    /// ID persisted in LLWearable v22 assets; defaults to id.
+    var wearableParamId: Int? = nil
+    /// avatar_lad.xml float range; missing wire param -> 0/1.
+    var valueMin: Double = 0
+    var valueMax: Double = 1
+
+    var resolvedWearableParamId: Int { wearableParamId ?? id }
+}
+
+/// Pending navigation/reset paused by unsaved-changes dialog.
+enum PendingShapeLeaveAction: Equatable {
+    case switchTab(targetTab: Int)
+    case resetNeutral
+}
+
+/// Android ShapeSaveResult, exact reason strings below.
+enum ShapeSaveResult: Equatable {
+    case success(assetId: String, usedUdpFallback: Bool)
+    case blockedByRlva(reason: String)
+    case notModifiable(reason: String)
+    case error(reason: String)
+}
+
+enum BodyShapeEditorPolicy {
+    static let standardParamCount = 249
+    static let idxEggHead = 102 // id 646
+    static let eggHeadParamId = 646
+    /// Code comment: 83 wearable="shape" specs; tests pin >=80.
+    static let editableSliderCountComment = 83
+    static let editableSliderCountFloor = 80
+    static let minTouchTargetPt: Double = 44
+
+    /// Ordered categories; SLIDER_CATEGORIES aliases this.
+    static let shapeCategories = [
+        "Body", "Torso", "Legs", "Head", "Eyes",
+        "Ears", "Nose", "Mouth", "Chin",
+    ]
+    static var sliderCategories: [String] { shapeCategories }
+
+    /// Exact-match filter (Android slidersForCategory).
+    static func slidersForCategory(
+        _ category: String, in sliders: [ShapeSliderSpec]
+    ) -> [ShapeSliderSpec] {
+        sliders.filter { $0.category == category }
+    }
+
+    /// Contract the base-supplied table must satisfy.
+    static func tableIsValid(_ sliders: [ShapeSliderSpec]) -> Bool {
+        guard sliders.count >= editableSliderCountFloor else {
+            return false
+        }
+        guard Set(sliders.map(\.id)).count == sliders.count,
+              Set(sliders.map(\.paramIndex)).count == sliders.count
+        else { return false }
+        return sliders.allSatisfy {
+            (0..<standardParamCount).contains($0.paramIndex)
+                && $0.valueMax > $0.valueMin
+                && shapeCategories.contains($0.category)
+        }
+    }
+
+    /// Localization key per category; unknown -> nil (defect
+    /// note above: Android falls back to Body).
+    static func categoryLabelKey(_ category: String) -> String? {
+        guard shapeCategories.contains(category) else { return nil }
+        return "settings_outfits_appearance_shape_cat_"
+            + category.lowercased()
+    }
+
+    // MARK: Float conversion (negative ranges preserved)
+
+    static func normalizedToWearableFloat(
+        spec: ShapeSliderSpec, normalized: Double
+    ) -> Double {
+        let clamped = min(max(normalized, 0), 1)
+        return spec.valueMin + clamped * (spec.valueMax - spec.valueMin)
+    }
+
+    static func wearableFloatToNormalized(
+        spec: ShapeSliderSpec, value: Double
+    ) -> Double {
+        let span = spec.valueMax - spec.valueMin
+        guard span > 0, value.isFinite else {
+            return spec.defaultNormalized
+        }
+        return min(max((value - spec.valueMin) / span, 0), 1)
+    }
+
+    /// Byte read; out-of-bounds -> defaultNormalized.
+    static func readSlider(
+        visualParams: [UInt8], spec: ShapeSliderSpec
+    ) -> Double {
+        guard visualParams.indices.contains(spec.paramIndex) else {
+            return spec.defaultNormalized
+        }
+        return Double(visualParams[spec.paramIndex]) / 255.0
+    }
+
+    // MARK: Editor decision logic (BodyShapeEditorLogic)
+
+    /// Dirty = editable-slider bytes only; OOB reads -1.
+    static func hasUnsavedChanges(
+        current: [UInt8], savedBaseline: [UInt8],
+        sliders: [ShapeSliderSpec]
+    ) -> Bool {
+        for spec in sliders {
+            let cur = current.indices.contains(spec.paramIndex)
+                ? Int(current[spec.paramIndex]) : -1
+            let base = savedBaseline.indices.contains(spec.paramIndex)
+                ? Int(savedBaseline[spec.paramIndex]) : -1
+            if cur != base { return true }
+        }
+        return false
+    }
+
+    static func canSaveInPlace(
+        hasUnsavedChanges: Bool, canModifyWornShape: Bool,
+        saving: Bool
+    ) -> Bool {
+        hasUnsavedChanges && canModifyWornShape && !saving
+    }
+
+    static func shouldHighlightSaveAs(
+        canModifyWornShape: Bool, hasUnsavedChanges: Bool
+    ) -> Bool {
+        !canModifyWornShape || !hasUnsavedChanges
+    }
+
+    static func defaultSaveAsName(_ currentShapeName: String?) -> String {
+        let clean = (currentShapeName ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if clean.isEmpty { return "Custom Shape" }
+        return "\(String(clean.prefix(56))) Copy"
+    }
+
+    static func sanitizeSaveAsName(_ raw: String) -> String? {
+        let clean = String(
+            raw.trimmingCharacters(in: .whitespacesAndNewlines)
+                .prefix(63))
+        return clean.isEmpty ? nil : clean
+    }
+
+    /// Save-As description cap (Android take(127)).
+    static func sanitizeSaveAsDescription(_ raw: String) -> String {
+        String(raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            .prefix(127))
+    }
+
+    static func shouldPromptOnTabSwitch(
+        currentTab: Int, targetTab: Int, bodyShapeTabIndex: Int,
+        hasUnsavedChanges: Bool
+    ) -> Bool {
+        currentTab == bodyShapeTabIndex
+            && targetTab != bodyShapeTabIndex && hasUnsavedChanges
+    }
+
+    /// Pending leave completes on save success, cancels on
+    /// failure (incl. backgrounding resolving as failure).
+    static func pendingLeaveOutcome(
+        pending: PendingShapeLeaveAction?, saveSucceeded: Bool
+    ) -> PendingShapeLeaveAction? {
+        saveSucceeded ? pending : nil
+    }
+
+    // MARK: Gating (exact order + reason strings)
+
+    static let rlvaReason = "Shape changes are restricted by RLVa"
+    static let noWornShapeReason =
+        "No worn shape found to update. Use Save As to create a new shape."
+    static let notModifiableReason =
+        "The currently worn shape is no-modify. Use Save As to create an editable copy."
+    static let noBodyPartsFolderReason =
+        "Body Parts inventory folder is not available yet."
+
+    /// RLVa triple gate, checked first.
+    static func rlvaBlocksShape(
+        canModifyOutfit: Bool, canAddShape: Bool,
+        canRemoveShape: Bool
+    ) -> Bool {
+        !canModifyOutfit || !canAddShape || !canRemoveShape
+    }
+
+    /// In-place preflight: RLVa, then worn item, then modify.
+    /// nil = proceed to upload.
+    static func inPlacePreflight(
+        rlvaBlocked: Bool, hasWornShape: Bool, canModify: Bool
+    ) -> ShapeSaveResult? {
+        if rlvaBlocked { return .blockedByRlva(reason: rlvaReason) }
+        if !hasWornShape { return .error(reason: noWornShapeReason) }
+        if !canModify {
+            return .notModifiable(reason: notModifiableReason)
+        }
+        return nil
+    }
+
+    /// Save-As preflight: RLVa gate (flagged above), then
+    /// Body Parts folder required. Name defaults via
+    /// sanitizeSaveAsName ?? "Custom Shape".
+    static func saveAsPreflight(
+        rlvaBlocked: Bool, hasBodyPartsFolder: Bool
+    ) -> ShapeSaveResult? {
+        if rlvaBlocked { return .blockedByRlva(reason: rlvaReason) }
+        if !hasBodyPartsFolder {
+            return .error(reason: noBodyPartsFolderReason)
+        }
+        return nil
+    }
+
+    // MARK: Upload routes
+
+    /// Caps.WANTED addition (cycle 479 already records it;
+    /// restated as the #192 route contract, not re-added).
+    static let updateAgentInventoryCap = "UpdateAgentInventory"
+    /// Legacy UDP fallback message numbers.
+    static let assetUploadRequestLow = 333
+    static let assetUploadCompleteLow = 334
+    static let updateInventoryItemLow = 266
+    static let udpUploadTimeoutMs = 4_000
+    /// Save-As create: AT_BODYPART, then upload -> equip ->
+    /// COF replace -> appearance sync.
+    static let saveAsAssetTypeCode = 13
+    static let saveAsInventoryTypeCode = 18
+
+    enum UploadRoute: Equatable {
+        case updateAgentInventoryTwoStep
+        case legacyUdpFallback
+    }
+
+    static func uploadRoute(hasUpdateCap: Bool) -> UploadRoute {
+        hasUpdateCap ? .updateAgentInventoryTwoStep
+            : .legacyUdpFallback
+    }
+
+    static func wearableCacheKey(assetId: String) -> String {
+        "wearable_\(assetId)"
+    }
+
+    static func viewerAssetQuery(assetId: String) -> String {
+        "bodypart_id=\(assetId)"
+    }
+}
