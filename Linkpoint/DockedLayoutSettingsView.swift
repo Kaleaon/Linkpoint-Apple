@@ -27,7 +27,7 @@ import SwiftUI
 /// The docked-layout setting pane: one Toggle, the trunk's
 /// description in its words, and the applied status line.
 struct DockedLayoutSettingsView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @State private var dockedEnabled = DockedLayoutFlag.isEnabled()
     @State private var statusText: String?
 
@@ -46,11 +46,11 @@ struct DockedLayoutSettingsView: View {
                 }
                 .accessibilityLabel("Docked layout (experimental)")
                 Text("Replaces the session window's tab strip with docked panels around the 3D view — Chat at the bottom, Friends left, Nearby right, minimap corner, floating dialogs for Offers, Settings, Camera and Voice. Panels that have not migrated yet stay in a MORE · LEGACY strip. Off by default.")
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
                 if let statusText {
                     Text(statusText)
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                 }
                 Button("Log out", role: .destructive) {
                     bridge.logout()

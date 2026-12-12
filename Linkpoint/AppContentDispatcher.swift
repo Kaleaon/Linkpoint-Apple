@@ -152,7 +152,7 @@ struct RadarScreenView: View {
     var inputs: RadarMountInputs = RadarMountInputs()
 
     #if canImport(UIKit)
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @EnvironmentObject private var navigation: NavigationCoordinator
     @Environment(\.linkpointTheme) private var theme
     @Environment(\.scenePhase) private var scenePhase
@@ -198,7 +198,7 @@ struct RadarScreenView: View {
                 if let statusBanner = statusBanner ?? navigation.lastNavigationNotice, !statusBanner.isEmpty {
                     HStack(spacing: 8) {
                         Text(statusBanner)
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 8)
@@ -206,7 +206,7 @@ struct RadarScreenView: View {
                             self.statusBanner = nil
                             navigation.lastNavigationNotice = nil
                         }
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .frame(minWidth: 44, minHeight: 44)
                     }
                     .padding(.horizontal, 12)
@@ -341,7 +341,7 @@ struct RadarScreenView: View {
                     bridge.dismissPaymentModal()
                     activeModal = nil
                 }
-                .environmentObject(bridge)
+                .environment(bridge)
             case .teleport:
                 if let teleportSession = bridge.teleportSession {
                     TeleportProgressView(
@@ -363,7 +363,7 @@ struct RadarScreenView: View {
                 } else {
                     VStack(spacing: 12) {
                         Text("Teleport session ended.")
-                            .font(.body)
+                            .linkpointFont(.body)
                         Button("Done") { activeModal = nil }
                             .buttonStyle(.borderedProminent)
                             .controlSize(.large)
@@ -381,7 +381,7 @@ struct RadarScreenView: View {
                 Image(systemName: "figure.walk")
                     .accessibilityHidden(true)
                 Text(navigationAutoPilotBannerText)
-                    .font(.subheadline)
+                    .linkpointFont(.subheadline)
                     .lineLimit(2)
                 Spacer(minLength: 8)
                 Button("Stop", role: .destructive) {
@@ -416,10 +416,10 @@ struct RadarScreenView: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Following \(targetName)")
-                        .font(.subheadline)
+                        .linkpointFont(.subheadline)
                         .fontWeight(.semibold)
                     Text("\(Int(distance.rounded())) m away")
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 8)
@@ -573,22 +573,23 @@ struct RadarScreenView: View {
         return VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
                 Text("Nearby residents (\(residents.count))")
-                    .font(.headline)
+                    .linkpointFont(.headline)
+                    .linkpointHeading(.h2)
                 Spacer(minLength: 8)
                 if let regionName = snapshot?.regionName, !regionName.isEmpty {
                     Text(regionName)
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
             }
 
             if snapshot == nil {
                 Text("Not connected — the radar is live while connected to a region.")
-                    .font(.body)
+                    .linkpointFont(.body)
                     .foregroundStyle(.secondary)
             } else if residents.isEmpty {
                 Text("No other residents nearby in this region.")
-                    .font(.body)
+                    .linkpointFont(.body)
                     .foregroundStyle(.secondary)
             } else {
                 LazyVStack(spacing: 8) {
@@ -605,12 +606,12 @@ struct RadarScreenView: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     HStack(spacing: 6) {
                                         Text(resident.displayName)
-                                            .font(.body)
+                                            .linkpointFont(.body)
                                             .foregroundStyle(theme.scheme.onSurface.color)
                                             .multilineTextAlignment(.leading)
                                         if resident.isFriend {
                                             Text("Friend")
-                                                .font(.caption2)
+                                                .linkpointFont(.caption2)
                                                 .fontWeight(.semibold)
                                                 .padding(.horizontal, 6)
                                                 .padding(.vertical, 2)
@@ -618,7 +619,7 @@ struct RadarScreenView: View {
                                                 .foregroundStyle(theme.scheme.onPrimaryContainer.color)
                                         } else if resident.isParty {
                                             Text("Party")
-                                                .font(.caption2)
+                                                .linkpointFont(.caption2)
                                                 .fontWeight(.semibold)
                                                 .padding(.horizontal, 6)
                                                 .padding(.vertical, 2)
@@ -627,7 +628,7 @@ struct RadarScreenView: View {
                                         }
                                         if isFollowing {
                                             Text("Following")
-                                                .font(.caption2)
+                                                .linkpointFont(.caption2)
                                                 .fontWeight(.semibold)
                                                 .padding(.horizontal, 6)
                                                 .padding(.vertical, 2)
@@ -637,7 +638,7 @@ struct RadarScreenView: View {
                                     }
                                     if let bearing = resident.bearingWord {
                                         Text(bearing)
-                                            .font(.caption)
+                                            .linkpointFont(.caption)
                                             .foregroundStyle(.secondary)
                                     }
                                 }
@@ -646,12 +647,12 @@ struct RadarScreenView: View {
 
                                 HStack(spacing: 4) {
                                     Text(resident.distanceText)
-                                        .font(.subheadline)
+                                        .linkpointFont(.subheadline)
                                         .monospacedDigit()
                                         .foregroundStyle(theme.scheme.onSurface.color)
                                     if !resident.altitudeGlyph.isEmpty {
                                         Text(resident.altitudeGlyph)
-                                            .font(.subheadline)
+                                            .linkpointFont(.subheadline)
                                             .fontWeight(.bold)
                                             .foregroundStyle(theme.scheme.primary.color)
                                     }
@@ -758,7 +759,7 @@ private struct RadarResidentActionSheet: View {
                     headerSection
                     if let feedbackMessage {
                         Text(feedbackMessage)
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                             .accessibilityIdentifier("radar_action_feedback")
@@ -794,10 +795,11 @@ private struct RadarResidentActionSheet: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
                 Text(resident.displayName)
-                    .font(.headline)
+                    .linkpointFont(.headline)
+                    .linkpointHeading(.h2)
                 if resident.isFriend {
                     Text("Friend")
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .fontWeight(.semibold)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
@@ -805,10 +807,10 @@ private struct RadarResidentActionSheet: View {
                 }
             }
             Text(headerDetailText)
-                .font(.subheadline)
+                .linkpointFont(.subheadline)
                 .foregroundStyle(.secondary)
             Text("Region coords: \(Int(resident.x.rounded())), \(Int(resident.y.rounded())), \(Int(resident.z.rounded()))")
-                .font(.caption)
+                .linkpointFont(.caption)
                 .foregroundStyle(.secondary)
         }
     }
@@ -817,7 +819,7 @@ private struct RadarResidentActionSheet: View {
         let disabledReason = availability.disabledReason(for: .instantMessage)
         return VStack(alignment: .leading, spacing: 8) {
             Text("Instant Message")
-                .font(.subheadline)
+                .linkpointFont(.subheadline)
                 .fontWeight(.semibold)
             HStack(spacing: 8) {
                 TextField("Message \(resident.displayName)…", text: $imText)
@@ -844,7 +846,7 @@ private struct RadarResidentActionSheet: View {
             }
             if let disabledReason {
                 Text(disabledReason)
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             }
         }
@@ -954,7 +956,7 @@ private struct RadarResidentActionSheet: View {
             .accessibilityIdentifier(identifier)
             if let disabledReason {
                 Text(disabledReason)
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("\(identifier)_disabled_reason")
@@ -1087,7 +1089,7 @@ enum AppContentDispatcher {
 /// while visible, forwards hardware keyboard input, and displays live movement
 /// axes and connected controller status.
 struct WorldControlHostView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
 
     var body: some View {
         WorldControlHostContent(inputController: bridge.worldInputController)
@@ -1105,7 +1107,7 @@ struct WorldControlHostView: View {
 }
 
 private struct WorldControlHostContent: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @ObservedObject var inputController: WorldInputController
     @State private var horizontalMode: JoystickHorizontalMode = MovementPreferences.horizontalMode()
 
@@ -1117,9 +1119,10 @@ private struct WorldControlHostContent: View {
                 VStack(alignment: .leading, spacing: 14) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("World Controls Staging")
-                            .font(.headline)
+                            .linkpointFont(.headline)
+                            .linkpointHeading(.h2)
                         Text("The 3D world viewport lands in a later milestone. Movement pad, hardware keyboard, and GameController inputs are live below.")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
 
@@ -1149,7 +1152,7 @@ private struct WorldControlHostContent: View {
                                     .foregroundStyle(.secondary)
                             }
                         }
-                        .font(.callout)
+                        .linkpointFont(.callout)
                     }
                     .accessibilityIdentifier("world_control_host_status")
 
@@ -1166,11 +1169,11 @@ private struct WorldControlHostContent: View {
                                 Text("Run Detent")
                                 Spacer()
                                 Text(axes.runDetent ? "On" : "Off")
-                                    .font(.body.monospacedDigit())
+                                    .linkpointFont(.body, monospacedDigit: true)
                                     .foregroundStyle(axes.runDetent ? .primary : .secondary)
                             }
                         }
-                        .font(.callout)
+                        .linkpointFont(.callout)
                     }
                     .accessibilityIdentifier("world_control_host_axes")
 
@@ -1201,7 +1204,7 @@ private struct WorldControlHostContent: View {
             Text(title)
             Spacer()
             Text(String(format: "%+.2f", value))
-                .font(.body.monospacedDigit())
+                .linkpointFont(.body, monospacedDigit: true)
                 .foregroundStyle(abs(value) > 0.001 ? .primary : .secondary)
         }
     }

@@ -100,7 +100,7 @@ enum MovementDispatchConstants {
 /// WalkingTo). Base has no AutoPilot file at all (`f251ca87`), so the
 /// bridge holds this locally until the base exposes it (B346-2).
 /// Only `.idle` gates the no-input yaw dispatch (W1).
-enum AutoPilotState: Equatable {
+enum MovementAutoPilotState: Equatable {
     case idle
     case following
     case walkingTo
@@ -324,9 +324,9 @@ enum MovementSessionApply {
     static func apply(
         _ state: MovementControlState,
         alwaysRun: Bool,
-        currentAutoPilot: AutoPilotState,
+        currentAutoPilot: MovementAutoPilotState,
         isSeated: Bool
-    ) -> (locomotion: MovementLocomotionState, autoPilot: AutoPilotState, isRunning: Bool, bodyYaw: Float) {
+    ) -> (locomotion: MovementLocomotionState, autoPilot: MovementAutoPilotState, isRunning: Bool, bodyYaw: Float) {
         var autoPilot = currentAutoPilot
         if !state.fromAutoPilot
             && (state.forward != 0 || state.strafe != 0 || state.up != 0 || state.turn != 0)

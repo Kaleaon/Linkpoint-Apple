@@ -954,7 +954,7 @@ public final class DockedSessionWindow: ObservableObject {
 /// end-point); moving a sheet is a later gesture, not this chunk.
 public struct DockedSessionView: View {
     @ObservedObject public var window: DockedSessionWindow
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @State private var showingLegacyList = false
     @State private var pendingLegacyPanelId: String?
 
@@ -1064,7 +1064,7 @@ public struct DockedSessionView: View {
     private var zenLayoutNote: some View {
         if window.state.zen {
             Text("Layout applies when Zen is off")
-                .font(.caption)
+                .linkpointFont(.caption)
                 .lineLimit(1)
                 .accessibilityLabel(
                     "Layout \(LayoutPacks.byKey(window.state.packKey).name) applies when Zen is off")
@@ -1127,6 +1127,7 @@ public struct DockedSessionView: View {
                     .frame(
                         width: proxy.size.width,
                         height: proxy.size.height)
+                    .linkpointLandmarkRegion("3D world view", sortPriority: 1)
 
                 if !window.state.zen {
                     // Side docks + bottom chat, at their model rects.
@@ -1142,9 +1143,11 @@ public struct DockedSessionView: View {
                                 .offset(
                                     x: CGFloat(rect.xDp),
                                     y: CGFloat(rect.yDp))
+                                .linkpointLandmarkRegion(def.title, sortPriority: 4)
                         }
                     }
                     chatDock(in: proxy.size)
+                        .linkpointLandmarkRegion("Chat dock", sortPriority: 3)
 
                     // Minimap corner (empty when the Map panel is
                     // open — the full map is visible in the dock
@@ -1168,6 +1171,9 @@ public struct DockedSessionView: View {
                             y: proxy.size.height
                                 - CGFloat(geo.chatBarHeightDp)
                                 - CGFloat(geo.minimapSizeDp))
+                        .linkpointLandmarkRegion(
+                            "Minimap — tap to open the full map",
+                            sortPriority: 2)
                     }
                 }
 
@@ -1175,6 +1181,7 @@ public struct DockedSessionView: View {
                 // in Zen (D-O5-9) and renders above docks so every
                 // control remains tappable inside the safe area.
                 headerRow(width: proxy.size.width)
+                    .linkpointLandmarkRegion("Session toolbar", sortPriority: 5)
             }
             .task(id: proxy.size) {
                 // Rotation / split view / Stage Manager: adopt the
