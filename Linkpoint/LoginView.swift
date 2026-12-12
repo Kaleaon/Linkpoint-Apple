@@ -274,13 +274,9 @@ struct LoginView: View {
                     ))
                         .linkpointFont(15)
                         .foregroundStyle(.secondary)
-                    // O3 spec §3 (mirror cycle 137, pc e044a841):
-                    // the screen carries its own code — LOGIN ·
-                    // 4010 — under the version line; the logo
-                    // lockup above stays the visual title.
-                    Text(verbatim: "\(String(localized: "screen.login", locale: locale).uppercased(with: locale)) · 4010")
-                        .linkpointFont(12)
-                        .foregroundStyle(.secondary)
+                    // O3 spec §3 (mirror cycle 137, pc e044a841): the logo
+                    // lockup and version line serve as the production header;
+                    // the internal screen code (LOGIN · 4010) is not rendered.
                 }
                 .padding(.top, 8)
 
@@ -658,6 +654,14 @@ struct LoginView: View {
                     .accessibilityIdentifier("login_tos_checkbox")
                 }
                 .linkpointPoliteStatus(tosStatusAnnouncement)
+
+                if let disconnectNotice = lifecycleStore.sessionDisconnectNotice {
+                    ActionErrorBanner(
+                        message: disconnectNotice,
+                        onDismiss: { lifecycleStore.dismissSessionDisconnectNotice() },
+                        messageAccessibilityIdentifier: "login_disconnect_notice"
+                    )
+                }
 
                 if let failureMessage {
                     Text(failureMessage)

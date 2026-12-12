@@ -42,6 +42,7 @@ final class SessionBridge {
     /// Serializes root App Store update alerts and LoginView post-crash
     /// sheets so only one launch modal displays at a time.
     var launchModals: LaunchModalCoordinator { lifecycleStore.launchModals }
+    var sessionDisconnectNotice: String? { lifecycleStore.sessionDisconnectNotice }
 
     // MARK: - Core Session & Flow Collector Lifecycle
 
@@ -75,6 +76,9 @@ final class SessionBridge {
             self?.lifecycleStore.flushBugReportsIfAutoSend()
         }
     )
+    /// Coordinator for `scenePhaseChanged(_:)` background/foreground
+    /// reconciliation.
+    private var bridgeLifecycleCoordinator = BridgeLifecycleCoordinator()
     /// Tracks the finite iOS background task grace window and
     /// foreground health checks (no UIBackgroundModes required).
     private var backgroundTaskTracker = BackgroundGraceReconnectPolicy.BackgroundTaskTracker()
@@ -951,6 +955,13 @@ final class SessionBridge {
     ) {
         let phase = lifecycleStore.state.attemptPhase
         guard canAttemptLogin(phase: phase, hasActiveSession: session != nil) else { return }
+        lifecycleStore.dismissSessionDisconnectNotice()
+        // TPV compliance (mirror cycle 110, Android
+        // ViewerHost.login, 41e8d244): never assert agree_to_tos
+        // on the user's behalf. Login may proceed only after the
+        // user accepted THIS grid's Terms of Service in-app
+        // (TosAcceptance, per grid, persisted); the login screen
+        // collects it, this gate is the backstop.
         guard TosAcceptance.isAccepted(gridKey: grid.key) else {
             lifecycleStore.updateState(.failed(
                 message: "Please read and accept \(grid.label)'s Terms of Service on the login screen before logging in."
@@ -1295,7 +1306,14 @@ final class SessionBridge {
         }
     }
 
+    /// Dismisses the session-disconnect notice on the login screen.
+    func dismissSessionDisconnectNotice() {
+        lifecycleStore.dismissSessionDisconnectNotice()
+    }
+
+    /// Mirrors ViewerHost.logout: session.logout() then back to idle.
     func logout() {
+        lifecycleStore.dismissSessionDisconnectNotice()
         backgroundController.clearForLogoutOrAltSwitch()
         clearReconnectContextAndBackgroundTask()
         // Deterministically cancel every Kotlin flow collector task immediately.
@@ -1332,6 +1350,7 @@ final class SessionBridge {
         voiceCameraForward = nil
         voiceCoordinator.onDisconnect()
         session = nil
+        bridgeLifecycleCoordinator.reset()
         DiagnosticsReporter.shared.clearContext()
         resetAllStoresForLogout()
         lifecycleStore.updateState(nextState)
@@ -1865,6 +1884,7 @@ final class SessionBridge {
     private func handleScenePhaseChanged(_ phase: ScenePhase) {
         switch phase {
         case .background:
+            bridgeLifecycleCoordinator.recordBackground()
             // Foreground-only voice: pause the 10 Hz spatial tick and cleanly
             // close active peer connections on background suspension while
             // preserving spatial rejoin intent for return to the foreground.

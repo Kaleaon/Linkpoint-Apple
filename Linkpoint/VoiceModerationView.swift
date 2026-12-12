@@ -159,7 +159,7 @@ struct VoiceModerationView: View {
                             .linkpointFont(.body)
                             .foregroundStyle(.secondary)
                         Text(
-                            bridge.voiceSessionState.isConnected
+                            voiceStore.voiceSessionState.isConnected
                                 ? "Connected to spatial voice — nearby speakers appear here as they join."
                                 : "Join spatial voice above to connect and talk with nearby avatars."
                         )

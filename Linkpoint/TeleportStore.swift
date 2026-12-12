@@ -98,7 +98,7 @@ final class TeleportStore {
     func applyCoreTeleportSession(_ coreState: TeleportSessionState?) {
         let previousPhase = teleportSession?.phase
         guard let coreState else {
-            if teleportSession?.phase == .failed {
+            if TeleportSessionStore.shouldPreserveWhenCoreIsNil(teleportSession) || teleportSession?.phase == .failed {
                 return
             }
             teleportSessionStore.clearSession()

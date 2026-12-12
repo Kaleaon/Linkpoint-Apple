@@ -174,6 +174,10 @@ final class SessionLifecycleStore {
     }
 
     private(set) var state: LoginState = .idle
+    /// Plain-language disconnect notice surfaced on the login screen
+    /// when foreground reconciliation detects that a backgrounded
+    /// session died or expired.
+    private(set) var sessionDisconnectNotice: String?
     private(set) var backgroundSessionSettings: BackgroundSessionPolicy.Settings = BackgroundSessionSettingsStore.load()
     private(set) var isAutoReconnecting: Bool = false
     private(set) var reconnectingStatusText: String = BackgroundSessionPolicy.statusReconnecting
@@ -286,6 +290,15 @@ final class SessionLifecycleStore {
 
     func updateState(_ newState: LoginState) {
         state = newState
+    }
+
+    func setSessionDisconnectNotice(_ notice: String?) {
+        sessionDisconnectNotice = notice
+    }
+
+    /// Dismisses the session-disconnect notice on the login screen.
+    func dismissSessionDisconnectNotice() {
+        sessionDisconnectNotice = nil
     }
 
     func updateConnectedRegionName(_ regionName: String?) {
