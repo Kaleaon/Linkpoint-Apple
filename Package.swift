@@ -113,6 +113,7 @@ let package = Package(
                 "MessagesView.swift",
                 "MinimapView.swift",
                 "MotionInterpolationView.swift",
+                "NotificationPresentationViews.swift",
                 "OmnifilterPreferences.swift",
                 "OmnifilterViews.swift",
                 "OutfitsView.swift",

@@ -1,0 +1,440 @@
+// NotificationPresentationCoordinatorTests.swift — Unit tests for
+// NotificationPresentationCoordinator and SessionLifecycleStore notification
+// presentation wiring (parity with Kaleaon/Linkpoint-Android#305).
+
+import Foundation
+import XCTest
+#if canImport(LinkpointCore)
+@testable import LinkpointCore
+#else
+@testable import Linkpoint
+#endif
+
+@MainActor
+final class NotificationPresentationCoordinatorTests: XCTestCase {
+
+    // MARK: - Test Helpers
+
+    private final class FakeTimerScheduler {
+        struct ScheduledTimer {
+            let id: Int
+            let delayMs: Int64
+            let action: @MainActor () -> Void
+            var cancelled: Bool = false
+            var fired: Bool = false
+        }
+
+        private var nextId = 0
+        private(set) var timers: [ScheduledTimer] = []
+
+        var activeCount: Int {
+            timers.filter { !$0.cancelled && !$0.fired }.count
+        }
+
+        var cancelledCount: Int {
+            timers.filter(\.cancelled).count
+        }
+
+        func schedule(delayMs: Int64, action: @escaping @MainActor () -> Void) -> NotificationPresentationCoordinator.TimerCanceller {
+            let timerId = nextId
+            nextId += 1
+            timers.append(ScheduledTimer(id: timerId, delayMs: delayMs, action: action))
+            return { [weak self] in
+                guard let self, let idx = self.timers.firstIndex(where: { $0.id == timerId }) else { return }
+                self.timers[idx].cancelled = true
+            }
+        }
+
+        func fireAllActive() {
+            for idx in timers.indices where !timers[idx].cancelled && !timers[idx].fired {
+                timers[idx].fired = true
+                timers[idx].action()
+            }
+        }
+
+        func fireTimer(at index: Int) {
+            guard timers.indices.contains(index), !timers[index].cancelled, !timers[index].fired else { return }
+            timers[index].fired = true
+            timers[index].action()
+        }
+    }
+
+    private func alertRecord(
+        id: String,
+        body: String,
+        modal: Bool = false,
+        title: String = "Simulator Alert",
+        subtitle: String = "",
+        status: NotificationStatus = .unread
+    ) -> NotificationRecord {
+        NotificationRecord(
+            id: id,
+            category: .alerts,
+            kind: .simulatorAlert,
+            title: title,
+            subtitle: subtitle,
+            body: body,
+            timestampMs: 1_000,
+            status: status,
+            modal: modal
+        )
+    }
+
+    private func webLinkRecord(
+        id: String,
+        url: String,
+        host: String? = "wiki.secondlife.com",
+        sender: String = "Info Kiosk Sign",
+        body: String = "Visit guide",
+        status: NotificationStatus = .unread
+    ) -> NotificationRecord {
+        NotificationRecord(
+            id: id,
+            category: .links,
+            kind: .webLink,
+            title: "Web Link Request",
+            subtitle: sender,
+            body: body,
+            timestampMs: 1_000,
+            status: status,
+            url: url,
+            host: host
+        )
+    }
+
+    // MARK: - Floating Non-Modal Alert Toasts
+
+    func testNonModalAlertShowsToastFiresFeedbackAndAutoDismissesWithoutMarkingRead() {
+        let scheduler = FakeTimerScheduler()
+        var feedbackCount = 0
+        var markedRead: [String] = []
+        let coordinator = NotificationPresentationCoordinator(
+            isDoNotDisturb: { false },
+            onPlayAlertFeedback: { feedbackCount += 1 },
+            onMarkNotificationRead: { markedRead.append($0) },
+            timerScheduler: scheduler.schedule
+        )
+
+        let alert = alertRecord(id: "a1", body: "Welcome to Caledon")
+        coordinator.onLiveNotification(alert)
+
+        XCTAssertEqual(coordinator.activeAlertToasts, [alert])
+        XCTAssertEqual(feedbackCount, 1)
+        XCTAssertEqual(coordinator.alertFeedbackTick, 1)
+        XCTAssertTrue(markedRead.isEmpty)
+        XCTAssertEqual(scheduler.timers.count, 1)
+        XCTAssertEqual(scheduler.timers[0].delayMs, NotificationPresentationCoordinator.defaultToastAutoDismissMs)
+
+        // Fire the 6-second auto-dismiss timer: toast disappears, stays unread in drawer.
+        scheduler.fireAllActive()
+        XCTAssertTrue(coordinator.activeAlertToasts.isEmpty)
+        XCTAssertTrue(markedRead.isEmpty, "Auto-dismiss must leave notification unread in drawer")
+    }
+
+    func testVisibleToastsCappedAtTwoAndEvictOldestWithTimerCancellation() {
+        let scheduler = FakeTimerScheduler()
+        var feedbackCount = 0
+        let coordinator = NotificationPresentationCoordinator(
+            isDoNotDisturb: { false },
+            onPlayAlertFeedback: { feedbackCount += 1 },
+            timerScheduler: scheduler.schedule
+        )
+
+        coordinator.onLiveNotification(alertRecord(id: "a1", body: "Alert 1"))
+        coordinator.onLiveNotification(alertRecord(id: "a2", body: "Alert 2"))
+        coordinator.onLiveNotification(alertRecord(id: "a3", body: "Alert 3"))
+
+        XCTAssertEqual(coordinator.activeAlertToasts.map(\.id), ["a2", "a3"])
+        XCTAssertEqual(feedbackCount, 3)
+        XCTAssertTrue(scheduler.timers[0].cancelled, "Evicted oldest toast timer must be cancelled")
+        XCTAssertEqual(scheduler.activeCount, 2)
+    }
+
+    func testDuplicateCoalescingWithinThreeSecondsAndManualDismissMarksAllRead() {
+        let scheduler = FakeTimerScheduler()
+        var now: Int64 = 10_000
+        var feedbackCount = 0
+        var markedRead: [String] = []
+        let coordinator = NotificationPresentationCoordinator(
+            isDoNotDisturb: { false },
+            onPlayAlertFeedback: { feedbackCount += 1 },
+            onMarkNotificationRead: { markedRead.append($0) },
+            clockMs: { now },
+            timerScheduler: scheduler.schedule
+        )
+
+        let first = alertRecord(id: "a1", body: "Script ping")
+        let duplicate = alertRecord(id: "a2", body: "Script ping")
+        coordinator.onLiveNotification(first)
+        now += 1_500
+        coordinator.onLiveNotification(duplicate)
+
+        // Within 3-second window: coalesced into single visible toast and single feedback cue.
+        XCTAssertEqual(coordinator.activeAlertToasts.map(\.id), ["a1"])
+        XCTAssertEqual(feedbackCount, 1)
+        XCTAssertEqual(scheduler.timers.count, 1)
+
+        // Manual dismiss cancels timer and marks both original and coalesced duplicate read.
+        coordinator.dismissAlertToast(id: "a1")
+        XCTAssertTrue(coordinator.activeAlertToasts.isEmpty)
+        XCTAssertTrue(scheduler.timers[0].cancelled, "Manual dismiss must cancel auto-dismiss timer")
+        XCTAssertEqual(markedRead, ["a1", "a2"])
+
+        // After 3-second coalescing window expires, identical message displays again.
+        now += 3_100
+        let afterWindow = alertRecord(id: "a3", body: "Script ping")
+        coordinator.onLiveNotification(afterWindow)
+        XCTAssertEqual(coordinator.activeAlertToasts.map(\.id), ["a3"])
+        XCTAssertEqual(feedbackCount, 2)
+    }
+
+    func testManualDismissOfUnknownToastIsNoOp() {
+        var markedRead: [String] = []
+        let coordinator = NotificationPresentationCoordinator(
+            onMarkNotificationRead: { markedRead.append($0) }
+        )
+
+        coordinator.dismissAlertToast(id: "missing")
+        XCTAssertTrue(markedRead.isEmpty)
+    }
+
+    // MARK: - Sequential Modal Queue (Simulator Alerts + LoadURL)
+
+    func testModalAlertsAndWebLinksQueueSequentiallyWithoutOverlapping() {
+        var feedbackCount = 0
+        var markedRead: [String] = []
+        var openedLinks: [String] = []
+        let coordinator = NotificationPresentationCoordinator(
+            isDoNotDisturb: { false },
+            onPlayAlertFeedback: { feedbackCount += 1 },
+            onMarkNotificationRead: { markedRead.append($0) },
+            onMarkWebLinkOpened: { openedLinks.append($0) }
+        )
+
+        let modal1 = alertRecord(id: "m1", body: "Region restart in 5m", modal: true)
+        let link1 = webLinkRecord(id: "l1", url: "https://wiki.secondlife.com/1")
+        let link2 = webLinkRecord(id: "l2", url: "https://wiki.secondlife.com/2")
+        let modal2 = alertRecord(id: "m2", body: "Estate notice", modal: true)
+
+        coordinator.onLiveNotification(modal1)
+        coordinator.onLiveNotification(link1)
+        coordinator.onLiveNotification(link2)
+        coordinator.onLiveNotification(modal2)
+
+        XCTAssertEqual(feedbackCount, 4)
+        // Strictly one modal active at a time: modal1 is shown, pendingWebLinkModal stays nil.
+        XCTAssertEqual(coordinator.activeModalAlert?.id, "m1")
+        XCTAssertNil(coordinator.pendingWebLinkModal)
+        XCTAssertEqual(coordinator.pendingModalAlerts.map(\.id), ["m1", "m2"])
+
+        // Acknowledging modal1 marks it read and promotes modal2.
+        coordinator.acknowledgeModalAlert(id: "m1")
+        XCTAssertEqual(markedRead, ["m1"])
+        XCTAssertEqual(coordinator.activeModalAlert?.id, "m2")
+        XCTAssertNil(coordinator.pendingWebLinkModal)
+
+        // Acknowledging modal2 promotes queued link1 FIFO.
+        coordinator.acknowledgeModalAlert(id: "m2")
+        XCTAssertEqual(markedRead, ["m1", "m2"])
+        XCTAssertNil(coordinator.activeModalAlert)
+        XCTAssertEqual(coordinator.pendingWebLinkModal?.id, "l1")
+
+        // Opening link1 marks it opened (not double-marked read) and promotes link2 FIFO.
+        coordinator.markWebLinkOpenedAndDismiss()
+        XCTAssertEqual(openedLinks, ["l1"])
+        XCTAssertEqual(markedRead, ["m1", "m2"])
+        XCTAssertEqual(coordinator.pendingWebLinkModal?.id, "l2")
+
+        // Cancelling link2 marks it read and drains modal state.
+        coordinator.dismissWebLinkCaution(markRead: true)
+        XCTAssertEqual(markedRead, ["m1", "m2", "l2"])
+        XCTAssertNil(coordinator.pendingWebLinkModal)
+        XCTAssertNil(coordinator.activeModalAlert)
+    }
+
+    func testManualOpenWebLinkPausesActiveModalAlertAndResumesOnClose() {
+        let coordinator = NotificationPresentationCoordinator()
+        let modal1 = alertRecord(id: "m1", body: "Urgent region notice", modal: true)
+        let manualLink = webLinkRecord(id: "l-manual", url: "https://secondlife.com")
+
+        coordinator.onLiveNotification(modal1)
+        XCTAssertEqual(coordinator.activeModalAlert?.id, "m1")
+
+        coordinator.openWebLinkCaution(manualLink)
+        XCTAssertNil(coordinator.activeModalAlert)
+        XCTAssertEqual(coordinator.pendingWebLinkModal?.id, "l-manual")
+
+        coordinator.dismissWebLinkCaution(markRead: true)
+        XCTAssertNil(coordinator.pendingWebLinkModal)
+        XCTAssertEqual(coordinator.activeModalAlert?.id, "m1")
+    }
+
+    // MARK: - Do Not Disturb (DND)
+
+    func testDoNotDisturbSuppressesToastsWebLinkPopupsAndFeedbackButAllowsCriticalModalsSilently() {
+        let scheduler = FakeTimerScheduler()
+        var dnd = true
+        var feedbackCount = 0
+        let coordinator = NotificationPresentationCoordinator(
+            isDoNotDisturb: { dnd },
+            onPlayAlertFeedback: { feedbackCount += 1 },
+            timerScheduler: scheduler.schedule
+        )
+
+        coordinator.onLiveNotification(alertRecord(id: "t1", body: "Non-modal toast", modal: false))
+        coordinator.onLiveNotification(webLinkRecord(id: "l1", url: "https://example.com", host: "example.com"))
+        XCTAssertTrue(coordinator.activeAlertToasts.isEmpty)
+        XCTAssertNil(coordinator.pendingWebLinkModal)
+        XCTAssertEqual(feedbackCount, 0)
+        XCTAssertEqual(coordinator.alertFeedbackTick, 0)
+        XCTAssertTrue(scheduler.timers.isEmpty)
+
+        // Critical modal == true alert still surfaces under DND, silently.
+        let urgent = alertRecord(id: "m1", body: "Region shutting down now", modal: true)
+        coordinator.onLiveNotification(urgent)
+        XCTAssertEqual(coordinator.activeModalAlert?.id, "m1")
+        XCTAssertEqual(feedbackCount, 0)
+        XCTAssertEqual(coordinator.alertFeedbackTick, 0)
+
+        // Turning DND off resumes normal feedback and presentation for new items.
+        dnd = false
+        coordinator.onLiveNotification(alertRecord(id: "t2", body: "Toast after DND off", modal: false))
+        XCTAssertEqual(coordinator.activeAlertToasts.map(\.id), ["t2"])
+        XCTAssertEqual(feedbackCount, 1)
+    }
+
+    // MARK: - Restored History Protection
+
+    func testRestoredHistoricalNotificationsNeverReplayAsPopupsOrChimes() {
+        var feedbackCount = 0
+        let coordinator = NotificationPresentationCoordinator(
+            isDoNotDisturb: { false },
+            onPlayAlertFeedback: { feedbackCount += 1 }
+        )
+
+        let historicalToast = alertRecord(id: "hist-1", body: "Old alert", modal: false)
+        let historicalModal = alertRecord(id: "hist-2", body: "Old modal", modal: true)
+        let historicalLink = webLinkRecord(id: "hist-3", url: "https://example.org")
+
+        coordinator.ingestRestoredHistory([historicalToast, historicalModal, historicalLink])
+
+        // Re-delivering restored IDs via onLiveNotification must be ignored.
+        coordinator.onLiveNotification(historicalToast)
+        coordinator.onLiveNotification(historicalModal)
+        coordinator.onLiveNotification(historicalLink)
+
+        XCTAssertTrue(coordinator.activeAlertToasts.isEmpty)
+        XCTAssertNil(coordinator.activeModalAlert)
+        XCTAssertNil(coordinator.pendingWebLinkModal)
+        XCTAssertEqual(feedbackCount, 0)
+
+        // A genuinely new live record still surfaces normally.
+        let liveAlert = alertRecord(id: "live-1", body: "Fresh alert", modal: false)
+        coordinator.onLiveNotification(liveAlert)
+        XCTAssertEqual(coordinator.activeAlertToasts.map(\.id), ["live-1"])
+        XCTAssertEqual(feedbackCount, 1)
+    }
+
+    // MARK: - Reset & SessionLifecycleStore Integration
+
+    func testResetCancelsAllTimersAndClearsAllQueues() {
+        let scheduler = FakeTimerScheduler()
+        let coordinator = NotificationPresentationCoordinator(
+            timerScheduler: scheduler.schedule
+        )
+
+        coordinator.onLiveNotification(alertRecord(id: "t1", body: "Toast 1", modal: false))
+        coordinator.onLiveNotification(alertRecord(id: "t2", body: "Toast 2", modal: false))
+        coordinator.onLiveNotification(alertRecord(id: "m1", body: "Modal 1", modal: true))
+        coordinator.onLiveNotification(webLinkRecord(id: "l1", url: "https://example.com", host: "example.com"))
+
+        XCTAssertEqual(scheduler.activeCount, 2)
+        coordinator.reset()
+
+        XCTAssertEqual(scheduler.activeCount, 0)
+        XCTAssertEqual(scheduler.cancelledCount, 2)
+        XCTAssertTrue(coordinator.activeAlertToasts.isEmpty)
+        XCTAssertTrue(coordinator.pendingModalAlerts.isEmpty)
+        XCTAssertNil(coordinator.activeModalAlert)
+        XCTAssertNil(coordinator.pendingWebLinkModal)
+    }
+
+    func testSessionLifecycleStoreSyncsReadOpenedAndResetsOnDisconnectLogoutAndAccountSwitch() {
+        let suiteName = "NotificationPresentationCoordinatorTests.\(UUID().uuidString)"
+        guard let defaults = UserDefaults(suiteName: suiteName) else {
+            XCTFail("Could not create isolated UserDefaults suite")
+            return
+        }
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let agentId = "11111111-2222-3333-4444-555555555555"
+        let historical = alertRecord(id: "hist-alert", body: "Saved before reconnect", modal: true)
+        let persisted = PersistedNotifications(items: [historical], doNotDisturb: false)
+        defaults.set(
+            NotificationCenterPolicy.encode(persisted),
+            forKey: NotificationCenterPolicy.storageKey(agentId: agentId)
+        )
+
+        let store = SessionLifecycleStore(defaults: defaults)
+        var syncedReadIds: [String] = []
+        var syncedOpenedIds: [String] = []
+        var feedbackCount = 0
+        store.onSyncNotificationRead = { syncedReadIds.append($0) }
+        store.onSyncWebLinkOpened = { syncedOpenedIds.append($0) }
+        store.onPlayAlertFeedback = { feedbackCount += 1 }
+
+        // Restoring history populates the feed without replaying modals or chimes.
+        store.restoreNotificationsForAgent(agentId: agentId)
+        XCTAssertEqual(store.notifications.map(\.id), ["hist-alert"])
+        XCTAssertNil(store.notificationPresentation.activeModalAlert)
+        XCTAssertEqual(feedbackCount, 0)
+
+        // Live toast + manual dismiss syncs read state to store and bridge callback.
+        let liveToast = alertRecord(id: "live-toast", body: "Live non-modal", modal: false)
+        store.receiveLiveNotification(liveToast)
+        XCTAssertEqual(store.notificationPresentation.activeAlertToasts.map(\.id), ["live-toast"])
+        XCTAssertEqual(store.unreadNotificationCount, 2)
+
+        store.notificationPresentation.dismissAlertToast(id: "live-toast")
+        XCTAssertEqual(syncedReadIds, ["live-toast"])
+        XCTAssertEqual(store.notifications.first(where: { $0.id == "live-toast" })?.status, .read)
+
+        // Live LoadURL + open marks link resolved/opened and notifies bridge callback.
+        let liveLink = webLinkRecord(id: "live-link", url: "https://secondlife.com/guide", host: "secondlife.com")
+        store.receiveLiveNotification(liveLink)
+        XCTAssertEqual(store.notificationPresentation.pendingWebLinkModal?.id, "live-link")
+        store.notificationPresentation.markWebLinkOpenedAndDismiss()
+        XCTAssertEqual(syncedOpenedIds, ["live-link"])
+        XCTAssertEqual(store.notifications.first(where: { $0.id == "live-link" })?.status, .resolved)
+
+        // Disconnect resets active presentation state.
+        let session = ConnectedSession(agentId: agentId, sessionId: "s1", displayName: "Resident", regionName: "Sandbox")
+        store.updateState(.connected(session))
+        store.receiveLiveNotification(alertRecord(id: "m-disc", body: "Modal before disconnect", modal: true))
+        XCTAssertEqual(store.notificationPresentation.activeModalAlert?.id, "m-disc")
+        store.updateState(.disconnected(DisconnectedSession(
+            session: session,
+            reasonKey: nil,
+            isReconnecting: false,
+            needsPassword: false,
+            needsMfa: false,
+            errorMessage: nil
+        )))
+        XCTAssertNil(store.notificationPresentation.activeModalAlert)
+
+        // Account switch resets active presentation state.
+        store.updateState(.connected(session))
+        store.receiveLiveNotification(alertRecord(id: "m-switch", body: "Modal before switch", modal: true))
+        XCTAssertEqual(store.notificationPresentation.activeModalAlert?.id, "m-switch")
+        let otherProfile = LoginProfile(name: "Alt Resident", gridKey: "agni", customUrl: "", start: "last", lastLoginMs: 2_000)
+        store.switchToSavedAccount(otherProfile)
+        XCTAssertNil(store.notificationPresentation.activeModalAlert)
+
+        // Logout resets presentation state and clears in-memory feed.
+        store.receiveLiveNotification(alertRecord(id: "m-logout", body: "Modal before logout", modal: true))
+        XCTAssertEqual(store.notificationPresentation.activeModalAlert?.id, "m-logout")
+        store.resetForLogout()
+        XCTAssertNil(store.notificationPresentation.activeModalAlert)
+        XCTAssertTrue(store.notifications.isEmpty)
+    }
+}
