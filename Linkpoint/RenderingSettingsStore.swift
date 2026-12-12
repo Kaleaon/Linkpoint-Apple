@@ -365,44 +365,45 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         if let account = graphicsRenderAccount {
             prefs.save(gridKey: account.gridKey, name: account.name)
         }
-        armAdaptiveQuality()
+        adaptiveQualitySession.onUserPreset(preset)
+        adaptiveQualityStatus = adaptiveQualitySession.statusText
     }
 
     func feedAdaptiveFpsSample(_ fps: Int) {
-        if let nextPreset = adaptiveQualitySession.feedFps(fps) {
-            let next = graphicsRenderPreferences.applyingPreset(nextPreset).clamped()
-            graphicsRenderPreferences = next
-            if let account = graphicsRenderAccount {
-                next.save(gridKey: account.gridKey, name: account.name)
-            }
-            let reconciledLod = LodPreferences.reconciled(with: next, showLodDebug: showLodDebug)
-            applyLodPreferences(reconciledLod)
-            if let account = lodAccount {
-                reconciledLod.save(gridKey: account.gridKey, name: account.name)
-            }
-            adaptiveQualityStatus = "Stepped to \(nextPreset.label)"
+        guard let decision = adaptiveQualitySession.feed(fps: fps),
+              let target = decision.targetLevel else { return }
+        applyAdaptivePreset(GraphicsPreset.byLevel(target), reason: decision.reason)
+    }
+
+    private func applyAdaptivePreset(_ preset: GraphicsPreset, reason: String) {
+        let next = graphicsRenderPreferences.applyingPreset(preset).clamped()
+        graphicsRenderPreferences = next
+        if let account = graphicsRenderAccount {
+            next.save(gridKey: account.gridKey, name: account.name)
         }
+        let reconciledLod = LodPreferences.reconciled(with: next, showLodDebug: showLodDebug)
+        applyLodPreferences(reconciledLod)
+        if let account = lodAccount {
+            reconciledLod.save(gridKey: account.gridKey, name: account.name)
+        }
+        adaptiveQualityStatus = "Adaptive quality stepped to \(preset.label) (\(reason))"
     }
 
     private func armAdaptiveQuality() {
-        if !graphicsRenderPreferences.adaptiveQualityEnabled {
-            adaptiveQualitySession.disarm()
-            adaptiveQualityStatus = "Adaptive quality off"
-            return
-        }
-        let ceiling = graphicsRenderPreferences.adaptiveQualityCeilingLevel
-            .flatMap { GraphicsPreset(rawValue: $0) }
-            ?? GraphicsPreset.matching(graphicsRenderPreferences)
-            ?? .mid
-        adaptiveQualitySession.arm(ceiling: ceiling)
-        adaptiveQualityStatus = "On — ceiling \(ceiling.label), waiting for frame-rate samples"
+        let prefs = graphicsRenderPreferences
+        let ceiling = prefs.adaptiveQualityCeilingLevel
+            ?? WorldRenderOptimization.matchingPreset(
+                prefs.snapshot(shadowDetail: shadowDetail, glowOn: glowOn)
+            )?.rawValue ?? GraphicsPreset.recommended.rawValue
+        adaptiveQualitySession.arm(enabled: prefs.adaptiveQualityEnabled, ceilingLevel: ceiling)
+        adaptiveQualityStatus = adaptiveQualitySession.statusText
     }
 
     // MARK: - Glow & Spot Shadow
 
     func setGlowOn(_ enabled: Bool) {
         glowPreferences = GlowPreferences(enabled: enabled)
-        glowPreferences.save()
+        _ = GlowPreferences.save(glowPreferences)
         glowOn = enabled
     }
 
@@ -415,7 +416,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     // MARK: - LOD Preferences & Debug Snapshot
 
     func applyLodPreferences(_ preferences: LodPreferences) {
-        lodFactor = preferences.renderVolumeLodFactor
+        lodFactor = preferences.lodFactor
         drawDistance = preferences.drawDistance
         showLodDebug = preferences.showLodDebug
     }
@@ -444,19 +445,19 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
 
     func setLodFactor(_ factor: Float) {
         updateLodPreferences(LodPreferences(
-            renderVolumeLodFactor: factor,
+            lodFactor: factor,
             drawDistance: drawDistance,
             showLodDebug: showLodDebug
         ))
     }
 
     func resetLodFactor() {
-        setLodFactor(MeshLod.defaultLodFactor)
+        setLodFactor(LodPreferences.defaultLodFactor)
     }
 
     func setDrawDistance(_ metres: Int) {
         updateLodPreferences(LodPreferences(
-            renderVolumeLodFactor: lodFactor,
+            lodFactor: lodFactor,
             drawDistance: metres,
             showLodDebug: showLodDebug
         ))
@@ -464,7 +465,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
 
     func setShowLodDebug(_ show: Bool) {
         updateLodPreferences(LodPreferences(
-            renderVolumeLodFactor: lodFactor,
+            lodFactor: lodFactor,
             drawDistance: drawDistance,
             showLodDebug: show
         ))
@@ -820,15 +821,33 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
 
     func loadWorldInputSettings() {
         guard let account = worldInputAccount else { return }
-        let loaded = WorldInputStore.load(gridKey: account.gridKey, name: account.name)
-        worldInputController.setConfig(loaded)
+#if canImport(UIKit)
+        if let stored = WorldInputSettingsStore.load(
+            gridKey: account.gridKey, name: account.name
+        ) {
+            worldInputController.updateConfig(stored)
+        } else {
+            worldInputController.updateConfig(.default)
+        }
+#else
+        _ = account
+        worldInputController.updateConfig(.default)
+#endif
     }
 
     @discardableResult
     func applyWorldInputConfig(_ next: WorldInputConfig) -> Bool {
-        worldInputController.setConfig(next)
-        guard let account = worldInputAccount else { return true }
-        return WorldInputStore.save(next, gridKey: account.gridKey, name: account.name)
+#if canImport(UIKit)
+        if let account = worldInputAccount {
+            guard WorldInputSettingsStore.save(
+                next, gridKey: account.gridKey, name: account.name
+            ) else {
+                return false
+            }
+        }
+#endif
+        worldInputController.updateConfig(next)
+        return true
     }
 
     func setQuickPrefsAlwaysRun(_ enabled: Bool) {

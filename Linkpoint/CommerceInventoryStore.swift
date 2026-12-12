@@ -65,11 +65,16 @@ final class CommerceInventoryStore {
 
     private(set) var capabilities: [String: String] = [:]
 
+    /// The `NewFileAgentInventory` capability URL from the reactive `capabilities` StateFlow.
+    var uploadCapabilityUrl: String? {
+        guard let url = capabilities["NewFileAgentInventory"], !url.isEmpty else { return nil }
+        return url
+    }
+
     /// True when connected and the region advertises `NewFileAgentInventory`.
     var hasUploadCapability: Bool {
         guard hasActiveSession else { return false }
-        guard let url = capabilities["NewFileAgentInventory"], !url.isEmpty else { return false }
-        return true
+        return uploadCapabilityUrl != nil
     }
 
     /// The `ViewerAsset` capability URL from the reactive `capabilities` StateFlow.
@@ -283,21 +288,24 @@ final class CommerceInventoryStore {
     }
 
     func gestures() -> [TextModeGesture] {
-        inventorySnapshot.itemsByFolder.values.flatMap { $0 }
+        let allItems: [InventoryItemInfo] = inventorySnapshot.items.values.flatMap { $0 }
+        return allItems
             .filter { $0.assetType == 21 }
             .map { TextModeGesture(id: $0.id.uuidString, name: $0.name) }
             .sorted { $0.name.lowercased() < $1.name.lowercased() }
     }
 
     func animations() -> [TextModeAnimation] {
-        inventorySnapshot.itemsByFolder.values.flatMap { $0 }
+        let allItems: [InventoryItemInfo] = inventorySnapshot.items.values.flatMap { $0 }
+        return allItems
             .filter { $0.assetType == 20 }
             .map { TextModeAnimation(id: $0.id.uuidString, name: $0.name) }
             .sorted { $0.name.lowercased() < $1.name.lowercased() }
     }
 
     func landmarks() -> [TextModeLandmark] {
-        inventorySnapshot.itemsByFolder.values.flatMap { $0 }
+        let allItems: [InventoryItemInfo] = inventorySnapshot.items.values.flatMap { $0 }
+        return allItems
             .filter { $0.assetType == 3 }
             .map { TextModeLandmark(id: $0.id.uuidString, name: $0.name) }
             .sorted { $0.name.lowercased() < $1.name.lowercased() }
@@ -608,7 +616,7 @@ final class CommerceInventoryStore {
         if let folder = inventorySnapshot.folders.values.first(where: { $0.typeDefault == typeDefault }) {
             return folder.id
         }
-        return inventorySnapshot.rootFolderId ?? UUID()
+        return inventorySnapshot.rootId ?? UUID(uuidString: "00000000-0000-0000-0000-000000000000")!
     }
 
     func uploadNewFileAgentInventory(
@@ -639,14 +647,48 @@ final class CommerceInventoryStore {
         targetFolderId: UUID? = nil,
         inspection: AssetInspection? = nil
     ) async throws -> UUID {
-        _ = (bytes, inspection)
+        _ = bytes
         let folder = targetFolderId ?? uploadFolderId(forTypeDefault: kind.defaultFolderType)
+        let assetType: String
+        let inventoryType: String
+        let expectedUploadCost: Int
+        switch kind {
+        case .mesh:
+            assetType = "mesh"
+            inventoryType = "mesh"
+            expectedUploadCost = 10
+        case .image:
+            assetType = "texture"
+            inventoryType = "texture"
+            expectedUploadCost = 10
+        case .animation:
+            assetType = "animation"
+            inventoryType = "animation"
+            expectedUploadCost = 10
+        case .sound:
+            assetType = "sound"
+            inventoryType = "sound"
+            expectedUploadCost = 10
+        case .material:
+            assetType = "material"
+            inventoryType = "material"
+            expectedUploadCost = 0
+        case .text:
+            if case .text(let textInspection) = inspection, textInspection.isLslScript {
+                assetType = "lsltext"
+                inventoryType = "script"
+            } else {
+                assetType = "notecard"
+                inventoryType = "notecard"
+            }
+            expectedUploadCost = 0
+        }
         return try await uploadNewFileAgentInventory(
             name: name,
             description: description,
-            assetType: kind.assetType,
-            inventoryType: kind.inventoryType,
-            expectedUploadCost: kind.baseUploadCostL,
+            assetType: assetType,
+            inventoryType: inventoryType,
+            expectedUploadCost: expectedUploadCost,
             targetFolderId: folder,
             nextOwnerMask: nextOwnerMask
         )

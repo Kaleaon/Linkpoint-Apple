@@ -296,12 +296,14 @@ final class DomainStoresAndFlowBridgeTests: XCTestCase {
         let store = CommerceInventoryStore()
         XCTAssertFalse(store.hasUploadCapability)
 
+        store.bindSession(gridKey: "agni", name: "Test Resident", agentId: UUID())
         store.applyCapabilities(["NewFileAgentInventory": "https://sim.example/cap/upload"])
         XCTAssertTrue(store.hasUploadCapability)
         XCTAssertEqual(store.uploadCapabilityUrl, "https://sim.example/cap/upload")
 
         store.resetForLogout()
         XCTAssertFalse(store.hasUploadCapability)
+        XCTAssertNil(store.uploadCapabilityUrl)
         XCTAssertNil(store.lindenBalance)
         XCTAssertNil(store.paymentTarget)
     }

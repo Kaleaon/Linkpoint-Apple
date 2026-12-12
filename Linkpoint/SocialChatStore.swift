@@ -244,8 +244,11 @@ final class SocialChatStore {
 #endif
     }
 
+    @ObservationIgnored private let chatLogStore = ChatLogStore.appStore()
+
     func openGroupChat(groupId: UUID) {
-        groupTarget = GroupTarget(groupId: groupId)
+        let groupName = groupMemberships.first(where: { $0.id == groupId })?.name ?? "Group"
+        groupTarget = GroupTarget(id: groupId, name: groupName)
         onOpenGroupChat?(groupId)
     }
 
@@ -332,46 +335,63 @@ final class SocialChatStore {
     }
 
     var chatLogsEnabled: Bool {
-        ChatLogStore.isEnabled()
+        ChatLogPreferences.isEnabled()
     }
 
     func setChatLogsEnabled(_ enabled: Bool) {
-        ChatLogStore.setEnabled(enabled)
+        ChatLogPreferences.setEnabled(enabled)
     }
 
     func loadChatLogs() -> [ChatLogRecord] {
-        guard let key = chatLogAccountKey else { return [] }
-        return ChatLogStore.load(accountKey: key)
+        guard let key = chatLogAccountKey, let store = chatLogStore else { return [] }
+        return store.loadAll(accountKey: key)
     }
 
     func clearChatLogs() {
-        guard let key = chatLogAccountKey else { return }
-        ChatLogStore.clear(accountKey: key)
+        guard let key = chatLogAccountKey, let store = chatLogStore else { return }
+        store.clear(accountKey: key)
     }
 
     private func recordChatLogEntries(_ records: [ChatLogRecord]) {
-        guard ChatLogStore.isEnabled(), let key = chatLogAccountKey else { return }
+        guard ChatLogPreferences.isEnabled(), let key = chatLogAccountKey, let store = chatLogStore else { return }
         var fresh: [ChatLogRecord] = []
         for record in records where record.timestampMs > lastRecordedChatId {
             fresh.append(record)
             lastRecordedChatId = max(lastRecordedChatId, record.timestampMs)
         }
         if !fresh.isEmpty {
-            ChatLogStore.append(fresh, accountKey: key)
+            store.appendBatch(accountKey: key, records: fresh)
         }
     }
 
     // MARK: - Macros & Automation Script (U-59)
 
+    private var automationScriptFileName: String {
+#if canImport(UIKit)
+        macroPreferences.automationScriptName
+#else
+        "automation.macro"
+#endif
+    }
+
     func loadAutomationScriptText() -> String? {
         guard let account = macroAccount else { return nil }
-        return MacroScriptStore.load(gridKey: account.gridKey, name: account.name)
+        return MacroScriptStore.load(
+            gridKey: account.gridKey,
+            name: account.name,
+            scriptName: automationScriptFileName
+        )
     }
 
     @discardableResult
     func saveAutomationScriptText(_ text: String) -> Bool {
         guard let account = macroAccount else { return false }
-        return MacroScriptStore.save(text, gridKey: account.gridKey, name: account.name)
+        return MacroScriptStore.save(
+            text,
+            gridKey: account.gridKey,
+            name: account.name,
+            scriptName: automationScriptFileName
+        )
     }
 
     func recordAutomationScriptResult(_ summary: MacroRunSummary) {
