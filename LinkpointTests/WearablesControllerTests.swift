@@ -1,0 +1,520 @@
+// Unit tests for WearablesController, WearablesCofCoordinator,
+// InventorySnapshot outfit/wearable extensions, AppContentDispatcher
+// .outfits routing, and InventoryWearableActionSpec.
+
+import XCTest
+#if canImport(LinkpointCore)
+@testable import LinkpointCore
+#else
+@testable import Linkpoint
+#endif
+
+@MainActor
+final class WearablesControllerTests: XCTestCase {
+
+    // MARK: - Mock Transport
+
+    @MainActor
+    private final class MockWearablesTransport: WearablesTransport {
+        var isConnected: Bool = true
+        var hasCircuit: Bool = true
+        var supportsLiveWearablePackets: Bool = true
+        var currentInventorySnapshot: InventorySnapshot = InventorySnapshot()
+
+        var allowAddGlobal: Bool = true
+        var allowRemoveGlobal: Bool = true
+        var blockedAddLayers: Set<String> = []
+        var blockedRemoveLayers: Set<String> = []
+        var blockedDetachIds: Set<UUID> = []
+
+        var wearablesRequestCount = 0
+        var wearablesUpdates: [(serial: Int64, wearables: [WearableResolutionPolicy.Worn])] = []
+        var isNowWearingCalls: [[WearableResolutionPolicy.Worn]] = []
+        var appearanceSyncCount = 0
+        var rezzedAttachments: [(itemId: UUID, name: String, attachPoint: Int)] = []
+        var detachedObjectIds: [UUID] = []
+
+        var fetchedFolderIds: [UUID] = []
+        var createdFolders: [(parentId: UUID, name: String, returnedId: UUID)] = []
+        var createdLinks: [(folderId: UUID, targetId: UUID, assetType: Int, invType: Int, name: String, description: String)] = []
+        var deletedItemIds: [UUID] = []
+        var deleteDelayNs: UInt64 = 0
+
+        func canAddOutfit(layer: String?) -> Bool {
+            guard allowAddGlobal else { return false }
+            if let layer, blockedAddLayers.contains(layer) { return false }
+            return true
+        }
+
+        func canRemoveOutfit(layer: String?) -> Bool {
+            guard allowRemoveGlobal else { return false }
+            if let layer, blockedRemoveLayers.contains(layer) { return false }
+            return true
+        }
+
+        func canDetach(itemId: UUID) -> Bool {
+            !blockedDetachIds.contains(itemId)
+        }
+
+        func sendAgentWearablesRequest() async -> Bool {
+            wearablesRequestCount += 1
+            return true
+        }
+
+        func sendAgentWearablesUpdate(
+            serial: Int64,
+            wearables: [WearableResolutionPolicy.Worn]
+        ) async -> Bool {
+            wearablesUpdates.append((serial: serial, wearables: wearables))
+            return true
+        }
+
+        func sendAgentIsNowWearing(
+            wearables: [WearableResolutionPolicy.Worn]
+        ) async -> Bool {
+            isNowWearingCalls.append(wearables)
+            return true
+        }
+
+        func sendAgentSetAppearance() async -> Bool {
+            appearanceSyncCount += 1
+            return true
+        }
+
+        func rezSingleAttachmentFromInv(
+            itemId: UUID,
+            name: String,
+            description: String,
+            attachPoint: Int
+        ) async -> Bool {
+            _ = description
+            rezzedAttachments.append((itemId: itemId, name: name, attachPoint: attachPoint))
+            return true
+        }
+
+        func detachObject(itemId: UUID) async -> Bool {
+            detachedObjectIds.append(itemId)
+            return true
+        }
+
+        func fetchInventoryFolder(id: UUID) async throws {
+            fetchedFolderIds.append(id)
+        }
+
+        func createInventoryFolder(parentId: UUID, name: String) async throws -> UUID {
+            let newId = UUID()
+            createdFolders.append((parentId: parentId, name: name, returnedId: newId))
+            return newId
+        }
+
+        func createInventoryLink(
+            folderId: UUID,
+            targetId: UUID,
+            assetType: Int,
+            invType: Int,
+            name: String,
+            description: String
+        ) async -> UUID {
+            createdLinks.append((
+                folderId: folderId,
+                targetId: targetId,
+                assetType: assetType,
+                invType: invType,
+                name: name,
+                description: description))
+            return UUID()
+        }
+
+        func deleteInventoryItem(itemId: UUID) async -> Bool {
+            if deleteDelayNs > 0 {
+                try? await Task.sleep(nanoseconds: deleteDelayNs)
+            }
+            deletedItemIds.append(itemId)
+            return true
+        }
+
+        func refreshInventorySnapshot() async -> InventorySnapshot {
+            currentInventorySnapshot
+        }
+    }
+
+    // MARK: - Helpers
+
+    private func makeBaseSnapshot(
+        rootId: UUID = UUID(),
+        cofId: UUID = UUID(),
+        myOutfitsId: UUID = UUID(),
+        extraFolders: [InventoryFolderInfo] = [],
+        items: [UUID: [InventoryItemInfo]] = [:],
+        loaded: Set<UUID> = []
+    ) -> (InventorySnapshot, UUID, UUID, UUID) {
+        var folders: [UUID: InventoryFolderInfo] = [
+            rootId: InventoryFolderInfo(id: rootId, parentId: nil, name: "My Inventory", typeDefault: 8, version: 1),
+            cofId: InventoryFolderInfo(id: cofId, parentId: rootId, name: "Current Outfit", typeDefault: 46, version: 1),
+            myOutfitsId: InventoryFolderInfo(id: myOutfitsId, parentId: rootId, name: "My Outfits", typeDefault: 48, version: 1),
+        ]
+        for f in extraFolders {
+            folders[f.id] = f
+        }
+        var allLoaded = loaded
+        allLoaded.insert(rootId)
+        allLoaded.insert(cofId)
+        allLoaded.insert(myOutfitsId)
+        let snap = InventorySnapshot(rootId: rootId, folders: folders, items: items, loaded: allLoaded)
+        return (snap, rootId, cofId, myOutfitsId)
+    }
+
+    // MARK: - InventorySnapshot & AppContentDispatcher tests
+
+    func testInventorySnapshotOutfitFoldersAndClassification() {
+        let (baseSnap, rootId, cofId, myOutfitsId) = makeBaseSnapshot()
+        XCTAssertEqual(baseSnap.currentOutfitFolderId(), cofId)
+        XCTAssertEqual(baseSnap.myOutfitsFolderId(), myOutfitsId)
+
+        // Build all 17 slots + AT_LINK chain + attachment (object 6 & mesh 49)
+        var folderItems: [InventoryItemInfo] = []
+        for slot in WearableResolutionPolicy.Slot.allCases {
+            let assetType = slot.isBodyPart ? 13 : 5
+            folderItems.append(InventoryItemInfo(
+                id: UUID(), parentId: rootId, name: slot.label,
+                assetType: assetType, description: "", assetId: UUID(),
+                invType: 18, flags: slot.code))
+        }
+        let targetShirt = folderItems[WearableResolutionPolicy.Slot.shirt.code]
+        let link1 = InventoryItemInfo(
+            id: UUID(), parentId: cofId, name: "Link 1",
+            assetType: 24, description: "", assetId: targetShirt.id,
+            invType: 18, flags: 4)
+        let link2 = InventoryItemInfo(
+            id: UUID(), parentId: cofId, name: "Link 2",
+            assetType: 24, description: "", assetId: link1.id,
+            invType: 18, flags: 0)
+        let meshObj = InventoryItemInfo(
+            id: UUID(), parentId: rootId, name: "Mesh Boots",
+            assetType: 49, description: "Rigged", assetId: UUID(),
+            invType: 22, flags: 0)
+        let primObj = InventoryItemInfo(
+            id: UUID(), parentId: rootId, name: "HUD",
+            assetType: 6, description: "", assetId: UUID(),
+            invType: 6, flags: 0)
+
+        let snap = InventorySnapshot(
+            rootId: rootId,
+            folders: baseSnap.folders,
+            items: [rootId: folderItems + [meshObj, primObj], cofId: [link1, link2]],
+            loaded: [rootId, cofId, myOutfitsId])
+
+        for slot in WearableResolutionPolicy.Slot.allCases {
+            let item = folderItems[slot.code]
+            XCTAssertEqual(snap.resolveWearableSlot(item), slot)
+            XCTAssertEqual(snap.classifyOutfitItem(item), .wearable(slot))
+        }
+        XCTAssertEqual(snap.resolveLinkedItem(link2).id, targetShirt.id)
+        XCTAssertEqual(snap.linkTargetId(link2), targetShirt.id)
+        XCTAssertEqual(snap.resolveWearableSlot(link2), .shirt)
+        XCTAssertEqual(snap.classifyOutfitItem(meshObj), .attachment)
+        XCTAssertEqual(snap.classifyOutfitItem(primObj), .attachment)
+    }
+
+    func testMoreScreenOutfitsRouting() {
+        XCTAssertEqual(AppContentDispatcher.moreDestination(for: .outfits), .outfits)
+        XCTAssertEqual(AppContentDispatcher.moreDestination(for: .inventory), .hostHandled)
+        XCTAssertEqual(AppContentDispatcher.moreDestination(for: .settings), .hostHandled)
+    }
+
+    // MARK: - Policy reconciliation & lifecycle tests
+
+    func testDeterministicSortedOrderAndLifecycleReset() async {
+        let transport = MockWearablesTransport()
+        let controller = WearablesController(transport: transport)
+
+        let jacketId = UUID(), shapeId = UUID(), tattooId = UUID()
+        controller.handleInboundAgentWearablesUpdate(
+            agentMatch: .selfAgent,
+            serial: 7,
+            entries: [
+                InboundWearableEntry(slotCode: 14, itemId: tattooId, assetId: UUID(), name: "Sleeve Tattoo"),
+                InboundWearableEntry(slotCode: 8, itemId: jacketId, assetId: UUID(), name: "Leather Jacket"),
+                InboundWearableEntry(slotCode: 0, itemId: shapeId, assetId: UUID(), name: "Default Shape"),
+                InboundWearableEntry(slotCode: 99, itemId: UUID(), assetId: UUID(), name: "Unknown"),
+                InboundWearableEntry(slotCode: 4, itemId: WearablesController.nullUUID, assetId: UUID(), name: "Null"),
+            ])
+
+        XCTAssertEqual(controller.wearableSerial, 8)
+        XCTAssertEqual(controller.wornSorted.map(\.slot), [.shape, .jacket, .tattoo])
+
+        // Other agent update is ignored
+        controller.handleInboundAgentWearablesUpdate(
+            agentMatch: .other,
+            serial: 99,
+            entries: [])
+        XCTAssertEqual(controller.wearableSerial, 8)
+        XCTAssertEqual(controller.wornSorted.count, 3)
+
+        // One-shot request marks synced
+        let requested = await controller.requestWearablesIfNeeded()
+        XCTAssertTrue(requested)
+        XCTAssertTrue(controller.wearablesSyncedFromServer)
+        XCTAssertEqual(transport.wearablesRequestCount, 1)
+        let requestedAgain = await controller.requestWearablesIfNeeded()
+        XCTAssertFalse(requestedAgain)
+
+        // Login reset clears map, synced flag, and resets serial to 1
+        controller.resetForLogin()
+        XCTAssertEqual(controller.wearableSerial, 1)
+        XCTAssertTrue(controller.wornSorted.isEmpty)
+        XCTAssertFalse(controller.wearablesSyncedFromServer)
+
+        // Disconnect reset also resets serial to 1 and clears state
+        controller.handleInboundAgentWearablesUpdate(
+            agentMatch: .nullAgent,
+            serial: 12,
+            entries: [InboundWearableEntry(slotCode: 4, itemId: UUID(), assetId: UUID(), name: "Tee")])
+        _ = await controller.requestWearablesIfNeeded()
+        controller.resetForDisconnect()
+        XCTAssertEqual(controller.wearableSerial, 1)
+        XCTAssertTrue(controller.wornSorted.isEmpty)
+        XCTAssertFalse(controller.wearablesSyncedFromServer)
+    }
+
+    func testMandatoryBodyPartProtectionSurfacesExactNotice() async {
+        let transport = MockWearablesTransport()
+        let (_, rootId, _, _) = makeBaseSnapshot()
+        let bodySlots: [WearableResolutionPolicy.Slot] = [.shape, .skin, .hair, .eyes]
+        var bodyItems: [InventoryItemInfo] = []
+        var inbound: [InboundWearableEntry] = []
+
+        for slot in bodySlots {
+            let itemId = UUID()
+            bodyItems.append(InventoryItemInfo(
+                id: itemId, parentId: rootId, name: "My \(slot.label)",
+                assetType: 13, description: "", assetId: UUID(),
+                invType: 18, flags: slot.code))
+            inbound.append(InboundWearableEntry(
+                slotCode: slot.code, itemId: itemId, assetId: UUID(), name: "My \(slot.label)"))
+        }
+
+        let (snap, _, _, _) = makeBaseSnapshot(rootId: rootId, items: [rootId: bodyItems])
+        transport.currentInventorySnapshot = snap
+
+        let controller = WearablesController(transport: transport)
+        controller.handleInboundAgentWearablesUpdate(agentMatch: .selfAgent, serial: 1, entries: inbound)
+
+        for (slot, item) in zip(bodySlots, bodyItems) {
+            let ok = await controller.takeOffOrDetachItem(item)
+            XCTAssertFalse(ok)
+            XCTAssertEqual(
+                controller.lastNotice,
+                WearableResolutionPolicy.bodyPartRemovalNotice(slot: slot))
+            XCTAssertNotNil(controller.wornBySlot[slot])
+
+            let spec = InventoryWearableActionSpec.evaluate(
+                item: item, snapshot: snap, worn: controller.wornSorted)
+            XCTAssertTrue(spec.isMandatoryBodyPart)
+            XCTAssertFalse(spec.takeOffEnabled)
+            XCTAssertEqual(spec.mandatoryRefusalNotice, WearableResolutionPolicy.bodyPartRemovalNotice(slot: slot))
+        }
+    }
+
+    func testRlvaRestrictionsBlockWearTakeOffAndDetach() async {
+        let transport = MockWearablesTransport()
+        let (_, rootId, cofId, _) = makeBaseSnapshot()
+        let shirtId = UUID()
+        let shirt = InventoryItemInfo(
+            id: shirtId, parentId: rootId, name: "Silk Shirt",
+            assetType: 5, description: "", assetId: UUID(), invType: 18, flags: 4)
+        let objId = UUID()
+        let obj = InventoryItemInfo(
+            id: objId, parentId: rootId, name: "Bracelet",
+            assetType: 6, description: "", assetId: UUID(), invType: 6, flags: 0)
+        let (snap, _, _, _) = makeBaseSnapshot(rootId: rootId, cofId: cofId, items: [rootId: [shirt, obj]])
+        transport.currentInventorySnapshot = snap
+
+        let controller = WearablesController(transport: transport)
+        controller.handleInboundAgentWearablesUpdate(
+            agentMatch: .selfAgent,
+            serial: 2,
+            entries: [InboundWearableEntry(slotCode: 4, itemId: shirtId, assetId: UUID(), name: "Silk Shirt")])
+
+        transport.blockedRemoveLayers.insert("shirt")
+        let tookOff = await controller.takeOffOrDetachItem(shirt)
+        XCTAssertFalse(tookOff)
+        XCTAssertEqual(controller.lastNotice, WearableResolutionPolicy.rlvaRemovalNotice(slot: .shirt))
+
+        transport.blockedDetachIds.insert(objId)
+        let detached = await controller.takeOffOrDetachItem(obj)
+        XCTAssertFalse(detached)
+        XCTAssertEqual(controller.lastNotice, "Detaching Bracelet is restricted by RLVa")
+    }
+
+    // MARK: - Actor-serialized COF cleanup tests
+
+    func testCofCoordinatorSerializesConcurrentCleanups() async {
+        let coordinator = WearablesCofCoordinator()
+        actor OverlapTracker {
+            var active = 0
+            var maxConcurrent = 0
+            var deletedOrder: [UUID] = []
+            func enter(_ id: UUID) {
+                active += 1
+                if active > maxConcurrent { maxConcurrent = active }
+                deletedOrder.append(id)
+            }
+            func leave() {
+                active -= 1
+            }
+        }
+        let tracker = OverlapTracker()
+        let id1 = UUID(), id2 = UUID(), id3 = UUID()
+        let cofId = UUID()
+        let cofItems = [
+            InventoryItemInfo(id: id1, parentId: cofId, name: "Shirt Link", assetType: 24, description: "", assetId: id1, invType: 18, flags: 4),
+            InventoryItemInfo(id: id2, parentId: cofId, name: "Pants Link", assetType: 24, description: "", assetId: id2, invType: 18, flags: 5),
+            InventoryItemInfo(id: id3, parentId: cofId, name: "Shoes Link", assetType: 24, description: "", assetId: id3, invType: 18, flags: 6),
+        ]
+
+        async let r1 = coordinator.takeOffStaleCleanup(cofItems: cofItems, removedItemId: id1) { id in
+            await tracker.enter(id)
+            try? await Task.sleep(nanoseconds: 5_000_000)
+            await tracker.leave()
+            return true
+        }
+        async let r2 = coordinator.takeOffStaleCleanup(cofItems: cofItems, removedItemId: id2) { id in
+            await tracker.enter(id)
+            try? await Task.sleep(nanoseconds: 5_000_000)
+            await tracker.leave()
+            return true
+        }
+        async let r3 = coordinator.takeOffStaleCleanup(cofItems: cofItems, removedItemId: id3) { id in
+            await tracker.enter(id)
+            try? await Task.sleep(nanoseconds: 5_000_000)
+            await tracker.leave()
+            return true
+        }
+
+        let results = await (r1, r2, r3)
+        XCTAssertEqual(results.0, [id1])
+        XCTAssertEqual(results.1, [id2])
+        XCTAssertEqual(results.2, [id3])
+        let maxConcurrent = await tracker.maxConcurrent
+        XCTAssertEqual(maxConcurrent, 1, "COF mutations must serialize inside the single actor queue")
+    }
+
+    // MARK: - Outfit replace & Save Outfit tests
+
+    func testReplaceOutfitPreservesBodyPartsAndDetachesOldAttachments() async {
+        let transport = MockWearablesTransport()
+        let rootId = UUID(), cofId = UUID(), myOutfitsId = UUID(), outfitFolderId = UUID()
+        let shapeId = UUID(), oldShirtId = UUID(), oldAttachmentId = UUID()
+        let newShirtId = UUID(), newMeshId = UUID()
+
+        let shape = InventoryItemInfo(id: shapeId, parentId: rootId, name: "Shape", assetType: 13, description: "", assetId: UUID(), invType: 18, flags: 0)
+        let oldShirt = InventoryItemInfo(id: oldShirtId, parentId: rootId, name: "Old Shirt", assetType: 5, description: "", assetId: UUID(), invType: 18, flags: 4)
+        let oldAttachment = InventoryItemInfo(id: oldAttachmentId, parentId: rootId, name: "Old Hat", assetType: 6, description: "", assetId: UUID(), invType: 6, flags: 0)
+        let newShirt = InventoryItemInfo(id: newShirtId, parentId: rootId, name: "New Shirt", assetType: 5, description: "", assetId: UUID(), invType: 18, flags: 4)
+        let newMesh = InventoryItemInfo(id: newMeshId, parentId: rootId, name: "New Cape", assetType: 49, description: "Cape", assetId: UUID(), invType: 22, flags: 0)
+
+        let cofShapeLink = InventoryItemInfo(id: UUID(), parentId: cofId, name: "Shape", assetType: 24, description: "", assetId: shapeId, invType: 18, flags: 0)
+        let cofOldShirtLink = InventoryItemInfo(id: UUID(), parentId: cofId, name: "Old Shirt", assetType: 24, description: "", assetId: oldShirtId, invType: 18, flags: 4)
+        let cofOldAttachLink = InventoryItemInfo(id: UUID(), parentId: cofId, name: "Old Hat", assetType: 24, description: "", assetId: oldAttachmentId, invType: 6, flags: 0)
+        let cofOldFolderLink = InventoryItemInfo(id: UUID(), parentId: cofId, name: "Prev Outfit", assetType: 25, description: "", assetId: UUID(), invType: 8, flags: 0)
+
+        let outfitShirtLink = InventoryItemInfo(id: UUID(), parentId: outfitFolderId, name: "New Shirt", assetType: 24, description: "", assetId: newShirtId, invType: 18, flags: 4)
+        let outfitMeshLink = InventoryItemInfo(id: UUID(), parentId: outfitFolderId, name: "New Cape", assetType: 24, description: "", assetId: newMeshId, invType: 22, flags: 0)
+
+        let outfitFolder = InventoryFolderInfo(id: outfitFolderId, parentId: myOutfitsId, name: "Evening Look", typeDefault: -1, version: 1)
+        let (snap, _, _, _) = makeBaseSnapshot(
+            rootId: rootId, cofId: cofId, myOutfitsId: myOutfitsId,
+            extraFolders: [outfitFolder],
+            items: [
+                rootId: [shape, oldShirt, oldAttachment, newShirt, newMesh],
+                cofId: [cofShapeLink, cofOldShirtLink, cofOldAttachLink, cofOldFolderLink],
+                outfitFolderId: [outfitShirtLink, outfitMeshLink],
+            ],
+            loaded: [outfitFolderId])
+        transport.currentInventorySnapshot = snap
+
+        let controller = WearablesController(transport: transport)
+        controller.handleInboundAgentWearablesUpdate(
+            agentMatch: .selfAgent,
+            serial: 1,
+            entries: [
+                InboundWearableEntry(slotCode: 0, itemId: shapeId, assetId: shape.assetId!, name: "Shape"),
+                InboundWearableEntry(slotCode: 4, itemId: oldShirtId, assetId: oldShirt.assetId!, name: "Old Shirt"),
+            ])
+
+        let ok = await controller.wearOutfitFolder(outfitFolder, replace: true)
+        XCTAssertTrue(ok)
+        XCTAssertEqual(controller.wornBySlot[.shape]?.itemId, shapeId)
+        XCTAssertEqual(controller.wornBySlot[.shirt]?.itemId, newShirtId)
+        XCTAssertEqual(transport.detachedObjectIds, [oldAttachmentId])
+        XCTAssertEqual(transport.rezzedAttachments.count, 1)
+        XCTAssertEqual(transport.rezzedAttachments.first?.itemId, newMeshId)
+        XCTAssertEqual(transport.rezzedAttachments.first?.attachPoint, WearableResolutionPolicy.outfitAttachPoint)
+        XCTAssertFalse(transport.deletedItemIds.contains(cofShapeLink.id))
+        XCTAssertTrue(transport.deletedItemIds.contains(cofOldShirtLink.id))
+        XCTAssertTrue(transport.deletedItemIds.contains(cofOldAttachLink.id))
+        XCTAssertTrue(transport.deletedItemIds.contains(cofOldFolderLink.id))
+        XCTAssertTrue(transport.createdLinks.contains { $0.assetType == 25 && $0.targetId == outfitFolderId })
+    }
+
+    func testCapabilityGatedFallbackAllowsInspectionAndSaveOutfit() async {
+        let transport = MockWearablesTransport()
+        transport.supportsLiveWearablePackets = false
+
+        let rootId = UUID(), cofId = UUID(), myOutfitsId = UUID()
+        let shirtId = UUID(), missingTargetId = UUID(), supplementPantsId = UUID(), hudId = UUID()
+
+        let shirt = InventoryItemInfo(id: shirtId, parentId: rootId, name: "Linen Shirt", assetType: 5, description: "Summer", assetId: UUID(), invType: 18, flags: 4)
+        let hud = InventoryItemInfo(id: hudId, parentId: rootId, name: "Compass HUD", assetType: 6, description: "", assetId: UUID(), invType: 6, flags: 0)
+
+        let cofShirtLink1 = InventoryItemInfo(id: UUID(), parentId: cofId, name: "Linen Shirt", assetType: 24, description: "", assetId: shirtId, invType: 18, flags: 4)
+        let cofShirtLinkDup = InventoryItemInfo(id: UUID(), parentId: cofId, name: "Linen Shirt Dup", assetType: 24, description: "", assetId: shirtId, invType: 18, flags: 4)
+        let cofMissingLink = InventoryItemInfo(id: UUID(), parentId: cofId, name: "Unloaded Boots", assetType: 24, description: "", assetId: missingTargetId, invType: 18, flags: 6)
+        let cofHudLink = InventoryItemInfo(id: UUID(), parentId: cofId, name: "Compass HUD", assetType: 24, description: "", assetId: hudId, invType: 6, flags: 0)
+        let cofFolderLink = InventoryItemInfo(id: UUID(), parentId: cofId, name: "Base Folder", assetType: 25, description: "", assetId: UUID(), invType: 8, flags: 0)
+
+        let (snap, _, _, _) = makeBaseSnapshot(
+            rootId: rootId, cofId: cofId, myOutfitsId: myOutfitsId,
+            items: [
+                rootId: [shirt, hud],
+                cofId: [cofShirtLink1, cofShirtLinkDup, cofMissingLink, cofHudLink, cofFolderLink],
+            ])
+        transport.currentInventorySnapshot = snap
+
+        let controller = WearablesController(transport: transport)
+        controller.handleInboundAgentWearablesUpdate(
+            agentMatch: .selfAgent,
+            serial: 3,
+            entries: [
+                InboundWearableEntry(slotCode: 4, itemId: shirtId, assetId: shirt.assetId!, name: "Linen Shirt"),
+                InboundWearableEntry(slotCode: 5, itemId: supplementPantsId, assetId: UUID(), name: ""),
+            ])
+
+        // Live wear is gated cleanly without mutating state or sending packets
+        let wearOk = await controller.wearItem(shirt)
+        XCTAssertFalse(wearOk)
+        XCTAssertEqual(controller.lastNotice, WearablesController.liveWearablesUnavailableNotice)
+        XCTAssertTrue(transport.wearablesUpdates.isEmpty)
+
+        // COF inspection still works when live packets are unavailable
+        let uncounted = controller.wornAttachments(in: snap)
+        XCTAssertEqual(uncounted.count, 1)
+        XCTAssertEqual(uncounted.first?.assetId, hudId)
+        XCTAssertEqual(controller.currentlyWornTotal(in: snap), 3) // 2 wearables + 1 uncounted attachment
+
+        // Save outfit still works via existing inventory verbs, dedupes links,
+        // skips link folders, handles missing target without crashing, and supplements unlinked worn items
+        let saveResult = await controller.saveCurrentOutfit(named: "Beach Day")
+        XCTAssertTrue(saveResult.succeeded)
+        XCTAssertEqual(transport.createdFolders.count, 1)
+        XCTAssertEqual(transport.createdFolders.first?.parentId, myOutfitsId)
+        XCTAssertEqual(transport.createdFolders.first?.name, "Beach Day")
+        XCTAssertEqual(saveResult.sentLinkCount, 3) // shirt (deduped), missingTarget, hud (link folder skipped)
+        XCTAssertEqual(saveResult.supplementedLinkCount, 1) // supplementPantsId
+        let createdTargets = transport.createdLinks.map(\.targetId)
+        XCTAssertEqual(createdTargets, [shirtId, missingTargetId, hudId, supplementPantsId])
+        XCTAssertEqual(transport.createdLinks.last?.name, "Pants") // blank worn name falls back to slot label
+        XCTAssertEqual(transport.createdLinks.last?.invType, 18)
+    }
+}

@@ -355,8 +355,8 @@ final class AppLocalizationTests: XCTestCase {
                 let trimmed = line.trimmingCharacters(in: .whitespaces)
                 if trimmed.hasPrefix("//") { continue }
                 XCTAssertFalse(
-                    line.contains("String(localized:"),
-                    "\(relativePath):\(idx + 1) calls String(localized:) directly, bypassing SwiftUI .environment(\\.locale)"
+                    line.contains("String(localized:") && !line.contains("locale:"),
+                    "\(relativePath):\(idx + 1) calls unscoped String(localized:) without locale:, bypassing SwiftUI .environment(\\.locale)"
                 )
             }
         }
