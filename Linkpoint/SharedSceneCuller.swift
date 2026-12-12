@@ -181,6 +181,8 @@ final class SceneCullOctreeIndex: SceneCullIndex {
 
     private let lock = NSLock()
     private var objects: [Int64: SceneCullObject] = [:]
+    private var avatarIds: Set<Int64> = []
+    private var childrenByParent: [Int64: Set<Int64>] = [:]
     private let octree = SpatialOctree()
     private var _version: Int64 = 0
 
@@ -196,7 +198,11 @@ final class SceneCullOctreeIndex: SceneCullIndex {
 
     func put(_ object: SceneCullObject) {
         lock.lock(); defer { lock.unlock() }
+        if let previous = objects[object.localId] {
+            removeFromSecondaryIndexesLocked(previous)
+        }
         objects[object.localId] = object
+        insertIntoSecondaryIndexesLocked(object)
         _version += 1
         let radius = max(0.5 * simd_length(object.scale), 1)
         octree.upsert(
@@ -205,7 +211,8 @@ final class SceneCullOctreeIndex: SceneCullIndex {
 
     func remove(localId: Int64) {
         lock.lock(); defer { lock.unlock() }
-        guard objects.removeValue(forKey: localId) != nil else { return }
+        guard let removed = objects.removeValue(forKey: localId) else { return }
+        removeFromSecondaryIndexesLocked(removed)
         _version += 1
         octree.remove(id: localId)
     }
@@ -213,6 +220,8 @@ final class SceneCullOctreeIndex: SceneCullIndex {
     func clear() {
         lock.lock(); defer { lock.unlock() }
         objects.removeAll()
+        avatarIds.removeAll()
+        childrenByParent.removeAll()
         _version += 1
         octree.clear()
     }
@@ -231,23 +240,57 @@ final class SceneCullOctreeIndex: SceneCullIndex {
 
     func avatars() -> [SceneCullObject] {
         lock.lock(); defer { lock.unlock() }
-        return objects.values.filter { $0.isAvatar }
+        var result: [SceneCullObject] = []
+        result.reserveCapacity(avatarIds.count)
+        for id in avatarIds {
+            if let avatar = objects[id] {
+                result.append(avatar)
+            }
+        }
+        return result
     }
 
     func bodyAttachments(of avatarLocalId: Int64) -> [SceneCullObject] {
         lock.lock(); defer { lock.unlock() }
         // Attachment roots parented to the avatar, plus their linked
         // children (children of an attachment root).
-        var roots = objects.values.filter {
-            !$0.isAvatar && $0.parentId == avatarLocalId && !$0.isHud
+        guard let rootIds = childrenByParent[avatarLocalId], !rootIds.isEmpty
+        else { return [] }
+        var result: [SceneCullObject] = []
+        result.reserveCapacity(rootIds.count)
+        for rootId in rootIds {
+            guard let root = objects[rootId] else { continue }
+            result.append(root)
+            if let childIds = childrenByParent[rootId] {
+                for childId in childIds {
+                    if let child = objects[childId] {
+                        result.append(child)
+                    }
+                }
+            }
         }
-        let rootIds = Set(roots.map { $0.localId })
-        let children = objects.values.filter {
-            !$0.isAvatar && $0.parentId != nil
-                && rootIds.contains($0.parentId!) && !$0.isHud
+        return result
+    }
+
+    /// Update secondary indexes on removal (called with `lock` held).
+    private func removeFromSecondaryIndexesLocked(_ object: SceneCullObject) {
+        if object.isAvatar {
+            avatarIds.remove(object.localId)
+        } else if !object.isHud, let parentId = object.parentId {
+            childrenByParent[parentId]?.remove(object.localId)
+            if childrenByParent[parentId]?.isEmpty == true {
+                childrenByParent.removeValue(forKey: parentId)
+            }
         }
-        roots.append(contentsOf: children)
-        return roots
+    }
+
+    /// Update secondary indexes on insertion (called with `lock` held).
+    private func insertIntoSecondaryIndexesLocked(_ object: SceneCullObject) {
+        if object.isAvatar {
+            avatarIds.insert(object.localId)
+        } else if !object.isHud, let parentId = object.parentId {
+            childrenByParent[parentId, default: []].insert(object.localId)
+        }
     }
 
     func attachmentRoot(of object: SceneCullObject) -> SceneCullObject? {
