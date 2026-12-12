@@ -99,7 +99,8 @@ struct LanguageSettingsView: View {
     }
 
     var embeddedInNavigationStack: Bool = false
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
 
@@ -119,8 +120,8 @@ struct LanguageSettingsView: View {
     /// Disabled otherwise: an unchanged Apply would re-POST
     /// the same value for nothing.
     private var hasStagedChange: Bool {
-        stagedCode != bridge.languagePreference.language
-            || stagedIsPublic != bridge.languagePreference.languageIsPublic
+        stagedCode != renderingSettingsStore.languagePreference.language
+            || stagedIsPublic != renderingSettingsStore.languagePreference.languageIsPublic
     }
 
     /// The resolved code for the "System language" row's
@@ -205,14 +206,14 @@ struct LanguageSettingsView: View {
                             .shellLanguageUsingResolved,
                             locale: locale,
                             placeholders: [
-                                "name": LanguageResolverValue.nativeName(bridge.resolvedLanguageLabel),
-                                "code": bridge.resolvedLanguageLabel,
+                                "name": LanguageResolverValue.nativeName(renderingSettingsStore.resolvedLanguageLabel),
+                                "code": renderingSettingsStore.resolvedLanguageLabel,
                             ]
                         )
                     )
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
-                    if bridge.languagePreference.purgeCacheOnNextStartup {
+                    if renderingSettingsStore.languagePreference.purgeCacheOnNextStartup {
                         Text(AppLocalization.string(.shellLanguagePurgeCacheNotice, locale: locale))
                             .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
@@ -243,7 +244,7 @@ struct LanguageSettingsView: View {
             .onAppear {
                 seedStaged()
             }
-            .onChange(of: bridge.languagePreference) { _, _ in
+            .onChange(of: renderingSettingsStore.languagePreference) { _, _ in
                 seedStaged()
             }
     }
@@ -253,8 +254,8 @@ struct LanguageSettingsView: View {
     /// Apply, a login load). Staging never overwrites the
     /// saved value; it only follows it.
     private func seedStaged() {
-        stagedCode = bridge.languagePreference.language
-        stagedIsPublic = bridge.languagePreference.languageIsPublic
+        stagedCode = renderingSettingsStore.languagePreference.language
+        stagedIsPublic = renderingSettingsStore.languagePreference.languageIsPublic
     }
 
     /// Apply the staged values (D-LANG-3): write-then-update
@@ -264,11 +265,11 @@ struct LanguageSettingsView: View {
     /// values already match the saved preference after a
     /// successful Apply, so the button disables itself.
     private func applyStaged() {
-        switch bridge.applyLanguageSettings(code: stagedCode, isPublic: stagedIsPublic) {
+        switch renderingSettingsStore.applyLanguageSettings(code: stagedCode, isPublic: stagedIsPublic) {
         case .saved:
             applyStatus = .saved(
-                resolvedCode: bridge.resolvedLanguageLabel,
-                hasLiveSession: bridge.hasLiveSession
+                resolvedCode: renderingSettingsStore.resolvedLanguageLabel,
+                hasLiveSession: lifecycleStore.hasLiveSession
             )
         case .saveFailed:
             applyStatus = .saveFailed
@@ -299,12 +300,12 @@ struct LanguageSettingsView: View {
     /// (U-63 landed), and the line reports the POST result
     /// instead of assuming it.
     private var pushStateText: String {
-        switch bridge.languagePush {
+        switch renderingSettingsStore.languagePush {
         case .pushed:
             return AppLocalization.string(
                 .shellLanguagePushPushed,
                 locale: locale,
-                placeholders: ["code": bridge.languageGridCode]
+                placeholders: ["code": renderingSettingsStore.languageGridCode]
             )
         case .sending:
             return AppLocalization.string(.shellLanguagePushSending, locale: locale)

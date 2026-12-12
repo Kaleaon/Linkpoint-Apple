@@ -22,7 +22,7 @@ enum ChatScreenSegment: String, CaseIterable, Identifiable {
 }
 
 struct ChatScreenView: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(SocialChatStore.self) private var socialChatStore
     @State private var selectedSegment: ChatScreenSegment = .local
     @State private var showingPresenceSettings = false
     @State private var showingChatLogs = false
@@ -53,25 +53,25 @@ struct ChatScreenView: View {
         }
         .accessibilityIdentifier("chat_screen_view")
         .onAppear {
-            bridge.refreshGroupChat()
+            socialChatStore.refreshGroupChat()
         }
-        .onChange(of: bridge.imTargetPartner?.id) { _, targetId in
+        .onChange(of: socialChatStore.imTargetPartner?.id) { _, targetId in
             if targetId != nil {
                 selectedSegment = .messages
             }
         }
-        .onChange(of: bridge.groupTarget) { _, target in
+        .onChange(of: socialChatStore.groupTarget) { _, target in
             if target != nil {
                 selectedSegment = .groups
             }
         }
         .sheet(isPresented: $showingPresenceSettings) {
-            PresenceSettingsView(config: bridge.presenceConfig)
-                .environment(bridge)
+            PresenceSettingsView(config: socialChatStore.presenceConfig)
+                .environment(socialChatStore)
         }
         .sheet(isPresented: $showingChatLogs) {
             ChatLogHistoryView()
-                .environment(bridge)
+                .environment(socialChatStore)
         }
     }
 
@@ -100,7 +100,8 @@ struct ChatScreenView: View {
 // MARK: - Local chat transcript + enhanced composer
 
 private struct LocalChatPaneView: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @State private var draft = ""
     @State private var chatMode: LocalChatMode = .say
     @State private var channel: Int32 = 0
@@ -115,15 +116,15 @@ private struct LocalChatPaneView: View {
         }
         return MentionCompletion.candidates(
             prefix: prefix,
-            names: bridge.mentionCandidateNames,
-            excluding: bridge.signedInDisplayName
+            names: socialChatStore.mentionCandidateNames,
+            excluding: lifecycleStore.signedInDisplayName
         )
     }
 
     var body: some View {
         VStack(spacing: 0) {
             PendingOffersBannerView()
-            LocalChatTranscriptView(lines: bridge.localChatEntries)
+            LocalChatTranscriptView(lines: socialChatStore.localChatEntries)
             Divider()
             composerArea
         }
@@ -246,7 +247,7 @@ private struct LocalChatPaneView: View {
 
     private func submit() {
         let line = draft
-        bridge.sendChatLine(line, mode: chatMode, channel: channel) { outcome in
+        socialChatStore.sendChatLine(line, mode: chatMode, channel: channel) { outcome in
             switch outcome {
             case .sent:
                 draft = ""
@@ -321,7 +322,7 @@ private struct ChannelSelectorSheet: View {
 // MARK: - Live local chat transcript
 
 private struct LocalChatTranscriptView: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(SocialChatStore.self) private var socialChatStore
     let lines: [LocalChatEntry]
 
     var body: some View {
@@ -364,7 +365,7 @@ private struct LocalChatTranscriptView: View {
 }
 
 private struct LocalChatRowView: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(SocialChatStore.self) private var socialChatStore
     let line: LocalChatEntry
 
     var body: some View {
@@ -381,7 +382,7 @@ private struct LocalChatRowView: View {
             } else {
                 HStack(spacing: 8) {
                     Button {
-                        bridge.openResidentProfile(named: line.fromName, knownId: line.fromId)
+                        socialChatStore.openResidentProfile(named: line.fromName, knownId: line.fromId)
                     } label: {
                         Text(line.fromName.isEmpty ? "Resident" : line.fromName)
                             .fontWeight(.bold)
@@ -410,7 +411,7 @@ private struct LocalChatRowView: View {
 
                 if line.isMention {
                     Button {
-                        bridge.openResidentProfile(named: line.fromName, knownId: line.fromId)
+                        socialChatStore.openResidentProfile(named: line.fromName, knownId: line.fromId)
                     } label: {
                         Text("\(line.fromName) mentioned you")
                             .linkpointFont(.caption)

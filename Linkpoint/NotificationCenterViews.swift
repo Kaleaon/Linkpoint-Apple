@@ -14,16 +14,16 @@ import SwiftUI
 // MARK: - Header bell badge button
 
 struct NotificationBellButton: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(SocialChatStore.self) private var socialChatStore
 
-    private var unread: Int { bridge.unreadNotificationCount }
-    private var hasCaution: Bool { bridge.hasCautionNotification }
-    private var dnd: Bool { bridge.notificationDoNotDisturb }
+    private var unread: Int { socialChatStore.unreadNotificationCount }
+    private var hasCaution: Bool { socialChatStore.hasCautionNotification }
+    private var dnd: Bool { socialChatStore.notificationDoNotDisturb }
     private var badge: String? { NotificationCenterPolicy.badgeLabel(unread: unread) }
 
     var body: some View {
         Button {
-            bridge.showingNotificationDrawer = true
+            socialChatStore.showingNotificationDrawer = true
         } label: {
             ZStack(alignment: .topTrailing) {
                 Image(systemName: dnd ? "bell.slash.fill" : "bell.fill")
@@ -59,7 +59,7 @@ struct NotificationBellButton: View {
 // MARK: - Notification center drawer sheet
 
 struct NotificationCenterDrawerView: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.dismiss) private var dismiss
 
     @State private var selectedTab: NotificationCenterPolicy.FilterTab = .all
@@ -67,15 +67,15 @@ struct NotificationCenterDrawerView: View {
     private let tabs: [NotificationCenterPolicy.FilterTab] = [.all, .actionable, .links, .alerts]
 
     private var filteredItems: [NotificationRecord] {
-        NotificationCenterPolicy.filtered(bridge.notifications, tab: selectedTab)
+        NotificationCenterPolicy.filtered(socialChatStore.notifications, tab: selectedTab)
     }
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
                 Toggle(isOn: Binding(
-                    get: { bridge.notificationDoNotDisturb },
-                    set: { bridge.setNotificationDoNotDisturb($0) }
+                    get: { socialChatStore.notificationDoNotDisturb },
+                    set: { socialChatStore.setNotificationDoNotDisturb($0) }
                 )) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Do Not Disturb")
@@ -132,21 +132,21 @@ struct NotificationCenterDrawerView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close") {
-                        bridge.showingNotificationDrawer = false
+                        socialChatStore.showingNotificationDrawer = false
                         dismiss()
                     }
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("notification_drawer_close_button")
                 }
                 ToolbarItemGroup(placement: .primaryAction) {
-                    if bridge.unreadNotificationCount > 0 {
+                    if socialChatStore.unreadNotificationCount > 0 {
                         Button("Mark Read") {
-                            bridge.markAllNotificationsRead()
+                            socialChatStore.markAllNotificationsRead()
                         }
                         .accessibilityIdentifier("notification_mark_all_read_button")
                     }
                     Button("Clear Read") {
-                        bridge.clearReadNotifications()
+                        socialChatStore.clearReadNotifications()
                     }
                     .accessibilityIdentifier("notification_clear_read_button")
                 }
@@ -157,22 +157,22 @@ struct NotificationCenterDrawerView: View {
 }
 
 private struct NotificationCardRowView: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(SocialChatStore.self) private var socialChatStore
     let item: NotificationRecord
 
     private var matchingOffer: PendingOfferRow? {
         guard let ref = item.referenceId else { return nil }
-        return bridge.pendingOffers.first { $0.id.uuidString == ref }
+        return socialChatStore.pendingOffers.first { $0.id.uuidString == ref }
     }
 
     private var matchingPermission: ScriptPermissionPrompt? {
         guard let ref = item.referenceId else { return nil }
-        return bridge.pendingScriptPermissions.first { $0.referenceId == ref }
+        return socialChatStore.pendingScriptPermissions.first { $0.referenceId == ref }
     }
 
     private var matchingDialog: ScriptDialog? {
         guard let ref = item.referenceId else { return nil }
-        return bridge.scriptDialogs.first { dialog in
+        return socialChatStore.scriptDialogs.first { dialog in
             let receivedMs = Int64(dialog.receivedAt.timeIntervalSince1970 * 1000)
             return NotificationCenterPolicy.scriptDialogRefId(
                 objectId: dialog.objectId.uuidString,
@@ -247,7 +247,7 @@ private struct NotificationCardRowView: View {
         .opacity(item.isHistory ? 0.65 : 1.0)
         .onTapGesture {
             if item.status == .unread {
-                bridge.markNotificationRead(id: item.id)
+                socialChatStore.markNotificationRead(id: item.id)
             }
         }
         .accessibilityIdentifier("notification_card_\(item.id)")
@@ -263,24 +263,24 @@ private struct NotificationCardRowView: View {
                 HStack(spacing: 8) {
                     if item.requiresCaution {
                         Button("Deny", role: .destructive) {
-                            bridge.answerScriptPermission(prompt, grant: false)
+                            socialChatStore.answerScriptPermission(prompt, grant: false)
                         }
                         .buttonStyle(.borderedProminent)
                         .tint(.red)
                         .frame(minHeight: 48)
                         Button("Grant") {
-                            bridge.answerScriptPermission(prompt, grant: true)
+                            socialChatStore.answerScriptPermission(prompt, grant: true)
                         }
                         .buttonStyle(.bordered)
                         .frame(minHeight: 48)
                     } else {
                         Button("Grant") {
-                            bridge.answerScriptPermission(prompt, grant: true)
+                            socialChatStore.answerScriptPermission(prompt, grant: true)
                         }
                         .buttonStyle(.borderedProminent)
                         .frame(minHeight: 48)
                         Button("Deny") {
-                            bridge.answerScriptPermission(prompt, grant: false)
+                            socialChatStore.answerScriptPermission(prompt, grant: false)
                         }
                         .buttonStyle(.bordered)
                         .frame(minHeight: 48)
@@ -290,13 +290,13 @@ private struct NotificationCardRowView: View {
         case .openLinkDismiss:
             HStack(spacing: 8) {
                 Button("Open Link") {
-                    bridge.markNotificationRead(id: item.id)
-                    bridge.pendingWebLinkModal = item
+                    socialChatStore.markNotificationRead(id: item.id)
+                    socialChatStore.pendingWebLinkModal = item
                 }
                 .buttonStyle(.borderedProminent)
                 .frame(minHeight: 48)
                 Button("Dismiss") {
-                    bridge.dismissNotification(id: item.id)
+                    socialChatStore.dismissNotification(id: item.id)
                 }
                 .buttonStyle(.bordered)
                 .frame(minHeight: 48)
@@ -305,12 +305,12 @@ private struct NotificationCardRowView: View {
             if let offer = matchingOffer {
                 HStack(spacing: 8) {
                     Button(offer.acceptLabel) {
-                        bridge.acceptPendingOffer(offer)
+                        socialChatStore.acceptPendingOffer(offer)
                     }
                     .buttonStyle(.borderedProminent)
                     .frame(minHeight: 48)
                     Button("Decline") {
-                        bridge.declinePendingOffer(offer)
+                        socialChatStore.declinePendingOffer(offer)
                     }
                     .buttonStyle(.bordered)
                     .frame(minHeight: 48)
@@ -320,16 +320,16 @@ private struct NotificationCardRowView: View {
             HStack(spacing: 8) {
                 Button("Dismiss") {
                     if let dialog = matchingDialog {
-                        bridge.dismissScriptDialog(dialog)
+                        socialChatStore.dismissScriptDialog(dialog)
                     }
-                    bridge.dismissNotification(id: item.id)
+                    socialChatStore.dismissNotification(id: item.id)
                 }
                 .buttonStyle(.bordered)
                 .frame(minHeight: 48)
             }
         case .dismissOnly:
             Button("Dismiss") {
-                bridge.dismissNotification(id: item.id)
+                socialChatStore.dismissNotification(id: item.id)
             }
             .buttonStyle(.bordered)
             .frame(minHeight: 48)
@@ -340,7 +340,7 @@ private struct NotificationCardRowView: View {
 // MARK: - LoadURL validation modal
 
 struct LoadUrlModalView: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.openURL) private var openURL
     @Environment(\.dismiss) private var dismiss
 
@@ -404,7 +404,7 @@ struct LoadUrlModalView: View {
 
                 HStack(spacing: 12) {
                     Button("Cancel") {
-                        bridge.pendingWebLinkModal = nil
+                        socialChatStore.pendingWebLinkModal = nil
                         dismiss()
                     }
                     .buttonStyle(.bordered)
@@ -416,9 +416,9 @@ struct LoadUrlModalView: View {
                            let target = URL(string: validURL) {
                             openURL(target) { accepted in
                                 if accepted {
-                                    bridge.markWebLinkOpened(id: record.id)
+                                    socialChatStore.markWebLinkOpened(id: record.id)
                                 }
-                                bridge.pendingWebLinkModal = nil
+                                socialChatStore.pendingWebLinkModal = nil
                                 dismiss()
                             }
                         }
@@ -444,7 +444,7 @@ struct LoadUrlModalView: View {
 // MARK: - Script debit / elevated caution modal (NEVER suppressed by DND)
 
 struct ScriptDebitCautionModalView: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.dismiss) private var dismiss
 
     let prompt: ScriptPermissionPrompt
@@ -486,7 +486,7 @@ struct ScriptDebitCautionModalView: View {
 
                 VStack(spacing: 10) {
                     Button(role: .destructive) {
-                        bridge.answerScriptPermission(prompt, grant: false)
+                        socialChatStore.answerScriptPermission(prompt, grant: false)
                         dismiss()
                     } label: {
                         Text("Deny Permission")
@@ -498,7 +498,7 @@ struct ScriptDebitCautionModalView: View {
                     .accessibilityIdentifier("script_caution_deny_button")
 
                     Button {
-                        bridge.answerScriptPermission(prompt, grant: true)
+                        socialChatStore.answerScriptPermission(prompt, grant: true)
                         dismiss()
                     } label: {
                         Text("Grant")

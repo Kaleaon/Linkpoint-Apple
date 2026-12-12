@@ -66,6 +66,6 @@ final class VoiceMixerAndAudioSettingsTests: XCTestCase {
             WebRtcAdapterContract.microphoneStreamId,
             VoiceParityPolicy.audioStreamId
         )
-        XCTAssertEqual(VoiceEngineContract.backgroundAudioDecision, "undecided")
+        XCTAssertEqual(VoiceEngineContract.backgroundAudioDecision, "foreground-only")
     }
 }

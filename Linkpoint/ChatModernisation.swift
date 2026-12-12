@@ -385,7 +385,7 @@ enum TornOffConversations {
 /// The sheet, the registry and the verbs are the landable
 /// shell-side piece; the host lands with the Messages view.
 struct DetachedConversationSheet: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.dismiss) private var dismiss
 
     let partnerId: UUID
@@ -395,7 +395,7 @@ struct DetachedConversationSheet: View {
     @StateObject private var errorFeedback = ActionErrorFeedbackState()
 
     private var lines: [ImChatEntry] {
-        bridge.imChatEntries.filter { $0.partnerId == partnerId }
+        socialChatStore.imChatEntries.filter { $0.partnerId == partnerId }
     }
 
     var body: some View {
@@ -412,7 +412,7 @@ struct DetachedConversationSheet: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     HStack(spacing: 8) {
                                         Button {
-                                            bridge.openResidentProfile(
+                                            socialChatStore.openResidentProfile(
                                                 named: line.fromName,
                                                 knownId: line.fromId ?? (line.outgoing ? nil : partnerId)
                                             )
@@ -433,7 +433,7 @@ struct DetachedConversationSheet: View {
                                         .clipShape(RoundedRectangle(cornerRadius: 6))
                                     if line.isMention {
                                         Button {
-                                            bridge.openResidentProfile(named: line.fromName, knownId: line.fromId ?? partnerId)
+                                            socialChatStore.openResidentProfile(named: line.fromName, knownId: line.fromId ?? partnerId)
                                         } label: {
                                             Text("\(line.fromName) mentioned you")
                                                 .linkpointFont(.caption)
@@ -451,7 +451,7 @@ struct DetachedConversationSheet: View {
                     }
                     .padding(.vertical, 6)
                 }
-                if let typing = bridge.typingIndicatorText(for: partnerId, partnerName: partnerName) {
+                if let typing = socialChatStore.typingIndicatorText(for: partnerId, partnerName: partnerName) {
                     HStack(spacing: 6) {
                         Image(systemName: "ellipsis.bubble")
                             .linkpointFont(.caption)
@@ -498,7 +498,7 @@ struct DetachedConversationSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Reattach") {
-                        bridge.reattachImConversation(partnerId: partnerId)
+                        socialChatStore.reattachImConversation(partnerId: partnerId)
                         dismiss()
                     }
                     .frame(minHeight: 44)
@@ -506,7 +506,7 @@ struct DetachedConversationSheet: View {
                 }
                 ToolbarItem(placement: .primaryAction) {
                     Button {
-                        bridge.openResidentProfile(id: partnerId, fallbackName: partnerName)
+                        socialChatStore.openResidentProfile(id: partnerId, fallbackName: partnerName)
                     } label: {
                         Image(systemName: "person.crop.circle")
                             .frame(minWidth: 44, minHeight: 44)
@@ -522,7 +522,7 @@ struct DetachedConversationSheet: View {
     private func send() {
         let draft = text
         guard !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        if bridge.sendInstantMessage(partnerId: partnerId, text: draft) {
+        if socialChatStore.sendInstantMessage(partnerId: partnerId, text: draft) {
             text = ""
             errorFeedback.dismiss()
         } else {

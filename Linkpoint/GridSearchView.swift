@@ -5,7 +5,7 @@ import SwiftUI
 
 /// Destination view for `MoreScreen.gridSearch` and the World Map search toolbar button.
 struct GridSearchView: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(TeleportStore.self) private var teleportStore
     @Environment(\.linkpointTheme) private var theme
     @Environment(\.dismiss) private var dismiss
 
@@ -18,7 +18,7 @@ struct GridSearchView: View {
             VStack(spacing: 12) {
                 tabPicker
                 searchBar
-                if let status = bridge.gridSearchStatusMessage, !status.isEmpty {
+                if let status = teleportStore.gridSearchStatusMessage, !status.isEmpty {
                     Text(status)
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
@@ -39,13 +39,12 @@ struct GridSearchView: View {
             }
             .sheet(item: $activeInspector) { selection in
                 GridSearchInspectorSheet(selection: selection)
-                    .environment(bridge)
             }
             .onAppear {
-                bridge.performGridSearch(tab: selectedTab, query: queryText)
+                teleportStore.performGridSearch(tab: selectedTab, query: queryText)
             }
             .onChange(of: selectedTab) { _, nextTab in
-                bridge.performGridSearch(tab: nextTab, query: queryText)
+                teleportStore.performGridSearch(tab: nextTab, query: queryText)
             }
         }
     }
@@ -71,7 +70,7 @@ struct GridSearchView: View {
                 .disableAutocorrection(true)
                 .submitLabel(.search)
                 .onSubmit {
-                    bridge.performGridSearch(tab: selectedTab, query: queryText)
+                    teleportStore.performGridSearch(tab: selectedTab, query: queryText)
                 }
                 .padding(.horizontal, 12)
                 .frame(minHeight: 44)
@@ -81,7 +80,7 @@ struct GridSearchView: View {
             if !queryText.isEmpty {
                 Button {
                     queryText = ""
-                    bridge.performGridSearch(tab: selectedTab, query: "")
+                    teleportStore.performGridSearch(tab: selectedTab, query: "")
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                         .frame(width: 44, height: 44)
@@ -91,7 +90,7 @@ struct GridSearchView: View {
             }
 
             Button("Search") {
-                bridge.performGridSearch(tab: selectedTab, query: queryText)
+                teleportStore.performGridSearch(tab: selectedTab, query: queryText)
             }
             .buttonStyle(.borderedProminent)
             .frame(minWidth: 44, minHeight: 44)
@@ -104,17 +103,17 @@ struct GridSearchView: View {
 
     @ViewBuilder
     private var resultsContent: some View {
-        if bridge.gridSearchLoading {
+        if teleportStore.gridSearchLoading {
             ProgressView("Searching \(selectedTab.title.lowercased())…")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             List {
                 switch selectedTab {
                 case .places:
-                    if bridge.gridSearchResults.places.isEmpty {
+                    if teleportStore.gridSearchResults.places.isEmpty {
                         emptyStateRow("No places found. Try a region or parcel name.")
                     } else {
-                        ForEach(bridge.gridSearchResults.places) { place in
+                        ForEach(teleportStore.gridSearchResults.places) { place in
                             Button {
                                 activeInspector = .place(place)
                             } label: {
@@ -132,10 +131,10 @@ struct GridSearchView: View {
                     }
 
                 case .people:
-                    if bridge.gridSearchResults.people.isEmpty {
+                    if teleportStore.gridSearchResults.people.isEmpty {
                         emptyStateRow("No residents found. Try another name.")
                     } else {
-                        ForEach(bridge.gridSearchResults.people) { person in
+                        ForEach(teleportStore.gridSearchResults.people) { person in
                             Button {
                                 activeInspector = .person(person)
                             } label: {
@@ -163,10 +162,10 @@ struct GridSearchView: View {
                     }
 
                 case .events:
-                    if bridge.gridSearchResults.events.isEmpty {
+                    if teleportStore.gridSearchResults.events.isEmpty {
                         emptyStateRow("No events found. Try another topic or region.")
                     } else {
-                        ForEach(bridge.gridSearchResults.events) { event in
+                        ForEach(teleportStore.gridSearchResults.events) { event in
                             Button {
                                 activeInspector = .event(event)
                             } label: {
@@ -184,10 +183,10 @@ struct GridSearchView: View {
                     }
 
                 case .groups:
-                    if bridge.gridSearchResults.groups.isEmpty {
+                    if teleportStore.gridSearchResults.groups.isEmpty {
                         emptyStateRow("No groups found. Try another group name.")
                     } else {
-                        ForEach(bridge.gridSearchResults.groups) { group in
+                        ForEach(teleportStore.gridSearchResults.groups) { group in
                             Button {
                                 activeInspector = .group(group)
                             } label: {
@@ -231,7 +230,7 @@ struct GridSearchView: View {
 
 /// Detail inspector sheet for a Place, Person, Event, or Group search result.
 struct GridSearchInspectorSheet: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(TeleportStore.self) private var teleportStore
     @Environment(\.dismiss) private var dismiss
 
     let selection: GridSearchInspectorSelection
@@ -328,7 +327,7 @@ struct GridSearchInspectorSheet: View {
             }
 
             Button("Teleport to Place") {
-                if let failure = bridge.teleportFromInspector(teleport, fallbackName: place.name) {
+                if let failure = teleportStore.teleportFromInspector(teleport, fallbackName: place.name) {
                     feedbackMessage = failure
                 } else {
                     dismiss()
@@ -337,7 +336,7 @@ struct GridSearchInspectorSheet: View {
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
             .frame(maxWidth: .infinity, minHeight: 44)
-            .disabled(teleport == .unavailable || !bridge.isSessionConnected)
+            .disabled(teleport == .unavailable || !teleportStore.isSessionConnected)
             .accessibilityLabel("Teleport to \(place.name) in \(place.simName)")
         }
     }
@@ -386,7 +385,7 @@ struct GridSearchInspectorSheet: View {
             }
 
             Button("Teleport to Event") {
-                if let failure = bridge.teleportFromInspector(teleport, fallbackName: event.name) {
+                if let failure = teleportStore.teleportFromInspector(teleport, fallbackName: event.name) {
                     feedbackMessage = failure
                 } else {
                     dismiss()
@@ -395,7 +394,7 @@ struct GridSearchInspectorSheet: View {
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
             .frame(maxWidth: .infinity, minHeight: 44)
-            .disabled(teleport == .unavailable || !bridge.isSessionConnected)
+            .disabled(teleport == .unavailable || !teleportStore.isSessionConnected)
             .accessibilityLabel("Teleport to event \(event.name) in \(event.simName)")
         }
     }
@@ -433,7 +432,7 @@ struct GridSearchInspectorSheet: View {
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
             .frame(maxWidth: .infinity, minHeight: 44)
-            .disabled(!canJoin || !bridge.isSessionConnected)
+            .disabled(!canJoin || !teleportStore.isSessionConnected)
             .accessibilityLabel(
                 group.isMember
                     ? "Already a member of \(group.name)"
@@ -443,7 +442,7 @@ struct GridSearchInspectorSheet: View {
     }
 
     private func performJoinGroup(_ group: GridSearchGroupResult) {
-        bridge.joinDirectoryGroup(groupId: group.id, name: group.name) { success, message in
+        teleportStore.joinDirectoryGroup(groupId: group.id, name: group.name) { success, message in
             feedbackMessage = message ?? (success ? "Joined \(group.name)" : "Could not join group")
         }
     }

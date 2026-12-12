@@ -16,14 +16,14 @@ enum PeopleSegment: String, CaseIterable, Identifiable {
 }
 
 struct FriendsScreenView: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(SocialChatStore.self) private var socialChatStore
     @State private var segment: PeopleSegment = .friends
     @State private var searchText = ""
 
     private var filteredFriends: [FriendEntry] {
         let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty else { return bridge.friendsList }
-        return bridge.friendsList.filter { $0.displayName.localizedCaseInsensitiveContains(q) }
+        guard !q.isEmpty else { return socialChatStore.friendsList }
+        return socialChatStore.friendsList.filter { $0.displayName.localizedCaseInsensitiveContains(q) }
     }
 
     private var onlineFriends: [FriendEntry] {
@@ -36,16 +36,16 @@ struct FriendsScreenView: View {
 
     private var filteredNearby: [NearbyResidentEntry] {
         let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty else { return bridge.nearbyAvatars }
-        return bridge.nearbyAvatars.filter { $0.displayName.localizedCaseInsensitiveContains(q) }
+        guard !q.isEmpty else { return socialChatStore.nearbyAvatars }
+        return socialChatStore.nearbyAvatars.filter { $0.displayName.localizedCaseInsensitiveContains(q) }
     }
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 Picker("People Section", selection: $segment) {
-                    Text("Friends (\(bridge.friendsList.count))").tag(PeopleSegment.friends)
-                    Text("Nearby (\(bridge.nearbyAvatars.count))").tag(PeopleSegment.nearby)
+                    Text("Friends (\(socialChatStore.friendsList.count))").tag(PeopleSegment.friends)
+                    Text("Nearby (\(socialChatStore.nearbyAvatars.count))").tag(PeopleSegment.nearby)
                 }
                 .pickerStyle(.segmented)
                 .accessibilityIdentifier("people_segment_picker")
@@ -78,14 +78,14 @@ struct FriendsScreenView: View {
         }
         .accessibilityIdentifier("friends_screen_view")
         .onAppear {
-            bridge.refreshGroupChat()
+            socialChatStore.refreshGroupChat()
         }
     }
 
     private var friendsListView: some View {
         List {
             if filteredFriends.isEmpty {
-                Text(bridge.friendsList.isEmpty
+                Text(socialChatStore.friendsList.isEmpty
                      ? "No friends reported by the grid yet."
                      : "No friends match \"\(searchText)\".")
                     .foregroundStyle(.secondary)
@@ -110,14 +110,14 @@ struct FriendsScreenView: View {
         .listStyle(.plain)
         .accessibilityIdentifier("friends_list")
         .refreshable {
-            bridge.refreshGroupChat()
+            socialChatStore.refreshGroupChat()
         }
     }
 
     private func friendRow(_ friend: FriendEntry) -> some View {
         HStack(spacing: 12) {
             Button {
-                bridge.openResidentProfile(id: friend.id, fallbackName: friend.displayName)
+                socialChatStore.openResidentProfile(id: friend.id, fallbackName: friend.displayName)
             } label: {
                 HStack(spacing: 10) {
                     Circle()
@@ -141,7 +141,7 @@ struct FriendsScreenView: View {
             .accessibilityLabel("\(friend.displayName), \(friend.isOnline ? "Online" : "Offline"). Open profile.")
 
             Button {
-                bridge.openImConversation(partnerId: friend.id, partnerName: friend.displayName)
+                socialChatStore.openImConversation(partnerId: friend.id, partnerName: friend.displayName)
             } label: {
                 Image(systemName: "message.fill")
                     .frame(minWidth: 48, minHeight: 48)
@@ -156,7 +156,7 @@ struct FriendsScreenView: View {
     private var nearbyListView: some View {
         List {
             if filteredNearby.isEmpty {
-                Text(bridge.nearbyAvatars.isEmpty
+                Text(socialChatStore.nearbyAvatars.isEmpty
                      ? "No nearby avatars reported in this region yet."
                      : "No nearby avatars match \"\(searchText)\".")
                     .foregroundStyle(.secondary)
@@ -165,7 +165,7 @@ struct FriendsScreenView: View {
                 ForEach(filteredNearby) { resident in
                     HStack(spacing: 12) {
                         Button {
-                            bridge.openResidentProfile(id: resident.id, fallbackName: resident.displayName)
+                            socialChatStore.openResidentProfile(id: resident.id, fallbackName: resident.displayName)
                         } label: {
                             HStack(spacing: 10) {
                                 Image(systemName: "person.fill")
@@ -188,7 +188,7 @@ struct FriendsScreenView: View {
                         .accessibilityLabel("\(resident.displayName), \(resident.distanceLabel). Open profile.")
 
                         Button {
-                            bridge.openImConversation(partnerId: resident.id, partnerName: resident.displayName)
+                            socialChatStore.openImConversation(partnerId: resident.id, partnerName: resident.displayName)
                         } label: {
                             Image(systemName: "message.fill")
                                 .frame(minWidth: 48, minHeight: 48)
@@ -204,7 +204,7 @@ struct FriendsScreenView: View {
         .listStyle(.plain)
         .accessibilityIdentifier("nearby_list")
         .refreshable {
-            bridge.refreshGroupChat()
+            socialChatStore.refreshGroupChat()
         }
     }
 }

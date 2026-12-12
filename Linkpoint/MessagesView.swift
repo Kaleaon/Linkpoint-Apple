@@ -16,24 +16,24 @@ private struct DetachedSheetTarget: Identifiable {
 }
 
 struct MessagesView: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(SocialChatStore.self) private var socialChatStore
     @State private var openPartnerId: UUID?
     @State private var openPartnerName: String = ""
     @State private var detachedSheetTarget: DetachedSheetTarget?
 
     private var knownNames: [UUID: String] {
         var map: [UUID: String] = [:]
-        for f in bridge.friendsList where !f.name.isEmpty {
+        for f in socialChatStore.friendsList where !f.name.isEmpty {
             map[f.id] = f.name
         }
-        for n in bridge.nearbyAvatars where !n.name.isEmpty {
+        for n in socialChatStore.nearbyAvatars where !n.name.isEmpty {
             if map[n.id] == nil { map[n.id] = n.name }
         }
         return map
     }
 
     private var threads: [ImThreadSummary] {
-        let descriptors = bridge.imChatEntries.map { entry in
+        let descriptors = socialChatStore.imChatEntries.map { entry in
             ImMessageDescriptor(
                 id: entry.id,
                 partnerId: entry.partnerId,
@@ -47,7 +47,7 @@ struct MessagesView: View {
         return ImThreadBuilder.buildThreads(
             messages: descriptors,
             knownNames: knownNames,
-            detachedPartners: bridge.detachedImPartners
+            detachedPartners: socialChatStore.detachedImPartners
         )
     }
 
@@ -60,7 +60,7 @@ struct MessagesView: View {
                     onBack: { openPartnerId = nil },
                     onDetach: {
                         let name = resolvedPartnerName(for: partnerId, fallback: openPartnerName)
-                        bridge.detachImConversation(partnerId: partnerId)
+                        socialChatStore.detachImConversation(partnerId: partnerId)
                         detachedSheetTarget = DetachedSheetTarget(id: partnerId, name: name)
                     }
                 )
@@ -70,19 +70,19 @@ struct MessagesView: View {
         }
         .accessibilityIdentifier("messages_view")
         .onAppear {
-            bridge.refreshGroupChat()
+            socialChatStore.refreshGroupChat()
             consumeTargetIfPresent()
         }
-        .onChange(of: bridge.imTargetPartner?.id) { _, _ in
+        .onChange(of: socialChatStore.imTargetPartner?.id) { _, _ in
             consumeTargetIfPresent()
         }
         .sheet(item: $detachedSheetTarget, onDismiss: {
             if let target = detachedSheetTarget {
-                bridge.reattachImConversation(partnerId: target.id)
+                socialChatStore.reattachImConversation(partnerId: target.id)
             }
         }) { target in
             DetachedConversationSheet(partnerId: target.id, partnerName: target.name)
-                .environment(bridge)
+                .environment(socialChatStore)
         }
     }
 
@@ -130,7 +130,7 @@ struct MessagesView: View {
                                             .accessibilityLabel("Mentioned you")
                                     }
                                 }
-                                if let typing = bridge.typingIndicatorText(for: thread.id, partnerName: thread.partnerName) {
+                                if let typing = socialChatStore.typingIndicatorText(for: thread.id, partnerName: thread.partnerName) {
                                     Text(typing)
                                         .linkpointFont(.subheadline)
                                         .italic()
@@ -161,29 +161,30 @@ struct MessagesView: View {
         .listStyle(.plain)
         .accessibilityIdentifier("im_threads_list")
         .refreshable {
-            bridge.refreshGroupChat()
+            socialChatStore.refreshGroupChat()
         }
     }
 
     private func resolvedPartnerName(for partnerId: UUID, fallback: String) -> String {
         if let known = knownNames[partnerId], !known.isEmpty { return known }
         if !fallback.isEmpty { return fallback }
-        if let incoming = bridge.imChatEntries.last(where: { $0.partnerId == partnerId && !$0.outgoing && !$0.fromName.isEmpty }) {
+        if let incoming = socialChatStore.imChatEntries.last(where: { $0.partnerId == partnerId && !$0.outgoing && !$0.fromName.isEmpty }) {
             return incoming.fromName
         }
         return "Resident"
     }
 
     private func consumeTargetIfPresent() {
-        guard let target = bridge.imTargetPartner else { return }
+        guard let target = socialChatStore.imTargetPartner else { return }
         openPartnerId = target.id
         openPartnerName = target.name
-        bridge.consumeImTarget()
+        socialChatStore.consumeImTarget()
     }
 }
 
 private struct ImConversationDetailView: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
     let partnerId: UUID
     let partnerName: String
     let onBack: () -> Void
@@ -192,7 +193,7 @@ private struct ImConversationDetailView: View {
     @State private var text = ""
 
     private var lines: [ImChatEntry] {
-        bridge.imChatEntries.filter { $0.partnerId == partnerId }
+        socialChatStore.imChatEntries.filter { $0.partnerId == partnerId }
     }
 
     private var mentionCandidates: [String] {
@@ -201,8 +202,8 @@ private struct ImConversationDetailView: View {
         }
         return MentionCompletion.candidates(
             prefix: prefix,
-            names: bridge.mentionCandidateNames,
-            excluding: bridge.signedInDisplayName
+            names: socialChatStore.mentionCandidateNames,
+            excluding: lifecycleStore.signedInDisplayName
         )
     }
 
@@ -216,7 +217,7 @@ private struct ImConversationDetailView: View {
                 .accessibilityLabel("Back to messages")
 
                 Button {
-                    bridge.openResidentProfile(id: partnerId, fallbackName: partnerName)
+                    socialChatStore.openResidentProfile(id: partnerId, fallbackName: partnerName)
                 } label: {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(partnerName)
@@ -260,7 +261,7 @@ private struct ImConversationDetailView: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     HStack(spacing: 8) {
                                         Button {
-                                            bridge.openResidentProfile(
+                                            socialChatStore.openResidentProfile(
                                                 named: line.fromName,
                                                 knownId: line.fromId ?? (line.outgoing ? nil : partnerId)
                                             )
@@ -282,7 +283,7 @@ private struct ImConversationDetailView: View {
                                         .clipShape(RoundedRectangle(cornerRadius: 6))
                                     if line.isMention {
                                         Button {
-                                            bridge.openResidentProfile(named: line.fromName, knownId: line.fromId ?? partnerId)
+                                            socialChatStore.openResidentProfile(named: line.fromName, knownId: line.fromId ?? partnerId)
                                         } label: {
                                             Text("\(line.fromName) mentioned you")
                                                 .linkpointFont(.caption)
@@ -317,7 +318,7 @@ private struct ImConversationDetailView: View {
                 }
             }
 
-            if let typingText = bridge.typingIndicatorText(for: partnerId, partnerName: partnerName) {
+            if let typingText = socialChatStore.typingIndicatorText(for: partnerId, partnerName: partnerName) {
                 HStack(spacing: 6) {
                     Image(systemName: "ellipsis.bubble")
                         .linkpointFont(.caption)
@@ -373,7 +374,7 @@ private struct ImConversationDetailView: View {
     }
 
     private func send() {
-        if bridge.sendInstantMessage(partnerId: partnerId, text: text) {
+        if socialChatStore.sendInstantMessage(partnerId: partnerId, text: text) {
             text = ""
         }
     }

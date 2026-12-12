@@ -10,7 +10,7 @@ import SwiftUI
 import UIKit
 
 struct ResidentProfileView: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.dismiss) private var dismiss
 
     let profile: ResidentProfile
@@ -44,7 +44,7 @@ struct ResidentProfileView: View {
 
                 Section("Actions") {
                     Button {
-                        bridge.openImConversation(partnerId: profile.id, partnerName: profile.displayName)
+                        socialChatStore.openImConversation(partnerId: profile.id, partnerName: profile.displayName)
                         dismiss()
                     } label: {
                         Label("Send Instant Message", systemImage: "message.fill")
@@ -118,7 +118,7 @@ struct ResidentProfileView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close") {
-                        bridge.dismissResidentProfile()
+                        socialChatStore.dismissResidentProfile()
                         dismiss()
                     }
                     .frame(minHeight: 44)
