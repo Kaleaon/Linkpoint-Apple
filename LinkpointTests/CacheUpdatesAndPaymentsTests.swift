@@ -85,6 +85,161 @@ final class CacheUpdatesAndPaymentsTests: XCTestCase {
             contentLength: 1_048_576, transferEncodingChunked: false, isInfinite: true))
     }
 
+    func testAssetCacheManagerReopenPreservesPersistedEntriesAcrossAllBuckets() {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("linkpoint-mgr-reopen-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let soundData = Data(repeating: 0x11, count: 120)
+        let textureData = Data(repeating: 0x22, count: 240)
+        let meshData = Data(repeating: 0x33, count: 180)
+        let gltfData = Data(repeating: 0x44, count: 160)
+        let downloadData = Data(repeating: 0x55, count: 100)
+
+        let manager = AssetCacheManager(rootDir: tempDir, totalLimitBytes: 10_000)
+        manager.sounds.put(key: "sound-1", data: soundData)
+        manager.textures.put(key: "tex-1", data: textureData)
+        manager.meshesAssets.put(key: "mesh-1", data: meshData)
+        manager.gltfAssets.put(key: "gltf-1", data: gltfData)
+        manager.downloads.put(key: "dl-1", data: downloadData)
+
+        let reopened = AssetCacheManager(rootDir: tempDir, totalLimitBytes: 10_000)
+        XCTAssertEqual(reopened.sounds.entryCount(), 1)
+        XCTAssertEqual(reopened.sounds.bytesUsed(), Int64(soundData.count))
+        XCTAssertEqual(reopened.sounds.maxBytes(), reopened.bucketLimitBytes(.sounds))
+        XCTAssertEqual(reopened.sounds.get(key: "sound-1"), soundData)
+
+        XCTAssertEqual(reopened.textures.entryCount(), 1)
+        XCTAssertEqual(reopened.textures.bytesUsed(), Int64(textureData.count))
+        XCTAssertEqual(reopened.textures.maxBytes(), reopened.bucketLimitBytes(.textures))
+        XCTAssertEqual(reopened.textures.get(key: "tex-1"), textureData)
+
+        XCTAssertEqual(reopened.meshesAssets.entryCount(), 1)
+        XCTAssertEqual(reopened.meshesAssets.bytesUsed(), Int64(meshData.count))
+        XCTAssertEqual(reopened.meshesAssets.maxBytes(), reopened.bucketLimitBytes(.meshesAssets))
+        XCTAssertEqual(reopened.meshesAssets.get(key: "mesh-1"), meshData)
+
+        XCTAssertEqual(reopened.gltfAssets.entryCount(), 1)
+        XCTAssertEqual(reopened.gltfAssets.bytesUsed(), Int64(gltfData.count))
+        XCTAssertEqual(reopened.gltfAssets.maxBytes(), reopened.bucketLimitBytes(.gltfAssets))
+        XCTAssertEqual(reopened.gltfAssets.get(key: "gltf-1"), gltfData)
+
+        XCTAssertEqual(reopened.downloads.entryCount(), 1)
+        XCTAssertEqual(reopened.downloads.bytesUsed(), Int64(downloadData.count))
+        XCTAssertEqual(reopened.downloads.maxBytes(), reopened.bucketLimitBytes(.downloads))
+        XCTAssertEqual(reopened.downloads.get(key: "dl-1"), downloadData)
+
+        let expectedTotal = Int64(
+            soundData.count + textureData.count + meshData.count + gltfData.count + downloadData.count
+        )
+        XCTAssertEqual(reopened.overview().totalBytesUsed, expectedTotal)
+    }
+
+    func testAssetCacheManagerReopenWithDisabledBucketAndZeroLimit() {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("linkpoint-mgr-disabled-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        // With streaming disabled (weight 0.20), textures receives 0.30 / 0.80 = 375 bytes
+        // out of 1000 — larger than its default 300-byte share.
+        let largeTexture = Data(repeating: 0xAA, count: 350)
+        let soundPayload = Data(repeating: 0xBB, count: 60)
+
+        let initial = AssetCacheManager(
+            rootDir: tempDir,
+            totalLimitBytes: 1000,
+            bucketEnabled: [.streaming: false]
+        )
+        XCTAssertEqual(initial.bucketLimitBytes(.textures), 375)
+        initial.textures.put(key: "tex-large", data: largeTexture)
+        initial.sounds.put(key: "sound-old", data: soundPayload)
+        XCTAssertEqual(initial.textures.entryCount(), 1)
+        XCTAssertEqual(initial.sounds.entryCount(), 1)
+
+        // Reopen with both streaming and sounds disabled: sounds is trimmed to 0, while
+        // textures receives the reallocated budget (417 bytes) before init trims so the
+        // 350-byte texture survives.
+        let reopened = AssetCacheManager(
+            rootDir: tempDir,
+            totalLimitBytes: 1000,
+            bucketEnabled: [.streaming: false, .sounds: false]
+        )
+        XCTAssertFalse(reopened.isBucketEnabled(.streaming))
+        XCTAssertFalse(reopened.isBucketEnabled(.sounds))
+        XCTAssertFalse(reopened.sounds.enabled)
+        XCTAssertEqual(reopened.sounds.maxBytes(), 0)
+        XCTAssertEqual(reopened.sounds.entryCount(), 0)
+        XCTAssertEqual(reopened.sounds.bytesUsed(), 0)
+
+        XCTAssertEqual(reopened.bucketLimitBytes(.textures), 417)
+        XCTAssertEqual(reopened.textures.maxBytes(), 417)
+        XCTAssertEqual(reopened.textures.entryCount(), 1)
+        XCTAssertEqual(reopened.textures.bytesUsed(), Int64(largeTexture.count))
+        XCTAssertEqual(reopened.textures.get(key: "tex-large"), largeTexture)
+
+        // Reopening with global caching disabled (totalLimitBytes == 0) trims persisted files.
+        let disabledAll = AssetCacheManager(rootDir: tempDir, totalLimitBytes: 0)
+        XCTAssertEqual(disabledAll.textures.maxBytes(), 0)
+        XCTAssertEqual(disabledAll.textures.entryCount(), 0)
+        XCTAssertEqual(disabledAll.textures.bytesUsed(), 0)
+    }
+
+    func testDiskByteCacheTrimToSizeLinearBulkEviction() {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("linkpoint-trim-linear-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let payload = Data(repeating: 0x7F, count: 16)
+
+        func measureFullTrim(fileCount: Int, subdir: String) -> TimeInterval {
+            let dir = tempDir.appendingPathComponent(subdir)
+            let totalBytes = Int64(fileCount * payload.count)
+            let cache = DiskByteCache(directory: dir, maxBytes: totalBytes)
+            for idx in 0..<fileCount {
+                cache.putImmediate(key: "k-\(idx)", data: payload, timestampMs: Int64(1_000_000 + idx))
+            }
+            XCTAssertEqual(cache.entryCount(), fileCount)
+            XCTAssertEqual(cache.bytesUsed(), totalBytes)
+
+            let start = Date()
+            let result = cache.trimToSize(0)
+            let elapsed = Date().timeIntervalSince(start)
+
+            XCTAssertEqual(result.filesRemoved, fileCount)
+            XCTAssertEqual(result.bytesFreed, totalBytes)
+            XCTAssertEqual(cache.entryCount(), 0)
+            XCTAssertEqual(cache.bytesUsed(), 0)
+            return elapsed
+        }
+
+        // Verify partial bulk eviction preserves the newest entries in LRU order.
+        let partialDir = tempDir.appendingPathComponent("partial")
+        let partialCount = 400
+        let keepCount = 100
+        let partialCache = DiskByteCache(
+            directory: partialDir,
+            maxBytes: Int64(partialCount * payload.count)
+        )
+        for idx in 0..<partialCount {
+            partialCache.putImmediate(key: "p-\(idx)", data: payload, timestampMs: Int64(2_000_000 + idx))
+        }
+        let partialResult = partialCache.trimToSize(Int64(keepCount * payload.count))
+        XCTAssertEqual(partialResult.filesRemoved, partialCount - keepCount)
+        XCTAssertEqual(partialResult.bytesFreed, Int64((partialCount - keepCount) * payload.count))
+        XCTAssertEqual(partialCache.entryCount(), keepCount)
+        XCTAssertEqual(partialCache.bytesUsed(), Int64(keepCount * payload.count))
+        XCTAssertFalse(partialCache.contains(key: "p-0"))
+        XCTAssertFalse(partialCache.contains(key: "p-\(partialCount - keepCount - 1)"))
+        XCTAssertTrue(partialCache.contains(key: "p-\(partialCount - keepCount)"))
+        XCTAssertTrue(partialCache.contains(key: "p-\(partialCount - 1)"))
+
+        // Compare bulk trim duration for 200 vs 600 files (3x scale) to guard against
+        // quadratic regression while staying resilient to CI filesystem jitter.
+        let smallElapsed = measureFullTrim(fileCount: 200, subdir: "small")
+        let largeElapsed = measureFullTrim(fileCount: 600, subdir: "large")
+        XCTAssertLessThan(largeElapsed, max(smallElapsed * 10.0, 5.0))
+    }
+
     // MARK: - App Store Update Check (Mirror Cycle 76)
 
     func testAppUpdateLookupParsingAndVersionComparison() {
@@ -201,6 +356,20 @@ final class CacheUpdatesAndPaymentsTests: XCTestCase {
         let truncated = PaymentValidator.sanitizeDescription(emojiNote)
         XCTAssertLessThanOrEqual(truncated.utf8.count, PaymentValidator.maxDescriptionBytes)
         XCTAssertEqual(truncated.utf8.count % 4, 0)
+    }
+
+    func testBalancePillLabelAndBuyLindenUrl() {
+        XCTAssertEqual(LindenPaymentModalDefaults.balancePillLabel(for: nil), "L$ —")
+        XCTAssertEqual(LindenPaymentModalDefaults.balancePillLabel(for: 0), "L$ 0")
+        XCTAssertEqual(LindenPaymentModalDefaults.balancePillLabel(for: 250), "L$ 250")
+        XCTAssertEqual(LindenPaymentModalDefaults.balancePillLabel(for: 100_000), "L$ 100000")
+
+        XCTAssertEqual(LindenPaymentModalDefaults.buyLindenUrl.scheme, "https")
+        XCTAssertEqual(LindenPaymentModalDefaults.buyLindenUrl.host, "secondlife.com")
+        XCTAssertEqual(
+            LindenPaymentModalDefaults.buyLindenUrl.absoluteString,
+            "https://secondlife.com/my/lindex/buy.php"
+        )
     }
 
     // MARK: - Group-Owned Object Owner Resolution (Mirror Cycle 86, PR #18)
@@ -547,5 +716,198 @@ final class CacheUpdatesAndPaymentsTests: XCTestCase {
         // Sanity upper bounds confirming linear scaling (no O(N^2) stalls).
         XCTAssertLessThan(purgeElapsedMs, 10_000.0, "purgeOlderThan(1000/2000) took \(purgeElapsedMs) ms")
         XCTAssertLessThan(trimElapsedMs, 10_000.0, "trimToSize(1000->0) took \(trimElapsedMs) ms")
+    }
+
+    // MARK: - BackgroundAssetCacheEngine Serial Queue & Lifecycle
+
+    private final class StubSceneSource: BackgroundAssetSceneSource {
+        private let lock = NSLock()
+        private var version: Int64 = 1
+        private var pollCount: Int = 0
+
+        var sceneVersionReads: Int {
+            lock.withLock { pollCount }
+        }
+
+        func bumpVersion() {
+            lock.withLock { version += 1 }
+        }
+
+        func snapshotObjects() -> [AvatarPrefetchObject] { [] }
+        func sceneVersion() -> Int64 {
+            lock.withLock {
+                pollCount += 1
+                return version
+            }
+        }
+        func worldPosition(of localId: Int64) -> SIMD3<Float>? { nil }
+        func attachmentRoot(of object: AvatarPrefetchObject) -> AvatarPrefetchObject? { nil }
+        func object(localId: Int64) -> AvatarPrefetchObject? { nil }
+        func avatarAppearance(for fullId: UUID) -> AvatarAppearanceSnapshot? { nil }
+    }
+
+    func testBackgroundCacheAsyncWriteBehindPendingReaderAndFlush() {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("linkpoint-bgcache-flush-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let manager = AssetCacheManager(rootDir: tempDir, totalLimitBytes: 4 * 1024 * 1024)
+        let engine = BackgroundAssetCacheEngine(cacheManager: manager, sweepIntervalMs: 60_000)
+
+        let callbackLock = NSLock()
+        var reentrantFlushRan = false
+        engine.telemetryDidChange = { [weak engine] _ in
+            // Re-entrant flush from telemetryDidChange on writerQueue must not deadlock.
+            engine?.flushPendingWrites()
+            callbackLock.withLock { reentrantFlushRan = true }
+        }
+
+        engine.start()
+        // Repeated start() must be an idempotent no-op.
+        engine.start()
+        XCTAssertTrue(engine.telemetry.running)
+        XCTAssertNotNil(manager.textures.backgroundWriter)
+        XCTAssertNotNil(manager.textures.pendingReader)
+
+        let texPayload = Data(repeating: 0xAB, count: 2048)
+        let gltfPayload = Data(repeating: 0xCD, count: 4096)
+        manager.textures.put(key: "tex-1", data: texPayload)
+        engine.cacheGltfAsset(assetKey: "mesh-1", payloadBytes: gltfPayload)
+
+        // Immediate reads succeed via pendingReader (in-flight) or disk once flushed.
+        XCTAssertEqual(manager.textures.get(key: "tex-1"), texPayload)
+        XCTAssertEqual(engine.getCachedGltfAsset(assetKey: "mesh-1"), gltfPayload)
+
+        // Drain all queued writes via serial queue barrier (no sleep polling).
+        engine.flushPendingWrites()
+        XCTAssertTrue(callbackLock.withLock { reentrantFlushRan })
+        XCTAssertEqual(engine.telemetry.pendingWrites, 0)
+        XCTAssertEqual(engine.telemetry.completedWrites, 2)
+        XCTAssertEqual(engine.telemetry.gltfAssetsCached, 1)
+        XCTAssertEqual(engine.writerLoopWakeups, 2)
+
+        // Pending markers are cleared after flush, while data remains persisted on disk.
+        XCTAssertNil(manager.textures.pendingReader?("tex-1"))
+        XCTAssertEqual(manager.textures.get(key: "tex-1"), texPayload)
+        XCTAssertEqual(engine.getCachedGltfAsset(assetKey: "mesh-1"), gltfPayload)
+
+        engine.stop()
+        XCTAssertFalse(engine.telemetry.running)
+        XCTAssertNil(manager.textures.backgroundWriter)
+        XCTAssertNil(manager.textures.pendingReader)
+    }
+
+    func testBackgroundCachePauseFallbackToSyncWritesAndResume() {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("linkpoint-bgcache-pause-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let manager = AssetCacheManager(rootDir: tempDir, totalLimitBytes: 4 * 1024 * 1024)
+        let engine = BackgroundAssetCacheEngine(cacheManager: manager, sweepIntervalMs: 60_000)
+        let sceneSource = StubSceneSource()
+
+        // Calling pause() or resume() before start() is a safe no-op.
+        engine.pause()
+        engine.resume()
+        XCTAssertFalse(engine.telemetry.running)
+
+        engine.start()
+        engine.startAvatarPrefetcher(
+            sceneProvider: { sceneSource },
+            selfIdProvider: { nil },
+            hooks: AvatarPrefetchHooks(),
+            pollIntervalMs: 50
+        )
+
+        let prePausePayload = Data(repeating: 0x11, count: 1024)
+        manager.textures.put(key: "before-pause", data: prePausePayload)
+
+        // Pause detaches backgroundWriter immediately and drains queued blocks before detaching pendingReader.
+        engine.pause()
+        XCTAssertFalse(engine.telemetry.running)
+        XCTAssertNil(manager.textures.backgroundWriter)
+
+        engine.flushPendingWrites()
+        XCTAssertNil(manager.textures.pendingReader)
+        XCTAssertEqual(manager.textures.get(key: "before-pause"), prePausePayload)
+        let completedBeforeSyncWrite = engine.telemetry.completedWrites
+        XCTAssertEqual(completedBeforeSyncWrite, 1)
+
+        // Writes while paused fall back to synchronous disk persistence without dropping data.
+        let syncPayload = Data(repeating: 0x22, count: 1024)
+        manager.textures.put(key: "during-pause", data: syncPayload)
+        XCTAssertEqual(manager.textures.get(key: "during-pause"), syncPayload)
+        XCTAssertEqual(engine.telemetry.completedWrites, completedBeforeSyncWrite)
+
+        // Resume re-attaches hooks and restarts monitor + prefetcher timers.
+        let pollsBeforeResume = sceneSource.sceneVersionReads
+        engine.resume()
+        XCTAssertTrue(engine.telemetry.running)
+        XCTAssertNotNil(manager.textures.backgroundWriter)
+        XCTAssertNotNil(manager.textures.pendingReader)
+
+        // Second resume() when already running is a no-op.
+        engine.resume()
+
+        let postResumePayload = Data(repeating: 0x33, count: 1024)
+        manager.textures.put(key: "after-resume", data: postResumePayload)
+        engine.flushPendingWrites()
+        XCTAssertEqual(engine.telemetry.completedWrites, completedBeforeSyncWrite + 1)
+        XCTAssertEqual(manager.textures.get(key: "after-resume"), postResumePayload)
+
+        // Verify the avatar prefetcher timer restarted after resume.
+        let deadline = Date().addingTimeInterval(1.0)
+        while sceneSource.sceneVersionReads <= pollsBeforeResume && Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.01)
+        }
+        XCTAssertGreaterThan(sceneSource.sceneVersionReads, pollsBeforeResume)
+
+        engine.stop()
+        // resume() after stop() must remain stopped.
+        engine.resume()
+        XCTAssertFalse(engine.telemetry.running)
+    }
+
+    func testBackgroundCacheIdleZeroWakeupsBenchmark() {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("linkpoint-bgcache-bench-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        func processCpuTimeSeconds() -> Double {
+            var usage = rusage()
+            getrusage(RUSAGE_SELF, &usage)
+            let user = Double(usage.ru_utime.tv_sec) + Double(usage.ru_utime.tv_usec) / 1_000_000.0
+            let sys = Double(usage.ru_stime.tv_sec) + Double(usage.ru_stime.tv_usec) / 1_000_000.0
+            return user + sys
+        }
+
+        let manager = AssetCacheManager(rootDir: tempDir, totalLimitBytes: 4 * 1024 * 1024)
+        let engine = BackgroundAssetCacheEngine(cacheManager: manager, sweepIntervalMs: 60_000)
+
+        // Measure event-driven serial DispatchQueue while idle for 100 ms.
+        engine.start()
+        let idleCpuStart = processCpuTimeSeconds()
+        Thread.sleep(forTimeInterval: 0.10)
+        let idleCpuElapsed = processCpuTimeSeconds() - idleCpuStart
+        let idleWakeups = engine.writerLoopWakeups
+        engine.stop()
+
+        // Compare against legacy 5 ms Thread.sleep polling loop acquiring stateLock twice per iteration.
+        let legacyLock = NSLock()
+        var legacyLockAcquisitions = 0
+        let legacyCpuStart = processCpuTimeSeconds()
+        let legacyEnd = Date().addingTimeInterval(0.10)
+        while Date() < legacyEnd {
+            legacyLock.withLock { legacyLockAcquisitions += 1 }
+            legacyLock.withLock { legacyLockAcquisitions += 1 }
+            Thread.sleep(forTimeInterval: 0.005)
+        }
+        let legacyCpuElapsed = processCpuTimeSeconds() - legacyCpuStart
+
+        // Event-driven writerQueue triggers zero wakeups and zero writer lock acquisitions while idle.
+        XCTAssertEqual(idleWakeups, 0)
+        XCTAssertGreaterThan(legacyLockAcquisitions, 10)
+        XCTAssertGreaterThanOrEqual(idleCpuElapsed, 0)
+        XCTAssertGreaterThanOrEqual(legacyCpuElapsed, 0)
     }
 }
