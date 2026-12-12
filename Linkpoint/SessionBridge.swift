@@ -1382,8 +1382,8 @@ final class SessionBridge: ObservableObject {
         var all = [
             linkpoint_base.Grid(key: "agni", label: "Second Life (Main Grid - Agni)", loginUrl: "https://login.agni.lindenlab.com/cgi-bin/login.cgi"),
             linkpoint_base.Grid(key: "aditi", label: "Second Life Beta (Aditi)", loginUrl: "https://login.aditi.lindenlab.com/cgi-bin/login.cgi"),
-            linkpoint_base.Grid(key: "osgrid", label: "OSgrid (OpenSim)", loginUrl: "http://login.osgrid.org/"),
-            linkpoint_base.Grid(key: "kitely", label: "Kitely (OpenSim)", loginUrl: "http://login.kitely.com/"),
+            linkpoint_base.Grid(key: "osgrid", label: "OSgrid (OpenSim)", loginUrl: "https://login.osgrid.org/"),
+            linkpoint_base.Grid(key: "kitely", label: "Kitely (OpenSim)", loginUrl: "https://login.kitely.com/"),
             linkpoint_base.Grid(key: LocalRegion.gridKey, label: LocalRegion.gridLabel, loginUrl: LocalRegion.localLoginURL),
         ]
 #if DEBUG
