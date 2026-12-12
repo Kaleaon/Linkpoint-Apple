@@ -55,7 +55,7 @@ public struct LocalChatEntry: Identifiable, Equatable {
         timestampMs: Int64,
         history: Bool,
         isMention: Bool,
-        chatType: Int = LocalChatSpeechRange.say.rawValue
+        chatType: Int = 1 // LocalChatSpeechRange.say.rawValue
     ) {
         self.id = id
         self.kind = kind
