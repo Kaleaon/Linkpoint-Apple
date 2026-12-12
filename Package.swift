@@ -140,6 +140,7 @@ let package = Package(
                 "TextModePreferences.swift",
                 "TextModeView.swift",
                 "ViewerNoticeBannerView.swift",
+                "VoiceControlsView.swift",
                 "VoiceMixerView.swift",
                 "VoiceModerationView.swift",
                 "VoiceSharedComponents.swift",

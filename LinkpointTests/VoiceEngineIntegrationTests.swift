@@ -171,6 +171,66 @@ final class VoiceEngineIntegrationTests: XCTestCase {
         XCTAssertTrue(coordinator.microphoneMuted)
     }
 
+    func testCoordinatorPushToTalkGuardrails() {
+        let coordinator = VoiceParityCoordinator()
+        XCTAssertTrue(coordinator.canUsePushToTalk)
+
+        // Pressing PTT unmutes; releasing mutes.
+        XCTAssertFalse(coordinator.setPushToTalk(true))
+        XCTAssertTrue(coordinator.pushToTalkActive)
+        XCTAssertFalse(coordinator.microphoneMuted)
+        XCTAssertTrue(coordinator.setPushToTalk(false))
+        XCTAssertFalse(coordinator.pushToTalkActive)
+        XCTAssertTrue(coordinator.microphoneMuted)
+
+        // Listen-only blocks PTT and toggleMute from unmuting.
+        XCTAssertTrue(coordinator.applyListenOnlyMute())
+        XCTAssertFalse(coordinator.canUsePushToTalk)
+        XCTAssertTrue(coordinator.setPushToTalk(true))
+        XCTAssertFalse(coordinator.pushToTalkActive)
+        XCTAssertTrue(coordinator.microphoneMuted)
+        XCTAssertTrue(coordinator.toggleMute())
+        XCTAssertTrue(coordinator.microphoneMuted)
+
+        // Clearing listen-only restores PTT eligibility without auto-unmuting.
+        XCTAssertTrue(coordinator.setListenOnly(false))
+        XCTAssertTrue(coordinator.canUsePushToTalk)
+        XCTAssertTrue(coordinator.microphoneMuted)
+
+        // Moderator mute cuts active PTT and blocks re-engaging PTT.
+        XCTAssertFalse(coordinator.setPushToTalk(true))
+        XCTAssertTrue(coordinator.pushToTalkActive)
+        XCTAssertTrue(coordinator.applyModeratorMute(true))
+        XCTAssertFalse(coordinator.pushToTalkActive)
+        XCTAssertTrue(coordinator.microphoneMuted)
+        XCTAssertFalse(coordinator.canUsePushToTalk)
+        XCTAssertTrue(coordinator.setPushToTalk(true))
+        XCTAssertFalse(coordinator.pushToTalkActive)
+        XCTAssertTrue(coordinator.microphoneMuted)
+
+        // Moderator unmute never auto-unmutes locally, but permits explicit user action.
+        XCTAssertTrue(coordinator.applyModeratorMute(false))
+        XCTAssertTrue(coordinator.microphoneMuted)
+        XCTAssertTrue(coordinator.canUsePushToTalk)
+        XCTAssertFalse(coordinator.setPushToTalk(true))
+        XCTAssertTrue(coordinator.pushToTalkActive)
+
+        // Audio interruption resets PTT and keeps mic muted even after interruption ends.
+        XCTAssertTrue(coordinator.onAudioInterruption(true))
+        XCTAssertFalse(coordinator.pushToTalkActive)
+        XCTAssertTrue(coordinator.microphoneMuted)
+        XCTAssertTrue(coordinator.onAudioInterruption(false))
+        XCTAssertFalse(coordinator.pushToTalkActive)
+        XCTAssertTrue(coordinator.microphoneMuted)
+
+        // Background suspension resets PTT and mutes the microphone.
+        XCTAssertFalse(coordinator.setPushToTalk(true))
+        XCTAssertTrue(coordinator.pushToTalkActive)
+        _ = coordinator.onBackgroundSuspend()
+        XCTAssertFalse(coordinator.pushToTalkActive)
+        XCTAssertTrue(coordinator.microphoneMuted)
+    }
+
     // MARK: - 10 Hz spatial pose deduplication
 
     func testCoordinatorSpatialFrameDeduplication() {
