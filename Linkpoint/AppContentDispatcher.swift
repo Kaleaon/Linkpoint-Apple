@@ -1081,6 +1081,23 @@ enum AppContentDispatcher {
             onOpenPresenceSettings: shell.onOpenPresenceSettings
         )
     }
+    /// Pure, testable helper binding `TeleportHistoryStore` navigation state
+    /// (`canGoBack`, `canGoForward`, `onTeleportBack`, `onTeleportForward`)
+    /// onto `AppContentShellInputs`.
+    static func bindTeleportHistory(
+        to shell: AppContentShellInputs,
+        history: TeleportHistoryStore,
+        onTeleportBack: @escaping () -> Void,
+        onTeleportForward: @escaping () -> Void
+    ) -> AppContentShellInputs {
+        var updated = shell
+        updated.canGoBack = history.canGoBack
+        updated.canGoForward = history.canGoForward
+        updated.onTeleportBack = onTeleportBack
+        updated.onTeleportForward = onTeleportForward
+        return updated
+    }
+
     /// Formats the compact header balance pill text — never invents
     /// a balance before `MoneyBalanceReply` arrives.
     static func formattedBalance(_ balance: Int?) -> String {
@@ -1234,17 +1251,19 @@ private struct WorldControlHostContent: View {
 /// while preserving per-tab state across switches.
 struct AppContentDispatcherView: View {
     @Environment(SessionBridge.self) private var bridge
+
     var layout: LayoutPack
     var radar: RadarMountInputs = RadarMountInputs()
     var more: MoreMountInputs
     var shell: AppContentShellInputs
     var initialTab: DesignPackTab = .chat
     private var externalSelectedTab: Binding<DesignPackTab>?
-    private var worldContent: () -> AnyView
+    private var worldContent: (() -> AnyView)?
 
     @State private var internalSelectedTab: DesignPackTab
     @State private var visitedTabs: Set<DesignPackTab>
     @State private var showingMessagesSheet = false
+    @State private var showingGridSearch = false
     @State private var showingOutfits = false
 
     init(
@@ -1254,9 +1273,7 @@ struct AppContentDispatcherView: View {
         shell: AppContentShellInputs,
         initialTab: DesignPackTab = .chat,
         selectedTab: Binding<DesignPackTab>? = nil,
-        worldContent: @escaping () -> AnyView = {
-            AnyView(WorldControlHostView())
-        }
+        worldContent: (() -> AnyView)? = nil
     ) {
         self.layout = layout
         self.radar = radar
@@ -1301,6 +1318,10 @@ struct AppContentDispatcherView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
+            .sheet(isPresented: $showingGridSearch) {
+                GridSearchView()
+                    .environment(bridge)
+            }
         }
         .linkpointScreenSurface()
         .onChange(of: activeTab) { _, tab in
@@ -1333,9 +1354,27 @@ struct AppContentDispatcherView: View {
     private func resolvedShellInputs() -> AppContentShellInputs {
         var copy = shell
         let originalMyProfile = shell.onOpenMyProfile
+        let originalTeleportBack = shell.onTeleportBack
+        let originalTeleportForward = shell.onTeleportForward
+        copy.canGoBack = bridge.canTeleportBack || shell.canGoBack
+        copy.canGoForward = bridge.canTeleportForward || shell.canGoForward
         copy.onOpenMyProfile = {
             bridge.openMyProfile()
             originalMyProfile()
+        }
+        copy.onTeleportBack = {
+            if bridge.canTeleportBack {
+                bridge.teleportBack()
+            } else {
+                originalTeleportBack()
+            }
+        }
+        copy.onTeleportForward = {
+            if bridge.canTeleportForward {
+                bridge.teleportForward()
+            } else {
+                originalTeleportForward()
+            }
         }
         return copy
     }
@@ -1375,7 +1414,12 @@ struct AppContentDispatcherView: View {
                     .accessibilityHidden(activeTab != .map)
             }
             if activeTab == .world {
-                worldContent()
+                if let worldContent {
+                    worldContent()
+                } else {
+                    WorldViewportHostView()
+                        .id(bridge.renderBackend)
+                }
             }
             if visitedTabs.contains(.more) {
                 MoreHubView(
@@ -1386,7 +1430,9 @@ struct AppContentDispatcherView: View {
                         more.onOpenProfile()
                     },
                     onOpenScreen: { screen in
-                        if AppContentDispatcher.moreDestination(for: screen) == .outfits {
+                        if screen == .gridSearch {
+                            showingGridSearch = true
+                        } else if AppContentDispatcher.moreDestination(for: screen) == .outfits {
                             showingOutfits = true
                         }
                         more.onOpenScreen(screen)

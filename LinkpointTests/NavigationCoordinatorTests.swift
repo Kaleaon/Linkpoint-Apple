@@ -293,7 +293,7 @@ final class NavigationCoordinatorTests: XCTestCase {
         }
         let stalled = engine.step(myPosition: (128, 128, 25), bodyYaw: 0)
         if case .stalled(let msg) = stalled {
-            XCTAssertTrue(msg.contains("stalled"))
+            XCTAssertTrue(msg.contains("unable to reach"))
         } else {
             XCTFail("Expected .stalled outcome, got \(stalled)")
         }
