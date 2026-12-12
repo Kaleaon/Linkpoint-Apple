@@ -1,0 +1,342 @@
+// Mirror cycle 479 (iOS): Android PR #304 merge 259a70ea
+// "Save edited shapes to SSA grids with live bake status"
+// (11f +1831/-81, HEAD 5bdff57c form PAT-read), translated to iOS
+// parameters: touch (44pt floor, not Android 48dp), single-window
+// phone/tablet sheet, safe areas, strict lifecycle (backgrounding
+// cancels/never strands an active banner — base verb owed).
+//
+// Bounded chunk: the pure contract — AppearanceSyncState, LLWearable
+// shape parse/serialize preserving metadata, no-modify guard, save
+// routing (UpdateAgentInventory in place vs NewFileAgentInventory
+// create+wear+COF vs legacy AgentSetAppearance), two-step upload
+// constants, bake-outcome mapping, banner/chip UI policy. Live
+// ViewerSession/saveAndSyncShape, caps negotiation and COF sync are
+// linkpoint-base verbs (U-67), not duplicated in this shell.
+// Edited slider values arrive as [paramId: value]; Android reads
+// VisualParams.EDITABLE_SLIDERS from a byte array — that table is
+// base-owned and absent on iOS, so it is an input, not invented here.
+//
+// Credited prior iOS work, not duplicated: Outfits.swift mandatory
+// body-part codes (Shape 0/Skin 1/Hair 2/Eyes 3), AgentWearables*
+// COF/foundation policies, WearableResolution/LinkFetch policies,
+// AppearancePreview/Views (theme picker, unrelated), cycle-476
+// shape-code-zero. No AppearanceSyncState/serializer existed.
+//
+// Android defects recorded, NOT copied:
+//  - canModify checks ownerMask only; effective modify needs
+//    baseMask too (intersection), used here.
+//  - Unknown worn-shape item (inventory unloaded) could update in
+//    place unchecked; here unknown modify state refuses in-place.
+//  - Failed existing-asset fetch silently serializes default
+//    permissions/sale/params, clobbering metadata; caller must
+//    pass fetchFailed and this policy refuses (see savePlan).
+//  - Bake coordinator early-returns (disconnect/generation) can
+//    strand Baking; reset/clear rules below never strand active.
+//  - Non-2xx bake marked retryable=true even for 4xx; here only
+//    408/429/5xx retry. Legacy bake "Succeeded" is send-only.
+//  - Name take(63) can cut "(Edited)"; preserved as wire limit,
+//    applied after suffix exactly as Android (documented).
+// UNVERIFIED-ON-APPLE (no Xcode); Appetize verdict owed.
+
+import Foundation
+
+enum SsaAppearanceSyncState: Equatable {
+    case idle
+    case uploading(message: String)
+    case baking(message: String)
+    case succeeded(message: String)
+    case failed(message: String, requiresSaveAsNew: Bool, retryable: Bool)
+
+    static let defaultUploading = SsaAppearanceSyncState.uploading(message: "Uploading Shape wearable\u{2026}")
+    static let defaultBaking = SsaAppearanceSyncState.baking(message: "Requesting grid bake\u{2026}")
+    static let defaultSucceeded = SsaAppearanceSyncState.succeeded(message: "Appearance synced to grid")
+
+    var isActive: Bool {
+        switch self {
+        case .uploading, .baking: return true
+        case .idle, .succeeded, .failed: return false
+        }
+    }
+
+    /// clearAppearanceSyncStatus: only non-active states clear.
+    func cleared() -> SsaAppearanceSyncState { isActive ? self : .idle }
+    /// Connect/logout always reset, even mid-flight (job cancelled by base).
+    static func resetForSessionBoundary() -> SsaAppearanceSyncState { .idle }
+}
+
+enum SsaShapeSaveBakePolicy {
+    // Caps: UpdateAgentInventory added alongside NewFileAgentInventory.
+    static let wantedCapsAdded = ["UpdateAgentInventory"]
+    static let companionCap = "NewFileAgentInventory"
+    static let ssaCap = "UpdateAvatarAppearance"
+    static let viewerAssetCap = "ViewerAsset"
+
+    static let permModify: UInt32 = 0x0000_4000
+    static let permCopy: UInt32 = 0x0000_8000
+    static let permAll: UInt32 = 0x7FFF_FFFF
+    static let shapeTypeCode = 0
+    static let wearableVersion = 22
+    static let maxNameLength = 63
+    static let mandatorySlotCodes: Set<Int> = [0, 1, 2, 3] // Shape/Skin/Hair/Eyes
+
+    // New-shape upload constants (Android quote/confirm).
+    static let newAssetType = "bodypart"
+    static let newInventoryType = "wearable"
+    static let newAssetTypeCode = 13
+    static let newInventoryTypeCode = 18
+    static let newTypeDefaultFolder = 13
+    static let newExpectedCost = 0
+    static let newDescription = "Edited in Linkpoint Body Shape Studio"
+    static let fetchTimeoutMs = 15_000
+    static let updateStep1TimeoutMs = 30_000
+    static let updateStep2TimeoutMs = 45_000
+    static let minTouchTargetPt: Double = 44 // iOS translation of 48dp
+
+    static func canModify(ownerMask: UInt32, baseMask: UInt32) -> Bool {
+        (ownerMask & baseMask & permModify) != 0
+    }
+
+    static func sanitizedName(_ raw: String?) -> String? {
+        guard let raw else { return nil }
+        let cleaned = raw.replacingOccurrences(of: "\r", with: " ")
+            .replacingOccurrences(of: "\n", with: " ")
+            .trimmingCharacters(in: .whitespaces)
+        guard !cleaned.isEmpty else { return nil }
+        return String(cleaned.prefix(maxNameLength))
+    }
+
+    /// Base-name fallback chain, then save-as-new naming, take(63) last.
+    static func targetName(itemName: String?, wornName: String?,
+                           assetName: String?, saveAsNew: Bool,
+                           newShapeName: String?) -> String {
+        let base = sanitizedName(itemName) ?? sanitizedName(wornName)
+            ?? sanitizedName(assetName) ?? "My Shape"
+        if saveAsNew {
+            if let given = sanitizedName(newShapeName) { return given }
+            return String("\(base) (Edited)".prefix(maxNameLength))
+        }
+        return base
+    }
+
+    enum SavePlan: Equatable {
+        case disconnected
+        case legacyAgentSetAppearance // no SSA cap: Baking -> Succeeded/Failed
+        case refuseNoModify            // Failed(requiresSaveAsNew, retryable: false)
+        case refuseUnknownModify       // iOS guard, see header
+        case refuseExistingFetchFailed // iOS guard, see header
+        case updateInPlace             // UpdateAgentInventory two-step
+        case createWearAndLinkCof      // NewFileAgentInventory + wear + COF
+        case missingCap(message: String)
+    }
+
+    static func savePlan(connected: Bool, hasSsaCap: Bool, hasUpdateCap: Bool,
+                         hasNewFileCap: Bool, saveAsNew: Bool,
+                         shapeItemKnown: Bool, shapeCanModify: Bool,
+                         hasInPlaceItemId: Bool,
+                         existingFetchFailed: Bool) -> SavePlan {
+        guard connected else { return .disconnected }
+        guard hasSsaCap else { return .legacyAgentSetAppearance }
+        if !saveAsNew && shapeItemKnown && !shapeCanModify { return .refuseNoModify }
+        if !saveAsNew && !shapeItemKnown && hasInPlaceItemId { return .refuseUnknownModify }
+        if existingFetchFailed && shapeItemKnown { return .refuseExistingFetchFailed }
+        if !saveAsNew && hasInPlaceItemId && hasUpdateCap { return .updateInPlace }
+        guard hasNewFileCap else {
+            return .missingCap(message: saveAsNew
+                ? "This region does not advertise NewFileAgentInventory to save a new Shape."
+                : "This region does not advertise UpdateAgentInventory or NewFileAgentInventory.")
+        }
+        return .createWearAndLinkCof
+    }
+
+    static func failure(for plan: SavePlan) -> SsaAppearanceSyncState? {
+        switch plan {
+        case .disconnected:
+            return .failed(message: "Not connected to a grid.",
+                           requiresSaveAsNew: false, retryable: true)
+        case .refuseNoModify:
+            return .failed(message: "Worn Shape is no-modify. Use Save as New Shape to create an editable copy.",
+                           requiresSaveAsNew: true, retryable: false)
+        case .refuseUnknownModify:
+            return .failed(message: "Worn Shape permissions are not loaded yet. Use Save as New Shape to create an editable copy.",
+                           requiresSaveAsNew: true, retryable: false)
+        case .refuseExistingFetchFailed:
+            return .failed(message: "Could not load the existing Shape asset; refusing to overwrite its metadata.",
+                           requiresSaveAsNew: false, retryable: true)
+        case .missingCap(let message):
+            return .failed(message: message, requiresSaveAsNew: false, retryable: true)
+        case .legacyAgentSetAppearance, .updateInPlace, .createWearAndLinkCof:
+            return nil
+        }
+    }
+
+    static func uploadingState(saveAsNew: Bool) -> SsaAppearanceSyncState {
+        .uploading(message: saveAsNew ? "Saving new Shape wearable\u{2026}"
+                                      : "Uploading Shape wearable\u{2026}")
+    }
+
+    static func bakeSucceededState(saveAsNew: Bool, targetName: String) -> SsaAppearanceSyncState {
+        .succeeded(message: saveAsNew
+            ? "Saved \"\(targetName)\" and baked on grid"
+            : "Saved and synced Shape to grid")
+    }
+
+    static let bakeAfterUploadFailed = SsaAppearanceSyncState.failed(
+        message: "Shape uploaded, but the grid bake request failed. Tap Retry to rebake.",
+        requiresSaveAsNew: false, retryable: true)
+
+    /// Bake HTTP outcome. 2xx without version mismatch succeeds
+    /// (coordinator); mismatch/error text fails after retries.
+    static func bakeHttpState(status: Int, versionMismatch: Bool,
+                              successFlag: Bool?, errorText: String) -> SsaAppearanceSyncState {
+        if (200...299).contains(status) && !versionMismatch && successFlag != false {
+            return .succeeded(message: "Appearance baked on grid")
+        }
+        let retryable = status == 408 || status == 429 || (500...599).contains(status)
+            || versionMismatch
+        let message = errorText.trimmingCharacters(in: .whitespaces).isEmpty
+            ? "Grid bake request failed (HTTP \(status)). Please try again."
+            : errorText
+        return .failed(message: message, requiresSaveAsNew: false, retryable: retryable)
+    }
+
+    static func viewerAssetParam(isBodyPart: Bool) -> String {
+        isBodyPart ? "bodypart_id" : "clothing_id"
+    }
+
+    // Banner / chip UI policy (sheet translation, not ModalBottomSheet).
+    enum BannerAction: Equatable { case none, retry, saveAsNew, retryAndSaveAsNew }
+    static func bannerAction(for state: SsaAppearanceSyncState) -> BannerAction {
+        guard case .failed(_, let requiresNew, let retryable) = state else { return .none }
+        if requiresNew && retryable { return .retryAndSaveAsNew }
+        if requiresNew { return .saveAsNew }
+        return retryable ? .retry : .none
+    }
+    static func saveControlsEnabled(state: SsaAppearanceSyncState, connected: Bool) -> Bool {
+        connected && !state.isActive // duplicate-tap protection
+    }
+    static func rebakeEnabled(state: SsaAppearanceSyncState) -> Bool {
+        if case .baking = state { return false }
+        return true
+    }
+    struct ChipActions: Equatable { let editInShapeStudio: Bool; let takeOff: Bool }
+    static func chipActions(slotCode: Int) -> ChipActions {
+        ChipActions(editInShapeStudio: slotCode == shapeTypeCode,
+                    takeOff: !mandatorySlotCodes.contains(slotCode))
+    }
+}
+
+struct SsaParsedWearableAsset: Equatable {
+    var name: String
+    var wearableTypeCode: Int
+    var parameters: [Int: Float]
+    var textures: [Int: String]
+    var version: Int = 22
+    var permissionsBlock: String?
+    var saleInfoBlock: String?
+}
+
+enum SsaWearableAssetCodec {
+    static func parse(_ text: String) -> SsaParsedWearableAsset? {
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        guard let first = lines.first,
+              first.lowercased().hasPrefix("llwearable") else { return nil }
+        var version = 22
+        if let range = first.range(of: "version", options: .caseInsensitive) {
+            let rest = first[range.upperBound...].trimmingCharacters(in: .whitespaces)
+            if let value = Int(rest.split(separator: " ").first ?? "") { version = value }
+        }
+        let name = lines.count > 1 ? lines[1] : ""
+        var typeCode = -1
+        var params: [Int: Float] = [:]
+        var textures: [Int: String] = [:]
+        var permissions: String?
+        var saleInfo: String?
+        var i = 2
+        while i < lines.count {
+            let line = lines[i]
+            if line.hasPrefix("permissions") || line.hasPrefix("sale_info") {
+                var block = line
+                i += 1
+                if i < lines.count && lines[i] == "{" {
+                    block += "\n\t{"
+                    i += 1
+                    while i < lines.count && lines[i] != "}" {
+                        block += "\n\t\t" + lines[i]
+                        i += 1
+                    }
+                    if i < lines.count { block += "\n\t}"; i += 1 }
+                }
+                if line.hasPrefix("permissions") { permissions = block } else { saleInfo = block }
+            } else if line.hasPrefix("type ") {
+                typeCode = Int(line.dropFirst(5).trimmingCharacters(in: .whitespaces)) ?? -1
+                i += 1
+            } else if line.hasPrefix("parameters ") {
+                let count = Int(line.dropFirst(11).trimmingCharacters(in: .whitespaces)) ?? 0
+                i += 1
+                for _ in 0..<count where i < lines.count {
+                    let parts = lines[i].split(separator: " ")
+                    if parts.count == 2, let id = Int(parts[0]), let v = Float(parts[1]) {
+                        params[id] = v
+                    }
+                    i += 1
+                }
+            } else if line.hasPrefix("textures ") {
+                let count = Int(line.dropFirst(9).trimmingCharacters(in: .whitespaces)) ?? 0
+                i += 1
+                for _ in 0..<count where i < lines.count {
+                    let parts = lines[i].split(separator: " ")
+                    if parts.count == 2, let id = Int(parts[0]) {
+                        textures[id] = String(parts[1])
+                    }
+                    i += 1
+                }
+            } else {
+                i += 1
+            }
+        }
+        return SsaParsedWearableAsset(name: name, wearableTypeCode: typeCode,
+                                      parameters: params, textures: textures,
+                                      version: version, permissionsBlock: permissions,
+                                      saleInfoBlock: saleInfo)
+    }
+
+    /// Serialize Shape (type 0), merging edited sliders over existing
+    /// params, preserving permissions/sale/textures/unedited params.
+    static func serializeShape(editedParams: [Int: Float], name: String?,
+                               existing: SsaParsedWearableAsset?,
+                               ownerId: String, creatorId: String) -> String {
+        let version = existing?.version ?? SsaShapeSaveBakePolicy.wearableVersion
+        let effectiveName = SsaShapeSaveBakePolicy.sanitizedName(name)
+            ?? SsaShapeSaveBakePolicy.sanitizedName(existing?.name) ?? "My Shape"
+        var merged = existing?.parameters ?? [:]
+        for (id, value) in editedParams { merged[id] = value }
+        let nullId = "00000000-0000-0000-0000-000000000000"
+        let permissions = existing?.permissionsBlock ?? [
+            "\tpermissions 0", "\t{",
+            "\t\tbase_mask\t7fffffff", "\t\towner_mask\t7fffffff",
+            "\t\tgroup_mask\t00000000", "\t\teveryone_mask\t00000000",
+            "\t\tnext_owner_mask\t00082000",
+            "\t\tcreator_id\t\(creatorId)", "\t\towner_id\t\(ownerId)",
+            "\t\tlast_owner_id\t\(nullId)", "\t\tgroup_id\t\(nullId)", "\t}",
+        ].joined(separator: "\n")
+        let saleInfo = existing?.saleInfoBlock ?? [
+            "\tsale_info\t0", "\t{", "\t\tsale_type\tnot",
+            "\t\tsale_price\t10", "\t}",
+        ].joined(separator: "\n")
+        var out = "LLWearable version \(version)\n\(effectiveName)\n\n"
+        out += permissions + "\n" + saleInfo + "\n"
+        out += "type \(SsaShapeSaveBakePolicy.shapeTypeCode)\n"
+        out += "parameters \(merged.count)\n"
+        for id in merged.keys.sorted() {
+            out += "\(id) \(String(format: "%.4f", locale: Locale(identifier: "en_US"), merged[id] ?? 0))\n"
+        }
+        let textures = existing?.textures ?? [:]
+        out += "textures \(textures.count)\n"
+        for id in textures.keys.sorted() {
+            out += "\(id) \(textures[id] ?? "")\n"
+        }
+        return out
+    }
+}

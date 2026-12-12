@@ -84,7 +84,9 @@ struct MinimapView: View {
     /// The selected marker's id — its name + distance show on the
     /// canvas. Set by tapping a marker row.
     @State private var selectedMarkerId: String?
-    /// The SLurl / region destination input parsed live through SlurlParser.
+    /// The SLurl / region destination input (mirror cycle 74,
+    /// Android MapScreen's destination field), parsed live through
+    /// SlurlParser; the Go button teleports to the parsed destination.
     @State private var slurlDestinationInput = ""
 
     /// The live parse of the destination field, if any.

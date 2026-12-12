@@ -389,7 +389,7 @@ struct WorldMapView: View {
                             gridHost: nil
                         ))
                     } else {
-                        let handle = MapSearchTeleportPolicy.gridToRegionHandle(gridX: tap.gridX, gridY: tap.gridY)
+                        let handle = MapSearchTeleportPolicy.regionHandle(gridX: tap.gridX, gridY: tap.gridY)
                         navigation.teleport(to: .regionHandle(
                             handle: handle,
                             x: Float(tap.localX),

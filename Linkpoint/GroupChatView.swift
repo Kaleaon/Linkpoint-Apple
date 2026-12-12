@@ -64,6 +64,7 @@ import UIKit
 struct GroupChatView: View {
     var embeddedInNavigationStack: Bool = false
     @Environment(SessionBridge.self) private var bridge
+    @Environment(\.locale) private var locale
     @State private var openGroupId: UUID?
     @State private var openGroupName = ""
 
@@ -87,11 +88,16 @@ struct GroupChatView: View {
         .linkpointFormSurface()
         .linkpointFont(.body)
         .linkpointSheetChrome(
-            title: "Groups",
+            title: AppLocalization.string(.screenGroups, locale: locale),
             embeddedInNavigationStack: embeddedInNavigationStack
         )
         .onAppear {
             bridge.refreshGroupChat()
+            if let target = bridge.groupTarget {
+                openGroupId = target.id
+                openGroupName = target.name
+                bridge.consumeGroupTarget()
+            }
         }
         .onChange(of: bridge.groupTarget) { _, target in
             if let target {
@@ -107,6 +113,7 @@ struct GroupChatView: View {
 /// conversations. Empty state mirrors the trunk's wording.
 private struct GroupConversationListView: View {
     @Environment(SessionBridge.self) private var bridge
+    @Environment(\.locale) private var locale
     let onOpen: (UUID, String) -> Void
 
     private var conversations: [GroupConversationRow] {
@@ -121,14 +128,14 @@ private struct GroupConversationListView: View {
     var body: some View {
         List {
             if !bridge.groupChatInvites.isEmpty {
-                Section("Session invitations") {
+                Section(AppLocalization.string(.groupChatSessionInvitations, locale: locale)) {
                     ForEach(bridge.groupChatInvites) { invite in
                         GroupChatInviteRowView(invite: invite)
                     }
                 }
             }
             if conversations.isEmpty {
-                Text("No groups yet. Join a group or wait for the grid to send your group list.")
+                Text(AppLocalization.string(.groupChatEmptyList, locale: locale))
                     .foregroundStyle(.secondary)
             } else {
                 ForEach(conversations) { conversation in
@@ -159,12 +166,25 @@ private struct GroupConversationListView: View {
 /// " [snoozed]" after its name (mirror cycle 139 — the pc's
 /// row text, verbatim: `"${info.name}$snoozedTag — …"`).
 private struct GroupConversationRowView: View {
+    @Environment(\.locale) private var locale
     let conversation: GroupConversationRow
     let lastMessage: GroupChatEntry?
     let isActive: Bool
     let noticeCount: Int
     let isSnoozed: Bool
     let onOpen: () -> Void
+
+    private var displayTitle: String {
+        let baseName = conversation.name.isEmpty ? "—" : conversation.name
+        if isSnoozed {
+            return AppLocalization.string(
+                .groupChatNameSnoozed,
+                locale: locale,
+                placeholders: ["name": baseName]
+            )
+        }
+        return baseName
+    }
 
     var body: some View {
         Button(action: onOpen) {
@@ -173,7 +193,7 @@ private struct GroupConversationRowView: View {
                     .foregroundStyle(isActive ? Color.accentColor : Color.secondary)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text((conversation.name.isEmpty ? "—" : conversation.name) + (isSnoozed ? " [snoozed]" : ""))
+                    Text(displayTitle)
                         .fontWeight(.semibold)
                         .lineLimit(1)
                     Text(groupChatPreview(lastMessage: lastMessage, isActive: isActive))
@@ -184,23 +204,25 @@ private struct GroupConversationRowView: View {
                 }
                 Spacer()
                 if noticeCount > 0 {
-                    Text("\(noticeCount) notice\(noticeCount == 1 ? "" : "s")")
+                    Text(AppLocalization.plural(.groupChatNoticeCount, count: noticeCount, locale: locale))
                         .linkpointFont(.caption)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
                         .background(Color.secondary.opacity(0.2))
                         .clipShape(RoundedRectangle(cornerRadius: 6))
-                        .accessibilityLabel("\(noticeCount) group notices")
+                        .accessibilityLabel(
+                            AppLocalization.plural(.groupChatNoticeCountA11y, count: noticeCount, locale: locale)
+                        )
                 }
                 if isActive {
-                    Text("Live")
+                    Text(AppLocalization.string(.groupChatLiveBadge, locale: locale))
                         .linkpointFont(.caption)
                         .fontWeight(.bold)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
                         .background(Color.accentColor.opacity(0.2))
                         .clipShape(RoundedRectangle(cornerRadius: 6))
-                        .accessibilityLabel("Group session live")
+                        .accessibilityLabel(AppLocalization.string(.groupChatLiveBadgeA11y, locale: locale))
                 }
             }
             .contentShape(Rectangle())
