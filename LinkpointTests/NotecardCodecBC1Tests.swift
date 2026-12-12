@@ -14,7 +14,11 @@
 // Apple proof pending: no Xcode in this sandbox — UNVERIFIED-ON-APPLE.
 
 import XCTest
+#if canImport(LinkpointCore)
+@testable import LinkpointCore
+#else
 @testable import Linkpoint
+#endif
 
 final class NotecardCodecBC1Tests: XCTestCase {
 

@@ -131,7 +131,7 @@ enum ChatComposer {
 /// and Send button. The bridge owns the send (`SessionBridge.sendChatLine`);
 /// this view owns only the input state and submit gesture.
 struct ChatComposerView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @EnvironmentObject private var navigation: NavigationCoordinator
     @State private var text = ""
     @State private var speechRange: LocalChatSpeechRange = .say
@@ -235,27 +235,27 @@ struct ChatComposerView: View {
             }
             if let lastOutcome {
                 Text(lastOutcome)
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             } else {
                 // The honest line while the composer has sent nothing
                 // yet: commands are listed, not hidden, and the
                 // `/lua` precedence is stated where the user types.
                 Text("Triggers: /me, /whisper, /shout, /<channel>. Channel-0 commands: gtp, gth, flr, tph, mapto, dd, key2name, offertp, calc, cpcampos, pstcampos, rolld, bw, cao, clrchat, tp2cam, tp2, /touch, /siton, /standup. Lines starting with /lua run as macros, never as chat.")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             }
         }
         .sheet(isPresented: $showingPresenceSettings) {
             PresenceSettingsView(config: bridge.presenceConfig)
-                .environmentObject(bridge)
+                .environment(bridge)
         }
     }
 
     private var channelSelector: some View {
         HStack(spacing: 6) {
             Text("Ch")
-                .font(.caption)
+                .linkpointFont(.caption)
                 .foregroundStyle(.secondary)
             TextField("0", text: $channelInput)
                 .textFieldStyle(.roundedBorder)

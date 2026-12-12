@@ -37,7 +37,7 @@ import SwiftUI
 /// placeholder pattern as Camera and Text Mode.
 struct OmnifilterSettingsView: View {
     var embeddedInNavigationStack: Bool = false
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
 
@@ -213,7 +213,7 @@ struct OmnifilterSettingsView: View {
                     .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                 } else {
                     Text(L10n.Shell.Omnifilter.defaultAlwaysExistsAndCannot.key)
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
             }
@@ -229,7 +229,7 @@ struct OmnifilterSettingsView: View {
                 let rules = draft.selectedRules()
                 if rules.isEmpty {
                     Text(L10n.Shell.Omnifilter.noRulesInThisSet.key)
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
                 ForEach(rules) { rule in
@@ -253,12 +253,12 @@ struct OmnifilterSettingsView: View {
                             delaySeconds = rule.replyDelaySeconds
                         } label: {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(rule.displayName).font(.body)
+                                Text(rule.displayName).linkpointFont(.body)
                                 Text(rule.summary)
-                                    .font(.caption)
+                                    .linkpointFont(.caption)
                                     .foregroundStyle(.secondary)
                                 Text(ruleActionLabel(for: rule))
-                                    .font(.caption)
+                                    .linkpointFont(.caption)
                                     .foregroundStyle(.secondary)
                             }
                             .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
@@ -406,7 +406,7 @@ struct OmnifilterSettingsView: View {
                 summary: "Sender match case sensitivity"
             )
             Text(L10n.Shell.Omnifilter.regexMatchesTheWholeSender.key)
-                .font(.footnote)
+                .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
             // Content — content regex is a partial/search match (K-U65-4).
             TextField(L10n.Shell.Omnifilter.content.key, text: Binding(
@@ -430,7 +430,7 @@ struct OmnifilterSettingsView: View {
                 summary: "Content match case sensitivity"
             )
             Text(L10n.Shell.Omnifilter.regexMatchesAnywhereInThe.key)
-                .font(.footnote)
+                .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
             TextField(L10n.Shell.Omnifilter.regionExactEmptyAny.key, text: Binding(
                 get: { ruleDraft?.region ?? "" },
@@ -450,7 +450,7 @@ struct OmnifilterSettingsView: View {
                 AccessibleErrorBanner(message: L10n.Shell.Omnifilter.ownerMustBeAUuid.localized(in: locale))
             }
             Text(L10n.Shell.Omnifilter.theOwnerNeedleMatchesThe.key)
-                .font(.footnote)
+                .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
             // Source types — the 13 live types, in Firestorm's order.
             // Error is NOT rendered: ScriptError has an enum value +
@@ -473,7 +473,7 @@ struct OmnifilterSettingsView: View {
                 )
             }
             Text(L10n.Shell.Omnifilter.noTypeCheckedMeansAny.key)
-                .font(.footnote)
+                .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
             Picker(L10n.Shell.Omnifilter.action.key, selection: $ruleAction) {
                 ForEach(RuleAction.allCases, id: \.self) { Text($0.rawValue).tag($0) }
@@ -487,7 +487,7 @@ struct OmnifilterSettingsView: View {
                 .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                 .accessibilityLabel("Replacement text, empty drops the message")
                 Text(L10n.Shell.Omnifilter.emptyReplacementDropsTheMessage.key)
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             case .buttonReply:
                 TextField(L10n.Shell.Omnifilter.buttonLabelEGIgnore.key, text: Binding(
@@ -497,7 +497,7 @@ struct OmnifilterSettingsView: View {
                 .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                 .accessibilityLabel("Dialog button label to answer")
                 Text(L10n.Shell.Omnifilter.answersTheDialogButtonWith.key)
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             case .textReply:
                 TextField(L10n.Shell.Omnifilter.replyTextEmptySubmitsBlank.key, text: Binding(
@@ -507,7 +507,7 @@ struct OmnifilterSettingsView: View {
                 .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                 .accessibilityLabel("Text box reply text, empty submits blank")
                 Text(L10n.Shell.Omnifilter.emptySubmitsBlankNotIgnore.key)
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             }
             if ruleAction != .chatReplace {
@@ -522,7 +522,7 @@ struct OmnifilterSettingsView: View {
                     unit: .seconds
                 )
                 Text(L10n.Shell.Omnifilter.aChatReplaceHasNo.key)
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             }
             if let draft = ruleDraft, draft.matchesEverything {
@@ -588,7 +588,7 @@ struct OmnifilterSettingsView: View {
     private var importExportSection: some View {
         Section {
             Text(L10n.Shell.Omnifilter.ruleSetsTravelAsInventory.key)
-                .font(.footnote)
+                .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
             if let draft {
                 Button("Export '\(draft.selectedRuleSet)' as notecard text") {
@@ -601,7 +601,7 @@ struct OmnifilterSettingsView: View {
                 if let exportBody {
                     TextEditor(text: .constant(exportBody))
                         .frame(minHeight: 120)
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
                         .accessibilityLabel("Exported notecard text")
@@ -614,7 +614,7 @@ struct OmnifilterSettingsView: View {
                 .accessibilityLabel("Import as rule set name")
             TextEditor(text: $importBody)
                 .frame(minHeight: 120)
-                .font(.caption)
+                .linkpointFont(.caption)
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
                 .accessibilityLabel("Notecard text to import")
@@ -650,7 +650,7 @@ struct OmnifilterSettingsView: View {
         Form {
             Section {
                 Text(L10n.Shell.Omnifilter.everyRuleActionIsLogged.key)
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
                 Button(L10n.Shell.Common.refresh.key) { bridge.refreshFilterLog() }
                     .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
@@ -661,17 +661,17 @@ struct OmnifilterSettingsView: View {
             Section {
                 if bridge.filterLogEntries.isEmpty {
                     Text(L10n.Shell.Omnifilter.noFilterActionsYetThis.key)
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
                 ForEach(bridge.filterLogEntries) { entry in
                     VStack(alignment: .leading, spacing: 2) {
                         HStack {
-                            Text(entry.timeText).font(.caption).monospacedDigit()
-                            Text(entry.displayRuleName).font(.body)
+                            Text(entry.timeText).linkpointFont(.caption).monospacedDigit()
+                            Text(entry.displayRuleName).linkpointFont(.body)
                         }
                         Text(entry.action)
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     }
                     .accessibilityElement(children: .combine)
@@ -716,19 +716,19 @@ struct OmnifilterSettingsView: View {
                     if let cmdLineDraft {
                         HStack {
                             Text(command.defaultWord)
-                                .font(.body)
+                                .linkpointFont(.body)
                                 .monospaced()
                             Spacer()
                             Text(cmdLineDraft.word(for: command) == command.defaultWord
                                  ? command.rawValue : "renamed: \(cmdLineDraft.word(for: command))")
-                                .font(.caption)
+                                .linkpointFont(.caption)
                                 .foregroundStyle(.secondary)
                         }
                         .accessibilityElement(children: .combine)
                     }
                 }
                 Text(L10n.Shell.Omnifilter.renamingAWordIsA.key)
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             } header: {
                 Text("Words (shipped defaults — Firestorm 7.2.5)")
@@ -736,7 +736,7 @@ struct OmnifilterSettingsView: View {
             }
             Section {
                 Text(L10n.Shell.Omnifilter.rezplatMediaMusicZoffsetTrkpos.key)
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             } header: {
                 Text("Not in v1")

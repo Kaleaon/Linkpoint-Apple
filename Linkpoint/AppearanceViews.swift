@@ -38,7 +38,7 @@ import SwiftUI
 
 struct AppearanceView: View {
     var embeddedInNavigationStack: Bool = false
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.linkpointTheme) private var theme
     @State private var family: PaletteFamily = .all
 
@@ -101,13 +101,16 @@ struct AppearanceView: View {
                     )
                     Divider()
                         .background(theme.scheme.outlineVariant.color)
-                    Text(theme.header("Layout pack"))
-                        .font(.headline)
-                        .fontWeight(.semibold)
-                        .foregroundStyle(theme.scheme.primary.color)
-                        .accessibilityAddTraits(.isHeader)
+                    AccessibleSectionHeader(
+                        "Layout pack",
+                        level: .h2,
+                        useThemeHeaderCasing: true,
+                        font: .headline,
+                        fontWeight: .semibold,
+                        foregroundColor: theme.scheme.primary.color
+                    )
                     Text(L10n.Shell.Appearance.structuralGeometryAndNavigationChrome.key)
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                     LazyVGrid(
                         columns: [GridItem(.flexible()), GridItem(.flexible())],
@@ -133,11 +136,14 @@ struct AppearanceView: View {
                     // DisclosureGroup whose rows appear only while
                     // it is expanded.
                     HStack(alignment: .center) {
-                        Text(theme.header("Colour Presets (\(Palettes.all.count))"))
-                            .font(.headline)
-                            .fontWeight(.semibold)
-                            .foregroundStyle(theme.scheme.primary.color)
-                            .accessibilityAddTraits(.isHeader)
+                        AccessibleSectionHeader(
+                            "Colour Presets (\(Palettes.all.count))",
+                            level: .h2,
+                            useThemeHeaderCasing: true,
+                            font: .headline,
+                            fontWeight: .semibold,
+                            foregroundColor: theme.scheme.primary.color
+                        )
                         Spacer()
                         Button(allVisibleExpanded ? "Minimize all" : "Expand all") {
                             expandAllHapticCount += 1
@@ -147,7 +153,7 @@ struct AppearanceView: View {
                                 expandedGroups.formUnion(groupsToRender)
                             }
                         }
-                        .font(.subheadline)
+                        .linkpointFont(.subheadline)
                         .foregroundStyle(theme.scheme.primary.color)
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                         .accessibilityIdentifier("colour_presets_expand_all_toggle")
@@ -194,7 +200,7 @@ struct AppearanceView: View {
                     // the picker changes geometry, type and colour
                     // on the screens that exist today.
                     Text(L10n.Shell.Appearance.theLayoutPackChangesGeometry.key)
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                 }
                 .padding()
@@ -227,7 +233,7 @@ private struct LayoutPackTile: View {
                     Spacer()
                     if selected {
                         Image(systemName: "checkmark")
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .fontWeight(.bold)
                             .foregroundStyle(theme.scheme.onPrimary.color)
                             .padding(4)
@@ -236,12 +242,12 @@ private struct LayoutPackTile: View {
                     }
                 }
                 Text(pack.name)
-                    .font(.subheadline)
+                    .linkpointFont(.subheadline)
                     .fontWeight(.semibold)
                     .foregroundStyle(theme.scheme.onSurface.color)
                     .lineLimit(1)
                 Text(pack.subtitle)
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                     .lineLimit(2)
             }
@@ -546,12 +552,12 @@ private struct ActivePresetSummaryCard: View {
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Active: \(palette.name)")
-                    .font(.subheadline)
+                    .linkpointFont(.subheadline)
                     .fontWeight(.medium)
                     .foregroundStyle(theme.scheme.onSurface.color)
                     .lineLimit(1)
                 Text("\(group.label) · Tap any preset group below to expand")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                     .lineLimit(1)
             }
@@ -698,7 +704,7 @@ private struct PresetGroupHeaderStrip: View {
                 .frame(width: width, height: height)
         case .text(let mark):
             Text(mark)
-                .font(.subheadline)
+                .linkpointFont(.subheadline)
                 .fontWeight(.semibold)
                 .foregroundStyle(groupAccent)
         case .roundedBar(let width, let height, let radius):
@@ -723,13 +729,14 @@ private struct PresetGroupHeaderStrip: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(theme.header(group.label))
-                        .font(.subheadline)
+                        .linkpointFont(.subheadline)
                         .fontWeight(.semibold)
                         .foregroundStyle(groupAccent)
                         .lineLimit(1)
+                        .linkpointHeading(.h3)
                     if let name = activePresetName {
                         Text(name)
-                            .font(.caption2)
+                            .linkpointFont(.caption2)
                             .fontWeight(.semibold)
                             .foregroundStyle(
                                 theme.tintedCapsuleForeground(
@@ -742,7 +749,7 @@ private struct PresetGroupHeaderStrip: View {
                     }
                 }
                 Text(group.tagline)
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                     .lineLimit(2)
                 if !isExpanded && !previewColors.isEmpty {
@@ -762,7 +769,7 @@ private struct PresetGroupHeaderStrip: View {
             }
             Spacer()
             Text("\(count) presets")
-                .font(.caption2)
+                .linkpointFont(.caption2)
                 .fontWeight(.semibold)
                 .foregroundStyle(
                     theme.tintedCapsuleForeground(
@@ -810,17 +817,17 @@ private struct PaletteRow: View {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
                         Text(palette.name)
-                            .font(.body)
+                            .linkpointFont(.body)
                             .fontWeight(selected ? .bold : .medium)
                             .foregroundStyle(theme.scheme.onSurface.color)
                             .lineLimit(1)
                         Image(systemName: palette.light ? "sun.max.fill" : "moon.fill")
-                            .font(.caption2)
+                            .linkpointFont(.caption2)
                             .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                             .accessibilityLabel(palette.light ? "Light theme" : "Dark theme")
                     }
                     Text(palette.note)
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                         .lineLimit(1)
                 }

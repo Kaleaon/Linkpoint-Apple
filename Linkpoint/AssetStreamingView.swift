@@ -75,7 +75,7 @@ import SwiftUI
 /// writes, simulates, or smooths.
 struct AssetStreamingView: View {
     var embeddedInNavigationStack: Bool = false
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
 
     /// "—" before the first real arrival (spec §3.2): nil is
     /// "no snapshot yet", never a measured zero.
@@ -111,13 +111,13 @@ struct AssetStreamingView: View {
                     // suppressed, not empty.
                     if bridge.textModePreferences.noAssetFetch {
                         Text(L10n.Shell.Streaming.assetFetchingOffTextMode.key)
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                             .linkpointPoliteStatus("Asset fetching off, text mode")
                     }
                     if let staleLine {
                         Text(staleLine)
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                             .linkpointPoliteStatus(staleLine)
                     }
@@ -171,14 +171,14 @@ struct AssetStreamingView: View {
                             .foregroundStyle(.secondary)
                     }
                     Text(L10n.Shell.Streaming.maximumBandwidthStaysDisabledThe.key)
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                     LabeledContent(L10n.Shell.Streaming.diskCacheCapacity.key) {
                         Text(L10n.Shell.Streaming.displayedBudget.key)
                             .foregroundStyle(.secondary)
                     }
                     Text(L10n.Shell.Streaming.aDisplayedBudgetNotAn.key)
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 } header: {
                     Text(L10n.Shell.Streaming.network.key)
@@ -192,10 +192,10 @@ struct AssetStreamingView: View {
                     // stay NOT CONNECTED until their fetchers are
                     // wired.
                     Text(L10n.Shell.Streaming.animationsLiveTexturesMeshesSculpts.key)
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                     Text(L10n.Shell.Streaming.thePersistentCacheStoreLanded.key)
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 } header: {
                     Text("CACHE")
@@ -210,13 +210,13 @@ struct AssetStreamingView: View {
                     // -limit sentence is carried verbatim, so the
                     // M3 drag hint and tooltip inherit it unchanged.
                     Text(L10n.Shell.Streaming.onDemandFetchJumpsThe.key)
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                     Text(L10n.Shell.Streaming.contractOnlyInM2Drag.key)
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                     Text(L10n.Shell.Streaming.onDemandIsTexturesOnly.key)
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 } header: {
                     Text(L10n.Shell.Streaming.onDemandFetch.key)
@@ -227,13 +227,13 @@ struct AssetStreamingView: View {
                 Section {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(L10n.Shell.Streaming.streamingCapabilities.key)
-                            .font(.headline)
-                            .accessibilityAddTraits(.isHeader)
+                            .linkpointFont(.headline)
+                            .linkpointHeading(.h3)
                         Text(L10n.Shell.Streaming.priorityQueueLiveReprioritizationOn.key)
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                         Text("Tick state: \(bridge.streamingTickStateLabel). The per-frame pump shares one tick with U-68's motion extrapolation; the renderer calls it once per rendered frame beside lp_motion_tick() when both base halves land.")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                 } header: {

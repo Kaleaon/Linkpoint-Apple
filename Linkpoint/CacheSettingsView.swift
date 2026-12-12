@@ -92,7 +92,7 @@ let cacheBudgetPresetsMb: [(mb: Int, label: String)] = [
 /// an account is bound (D75.1).
 struct CacheSettingsView: View {
     var embeddedInNavigationStack: Bool = false
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @State private var sliderMb: Int = CachePreferences.defaultTotalLimitMb
     @State private var confirmClearAll = false
 
@@ -110,18 +110,18 @@ struct CacheSettingsView: View {
                         Text(L10n.Shell.Cache.used.key)
                         Spacer()
                         Text(usedText)
-                            .font(.body.monospacedDigit())
+                            .linkpointFont(.body, monospacedDigit: true)
                     }
                     HStack {
                         Text(L10n.Shell.Cache.freeSpace.key)
                         Spacer()
                         Text(freeText)
-                            .font(.body.monospacedDigit())
+                            .linkpointFont(.body, monospacedDigit: true)
                             .foregroundStyle(.secondary)
                     }
                     if cacheExceedsFreeSpace {
                         Text(L10n.Shell.Cache.noteConfiguredCapExceedsCurrent.key)
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                     VStack(alignment: .leading, spacing: 4) {
@@ -129,7 +129,7 @@ struct CacheSettingsView: View {
                             Text(L10n.Shell.Cache.maxTotal.key)
                             Spacer()
                             Text(AssetCacheManager.formatMbBudget(sliderMb))
-                                .font(.body.monospacedDigit())
+                                .linkpointFont(.body, monospacedDigit: true)
                         }
                         Slider(
                             value: Binding(
@@ -146,7 +146,7 @@ struct CacheSettingsView: View {
                         .accessibilityValue(AssetCacheManager.formatMbBudget(sliderMb))
                         .disabled(!bridge.cacheReady)
                         Text(L10n.Shell.Cache.v256MbTo100Gb.key)
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                     // Presets — the trunk's FlowRow of chips, as
@@ -181,7 +181,7 @@ struct CacheSettingsView: View {
                     .accessibilityIdentifier("settings_cache_clear_all")
                     .disabled(!bridge.cacheReady)
                     Text(L10n.Shell.Cache.perAccountCacheInThe.key)
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 } header: {
                     Text(L10n.Shell.Cache.cacheBudget.key)
@@ -209,10 +209,10 @@ struct CacheSettingsView: View {
                                 .disabled(!bridge.cacheReady)
                             }
                             Text(bucket.description)
-                                .font(.footnote)
+                                .linkpointFont(.footnote)
                                 .foregroundStyle(.secondary)
                             Text(bucketStatsLine(bucket))
-                                .font(.footnote)
+                                .linkpointFont(.footnote)
                                 .foregroundStyle(.secondary)
                                 .monospacedDigit()
                         }

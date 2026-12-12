@@ -1686,4 +1686,16 @@ final class RenderingAndSceneTests: XCTestCase {
         bridge.clearLights()
     }
     #endif
+
+    // MARK: - DevicePowerState display refresh rate
+
+    @MainActor
+    func testCurrentDisplayRefreshHzWithinValidRange() {
+        let refreshHz = DevicePowerState.currentDisplayRefreshHz()
+        XCTAssertGreaterThanOrEqual(refreshHz, AdaptiveVSyncController.minRefreshHz)
+        XCTAssertLessThanOrEqual(refreshHz, AdaptiveVSyncController.maxRefreshHz)
+        #if !canImport(UIKit)
+        XCTAssertEqual(refreshHz, AdaptiveVSyncController.defaultRefreshHz)
+        #endif
+    }
 }

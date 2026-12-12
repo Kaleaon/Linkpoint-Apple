@@ -42,7 +42,7 @@ import SwiftUI
 /// the logged-in account, and applied to the renderer on the next
 /// frame — no relog, no rebuild.
 struct LodSettingsView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @State private var lodFactorDraft: Float = LodPreferences.defaultLodFactor
     @State private var drawDistanceDraft: Double = Double(LodPreferences.defaultDrawDistance)
     @State private var showLodDebugDraft: Bool = false
@@ -56,7 +56,7 @@ struct LodSettingsView: View {
                             Text(L10n.Shell.Lod.lodFactor.key)
                             Spacer()
                             Text(LodDebugFormat.lodFactorText(lodFactorDraft))
-                                .font(.body.monospacedDigit())
+                                .linkpointFont(.body, monospacedDigit: true)
                                 .accessibilityLabel("L O D factor \(LodDebugFormat.lodFactorText(lodFactorDraft))")
                         }
                         Slider(
@@ -68,7 +68,7 @@ struct LodSettingsView: View {
                         .accessibilityLabel("L O D factor")
                         .accessibilityValue(LodDebugFormat.lodFactorText(lodFactorDraft))
                         Text(L10n.Shell.Lod.raisesHowLongObjectsHold.key)
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                     Button(L10n.Shell.Lod.reset.key) {
@@ -85,14 +85,14 @@ struct LodSettingsView: View {
                             Text(L10n.Shell.Lod.avatarLodFactor.key)
                             Spacer()
                             Text(LodDebugFormat.lodFactorText(LodPreferences.defaultAvatarLodFactor))
-                                .font(.body.monospacedDigit())
+                                .linkpointFont(.body, monospacedDigit: true)
                                 .foregroundStyle(.secondary)
                         }
                         Slider(value: .constant(Double(LodPreferences.defaultAvatarLodFactor)), in: 0.01...4.0)
                             .disabled(true)
                             .accessibilityLabel("Avatar L O D factor, disabled")
                         Text(L10n.Shell.Lod.avatarLodIsNotModelled.key)
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                     // Draw distance (spec §3.3) — the trunk's
@@ -102,7 +102,7 @@ struct LodSettingsView: View {
                             Text(L10n.Settings.drawDistance.key)
                             Spacer()
                             Text("\(Int(drawDistanceDraft)) m")
-                                .font(.body.monospacedDigit())
+                                .linkpointFont(.body, monospacedDigit: true)
                                 .accessibilityLabel("Draw distance \(Int(drawDistanceDraft)) metres")
                         }
                         Slider(
@@ -114,7 +114,7 @@ struct LodSettingsView: View {
                         .accessibilityLabel(L10n.Settings.drawDistance.key)
                         .accessibilityValue("\(Int(drawDistanceDraft)) metres")
                         Text(L10n.Shell.Lod.distanceCullOnlyFrustumCulling.key)
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                 } header: {
@@ -129,7 +129,7 @@ struct LodSettingsView: View {
                         }
                         .accessibilityLabel("Show L O D debug overlay")
                     Text(L10n.Shell.Lod.aDebugOverlayNotA.key)
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
                 if showLodDebugDraft {

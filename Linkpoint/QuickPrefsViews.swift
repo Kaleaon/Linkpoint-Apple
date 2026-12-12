@@ -311,8 +311,9 @@ enum QuickPrefsMath {
 /// Android's `tool_panel_close` provides — T20 records that Android
 /// has no swipe/outside-tap dismissal, and neither is invented here).
 struct QuickPrefsView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
 
     // Movement chips read the 338-staged store directly (the store
     // is the source of truth; the bridge does not mirror it).
@@ -363,8 +364,7 @@ struct QuickPrefsView: View {
 
     private var presenceSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(L10n.Shell.QuickPrefs.presence.key)
-                .font(.headline)
+            AccessibleSectionHeader(L10n.Shell.QuickPrefs.presence.localized(in: locale))
             HStack(spacing: 8) {
                 ForEach(PresenceStatus.allCases, id: \.self) { status in
                     Button(status.shortLabel) {
@@ -379,7 +379,7 @@ struct QuickPrefsView: View {
             // T9: the drawer flips status only — the Away/Busy
             // auto-reply texts live in PresenceSettingsView (343).
             Text(L10n.Shell.QuickPrefs.statusOnlyAutoReplyTexts.key)
-                .font(.footnote)
+                .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
         }
     }
@@ -388,8 +388,7 @@ struct QuickPrefsView: View {
 
     private var movementSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(L10n.Shell.QuickPrefs.movementControls.key)
-                .font(.headline)
+            AccessibleSectionHeader(L10n.Shell.QuickPrefs.movementControls.localized(in: locale))
             HStack(spacing: 8) {
                 ForEach(MovementControlStyle.allCases, id: \.self) { style in
                     Button(style.shortLabel) {
@@ -465,8 +464,7 @@ struct QuickPrefsView: View {
     private var cameraSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text(L10n.Shell.QuickPrefs.cameraPresets.key)
-                    .font(.headline)
+                AccessibleSectionHeader(L10n.Shell.QuickPrefs.cameraPresets.localized(in: locale))
                 Spacer()
                 Button(L10n.Shell.Common.reset.key) {
                     // T2: Reset is NOT Rear — it applies the Rear
@@ -499,7 +497,7 @@ struct QuickPrefsView: View {
             // say so in the UI rather than shipping a silent no-op.
             if bridge.quickPrefsCameraPreset == .overhead || bridge.quickPrefsCameraPreset == .mouselook {
                 Text(L10n.Shell.QuickPrefs.thisPresetIsRecordedFor.key)
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             }
         }
@@ -509,8 +507,7 @@ struct QuickPrefsView: View {
 
     private var skySection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(L10n.Shell.QuickPrefs.skyLighting.key)
-                .font(.headline)
+            AccessibleSectionHeader(L10n.Shell.QuickPrefs.skyLighting.localized(in: locale))
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     ForEach(QuickSkyPreset.allCases, id: \.self) { preset in
@@ -529,7 +526,7 @@ struct QuickPrefsView: View {
             // numbers in QuickSkyPreset are the application payload
             // for that verb when it lands.
             Text(L10n.Shell.QuickPrefs.skyChoiceIsSavedFor.key)
-                .font(.footnote)
+                .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
         }
     }
@@ -538,8 +535,7 @@ struct QuickPrefsView: View {
 
     private var graphicsSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(L10n.Settings.graphicsAndPerformance.key)
-                .font(.headline)
+            AccessibleSectionHeader(L10n.Settings.graphicsAndPerformance.localized(in: locale))
             HStack {
                 Text("Draw Distance")
                 Spacer()

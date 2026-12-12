@@ -479,7 +479,7 @@ struct CrashDetectedDialog: View {
     @State private var sharePayload: GitHubIssuePayload?
     @State private var launchFailed = false
     @State private var sendNotice: String?
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.openURL) private var openURL
     @Environment(\.locale) private var locale
 
@@ -511,11 +511,12 @@ struct CrashDetectedDialog: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     Text(L10n.Shell.Crash.linkpointCrashedDuringYourPrevious.key)
-                        .font(.subheadline)
+                        .linkpointFont(.subheadline)
                     Text(report.title)
-                        .font(.headline)
+                        .linkpointFont(.headline)
+                        .linkpointHeading(.h2)
                     Text("\(report.kind.rawValue) · \(Self.dateString(epochMs: report.epochMs))")
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                     TextField(L10n.Shell.Crash.whatWereYouDoingWhen.key, text: $notes, axis: .vertical)
                         .lineLimit(1...4)
@@ -530,7 +531,7 @@ struct CrashDetectedDialog: View {
                     .accessibilityIdentifier("crash_dialog_toggle_trace")
                     if showTrace {
                         Text(report.detail.isEmpty ? "No stack trace captured." : report.detail)
-                            .font(.system(.caption, design: .monospaced))
+                            .linkpointFont(.caption, design: .monospaced)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(8)
                             .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))

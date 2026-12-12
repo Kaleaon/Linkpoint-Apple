@@ -44,11 +44,11 @@ struct DockedLayoutSettingsView: View {
                 }
                 .accessibilityLabel("Docked layout (experimental)")
                 Text(L10n.Shell.Docked.replacesTheSessionWindowS.key)
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
                 if let statusText {
                     Text(statusText)
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                 }
             }
         }

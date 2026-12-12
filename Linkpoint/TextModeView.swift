@@ -33,7 +33,7 @@
 import SwiftUI
 
 struct TextModeView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.dismiss) private var dismiss
 
     @State private var objects: [TextModeObject] = []
@@ -63,7 +63,7 @@ struct TextModeView: View {
                 if let status {
                     Section {
                         Text(status)
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -120,13 +120,13 @@ struct TextModeView: View {
             .accessibilityLabel(L10n.Shell.TextMode.skipSceneAssetDownloads.key)
             .accessibilityHint("When on, the viewer downloads no textures, meshes, materials, animations, sounds or gestures. Nearby objects and chat keep working.")
             Text(L10n.Shell.TextMode.takesEffectAtOnceNo.key)
-                .font(.footnote)
+                .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
         } header: {
             Text(L10n.Shell.Connected.textMode.key)
         } footer: {
             Text(L10n.Shell.TextMode.radegastStyleTextClientEverything.key)
-                .font(.footnote)
+                .linkpointFont(.footnote)
         }
     }
 
@@ -136,7 +136,7 @@ struct TextModeView: View {
         Section {
             if objects.isEmpty {
                 Text(L10n.Shell.TextMode.noObjectsInTheRegion.key)
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             }
             ForEach(objects) { object in
@@ -144,16 +144,16 @@ struct TextModeView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
                             Text(objectLabel(object))
-                                .font(.body)
+                                .linkpointFont(.body)
                             Spacer()
                             if object.isAvatar {
                                 Text(L10n.Shell.TextMode.avatar.key)
-                                    .font(.caption)
+                                    .linkpointFont(.caption)
                                     .foregroundStyle(.secondary)
                             }
                             if object.isAnimeshRoot {
                                 Text(L10n.Shell.TextMode.animesh.key)
-                                    .font(.caption)
+                                    .linkpointFont(.caption)
                                     .foregroundStyle(.secondary)
                             }
                         }
@@ -212,7 +212,7 @@ struct TextModeView: View {
             Text("Nearby objects")
         } footer: {
             Text(L10n.Shell.TextMode.objectsHaveNoNamesHere.key)
-                .font(.footnote)
+                .linkpointFont(.footnote)
         }
     }
 
@@ -337,7 +337,7 @@ struct TextModeView: View {
                 .accessibilityLabel("Move grabbed object \(selectedLocalId) to the position above")
             } else {
                 Text(L10n.Shell.TextMode.selectAnObjectAboveAfter.key)
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             }
         } header: {
@@ -372,7 +372,7 @@ struct TextModeView: View {
             .buttonStyle(.bordered)
             if landmarks.isEmpty {
                 Text(L10n.Shell.TextMode.noLandmarksInTheLandmarks.key)
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             }
             ForEach(landmarks) { landmark in
@@ -399,12 +399,12 @@ struct TextModeView: View {
         Section {
             if bridge.textModePreferences.noAssetFetch {
                 Text(L10n.Shell.Gestures.gesturePlayNeedsTheAsset.key)
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             }
             if gestures.isEmpty {
                 Text(L10n.Shell.Gestures.noGesturesInTheLoaded.key)
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             }
             ForEach(gestures) { gesture in
@@ -431,7 +431,7 @@ struct TextModeView: View {
         Section {
             if animations.isEmpty {
                 Text(L10n.Shell.TextMode.noAnimationsInTheLoaded.key)
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             }
             ForEach(animations) { animation in
@@ -489,7 +489,7 @@ struct TextModeView: View {
             Text(L10n.Shell.TextMode.world.key)
         } footer: {
             Text(L10n.Shell.TextMode.radegastSWorldMenuVerbs.key)
-                .font(.footnote)
+                .linkpointFont(.footnote)
         }
     }
 

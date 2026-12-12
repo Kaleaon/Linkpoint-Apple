@@ -53,7 +53,7 @@ import SwiftUI
 /// persist per account (`MotionInterpolationStore`) and push to
 /// the core once per login.
 struct MotionInterpolationView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
 
     /// The display values: the shipped defaults, always — in M2
     /// there is no stored value to read, and no edit to stage.
@@ -70,7 +70,7 @@ struct MotionInterpolationView: View {
                             .disabled(true)
                             .accessibilityLabel("Velocity interpolate, disabled")
                         Text(MotionInterpolation.velocityInterpolateHelpLine)
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                     // PingInterpolate — Toggle, default OFF (0).
@@ -79,7 +79,7 @@ struct MotionInterpolationView: View {
                             .disabled(true)
                             .accessibilityLabel("Ping interpolate, disabled")
                         Text(L10n.Shell.Motion.advancesAFreshlyReceivedPosition.key)
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                     // InterpolationTime — Stepper, seconds, 1 decimal,
@@ -89,7 +89,7 @@ struct MotionInterpolationView: View {
                             Text(L10n.Shell.Motion.interpolationTime.key)
                             Spacer()
                             Text("\(MotionInterpolation.jsonNumber(settings.interpolationTime)) s")
-                                .font(.body.monospacedDigit())
+                                .linkpointFont(.body, monospacedDigit: true)
                                 .accessibilityLabel("Interpolation time \(MotionInterpolation.jsonNumber(settings.interpolationTime)) seconds")
                         }
                         Stepper(
@@ -101,7 +101,7 @@ struct MotionInterpolationView: View {
                         .disabled(true)
                         .accessibilityLabel("Interpolation time, disabled")
                         Text(L10n.Shell.Motion.howLongToExtrapolateObject2.key)
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                     // InterpolationPhaseOut — Stepper, seconds,
@@ -111,7 +111,7 @@ struct MotionInterpolationView: View {
                             Text(L10n.Shell.Motion.interpolationPhaseOut.key)
                             Spacer()
                             Text("\(MotionInterpolation.jsonNumber(settings.phaseOut)) s")
-                                .font(.body.monospacedDigit())
+                                .linkpointFont(.body, monospacedDigit: true)
                                 .accessibilityLabel("Interpolation phase out \(MotionInterpolation.jsonNumber(settings.phaseOut)) seconds")
                         }
                         Stepper(
@@ -123,7 +123,7 @@ struct MotionInterpolationView: View {
                         .disabled(true)
                         .accessibilityLabel("Interpolation phase out, disabled")
                         Text(L10n.Shell.Motion.secondsToPhaseOutInterpolated.key)
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                     // RegionCrossingInterpolationTime — Stepper,
@@ -133,7 +133,7 @@ struct MotionInterpolationView: View {
                             Text(L10n.Shell.Motion.regionCrossingInterpolationTime.key)
                             Spacer()
                             Text("\(MotionInterpolation.jsonNumber(settings.regionCrossingTime)) s")
-                                .font(.body.monospacedDigit())
+                                .linkpointFont(.body, monospacedDigit: true)
                                 .accessibilityLabel("Region crossing interpolation time \(MotionInterpolation.jsonNumber(settings.regionCrossingTime)) seconds")
                         }
                         Stepper(
@@ -145,7 +145,7 @@ struct MotionInterpolationView: View {
                         .disabled(true)
                         .accessibilityLabel("Region crossing interpolation time, disabled")
                         Text(L10n.Shell.Motion.howLongToExtrapolateObject.key)
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                 } header: {
@@ -156,12 +156,13 @@ struct MotionInterpolationView: View {
                 Section {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(L10n.Shell.Motion.frameTick.key)
-                            .font(.headline)
+                            .linkpointFont(.headline)
+                            .linkpointHeading(.h3)
                         Text(L10n.Shell.Motion.oneMotionTickPerRendered.key)
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                         Text("Tick state: \(bridge.motionTickStateLabel)")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                 } header: {

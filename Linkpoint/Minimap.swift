@@ -265,7 +265,7 @@ struct MinimapWaypoint: Codable, Equatable {
 
 /// One marker on the minimap. Region-local metres; z already in
 /// metres (the bridge converts CoarseLocation z ×4 — spec §4.1).
-struct MinimapMarker: Identifiable {
+struct MinimapMarker: Identifiable, Equatable {
     /// Stable id: the avatar's full id string, `waypoint` for the
     /// flag, `ping-<n>` for a ping pin.
     var id: String
@@ -660,7 +660,7 @@ extension MinimapGeometry {
 /// poll; no new event kind is proposed for the minimap's refresh).
 /// Nil while disconnected — the view shows the honest
 /// `Not connected` state instead (§2).
-struct MinimapSnapshot {
+struct MinimapSnapshot: Equatable {
     /// The current region name, when known.
     var regionName: String?
     /// The current region handle.
@@ -691,6 +691,25 @@ struct MinimapSnapshot {
     /// field — it defaults nil and the feed waits on the
     /// verified heading source.
     var cameraYawRadians: Float? = nil
+
+    static func == (lhs: MinimapSnapshot, rhs: MinimapSnapshot) -> Bool {
+        let sameSelfPosition: Bool
+        switch (lhs.selfPosition, rhs.selfPosition) {
+        case (nil, nil):
+            sameSelfPosition = true
+        case let (l?, r?):
+            sameSelfPosition = l.x == r.x && l.y == r.y && l.z == r.z
+        default:
+            sameSelfPosition = false
+        }
+        return lhs.regionName == rhs.regionName
+            && lhs.regionHandle == rhs.regionHandle
+            && sameSelfPosition
+            && lhs.markers == rhs.markers
+            && lhs.waypoint == rhs.waypoint
+            && lhs.isVectorGrid == rhs.isVectorGrid
+            && lhs.cameraYawRadians == rhs.cameraYawRadians
+    }
 
     /// The status line (§2): real text only. `live minimap ·
     /// span 128 m · north-up` (or `rotated` when map rotation is

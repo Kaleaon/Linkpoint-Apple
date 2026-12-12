@@ -93,7 +93,7 @@ import SwiftUI
 /// account, or the value is held pending for the next login).
 struct LanguageSettingsView: View {
     var embeddedInNavigationStack: Bool = false
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
 
@@ -151,7 +151,7 @@ struct LanguageSettingsView: View {
                     }
                     .accessibilityLabel(L10n.Shell.Language.title.key)
                     Text(L10n.Shell.Language.savedChoiceHint.key)
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                     Toggle(
                         L10n.Shell.Language.shareWithScripts.key,
@@ -159,7 +159,7 @@ struct LanguageSettingsView: View {
                     )
                     .accessibilityLabel(L10n.Shell.Language.shareWithScripts.key)
                     Text(L10n.Shell.Language.shareExplainer.key)
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                     // APPLY (D-LANG-3): the section's own button,
                     // never piggybacked on any SAVE CHANGES. The
@@ -182,22 +182,22 @@ struct LanguageSettingsView: View {
                             ]
                         )
                     )
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                     if bridge.languagePreference.purgeCacheOnNextStartup {
                         Text(L10n.Shell.Language.purgePending.key)
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                 }
 
                 Section {
                     Text(pushStateText)
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                     if let statusLineText {
                         Text(statusLineText)
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                 }

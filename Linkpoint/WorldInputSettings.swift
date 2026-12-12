@@ -283,7 +283,7 @@ struct WorldInputSettingsView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(L10n.Shell.Controls.visualControllerMapping.key)
                         Text("\(config.matchingGamepadPreset()?.label ?? "Custom") Gamepad · Jump \(config.boundButton(for: .jumpFlyUp)?.displayLabel ?? "Unbound") · Fly \(config.boundButton(for: .toggleFly)?.displayLabel ?? "Unbound")")
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -350,7 +350,7 @@ struct WorldInputSettingsView: View {
                 .accessibilityHint("Turn steers left and right; Strafe sidesteps left and right. Only used when the control style is Touch Joystick.")
             } footer: {
                 Text(L10n.Shell.Controls.theTouchJoystickIsThe.key)
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             }
 
@@ -373,7 +373,7 @@ struct WorldInputSettingsView: View {
                 .accessibilityHint("Restores the viewer defaults: keyboard and controller on, deadzone 15%, sensitivity 1.00×, turn speed 2.1 rad/s, no inversion, standard Second Life keys.")
             } footer: {
                 Text(L10n.Shell.Controls.keyBindingsAreCapturedOn.key)
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             }
         }
@@ -416,7 +416,7 @@ struct WorldInputSettingsView: View {
     private func bindingRow(action: WorldAction) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(action.label)
-                .font(.callout)
+                .linkpointFont(.callout)
             HStack {
                 bindingSlotButton(action: action, slot: 0)
                 Spacer()
@@ -454,19 +454,20 @@ struct WorldInputSettingsView: View {
             VStack(alignment: .leading, spacing: 16) {
                 if let action = capture.action {
                     Text("Press a key for \(action.label) (\(capture.slot == 0 ? "Primary" : "Alternate")).")
-                        .font(.headline)
+                        .linkpointFont(.headline)
+                        .linkpointHeading(.h2)
                 }
                 Text(L10n.Shell.Controls.pressEscToCancelOr.key)
-                    .font(.callout)
+                    .linkpointFont(.callout)
                     .foregroundStyle(.secondary)
                 if let captured = capture.captured {
                     switch captured {
                     case .keyboard(let chord):
                         Text("Captured: \(chord.displayLabel)")
-                            .font(.callout)
+                            .linkpointFont(.callout)
                     case .gamepad(let button):
                         Text("Captured: \(button.displayLabel)")
-                            .font(.callout)
+                            .linkpointFont(.callout)
                     }
                 }
                 HStack(spacing: 12) {
@@ -501,7 +502,7 @@ struct WorldInputSettingsView: View {
                 }
                 Spacer()
                 Text(L10n.Shell.Controls.gamepadCaptureHasNoEsc.key)
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             }
             .padding()
@@ -633,7 +634,7 @@ struct WorldInputSettingsView: View {
                 Text(title)
                 if let subtitle {
                     Text(subtitle)
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                 }
             }
@@ -655,7 +656,7 @@ struct WorldInputSettingsView: View {
     ) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("\(name): \(valueText)")
-                .font(.callout)
+                .linkpointFont(.callout)
                 .accessibilityHidden(true)
             Slider(value: value, in: range)
                 .frame(minHeight: 48)

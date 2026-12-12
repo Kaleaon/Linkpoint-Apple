@@ -48,7 +48,7 @@ import SwiftUI
 /// the value is held pending for the next login).
 struct AccessibilitySettingsView: View {
     var embeddedInNavigationStack: Bool = false
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.dismiss) private var dismiss
 
     /// Staged values — what Apply will save. Seeded from
@@ -113,7 +113,7 @@ struct AccessibilitySettingsView: View {
                     }
                     .accessibilityLabel(L10n.Shell.Accessibility.textSize.key)
                     Text("System follows this device's Dynamic Type. Large and Extra Large apply the shell multiplier on top of it — body text 16 pt renders at \(effectiveSize(base: 16)) pt at your pick.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
 
@@ -125,7 +125,7 @@ struct AccessibilitySettingsView: View {
                     }
                     .accessibilityLabel(L10n.Shell.Accessibility.colourblindPreset.key)
                     Text(L10n.Shell.Accessibility.oneOkabeItoCueMapping.key)
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
 
@@ -134,7 +134,7 @@ struct AccessibilitySettingsView: View {
                         .disabled(true)
                         .accessibilityLabel("High contrast (unavailable)")
                     Text(L10n.Shell.Accessibility.highContrastThemeArrivesWith.key)
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
 
@@ -142,7 +142,7 @@ struct AccessibilitySettingsView: View {
                     Toggle(L10n.Shell.Accessibility.reduceMotion.key, isOn: $stagedReduceMotion)
                         .accessibilityLabel(L10n.Shell.Accessibility.reduceMotion.key)
                     Text(L10n.Shell.Accessibility.onUiTransitionsBecomeCrossfades.key)
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
 
@@ -152,31 +152,31 @@ struct AccessibilitySettingsView: View {
                     }
                     .accessibilityLabel("Remap keys and buttons")
                     Text(L10n.Shell.Accessibility.keyboardTableWithAHold.key)
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
 
                 Section(L10n.Shell.Accessibility.comfortFieldOfView.key) {
                     Text("Active preset “\(bridge.cameraPresetSettings.activePreset().name)” — field of view \(String(format: "%.1f", activeFovDegrees))°.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                     Toggle(L10n.Shell.Accessibility.resetToStandard60On.key, isOn: $stagedResetFovToStandard)
                         .disabled(fovAlreadyStandard)
                         .accessibilityLabel("Reset field of view to Standard on Apply")
                     Text(L10n.Shell.Accessibility.standardIsTheOfficial60.key)
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
 
                 Section(L10n.Shell.Accessibility.liveCaptions.key) {
                     Text(L10n.Shell.Accessibility.liveCaptionsUnavailableTheVoice.key)
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
 
                 Section(L10n.Shell.Accessibility.screenReader.key) {
                     Text(L10n.Shell.Accessibility.screenReaderVoiceoverReadsNative.key)
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
 
@@ -192,7 +192,7 @@ struct AccessibilitySettingsView: View {
                     .disabled(!hasStagedChange)
                     .accessibilityLabel("Apply accessibility settings")
                     Text(L10n.Shell.Accessibility.savedForThisAccountThe.key)
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                     if let statusLine {
                         AccessibleStatusBanner(statusLine, role: statusIsError ? .error : .status)
@@ -290,7 +290,7 @@ struct AccessibilitySettingsView: View {
 /// GameController / UIKeyCommand input path — no capture
 /// button is shipped that cannot capture.
 struct AccessibilityRemapView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
 
     /// The staged table — what Apply will save. Seeded
     /// from the bridge on appear and whenever the saved
@@ -322,14 +322,14 @@ struct AccessibilityRemapView: View {
                         }
                         .accessibilityLabel("Replace — unbind the other action")
                         Text(L10n.Shell.Accessibility.swapExchangeTheTwoBindings.key)
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                 }
 
                 Section(L10n.Shell.Accessibility.keyboardAvatarMode.key) {
                     Text("Live hardware keyboard and game controller rebinding is available in Settings → Controls. This legacy Accessibility remap table still saves hold/toggle choices per account.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                     ForEach(AccessibilityRemapAction.avatarActions, id: \.label) { action in
                         HStack {
@@ -348,7 +348,7 @@ struct AccessibilityRemapView: View {
                             .accessibilityLabel("\(action.label) hold or toggle")
                         } else {
                             Text(L10n.Shell.Accessibility.holdOnly.key)
-                                .font(.footnote)
+                                .linkpointFont(.footnote)
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -362,7 +362,7 @@ struct AccessibilityRemapView: View {
                     .disabled(!conflicts.isEmpty || stagedTable == bridge.remapTable)
                     .accessibilityLabel("Apply remap table")
                     Text(L10n.Shell.Accessibility.savedForThisAccountIn.key)
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                     if let statusLine {
                         AccessibleStatusBanner(statusLine, role: statusIsError ? .error : .status)

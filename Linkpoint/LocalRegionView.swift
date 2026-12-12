@@ -38,7 +38,7 @@ struct LocalRegionView: View {
         Form {
                 Section {
                     Text(L10n.Shell.LocalRegion.aCompactSingleRegionOpensim.key)
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 } header: {
                     Text(L10n.Shell.LocalRegion.yourLocalRegion.key)
@@ -61,7 +61,7 @@ struct LocalRegionView: View {
                     )
                     .accessibilityIdentifier("settings_local_region_toggle")
                     Text(L10n.Shell.LocalRegion.hostingRunsOnlyWhileThe.key)
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 } header: {
                     Text(L10n.Shell.LocalRegion.hosting.key)
@@ -83,7 +83,7 @@ struct LocalRegionView: View {
                     Text(shareable
                          ? "Other Linkpoint viewers on the same local network can visit."
                          : "Only this app on this device can connect.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 } header: {
                     Text(L10n.Shell.LocalRegion.access.key)
@@ -93,7 +93,7 @@ struct LocalRegionView: View {
                 Section {
                     HStack {
                         Text(runtime.pendingLoginURL)
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .textSelection(.enabled)
                         Spacer()
                         AccessibleCopyButton(
@@ -105,7 +105,7 @@ struct LocalRegionView: View {
                     if shareable {
                         HStack {
                             Text("Invite code: \(runtime.settings.inviteCode)")
-                                .font(.footnote)
+                                .linkpointFont(.footnote)
                                 .textSelection(.enabled)
                             Spacer()
                             AccessibleCopyButton(
@@ -115,11 +115,11 @@ struct LocalRegionView: View {
                             .accessibilityIdentifier("settings_local_region_copy_code")
                         }
                         Text(L10n.Shell.LocalRegion.addThisLoginUrlAs.key)
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     } else {
                         Text(L10n.Shell.LocalRegion.theShareAddressAppearsAfter.key)
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                 } header: {

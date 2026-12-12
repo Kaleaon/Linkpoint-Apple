@@ -59,7 +59,7 @@ import SwiftUI
 /// Presented from ConnectedView ("Voice moderation").
 struct VoiceModerationView: View {
     var embeddedInNavigationStack: Bool = false
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -97,10 +97,10 @@ struct VoiceModerationView: View {
                 Section(L10n.Shell.Voice.nearbyVoice.key) {
                     if bridge.voiceParticipants.isEmpty {
                         Text(L10n.Shell.Voice.noOneIsInVoice.key)
-                            .font(.body)
+                            .linkpointFont(.body)
                             .foregroundStyle(.secondary)
                         Text("Join spatial voice to see nearby participants in this region.")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     } else {
                         ForEach(bridge.voiceParticipants) { row in
@@ -138,7 +138,7 @@ struct VoiceModerationView: View {
                         in: VoiceProcessingSettingsValue.nsNone...VoiceProcessingSettingsValue.nsVeryHigh
                     )
                     Text(L10n.Shell.Voice.viewerDefaultsOnOnVery.key)
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
 
@@ -175,7 +175,7 @@ struct VoiceModerationView: View {
 /// personal-mute button (separate affordance, D-VMM-5), and the
 /// moderation context menu (hidden when not a moderator, D-VMM-3).
 private struct VoiceParticipantRowView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     let row: VoiceParticipantRow
 
     /// The row's trust rank for the menu header — display-only.
@@ -208,19 +208,19 @@ private struct VoiceParticipantRowView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(row.displayName)
-                        .font(.body)
+                        .linkpointFont(.body)
                     HStack(spacing: 8) {
                         if let speaking = row.speakingText {
                             Text(speaking)
-                                .font(.caption)
+                                .linkpointFont(.caption)
                                 .foregroundStyle(.secondary)
                         }
                         Text("Level \(row.levelPercent)%")
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                         if let muted = row.mutedTag {
                             Text(muted)
-                                .font(.caption)
+                                .linkpointFont(.caption)
                                 .foregroundStyle(.secondary)
                         }
                     }

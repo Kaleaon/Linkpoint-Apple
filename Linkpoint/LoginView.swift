@@ -35,7 +35,7 @@ import SwiftUI
 import linkpoint_base
 
 struct LoginView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     /// External-browser opener for FORGOT PASSWORD? (U-64 core:
     /// the official viewer opens it via LLWeb::loadURLExternal —
     /// never in a floater, never in the WKWebView sheet).
@@ -242,6 +242,7 @@ struct LoginView: View {
                     Text(L10n.Shell.Login.grid.key)
                         .linkpointFont(12)
                         .foregroundStyle(.secondary)
+                        .linkpointHeading(.h2)
                     Menu {
                         ForEach(SessionBridge.grids, id: \.key) { candidate in
                             Button(candidate.label) { grid = candidate }
@@ -276,6 +277,7 @@ struct LoginView: View {
                         Text(L10n.Shell.Login.savedAccounts.key)
                             .linkpointFont(12)
                             .foregroundStyle(.secondary)
+                            .linkpointHeading(.h2)
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 6) {
                                 ForEach(profiles, id: \.label) { profile in
@@ -316,6 +318,7 @@ struct LoginView: View {
                     Text(L10n.Login.savedProfile.key)
                         .linkpointFont(12)
                         .foregroundStyle(.secondary)
+                        .linkpointHeading(.h2)
                     Menu {
                         Button(L10n.Shell.Login.customProfile.key) { applyProfile(nil) }
                         ForEach(profiles, id: \.label) { profile in
@@ -449,6 +452,7 @@ struct LoginView: View {
                     Text(L10n.Shell.Login.startAt.key)
                         .linkpointFont(12)
                         .foregroundStyle(.secondary)
+                        .linkpointHeading(.h2)
                     Menu {
                         Button(L10n.Shell.Login.lastLocation.key) {
                             customStartMode = false

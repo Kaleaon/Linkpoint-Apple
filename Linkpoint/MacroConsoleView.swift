@@ -40,7 +40,7 @@ import UIKit
 /// before one exists (the console can edit while disconnected — it
 /// just cannot run until login).
 struct MacroConsoleView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
 
@@ -61,7 +61,7 @@ struct MacroConsoleView: View {
             Form {
                 Section {
                     TextEditor(text: $scriptText)
-                        .font(.system(.body, design: .monospaced))
+                        .linkpointFont(.body, design: .monospaced)
                         .frame(minHeight: 180)
                         .autocapitalization(.none)
                         .disableAutocorrection(true)
@@ -95,7 +95,7 @@ struct MacroConsoleView: View {
                         AccessibleLoadingRow("Running script…", font: .caption)
                     }
                     Text(L10n.Shell.Macro.runsOnceAsTheAutomation.key)
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                 } header: {
                     Text("Automation script")
@@ -118,7 +118,7 @@ struct MacroConsoleView: View {
                         .disabled(isRunning || commandLine.trimmingCharacters(in: .whitespaces).isEmpty)
                     }
                     Text("One `/lua …` line — the core strips the \(settings.commandPrefix) prefix when present. One command, or one `on` registration.")
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                 } header: {
                     Text("One command")
@@ -128,12 +128,12 @@ struct MacroConsoleView: View {
                 Section {
                     if outputLines.isEmpty {
                         Text(L10n.Shell.Macro.nothingRunYetPrintLines.key)
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     } else {
                         ForEach(outputLines.indices, id: \.self) { index in
                             Text(outputLines[index])
-                                .font(.system(.body, design: .monospaced))
+                                .linkpointFont(.body, design: .monospaced)
                                 .textSelection(.enabled)
                         }
                     }
@@ -155,15 +155,15 @@ struct MacroConsoleView: View {
                 Section {
                     if callbacks.isEmpty {
                         Text(L10n.Shell.Macro.noOnChatOnIm.key)
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     } else {
                         ForEach(callbacks) { callback in
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("on \(callback.kind) \(callback.fromText) → \(callback.commandWord)")
-                                    .font(.body)
+                                    .linkpointFont(.body)
                                 Text("Registered by \(callback.sourceText)")
-                                    .font(.caption)
+                                    .linkpointFont(.caption)
                                     .foregroundStyle(.secondary)
                             }
                             .accessibilityElement(children: .combine)
@@ -212,10 +212,10 @@ struct MacroConsoleView: View {
                     .buttonStyle(.bordered)
                     .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                     Text(L10n.Shell.Macro.enforcementNoRlvaGateExists.key)
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                     Text("Settings file (core format): \(settings.coreFormatText)")
-                        .font(.system(.caption, design: .monospaced))
+                        .linkpointFont(.caption, design: .monospaced)
                         .foregroundStyle(.secondary)
                         .textSelection(.enabled)
                 } header: {
