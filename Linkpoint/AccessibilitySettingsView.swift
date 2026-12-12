@@ -66,6 +66,7 @@ struct AccessibilitySettingsView: View {
     /// first Apply. A failed write reports here and the
     /// session value is unchanged.
     @State private var statusLine: String?
+    @State private var statusIsError = false
 
     /// True when the staged values differ from the saved
     /// settings, or a field-of-view reset is staged — the
@@ -195,9 +196,7 @@ struct AccessibilitySettingsView: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                     if let statusLine {
-                        Text(statusLine)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
+                        AccessibleStatusBanner(statusLine, role: statusIsError ? .error : .status)
                     }
                 }
             }
@@ -246,25 +245,32 @@ struct AccessibilitySettingsView: View {
         case .saved:
             break
         case .saveFailed:
+            statusIsError = true
             statusLine = "Could not save the accessibility settings."
             return
         }
         if stagedResetFovToStandard {
             switch cameraDirectorStore.applyComfortFovStandard() {
             case .applied:
+                statusIsError = false
                 statusLine = "Accessibility settings saved for this account — field of view reset to Standard (60°)."
             case .savedOffline:
+                statusIsError = false
                 statusLine = "Accessibility settings saved for this account — field of view reset to Standard (60°), applied when you connect."
             case .alreadyStandard:
+                statusIsError = false
                 statusLine = "Accessibility settings saved for this account — the field of view was already Standard."
             case .noAccount:
+                statusIsError = false
                 statusLine = "Accessibility settings saved for this account — no account to reset the field of view for yet."
             case .saveFailed:
+                statusIsError = true
                 statusLine = "Accessibility settings saved, but the field-of-view reset could not be saved."
                 stagedResetFovToStandard = false
                 return
             }
         } else {
+            statusIsError = false
             statusLine = "Accessibility settings saved for this account."
         }
         stagedResetFovToStandard = false
@@ -295,6 +301,7 @@ struct AccessibilityRemapView: View {
     /// The transient Apply status line, or nil before the
     /// first Apply.
     @State private var statusLine: String?
+    @State private var statusIsError = false
 
     /// The staged table's conflicts (action-vs-action —
     /// one key, two actions). Apply is blocked while any
@@ -309,9 +316,10 @@ struct AccessibilityRemapView: View {
             Form {
                 if let first = conflicts.first {
                     Section("Conflict") {
-                        Text("“\(first.key)” is bound to \(first.labels.joined(separator: "” and “")) — the first action keeps the key and the other is unbound. Nothing is saved while a conflict stands.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
+                        AccessibleStatusBanner(
+                            "“\(first.key)” is bound to \(first.labels.joined(separator: "” and “")) — the first action keeps the key and the other is unbound. Nothing is saved while a conflict stands.",
+                            role: .warning
+                        )
                         Button("Replace — unbind \(first.labels.dropFirst().joined(separator: " and "))") {
                             replaceConflict(first)
                         }
@@ -360,9 +368,7 @@ struct AccessibilityRemapView: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                     if let statusLine {
-                        Text(statusLine)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
+                        AccessibleStatusBanner(statusLine, role: statusIsError ? .error : .status)
                     }
                 }
             }
@@ -409,12 +415,15 @@ struct AccessibilityRemapView: View {
     /// guard, not the only one).
     private func applyStaged() {
         guard conflicts.isEmpty else {
+            statusIsError = true
             statusLine = "Resolve the key conflict first — nothing is saved while two actions share a key."
             return
         }
         if renderingSettingsStore.applyRemapTable(stagedTable) {
+            statusIsError = false
             statusLine = "Remap table saved for this account."
         } else {
+            statusIsError = true
             statusLine = "Could not save the remap table."
         }
     }

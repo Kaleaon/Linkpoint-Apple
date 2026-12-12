@@ -95,11 +95,11 @@ struct DirectorView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 if !cameraDirectorStore.directorValidationErrors.isEmpty {
-                    ForEach(cameraDirectorStore.directorValidationErrors, id: \.self) { error in
-                        Text(error)
-                            .font(.caption)
-                            .foregroundStyle(.red)
-                    }
+                    AccessibleStatusBanner(
+                        cameraDirectorStore.directorValidationErrors.joined(separator: "\n"),
+                        role: .error,
+                        font: .caption
+                    )
                 }
                 Picker("Saved tracks", selection: Binding(
                     get: { cameraDirectorStore.directorTrack?.name ?? "" },
@@ -220,10 +220,11 @@ struct DirectorView: View {
     private var playbackSection: some View {
         Section("Playback") {
             if let denial = cameraDirectorStore.directorDenial {
-                Text("Director stopped: \(denial)")
-                    .font(.caption)
-                    .foregroundStyle(.red)
-                    .accessibilityLabel("Director stopped: \(denial)")
+                AccessibleStatusBanner(
+                    "Director stopped: \(denial)",
+                    role: .error,
+                    font: .caption
+                )
                 Button("Dismiss") {
                     cameraDirectorStore.directorClearDenial()
                 }

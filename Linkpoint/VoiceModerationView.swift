@@ -83,8 +83,7 @@ struct VoiceModerationView: View {
                 if let notice = voiceStore.selfModeratorMutedNotice {
                     Section {
                         HStack(alignment: .top) {
-                            Text(notice)
-                                .font(.callout)
+                            AccessibleStatusBanner(notice, role: .warning, font: .callout)
                             Spacer()
                             Button("Dismiss") {
                                 voiceStore.dismissSelfModeratorMuteNotice()
@@ -147,8 +146,7 @@ struct VoiceModerationView: View {
                 // action's report — success or failure reason.
                 if let status = voiceStore.voiceModerationStatus {
                     Section {
-                        Text(status)
-                            .font(.callout)
+                        AccessibleStatusBanner(status, role: .status, font: .callout)
                     }
                 }
             }

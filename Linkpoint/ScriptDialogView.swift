@@ -47,6 +47,7 @@ struct ScriptDialogView: View {
     @Environment(SocialChatStore.self) private var socialChatStore
     @State private var text = ""
     @State private var notice: String?
+    @State private var noticeIsError = false
 
     var body: some View {
         if let dialog = socialChatStore.scriptDialogs.first {
@@ -69,6 +70,7 @@ struct ScriptDialogView: View {
                                 .textInputAutocapitalization(.never)
                                 .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                                 .accessibilityLabel("Your reply")
+                                .accessibilityHint(noticeIsError ? (notice ?? "") : "")
                             Button("Submit") {
                                 submitText(dialog: dialog)
                             }
@@ -97,11 +99,7 @@ struct ScriptDialogView: View {
                             }
                         }
                         if let notice {
-                            Text(notice)
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .linkpointPoliteStatus(notice)
+                            AccessibleStatusBanner(notice, role: noticeIsError ? .error : .status)
                         }
                         Button("Ignore", role: .cancel) {
                             socialChatStore.dismissScriptDialog(dialog)
@@ -141,8 +139,10 @@ struct ScriptDialogView: View {
         case .sent:
             reset()
         case .pendingCoreVerb:
+            noticeIsError = false
             notice = "The reply is ready, but the core has no text-box reply verb yet — it sends once that lands. The dialog stays queued."
         case .refused(let reason):
+            noticeIsError = true
             notice = reason
         }
     }
@@ -152,8 +152,10 @@ struct ScriptDialogView: View {
         case .sent:
             reset()
         case .pendingCoreVerb:
+            noticeIsError = false
             notice = "Your reply is ready — it sends once the core's text-box reply verb lands. The dialog stays queued."
         case .refused(let reason):
+            noticeIsError = true
             notice = reason
         }
     }
@@ -161,6 +163,7 @@ struct ScriptDialogView: View {
     private func reset() {
         text = ""
         notice = nil
+        noticeIsError = false
     }
 }
 
