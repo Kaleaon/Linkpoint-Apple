@@ -109,8 +109,8 @@ final class NavigationCoordinatorTests: XCTestCase {
         XCTAssertEqual(coordinator.teleportSession?.target, .landmark(id: "lm-uuid-123", name: "Sandbox Plaza"))
 
         let failedLandmark = TeleportSessionState(
-            destination: "Sandbox Plaza", target: .landmark(id: "lm-uuid-123", name: "Sandbox Plaza"),
-            phase: .failed, error: "Timed out", attemptId: coordinator.teleportSession?.attemptId ?? 1
+            destination: "Sandbox Plaza", target: .landmark(id: "lm-uuid-123", name: "Sandbox Plaza"), phase: .failed,
+            error: "Timed out", attemptId: coordinator.teleportSession?.attemptId ?? 1
         )
         coordinator.observeTeleportUpdate(failedLandmark)
         coordinator.retryTeleport()
@@ -122,8 +122,8 @@ final class NavigationCoordinatorTests: XCTestCase {
         XCTAssertEqual(driver.namedRegionCalls.count, 1)
         coordinator.observeTeleportUpdate(TeleportSessionState(
             destination: dest.toDisplayLabel(),
-            target: .namedRegion(regionName: "Morris", x: 100, y: 150, z: 30, gridHost: nil),
-            phase: .failed, error: "Region offline", attemptId: coordinator.teleportSession?.attemptId ?? 2
+            target: .namedRegion(regionName: "Morris", x: 100, y: 150, z: 30, gridHost: nil), phase: .failed,
+            error: "Region offline", attemptId: coordinator.teleportSession?.attemptId ?? 2
         ))
         coordinator.retryTeleport()
         XCTAssertEqual(driver.namedRegionCalls.count, 2)
@@ -284,14 +284,14 @@ final class NavigationCoordinatorTests: XCTestCase {
         engine.startWalkingTo(x: 200, y: 128, z: 25, label: "Plaza", from: (128, 128, 25))
         // Stationary across 3 ticks -> stalls.
         for i in 1...2 {
-            let step = engine.step(myPosition: (128, 128, 25), bodyYaw: 0, targetPosition: nil)
+            let step = engine.step(myPosition: (128, 128, 25), bodyYaw: 0)
             if case .steering = step {
                 XCTAssertLessThan(i, 3)
             } else {
                 XCTFail("Expected steering before stall timeout")
             }
         }
-        let stalled = engine.step(myPosition: (128, 128, 25), bodyYaw: 0, targetPosition: nil)
+        let stalled = engine.step(myPosition: (128, 128, 25), bodyYaw: 0)
         if case .stalled(let msg) = stalled {
             XCTAssertTrue(msg.contains("unable to reach"))
         } else {
