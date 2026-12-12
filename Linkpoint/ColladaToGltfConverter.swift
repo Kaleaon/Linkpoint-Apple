@@ -97,15 +97,10 @@ enum ColladaToGltfConverter {
         let started = Date()
         guard !daeBytes.isEmpty else { throw AssetUploadError.emptyPayload }
 
-        // Hardening: XmlElement.parse enforces full-payload encoding-aware
-        // DOCTYPE/ENTITY rejection, XMLParserDelegate DTD abort callbacks,
-        // and XML byte/element/depth/text resource caps.
-        let doc: XmlElement
-        do {
-            doc = try XmlElement.parse(daeBytes)
-        } catch {
-            throw AssetUploadError.conversionFailed("Invalid Collada (.dae) XML: \(error.localizedDescription)")
-        }
+        let doc = try ColladaMeshParser.parseXmlDocument(
+            daeBytes,
+            wrapError: AssetUploadError.conversionFailed
+        )
 
         // 1. Parse <asset> metadata.
         let assetEl = doc.descendants(named: "asset").first
@@ -175,209 +170,25 @@ enum ColladaToGltfConverter {
             let submesh: SubmeshInput
             let materialIndex: Int?
         }
-        var primitives: [PrimitiveWithMaterial] = []
-        let geometries = doc.descendants(named: "geometry")
-        for (gIdx, geomEl) in geometries.enumerated() {
-            let geomName = geomEl.attributes["name"].flatMap { $0.isEmpty ? nil : $0 }
-                ?? geomEl.attributes["id"].flatMap { $0.isEmpty ? nil : $0 }
-                ?? "Geometry #\(gIdx)"
-            guard let meshEl = geomEl.firstChild(named: "mesh") else { continue }
-
-            var floatArrays: [String: (values: [Float], stride: Int)] = [:]
-            for src in meshEl.children(named: "source") {
-                guard let srcId = src.attributes["id"], !srcId.isEmpty else { continue }
-                guard let fa = src.firstChild(named: "float_array") else { continue }
-                let floats = try parseFloatList(fa.text)
-                let accessor = src.firstChild(named: "technique_common")?.firstChild(named: "accessor")
-                let stride: Int
-                if let strideRaw = accessor?.attributes["stride"] {
-                    guard let parsedStride = Int(strideRaw), parsedStride > 0 else {
-                        throw AssetUploadError.conversionFailed("Invalid Collada accessor stride '\(strideRaw)'")
-                    }
-                    stride = parsedStride
-                } else {
-                    stride = 3
-                }
-                if !floats.isEmpty { floatArrays[srcId] = (floats, stride) }
+        let parseOptions = ColladaMeshParser.Options(
+            scale: scale,
+            rotateZUp: rotateZUp,
+            rotateXUp: rotateXUp,
+            mapVertexNormalAndUv: true,
+            renormalizeProvidedNormals: true,
+            zeroNormalFallback: SceneMath.Vec3(0, 1, 0)
+        )
+        let primitives: [PrimitiveWithMaterial] = try ColladaMeshParser
+            .parseGeometries(
+                in: doc,
+                options: parseOptions,
+                wrapError: AssetUploadError.conversionFailed
+            )
+            .map { parsed in
+                let matIdx = symbolToMaterialIdx[parsed.materialSymbol]
+                    ?? materialIndexById[parsed.materialSymbol]
+                return PrimitiveWithMaterial(submesh: parsed.submesh, materialIndex: matIdx)
             }
-
-            var vertexPosMap: [String: String] = [:]
-            var vertexNormMap: [String: String] = [:]
-            var vertexUvMap: [String: String] = [:]
-            for vertsEl in meshEl.children(named: "vertices") {
-                guard let vid = vertsEl.attributes["id"], !vid.isEmpty else { continue }
-                for inp in vertsEl.children(named: "input") {
-                    guard let refRaw = inp.attributes["source"], !refRaw.isEmpty else { continue }
-                    let ref = refRaw.hasPrefix("#") ? String(refRaw.dropFirst()) : refRaw
-                    switch inp.attributes["semantic"] {
-                    case "POSITION": vertexPosMap[vid] = ref
-                    case "NORMAL": vertexNormMap[vid] = ref
-                    case "TEXCOORD": if vertexUvMap[vid] == nil { vertexUvMap[vid] = ref }
-                    default: break
-                    }
-                }
-            }
-
-            let primGroups = meshEl.children(named: "triangles") + meshEl.children(named: "polylist")
-            for (pIdx, pg) in primGroups.enumerated() {
-                let inputs = pg.children(named: "input")
-                guard !inputs.isEmpty else { continue }
-                var maxOffset = 0
-                var posSrcId: String?; var posOffset = -1
-                var normSrcId: String?; var normOffset = -1
-                var uvSrcId: String?; var uvOffset = -1
-                for inp in inputs {
-                    let sem = inp.attributes["semantic"] ?? ""
-                    let off: Int
-                    if let offRaw = inp.attributes["offset"] {
-                        guard let parsedOff = Int(offRaw), parsedOff >= 0 else {
-                            throw AssetUploadError.conversionFailed("Invalid Collada input offset '\(offRaw)'")
-                        }
-                        off = parsedOff
-                    } else {
-                        off = 0
-                    }
-                    maxOffset = max(maxOffset, off)
-                    let rawSrcRaw = inp.attributes["source"] ?? ""
-                    let rawSrc = rawSrcRaw.hasPrefix("#") ? String(rawSrcRaw.dropFirst()) : rawSrcRaw
-                    switch sem {
-                    case "VERTEX":
-                        posSrcId = vertexPosMap[rawSrc] ?? rawSrc
-                        posOffset = off
-                        if normSrcId == nil, let mapped = vertexNormMap[rawSrc] {
-                            normSrcId = mapped; normOffset = off
-                        }
-                        if uvSrcId == nil, let mapped = vertexUvMap[rawSrc] {
-                            uvSrcId = mapped; uvOffset = off
-                        }
-                    case "POSITION": posSrcId = rawSrc; posOffset = off
-                    case "NORMAL": normSrcId = rawSrc; normOffset = off
-                    case "TEXCOORD":
-                        if uvSrcId == nil { uvSrcId = rawSrc; uvOffset = off }
-                    default: break
-                    }
-                }
-                guard let posSrcId, posOffset >= 0, let posData = floatArrays[posSrcId] else { continue }
-                let normData = normSrcId.flatMap { floatArrays[$0] }
-                let uvData = uvSrcId.flatMap { floatArrays[$0] }
-                let (stride, strideOverflow) = maxOffset.addingReportingOverflow(1)
-                guard !strideOverflow, stride > 0 else {
-                    throw AssetUploadError.conversionFailed("Invalid Collada input stride")
-                }
-                let (minIndexCount, minCountOverflow) = stride.multipliedReportingOverflow(by: 3)
-                guard !minCountOverflow else {
-                    throw AssetUploadError.conversionFailed("Collada input stride overflow")
-                }
-
-                let rawIndices = parseIntList(pg.firstChild(named: "p")?.text ?? "")
-                guard rawIndices.count >= minIndexCount else { continue }
-                let vcountList: [Int] = pg.name == "polylist"
-                    ? parseIntList(pg.firstChild(named: "vcount")?.text ?? "") : []
-
-                let cornerCount = rawIndices.count / stride
-                var triCorners: [Int] = []
-                triCorners.reserveCapacity(cornerCount)
-                if vcountList.isEmpty {
-                    for c in 0..<(cornerCount - (cornerCount % 3)) { triCorners.append(c) }
-                } else {
-                    var cursor = 0
-                    for vc in vcountList {
-                        guard vc >= 0 else {
-                            throw AssetUploadError.conversionFailed("Negative Collada polylist vcount \(vc)")
-                        }
-                        let (nextCursor, cursorOverflow) = cursor.addingReportingOverflow(vc)
-                        if cursorOverflow || nextCursor > cornerCount { break }
-                        if vc >= 3 {
-                            for k in 1..<(vc - 1) {
-                                triCorners.append(cursor)
-                                triCorners.append(cursor + k)
-                                triCorners.append(cursor + k + 1)
-                            }
-                        }
-                        cursor = nextCursor
-                    }
-                }
-                guard triCorners.count >= 3 else { continue }
-
-                var vertKeyMap: [VertexCornerKey: Int] = [:]
-                vertKeyMap.reserveCapacity(triCorners.count)
-                var outPos: [Float] = []
-                var outNorm: [Float] = []
-                var outUv: [Float] = []
-                var outIdx: [Int] = Array(repeating: 0, count: triCorners.count)
-
-                for (i, corner) in triCorners.enumerated() {
-                    let base = corner * stride
-                    let pi = rawIndices[base + posOffset]
-                    guard pi >= 0 else {
-                        throw AssetUploadError.conversionFailed("Negative position index \(pi) in Collada <p>")
-                    }
-                    let ni: Int
-                    if normOffset >= 0 {
-                        let rawNi = rawIndices[base + normOffset]
-                        guard rawNi >= 0 else {
-                            throw AssetUploadError.conversionFailed("Negative normal index \(rawNi) in Collada <p>")
-                        }
-                        ni = rawNi
-                    } else {
-                        ni = -1
-                    }
-                    let ui: Int
-                    if uvOffset >= 0 {
-                        let rawUi = rawIndices[base + uvOffset]
-                        guard rawUi >= 0 else {
-                            throw AssetUploadError.conversionFailed("Negative texcoord index \(rawUi) in Collada <p>")
-                        }
-                        ui = rawUi
-                    } else {
-                        ui = -1
-                    }
-                    let key = VertexCornerKey(positionIndex: pi, normalIndex: ni, uvIndex: ui)
-                    if let mapped = vertKeyMap[key] {
-                        outIdx[i] = mapped
-                        continue
-                    }
-                    let idx = vertKeyMap.count
-                    vertKeyMap[key] = idx
-                    let pStride = posData.stride
-                    let rx = safeFloat(posData.values, index: pi, stride: pStride, component: 0, default: 0) * scale
-                    let ry = safeFloat(posData.values, index: pi, stride: pStride, component: 1, default: 0) * scale
-                    let rz = safeFloat(posData.values, index: pi, stride: pStride, component: 2, default: 0) * scale
-                    guard rx.isFinite, ry.isFinite, rz.isFinite else {
-                        throw AssetUploadError.conversionFailed("Non-finite vertex position in Collada geometry")
-                    }
-                    transformVec3(rx, ry, rz, rotateZUp: rotateZUp, rotateXUp: rotateXUp, into: &outPos)
-
-                    if let normData, ni >= 0 {
-                        let nStride = normData.stride
-                        let nx = safeFloat(normData.values, index: ni, stride: nStride, component: 0, default: 0)
-                        let ny = safeFloat(normData.values, index: ni, stride: nStride, component: 1, default: 0)
-                        let nz = safeFloat(normData.values, index: ni, stride: nStride, component: 2, default: 1)
-                        transformVec3(nx, ny, nz, rotateZUp: rotateZUp, rotateXUp: rotateXUp, into: &outNorm)
-                    }
-                    if let uvData, ui >= 0 {
-                        let uStride = uvData.stride
-                        outUv.append(safeFloat(uvData.values, index: ui, stride: uStride, component: 0, default: 0))
-                        outUv.append(safeFloat(uvData.values, index: ui, stride: uStride, component: 1, default: 0))
-                    }
-                    outIdx[i] = idx
-                }
-
-                let posArr = outPos
-                let normArr: [Float] = outNorm.count == posArr.count
-                    ? normalizeVec3Array(outNorm) : computeNormals(posArr, indices: outIdx)
-                let uvArr: [Float] = outUv.count == (posArr.count / 3) * 2
-                    ? outUv : [Float](repeating: 0, count: (posArr.count / 3) * 2)
-
-                let matSym = pg.attributes["material"] ?? ""
-                let matIdx = symbolToMaterialIdx[matSym] ?? materialIndexById[matSym]
-                primitives.append(PrimitiveWithMaterial(
-                    submesh: SubmeshInput(name: "\(geomName) #\(pIdx)", positions: posArr, normals: normArr, uvs: uvArr, indices: outIdx),
-                    materialIndex: matIdx
-                ))
-            }
-        }
-
         guard !primitives.isEmpty else { throw AssetUploadError.noTriangulatedGeometry }
 
         let modelName: String = {
@@ -632,8 +443,12 @@ enum ColladaToGltfConverter {
                   let tech = profile.firstChild(named: "technique") else { continue }
             guard let shader = tech.firstChild(named: "phong") ?? tech.firstChild(named: "blinn")
                     ?? tech.firstChild(named: "lambert") ?? tech.firstChild(named: "constant") else { continue }
-            let diffuseColor = try (shader.firstChild(named: "diffuse")?.firstChild(named: "color")).map { try parseFloatList($0.text) }
-            let emissionColor = try (shader.firstChild(named: "emission")?.firstChild(named: "color")).map { try parseFloatList($0.text) }
+            let diffuseColor = try (shader.firstChild(named: "diffuse")?.firstChild(named: "color")).map {
+                try ColladaMeshParser.parseFloatList($0.text, wrapError: AssetUploadError.conversionFailed)
+            }
+            let emissionColor = try (shader.firstChild(named: "emission")?.firstChild(named: "color")).map {
+                try ColladaMeshParser.parseFloatList($0.text, wrapError: AssetUploadError.conversionFailed)
+            }
             let shininess: Float?
             if let shininessText = shader.firstChild(named: "shininess")?.firstChild(named: "float")?.text
                 .trimmingCharacters(in: .whitespacesAndNewlines),
@@ -677,6 +492,340 @@ enum ColladaToGltfConverter {
 
     // MARK: - Vector helpers (trunk spellings kept)
 
+    // Cycle 460: central SceneMath (Android PR #116);
+    // Collada fallback is +Y, eps 1e-12, as before.
+    static func normalizeVec3Array(_ n: [Float]) -> [Float] {
+        var n = n
+        SceneMath.normalizeVec3Array(
+            &n, eps: 1e-12, fallback: SceneMath.Vec3(0, 1, 0))
+        return n
+    }
+
+    static func computeNormals(_ p: [Float], indices idx: [Int]) -> [Float] {
+        SceneMath.computeSmoothNormals(
+            positions: p, indices: idx,
+            eps: 1e-12, fallback: SceneMath.Vec3(0, 1, 0))
+    }
+
+    private static func clamp01(_ v: Float) -> Float { max(0, min(1, v)) }
+}
+
+// MARK: - Shared COLLADA XML & geometry parser
+
+/// Module-private COLLADA (`.dae`) XML hardening and geometry parser shared by
+/// `ColladaToGltfConverter` and `MeshUploadEncoder`.
+enum ColladaMeshParser {
+
+    struct Options {
+        var scale: Float = 1
+        var rotateZUp: Bool = false
+        var rotateXUp: Bool = false
+        var mapVertexNormalAndUv: Bool = false
+        var renormalizeProvidedNormals: Bool = false
+        var zeroNormalFallback: SceneMath.Vec3 = SceneMath.Vec3(0, 0, 1)
+    }
+
+    struct ParsedPrimitive {
+        let submesh: SubmeshInput
+        let materialSymbol: String
+    }
+
+    /// Parse raw XML bytes into an `XmlElement` tree. `XmlElement.parse`
+    /// enforces full-payload encoding-aware DOCTYPE/ENTITY rejection,
+    /// XMLParserDelegate DTD abort callbacks, and XML byte/element/depth/text
+    /// resource caps.
+    static func parseXmlDocument(
+        _ xmlBytes: Data,
+        wrapError: (String) -> Error
+    ) throws -> XmlElement {
+        do {
+            return try XmlElement.parse(xmlBytes)
+        } catch {
+            throw wrapError("Invalid Collada (.dae) XML: \(error.localizedDescription)")
+        }
+    }
+
+    /// Parse all `<geometry>` elements in `doc`, triangulating `<triangles>` and
+    /// `<polylist>` primitives and deduplicating vertices by `pi/ni/ui`.
+    static func parseGeometries(
+        in doc: XmlElement,
+        options: Options = Options(),
+        wrapError: (String) -> Error = AssetUploadError.conversionFailed
+    ) throws -> [ParsedPrimitive] {
+        var primitives: [ParsedPrimitive] = []
+        let geometries = doc.descendants(named: "geometry")
+        for (gIdx, geomEl) in geometries.enumerated() {
+            let geomName = geomEl.attributes["name"].flatMap { $0.isEmpty ? nil : $0 }
+                ?? geomEl.attributes["id"].flatMap { $0.isEmpty ? nil : $0 }
+                ?? "Geometry #\(gIdx)"
+            guard let meshEl = geomEl.firstChild(named: "mesh") else { continue }
+
+            var floatArrays: [String: (values: [Float], stride: Int)] = [:]
+            for src in meshEl.children(named: "source") {
+                guard let srcId = src.attributes["id"], !srcId.isEmpty,
+                      let fa = src.firstChild(named: "float_array") else { continue }
+                let floats = try parseFloatList(fa.text, wrapError: wrapError)
+                let accessor = src.firstChild(named: "technique_common")?.firstChild(named: "accessor")
+                let stride: Int
+                if let strideRaw = accessor?.attributes["stride"] {
+                    guard let parsedStride = Int(strideRaw), parsedStride > 0 else {
+                        throw wrapError("Invalid Collada accessor stride '\(strideRaw)'")
+                    }
+                    stride = parsedStride
+                } else {
+                    stride = 3
+                }
+                if !floats.isEmpty { floatArrays[srcId] = (floats, stride) }
+            }
+
+            var vertexPosMap: [String: String] = [:]
+            var vertexNormMap: [String: String] = [:]
+            var vertexUvMap: [String: String] = [:]
+            for vertsEl in meshEl.children(named: "vertices") {
+                guard let vid = vertsEl.attributes["id"], !vid.isEmpty else { continue }
+                for inp in vertsEl.children(named: "input") {
+                    guard let refRaw = inp.attributes["source"], !refRaw.isEmpty else { continue }
+                    let ref = refRaw.hasPrefix("#") ? String(refRaw.dropFirst()) : refRaw
+                    switch inp.attributes["semantic"] {
+                    case "POSITION":
+                        vertexPosMap[vid] = ref
+                    case "NORMAL":
+                        if options.mapVertexNormalAndUv {
+                            vertexNormMap[vid] = ref
+                        }
+                    case "TEXCOORD":
+                        if options.mapVertexNormalAndUv && vertexUvMap[vid] == nil {
+                            vertexUvMap[vid] = ref
+                        }
+                    default:
+                        break
+                    }
+                }
+            }
+
+            let primGroups = meshEl.children(named: "triangles") + meshEl.children(named: "polylist")
+            for (pIdx, pg) in primGroups.enumerated() {
+                let inputs = pg.children(named: "input")
+                guard !inputs.isEmpty else { continue }
+                var maxOffset = 0
+                var posSrcId: String?; var posOffset = -1
+                var normSrcId: String?; var normOffset = -1
+                var uvSrcId: String?; var uvOffset = -1
+                for inp in inputs {
+                    let sem = inp.attributes["semantic"] ?? ""
+                    let off: Int
+                    if let offRaw = inp.attributes["offset"] {
+                        guard let parsedOff = Int(offRaw), parsedOff >= 0 else {
+                            throw wrapError("Invalid Collada input offset '\(offRaw)'")
+                        }
+                        off = parsedOff
+                    } else {
+                        off = 0
+                    }
+                    maxOffset = max(maxOffset, off)
+                    let rawSrcRaw = inp.attributes["source"] ?? ""
+                    let rawSrc = rawSrcRaw.hasPrefix("#") ? String(rawSrcRaw.dropFirst()) : rawSrcRaw
+                    switch sem {
+                    case "VERTEX":
+                        posSrcId = vertexPosMap[rawSrc] ?? rawSrc
+                        posOffset = off
+                        if options.mapVertexNormalAndUv {
+                            if normSrcId == nil, let mapped = vertexNormMap[rawSrc] {
+                                normSrcId = mapped; normOffset = off
+                            }
+                            if uvSrcId == nil, let mapped = vertexUvMap[rawSrc] {
+                                uvSrcId = mapped; uvOffset = off
+                            }
+                        }
+                    case "POSITION": posSrcId = rawSrc; posOffset = off
+                    case "NORMAL": normSrcId = rawSrc; normOffset = off
+                    case "TEXCOORD":
+                        if uvSrcId == nil { uvSrcId = rawSrc; uvOffset = off }
+                    default: break
+                    }
+                }
+                guard let posSrcId, posOffset >= 0, let posData = floatArrays[posSrcId] else { continue }
+                let normData = normSrcId.flatMap { floatArrays[$0] }
+                let uvData = uvSrcId.flatMap { floatArrays[$0] }
+                let (stride, strideOverflow) = maxOffset.addingReportingOverflow(1)
+                guard !strideOverflow, stride > 0 else {
+                    throw wrapError("Invalid Collada input stride")
+                }
+                let (minIndexCount, minCountOverflow) = stride.multipliedReportingOverflow(by: 3)
+                guard !minCountOverflow else {
+                    throw wrapError("Collada input stride overflow")
+                }
+
+                let rawIndices = parseIntList(pg.firstChild(named: "p")?.text ?? "")
+                guard rawIndices.count >= minIndexCount else { continue }
+                let vcountList: [Int] = pg.name == "polylist"
+                    ? parseIntList(pg.firstChild(named: "vcount")?.text ?? "") : []
+
+                let cornerCount = rawIndices.count / stride
+                var triCorners: [Int] = []
+                triCorners.reserveCapacity(cornerCount)
+                if vcountList.isEmpty {
+                    for c in 0..<(cornerCount - (cornerCount % 3)) { triCorners.append(c) }
+                } else {
+                    var cursor = 0
+                    for vc in vcountList {
+                        guard vc >= 0 else {
+                            throw wrapError("Negative Collada polylist vcount \(vc)")
+                        }
+                        let (nextCursor, cursorOverflow) = cursor.addingReportingOverflow(vc)
+                        if cursorOverflow || nextCursor > cornerCount { break }
+                        if vc >= 3 {
+                            for k in 1..<(vc - 1) {
+                                triCorners.append(cursor)
+                                triCorners.append(cursor + k)
+                                triCorners.append(cursor + k + 1)
+                            }
+                        }
+                        cursor = nextCursor
+                    }
+                }
+                guard triCorners.count >= 3 else { continue }
+
+                var vertKeyMap: [VertexCornerKey: Int] = [:]
+                vertKeyMap.reserveCapacity(triCorners.count)
+                var outPos: [Float] = []
+                var outNorm: [Float] = []
+                var outUv: [Float] = []
+                var outIdx: [Int] = Array(repeating: 0, count: triCorners.count)
+
+                for (i, corner) in triCorners.enumerated() {
+                    let base = corner * stride
+                    let pi = rawIndices[base + posOffset]
+                    guard pi >= 0 else {
+                        throw wrapError("Negative position index \(pi) in Collada <p>")
+                    }
+                    let ni: Int
+                    if normOffset >= 0 {
+                        let rawNi = rawIndices[base + normOffset]
+                        guard rawNi >= 0 else {
+                            throw wrapError("Negative normal index \(rawNi) in Collada <p>")
+                        }
+                        ni = rawNi
+                    } else {
+                        ni = -1
+                    }
+                    let ui: Int
+                    if uvOffset >= 0 {
+                        let rawUi = rawIndices[base + uvOffset]
+                        guard rawUi >= 0 else {
+                            throw wrapError("Negative texcoord index \(rawUi) in Collada <p>")
+                        }
+                        ui = rawUi
+                    } else {
+                        ui = -1
+                    }
+                    let key = VertexCornerKey(positionIndex: pi, normalIndex: ni, uvIndex: ui)
+                    if let mapped = vertKeyMap[key] {
+                        outIdx[i] = mapped
+                        continue
+                    }
+                    let idx = vertKeyMap.count
+                    vertKeyMap[key] = idx
+                    let pStride = posData.stride
+                    let rx = safeFloat(posData.values, index: pi, stride: pStride, component: 0, default: 0) * options.scale
+                    let ry = safeFloat(posData.values, index: pi, stride: pStride, component: 1, default: 0) * options.scale
+                    let rz = safeFloat(posData.values, index: pi, stride: pStride, component: 2, default: 0) * options.scale
+                    guard rx.isFinite, ry.isFinite, rz.isFinite else {
+                        throw wrapError("Non-finite vertex position in Collada geometry")
+                    }
+                    transformVec3(rx, ry, rz, rotateZUp: options.rotateZUp, rotateXUp: options.rotateXUp, into: &outPos)
+
+                    if let normData, ni >= 0 {
+                        let nStride = normData.stride
+                        let nx = safeFloat(normData.values, index: ni, stride: nStride, component: 0, default: 0)
+                        let ny = safeFloat(normData.values, index: ni, stride: nStride, component: 1, default: 0)
+                        let nz = safeFloat(normData.values, index: ni, stride: nStride, component: 2, default: 1)
+                        transformVec3(nx, ny, nz, rotateZUp: options.rotateZUp, rotateXUp: options.rotateXUp, into: &outNorm)
+                    }
+                    if let uvData, ui >= 0 {
+                        let uStride = uvData.stride
+                        outUv.append(safeFloat(uvData.values, index: ui, stride: uStride, component: 0, default: 0))
+                        outUv.append(safeFloat(uvData.values, index: ui, stride: uStride, component: 1, default: 0))
+                    }
+                    outIdx[i] = idx
+                }
+
+                let posArr = outPos
+                let normArr: [Float]
+                if outNorm.count == posArr.count {
+                    if options.renormalizeProvidedNormals {
+                        var normalized = outNorm
+                        SceneMath.normalizeVec3Array(
+                            &normalized,
+                            eps: 1e-12,
+                            fallback: options.zeroNormalFallback
+                        )
+                        normArr = normalized
+                    } else {
+                        normArr = outNorm
+                    }
+                } else {
+                    normArr = SceneMath.computeSmoothNormals(
+                        positions: posArr,
+                        indices: outIdx,
+                        eps: 1e-12,
+                        fallback: options.zeroNormalFallback
+                    )
+                }
+                let uvArr: [Float] = outUv.count == (posArr.count / 3) * 2
+                    ? outUv : [Float](repeating: 0, count: (posArr.count / 3) * 2)
+
+                let matSym = pg.attributes["material"] ?? ""
+                primitives.append(ParsedPrimitive(
+                    submesh: SubmeshInput(
+                        name: "\(geomName) #\(pIdx)",
+                        positions: posArr,
+                        normals: normArr,
+                        uvs: uvArr,
+                        indices: outIdx
+                    ),
+                    materialSymbol: matSym
+                ))
+            }
+        }
+        return primitives
+    }
+
+    static func parseFloatList(
+        _ raw: String,
+        wrapError: (String) -> Error = AssetUploadError.conversionFailed
+    ) throws -> [Float] {
+        var out: [Float] = []
+        for token in raw.split(whereSeparator: { $0.isWhitespace }) {
+            if let value = Float(token) {
+                guard value.isFinite else {
+                    throw wrapError("Non-finite float value '\(token)' in Collada XML")
+                }
+                out.append(value)
+            }
+        }
+        return out
+    }
+
+    static func parseIntList(_ raw: String) -> [Int] {
+        raw.split { $0.isWhitespace }.compactMap { Int($0) }
+    }
+
+    private static func safeFloat(
+        _ values: [Float],
+        index: Int,
+        stride: Int,
+        component: Int,
+        default fallback: Float = 0
+    ) -> Float {
+        guard index >= 0, stride > 0, component >= 0 else { return fallback }
+        let (base, mulOverflow) = index.multipliedReportingOverflow(by: stride)
+        guard !mulOverflow else { return fallback }
+        let (pos, addOverflow) = base.addingReportingOverflow(component)
+        guard !addOverflow, pos >= 0, pos < values.count else { return fallback }
+        return values[pos]
+    }
+
     private static func transformVec3(
         _ x: Float, _ y: Float, _ z: Float,
         rotateZUp: Bool, rotateXUp: Bool, into dst: inout [Float]
@@ -696,55 +845,6 @@ enum ColladaToGltfConverter {
             dst.append(y)
             dst.append(z)
         }
-    }
-
-    // Cycle 460: central SceneMath (Android PR #116);
-    // Collada fallback is +Y, eps 1e-12, as before.
-    static func normalizeVec3Array(_ n: [Float]) -> [Float] {
-        var n = n
-        SceneMath.normalizeVec3Array(
-            &n, eps: 1e-12, fallback: SceneMath.Vec3(0, 1, 0))
-        return n
-    }
-
-    static func computeNormals(_ p: [Float], indices idx: [Int]) -> [Float] {
-        SceneMath.computeSmoothNormals(
-            positions: p, indices: idx,
-            eps: 1e-12, fallback: SceneMath.Vec3(0, 1, 0))
-    }
-
-    private static func clamp01(_ v: Float) -> Float { max(0, min(1, v)) }
-
-    private static func safeFloat(
-        _ values: [Float],
-        index: Int,
-        stride: Int,
-        component: Int,
-        default fallback: Float = 0
-    ) -> Float {
-        guard index >= 0, stride > 0, component >= 0 else { return fallback }
-        let (base, mulOverflow) = index.multipliedReportingOverflow(by: stride)
-        guard !mulOverflow else { return fallback }
-        let (pos, addOverflow) = base.addingReportingOverflow(component)
-        guard !addOverflow, pos >= 0, pos < values.count else { return fallback }
-        return values[pos]
-    }
-
-    private static func parseFloatList(_ raw: String) throws -> [Float] {
-        var out: [Float] = []
-        for token in raw.split(whereSeparator: { $0.isWhitespace }) {
-            if let value = Float(token) {
-                guard value.isFinite else {
-                    throw AssetUploadError.conversionFailed("Non-finite float value '\(token)' in Collada XML")
-                }
-                out.append(value)
-            }
-        }
-        return out
-    }
-
-    private static func parseIntList(_ raw: String) -> [Int] {
-        raw.split { $0.isWhitespace }.compactMap { Int($0) }
     }
 }
 
