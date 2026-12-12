@@ -24,7 +24,11 @@
 // 22510a82 (blob bda7b232…).
 
 import XCTest
+#if canImport(LinkpointCore)
+@testable import LinkpointCore
+#else
 @testable import Linkpoint
+#endif
 
 final class ThemeData370Tests: XCTestCase {
 

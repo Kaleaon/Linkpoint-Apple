@@ -36,7 +36,7 @@ import SwiftUI
 /// the organisation actions for one folder or item at a time.
 struct InventoryView: View {
     var embeddedInNavigationStack: Bool = false
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @State private var path: [UUID] = []
     @State private var filterQuery = ""
     // Mirror cycle 140: the active filter tab — in-memory view
@@ -426,9 +426,8 @@ struct InventoryView: View {
                 onClose: { readingNotecard = nil })
         }
         .sheet(item: $previewingTexture) { item in
-            InventoryTexturePreviewView(item: item, loadImage: { _ in
-                // D342.3: no J2K fetch source on iOS yet.
-                .failure(TexturePreviewLoadError.noFetchSource)
+            InventoryTexturePreviewView(item: item, loadImage: { assetId in
+                await bridge.loadTexturePreview(assetId: assetId)
             }, onDismiss: { previewingTexture = nil })
         }
         .sheet(item: $notecardEditorMode) { mode in
@@ -448,8 +447,9 @@ struct InventoryView: View {
     }
 
     private var inventoryBody: some View {
-        VStack(spacing: 0) {
-            headerRow
+        let visible = self.visible
+        return VStack(spacing: 0) {
+            headerRow(visible: visible)
             if bridge.unpackProgress != .idle {
                 InventoryUnpackStatusBanner(
                     state: bridge.unpackProgress,
@@ -457,13 +457,11 @@ struct InventoryView: View {
                     onDeleteBox: { bridge.deleteUnpackedBox(localId: $0) })
             }
             InventoryWearablesNoticeBanner(controller: bridge.wearablesController)
-            searchField
+            searchField(isGlobalSearch: visible.isGlobalSearch)
             filterTabRow
             if let error {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(error)
-                        .font(.caption)
-                        .foregroundStyle(.red)
+                    AccessibleStatusBanner(error, role: .error, font: .caption)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     if canRetryInventoryLoad {
                         Button("Retry") { inventoryLoadAttempt += 1 }
@@ -478,7 +476,7 @@ struct InventoryView: View {
             if visible.folders.isEmpty && visible.items.isEmpty && !loading && error == nil {
                 emptyState
             } else {
-                entryList
+                entryList(visible: visible)
             }
             if isSelecting {
                 bulkActionToolbar
@@ -490,7 +488,7 @@ struct InventoryView: View {
 
     // MARK: - Header, search, list
 
-    private var headerRow: some View {
+    private func headerRow(visible: InventoryVisibleEntries) -> some View {
         HStack {
             if !path.isEmpty && !visible.isGlobalSearch {
                 Button {
@@ -504,7 +502,7 @@ struct InventoryView: View {
             if loading || mutationBusy {
                 ProgressView()
                     .padding(.trailing, 8)
-                    .accessibilityLabel("Loading inventory")
+                    .linkpointLoadingStatus(mutationBusy ? "Updating inventory" : "Loading inventory")
             }
             Spacer()
             if isTrash && bridge.supportsPurgeInventoryFolder, let folder = currentFolder {
@@ -512,7 +510,7 @@ struct InventoryView: View {
                     confirmEmptyTrashFolder = folder
                 } label: {
                     Label("Empty Trash", systemImage: "trash.slash")
-                        .font(.subheadline)
+                        .linkpointFont(.subheadline)
                         .frame(minHeight: 44)
                         .padding(.horizontal, 8)
                 }
@@ -550,7 +548,8 @@ struct InventoryView: View {
                 }
             } label: {
                 Text(isSelecting ? "Done" : "Select")
-                    .font(.subheadline.weight(.medium))
+                    .linkpointFont(.subheadline)
+                    .fontWeight(.medium)
                     .frame(minWidth: 44, minHeight: 44)
                     .padding(.horizontal, 4)
             }
@@ -560,7 +559,7 @@ struct InventoryView: View {
         .padding(.horizontal, 8)
     }
 
-    private var searchField: some View {
+    private func searchField(isGlobalSearch: Bool) -> some View {
         VStack(spacing: 4) {
             HStack {
                 Image(systemName: "magnifyingglass")
@@ -585,7 +584,7 @@ struct InventoryView: View {
             .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
             .padding(.horizontal, 16)
 
-            if visible.isGlobalSearch {
+            if isGlobalSearch {
                 deepSearchBanner
             }
         }
@@ -600,7 +599,7 @@ struct InventoryView: View {
                 ProgressView()
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Searching unloaded folders (\(deepSearchCompleted)/\(max(deepSearchTotal, deepSearchCompleted)))…")
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                     if deepSearchTotal > 0 {
                         ProgressView(value: Double(deepSearchCompleted), total: Double(max(deepSearchTotal, 1)))
@@ -610,7 +609,7 @@ struct InventoryView: View {
                 Button("Cancel", role: .cancel) {
                     cancelDeepSearch()
                 }
-                .font(.subheadline)
+                .linkpointFont(.subheadline)
                 .frame(minWidth: 44, minHeight: 44)
                 .accessibilityLabel("Cancel deep search")
                 .accessibilityIdentifier("inventory_deep_search_cancel")
@@ -625,7 +624,7 @@ struct InventoryView: View {
                         "Search \(unloadedCount) unloaded \(unloadedCount == 1 ? "folder" : "folders")",
                         systemImage: "arrow.down.circle"
                     )
-                    .font(.subheadline)
+                    .linkpointFont(.subheadline)
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 }
                 .accessibilityLabel("Search \(unloadedCount) unloaded folders")
@@ -643,7 +642,7 @@ struct InventoryView: View {
             Divider()
             HStack(spacing: 12) {
                 Text("\(bulkSelection.count) selected")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                 Spacer()
@@ -652,7 +651,7 @@ struct InventoryView: View {
                     moveRequest = .bulk(bulkSelection)
                 } label: {
                     Label("Move", systemImage: "folder")
-                        .font(.subheadline)
+                        .linkpointFont(.subheadline)
                         .frame(minHeight: 44)
                 }
                 .disabled(!hasSelection || mutationBusy)
@@ -678,7 +677,7 @@ struct InventoryView: View {
                     }
                 } label: {
                     Label("Trash", systemImage: "trash")
-                        .font(.subheadline)
+                        .linkpointFont(.subheadline)
                         .frame(minHeight: 44)
                 }
                 .disabled(!canTrash || mutationBusy)
@@ -689,7 +688,7 @@ struct InventoryView: View {
                     confirmBulkPermanentDelete = true
                 } label: {
                     Label("Delete", systemImage: "trash.fill")
-                        .font(.subheadline)
+                        .linkpointFont(.subheadline)
                         .frame(minHeight: 44)
                 }
                 .disabled(!canDelete || mutationBusy)
@@ -716,7 +715,7 @@ struct InventoryView: View {
                         filterTab = tab
                     } label: {
                         Text(tab.label)
-                            .font(.subheadline)
+                            .linkpointFont(.subheadline)
                             .padding(.horizontal, 12)
                             .padding(.vertical, 8)
                             .frame(minHeight: 44)
@@ -748,7 +747,7 @@ struct InventoryView: View {
         return VStack(spacing: 8) {
             Spacer()
             Text(message)
-                .font(.body)
+                .linkpointFont(.body)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 32)
@@ -756,21 +755,22 @@ struct InventoryView: View {
         }
     }
 
-    private var entryList: some View {
-        List {
+    private func entryList(visible: InventoryVisibleEntries) -> some View {
+        let isGlobalSearch = visible.isGlobalSearch
+        return List {
             ForEach(visible.folders) { folder in
                 let selectable = bulkSelection.canSelectFolder(folder.id, in: snapshot)
                 InventoryFolderRow(
                     folder: folder,
                     snapshot: snapshot,
-                    showLocation: visible.isGlobalSearch,
+                    showLocation: isGlobalSearch,
                     isSelecting: isSelecting,
                     isSelected: bulkSelection.contains(folderId: folder.id),
                     isSelectable: selectable,
                     onOpen: {
                         if isSelecting {
                             bulkSelection.toggleFolder(folder.id, in: snapshot)
-                        } else if visible.isGlobalSearch {
+                        } else if isGlobalSearch {
                             path = snapshot.navigationPathTo(folder.id)
                             filterQuery = ""
                         } else {
@@ -789,7 +789,7 @@ struct InventoryView: View {
                 InventoryItemRow(
                     item: item,
                     snapshot: snapshot,
-                    showLocation: visible.isGlobalSearch,
+                    showLocation: isGlobalSearch,
                     isFavourite: bridge.isInventoryFavourite(itemId: item.id),
                     isSelecting: isSelecting,
                     isSelected: bulkSelection.contains(itemId: item.id),
@@ -1037,70 +1037,52 @@ private struct InventoryFolderRow: View {
     let onOpenActions: () -> Void
 
     var body: some View {
-        AccessibleActionRow(customActions: isSelecting ? [] : [
-            AccessibleRowAction(name: "Folder actions", handler: onOpenActions)
-        ]) {
+        AccessibleActionRow(
+            accessibilityLabel: isSelecting && !isSelectable
+                ? "Protected system folder, \(folder.name), cannot be selected"
+                : "Folder, \(folder.name)",
+            action: {
+                if isSelecting && !isSelectable { return }
+                onOpen()
+            },
+            enabled: !(isSelecting && !isSelectable),
+            isSelected: isSelecting && isSelected,
+            secondaryActionName: isSelecting ? nil : "Folder actions",
+            secondaryAction: isSelecting ? nil : onOpenActions,
+            onLongPress: {
+                if isSelecting && !isSelectable { return }
+                onOpenActions()
+            }
+        ) {
             HStack(spacing: 12) {
-                Button(action: {
-                    if isSelecting && !isSelectable { return }
-                    onOpen()
-                }) {
-                    HStack(spacing: 12) {
-                        if isSelecting {
-                            if isSelectable {
-                                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                                    .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
-                                    .accessibilityHidden(true)
-                            } else {
-                                Image(systemName: "lock.fill")
-                                    .foregroundStyle(.tertiary)
-                                    .accessibilityHidden(true)
-                            }
-                        }
-                        Image(systemName: "folder.fill")
-                            .foregroundStyle(isSelecting && !isSelectable ? .tertiary : .secondary)
+                if isSelecting {
+                    if isSelectable {
+                        Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                            .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
                             .accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(folder.name)
-                                .lineLimit(1)
-                                .foregroundStyle(isSelecting && !isSelectable ? .secondary : .primary)
-                            if showLocation, let parentId = folder.parentId {
-                                Text(snapshot.folderBreadcrumb(parentId))
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                            }
-                        }
-                        Spacer()
+                    } else {
+                        Image(systemName: "lock.fill")
+                            .foregroundStyle(.tertiary)
+                            .accessibilityHidden(true)
                     }
-                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                .disabled(isSelecting && !isSelectable)
-                .accessibilityLabel(
-                    isSelecting && !isSelectable
-                        ? "Protected system folder, \(folder.name), cannot be selected"
-                        : "Folder, \(folder.name)"
-                )
-                .accessibilityAddTraits(isSelecting && isSelected ? .isSelected : [])
-                .simultaneousGesture(LongPressGesture().onEnded { _ in
-                    if isSelecting && !isSelectable { return }
-                    onOpenActions()
-                })
-
-                if !isSelecting {
-                    Button(action: onOpenActions) {
-                        Image(systemName: "ellipsis")
-                            .frame(
-                                minWidth: AccessibleControlsDefaults.minControlRowHeight,
-                                minHeight: AccessibleControlsDefaults.minControlRowHeight
-                            )
+                Image(systemName: "folder.fill")
+                    .foregroundStyle(isSelecting && !isSelectable ? .tertiary : .secondary)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(folder.name)
+                        .lineLimit(1)
+                        .foregroundStyle(isSelecting && !isSelectable ? .secondary : .primary)
+                    if showLocation, let parentId = folder.parentId {
+                        Text(snapshot.folderBreadcrumb(parentId))
+                            .linkpointFont(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
                     }
-                    .accessibilityLabel("Folder actions")
-                    .buttonStyle(.plain)
                 }
             }
+        } secondaryLabel: {
+            Image(systemName: "ellipsis")
         }
     }
 }
@@ -1138,52 +1120,36 @@ private struct InventoryItemRow: View {
     }
 
     var body: some View {
-        AccessibleActionRow(customActions: isSelecting ? [] : [
-            AccessibleRowAction(name: "Item actions", handler: onOpenActions)
-        ]) {
+        AccessibleActionRow(
+            accessibilityLabel: "\(InventoryActionLogic.assetTypeLabel(item.assetType)), \(item.name)",
+            action: onPrimaryTap,
+            isSelected: isSelecting && isSelected,
+            secondaryActionName: isSelecting ? nil : "Item actions",
+            secondaryAction: isSelecting ? nil : onOpenActions,
+            onLongPress: onOpenActions
+        ) {
             HStack(spacing: 12) {
-                Button(action: onPrimaryTap) {
-                    HStack(spacing: 12) {
-                        if isSelecting {
-                            Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                                .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
-                                .accessibilityHidden(true)
-                        }
-                        if let icon = leadingIcon {
-                            Image(systemName: icon)
-                                .foregroundStyle(.secondary)
-                                .accessibilityHidden(true)
-                        }
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text((isFavourite ? "★ " : "") + item.name)
-                                .lineLimit(1)
-                            Text(subtitle)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(2)
-                        }
-                        Spacer()
-                    }
-                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                    .contentShape(Rectangle())
+                if isSelecting {
+                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                        .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
+                        .accessibilityHidden(true)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("\(InventoryActionLogic.assetTypeLabel(item.assetType)), \(item.name)")
-                .accessibilityAddTraits(isSelecting && isSelected ? .isSelected : [])
-                .simultaneousGesture(LongPressGesture().onEnded { _ in onOpenActions() })
-
-                if !isSelecting {
-                    Button(action: onOpenActions) {
-                        Image(systemName: "ellipsis")
-                            .frame(
-                                minWidth: AccessibleControlsDefaults.minControlRowHeight,
-                                minHeight: AccessibleControlsDefaults.minControlRowHeight
-                            )
-                    }
-                    .accessibilityLabel("Item actions")
-                    .buttonStyle(.plain)
+                if let icon = leadingIcon {
+                    Image(systemName: icon)
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text((isFavourite ? "★ " : "") + item.name)
+                        .lineLimit(1)
+                    Text(subtitle)
+                        .linkpointFont(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
                 }
             }
+        } secondaryLabel: {
+            Image(systemName: "ellipsis")
         }
     }
 }
@@ -1194,7 +1160,7 @@ private struct InventoryItemRow: View {
 /// Rows follow the trunk's sheet order and the capabilities computed
 /// by `InventoryActionLogic.capabilitiesFor`.
 private struct InventoryActionSheetView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     let target: InventoryTarget
     let snapshot: InventorySnapshot
     let onWearOrAttach: (InventoryItemInfo, Bool) -> Void
@@ -1243,10 +1209,11 @@ private struct InventoryActionSheetView: View {
                 Section {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(target.name)
-                            .font(.headline)
+                            .linkpointFont(.headline)
                             .lineLimit(1)
+                            .linkpointHeading(.h2)
                         Text(meta)
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                             .lineLimit(2)
                     }
@@ -1280,7 +1247,7 @@ private struct InventoryActionSheetView: View {
                                         Text("Wear")
                                         if let subtitle = wearableSpec.wearSubtitle {
                                             Text(subtitle)
-                                                .font(.caption)
+                                                .linkpointFont(.caption)
                                                 .foregroundStyle(.secondary)
                                         }
                                     }
@@ -1299,7 +1266,7 @@ private struct InventoryActionSheetView: View {
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text("Take Off")
                                         Text(wearableSpec.takeOffSubtitle)
-                                            .font(.caption)
+                                            .linkpointFont(.caption)
                                             .foregroundStyle(
                                                 wearableSpec.isMandatoryBodyPart
                                                     ? Color.primary.opacity(
@@ -1394,7 +1361,7 @@ private struct InventoryActionSheetView: View {
                                 Label {
                                     Text(InventoryRefreshPolicy.rezInWorldTitle)
                                     Text(InventoryRefreshPolicy.rezInWorldSubtitle)
-                                        .font(.caption)
+                                        .linkpointFont(.caption)
                                         .foregroundStyle(.secondary)
                                 } icon: {
                                     Image(systemName: "cube")
@@ -1409,7 +1376,7 @@ private struct InventoryActionSheetView: View {
                                 Label {
                                     Text("Unpack Box (Rez & Copy Contents)")
                                     Text(InventoryRefreshPolicy.unpackSubtitle)
-                                        .font(.caption)
+                                        .linkpointFont(.caption)
                                         .foregroundStyle(.secondary)
                                 } icon: {
                                     Image(systemName: "archivebox")
@@ -1461,6 +1428,17 @@ private struct InventoryActionSheetView: View {
                             Label("Move to Trash", systemImage: "trash")
                         }
                     }
+                    if caps.canEmptyTrashWithConfirm && bridge.supportsPurgeInventoryFolder,
+                       case .folder(let folder) = target {
+                        Button(role: .destructive) {
+                            onEmptyTrashRequest(folder)
+                        } label: {
+                            Label("Empty Trash…", systemImage: "trash.slash")
+                                .frame(minHeight: 44)
+                        }
+                        .accessibilityLabel("Empty Trash")
+                        .accessibilityIdentifier("inventory_sheet_empty_trash")
+                    }
                     if caps.canDeletePermanentlyWithConfirm {
                         Button(role: .destructive) {
                             onDeletePermanentlyRequest(target)
@@ -1472,7 +1450,7 @@ private struct InventoryActionSheetView: View {
                 if caps.isProtectedSystemFolder && !caps.isTrashRootFolder {
                     Section {
                         Text("Protected system folders cannot be renamed, moved, or deleted.")
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -1484,7 +1462,7 @@ private struct InventoryActionSheetView: View {
                     if wearableSpec.isMandatoryBodyPart {
                         Section {
                             Text(wearableSpec.mandatoryRefusalNotice)
-                                .font(.caption)
+                                .linkpointFont(.caption)
                                 .foregroundStyle(
                                     Color.primary.opacity(
                                         AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha))
@@ -1547,7 +1525,13 @@ private struct InventoryMovePickerView: View {
         }
     }
 
-    private var destinations: [InventoryFolderInfo] {
+    private struct DestinationEntry: Identifiable {
+        let folder: InventoryFolderInfo
+        let breadcrumb: String
+        var id: UUID { folder.id }
+    }
+
+    private var destinations: [DestinationEntry] {
         let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         let eligible: [InventoryFolderInfo]
         switch request {
@@ -1558,14 +1542,20 @@ private struct InventoryMovePickerView: View {
         case .bulk(let selection):
             eligible = selection.eligibleMoveTargets(in: snapshot)
         }
-        return eligible.filter { dest in
-            q.isEmpty ||
-            dest.name.localizedCaseInsensitiveContains(q) ||
-            snapshot.folderBreadcrumb(dest.id).localizedCaseInsensitiveContains(q)
+        return eligible.compactMap { dest in
+            let breadcrumb = snapshot.folderBreadcrumb(dest.id)
+            guard q.isEmpty ||
+                dest.name.localizedCaseInsensitiveContains(q) ||
+                breadcrumb.localizedCaseInsensitiveContains(q)
+            else {
+                return nil
+            }
+            return DestinationEntry(folder: dest, breadcrumb: breadcrumb)
         }
     }
 
     var body: some View {
+        let destinations = self.destinations
         NavigationStack {
             VStack(spacing: 0) {
                 HStack {
@@ -1582,18 +1572,28 @@ private struct InventoryMovePickerView: View {
                 .padding(.vertical, 8)
                 if destinations.isEmpty {
                     Text("No matching destination folders.")
-                        .font(.body)
+                        .linkpointFont(.body)
                         .foregroundStyle(.secondary)
                         .padding()
                     Spacer()
                 } else {
-                    List(destinations) { dest in
+                    List(destinations) { entry in
+                        let dest = entry.folder
+                        let breadcrumb = entry.breadcrumb
                         let isCurrentParent = dest.id == currentParentId
-                        let breadcrumb = snapshot.folderBreadcrumb(dest.id)
-                        Button {
-                            guard !isCurrentParent else { return }
-                            onPick(dest)
-                        } label: {
+                        AccessibleActionRow(
+                            accessibilityLabel: isCurrentParent
+                                ? "\(breadcrumb), current folder"
+                                : "Move to \(breadcrumb)",
+                            accessibilityHint: isCurrentParent
+                                ? "Current parent folder, unavailable as a move destination."
+                                : "Double-tap to move here.",
+                            action: {
+                                guard !isCurrentParent else { return }
+                                onPick(dest)
+                            },
+                            enabled: !isCurrentParent
+                        ) {
                             HStack(spacing: 12) {
                                 Image(systemName: "folder.fill")
                                     .foregroundStyle(.secondary)
@@ -1604,27 +1604,12 @@ private struct InventoryMovePickerView: View {
                                     Text(isCurrentParent
                                          ? "\(breadcrumb) · Current folder"
                                          : breadcrumb)
-                                        .font(.caption)
+                                        .linkpointFont(.caption)
                                         .foregroundStyle(.secondary)
                                         .lineLimit(1)
                                 }
-                                Spacer()
                             }
-                            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                            .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
-                        .disabled(isCurrentParent)
-                        .accessibilityLabel(
-                            isCurrentParent
-                                ? "\(breadcrumb), current folder"
-                                : "Move to \(breadcrumb)"
-                        )
-                        .accessibilityHint(
-                            isCurrentParent
-                                ? "Current parent folder, unavailable as a move destination."
-                                : "Double-tap to move here."
-                        )
                     }
                     .listStyle(.plain)
                 }
@@ -1666,25 +1651,21 @@ private struct InventoryNotecardReaderView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     if loading {
-                        ProgressView("Loading notecard…")
-                            .frame(maxWidth: .infinity, alignment: .center)
+                        AccessibleLoadingRow("Loading notecard…")
                             .padding(.vertical, 24)
                     } else if let error {
-                        Text(error)
-                            .font(.body)
-                            .foregroundStyle(.red)
+                        AccessibleStatusBanner(error, role: .error, font: .body)
                         Button("Retry") { onRetry() }
                             .buttonStyle(.bordered)
                             .controlSize(.large)
                     } else {
                         Text((bodyText ?? "").isEmpty ? "This notecard is empty." : bodyText!)
-                            .font(.body)
+                            .linkpointFont(.body)
                             .foregroundStyle((bodyText ?? "").isEmpty ? .secondary : .primary)
                             .textSelection(.enabled)
                         if !slurls.isEmpty {
                             Divider()
-                            Text("Embedded SLurl Destinations")
-                                .font(.headline)
+                            AccessibleSectionHeader("Embedded SLurl Destinations")
                             ForEach(slurls, id: \.self) { dest in
                                 Button {
                                     onOpenSlurl(dest)
@@ -1726,7 +1707,7 @@ private struct InventoryWearablesNoticeBanner: View {
         if let notice = controller.lastNotice {
             HStack(alignment: .center, spacing: 8) {
                 Text(notice)
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.primary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Button("Dismiss") {
