@@ -37,3 +37,4 @@ Linkpoint/Frameworks/linkpoint_base.xcframework/
 build-appetize/
 build-test/
 *.appetize.zip
+*.appetize.zip.sha256

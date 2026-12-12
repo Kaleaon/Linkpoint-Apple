@@ -31,15 +31,36 @@ All four are fixed in the repo now (see the commit that added this file).
 
 Run the **Appetize package** workflow (`.github/workflows/appetize.yml`,
 also runs on pushes to `main` that touch `Linkpoint/` or `scripts/`).
-It runs on a macOS runner, builds the `linkpoint_base` XCFramework from
+The `package` job runs on a macOS runner under read-only `contents: read`
+permissions, builds the `linkpoint_base` XCFramework from
 `Kaleaon/linkpoint-base`, builds the simulator app unsigned, zips it,
-verifies it, and uploads **`Linkpoint.appetize.zip`** as the
-`linkpoint-appetize` artifact. Download the artifact, then upload it at
-https://appetize.io/upload
+generates `Linkpoint.appetize.zip.sha256`, verifies both the bundle and
+checksum, and uploads **`Linkpoint.appetize.zip`** and
+**`Linkpoint.appetize.zip.sha256`** together as the `linkpoint-appetize`
+artifact.
 
-If the repository secret `APPETIZE_API_TOKEN` is set, the workflow also
-uploads the zip to Appetize directly (creating a new app, or updating
-`APPETIZE_PUBLIC_KEY` when that secret is also set).
+On `main` and `workflow_dispatch` runs, a separate `attest-and-publish`
+job runs on `ubuntu-latest` to download `linkpoint-appetize`, re-verify
+the SHA-256 checksum, publish a GitHub build provenance attestation via
+`actions/attest-build-provenance`, record the SHA-256 digest in the
+workflow run summary, and — if the repository secret
+`APPETIZE_API_TOKEN` is set — upload the zip to Appetize directly
+(creating a new app, or updating `APPETIZE_PUBLIC_KEY` when that secret
+is also set).
+
+After downloading and extracting the `linkpoint-appetize` artifact,
+verify its integrity and provenance before uploading to
+https://appetize.io/upload:
+
+```sh
+# 1. Verify the SHA-256 checksum (macOS):
+shasum -a 256 -c Linkpoint.appetize.zip.sha256
+# Or on Linux:
+sha256sum -c Linkpoint.appetize.zip.sha256
+
+# 2. Verify the GitHub build provenance attestation (for main / workflow_dispatch builds):
+gh attestation verify Linkpoint.appetize.zip --repo Kaleaon/Linkpoint-Apple
+```
 
 ### Option B — On a Mac
 
@@ -48,7 +69,8 @@ uploads the zip to Appetize directly (creating a new app, or updating
 scripts/package-appetize.sh            # or: scripts/package-appetize.sh /path/to/linkpoint-base
 ```
 
-That produces `build-appetize/Linkpoint.appetize.zip` and verifies it.
+That produces `build-appetize/Linkpoint.appetize.zip` and
+`build-appetize/Linkpoint.appetize.zip.sha256`, then verifies both.
 The pieces, if you want them separately:
 
 - `scripts/build-linkpoint-base-xcframework.sh` — runs
@@ -61,7 +83,8 @@ The pieces, if you want them separately:
   -scheme Linkpoint -sdk iphonesimulator -configuration Debug
   CODE_SIGNING_ALLOWED=NO …`, then `zip -r Linkpoint.appetize.zip
   Linkpoint.app` from inside `Debug-iphonesimulator/` so the `.app`
-  sits at the **top level** of the zip (no wrapping folder).
+  sits at the **top level** of the zip (no wrapping folder), followed by
+  `shasum -a 256 Linkpoint.appetize.zip > Linkpoint.appetize.zip.sha256`.
 
 ### Verify any zip
 
@@ -69,21 +92,28 @@ The pieces, if you want them separately:
 scripts/verify-appetize-zip.sh build-appetize/Linkpoint.appetize.zip
 ```
 
-Checks: exactly one top-level `.app`, `CFBundleIdentifier` is
-`app.linkpoint.viewer`, version keys present (Appetize keys builds by
-`CFBundleShortVersionString` + `CFBundleVersion`), no `armv7`
-capability, executable present, and — on a Mac, via `otool` — that the
-binary's `LC_BUILD_VERSION` names a **simulator** platform. That last
-check matters: a device build and a simulator build are both arm64
-Mach-O, so `file` output alone does not prove which one you have.
+Checks: computes and prints the SHA-256 digest (and verifies the
+companion `Linkpoint.appetize.zip.sha256` file when present beside the
+zip, exiting non-zero on mismatch), confirms exactly one top-level
+`.app`, `CFBundleIdentifier` is `app.linkpoint.viewer`, version keys
+present (Appetize keys builds by `CFBundleShortVersionString` +
+`CFBundleVersion`), no `armv7` capability, executable present, and — on
+a Mac, via `otool` — that the binary's `LC_BUILD_VERSION` names a
+**simulator** platform. That last check matters: a device build and a
+simulator build are both arm64 Mach-O, so `file` output alone does not
+prove which one you have.
 
 ## Upload
 
-1. Go to https://appetize.io/upload and drop in
+1. Verify `Linkpoint.appetize.zip` with `shasum -a 256 -c Linkpoint.appetize.zip.sha256`
+   (or `sha256sum -c Linkpoint.appetize.zip.sha256` on Linux) and, for CI
+   builds from `main` or `workflow_dispatch`,
+   `gh attestation verify Linkpoint.appetize.zip --repo Kaleaon/Linkpoint-Apple`.
+2. Go to https://appetize.io/upload and drop in
    `Linkpoint.appetize.zip`.
-2. Appetize reads the bundle id / version from the `.app` and creates
+3. Appetize reads the bundle id / version from the `.app` and creates
    (or, on re-upload, updates) the app.
-3. Pick a device / iOS version in Appetize that is ≥ the app's iOS 17
+4. Pick a device / iOS version in Appetize that is ≥ the app's iOS 17
    deployment target.
 
 ## Honest limits

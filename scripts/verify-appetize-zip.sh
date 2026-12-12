@@ -7,10 +7,12 @@
 #   - ARM simulator builds are recommended
 #
 # This script checks, in order:
-#   1. the zip contains exactly one top-level *.app bundle
-#   2. the bundle has an Info.plist with the expected bundle id and version keys
-#   3. the bundle has an executable matching CFBundleExecutable (or the bundle name)
-#   4. the executable is a Mach-O built for a simulator platform
+#   1. computes and prints the zip's SHA-256 digest, and verifies a companion
+#      <file.zip>.sha256 file when present beside the zip
+#   2. the zip contains exactly one top-level *.app bundle
+#   3. the bundle has an Info.plist with the expected bundle id and version keys
+#   4. the bundle has an executable matching CFBundleExecutable (or the bundle name)
+#   5. the executable is a Mach-O built for a simulator platform
 #      (LC_BUILD_VERSION platform = LC_PLATFORM_IOSSIMULATOR, or an arm64/x86_64
 #       slice whose `lipo`/`file` output names the simulator) — when the host
 #       tools can tell. On a non-Mac host this degrades to a warning, not a pass.
@@ -28,6 +30,45 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT INT TERM
 
 echo "== Appetize zip check: $ZIP"
+
+ZIP_DIR="$(dirname "$ZIP")"
+ZIP_BASE="$(basename "$ZIP")"
+if [ "$(uname -s)" = "Darwin" ] && command -v shasum >/dev/null 2>&1; then
+  SHA_CMD="shasum"
+  SHA256_ACTUAL="$(shasum -a 256 "$ZIP" | awk '{print $1}')"
+elif command -v sha256sum >/dev/null 2>&1; then
+  SHA_CMD="sha256sum"
+  SHA256_ACTUAL="$(sha256sum "$ZIP" | awk '{print $1}')"
+elif command -v shasum >/dev/null 2>&1; then
+  SHA_CMD="shasum"
+  SHA256_ACTUAL="$(shasum -a 256 "$ZIP" | awk '{print $1}')"
+else
+  echo "FAIL: neither shasum nor sha256sum found" >&2
+  exit 1
+fi
+echo "SHA-256: $SHA256_ACTUAL  $ZIP_BASE"
+
+SHA_FILE="${ZIP}.sha256"
+if [ -f "$SHA_FILE" ]; then
+  SHA_BASE="$(basename "$SHA_FILE")"
+  if ! awk -v target="$ZIP_BASE" '$2 == target || $2 == "*" target { found = 1 } END { exit !found }' "$SHA_FILE"; then
+    echo "FAIL: $SHA_FILE does not contain an entry for $ZIP_BASE" >&2
+    exit 1
+  fi
+  if [ "$SHA_CMD" = "shasum" ]; then
+    if ! ( cd "$ZIP_DIR" && shasum -a 256 -c "$SHA_BASE" >/dev/null 2>&1 ); then
+      echo "FAIL: SHA-256 checksum mismatch against $SHA_FILE" >&2
+      exit 1
+    fi
+  else
+    if ! ( cd "$ZIP_DIR" && sha256sum -c "$SHA_BASE" >/dev/null 2>&1 ); then
+      echo "FAIL: SHA-256 checksum mismatch against $SHA_FILE" >&2
+      exit 1
+    fi
+  fi
+  echo "OK: SHA-256 checksum matches $SHA_FILE"
+fi
+
 unzip -q "$ZIP" -d "$WORK/unzipped"
 
 command -v python3 >/dev/null 2>&1 || { echo "FAIL: python3 is required to validate archive paths" >&2; exit 1; }

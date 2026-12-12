@@ -59,6 +59,28 @@ xcodebuild test \
   ONLY_ACTIVE_ARCH=YES
 ```
 
+`scripts/package-appetize.sh` builds `Linkpoint.app` for the arm64 iOS Simulator (unsigned), writes both `build-appetize/Linkpoint.appetize.zip` and `build-appetize/Linkpoint.appetize.zip.sha256` (in relative filename format `<sha256>  Linkpoint.appetize.zip`), and automatically runs `scripts/verify-appetize-zip.sh`.
+
+`scripts/verify-appetize-zip.sh` (works on both macOS and Linux):
+- Computes and prints the SHA-256 digest (`shasum -a 256` on macOS, `sha256sum` on Linux).
+- Verifies the companion `<zip>.sha256` file when present beside the zip and exits with status `1` on mismatch or corruption.
+- Validates archive path containment (rejecting escaping symlinks and traversal in `CFBundleExecutable`), the single top-level `.app` bundle, `Info.plist` keys, executable presence, and (on macOS via `otool`) Mach-O `LC_BUILD_VERSION` platform `7` (iOS Simulator).
+
+### Standalone Checksum & Provenance Verification
+
+Verify a downloaded `linkpoint-appetize` artifact from the directory containing both `Linkpoint.appetize.zip` and `Linkpoint.appetize.zip.sha256`:
+
+```sh
+# macOS
+shasum -a 256 -c Linkpoint.appetize.zip.sha256
+
+# Linux
+sha256sum -c Linkpoint.appetize.zip.sha256
+
+# GitHub build provenance attestation (for main / workflow_dispatch artifacts)
+gh attestation verify Linkpoint.appetize.zip --repo Kaleaon/Linkpoint-Apple
+```
+
 ## 3. Pure-Swift (`Package.swift`) Scope vs. Full Xcode Simulator Tests
 
 - **SwiftPM (`Package.swift`)**: defines the `LinkpointCore` library (compiling pure-Swift sources from `Linkpoint/`, automatically excluding bundle metadata and app-only SwiftUI/UIKit/`linkpoint_base` views and bridges listed in `Package.swift`) and the `LinkpointTests` test target. This runs fast on both Linux and macOS without booting a simulator.
@@ -75,3 +97,11 @@ xcodebuild test \
 - **Never bypass Git hooks** or unset `core.hooksPath` to force a commit or push through.
 - **Never suppress errors or disable/skip tests** to make a check pass. Fix the underlying compile error, failing test, or shell syntax issue.
 - **Never allow missing toolchains to pass silently**: if `swift` is missing on a host, local hooks and `scripts/local-ci-check.sh` must fail non-zero with installation instructions.
+
+### Workflow Guardrails (`.github/workflows/appetize.yml`)
+
+- Keep top-level workflow `permissions` at `contents: read` so the `package` job holds no write tokens on any trigger (including pull requests).
+- Keep write/attestation permissions (`contents: read`, `id-token: write`, `attestations: write`) scoped exclusively to the `attest-and-publish` job.
+- Preserve the `linkpoint-appetize` artifact name containing both `Linkpoint.appetize.zip` and `Linkpoint.appetize.zip.sha256`.
+- Never reference `secrets.*` inside any job-level or step-level `if:` expression — GitHub Actions rejects the workflow at startup. Guard optional secrets inside the shell step instead.
+- Do not commit generated artifacts (`build-appetize/`, `build-test/`, `*.appetize.zip`, `*.appetize.zip.sha256`, `Linkpoint/Frameworks/linkpoint_base.xcframework/`).

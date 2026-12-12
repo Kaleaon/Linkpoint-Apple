@@ -5,14 +5,17 @@ name: Appetize package
 # containing one simulator Linkpoint.app, which is what Appetize.io accepts:
 #   https://docs.appetize.io/platform/app-management/uploading-apps/ios
 #
-# The zip is uploaded as a workflow artifact named "linkpoint-appetize".
-# Download it from the run's Artifacts section, then upload it at
-# https://appetize.io/upload
+# The zip and its SHA-256 checksum (Linkpoint.appetize.zip.sha256) are uploaded
+# as a workflow artifact named "linkpoint-appetize". Download it from the run's
+# Artifacts section, verify the checksum (and attestation on main runs), then
+# upload Linkpoint.appetize.zip at https://appetize.io/upload
 #
-# On pushes to main / workflow_dispatch, if the optional repository secret
-# APPETIZE_API_TOKEN is set (and, to update an existing app instead of creating
-# a new one, APPETIZE_PUBLIC_KEY), the final step also uploads the zip to
-# Appetize via its REST API.
+# On pushes to main / workflow_dispatch, a separate attest-and-publish job
+# verifies the checksum, publishes a GitHub build provenance attestation for
+# Linkpoint.appetize.zip, writes the digest to the run summary, and — if the
+# optional repository secret APPETIZE_API_TOKEN is set (and, to update an
+# existing app instead of creating a new one, APPETIZE_PUBLIC_KEY) — uploads
+# the zip to Appetize via its REST API.
 
 on:
   workflow_dispatch:
@@ -34,6 +37,9 @@ on:
       - "scripts/**"
       - "materials/**"
       - ".github/workflows/appetize.yml"
+
+permissions:
+  contents: read
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
@@ -187,21 +193,63 @@ jobs:
             exit 1
           fi
 
-      - name: Upload Appetize zip as artifact
+      - name: Upload Appetize zip and checksum as artifact
         uses: actions/upload-artifact@v4
         with:
           name: linkpoint-appetize
-          path: Linkpoint-Apple/build-appetize/Linkpoint.appetize.zip
+          path: |
+            Linkpoint-Apple/build-appetize/Linkpoint.appetize.zip
+            Linkpoint-Apple/build-appetize/Linkpoint.appetize.zip.sha256
           if-no-files-found: error
           retention-days: 30
 
-      - name: Upload to Appetize (only on main / workflow_dispatch when APPETIZE_API_TOKEN is set)
+  attest-and-publish:
+    name: Verify checksum, attest provenance, and publish to Appetize
+    needs: package
+    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - name: Download Appetize artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: linkpoint-appetize
+          path: build-appetize
+
+      - name: Verify SHA-256 checksum
+        working-directory: build-appetize
+        run: sha256sum -c Linkpoint.appetize.zip.sha256
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: build-appetize/Linkpoint.appetize.zip
+
+      - name: Write SHA-256 digest to job summary
+        working-directory: build-appetize
+        run: |
+          SHA256="$(awk '{print $1}' Linkpoint.appetize.zip.sha256)"
+          {
+            echo "### Linkpoint Appetize Artifact"
+            echo ""
+            echo "- **File:** \`Linkpoint.appetize.zip\`"
+            echo "- **SHA-256:** \`${SHA256}\`"
+            echo ""
+            echo "Verify locally:"
+            echo '```sh'
+            echo "shasum -a 256 -c Linkpoint.appetize.zip.sha256"
+            echo "gh attestation verify Linkpoint.appetize.zip --repo ${{ github.repository }}"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload to Appetize (when APPETIZE_API_TOKEN is set)
         # NOTE: no `if: ${{ secrets... }}` here — the secrets context is not
         # allowed in an if conditional and GitHub rejects the whole workflow
         # at startup (run #1, 2026-12-01: completed/failure with 0 jobs).
         # The guard lives in the shell instead.
-        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
-        working-directory: Linkpoint-Apple
         env:
           APPETIZE_API_TOKEN: ${{ secrets.APPETIZE_API_TOKEN }}
           APPETIZE_PUBLIC_KEY: ${{ secrets.APPETIZE_PUBLIC_KEY }}
