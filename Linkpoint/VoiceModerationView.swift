@@ -59,7 +59,7 @@ import SwiftUI
 /// Presented from ConnectedView ("Voice moderation").
 struct VoiceModerationView: View {
     var embeddedInNavigationStack: Bool = false
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -83,8 +83,7 @@ struct VoiceModerationView: View {
                 if let notice = bridge.selfModeratorMutedNotice {
                     Section {
                         HStack(alignment: .top) {
-                            Text(notice)
-                                .font(.callout)
+                            AccessibleStatusBanner(notice, role: .warning, font: .callout)
                             Spacer()
                             Button("Dismiss") {
                                 bridge.dismissSelfModeratorMuteNotice()
@@ -97,11 +96,11 @@ struct VoiceModerationView: View {
 
                 Section("Spatial voice") {
                     Text(bridge.voiceSessionState.statusText)
-                        .font(.subheadline)
+                        .linkpointFont(.subheadline)
                         .foregroundStyle(.secondary)
                     if let failure = bridge.voiceFailureMessage, !failure.isEmpty {
                         Text(failure)
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.red)
                     }
                     HStack(spacing: 12) {
@@ -129,7 +128,7 @@ struct VoiceModerationView: View {
                         .accessibilityIdentifier("voice_sheet_mute_button")
                     }
                     Text(bridge.isPushToTalkActive ? "Talking (release to mute)" : "Hold to talk")
-                        .font(.callout.weight(.medium))
+                        .linkpointFont(16, weight: .medium)
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .background(
                             RoundedRectangle(cornerRadius: 10)
@@ -157,14 +156,14 @@ struct VoiceModerationView: View {
                 Section("Nearby voice") {
                     if bridge.voiceParticipants.isEmpty {
                         Text("No one is in voice range.")
-                            .font(.body)
+                            .linkpointFont(.body)
                             .foregroundStyle(.secondary)
                         Text(
                             bridge.voiceSessionState.isConnected
                                 ? "Connected to spatial voice — nearby speakers appear here as they join."
                                 : "Join spatial voice above to connect and talk with nearby avatars."
                         )
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                     } else {
                         ForEach(bridge.voiceParticipants) { row in
@@ -202,7 +201,7 @@ struct VoiceModerationView: View {
                         in: VoiceProcessingSettingsValue.nsNone...VoiceProcessingSettingsValue.nsVeryHigh
                     )
                     Text("Viewer defaults: on, on, Very High. The audio processing itself is the voice engine's (Apple VoiceProcessingIO) — these settings are stored per account and applied when voice joins and when they change.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
 
@@ -210,8 +209,7 @@ struct VoiceModerationView: View {
                 // action's report — success or failure reason.
                 if let status = bridge.voiceModerationStatus {
                     Section {
-                        Text(status)
-                            .font(.callout)
+                        AccessibleStatusBanner(status, role: .status, font: .callout)
                     }
                 }
             }
@@ -240,7 +238,7 @@ struct VoiceModerationView: View {
 /// personal-mute button (separate affordance, D-VMM-5), and the
 /// moderation context menu (hidden when not a moderator, D-VMM-3).
 private struct VoiceParticipantRowView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     let row: VoiceParticipantRow
 
     /// The row's trust rank for the menu header — display-only.
@@ -273,19 +271,19 @@ private struct VoiceParticipantRowView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(row.displayName)
-                        .font(.body)
+                        .linkpointFont(.body)
                     HStack(spacing: 8) {
                         if let speaking = row.speakingText {
                             Text(speaking)
-                                .font(.caption)
+                                .linkpointFont(.caption)
                                 .foregroundStyle(.secondary)
                         }
                         Text("Level \(row.levelPercent)%")
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                         if let muted = row.mutedTag {
                             Text(muted)
-                                .font(.caption)
+                                .linkpointFont(.caption)
                                 .foregroundStyle(.secondary)
                         }
                     }

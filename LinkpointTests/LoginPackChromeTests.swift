@@ -13,7 +13,11 @@
 // cycle-234 D220 proof (run 159, GREEN).
 
 import XCTest
+#if canImport(LinkpointCore)
+@testable import LinkpointCore
+#else
 @testable import Linkpoint
+#endif
 
 final class LoginPackChromeTests: XCTestCase {
 
