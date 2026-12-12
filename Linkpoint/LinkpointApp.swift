@@ -109,15 +109,14 @@ struct ContentView: View {
 
     var body: some View {
         Group {
-            switch bridge.state {
-            case .connected(let session):
-                if DockedLayoutFlag.isEnabled() {
-                    DockedSessionHost(
-                        layoutPackKey: bridge.appearanceLayoutKey)
-                } else {
-                    SessionShellHost(session: session)
-                }
-            default:
+            if let activeSession = bridge.activeShellSession {
+                connectedShell(for: activeSession)
+                    .safeAreaInset(edge: .top, spacing: 0) {
+                        if case .disconnected(let disconnected) = bridge.state {
+                            ReconnectRecoveryBannerView(disconnected: disconnected)
+                        }
+                    }
+            } else {
                 LoginView()
             }
         }
@@ -125,6 +124,132 @@ struct ContentView: View {
         // launch check + the update alert, attached at the root so
         // it pops on the login screen as well as in session.
         .appUpdateGate(bridge.updates)
+    }
+
+    @ViewBuilder
+    private func connectedShell(for session: ConnectedSession) -> some View {
+        if DockedLayoutFlag.isEnabled() {
+            DockedSessionHost(
+                layoutPackKey: bridge.appearanceLayoutKey)
+        } else {
+            SessionShellHost(session: session)
+        }
+    }
+}
+
+/// Safe-area reconnect recovery banner displayed over the mounted
+/// connected shell when iOS suspends the process and drops the UDP
+/// circuit. Uses the existing `settings.reconnect_grid` and
+/// `offlinegrid.retry_reconnection` localization keys (en / fr / ja)
+/// and enforces touch-first >= 44 pt tap targets.
+private struct ReconnectRecoveryBannerView: View {
+    let disconnected: DisconnectedSession
+    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(\.linkpointTheme) private var theme
+    @State private var password = ""
+    @State private var mfaCode = ""
+
+    private var minTouchTarget: CGFloat {
+        CGFloat(BackgroundGraceReconnectPolicy.minTouchTargetPt)
+    }
+
+    private var canSubmitRetry: Bool {
+        if disconnected.isReconnecting { return false }
+        if disconnected.needsPassword && password.isEmpty { return false }
+        if disconnected.needsMfa && mfaCode.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return false
+        }
+        return true
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                if disconnected.isReconnecting {
+                    ProgressView()
+                        .controlSize(.small)
+                } else {
+                    Image(systemName: "wifi.exclamationmark")
+                        .foregroundStyle(.orange)
+                }
+                Text("settings.reconnect_grid")
+                    .font(.headline)
+                    .accessibilityIdentifier("reconnect_banner_title")
+            }
+
+            if let reasonKey = disconnected.reasonKey {
+                Text(LocalizedStringKey(reasonKey))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+
+            if let errorMessage = disconnected.errorMessage, !errorMessage.isEmpty {
+                Text(errorMessage)
+                    .font(.footnote)
+                    .foregroundStyle(.red)
+                    .accessibilityIdentifier("reconnect_banner_error")
+            }
+
+            if disconnected.needsPassword {
+                SecureField("Password", text: $password)
+                    .textContentType(.password)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(minHeight: minTouchTarget)
+                    .disabled(disconnected.isReconnecting)
+                    .accessibilityIdentifier("reconnect_password_field")
+            }
+
+            if disconnected.needsMfa {
+                TextField("Authenticator code", text: $mfaCode)
+                    .keyboardType(.numberPad)
+                    .textContentType(.oneTimeCode)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(minHeight: minTouchTarget)
+                    .disabled(disconnected.isReconnecting)
+                    .accessibilityIdentifier("reconnect_mfa_field")
+            }
+
+            HStack(spacing: 12) {
+                Button {
+                    let enteredPassword = password.isEmpty ? nil : password
+                    let enteredMfa = mfaCode.trimmingCharacters(in: .whitespacesAndNewlines)
+                    bridge.reconnectSession(password: enteredPassword, mfaToken: enteredMfa)
+                } label: {
+                    Text("offlinegrid.retry_reconnection")
+                        .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .disabled(!canSubmitRetry)
+                .accessibilityIdentifier("reconnect_retry_button")
+
+                Button(role: .destructive) {
+                    password = ""
+                    mfaCode = ""
+                    bridge.logout()
+                } label: {
+                    Text("Log out")
+                        .frame(minHeight: minTouchTarget)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
+                .accessibilityIdentifier("reconnect_logout_button")
+            }
+        }
+        .padding()
+        .background(theme.scheme.surface.color)
+        .overlay(alignment: .bottom) {
+            Divider()
+        }
+        .onChange(of: disconnected.needsPassword) { _, needsPassword in
+            if needsPassword {
+                password = ""
+            }
+        }
+        .onDisappear {
+            password = ""
+            mfaCode = ""
+        }
     }
 }
 
