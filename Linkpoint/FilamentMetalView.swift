@@ -448,7 +448,7 @@ final class FilamentMetalHostView: UIView {
 
 /// SwiftUI `UIViewRepresentable` mounting `FilamentMetalHostView`.
 struct FilamentMetalViewportRepresentable: UIViewRepresentable {
-    @ObservedObject var bridge: SessionBridge
+    var bridge: SessionBridge
     let requestedBackend: RenderBackend
 
     func makeUIView(context: Context) -> FilamentMetalHostView {
@@ -474,7 +474,7 @@ struct FilamentMetalViewportRepresentable: UIViewRepresentable {
 /// and Reduced Metal fallback banner. Keyed by `bridge.renderBackend` so backend
 /// switches tear down the old Filament swapchain/engine and mount the requested tier.
 struct FilamentWorldViewportView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     var onOpenGraphicsSettings: (() -> Void)?
 
     var body: some View {
@@ -490,7 +490,7 @@ struct FilamentWorldViewportView: View {
             VStack(alignment: .leading, spacing: 8) {
                 if let stats = bridge.sceneDiagnostics {
                     Text(stats.statsStrip)
-                        .font(.caption.monospacedDigit())
+                        .linkpointFont(.caption, monospacedDigit: true)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 6)
                         .background(.ultraThinMaterial, in: Capsule())
