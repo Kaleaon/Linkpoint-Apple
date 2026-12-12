@@ -181,7 +181,7 @@
 		D113100000000016 /* JoinWebViewNavigationPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = D113100000000017 /* JoinWebViewNavigationPolicy.swift */; };
 		D113100000000018 /* AccountUserDefaults.swift in Sources */ = {isa = PBXBuildFile; fileRef = D11310000000001C /* AccountUserDefaults.swift */; };
 		A1B2C3D4E5F6B701 /* ReliabilityPrimitives.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6B702 /* ReliabilityPrimitives.swift */; };
-		A1B2C3D4E5F6F20C /* SharedChatComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F20D /* SharedChatComponents.swift */; };
+		A1B2C3D4E5F6F20E /* SharedChatComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F20F /* SharedChatComponents.swift */; };
 		A1B2C3D4E5F60402 /* AppLifecycleCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60403 /* AppLifecycleCoordinator.swift */; };
 		A1B2C3D4E5F6040A /* LoginTransportSecurity.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6040B /* LoginTransportSecurity.swift */; };
 		A1B2C3D4E5F60410 /* MapTileLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60411 /* MapTileLoader.swift */; };
@@ -712,7 +712,7 @@
 		D113100000000017 /* JoinWebViewNavigationPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JoinWebViewNavigationPolicy.swift; sourceTree = "<group>"; };
 		D11310000000001C /* AccountUserDefaults.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountUserDefaults.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6B702 /* ReliabilityPrimitives.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReliabilityPrimitives.swift; sourceTree = "<group>"; };
-		A1B2C3D4E5F6F20D /* SharedChatComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedChatComponents.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6F20F /* SharedChatComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedChatComponents.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60403 /* AppLifecycleCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLifecycleCoordinator.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6040B /* LoginTransportSecurity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginTransportSecurity.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60411 /* MapTileLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapTileLoader.swift; sourceTree = "<group>"; };
@@ -1243,7 +1243,7 @@
 				D113100000000017 /* JoinWebViewNavigationPolicy.swift */,
 				D11310000000001C /* AccountUserDefaults.swift */,
 				A1B2C3D4E5F6B702 /* ReliabilityPrimitives.swift */,
-				A1B2C3D4E5F6F20D /* SharedChatComponents.swift */,
+				A1B2C3D4E5F6F20F /* SharedChatComponents.swift */,
 				A1B2C3D4E5F60403 /* AppLifecycleCoordinator.swift */,
 				A1B2C3D4E5F6040B /* LoginTransportSecurity.swift */,
 				A1B2C3D4E5F60411 /* MapTileLoader.swift */,
@@ -1872,7 +1872,7 @@
 				D113100000000016 /* JoinWebViewNavigationPolicy.swift in Sources */,
 				D113100000000018 /* AccountUserDefaults.swift in Sources */,
 				A1B2C3D4E5F6B701 /* ReliabilityPrimitives.swift in Sources */,
-				A1B2C3D4E5F6F20C /* SharedChatComponents.swift in Sources */,
+				A1B2C3D4E5F6F20E /* SharedChatComponents.swift in Sources */,
 				A1B2C3D4E5F60402 /* AppLifecycleCoordinator.swift in Sources */,
 				A1B2C3D4E5F6040A /* LoginTransportSecurity.swift in Sources */,
 				A1B2C3D4E5F60410 /* MapTileLoader.swift in Sources */,

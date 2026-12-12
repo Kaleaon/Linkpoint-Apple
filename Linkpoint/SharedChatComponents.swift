@@ -137,12 +137,23 @@ struct ChatTranscriptView<Entry: ChatTranscriptLine>: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("\(line.fromName) mentioned you. Tap to open profile.")
-            .linkpointPoliteStatus("\(line.fromName) mentioned you")
+            .chatMentionPoliteStatus("\(line.fromName) mentioned you")
         } else {
             badgeText
                 .accessibilityLabel("\(line.fromName) mentioned you")
-                .linkpointPoliteStatus("\(line.fromName) mentioned you")
+                .chatMentionPoliteStatus("\(line.fromName) mentioned you")
         }
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func chatMentionPoliteStatus(_ announcement: String) -> some View {
+        #if canImport(UIKit)
+        linkpointPoliteStatus(announcement)
+        #else
+        self
+        #endif
     }
 }
 
