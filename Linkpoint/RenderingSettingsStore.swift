@@ -8,6 +8,22 @@ import Foundation
 import Observation
 import SwiftUI
 
+/// The outcome of a Language settings Apply (D-LANG-3): persisted and applied
+/// (`.saved`), file write failed (`.saveFailed`), or code outside the picker
+/// set (`.refused`).
+enum LanguageApplyOutcome: Equatable {
+    case saved
+    case saveFailed
+    case refused
+}
+
+/// The outcome of an accessibility Apply: the file persisted (`.saved`) or
+/// the write failed (`.saveFailed` — the in-memory value is unchanged then).
+enum AccessibilityApplyOutcome: Equatable {
+    case saved
+    case saveFailed
+}
+
 @MainActor
 @Observable
 final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
@@ -1072,30 +1088,33 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     }
 
     func applyLanguageSettings(code: String, isPublic: Bool) -> LanguageApplyOutcome {
-        let next = LanguagePreferenceValue(
+        guard LanguageResolverValue.pickerCodes.contains(code) else { return .refused }
+        let staged = LanguagePreferenceValue(
             language: code,
-            isPublic: isPublic,
-            purgeCachePending: languagePreference.language != code || languagePreference.purgeCachePending
+            languageIsPublic: isPublic,
+            purgeCacheOnNextStartup: languagePreference.purgeCacheOnNextStartup
         )
         if let account = languageAccount {
-            guard LanguagePreferenceStore.save(next.serialize(), gridKey: account.gridKey, name: account.name) else {
-                return .writeFailed
+            guard LanguagePreferenceStore.save(
+                staged.serialize(), gridKey: account.gridKey, name: account.name
+            ) else {
+                return .saveFailed
             }
-            languagePreference = next
-            onApplyCoreLanguagePreference?(next)
-            pushAgentLanguage()
-            return .applied
         } else if let remembered = onRememberedAccount?() {
-            guard LanguagePreferenceStore.save(next.serialize(), gridKey: remembered.gridKey, name: remembered.name) else {
-                return .writeFailed
+            guard LanguagePreferenceStore.save(
+                staged.serialize(), gridKey: remembered.gridKey, name: remembered.name
+            ) else {
+                return .saveFailed
             }
-            languagePreference = next
-            return .applied
         } else {
-            pendingPreLoginLanguage = next
-            languagePreference = next
-            return .applied
+            pendingPreLoginLanguage = staged
+            languagePreference = staged
+            return .saved
         }
+        languagePreference = staged
+        onApplyCoreLanguagePreference?(staged)
+        pushAgentLanguage()
+        return .saved
     }
 
     func pushAgentLanguage() {
@@ -1138,20 +1157,20 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     func applyAccessibilitySettings(_ staged: AccessibilitySettingsValue) -> AccessibilityApplyOutcome {
         if let account = accessibilityAccount {
             guard AccessibilitySettingsStore.save(staged.serialize(), gridKey: account.gridKey, name: account.name) else {
-                return .writeFailed
+                return .saveFailed
             }
             accessibilitySettings = staged
-            return .applied
+            return .saved
         } else if let remembered = onRememberedAccount?() {
             guard AccessibilitySettingsStore.save(staged.serialize(), gridKey: remembered.gridKey, name: remembered.name) else {
-                return .writeFailed
+                return .saveFailed
             }
             accessibilitySettings = staged
-            return .applied
+            return .saved
         } else {
             pendingPreLoginAccessibility = staged
             accessibilitySettings = staged
-            return .applied
+            return .saved
         }
     }
 

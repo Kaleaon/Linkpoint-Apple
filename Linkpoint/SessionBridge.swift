@@ -794,17 +794,17 @@ final class SessionBridge {
         }
         socialChatStore.onImportOmnifilterRuleSet = { [weak self] name, body, completion in
             guard let session = self?.session else {
-                completion(.noSession)
+                completion(.rejected(reason: "Not connected"))
                 return
             }
             session.importOmnifilterRuleSet(name: name, body: body) { result, error in
                 Task { @MainActor in
                     if let error {
-                        completion(.failed(error.localizedDescription))
+                        completion(.rejected(reason: error.localizedDescription))
                     } else if result != nil {
                         completion(.imported)
                     } else {
-                        completion(.failed("Import returned no result"))
+                        completion(.rejected(reason: "Import returned no result"))
                     }
                 }
             }
@@ -903,22 +903,28 @@ final class SessionBridge {
             }
         }
         socialChatStore.onAnswerScriptDialog = { [weak self] dialog, buttonIndex in
+            let outcome = ScriptDialogQueue().replyForButton(dialog: dialog, buttonIndex: buttonIndex)
+            guard case .sent(let reply) = outcome else { return outcome }
             guard let self, let session = self.session,
                   let offer = self.latestCoreScriptDialogsById[dialog.id] else {
-                return .noSession
+                return .refused("That dialog is no longer waiting — the session moved on.")
             }
-            guard buttonIndex >= 0 && buttonIndex < dialog.buttons.count else { return .invalidButton }
-            session.answerScriptDialog(offer: offer, buttonIndex: Int32(buttonIndex))
-            return .sent
+            session.respondToScriptDialog(offer: offer, buttonIndex: Int32(buttonIndex))
+            self.latestCoreScriptDialogsById.removeValue(forKey: dialog.id)
+            return .sent(reply)
         }
-        socialChatStore.onAnswerScriptDialogText = { _, _ in
-            // Text-box reply verb is pending in linkpoint-base.
-            return .pendingCoreVerb
+        socialChatStore.onAnswerScriptDialogText = { dialog, text in
+            ScriptDialogQueue().replyForText(dialog: dialog, text: text)
         }
         socialChatStore.onDismissScriptDialog = { [weak self] dialog in
             guard let self, let session = self.session,
                   let offer = self.latestCoreScriptDialogsById[dialog.id] else { return }
             session.declineOffer(offer: offer)
+        }
+
+        // Camera & Director remembered account wiring
+        cameraDirectorStore.onRememberedAccount = { [weak self] in
+            self?.lifecycleStore.rememberedAccount
         }
 
         // Rendering & Settings wiring

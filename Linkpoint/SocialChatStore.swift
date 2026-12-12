@@ -488,7 +488,7 @@ final class SocialChatStore {
         completion: @escaping (OmnifilterImportOutcome) -> Void
     ) {
         guard let handler = onImportOmnifilterRuleSet else {
-            completion(.noSession)
+            completion(.rejected(reason: "Not connected"))
             return
         }
         handler(name, body, completion)
@@ -520,13 +520,21 @@ final class SocialChatStore {
 
     @discardableResult
     func answerScriptDialog(_ dialog: ScriptDialog, buttonIndex: Int) -> ScriptDialogSendOutcome {
-        guard let handler = onAnswerScriptDialog else { return .noSession }
-        return handler(dialog, buttonIndex)
+        guard let handler = onAnswerScriptDialog else {
+            return .refused("Not connected")
+        }
+        let outcome = handler(dialog, buttonIndex)
+        if case .sent = outcome {
+            scriptDialogs.removeAll { $0.id == dialog.id }
+        }
+        return outcome
     }
 
     @discardableResult
     func answerScriptDialogText(_ dialog: ScriptDialog, text: String) -> ScriptDialogSendOutcome {
-        guard let handler = onAnswerScriptDialogText else { return .noSession }
+        guard let handler = onAnswerScriptDialogText else {
+            return .refused("Not connected")
+        }
         return handler(dialog, text)
     }
 

@@ -5,6 +5,19 @@
 import Foundation
 import Observation
 
+/// The outcome of a comfort-FOV reset: applied live through the camera path
+/// (`.applied`), saved to the account's camera file for the next login
+/// (`.savedOffline`), already at Standard (`.alreadyStandard` — nothing was
+/// written), no account to save for (`.noAccount`), or the write failed
+/// (`.saveFailed`).
+enum ComfortFovOutcome: Equatable {
+    case applied
+    case savedOffline
+    case alreadyStandard
+    case noAccount
+    case saveFailed
+}
+
 @MainActor
 @Observable
 final class CameraDirectorStore {
@@ -41,6 +54,7 @@ final class CameraDirectorStore {
     @ObservationIgnored var onDeleteCoreCameraPreset: ((String) -> Bool)?
     @ObservationIgnored var onResetCoreCameraPresets: (() -> Void)?
     @ObservationIgnored var onDriveCoreCamera: ((CameraStateValue) -> Void)?
+    @ObservationIgnored var onRememberedAccount: (() -> (gridKey: String, name: String)?)?
 
     // MARK: - Session Binding
 
@@ -150,14 +164,27 @@ final class CameraDirectorStore {
     /// active camera preset's FoV to `CameraPresetValue.defaultFovRadians`.
     @discardableResult
     func applyComfortFovStandard() -> ComfortFovOutcome {
-        let activeName = cameraPresetSettings.activePresetName
-        let active = cameraPresetSettings.preset(named: activeName) ?? CameraPresetValue.rearView
+        let active = cameraPresetSettings.activePreset()
+        guard abs(active.fovRadians - CameraPresetValue.defaultFovRadians) >= 0.001 else {
+            return .alreadyStandard
+        }
         var reset = active
         reset.fovRadians = CameraPresetValue.defaultFovRadians
         if hasActiveSession {
-            return saveAndApplyCameraPreset(reset) ? .applied : .failed
+            return saveAndApplyCameraPreset(reset) ? .applied : .saveFailed
         }
-        return .noSession
+        guard let account = cameraAccount ?? onRememberedAccount?() else {
+            return .noAccount
+        }
+        cameraPresetSettings = cameraPresetSettings.withCustom(reset)
+        guard CameraPresetStore.save(
+            cameraPresetSettings.serialize(),
+            gridKey: account.gridKey,
+            name: account.name
+        ) else {
+            return .saveFailed
+        }
+        return .savedOffline
     }
 #endif
 
