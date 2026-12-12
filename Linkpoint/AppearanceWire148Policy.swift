@@ -57,11 +57,12 @@ enum AppearanceWire148Policy {
 
     // EBakedTextureIndex 0...10 (AgentCachedTexture /
     // AgentSetAppearance.WearableData) -> TextureEntry face
-    // slot. Values are the existing AvatarTextureSlots baked
-    // constants (head 8, upper 9, lower 10, eyes 11, skirt 12,
-    // hair 19, leftArm 20, leftLeg 21, aux1 22, aux2 23,
-    // aux3 24), pinned here as the wire table.
-    static let bakedIndexToSlotTable = [8, 9, 10, 11, 12, 19, 20, 21, 22, 23, 24]
+    // slot. Cycle 489 reconciliation vs Android f9413493
+    // AvatarTextureSlots (LLAvatarAppearanceDefines): head 8,
+    // upper 9, lower 10, eyes 11, skirt 19, hair 20,
+    // leftArm 40, leftLeg 41, aux1 42, aux2 43, aux3 44.
+    // (Cycle 488 had skirt 12/hair 19/leftArm 20/.../aux3 24.)
+    static let bakedIndexToSlotTable = [8, 9, 10, 11, 19, 20, 40, 41, 42, 43, 44]
     static func bakedIndexToSlot(_ bakedIndex: Int) -> Int? {
         guard bakedIndex >= 0, bakedIndex < bakedIndexToSlotTable.count else { return nil }
         return bakedIndexToSlotTable[bakedIndex]

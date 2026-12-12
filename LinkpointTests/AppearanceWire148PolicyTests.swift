@@ -24,10 +24,12 @@ final class AppearanceWire148PolicyTests: XCTestCase {
 
     func testBakedIndexToSlotTable() {
         XCTAssertEqual(P.bakedIndexToSlotTable,
-                       [8, 9, 10, 11, 12, 19, 20, 21, 22, 23, 24])
+                       [8, 9, 10, 11, 19, 20, 40, 41, 42, 43, 44])
         XCTAssertEqual(P.bakedIndexToSlot(0), 8)
-        XCTAssertEqual(P.bakedIndexToSlot(5), 19)
-        XCTAssertEqual(P.bakedIndexToSlot(10), 24)
+        XCTAssertEqual(P.bakedIndexToSlot(4), 19)
+        XCTAssertEqual(P.bakedIndexToSlot(5), 20)
+        XCTAssertEqual(P.bakedIndexToSlot(10), 44)
+        XCTAssertEqual(P.idxHeight, 25)
         XCTAssertNil(P.bakedIndexToSlot(11))
         XCTAssertNil(P.bakedIndexToSlot(-1))
     }

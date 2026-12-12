@@ -156,13 +156,13 @@ enum AvatarTextureSlots {
     static let upperBaked: Int = 9
     static let lowerBaked: Int = 10
     static let eyesBaked: Int = 11
-    static let skirtBaked: Int = 12
-    static let hairBaked: Int = 19
-    static let leftArmBaked: Int = 20
-    static let leftLegBaked: Int = 21
-    static let aux1Baked: Int = 22
-    static let aux2Baked: Int = 23
-    static let aux3Baked: Int = 24
+    static let skirtBaked: Int = 19
+    static let hairBaked: Int = 20
+    static let leftArmBaked: Int = 40
+    static let leftLegBaked: Int = 41
+    static let aux1Baked: Int = 42
+    static let aux2Baked: Int = 43
+    static let aux3Baked: Int = 44
 
     /// Official `IMG_INVISIBLE`: fully hides the avatar/attachment face.
     static let imgInvisible = UUID(uuidString: "38b86f85-2575-52a9-a531-23108d8da837")!
