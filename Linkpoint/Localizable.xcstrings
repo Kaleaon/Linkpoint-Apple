@@ -7705,6 +7705,650 @@
         }
       }
     },
+    "shell.login.appearance": {
+      "comment": "Shell-owned (iOS login screen). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appearance"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apparence"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "外観"
+          }
+        }
+      }
+    },
+    "shell.login.authenticator_code": {
+      "comment": "Shell-owned (iOS login screen). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Authenticator code"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Code d'authentification"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "認証コード"
+          }
+        }
+      }
+    },
+    "shell.login.create_account": {
+      "comment": "Shell-owned (iOS login screen). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CREATE ACCOUNT"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CRÉER UN COMPTE"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アカウントを作成"
+          }
+        }
+      }
+    },
+    "shell.login.custom_profile": {
+      "comment": "Shell-owned (iOS login screen). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "-- Custom profile --"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "-- Profil personnalisé --"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "-- カスタムプロフィール --"
+          }
+        }
+      }
+    },
+    "shell.login.custom_start_destination": {
+      "comment": "Shell-owned (iOS login screen). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Destination: %1$@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Destination : %1$@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目的地：%1$@"
+          }
+        }
+      }
+    },
+    "shell.login.custom_start_error": {
+      "comment": "Shell-owned (iOS login screen). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a valid region name, Region/x/y/z, or SLurl"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saisissez un nom de région valide, Région/x/y/z ou une SLurl"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有効なリージョン名、リージョン/x/y/z、または SLurl を入力してください"
+          }
+        }
+      }
+    },
+    "shell.login.custom_start_hint": {
+      "comment": "Shell-owned (iOS login screen). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ahern/128/128/30 or secondlife://…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ahern/128/128/30 ou secondlife://…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ahern/128/128/30 または secondlife://…"
+          }
+        }
+      }
+    },
+    "shell.login.custom_start_placeholder": {
+      "comment": "Shell-owned (iOS login screen). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Region, Region/x/y/z, or SLurl"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Région, Région/x/y/z ou SLurl"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リージョン、リージョン/x/y/z、または SLurl"
+          }
+        }
+      }
+    },
+    "shell.login.forgot_password": {
+      "comment": "Shell-owned (iOS login screen). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "FORGOT PASSWORD?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MOT DE PASSE OUBLIÉ ?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "パスワードをお忘れですか？"
+          }
+        }
+      }
+    },
+    "shell.login.grid": {
+      "comment": "Shell-owned (iOS login screen). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grid"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grille"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "グリッド"
+          }
+        }
+      }
+    },
+    "shell.login.log_in": {
+      "comment": "Shell-owned (iOS login screen). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Log in"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se connecter"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ログイン"
+          }
+        }
+      }
+    },
+    "shell.login.logging_in": {
+      "comment": "Shell-owned (iOS login screen). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Logging in"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connexion en cours"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ログイン中"
+          }
+        }
+      }
+    },
+    "shell.login.password_notice": {
+      "comment": "Shell-owned (iOS login screen). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passwords are sent only to the grid's login service and are never stored."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les mots de passe sont envoyés uniquement au service de connexion de la grille et ne sont jamais enregistrés."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "パスワードはグリッドのログインサービスにのみ送信され、保存されることはありません。"
+          }
+        }
+      }
+    },
+    "shell.login.remember_name": {
+      "comment": "Shell-owned (iOS login screen). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remember my name on this device"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mémoriser mon nom sur cet appareil"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このデバイスに名前を記憶する"
+          }
+        }
+      }
+    },
+    "shell.login.saved_accounts": {
+      "comment": "Shell-owned (iOS login screen). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved Accounts"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comptes enregistrés"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存したアカウント"
+          }
+        }
+      }
+    },
+    "shell.login.send_bug_report": {
+      "comment": "Shell-owned (iOS login screen). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send bug report"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envoyer un rapport de bogue"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "バグ報告を送信"
+          }
+        }
+      }
+    },
+    "shell.login.send_bug_report_count": {
+      "comment": "Shell-owned (iOS login screen). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send bug report (%1$lld saved)"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envoyer un rapport de bogue (%1$lld enregistré(s))"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "バグ報告を送信（%1$lld 件保存済み）"
+          }
+        }
+      }
+    },
+    "shell.login.start_at": {
+      "comment": "Shell-owned (iOS login screen). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start at"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commencer à"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開始場所"
+          }
+        }
+      }
+    },
+    "shell.login.start_custom": {
+      "comment": "Shell-owned (iOS login screen). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Custom region or SLurl"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Région personnalisée ou SLurl"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "カスタムリージョンまたは SLurl"
+          }
+        }
+      }
+    },
+    "shell.login.start_custom_ellipsis": {
+      "comment": "Shell-owned (iOS login screen). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Custom region or SLurl…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Région personnalisée ou SLurl…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "カスタムリージョンまたは SLurl…"
+          }
+        }
+      }
+    },
+    "shell.login.start_home": {
+      "comment": "Shell-owned (iOS login screen). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Home"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Domicile"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ホーム"
+          }
+        }
+      }
+    },
+    "shell.login.start_last_location": {
+      "comment": "Shell-owned (iOS login screen). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last location"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dernier emplacement"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前回の場所"
+          }
+        }
+      }
+    },
+    "shell.login.start_region": {
+      "comment": "Shell-owned (iOS login screen). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Region: %1$@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Région : %1$@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リージョン：%1$@"
+          }
+        }
+      }
+    },
+    "shell.login.toggle_off": {
+      "comment": "Shell-owned (iOS login screen). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Désactivé"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "オフ"
+          }
+        }
+      }
+    },
+    "shell.login.toggle_on": {
+      "comment": "Shell-owned (iOS login screen). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activé"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "オン"
+          }
+        }
+      }
+    },
+    "shell.login.tos_agree": {
+      "comment": "Shell-owned (iOS login screen). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I agree to the Terms of Service of the grid I'm logging into"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "J'accepte les conditions d'utilisation de la grille à laquelle je me connecte"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ログインするグリッドの利用規約に同意します"
+          }
+        }
+      }
+    },
+    "shell.login.tos_read": {
+      "comment": "Shell-owned (iOS login screen). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read the %1$@ Terms of Service"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lire les conditions d'utilisation de %1$@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ の利用規約を読む"
+          }
+        }
+      }
+    },
+    "shell.login.tos_website_notice": {
+      "comment": "Shell-owned (iOS login screen). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Before logging in, read the Terms of Service published by %1$@ on its website."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Avant de vous connecter, lisez les conditions d'utilisation publiées par %1$@ sur son site web."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ログインする前に、%1$@ のウェブサイトに掲載されている利用規約をお読みください。"
+          }
+        }
+      }
+    },
     "chat_action_back_cd": {
       "localizations": {
         "en": {
