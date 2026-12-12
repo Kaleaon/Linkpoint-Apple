@@ -195,7 +195,7 @@ enum WebRtcAdapterContract {
     static let factoryInitTodo = "stasel/WebRTC 159.0.0: RTCInitializeSSL() + RTCPeerConnectionFactory()"
 
     /// Audio device module — pinned to `stasel/WebRTC` 159.0.0:
-    /// built-in iOS ADM paired with `IosVoiceAdapterAudioSession`
+    /// built-in iOS ADM paired with `AvAudioSessionCoordinator`
     /// saving/restoring `AVAudioSession` `.playAndRecord` /
     /// `.voiceChat` around join/close.
     static let audioDeviceModuleTodo = "stasel/WebRTC 159.0.0: built-in iOS ADM + AVAudioSession (.playAndRecord/.voiceChat)"
