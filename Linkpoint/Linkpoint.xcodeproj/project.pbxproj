@@ -495,6 +495,12 @@
 		A1B2C3D4E5F60F04 /* ViewerAssetTextureFetchSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60F05 /* ViewerAssetTextureFetchSource.swift */; };
 		A1B2C3D4E5F60F06 /* OutfitsPresentationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60F07 /* OutfitsPresentationTests.swift */; };
 		A1B2C3D4E5F60F08 /* ViewerAssetTextureFetchSourceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60F09 /* ViewerAssetTextureFetchSourceTests.swift */; };
+		A1B2C3D4E5F6D910 /* SocialModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6D911 /* SocialModels.swift */; };
+		A1B2C3D4E5F6D912 /* ChatScreenView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6D913 /* ChatScreenView.swift */; };
+		A1B2C3D4E5F6D914 /* FriendsScreenView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6D915 /* FriendsScreenView.swift */; };
+		A1B2C3D4E5F6D916 /* ResidentProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6D917 /* ResidentProfileView.swift */; };
+		A1B2C3D4E5F6D918 /* NotificationCenterViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6D919 /* NotificationCenterViews.swift */; };
+		A1B2C3D4E5F6D91A /* SocialSuiteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6D91B /* SocialSuiteTests.swift */; };
 		A1B2C3D4E5F60F10 /* SoundAudioSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60F11 /* SoundAudioSettings.swift */; };
 		A1B2C3D4E5F60F12 /* VoiceMixerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60F13 /* VoiceMixerView.swift */; };
 		A1B2C3D4E5F60F14 /* SoundSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60F15 /* SoundSettingsView.swift */; };
@@ -1016,6 +1022,12 @@
 		A1B2C3D4E5F60F05 /* ViewerAssetTextureFetchSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewerAssetTextureFetchSource.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60F07 /* OutfitsPresentationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutfitsPresentationTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60F09 /* ViewerAssetTextureFetchSourceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewerAssetTextureFetchSourceTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6D911 /* SocialModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SocialModels.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6D913 /* ChatScreenView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatScreenView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6D915 /* FriendsScreenView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FriendsScreenView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6D917 /* ResidentProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResidentProfileView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6D919 /* NotificationCenterViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationCenterViews.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6D91B /* SocialSuiteTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SocialSuiteTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60F11 /* SoundAudioSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundAudioSettings.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60F13 /* VoiceMixerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceMixerView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60F15 /* SoundSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundSettingsView.swift; sourceTree = "<group>"; };
@@ -1373,6 +1385,11 @@
 				A1B2C3D4E5F60F01 /* Outfits.swift */,
 				A1B2C3D4E5F60F05 /* ViewerAssetTextureFetchSource.swift */,
 				A1B2C3D4E5F600A4 /* Localizable.xcstrings */,
+				A1B2C3D4E5F6D911 /* SocialModels.swift */,
+				A1B2C3D4E5F6D913 /* ChatScreenView.swift */,
+				A1B2C3D4E5F6D915 /* FriendsScreenView.swift */,
+				A1B2C3D4E5F6D917 /* ResidentProfileView.swift */,
+				A1B2C3D4E5F6D919 /* NotificationCenterViews.swift */,
 				A1B2C3D4E5F60014 /* Info.plist */,
 				A1B2C3D4E5F600D1 /* linkpoint_base.xcframework */,
 				D113100000000001 /* WebRTC.xcframework */,
@@ -1552,6 +1569,7 @@
 				A1B2C3D4E5F60425 /* LaunchModalAndLoginValidationTests.swift */,
 				A1B2C3D4E5F60F07 /* OutfitsPresentationTests.swift */,
 				A1B2C3D4E5F60F09 /* ViewerAssetTextureFetchSourceTests.swift */,
+				A1B2C3D4E5F6D91B /* SocialSuiteTests.swift */,
 				A1B2C3D4E5F60F17 /* VoiceMixerAndAudioSettingsTests.swift */,
 			);
 			name = LinkpointTests;
@@ -1993,6 +2011,11 @@
 				D11310000000002B /* AccountFileStore.swift in Sources */,
 				A1B2C3D4E5F60F00 /* Outfits.swift in Sources */,
 				A1B2C3D4E5F60F04 /* ViewerAssetTextureFetchSource.swift in Sources */,
+				A1B2C3D4E5F6D910 /* SocialModels.swift in Sources */,
+				A1B2C3D4E5F6D912 /* ChatScreenView.swift in Sources */,
+				A1B2C3D4E5F6D914 /* FriendsScreenView.swift in Sources */,
+				A1B2C3D4E5F6D916 /* ResidentProfileView.swift in Sources */,
+				A1B2C3D4E5F6D918 /* NotificationCenterViews.swift in Sources */,
 				A1B2C3D4E5F60F10 /* SoundAudioSettings.swift in Sources */,
 				A1B2C3D4E5F60F12 /* VoiceMixerView.swift in Sources */,
 				A1B2C3D4E5F60F14 /* SoundSettingsView.swift in Sources */,
@@ -2156,6 +2179,7 @@
 				A1B2C3D4E5F60424 /* LaunchModalAndLoginValidationTests.swift in Sources */,
 				A1B2C3D4E5F60F06 /* OutfitsPresentationTests.swift in Sources */,
 				A1B2C3D4E5F60F08 /* ViewerAssetTextureFetchSourceTests.swift in Sources */,
+				A1B2C3D4E5F6D91A /* SocialSuiteTests.swift in Sources */,
 				A1B2C3D4E5F60F16 /* VoiceMixerAndAudioSettingsTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

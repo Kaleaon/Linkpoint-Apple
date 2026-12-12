@@ -1306,7 +1306,12 @@ final class SessionBridge {
                     self.cameraDirectorStore.bindSession(gridKey: grid.key, name: name)
                     self.voiceStore.bindSession(gridKey: grid.key, name: name)
                     self.teleportStore.bindSession(gridKey: grid.key, name: name)
-                    self.socialChatStore.bindSession(gridKey: grid.key, name: name)
+                    self.socialChatStore.bindSession(
+                        gridKey: grid.key,
+                        name: name,
+                        agentId: result.agentId,
+                        displayName: result.fullName
+                    )
                     self.commerceInventoryStore.bindSession(gridKey: grid.key, name: name, agentId: agentUuid)
 
                     self.lifecycleStore.updateState(.connected(ConnectedSession(
@@ -2458,6 +2463,15 @@ final class SessionBridge {
                 )
             }
             teleportStore?.applyNearbyAvatars(minimapInputs)
+            let mappedNearby: [NearbyResidentEntry] = list.compactMap { avatar in
+                guard let id = UUID(uuidString: "\(avatar.id)") else { return nil }
+                return NearbyResidentEntry(
+                    id: id,
+                    name: avatar.name ?? "",
+                    distanceMeters: avatar.distance?.doubleValue
+                )
+            }
+            socialChatStore?.applyNearbyAvatars(mappedNearby)
             socialChatStore?.applyNearbyAvatarNames(list.compactMap { $0.name })
             let selfPosition = teleportStore?.minimapSnapshot?.selfPosition
             let nearbyRows: [NearbyResidentRow] = list.compactMap { avatar in
@@ -2490,6 +2504,15 @@ final class SessionBridge {
         ) { [weak teleportStore, weak socialChatStore] friends in
             let list = friends ?? []
             teleportStore?.applyFriendIds(Set(list.map { $0.id.description }))
+            let mappedFriends: [FriendEntry] = list.compactMap { friend in
+                guard let id = UUID(uuidString: "\(friend.id)") else { return nil }
+                return FriendEntry(
+                    id: id,
+                    name: friend.name ?? "",
+                    isOnline: friend.online
+                )
+            }
+            socialChatStore?.applyFriendsList(mappedFriends)
             socialChatStore?.applyFriendNames(list.compactMap { $0.name })
             let friendRows: [FriendRow] = list.compactMap { friend in
                 guard let id = UUID(uuidString: "\(friend.id)") else { return nil }
@@ -2721,34 +2744,66 @@ final class SessionBridge {
             var dialogById: [String: linkpoint_base.PendingOffer.ScriptDialog] = [:]
             var offerRows: [PendingOfferRow] = []
             var dialogs: [ScriptDialog] = []
+            let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
 
             for offer in offers ?? [] {
                 let idString = "\(offer.id)"
-                allById[idString] = offer
                 if let script = offer as? linkpoint_base.PendingOffer.ScriptDialog {
-                    dialogById[idString] = script
-                    dialogs.append(ScriptDialog(
-                        id: idString,
-                        objectName: script.objectName,
-                        ownerName: script.ownerName,
-                        message: script.message,
-                        buttons: script.buttons,
-                        isTextBox: script.isTextBox
-                    ))
-                } else if let uuid = UUID(uuidString: idString) {
-                    let fromId = UUID(uuidString: "\(offer.fromId)") ?? UUID()
-                    offerRows.append(PendingOfferRow(
+                    if let dialog = ScriptDialog(base: script) {
+                        dialogById[dialog.id] = script
+                        dialogs.append(dialog)
+                    }
+                    continue
+                }
+                guard let uuid = UUID(uuidString: idString) else { continue }
+                let fromId = UUID(uuidString: "\(offer.fromId)") ?? UUID()
+                if offer is linkpoint_base.PendingOffer.Lure {
+                    if let store = socialChatStore,
+                       store.presenceConfig.status == .busy && store.presenceConfig.busyAutoDeclineTp {
+                        self?.session?.declineOffer(offer: offer)
+                        store.recordBusyAutoDeclinedLure(
+                            offerId: idString,
+                            fromId: fromId.uuidString,
+                            fromName: offer.fromName,
+                            text: offer.text,
+                            nowMs: nowMs
+                        )
+                        continue
+                    }
+                    offerRows.append(.lure(id: uuid, fromId: fromId, fromName: offer.fromName, text: offer.text))
+                } else if offer is linkpoint_base.PendingOffer.Friend {
+                    offerRows.append(.friend(id: uuid, fromId: fromId, fromName: offer.fromName, text: offer.text))
+                } else if let inventory = offer as? linkpoint_base.PendingOffer.Inventory {
+                    offerRows.append(.inventory(
                         id: uuid,
                         fromId: fromId,
                         fromName: offer.fromName,
-                        message: offer.message
+                        text: offer.text,
+                        assetType: Int(inventory.assetType),
+                        objectId: inventory.objectId.map { UUID(uuidString: "\($0)") } ?? nil,
+                        fromTask: inventory.fromTask
                     ))
+                } else if let invite = offer as? linkpoint_base.PendingOffer.GroupInvite {
+                    offerRows.append(.groupInvite(
+                        id: uuid,
+                        fromId: fromId,
+                        fromName: offer.fromName,
+                        text: offer.text,
+                        fee: Int(invite.fee),
+                        roleId: UUID(uuidString: "\(invite.roleId)") ?? UUID(),
+                        transactionId: invite.transactionId.map { UUID(uuidString: "\($0)") } ?? nil,
+                        offline: invite.offline
+                    ))
+                } else {
+                    continue
                 }
+                allById[idString] = offer
             }
             self?.latestCoreOffersById = allById
             self?.latestCoreScriptDialogsById = dialogById
             socialChatStore?.applyPendingOffers(offerRows)
             socialChatStore?.applyScriptDialogs(dialogs)
+            socialChatStore?.syncLiveOffersAndDialogsToNotifications(nowMs: nowMs)
         }
 
         FlowBridge.collectStateFlow(
