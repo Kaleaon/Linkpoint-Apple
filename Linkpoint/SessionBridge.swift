@@ -942,14 +942,14 @@ final class SessionBridge: ObservableObject {
     /// `refreshMeshLodDiagnostics()` after every store call the
     /// bridge makes.
     let meshLodStore = MeshLodStore()
-    /// `RenderVolumeLODFactor` (viewer default 1.0, mirrors
-    /// Android `WorldRenderer.lodFactor`); the LOD UI prefs wiring
-    /// landed in mirror cycle 14 (`LodPreferences`,
-    /// `setLodFactor` / `setDrawDistance` / `setShowLodDebug`).
-    @Published var lodFactor: Float = MeshLod.defaultLodFactor
+    /// `RenderVolumeLODFactor` (reconciled default 1.25x from
+    /// `GraphicsRenderPreferences` / `WorldRenderOptimization`);
+    /// kept synchronized with `graphicsRenderPreferences.lodFactor`.
+    @Published var lodFactor: Float = LodPreferences.defaultLodFactor
     /// Draw distance in metres — the trunk's distance cull
-    /// (default 192, the trunk's MAX_DISTANCE). NOT lodFactor
-    /// (K-LOD-2): it removes objects, lodFactor degrades them.
+    /// (reconciled default 128 m from `GraphicsRenderPreferences` /
+    /// `WorldRenderOptimization`). NOT lodFactor (K-LOD-2): it
+    /// removes objects, lodFactor degrades them.
     @Published var drawDistance: Int = LodPreferences.defaultDrawDistance
     /// Show the LOD debug overlay (default off). Shell-side state —
     /// the overlay is a shell rendering choice over renderer data,
@@ -992,6 +992,7 @@ final class SessionBridge: ObservableObject {
     /// logout; the bytes stay on disk under the account root.
     private var cacheManager: AssetCacheManager?
     private var streamingCacheController: StreamingCacheController?
+    private let cacheOverviewCoordinator = CacheOverviewRefreshCoordinator()
     /// The cycle-120 background asset cache engine (write-behind
     /// glTF cache + avatar prefetch + auto-purge monitor). Built
     /// with the cache manager on login, stopped on logout; the
@@ -1012,6 +1013,22 @@ final class SessionBridge: ObservableObject {
     /// names with different object types — see the conformance
     /// note at the end of this file).
     private lazy var preloadSceneSource = SessionBridgePreloadSource(bridge: self)
+    /// Dedicated iOS scene lifecycle coordinator (background diagnostics flush
+    /// with bounded UIKit background task + foreground dead-session recovery).
+    private lazy var lifecycleCoordinator = AppLifecycleCoordinator(
+        checkSessionStatus: { [weak self] in
+            self?.currentLifecycleSessionStatus() ?? .none
+        },
+        onSessionDisconnected: { [weak self] message in
+            self?.clearLiveSessionState(nextState: .failed(message: message))
+        },
+        onSessionStillConnected: { [weak self] in
+            self?.refreshLiveSessionSurfaces()
+        },
+        onForegroundAutoUpload: { [weak self] in
+            self?.flushBugReportsIfAutoSend()
+        }
+    )
     /// Decoded (asset, LOD) records currently held, for
     /// diagnostics.
     @Published private(set) var meshLodCount: Int = 0
@@ -1029,7 +1046,7 @@ final class SessionBridge: ObservableObject {
     private let teleportSessionStore = TeleportSessionStore()
     /// Coordinator for `scenePhaseChanged(_:)` background/foreground
     /// reconciliation.
-    private var lifecycleCoordinator = BridgeLifecycleCoordinator()
+    private var bridgeLifecycleCoordinator = BridgeLifecycleCoordinator()
 
     private var session: ViewerSession?
     /// Tracks the finite iOS background task grace window and
@@ -1839,17 +1856,18 @@ final class SessionBridge: ObservableObject {
                     // directory is not an error — the list is empty.
                     self.directorAccount = (gridKey: grid.key, name: name)
                     self.directorRefreshTrackNames()
-                    // LOD UI (design §6, mirror cycle 14): load this
-                    // account's LOD preferences and apply them
-                    // BEFORE the world view can meet the renderer —
-                    // the stored lodFactor is the factor the
-                    // resolver uses from the first frame, not
-                    // applied after the default has already been
-                    // shown. A missing file is not an error — the
-                    // viewer defaults stand.
-                    let lodPrefs = LodPreferences.load(gridKey: grid.key, name: name)
+                    // LOD UI (design §6, mirror cycle 14): reconcile
+                    // drawDistance and lodFactor from
+                    // `graphicsRenderPreferences` (single source of
+                    // truth) while preserving the persisted
+                    // `showLodDebug` toggle.
+                    let storedLodPrefs = LodPreferences.load(gridKey: grid.key, name: name)
+                    let reconciledLodPrefs = LodPreferences.reconciled(
+                        with: self.graphicsRenderPreferences,
+                        showLodDebug: storedLodPrefs.showLodDebug
+                    )
                     self.lodAccount = (gridKey: grid.key, name: name)
-                    self.applyLodPreferences(lodPrefs)
+                    self.applyLodPreferences(reconciledLodPrefs)
                     // Streaming cache (mirror cycle 75): build
                     // this account's cache manager + streaming
                     // controller BEFORE any fetcher can meet the
@@ -2031,229 +2049,234 @@ final class SessionBridge: ObservableObject {
         sessionDisconnectNotice = nil
         clearReconnectContextAndBackgroundTask()
         guard let session else {
-            resetSessionStateAfterLogout()
+            clearLiveSessionState(nextState: .idle)
             return
         }
         state = .working
         session.logout { [weak self] _ in
             guard let self else { return }
             Task { @MainActor in
-                self.resetSessionStateAfterLogout()
+                self.clearLiveSessionState(nextState: .idle)
             }
         }
     }
 
-    private func resetSessionStateAfterLogout() {
-                self.session = nil
-                self.sessionCreatedAt = nil
-                self.lifecycleCoordinator.reset()
-                // Bug reporting (mirror cycle 35): the report
-                // context belongs to the session — grid + avatar
-                // name are cleared with it. The queued reports
-                // themselves survive logout (device-scoped, not
-                // account-scoped) and still go out at the next
-                // launch / login.
-                DiagnosticsReporter.shared.clearContext()
-                // The stored preferences survive logout (per-account,
-                // NOT cleared on connect/disconnect) — only the live
-                // account binding is dropped. The core forgets the
-                // registered callbacks on its own (`macros.clear()`).
-                self.macroAccount = nil
-                self.animeshAccount = nil
-                // U-79: the waypoint file survives logout
-                // (per-account, NOT cleared on connect/disconnect)
-                // — only the live account binding, the in-memory
-                // waypoint and the snapshot are dropped.
-                self.minimapAccount = nil
-                self.waypoint = nil
-                self.minimapSnapshot = nil
-                self.radarAutoPilotEngine.stop()
-                self.movementAutoPilotState = .idle
-                // E-5: the stored glow preference survives logout
-                // (global, NOT cleared on connect/disconnect)
-                // — only the live binding, the published
-                // options and the post-processing gate are dropped.
-                self.glowBloomOptions = nil
-                self.glowPostProcessingEnabled = false
-                self.appliedGlowBloom = nil
-                self.textModeAccount = nil
-                // The stored camera preset file survives logout
-                // (per-account, NOT cleared on connect/disconnect)
-                // — only the live account binding and the live
-                // camera state are dropped. The core resets its own
-                // camera state on disconnect.
-                self.cameraAccount = nil
-                self.cameraState = nil
-                self.leapCameraReply = nil
-                // U-66: the Director track files survive logout
-                // (per-account, NOT cleared on connect/disconnect)
-                // — only the live account binding, the in-memory
-                // track and the player state are dropped. Playback
-                // ends with the session (the player resets, the
-                // pre-play view is gone with the session).
-                self.directorAccount = nil
-                self.directorPlayer.reset()
-                self.directorTrack = nil
-                self.directorTrackNames = []
-                self.directorPlaybackState = .idle
-                self.directorPlayheadSeconds = 0.0
-                self.directorDenial = nil
-                self.directorValidationErrors = []
-                self.directorIsRecording = false
-                self.directorUndoStack = []
-                self.directorRedoStack = []
-                self.directorCanUndo = false
-                self.directorCanRedo = false
-                // E-3: a light never survives logout into the next
-                // region — the registry is per-session state.
-                self.clearLights()
-                // Script dialogs (mirror cycle 37): unanswered
-                // dialogs never survive logout — the queue is
-                // per-session state, cleared like the trunk's
-                // connect-clear.
-                self.clearScriptDialogs()
-                // Group chat / notices / offers (mirror cycle 82,
-                // PR #5): groups, sessions, notices, invites,
-                // offers, transcript lines and attachment answers
-                // never survive logout.
-                self.clearGroupChat()
-                // Killer Frost water prims (mirror cycle 85): the
-                // marker tracker, parsed settings, plan cache and
-                // pending fetches never survive logout.
-                self.clearWaterPrimPlans()
-                // Reflections cubemap (mirror cycle 93): the
-                // manager, the region-water bind and the sync
-                // throttle never survive logout — a cubemap
-                // built for one region must never rebind into
-                // the next.
-                self.clearEnvironmentState()
-                // L$ payments (mirror cycle 77): balance, notices
-                // and any open payment target never survive logout.
-                self.clearPaymentState()
-                self.inventorySnapshot = InventorySnapshot()
-                self.wearablesController.resetForDisconnect()
-                self.activeGestureIds = []
-                // GPU texture eviction (design §6): a texture never
-                // survives logout into the next region — the store
-                // is per-session state.
-                self.clearTextures()
-                // Mesh LOD (design §6): a mesh never survives
-                // logout into the next region — the store is
-                // per-session state.
-                self.clearMeshLods()
-                // LOD UI (design §6, mirror cycle 14): the stored
-                // LOD preferences survive logout (per-account, NOT
-                // cleared on connect/disconnect) — only the live
-                // account binding is dropped. The debug snapshot is
-                // session state, never persisted: on logout it is
-                // gone, and on the next login the overlay starts
-                // at "—" until the first frame.
-                self.lodAccount = nil
-                self.clearLodDebugSnapshot()
-                // Streaming cache (mirror cycle 75): the cached
-                // bytes survive logout (per-account, NOT cleared)
-                // — only the live manager reference, the
-                // controller, the account binding and the
-                // overview are dropped. The next login rebuilds
-                // the manager on the same per-account root and
-                // the scan picks the persisted entries back up.
-                self.cacheAccount = nil
-                self.cacheManager = nil
-                self.streamingCacheController = nil
-                self.cacheOverview = nil
-                // Background asset cache engine (mirror cycle 120):
-                // stop the writer/monitor/prefetch timers; the
-                // cached bytes survive logout (per-account, NOT
-                // cleared) — only the live engine is dropped. The
-                // next login rebuilds it on the same manager root.
-                self.backgroundCacheEngine?.stop()
-                self.backgroundCacheEngine = nil
-                // Retry-teleport race hardening (mirror cycle 15):
-                // a teleport session never survives logout into the
-                // next region — the mirror is per-session state.
-                self.teleportSessionStore.cancelTeleportSession()
-                self.teleportSession = nil
-                // Voice gate & engine: tear down the installed WebRTC voice
-                // engine cleanly and reset call/gate state on logout.
-                session.voice.engine = nil
-                self.voiceEngine?.release()
-                self.voiceEngine = nil
-                self.voiceCallState = .idle
-                self.voiceMicrophoneMuted = false
-                self.voiceListenOnly = false
-                self.voiceAudioInterrupted = false
-                self.voiceAvailability = .unknown
-                // U-62: moderation state belongs to the session just
-                // left — the menu, the participant list, the self-
-                // mute flag and the last status line are all gone on
-                // logout. The stored settings file survives logout
-                // (per-account, NOT cleared on connect/disconnect)
-                // — only the live account binding is dropped.
-                self.voiceProcessingAccount = nil
-                self.isVoiceModerator = false
-                self.voiceParticipants = []
-                self.selfModeratorMuted = false
-                self.selfModeratorMutedNotice = nil
-                self.voiceModerationStatus = nil
-                // U-67: the session flag is cleared with the
-                // session (T17) — the live binding, the nearby
-                // snapshot and the last push result are all gone
-                // on logout. The stored file survives logout
-                // (per-account, NOT cleared on connect/disconnect)
-                // — only the live account binding is dropped, and
-                // the next login re-pushes the stored value.
-                self.recordingConsentAccount = nil
-                self.recordingConsent = RecordingConsent.defaultConsent
-                self.nearbyRecordingConsent = []
-                self.recordingConsentPush = .noSession
-                // U-63: the stored language file survives logout
-                // (per-account, NOT cleared on connect/disconnect)
-                // — only the live account binding is dropped, and
-                // the next login re-pushes the stored value. The
-                // live preference falls back to the REMEMBERED
-                // account's stored value (D-LANG-5 — a remembered
-                // account is a chosen one), or the viewer default
-                // when there is none, so the login screen never
-                // shows the previous account's language as its
-                // own when nothing was remembered.
-                self.languageAccount = nil
-                self.languagePreference = self.rememberedLanguagePreference()
-                self.languagePush = .noSession
-                // World input (mirror cycle 78): the stored
-                // config file survives logout (per-account, NOT
-                // cleared on connect/disconnect) — only the live
-                // account binding is dropped, and the next login
-                // re-loads the stored value. Held movement keys
-                // are cleared with the session — a key held
-                // across logout must never keep the avatar moving
-                // on the next login.
-                self.worldInputAccount = nil
-                self.worldInputController.clearHeld()
-                // Layout packs + theme (mirror cycle 35): the stored
-                // appearance file survives logout (per-account, NOT
-                // cleared on connect/disconnect) — only the live
-                // account binding is dropped, and the next login
-                // re-loads the stored value. The live appearance
-                // falls back to the REMEMBERED account's stored
-                // value, or the polished / ink defaults when there
-                // is none, so the login screen never wears the
-                // previous account's theme as its own.
-                self.appearanceAccount = nil
-                let rememberedAppearance = self.rememberedAppearance()
-                self.appearanceLayoutKey = rememberedAppearance.layoutKey
-                self.appearancePaletteKey = rememberedAppearance.paletteKey
-                self.glassEffectsEnabled = rememberedAppearance.glassEffectsEnabled
-                // U-65: the stored Omnifilter + CmdLine files survive
-                // logout (per-account, NOT cleared on
-                // connect/disconnect) — only the live account
-                // bindings are dropped, and the next login re-pushes
-                // the stored values. The filter log is session state:
-                // the core clears it on disconnect, and the mirror
-                // is cleared here with it.
-                self.omnifilterAccount = nil
-                self.cmdLineAccount = nil
-                self.filterLogEntries = []
-                self.state = .idle
+    /// Resets all live per-session state without touching persisted per-account
+    /// preferences or queued device-scoped diagnostic reports. Shared by explicit
+    /// `logout()` and foreground dead-session recovery in `AppLifecycleCoordinator`
+    /// so both paths clear the exact same fields.
+    func clearLiveSessionState(nextState: LoginState = .idle) {
+        self.session?.voice.engine = nil
+        self.session = nil
+        self.sessionCreatedAt = nil
+        self.bridgeLifecycleCoordinator.reset()
+        // Bug reporting (mirror cycle 35): the report
+        // context belongs to the session — grid + avatar
+        // name are cleared with it. The queued reports
+        // themselves survive logout (device-scoped, not
+        // account-scoped) and still go out at the next
+        // launch / login.
+        DiagnosticsReporter.shared.clearContext()
+        // The stored preferences survive logout (per-account,
+        // NOT cleared on connect/disconnect) — only the live
+        // account binding is dropped. The core forgets the
+        // registered callbacks on its own (`macros.clear()`).
+        self.macroAccount = nil
+        self.animeshAccount = nil
+        // U-79: the waypoint file survives logout
+        // (per-account, NOT cleared on connect/disconnect)
+        // — only the live account binding, the in-memory
+        // waypoint and the snapshot are dropped.
+        self.minimapAccount = nil
+        self.waypoint = nil
+        self.minimapSnapshot = nil
+        self.radarAutoPilotEngine.stop()
+        self.movementAutoPilotState = .idle
+        // E-5: the stored glow preference survives logout
+        // (global, NOT cleared on connect/disconnect)
+        // — only the live binding, the published
+        // options and the post-processing gate are dropped.
+        self.glowBloomOptions = nil
+        self.glowPostProcessingEnabled = false
+        self.appliedGlowBloom = nil
+        self.textModeAccount = nil
+        // The stored camera preset file survives logout
+        // (per-account, NOT cleared on connect/disconnect)
+        // — only the live account binding and the live
+        // camera state are dropped. The core resets its own
+        // camera state on disconnect.
+        self.cameraAccount = nil
+        self.cameraState = nil
+        self.leapCameraReply = nil
+        // U-66: the Director track files survive logout
+        // (per-account, NOT cleared on connect/disconnect)
+        // — only the live account binding, the in-memory
+        // track and the player state are dropped. Playback
+        // ends with the session (the player resets, the
+        // pre-play view is gone with the session).
+        self.directorAccount = nil
+        self.directorPlayer.reset()
+        self.directorTrack = nil
+        self.directorTrackNames = []
+        self.directorPlaybackState = .idle
+        self.directorPlayheadSeconds = 0.0
+        self.directorDenial = nil
+        self.directorValidationErrors = []
+        self.directorIsRecording = false
+        self.directorUndoStack = []
+        self.directorRedoStack = []
+        self.directorCanUndo = false
+        self.directorCanRedo = false
+        // E-3: a light never survives logout into the next
+        // region — the registry is per-session state.
+        self.clearLights()
+        // Script dialogs (mirror cycle 37): unanswered
+        // dialogs never survive logout — the queue is
+        // per-session state, cleared like the trunk's
+        // connect-clear.
+        self.clearScriptDialogs()
+        // Group chat / notices / offers (mirror cycle 82,
+        // PR #5): groups, sessions, notices, invites,
+        // offers, transcript lines and attachment answers
+        // never survive logout.
+        self.clearGroupChat()
+        // Killer Frost water prims (mirror cycle 85): the
+        // marker tracker, parsed settings, plan cache and
+        // pending fetches never survive logout.
+        self.clearWaterPrimPlans()
+        // Reflections cubemap (mirror cycle 93): the
+        // manager, the region-water bind and the sync
+        // throttle never survive logout — a cubemap
+        // built for one region must never rebind into
+        // the next.
+        self.clearEnvironmentState()
+        // L$ payments (mirror cycle 77): balance, notices
+        // and any open payment target never survive logout.
+        self.clearPaymentState()
+        self.inventorySnapshot = InventorySnapshot()
+        self.wearablesController.resetForDisconnect()
+        self.activeGestureIds = []
+        // GPU texture eviction (design §6): a texture never
+        // survives logout into the next region — the store
+        // is per-session state.
+        self.clearTextures()
+        // Mesh LOD (design §6): a mesh never survives
+        // logout into the next region — the store is
+        // per-session state.
+        self.clearMeshLods()
+        // LOD UI (design §6, mirror cycle 14): the stored
+        // LOD preferences survive logout (per-account, NOT
+        // cleared on connect/disconnect) — only the live
+        // account binding is dropped. The debug snapshot is
+        // session state, never persisted: on logout it is
+        // gone, and on the next login the overlay starts
+        // at "—" until the first frame.
+        self.lodAccount = nil
+        self.clearLodDebugSnapshot()
+        // Streaming cache (mirror cycle 75): the cached
+        // bytes survive logout (per-account, NOT cleared)
+        // — only the live manager reference, the
+        // controller, the account binding and the
+        // overview are dropped. The next login rebuilds
+        // the manager on the same per-account root and
+        // the scan picks the persisted entries back up.
+        self.cacheAccount = nil
+        self.cacheManager = nil
+        self.streamingCacheController = nil
+        self.cacheOverviewCoordinator.reset()
+        self.cacheOverview = nil
+        // Background asset cache engine (mirror cycle 120):
+        // stop the writer/monitor/prefetch timers; the
+        // cached bytes survive logout (per-account, NOT
+        // cleared) — only the live engine is dropped. The
+        // next login rebuilds it on the same manager root.
+        self.backgroundCacheEngine?.stop()
+        self.backgroundCacheEngine = nil
+        // Retry-teleport race hardening (mirror cycle 15):
+        // a teleport session never survives logout into the
+        // next region — the mirror is per-session state.
+        self.teleportSessionStore.cancelTeleportSession()
+        self.teleportSession = nil
+        // Voice gate & engine: tear down the installed WebRTC voice
+        // engine cleanly and reset call/gate state on logout.
+        self.voiceEngine?.release()
+        self.voiceEngine = nil
+        self.voiceCallState = .idle
+        self.voiceMicrophoneMuted = false
+        self.voiceListenOnly = false
+        self.voiceAudioInterrupted = false
+        self.voiceAvailability = .unknown
+        // U-62: moderation state belongs to the session just
+        // left — the menu, the participant list, the self-
+        // mute flag and the last status line are all gone on
+        // logout. The stored settings file survives logout
+        // (per-account, NOT cleared on connect/disconnect)
+        // — only the live account binding is dropped.
+        self.voiceProcessingAccount = nil
+        self.isVoiceModerator = false
+        self.voiceParticipants = []
+        self.selfModeratorMuted = false
+        self.selfModeratorMutedNotice = nil
+        self.voiceModerationStatus = nil
+        // U-67: the session flag is cleared with the
+        // session (T17) — the live binding, the nearby
+        // snapshot and the last push result are all gone
+        // on logout. The stored file survives logout
+        // (per-account, NOT cleared on connect/disconnect)
+        // — only the live account binding is dropped, and
+        // the next login re-pushes the stored value.
+        self.recordingConsentAccount = nil
+        self.recordingConsent = RecordingConsent.defaultConsent
+        self.nearbyRecordingConsent = []
+        self.recordingConsentPush = .noSession
+        // U-63: the stored language file survives logout
+        // (per-account, NOT cleared on connect/disconnect)
+        // — only the live account binding is dropped, and
+        // the next login re-pushes the stored value. The
+        // live preference falls back to the REMEMBERED
+        // account's stored value (D-LANG-5 — a remembered
+        // account is a chosen one), or the viewer default
+        // when there is none, so the login screen never
+        // shows the previous account's language as its
+        // own when nothing was remembered.
+        self.languageAccount = nil
+        self.languagePreference = self.rememberedLanguagePreference()
+        self.languagePush = .noSession
+        // World input (mirror cycle 78): the stored
+        // config file survives logout (per-account, NOT
+        // cleared on connect/disconnect) — only the live
+        // account binding is dropped, and the next login
+        // re-loads the stored value. Held movement keys
+        // are cleared with the session — a key held
+        // across logout must never keep the avatar moving
+        // on the next login.
+        self.worldInputAccount = nil
+        self.worldInputController.clearHeld()
+        // Layout packs + theme (mirror cycle 35): the stored
+        // appearance file survives logout (per-account, NOT
+        // cleared on connect/disconnect) — only the live
+        // account binding is dropped, and the next login
+        // re-loads the stored value. The live appearance
+        // falls back to the REMEMBERED account's stored
+        // value, or the polished / ink defaults when there
+        // is none, so the login screen never wears the
+        // previous account's theme as its own.
+        self.appearanceAccount = nil
+        let rememberedAppearance = self.rememberedAppearance()
+        self.appearanceLayoutKey = rememberedAppearance.layoutKey
+        self.appearancePaletteKey = rememberedAppearance.paletteKey
+        self.glassEffectsEnabled = rememberedAppearance.glassEffectsEnabled
+        // U-65: the stored Omnifilter + CmdLine files survive
+        // logout (per-account, NOT cleared on
+        // connect/disconnect) — only the live account
+        // bindings are dropped, and the next login re-pushes
+        // the stored values. The filter log is session state:
+        // the core clears it on disconnect, and the mirror
+        // is cleared here with it.
+        self.omnifilterAccount = nil
+        self.cmdLineAccount = nil
+        self.filterLogEntries = []
+        self.state = nextState
     }
 
     // MARK: - Animesh (U-58)
@@ -2286,13 +2309,22 @@ final class SessionBridge: ObservableObject {
     /// (O116.5); until then the trunk defaults stand at the
     /// renderer and these prefs are settings-only.
     func updateGraphicsRenderPreferences(_ preferences: GraphicsRenderPreferences) {
-        graphicsRenderPreferences = preferences
+        let clamped = preferences.clamped()
+        graphicsRenderPreferences = clamped
         // The committed prefs carry the backend key: keep the
         // published selection in step (backend changes themselves
         // go through `setRenderBackend`, which also persists).
-        renderBackend = RenderBackend.byKey(preferences.renderBackendKey)
+        renderBackend = RenderBackend.byKey(clamped.renderBackendKey)
         if let account = graphicsRenderAccount {
-            preferences.save(gridKey: account.gridKey, name: account.name)
+            clamped.save(gridKey: account.gridKey, name: account.name)
+        }
+        // Keep bridged `lodFactor` and `drawDistance` synchronized
+        // with `GraphicsRenderPreferences` as the single source of
+        // truth.
+        let reconciledLod = LodPreferences.reconciled(with: clamped, showLodDebug: showLodDebug)
+        applyLodPreferences(reconciledLod)
+        if let account = lodAccount {
+            reconciledLod.save(gridKey: account.gridKey, name: account.name)
         }
         // A manual settings change re-arms adaptive quality from the
         // new preferences — the PC's `armAdaptiveQuality` on
@@ -2401,10 +2433,15 @@ final class SessionBridge: ObservableObject {
     /// (the PC re-pins `currentLevel` after applying for exactly
     /// this reason; here the session already holds it).
     private func applyAdaptivePreset(_ preset: GraphicsPreset, reason: String) {
-        let next = graphicsRenderPreferences.applyingPreset(preset)
+        let next = graphicsRenderPreferences.applyingPreset(preset).clamped()
         graphicsRenderPreferences = next
         if let account = graphicsRenderAccount {
             next.save(gridKey: account.gridKey, name: account.name)
+        }
+        let reconciledLod = LodPreferences.reconciled(with: next, showLodDebug: showLodDebug)
+        applyLodPreferences(reconciledLod)
+        if let account = lodAccount {
+            reconciledLod.save(gridKey: account.gridKey, name: account.name)
         }
         adaptiveQualityStatus = "Adaptive quality stepped to \(preset.label) (\(reason))"
     }
@@ -8997,10 +9034,26 @@ final class SessionBridge: ObservableObject {
     }
 
     /// Replace the LOD preferences for the logged-in account:
-    /// persist under the account's key and apply. The settings UI
-    /// calls this; until it lands, the viewer defaults stand.
+    /// synchronize `lodFactor` and `drawDistance` into
+    /// `graphicsRenderPreferences` (single source of truth), persist
+    /// both stores under the account's key, and apply. Backward-
+    /// compatible entry point for callers outside `GraphicsSettingsView`.
     func updateLodPreferences(_ preferences: LodPreferences) {
         let clamped = preferences.clamped()
+        let renderChanged =
+            abs(graphicsRenderPreferences.lodFactor - clamped.lodFactor) > 0.0001
+            || Int(graphicsRenderPreferences.drawDistanceMeters.rounded()) != clamped.drawDistance
+        if renderChanged {
+            var updatedGraphics = graphicsRenderPreferences
+            updatedGraphics.lodFactor = clamped.lodFactor
+            updatedGraphics.drawDistanceMeters = Float(clamped.drawDistance)
+            let clampedGraphics = updatedGraphics.clamped()
+            graphicsRenderPreferences = clampedGraphics
+            if let account = graphicsRenderAccount {
+                clampedGraphics.save(gridKey: account.gridKey, name: account.name)
+            }
+            armAdaptiveQuality()
+        }
         applyLodPreferences(clamped)
         if let account = lodAccount {
             clamped.save(gridKey: account.gridKey, name: account.name)
@@ -9112,10 +9165,19 @@ final class SessionBridge: ObservableObject {
         // just built. A previous engine (re-login) is stopped
         // first — its hooks detach from the old manager's caches.
         backgroundCacheEngine?.stop()
-        let engine = BackgroundAssetCacheEngine(cacheManager: manager) { [weak self] _ in
-            // The monitor timer fires on a utility queue; the
-            // bridge is @MainActor, so hop to main.
-            DispatchQueue.main.async { self?.refreshCacheOverview() }
+        let engine = BackgroundAssetCacheEngine(cacheManager: manager) { [weak self, weak manager] overview in
+            // The monitor timer fires on a utility queue with a precomputed
+            // CacheOverview; hop to @MainActor and assign directly without
+            // recomputing manager.overview() on the main thread.
+            Task { @MainActor [weak self, weak manager] in
+                guard let self, let manager else { return }
+                self.cacheOverviewCoordinator.publishPrecomputed(
+                    overview,
+                    from: manager,
+                    isCurrentManager: { [weak self] candidate in self?.cacheManager === candidate },
+                    apply: { [weak self] value in self?.cacheOverview = value }
+                )
+            }
         }
         engine.start()
         engine.startAvatarPrefetcher(
@@ -9135,14 +9197,18 @@ final class SessionBridge: ObservableObject {
 
     /// Refresh the published cache overview from the manager
     /// (the Cache sheet's Refresh button + the sheet's
-    /// onAppear). A nil manager leaves the overview nil — the
-    /// sheet shows "—", never zeros, before login.
+    /// onAppear) on a background utility task so `@MainActor`
+    /// never blocks on filesystem or cache locks. Overlapping
+    /// requests are coalesced with a sequence counter so older
+    /// snapshots cannot overwrite newer ones. A nil manager
+    /// leaves the overview nil — the sheet shows "—", never
+    /// zeros, before login.
     func refreshCacheOverview() {
-        guard let manager = cacheManager else {
-            cacheOverview = nil
-            return
-        }
-        cacheOverview = manager.overview()
+        cacheOverviewCoordinator.refresh(
+            manager: cacheManager,
+            isCurrentManager: { [weak self] candidate in self?.cacheManager === candidate },
+            apply: { [weak self] value in self?.cacheOverview = value }
+        )
     }
 
     /// The current cache preferences value, for the settings UI.
@@ -9805,44 +9871,58 @@ final class SessionBridge: ObservableObject {
 
     /// Called from LinkpointApp on every scenePhase change.
     ///
-    /// - On `.background` while `.connected`, requests a finite named
-    ///   `UIApplication` background task grace window (with no
-    ///   `UIBackgroundModes` declared in Info.plist) so brief app
-    ///   switches keep the UDP circuit alive.
-    /// - On `.active`, ends any active background task cleanly and
-    ///   checks the live `ViewerSession` connection state and UDP
-    ///   watchdog health. If still healthy, refreshes live session
-    ///   surfaces with zero UI reset; if the session dropped while
-    ///   suspended, transitions `LoginState` into `.disconnected` so
-    ///   the connected shell stays mounted with a localized reconnect
-    ///   banner instead of resetting to `LoginView`.
+    /// - Coordinates `AppLifecycleCoordinator` (bounded background
+    ///   diagnostics flush, lifecycle breadcrumbs, and foreground
+    ///   auto-upload / dead-session recovery) alongside the finite
+    ///   session keepalive grace window (with no `UIBackgroundModes`
+    ///   declared in Info.plist) and background asset cache pause/resume.
     func scenePhaseChanged(_ phase: ScenePhase) {
         switch phase {
         case .background:
-            lifecycleCoordinator.recordBackground()
+            bridgeLifecycleCoordinator.recordBackground()
             backgroundCacheEngine?.pause()
             foregroundWatchdogTask?.cancel()
             foregroundWatchdogTask = nil
-            guard case .connected = state, session != nil else { return }
-            beginSessionBackgroundTask()
+            lifecycleCoordinator.handleScenePhase(.background)
+            if case .connected = state, session != nil {
+                beginSessionBackgroundTask()
+            }
         case .active:
             backgroundCacheEngine?.resume()
             let snapshot = backgroundTaskTracker.handleBecomeActive(now: Date())
             if let taskId = snapshot.taskIdToEnd {
                 UIApplication.shared.endBackgroundTask(UIBackgroundTaskIdentifier(rawValue: taskId))
             }
-            guard case .connected(let connectedSession) = state else { return }
-            evaluateForegroundSessionHealth(
-                connectedSession: connectedSession,
-                elapsedBackgroundSeconds: snapshot.elapsedBackgroundSeconds,
-                didExpire: snapshot.didExpire
-            )
+            if case .connected(let connectedSession) = state {
+                evaluateForegroundSessionHealth(
+                    connectedSession: connectedSession,
+                    elapsedBackgroundSeconds: snapshot.elapsedBackgroundSeconds,
+                    didExpire: snapshot.didExpire
+                )
+            }
+            lifecycleCoordinator.handleScenePhase(.active)
         case .inactive:
-            // Leave transient system overlays unhandled so timers do not thrash.
-            break
+            lifecycleCoordinator.handleScenePhase(.inactive)
         @unknown default:
-            break
+            lifecycleCoordinator.handleScenePhase(AppLifecyclePhase(phase))
         }
+    }
+
+    /// Inspects the active `ViewerSession` connection state when returning
+    /// to the foreground so a session that died while suspended is torn down
+    /// cleanly instead of leaving stale UI in place.
+    private func currentLifecycleSessionStatus() -> LifecycleSessionStatus {
+        guard case .connected = state else {
+            return .none
+        }
+        guard let session else {
+            return .disconnected
+        }
+        if let connectionState = session.state.value_ as? linkpoint_base.ConnectionState,
+           connectionState == linkpoint_base.ConnectionState.disconnected {
+            return .disconnected
+        }
+        return .connected
     }
 
     private func beginSessionBackgroundTask() {
@@ -9962,6 +10042,7 @@ final class SessionBridge: ObservableObject {
         refreshGroupChat()
         refreshInventorySnapshot()
         refreshTeleportSession()
+        refreshDiagnosticsState()
     }
 
     // MARK: - Device id (Keychain)

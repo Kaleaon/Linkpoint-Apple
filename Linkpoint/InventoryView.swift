@@ -35,6 +35,7 @@ import SwiftUI
 /// The inventory workspace: folder navigation, global search, and
 /// the organisation actions for one folder or item at a time.
 struct InventoryView: View {
+    var embeddedInNavigationStack: Bool = false
     @EnvironmentObject private var bridge: SessionBridge
     @State private var path: [UUID] = []
     @State private var filterQuery = ""
@@ -124,52 +125,14 @@ struct InventoryView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 0) {
-                headerRow
-                if bridge.unpackProgress != .idle {
-                    InventoryUnpackStatusBanner(
-                        state: bridge.unpackProgress,
-                        onDismiss: { bridge.dismissUnpackProgress() },
-                        onDeleteBox: { bridge.deleteUnpackedBox(localId: $0) })
-                }
-                InventoryWearablesNoticeBanner(controller: bridge.wearablesController)
-                searchField
-                filterTabRow
-                if let error {
-                    ActionErrorBanner(
-                        message: error,
-                        onRetry: canRetryInventoryLoad ? { inventoryLoadAttempt += 1 } : nil,
-                        onDismiss: {
-                            self.error = nil
-                            canRetryInventoryLoad = false
-                        },
-                        retryAccessibilityIdentifier: "inventory_retry_load"
-                    )
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 4)
-                }
-                if let actionError = actionErrorFeedback.currentError {
-                    ActionErrorBanner(
-                        message: actionError.message,
-                        retryLabel: actionError.retryLabel,
-                        onRetry: actionErrorFeedback.canRetry ? { actionErrorFeedback.retry() } : nil,
-                        onDismiss: { actionErrorFeedback.dismiss() }
-                    )
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 4)
-                }
-                if visible.folders.isEmpty && visible.items.isEmpty && !loading && error == nil {
-                    emptyState
-                } else {
-                    entryList
-                }
-                if isSelecting {
-                    bulkActionToolbar
+        Group {
+            if embeddedInNavigationStack {
+                inventoryBody
+            } else {
+                NavigationStack {
+                    inventoryBody
                 }
             }
-            .navigationTitle(visible.isGlobalSearch ? "Search Results" : (currentFolder?.name ?? "Inventory"))
-            .navigationBarTitleDisplayMode(.inline)
         }
         .onAppear { bridge.refreshInventorySnapshot() }
         .onDisappear { cancelDeepSearch() }
@@ -487,6 +450,54 @@ struct InventoryView: View {
                 onSaved: { _ in notecardEditorMode = nil },
                 onDismiss: { notecardEditorMode = nil })
         }
+    }
+
+    private var inventoryBody: some View {
+        VStack(spacing: 0) {
+            headerRow
+            if bridge.unpackProgress != .idle {
+                InventoryUnpackStatusBanner(
+                    state: bridge.unpackProgress,
+                    onDismiss: { bridge.dismissUnpackProgress() },
+                    onDeleteBox: { bridge.deleteUnpackedBox(localId: $0) })
+            }
+            InventoryWearablesNoticeBanner(controller: bridge.wearablesController)
+            searchField
+            filterTabRow
+            if let error {
+                ActionErrorBanner(
+                    message: error,
+                    onRetry: canRetryInventoryLoad ? { inventoryLoadAttempt += 1 } : nil,
+                    onDismiss: {
+                        self.error = nil
+                        canRetryInventoryLoad = false
+                    },
+                    retryAccessibilityIdentifier: "inventory_retry_load"
+                )
+                .padding(.horizontal, 16)
+                .padding(.vertical, 4)
+            }
+            if let actionError = actionErrorFeedback.currentError {
+                ActionErrorBanner(
+                    message: actionError.message,
+                    retryLabel: actionError.retryLabel,
+                    onRetry: actionErrorFeedback.canRetry ? { actionErrorFeedback.retry() } : nil,
+                    onDismiss: { actionErrorFeedback.dismiss() }
+                )
+                .padding(.horizontal, 16)
+                .padding(.vertical, 4)
+            }
+            if visible.folders.isEmpty && visible.items.isEmpty && !loading && error == nil {
+                emptyState
+            } else {
+                entryList
+            }
+            if isSelecting {
+                bulkActionToolbar
+            }
+        }
+        .navigationTitle(visible.isGlobalSearch ? "Search Results" : (currentFolder?.name ?? "Inventory"))
+        .navigationBarTitleDisplayMode(.inline)
     }
 
     // MARK: - Header, search, list

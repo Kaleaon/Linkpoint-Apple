@@ -36,6 +36,7 @@ import SwiftUI
 /// a unified Settings screen and a CHAT · 2010 screen — the same
 /// placeholder pattern as Camera and Text Mode.
 struct OmnifilterSettingsView: View {
+    var embeddedInNavigationStack: Bool = false
     @EnvironmentObject private var bridge: SessionBridge
     @Environment(\.dismiss) private var dismiss
 
@@ -71,7 +72,16 @@ struct OmnifilterSettingsView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        if embeddedInNavigationStack {
+            content
+        } else {
+            NavigationStack {
+                content
+            }
+        }
+    }
+
+    private var content: some View {
             VStack(spacing: 0) {
                 Picker("Section", selection: $tab) {
                     ForEach(Tab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
@@ -89,8 +99,10 @@ struct OmnifilterSettingsView: View {
             .navigationTitle("Message Rules")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
+                if !embeddedInNavigationStack {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Close") { dismiss() }
+                    }
                 }
             }
             .onAppear {
@@ -99,7 +111,6 @@ struct OmnifilterSettingsView: View {
                 bridge.refreshFilterLog()
             }
             .destructiveConfirmation($pendingDestructiveAction)
-        }
     }
 
     // MARK: - Rules tab
