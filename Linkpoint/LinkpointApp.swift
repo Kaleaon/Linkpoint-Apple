@@ -239,7 +239,7 @@ private struct ReconnectRecoveryBannerView: View {
                     Image(systemName: "wifi.exclamationmark")
                         .foregroundStyle(.orange)
                 }
-                Text("settings.reconnect_grid")
+                Text(LocalizedStringKey("settings.reconnect_grid"))
                     .linkpointFont(.headline)
                     .linkpointHeading(.h2)
                     .accessibilityIdentifier("reconnect_banner_title")
@@ -283,7 +283,7 @@ private struct ReconnectRecoveryBannerView: View {
                     let enteredMfa = mfaCode.trimmingCharacters(in: .whitespacesAndNewlines)
                     lifecycleStore.reconnectSession(password: enteredPassword, mfaToken: enteredMfa)
                 } label: {
-                    Text("offlinegrid.retry_reconnection")
+                    Text(LocalizedStringKey("offlinegrid.retry_reconnection"))
                         .frame(maxWidth: .infinity, minHeight: minTouchTarget)
                 }
                 .buttonStyle(.borderedProminent)
@@ -296,7 +296,7 @@ private struct ReconnectRecoveryBannerView: View {
                     mfaCode = ""
                     lifecycleStore.logout()
                 } label: {
-                    Text("Log out")
+                    Text(LocalizedStringKey("shell.connected.log_out"))
                         .frame(minHeight: minTouchTarget)
                 }
                 .buttonStyle(.bordered)
@@ -326,10 +326,19 @@ private struct ReconnectRecoveryBannerView: View {
 /// dropping the user straight back to `LoginView`.
 private struct ReconnectingView: View {
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.locale) private var locale
     let statusText: String
     let attempt: Int
     let maxAttempts: Int
     let onCancel: () -> Void
+
+    private var attemptLine: String {
+        String(localized: "shell.reconnecting.attempt", locale: locale)
+            .substitutingPlaceholders([
+                "attempt": "\(attempt)",
+                "maxAttempts": "\(maxAttempts)",
+            ])
+    }
 
     var body: some View {
         VStack(spacing: 20) {
@@ -341,17 +350,17 @@ private struct ReconnectingView: View {
                 .fontWeight(.semibold)
                 .accessibilityIdentifier("reconnecting_status_text")
             if attempt > 0 {
-                Text("Attempt \(attempt) of \(maxAttempts) — returning to your last location")
+                Text(attemptLine)
                     .linkpointFont(.subheadline)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
             } else {
-                Text("Restoring your session at your last location")
+                Text(LocalizedStringKey("shell.reconnecting.restoring"))
                     .linkpointFont(.subheadline)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
             }
-            Button("Cancel and sign in manually", role: .destructive, action: onCancel)
+            Button(LocalizedStringKey("shell.reconnecting.cancel"), role: .destructive, action: onCancel)
                 .buttonStyle(.bordered)
                 .controlSize(.large)
                 .frame(minHeight: BackgroundSessionPolicy.minTouchTargetPt)
@@ -402,12 +411,52 @@ struct SessionShellContainer<Content: View>: View {
     private func applySessionPrompts<V: View>(to content: V) -> some View {
         content
             .sheet(isPresented: Binding(
-                get: { socialChatStore.scriptDialogs.first != nil },
+                get: {
+                    GroupSnoozeNotificationFilter.shouldShowScriptDialog(
+                        doNotDisturb: socialChatStore.notificationDoNotDisturb
+                    ) && socialChatStore.scriptDialogs.first != nil
+                },
                 set: { showing in if !showing, let dialog = socialChatStore.scriptDialogs.first { socialChatStore.dismissScriptDialog(dialog) } }
             )) {
                 if socialChatStore.scriptDialogs.first != nil {
                     ScriptDialogView()
                 }
+            }
+            .sheet(isPresented: Binding(
+                get: { socialChatStore.showingNotificationDrawer },
+                set: { socialChatStore.showingNotificationDrawer = $0 }
+            )) {
+                NotificationCenterDrawerView()
+                    .environment(socialChatStore)
+            }
+            .sheet(item: Binding(
+                get: { socialChatStore.residentProfileTarget },
+                set: { socialChatStore.residentProfileTarget = $0 }
+            )) { profile in
+                ResidentProfileView(profile: profile)
+                    .environment(socialChatStore)
+            }
+            .sheet(item: Binding(
+                get: { socialChatStore.pendingWebLinkModal.map { IdentifiableNotificationRecord(record: $0) } },
+                set: { wrapper in if wrapper == nil { socialChatStore.pendingWebLinkModal = nil } }
+            )) { wrapper in
+                LoadUrlModalView(record: wrapper.record)
+                    .environment(socialChatStore)
+            }
+            .sheet(item: Binding(
+                get: {
+                    GroupSnoozeNotificationFilter.shouldShowScriptCautionModal(
+                        hasCautionPrompt: socialChatStore.firstCautionPermissionPrompt != nil
+                    ) ? socialChatStore.firstCautionPermissionPrompt : nil
+                },
+                set: { prompt in
+                    if prompt == nil, let current = socialChatStore.firstCautionPermissionPrompt {
+                        socialChatStore.answerScriptPermission(current, grant: false)
+                    }
+                }
+            )) { prompt in
+                ScriptDebitCautionModalView(prompt: prompt)
+                    .environment(socialChatStore)
             }
             .sheet(item: Binding(
                 get: { commerceInventoryStore.paymentTarget },
@@ -638,7 +687,9 @@ struct DockedSettingsHubView: View {
 struct DockedSessionHost: View {
     let session: ConnectedSession
     @StateObject private var window: DockedSessionWindow
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
+    @Environment(SocialChatStore.self) private var socialChatStore
     let groupTargetTrigger: Int
 
     init(session: ConnectedSession, layoutPackKey: String, groupTargetTrigger: Int = 0) {
@@ -665,8 +716,15 @@ struct DockedSessionHost: View {
     }
 
     var body: some View {
-        DockedSessionView(window: window)
-            .linkpointScreenSurface()
+        VStack(spacing: 0) {
+            if !lifecycleStore.viewerNotices.isEmpty {
+                ViewerNoticeBannerView()
+                    .padding(.horizontal)
+                    .padding(.top, 8)
+            }
+            DockedSessionView(window: window)
+        }
+        .linkpointScreenSurface()
             .onChange(of: renderingSettingsStore.appearanceLayoutKey) { _, key in
                 // O5: the one handler (D-O5-5) — every pack change
                 // (Appearance sheet tile, header quick-switcher)
@@ -683,8 +741,26 @@ struct DockedSessionHost: View {
                     _ = window.switchPack(key)
                 }
             }
+            .onChange(of: socialChatStore.imTargetPartner?.id) { _, targetId in
+                if targetId != nil {
+                    window.raisePanel("chat.im")
+                }
+            }
             .onChange(of: groupTargetTrigger) { _, _ in
                 window.raiseGroups()
+            }
+            .onChange(of: socialChatStore.imTarget) { _, target in
+                if target != nil {
+                    window.chatMode = .im
+                    window.raisePanel("chat")
+                }
+            }
+            .sheet(item: Binding(
+                get: { socialChatStore.profileTarget },
+                set: { target in if target == nil { socialChatStore.dismissProfile() } }
+            )) { target in
+                ResidentProfileSheet(target: target)
+                    .linkpointScreenSurface()
             }
     }
 
@@ -695,16 +771,17 @@ struct DockedSessionHost: View {
     /// its scoped `@Observable` domain stores from the environment,
     /// injected by `LinkpointApp`.
     ///
-    /// Wired (19): world_3d (honest not-landed placeholder — the
+    /// Wired (20): world_3d (honest not-landed placeholder — the
     /// 3D view has not landed on iOS yet, M5.1 carried), chat
-    /// (`LocalChatPanelView`: scrollable local transcript +
-    /// speech-range/channel composer), chat.im (`MessagesPanelView`:
-    /// 1-on-1 IM threads + `DetachedConversationSheet` host), radar,
+    /// (`ChatScreenView`: live local transcript + speech-range/channel
+    /// composer + mention highlighting), chat.im (`MessagesView`:
+    /// 1-on-1 IM threads + `DetachedConversationSheet` host), people
+    /// (`FriendsScreenView`: typed friends & nearby people), radar,
     /// map, offers, groups, inventory, outfits, asset_upload,
     /// settings (`DockedSettingsHubView`), cache (`CacheSettingsView`),
     /// diagnostics (`DiagnosticsSummaryView`), transactions
     /// (`BalanceAndPaymentsView`), offline_grid (`LocalRegionView`),
-    /// automation, text_mode, camera, voice.
+    /// automation, text_mode, camera, voice (`VoiceMixerView`).
     ///
     /// Every other unwired tab id has no iOS view yet and rides the
     /// MORE · LEGACY list until its O4 migration; the adapter's
@@ -719,10 +796,16 @@ struct DockedSessionHost: View {
                 AnyView(KeyedWorldViewportHost().linkpointScreenSurface())
             },
             "chat": DockedPanelBuilder(ownsNavigationStack: false) {
-                AnyView(LocalChatPanelView().linkpointScreenSurface())
+                AnyView(ChatScreenView().linkpointScreenSurface())
             },
-            "chat.im": DockedPanelBuilder(ownsNavigationStack: false) {
-                AnyView(MessagesPanelView().linkpointScreenSurface())
+            "chat.im": DockedPanelBuilder(ownsNavigationStack: true) {
+                AnyView(MessagesView().linkpointScreenSurface())
+            },
+            "people": DockedPanelBuilder(ownsNavigationStack: false) {
+                AnyView(FriendsScreenView().linkpointScreenSurface())
+            },
+            "friends": DockedPanelBuilder(ownsNavigationStack: true) {
+                AnyView(FriendsView().linkpointScreenSurface())
             },
             "radar": DockedPanelBuilder(ownsNavigationStack: false) {
                 AnyView(RadarScreenView().linkpointScreenSurface())
@@ -804,6 +887,7 @@ private enum SessionToolSheet: String, Identifiable {
     case quickPrefs
     case director
     case lodSettings
+    case voiceMixer
     case voiceModeration
     case soundSettings
     case privacy
@@ -874,14 +958,12 @@ struct SessionShellHost: View {
     let session: ConnectedSession
     var groupTargetTrigger: Int = 0
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
-    @Environment(VoiceStore.self) private var voiceStore
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @EnvironmentObject private var navigationCoordinator: NavigationCoordinator
     @EnvironmentObject private var clientAoStore: ClientAoStore
     @EnvironmentObject private var clientAoAdapter: ClientAoSessionAdapter
-    @Environment(\.linkpointTheme) private var theme
 
     @State private var selectedTab: DesignPackTab = .chat
     @State private var presentedSheet: SessionPresentedSheet?
@@ -911,8 +993,8 @@ struct SessionShellHost: View {
             title: AppContentDispatcher.headerTitle(regionName: session.regionName),
             subtitle: session.displayName,
             balance: AppContentDispatcher.formattedBalance(commerceInventoryStore.lindenBalance),
-            canGoBack: navigationCoordinator.canGoBack,
-            canGoForward: navigationCoordinator.canGoForward,
+            canGoBack: navigationCoordinator.teleportHistory.canGoBack,
+            canGoForward: navigationCoordinator.teleportHistory.canGoForward,
             savedAccountCount: lifecycleStore.savedProfiles.count,
             accountLabel: session.displayName,
             gridLabel: gridLabel,
@@ -989,134 +1071,22 @@ struct SessionShellHost: View {
         }
     }
 
-    /// World tab content: session summary, render backend status
-    /// banner (`renderingSettingsStore.renderBackendStatus.showFallbackBanner`), and
-    /// `WorldControlHostView` keyed by `.id(renderingSettingsStore.renderBackend)`.
+    /// World tab content: full-bleed 3D MetalKit viewport keyed by
+    /// `.id(renderingSettingsStore.renderBackend)` so switching render backends
+    /// tears down the old engine and mounts the new one cleanly.
     @ViewBuilder
     private var worldTabView: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Logged in as \(session.displayName)")
-                    .linkpointFont(22)
-                if let region = session.regionName {
-                    Text("Region: \(region)")
-                        .linkpointFont(17)
-                        .foregroundStyle(.secondary)
-                }
-                Text("Session \(session.sessionId.prefix(8))…")
-                    .linkpointFont(12)
-                    .foregroundStyle(.secondary)
-                Text(voiceStore.voiceAvailability.statusText)
-                    .linkpointFont(13)
-                    .foregroundStyle(.secondary)
-                if let notice = voiceStore.selfModeratorMutedNotice {
-                    Text(notice)
-                        .linkpointFont(13)
-                        .foregroundStyle(.secondary)
-                }
-                voiceCallControlsSection
-
-                if renderingSettingsStore.renderBackendStatus.showFallbackBanner {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(renderingSettingsStore.renderBackendStatus.fallbackReason ?? "Running on Reduced Metal.")
-                            .linkpointFont(13)
-                            .foregroundStyle(.secondary)
-                        HStack(spacing: 12) {
-                            Button("Dismiss") { renderingSettingsStore.dismissRenderFallbackNotice() }
-                                .buttonStyle(.bordered)
-                                .controlSize(.small)
-                                .accessibilityIdentifier("render_fallback_dismiss_button")
-                            Button("Open Graphics Settings") {
-                                renderingSettingsStore.dismissRenderFallbackNotice()
-                                presentedSheet = .tool(.graphicsSettings)
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                            .accessibilityIdentifier("render_fallback_settings_button")
-                        }
-                    }
-                    .accessibilityIdentifier("render_fallback_banner")
-                }
-
-                HStack(spacing: 12) {
-                    Button("Quick-Prefs") { presentedSheet = .tool(.quickPrefs) }
-                        .buttonStyle(.bordered)
-                        .controlSize(.large)
-                        .accessibilityIdentifier("world_quick_prefs_chip")
-                    Button("Camera") { presentedSheet = .tool(.camera) }
-                        .buttonStyle(.bordered)
-                        .controlSize(.large)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding()
-
-            Divider()
-
-            // Live 3D MetalKit world viewport keyed by `renderingSettingsStore.renderBackend`
-            // (`key(renderEngineBackend)` in Android Root.kt) so switching
-            // backends tears the old engine down and mounts the new one.
-            WorldViewportHostView(
-                onOpenGraphicsSettings: {
-                    presentedSheet = .tool(.graphicsSettings)
-                },
-                onOpenVoiceControls: {
-                    presentedSheet = .tool(.voiceModeration)
-                }
-            )
-            .id(renderingSettingsStore.renderBackend)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-        .background(theme.scheme.background.color)
-    }
-
-    @ViewBuilder
-    private var voiceCallControlsSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(voiceCallStatusLine)
-                .linkpointFont(13)
-                .foregroundStyle(.secondary)
-                .accessibilityIdentifier("voice_call_status_text")
-            if voiceStore.voiceAudioInterrupted {
-                Text("Voice audio interrupted by system audio session.")
-                    .linkpointFont(12)
-                    .foregroundStyle(.secondary)
-            }
-            HStack(spacing: 12) {
-                if voiceStore.voiceCallState.isActive {
-                    Button("Leave voice") {
-                        voiceStore.leaveVoice()
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .accessibilityIdentifier("voice_leave_button")
-
-                    Button(voiceStore.voiceMicrophoneMuted ? "Unmute mic" : "Mute mic") {
-                        voiceStore.toggleVoiceMicrophoneMute()
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .disabled(voiceStore.voiceListenOnly)
-                    .accessibilityIdentifier("voice_mute_button")
-                } else {
-                    Button("Join voice") {
-                        voiceStore.joinLocalVoice()
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .disabled(voiceStore.voiceAvailability != .webRTC || voiceStore.voiceCallState == .connecting)
-                    .accessibilityIdentifier("voice_join_button")
-                }
-            }
-        }
-    }
-
-    private var voiceCallStatusLine: String {
-        let base = voiceStore.voiceCallState.statusText
-        if voiceStore.voiceListenOnly && voiceStore.voiceCallState.isActive {
-            return "\(base) (Listen-only — microphone access denied)"
-        }
-        return base
+        WorldViewportHostView(
+            onOpenGraphicsSettings: {
+                presentedSheet = .tool(.graphicsSettings)
+            },
+            onOpenVoiceControls: {
+                presentedSheet = .tool(.voiceMixer)
+            },
+            bottomClearance: WorldDrawerGeometry.bottomClearanceWithoutChatBar
+        )
+        .id(renderingSettingsStore.renderBackend)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func handleMoreScreen(_ screen: MoreScreen) {
@@ -1190,6 +1160,8 @@ struct SessionShellHost: View {
             DirectorView()
         case .lodSettings:
             LodSettingsView()
+        case .voiceMixer:
+            VoiceMixerView()
         case .voiceModeration:
             VoiceModerationView()
         case .soundSettings:
@@ -1487,6 +1459,7 @@ private enum ChatWorkspaceSection: String, CaseIterable, Hashable {
     case local = "Local Chat"
     case messages = "Messages"
     case groups = "Groups"
+    case friends = "Friends"
 }
 
 /// Sub-sections grouped inside the Inventory tab.
@@ -1530,6 +1503,7 @@ struct SessionPromptPresenter<Content: View>: View {
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(\.locale) private var locale
     @Binding var activeToolSheet: ActiveToolSheet?
     @Binding var isWaitingForToolSheetDismiss: Bool
     @ViewBuilder let content: () -> Content
@@ -1563,16 +1537,16 @@ struct SessionPromptPresenter<Content: View>: View {
                 promptCoverContent(for: kind)
             }
             .alert(
-                "Teleport to SLurl?",
+                LocalizedStringKey("shell.connected.slurl_alert_title"),
                 isPresented: $showingExternalTeleportAlert,
                 presenting: teleportStore.pendingTeleportPrompt
             ) { dest in
-                Button("Cancel", role: .cancel) {
+                Button(LocalizedStringKey("common.cancel"), role: .cancel) {
                     teleportStore.dismissPendingTeleport()
                     syncPromptPresentation()
                 }
                 .accessibilityIdentifier("external_teleport_cancel")
-                Button("Teleport") {
+                Button(LocalizedStringKey("screen.teleport")) {
                     teleportStore.confirmPendingTeleport()
                     syncPromptPresentation()
                 }
@@ -1681,9 +1655,23 @@ struct SessionPromptPresenter<Content: View>: View {
     private func externalTeleportMessage(for dest: SlurlDestination) -> String {
         var parts = [dest.toDisplayLabel()]
         if let host = dest.gridHost, !host.isEmpty {
-            parts.append("Grid host: \(host)")
+            parts.append(
+                String(
+                    localized: "shell.connected.slurl_grid_host",
+                    defaultValue: "Grid host: {host}",
+                    bundle: .main,
+                    locale: locale
+                ).substitutingPlaceholders(["host": host])
+            )
         }
-        parts.append("An external link requested an in-world teleport to this region and coordinates. Confirm to teleport now.")
+        parts.append(
+            String(
+                localized: "shell.connected.slurl_alert_body",
+                defaultValue: "An external link requested an in-world teleport to this region and coordinates. Confirm to teleport now.",
+                bundle: .main,
+                locale: locale
+            )
+        )
         return parts.joined(separator: "\n")
     }
 }
@@ -1709,6 +1697,26 @@ struct ConnectedView: View {
     @State private var chatSection: ChatWorkspaceSection = .local
     @State private var inventorySection: InventoryWorkspaceSection = .inventory
     @State private var settingsPath: [SettingsDestination] = []
+
+    /// The L$ balance label (mirror cycle 77): the balance
+    /// when the core has reported one, "L$ —" until the first
+    /// MoneyBalanceReply — never a guessed number.
+    private var lindenBalanceLabel: String {
+        if let balance = commerceInventoryStore.lindenBalance {
+            return String(
+                localized: "shell.connected.linden_balance",
+                defaultValue: "L$ Balance — L$ {balance}",
+                bundle: .main,
+                locale: locale
+            ).substitutingPlaceholders(["balance": "\(balance)"])
+        }
+        return String(
+            localized: "shell.connected.linden_balance_unknown",
+            defaultValue: "L$ Balance — L$ —",
+            bundle: .main,
+            locale: locale
+        )
+    }
 
     var body: some View {
         SessionPromptPresenter(
@@ -1747,11 +1755,59 @@ struct ConnectedView: View {
                     selectedTab = .chat
                 }
             }
+            .onChange(of: socialChatStore.imTarget) { _, target in
+                if target != nil {
+                    chatSection = .messages
+                    selectedTab = .chat
+                }
+            }
             .sheet(item: $activeToolSheet, onDismiss: {
                 isWaitingForToolSheetDismiss = false
             }) { tool in
                 toolSheetContent(for: tool)
             }
+            .sheet(isPresented: Binding(
+                get: { socialChatStore.showingNotificationDrawer },
+                set: { socialChatStore.showingNotificationDrawer = $0 }
+            )) {
+                NotificationCenterDrawerView()
+                    .environment(socialChatStore)
+            }
+            .sheet(item: Binding(
+                get: { socialChatStore.residentProfileTarget },
+                set: { socialChatStore.residentProfileTarget = $0 }
+            )) { profile in
+                ResidentProfileView(profile: profile)
+                    .environment(socialChatStore)
+            }
+            .sheet(item: Binding(
+                get: { socialChatStore.pendingWebLinkModal.map { IdentifiableNotificationRecord(record: $0) } },
+                set: { wrapper in if wrapper == nil { socialChatStore.pendingWebLinkModal = nil } }
+            )) { wrapper in
+                LoadUrlModalView(record: wrapper.record)
+                    .environment(socialChatStore)
+            }
+            .sheet(item: Binding(
+                get: {
+                    GroupSnoozeNotificationFilter.shouldShowScriptCautionModal(
+                        hasCautionPrompt: socialChatStore.firstCautionPermissionPrompt != nil
+                    ) ? socialChatStore.firstCautionPermissionPrompt : nil
+                },
+                set: { prompt in
+                    if prompt == nil, let current = socialChatStore.firstCautionPermissionPrompt {
+                        socialChatStore.answerScriptPermission(current, grant: false)
+                    }
+                }
+            )) { prompt in
+                ScriptDebitCautionModalView(prompt: prompt)
+                    .environment(socialChatStore)
+            }
+        }
+        .sheet(item: Binding(
+            get: { socialChatStore.profileTarget },
+            set: { target in if target == nil { socialChatStore.dismissProfile() } }
+        )) { target in
+            ResidentProfileSheet(target: target)
         }
     }
 
@@ -1759,12 +1815,25 @@ struct ConnectedView: View {
 
     private var worldTab: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    sessionHeaderSection
-                    worldToolsBar
-                }
-                .padding()
+            ZStack(alignment: .top) {
+                // Live 3D MetalKit world viewport keyed by `renderingSettingsStore.renderBackend`
+                // so switching backends in Graphics Settings tears down and recreates the engine.
+                WorldViewportHostView(
+                    onOpenGraphicsSettings: {
+                        settingsPath = [.graphicsQuality]
+                        selectedTab = .settings
+                    },
+                    onOpenVoiceControls: {
+                        activeToolSheet = .voice
+                    },
+                    bottomClearance: WorldDrawerGeometry.bottomClearanceWithoutChatBar
+                )
+                .id(renderingSettingsStore.renderBackend)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                ViewerNoticeBannerView()
+                    .padding(.horizontal)
+                    .padding(.top, 8)
             }
             .linkpointScreenSurface()
             .linkpointFont(.body)
@@ -1773,6 +1842,7 @@ struct ConnectedView: View {
                     .frame(width: 0, height: 0)
             )
             .navigationTitle(theme.header("Linkpoint"))
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
@@ -1790,9 +1860,10 @@ struct ConnectedView: View {
                             .overlay(Capsule().stroke(theme.scheme.primary.color.opacity(0.5), lineWidth: 1))
                     }
                     .accessibilityIdentifier("topbar_balance_pill")
-                    .accessibilityLabel("L$ Balance, \(LindenPaymentModalDefaults.balancePillLabel(for: commerceInventoryStore.lindenBalance))")
+                    .accessibilityLabel(lindenBalanceLabel)
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
+                    NotificationBellButton()
                     Button {
                         activeToolSheet = .minimap
                     } label: {
@@ -1811,7 +1882,7 @@ struct ConnectedView: View {
                         Image(systemName: "slider.horizontal.3")
                     }
                     .accessibilityLabel(AppLocalization.string(.shellActionQuickPrefs, locale: locale))
-                    .accessibilityIdentifier("world_quick_prefs_chip")
+                    .accessibilityIdentifier("world_toolbar_quick_prefs_button")
                     Menu {
                         Button("Radar", systemImage: "dot.radiowaves.left.and.right") {
                             activeToolSheet = .radar
@@ -1846,54 +1917,10 @@ struct ConnectedView: View {
                     .accessibilityLabel("More world tools")
                 }
             }
-        }
-    }
-
-    @ViewBuilder
-    private var worldToolsBar: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("World Tools")
-                .linkpointFont(.headline)
-                .linkpointHeading(.h2)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    Button("Radar") { activeToolSheet = .radar }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .accessibilityIdentifier("session_radar_button")
-                    Button(AppLocalization.string(.shellActionMinimap, locale: locale)) { activeToolSheet = .minimap }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                    Button("Grid Search") { activeToolSheet = .gridSearch }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                    Button(AppLocalization.string(.shellActionCamera, locale: locale)) { activeToolSheet = .camera }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                    Button(AppLocalization.string(.shellActionDirector, locale: locale)) { activeToolSheet = .director }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                    Button(AppLocalization.string(.shellActionTextMode, locale: locale)) { activeToolSheet = .textMode }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                    Button(AppLocalization.string(.shellActionGestures, locale: locale)) { activeToolSheet = .gestures }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .accessibilityIdentifier("session_gestures_button")
-                    Button("Outfits") { activeToolSheet = .outfits }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .accessibilityIdentifier("more_item_outfits")
-                    Button(AppLocalization.string(.shellActionAutomation, locale: locale)) { activeToolSheet = .macroConsole }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                    Button(AppLocalization.string(.shellActionLocalRegion, locale: locale)) { activeToolSheet = .localRegion }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                    Button("Voice") { activeToolSheet = .voice }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .accessibilityIdentifier("session_voice_button")
+            .onChange(of: socialChatStore.imTargetPartner?.id) { _, targetId in
+                if targetId != nil {
+                    chatSection = .messages
+                    selectedTab = .chat
                 }
             }
         }
@@ -1919,11 +1946,13 @@ struct ConnectedView: View {
 
                 switch chatSection {
                 case .local:
-                    LocalChatPanelView()
+                    LocalChatView()
                 case .messages:
-                    MessagesPanelView()
+                    MessagesView(embeddedInNavigationStack: true)
                 case .groups:
                     GroupChatView(embeddedInNavigationStack: true)
+                case .friends:
+                    FriendsView(embeddedInNavigationStack: true)
                 }
             }
             .background(theme.scheme.background.color)
@@ -1972,134 +2001,6 @@ struct ConnectedView: View {
         }
     }
 
-    // MARK: - Session Header
-
-    @ViewBuilder
-    private var sessionHeaderSection: some View {
-        Text("Logged in as \(session.displayName)")
-            .linkpointFont(22)
-        if let region = session.regionName {
-            Text("Region: \(region)")
-                .linkpointFont(17)
-                .foregroundStyle(.secondary)
-        }
-        Text("Session \(session.sessionId.prefix(8))…")
-            .linkpointFont(12)
-            .foregroundStyle(.secondary)
-        Text(voiceStore.voiceAvailability.statusText)
-            .linkpointFont(13)
-            .foregroundStyle(.secondary)
-        Text(voiceStore.voiceSessionState.statusText)
-            .linkpointFont(13)
-            .foregroundStyle(.secondary)
-            .accessibilityIdentifier("voice_session_status")
-        if let failure = voiceStore.voiceFailureMessage, !failure.isEmpty {
-            Text(failure)
-                .linkpointFont(13)
-                .foregroundStyle(.red)
-                .accessibilityIdentifier("voice_failure_message")
-        }
-        if let notice = voiceStore.selfModeratorMutedNotice {
-            Text(notice)
-                .linkpointFont(13)
-                .foregroundStyle(.secondary)
-        }
-        if voiceStore.voiceConnected {
-            Text("Voice: \(voiceStore.voiceChannelLabel) · \(voiceStore.microphoneMuted ? "Muted" : "Mic live")")
-                .linkpointFont(13)
-                .foregroundStyle(.secondary)
-        } else if let voiceStatus = voiceStore.voiceStatusMessage {
-            Text(voiceStatus)
-                .linkpointFont(13)
-                .foregroundStyle(.secondary)
-        }
-        voiceCallControlsSection
-        // Live 3D MetalKit world viewport keyed by `renderingSettingsStore.renderBackend`
-        // (trunk `key(renderEngineBackend)` in Root.kt) so switching
-        // backends in Graphics Settings tears down and recreates the engine.
-        WorldViewportHostView(
-            onOpenGraphicsSettings: {
-                settingsPath = [.graphicsQuality]
-                selectedTab = .settings
-            },
-            onOpenVoiceControls: {
-                settingsPath = [.voiceModeration]
-                selectedTab = .settings
-            }
-        )
-        .frame(minHeight: 420)
-        .clipShape(RoundedRectangle(cornerRadius: 14))
-        .id(renderingSettingsStore.renderBackend)
-    }
-
-    @ViewBuilder
-    private var voiceCallControlsSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if voiceStore.voiceListenOnly && voiceStore.voiceSessionState.isActive {
-                Text("Listen-only — microphone access denied.")
-                    .linkpointFont(12)
-                    .foregroundStyle(.secondary)
-                    .accessibilityIdentifier("voice_listen_only_text")
-            }
-            if voiceStore.voiceAudioInterrupted {
-                Text("Voice audio interrupted by system audio session.")
-                    .linkpointFont(12)
-                    .foregroundStyle(.secondary)
-            }
-            HStack(spacing: 12) {
-                if voiceStore.voiceSessionState.isActive {
-                    Button("Leave voice") {
-                        voiceStore.leaveVoice()
-                    }
-                    .buttonStyle(.bordered)
-                    .frame(minHeight: 44)
-                    .accessibilityIdentifier("voice_leave_button")
-                } else {
-                    Button("Join spatial voice") {
-                        voiceStore.joinSpatialVoice()
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(!voiceStore.voiceAvailability.permitsJoin)
-                    .frame(minHeight: 44)
-                    .accessibilityIdentifier("voice_join_button")
-                }
-                Button(voiceStore.microphoneMuted ? "Unmute mic" : "Mute mic") {
-                    voiceStore.toggleMicrophoneMute()
-                }
-                .buttonStyle(.bordered)
-                .disabled(voiceStore.voiceListenOnly)
-                .frame(minHeight: 44)
-                .accessibilityIdentifier("voice_mute_button")
-            }
-            Text(voiceStore.isPushToTalkActive ? "Talking (release to mute)" : "Hold to talk")
-                .linkpointFont(16, weight: .medium)
-                .padding(.horizontal, 16)
-                .frame(minWidth: 140, minHeight: 44)
-                .background(
-                    RoundedRectangle(cornerRadius: 10)
-                        .fill(voiceStore.isPushToTalkActive ? Color.accentColor : Color.secondary.opacity(0.18))
-                )
-                .foregroundStyle(voiceStore.isPushToTalkActive ? Color.white : Color.primary)
-                .opacity(voiceStore.voiceListenOnly ? 0.5 : 1.0)
-                .contentShape(Rectangle())
-                .gesture(
-                    DragGesture(minimumDistance: 0)
-                        .onChanged { _ in
-                            if !voiceStore.voiceListenOnly && !voiceStore.isPushToTalkActive {
-                                voiceStore.setPushToTalk(true)
-                            }
-                        }
-                        .onEnded { _ in
-                            voiceStore.setPushToTalk(false)
-                        }
-                )
-                .accessibilityAddTraits(.isButton)
-                .accessibilityLabel("Push to talk")
-                .accessibilityValue(voiceStore.isPushToTalkActive ? "Active" : "Inactive")
-                .accessibilityIdentifier("voice_ptt_button")
-        }
-    }
-
     // MARK: - Secondary Tool Sheet Content
 
     @ViewBuilder
@@ -2108,7 +2009,7 @@ struct ConnectedView: View {
         case .radar:
             NavigationStack {
                 RadarScreenView()
-                    .navigationTitle("Radar")
+                    .navigationTitle(LocalizedStringKey("screen.radar"))
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
@@ -2190,7 +2091,6 @@ struct ConnectedSettingsHubView: View {
                         Label(AppLocalization.string(.shellLanguageTitle, locale: locale), systemImage: "globe")
                     }
                 }
-
                 Section("Audio & Privacy") {
                     NavigationLink(value: SettingsDestination.soundSettings) {
                         Label("Sound & Voice", systemImage: "speaker.wave.2")
@@ -2310,6 +2210,13 @@ struct ConnectedSettingsHubView: View {
     }
 }
 
+/// Thin `Identifiable` wrapper for `NotificationRecord` so SwiftUI
+/// `.sheet(item:)` can present `LoadUrlModalView` without modifying
+/// `NotificationRecord`'s protocol conformances.
+private struct IdentifiableNotificationRecord: Identifiable {
+    let record: NotificationRecord
+    var id: String { record.id }
+}
 // MARK: - Categorized Settings Hub
 
 private enum SettingsHubSheet: String, Identifiable {

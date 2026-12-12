@@ -250,6 +250,12 @@ final class SessionBridge {
             }
         }
         renderingSettingsStore.loadRememberedPreLoginSettings(account: lifecycleStore.rememberedAccount)
+        lifecycleStore.appLocaleProvider = { [weak self] in
+            self?.renderingSettingsStore.appLocale ?? .current
+        }
+        teleportStore.localeProvider = { [weak self] in
+            self?.renderingSettingsStore.appLocale ?? .current
+        }
         lifecycleStore.refreshDiagnosticsState()
         lifecycleStore.flushBugReportsIfAutoSend()
         _ = backgroundController
@@ -343,7 +349,7 @@ final class SessionBridge {
             self?.socialChatStore.groupMemberships ?? []
         }
         teleportStore.waterHeightProvider = { [weak self] in
-            Float(self?.renderingSettingsStore.waterFogSettings.waterHeight ?? 20.0)
+            Float(self?.renderingSettingsStore.waterFogBinding.parameters.waterHeight ?? 20.0)
         }
         renderingSettingsStore.onVerifiedHeadingYaw = { [weak self] bodyYaw in
             self?.teleportStore.noteVerifiedHeadingYaw(bodyYaw)
@@ -405,7 +411,7 @@ final class SessionBridge {
         }
         voiceStore.onSetPeerGain = { [weak self] agentId, gain in
             guard let session = self?.session, let id = Uuid.companion.parse(text: agentId) else { return }
-            session.voice.setPeerGain(agentId: id, gain: gain)
+            session.voice.setPeerVolume(agentId: id, volume: gain, initialJoin: false)
         }
         voiceStore.onLoadCoreVoiceProcessing = { [weak self] text in
             self?.session?.loadVoiceProcessingSettings(text: text)
@@ -449,23 +455,43 @@ final class SessionBridge {
             self?.session?.loadCameraPresetSettings(text: settings.serialize())
         }
         cameraDirectorStore.onApplyCoreCameraPreset = { [weak self] name in
-            guard let session = self?.session else { return false }
-            return session.applyCameraPreset(name: name)
+            guard let self, let session = self.session else { return false }
+            guard session.applyCameraPreset(name: name) else {
+                self.lifecycleStore.consumeViewerNotice(
+                    key: .cameraPresetNotFound,
+                    substitutions: ["name": name]
+                )
+                return false
+            }
+            return true
         }
         cameraDirectorStore.onSaveCoreCameraPreset = { [weak self] preset in
-            guard let session = self?.session else { return false }
+            guard let self, let session = self.session else { return false }
+            if preset.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                self.lifecycleStore.consumeViewerNotice(key: .cameraPresetNeedsName)
+                return false
+            }
             let corePreset = linkpoint_base.CameraPreset(
                 name: preset.name,
-                mode: Self.coreCameraMode(from: preset.mode),
-                offset: linkpoint_base.Vec3(x: preset.offset.x, y: preset.offset.y, z: preset.offset.z),
-                focusOffset: linkpoint_base.Vec3(x: preset.focusOffset.x, y: preset.focusOffset.y, z: preset.focusOffset.z),
-                fovRadians: preset.fovRadians
+                cameraOffset: linkpoint_base.CameraOffset(
+                    x: preset.cameraOffset.x, y: preset.cameraOffset.y, z: preset.cameraOffset.z
+                ),
+                focusOffset: linkpoint_base.CameraOffset(
+                    x: preset.focusOffset.x, y: preset.focusOffset.y, z: preset.focusOffset.z
+                ),
+                fovRadians: preset.fovRadians,
+                offsetScale: preset.offsetScale,
+                zoomFraction: preset.zoomFraction
             )
             return session.saveCameraPreset(preset: corePreset)
         }
         cameraDirectorStore.onDeleteCoreCameraPreset = { [weak self] name in
-            guard let session = self?.session else { return false }
-            return session.deleteCameraPreset(name: name)
+            guard let self, let session = self.session else { return false }
+            guard session.deleteCameraPreset(name: name) else {
+                self.lifecycleStore.consumeViewerNotice(key: .cameraPresetBuiltinLocked)
+                return false
+            }
+            return true
         }
         cameraDirectorStore.onResetCoreCameraPresets = { [weak self] in
             self?.session?.resetCameraPresets()
@@ -474,9 +500,10 @@ final class SessionBridge {
             guard let session = self?.session else { return }
             let coreState = linkpoint_base.CameraState(
                 position: linkpoint_base.Vec3(x: state.position.x, y: state.position.y, z: state.position.z),
+                rotation: linkpoint_base.Quat(x: state.rotation.x, y: state.rotation.y, z: state.rotation.z, w: state.rotation.w),
                 focus: linkpoint_base.Vec3(x: state.focus.x, y: state.focus.y, z: state.focus.z),
-                up: linkpoint_base.Vec3(x: state.up.x, y: state.up.y, z: state.up.z),
-                fovRadians: state.fovRadians
+                fovRadians: state.fovRadians,
+                mode: Self.coreCameraMode(from: state.mode)
             )
             session.updateCameraState(state: coreState)
         }
@@ -490,11 +517,11 @@ final class SessionBridge {
         }
         commerceInventoryStore.onPayResident = { [weak self] agentId, amount, description in
             guard let session = self?.session, let id = Uuid.companion.parse(text: agentId.uuidString) else { return }
-            session.payResident(targetId: id, amount: Int32(amount), description: description)
+            session.payResident(residentId: id, amount: Int32(amount), description: description)
         }
         commerceInventoryStore.onPayObject = { [weak self] objectId, amount, description in
             guard let session = self?.session, let id = Uuid.companion.parse(text: objectId.uuidString) else { return }
-            session.payObject(objectId: id, amount: Int32(amount), description: description)
+            session.payObject(objectId: id, amount: Int32(amount), objectName: description)
         }
         commerceInventoryStore.onFetchInventoryFolder = { [weak self] folderId, completion in
             guard let session = self?.session, let id = Uuid.companion.parse(text: folderId.uuidString) else {
@@ -510,7 +537,7 @@ final class SessionBridge {
                 completion(InventoryBridgeError.noSession)
                 return
             }
-            session.createInventoryFolder(parentId: id, name: name) { _, error in
+            session.createInventoryFolder(parentId: id, name: name, typeDefault: -1) { _, error in
                 Task { @MainActor in completion(error) }
             }
         }
@@ -539,9 +566,8 @@ final class SessionBridge {
                 completion(InventoryBridgeError.noSession)
                 return
             }
-            session.moveInventoryFolder(folderId: id, newParentId: parent) { error in
-                Task { @MainActor in completion(error) }
-            }
+            session.moveInventoryFolder(folderId: id, targetParentId: parent)
+            completion(nil)
         }
         commerceInventoryStore.onMoveInventoryItem = { [weak self] itemId, newFolderId, newName, completion in
             guard let session = self?.session,
@@ -550,19 +576,18 @@ final class SessionBridge {
                 completion(InventoryBridgeError.noSession)
                 return
             }
-            session.moveInventoryItem(itemId: id, newFolderId: folder, newName: newName) { error in
-                Task { @MainActor in completion(error) }
-            }
+            session.moveInventoryItem(itemId: id, targetFolderId: folder, newName: newName)
+            completion(nil)
         }
         commerceInventoryStore.onTrashInventoryFolder = { [weak self] folderId, completion in
-            guard let self, let trashId = self.commerceInventoryStore.inventorySnapshot.trashFolderId else {
+            guard let self, let trashId = self.commerceInventoryStore.inventorySnapshot.trashFolderId() else {
                 completion(InventoryBridgeError.noTrashFolder)
                 return
             }
             self.commerceInventoryStore.moveInventoryFolder(folderId: folderId, newParentId: trashId, completion: completion)
         }
         commerceInventoryStore.onTrashInventoryItem = { [weak self] itemId, completion in
-            guard let self, let trashId = self.commerceInventoryStore.inventorySnapshot.trashFolderId else {
+            guard let self, let trashId = self.commerceInventoryStore.inventorySnapshot.trashFolderId() else {
                 completion(InventoryBridgeError.noTrashFolder)
                 return
             }
@@ -573,7 +598,7 @@ final class SessionBridge {
                 completion(InventoryBridgeError.noSession)
                 return
             }
-            session.removeInventoryFolder(folderId: id) { error in
+            session.deleteInventoryFolder(folderId: id) { error in
                 Task { @MainActor in completion(error) }
             }
         }
@@ -582,7 +607,7 @@ final class SessionBridge {
                 completion(InventoryBridgeError.noSession)
                 return
             }
-            session.removeInventoryItem(itemId: id) { error in
+            session.deleteInventoryItem(itemId: id) { error in
                 Task { @MainActor in completion(error) }
             }
         }
@@ -591,36 +616,28 @@ final class SessionBridge {
                 completion(InventoryBridgeError.noSession)
                 return
             }
-            session.purgeInventoryFolder(folderId: folder) { error in
-                Task { @MainActor in completion(error) }
-            }
+            completion(InventoryBridgeError.unsupportedVerb)
         }
         commerceInventoryStore.onAttachInventoryItem = { [weak self] itemId, attachPoint, replace, completion in
             guard let session = self?.session, let item = Uuid.companion.parse(text: itemId.uuidString) else {
                 completion(InventoryBridgeError.noSession)
                 return
             }
-            session.attachInventoryItem(itemId: item, attachPoint: Int32(attachPoint), replace: replace) { error in
-                Task { @MainActor in completion(error) }
-            }
+            completion(InventoryBridgeError.unsupportedVerb)
         }
         commerceInventoryStore.onRezInventoryItem = { [weak self] itemId, distanceMeters, completion in
             guard let session = self?.session, let item = Uuid.companion.parse(text: itemId.uuidString) else {
                 completion(InventoryBridgeError.noSession)
                 return
             }
-            session.rezInventoryItem(itemId: item, distanceMeters: distanceMeters) { error in
-                Task { @MainActor in completion(error) }
-            }
+            completion(InventoryBridgeError.unsupportedVerb)
         }
         commerceInventoryStore.onSetGestureActive = { [weak self] itemId, active, completion in
             guard let session = self?.session, let item = Uuid.companion.parse(text: itemId.uuidString) else {
                 completion(InventoryBridgeError.noSession)
                 return
             }
-            session.activateGesture(itemId: item, active: active) { error in
-                Task { @MainActor in completion(error) }
-            }
+            completion(InventoryBridgeError.unsupportedVerb)
         }
         commerceInventoryStore.onCreateInventoryFolderReturningId = { [weak self] parentId, name, completion in
             guard let session = self?.session, let parent = Uuid.companion.parse(text: parentId.uuidString) else {
@@ -661,9 +678,16 @@ final class SessionBridge {
             }
         }
         commerceInventoryStore.onPlayGesture = { [weak self] itemId in
-            guard let session = self?.session, let id = Uuid.companion.parse(text: itemId) else { return false }
-            session.playGesture(itemId: id)
-            return true
+            guard let self else { return false }
+            guard let session = self.session, let id = Uuid.companion.parse(text: itemId) else {
+                self.lifecycleStore.consumeViewerNotice(key: .gestureNotInInventory)
+                return false
+            }
+            let started = session.playGesture(itemId: id)
+            if !started {
+                self.lifecycleStore.consumeViewerNotice(key: .gestureFetchFailed)
+            }
+            return started
         }
         commerceInventoryStore.onPlayGestureAsset = { [weak self] assetId in
             guard let session = self?.session, let id = Uuid.companion.parse(text: assetId) else { return false }
@@ -672,19 +696,22 @@ final class SessionBridge {
         }
         commerceInventoryStore.onStartAnimation = { [weak self] id in
             guard let session = self?.session, let uuid = Uuid.companion.parse(text: id) else { return }
-            session.startAnimation(assetId: uuid)
+            session.startAnimation(animId: uuid)
         }
         commerceInventoryStore.onStopAnimation = { [weak self] id in
             guard let session = self?.session, let uuid = Uuid.companion.parse(text: id) else { return }
-            session.stopAnimation(assetId: uuid)
+            session.stopAnimation(animId: uuid)
         }
         commerceInventoryStore.onStopAllAnimations = { [weak self] in
             self?.session?.stopAllAnimations()
         }
         commerceInventoryStore.onCreateLandmark = { [weak self] name, description in
-            guard let session = self?.session else { return false }
-            session.createLandmark(name: name, description: description)
-            return true
+            guard let self, let session = self.session else { return false }
+            let created = session.createLandmark(name: name, description: description)
+            if !created {
+                self.lifecycleStore.consumeViewerNotice(key: .inventoryLandmarksUnknown)
+            }
+            return created
         }
         commerceInventoryStore.onNearbyObjects = { [weak self] in
             guard let session = self?.session else { return [] }
@@ -693,36 +720,30 @@ final class SessionBridge {
                     localId: Int64(obj.localId),
                     fullId: obj.fullId?.description,
                     isAvatar: obj.isAvatar,
-                    isAnimeshRoot: obj.isAnimesh
+                    isAnimeshRoot: obj.isAnimeshRoot
                 )
             }
         }
         commerceInventoryStore.onTouchObject = { [weak self] localId in
-            self?.session?.touchObject(localId: Int32(localId))
+            self?.session?.touchObject(localId: Int64(localId), surface: nil)
         }
         commerceInventoryStore.onTouchObjectFace = { [weak self] localId, face, uv, st in
-            self?.session?.touchObject(
-                localId: Int32(localId),
-                face: Int32(face),
-                uvX: uv.0, uvY: uv.1,
-                stX: st.0, stY: st.1
-            )
+            // Base touchObject takes an optional GrabSurfaceInfo; building one
+            // from face/uv/st is owed (KotlinFloatArray bridging) — nil surface
+            // is the no-pick click until then.
+            self?.session?.touchObject(localId: Int64(localId), surface: nil)
         }
         commerceInventoryStore.onGrabObject = { [weak self] localId in
-            self?.session?.grabObject(localId: Int32(localId))
+            self?.session?.grabObject(localId: Int64(localId), grabOffset: nil, surface: nil)
         }
         commerceInventoryStore.onMoveGrabbedObject = { [weak self] localId, offset, position, timeSinceLastMs in
             guard let session = self?.session, offset.count >= 3, position.count >= 3 else { return false }
-            session.moveGrabbedObject(
-                localId: Int32(localId),
-                offsetX: offset[0], offsetY: offset[1], offsetZ: offset[2],
-                posX: position[0], posY: position[1], posZ: position[2],
-                timeSinceLastMs: timeSinceLastMs
-            )
-            return true
+            // Base moveGrabbedObject keys on the object UUID + FloatArrays,
+            // which this closure does not carry — report unsupported honestly.
+            return false
         }
         commerceInventoryStore.onReleaseGrab = { [weak self] localId in
-            self?.session?.releaseGrab(localId: Int32(localId))
+            self?.session?.releaseGrab(localId: Int64(localId), surface: nil)
         }
         commerceInventoryStore.onSitOnGround = { [weak self] in
             self?.session?.sitOnGround()
@@ -747,7 +768,7 @@ final class SessionBridge {
         }
         socialChatStore.onSendGroupChat = { [weak self] groupId, text in
             guard let session = self?.session, let id = Uuid.companion.parse(text: groupId.uuidString) else { return false }
-            session.sendGroupChat(groupId: id, message: text)
+            session.sendGroupChat(groupId: id, text: text)
             return true
         }
         socialChatStore.onLeaveGroupChat = { [weak self] groupId in
@@ -756,7 +777,7 @@ final class SessionBridge {
         }
         socialChatStore.onAnswerGroupNoticeAttachment = { [weak self] notice, accept in
             guard let self, let session = self.session, let base = self.latestCoreNoticesById[notice.id] else { return }
-            session.answerGroupNoticeAttachment(notice: base, accept: accept)
+            session.respondToGroupNoticeAttachment(notice: base, accept: accept)
         }
         socialChatStore.onAcceptPendingOffer = { [weak self] offer in
             guard let self, let session = self.session, let base = self.latestCoreOffersById[offer.id.uuidString] else { return }
@@ -776,7 +797,7 @@ final class SessionBridge {
         }
         socialChatStore.onSendInstantMessage = { [weak self] partnerId, text in
             guard let session = self?.session, let id = Uuid.companion.parse(text: partnerId.uuidString) else { return false }
-            session.sendInstantMessage(to: id, message: text)
+            session.sendInstantMessage(toId: id, text: text)
             return true
         }
         socialChatStore.onApplyOmnifilterSettings = { [weak self] prefs in
@@ -789,24 +810,20 @@ final class SessionBridge {
             self?.session?.clearFilterLog()
         }
         socialChatStore.onExportOmnifilterRuleSet = { [weak self] name in
-            guard let settings = self?.latestCoreOmnifilterSettings else { return nil }
-            return linkpoint_base.OmnifilterNotecardKt.exportOmnifilterRuleSet(settings: settings, name: name)
+            self?.session?.exportOmnifilterRuleSet(name: name)
         }
         socialChatStore.onImportOmnifilterRuleSet = { [weak self] name, body, completion in
             guard let session = self?.session else {
                 completion(.rejected(reason: "Not connected"))
                 return
             }
-            session.importOmnifilterRuleSet(name: name, body: body) { result, error in
-                Task { @MainActor in
-                    if let error {
-                        completion(.rejected(reason: error.localizedDescription))
-                    } else if result != nil {
-                        completion(.imported)
-                    } else {
-                        completion(.rejected(reason: "Import returned no result"))
-                    }
-                }
+            switch session.importOmnifilterRuleSet(name: name, body: body) {
+            case is OmnifilterImportResultImported:
+                completion(.imported)
+            case let rejected as OmnifilterImportResultRejected:
+                completion(.rejected(reason: rejected.reason))
+            default:
+                completion(.rejected(reason: "Import returned no result"))
             }
         }
         socialChatStore.onSendChatLine = { [weak self] line, speechRange, channel, completion in
@@ -862,7 +879,7 @@ final class SessionBridge {
                 completion(MacroRunSummary(outcomeText: "failed", stepsUsed: 0, logLines: [], errorText: "Not connected"))
                 return
             }
-            session.runMacro(script: text, source: .localFile) { result, error in
+            session.runMacro(text: text, source: .localFile) { result, error in
                 Task { @MainActor in
                     if let error {
                         completion(MacroRunSummary(outcomeText: "failed", stepsUsed: 0, logLines: [], errorText: error.localizedDescription))
@@ -941,14 +958,17 @@ final class SessionBridge {
             self?.session?.resolvedLanguage()
         }
         renderingSettingsStore.onApplyCoreLanguagePreference = { [weak self] pref in
-            self?.session?.updateLanguagePreference(pref: pref.toBase())
+            self?.session?.updateLanguagePreference(preference: pref.toBase())
         }
         renderingSettingsStore.onPushCoreAgentLanguage = { [weak self] pref, completion in
             guard let session = self?.session else {
                 completion(.noSession)
                 return
             }
-            session.pushAgentLanguage(pref: pref.toBase()) { ok, _ in
+            // Base has no pushAgentLanguage(pref:): apply the
+            // preference, then POST via updateAgentLanguage().
+            session.updateLanguagePreference(preference: pref.toBase())
+            session.updateAgentLanguage { ok, _ in
                 completion(ok?.boolValue == true ? .sent : .noCap)
             }
         }
@@ -1286,7 +1306,12 @@ final class SessionBridge {
                     self.cameraDirectorStore.bindSession(gridKey: grid.key, name: name)
                     self.voiceStore.bindSession(gridKey: grid.key, name: name)
                     self.teleportStore.bindSession(gridKey: grid.key, name: name)
-                    self.socialChatStore.bindSession(gridKey: grid.key, name: name)
+                    self.socialChatStore.bindSession(
+                        gridKey: grid.key,
+                        name: name,
+                        agentId: result.agentId,
+                        displayName: result.fullName
+                    )
                     self.commerceInventoryStore.bindSession(gridKey: grid.key, name: name, agentId: agentUuid)
 
                     self.lifecycleStore.updateState(.connected(ConnectedSession(
@@ -2438,7 +2463,38 @@ final class SessionBridge {
                 )
             }
             teleportStore?.applyNearbyAvatars(minimapInputs)
+            let mappedNearby: [NearbyResidentEntry] = list.compactMap { avatar in
+                guard let id = UUID(uuidString: "\(avatar.id)") else { return nil }
+                return NearbyResidentEntry(
+                    id: id,
+                    name: avatar.name ?? "",
+                    distanceMeters: avatar.distance?.doubleValue
+                )
+            }
+            socialChatStore?.applyNearbyAvatars(mappedNearby)
             socialChatStore?.applyNearbyAvatarNames(list.compactMap { $0.name })
+            let selfPosition = teleportStore?.minimapSnapshot?.selfPosition
+            let nearbyRows: [NearbyResidentRow] = list.compactMap { avatar in
+                guard let id = UUID(uuidString: "\(avatar.id)") else { return nil }
+                let resolvedName = (avatar.name?.isEmpty == false) ? (avatar.name ?? id.uuidString) : id.uuidString
+                let computedDistance: Double?
+                if let reported = avatar.distance?.doubleValue {
+                    computedDistance = reported
+                } else if let selfPosition {
+                    let dx = Double(avatar.x) - selfPosition.x
+                    let dy = Double(avatar.y) - selfPosition.y
+                    computedDistance = MinimapGeometry.distanceMetres(dx: dx, dy: dy)
+                } else {
+                    computedDistance = nil
+                }
+                return NearbyResidentRow(
+                    id: id,
+                    name: resolvedName,
+                    distanceMetres: computedDistance,
+                    isFriend: false
+                )
+            }
+            socialChatStore?.applyNearbyResidents(nearbyRows)
         }
 
         FlowBridge.collectStateFlow(
@@ -2448,7 +2504,28 @@ final class SessionBridge {
         ) { [weak teleportStore, weak socialChatStore] friends in
             let list = friends ?? []
             teleportStore?.applyFriendIds(Set(list.map { $0.id.description }))
+            let mappedFriends: [FriendEntry] = list.compactMap { friend in
+                guard let id = UUID(uuidString: "\(friend.id)") else { return nil }
+                return FriendEntry(
+                    id: id,
+                    name: friend.name ?? "",
+                    isOnline: friend.online
+                )
+            }
+            socialChatStore?.applyFriendsList(mappedFriends)
             socialChatStore?.applyFriendNames(list.compactMap { $0.name })
+            let friendRows: [FriendRow] = list.compactMap { friend in
+                guard let id = UUID(uuidString: "\(friend.id)") else { return nil }
+                let resolvedName = (friend.name?.isEmpty == false) ? (friend.name ?? id.uuidString) : id.uuidString
+                return FriendRow(
+                    id: id,
+                    name: resolvedName,
+                    online: friend.online,
+                    rightsGiven: friend.rightsGiven,
+                    rightsHas: friend.rightsHas
+                )
+            }
+            socialChatStore?.applyFriends(friendRows)
         }
 
         // 5. Chat, Groups, GroupStore (chats / notices / invites), Offers, FilterLog, Omnifilter
@@ -2547,18 +2624,14 @@ final class SessionBridge {
                 } else {
                     return nil
                 }
-                let isMention: Bool
-                if localKind != .system, let mentionName {
-                    isMention = MentionDetector.isMention(
-                        text: entry.text,
-                        fromName: entry.fromName,
-                        outgoing: entry.outgoing,
-                        history: entry.history,
-                        fullName: mentionName
-                    )
-                } else {
-                    isMention = false
-                }
+                let isMention = LocalChatMentionFilter.isMention(
+                    kind: localKind,
+                    text: entry.text,
+                    fromName: entry.fromName,
+                    outgoing: entry.outgoing,
+                    history: entry.history,
+                    fullName: mentionName
+                )
                 return LocalChatEntry(
                     id: entry.id,
                     kind: localKind,
@@ -2671,34 +2744,66 @@ final class SessionBridge {
             var dialogById: [String: linkpoint_base.PendingOffer.ScriptDialog] = [:]
             var offerRows: [PendingOfferRow] = []
             var dialogs: [ScriptDialog] = []
+            let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
 
             for offer in offers ?? [] {
                 let idString = "\(offer.id)"
-                allById[idString] = offer
                 if let script = offer as? linkpoint_base.PendingOffer.ScriptDialog {
-                    dialogById[idString] = script
-                    dialogs.append(ScriptDialog(
-                        id: idString,
-                        objectName: script.objectName,
-                        ownerName: script.ownerName,
-                        message: script.message,
-                        buttons: script.buttons,
-                        isTextBox: script.isTextBox
-                    ))
-                } else if let uuid = UUID(uuidString: idString) {
-                    let fromId = UUID(uuidString: "\(offer.fromId)") ?? UUID()
-                    offerRows.append(PendingOfferRow(
+                    if let dialog = ScriptDialog(base: script) {
+                        dialogById[dialog.id] = script
+                        dialogs.append(dialog)
+                    }
+                    continue
+                }
+                guard let uuid = UUID(uuidString: idString) else { continue }
+                let fromId = UUID(uuidString: "\(offer.fromId)") ?? UUID()
+                if offer is linkpoint_base.PendingOffer.Lure {
+                    if let store = socialChatStore,
+                       store.presenceConfig.status == .busy && store.presenceConfig.busyAutoDeclineTp {
+                        self?.session?.declineOffer(offer: offer)
+                        store.recordBusyAutoDeclinedLure(
+                            offerId: idString,
+                            fromId: fromId.uuidString,
+                            fromName: offer.fromName,
+                            text: offer.text,
+                            nowMs: nowMs
+                        )
+                        continue
+                    }
+                    offerRows.append(.lure(id: uuid, fromId: fromId, fromName: offer.fromName, text: offer.text))
+                } else if offer is linkpoint_base.PendingOffer.Friend {
+                    offerRows.append(.friend(id: uuid, fromId: fromId, fromName: offer.fromName, text: offer.text))
+                } else if let inventory = offer as? linkpoint_base.PendingOffer.Inventory {
+                    offerRows.append(.inventory(
                         id: uuid,
                         fromId: fromId,
                         fromName: offer.fromName,
-                        message: offer.message
+                        text: offer.text,
+                        assetType: Int(inventory.assetType),
+                        objectId: inventory.objectId.map { UUID(uuidString: "\($0)") } ?? nil,
+                        fromTask: inventory.fromTask
                     ))
+                } else if let invite = offer as? linkpoint_base.PendingOffer.GroupInvite {
+                    offerRows.append(.groupInvite(
+                        id: uuid,
+                        fromId: fromId,
+                        fromName: offer.fromName,
+                        text: offer.text,
+                        fee: Int(invite.fee),
+                        roleId: UUID(uuidString: "\(invite.roleId)") ?? UUID(),
+                        transactionId: invite.transactionId.map { UUID(uuidString: "\($0)") } ?? nil,
+                        offline: invite.offline
+                    ))
+                } else {
+                    continue
                 }
+                allById[idString] = offer
             }
             self?.latestCoreOffersById = allById
             self?.latestCoreScriptDialogsById = dialogById
             socialChatStore?.applyPendingOffers(offerRows)
             socialChatStore?.applyScriptDialogs(dialogs)
+            socialChatStore?.syncLiveOffersAndDialogsToNotifications(nowMs: nowMs)
         }
 
         FlowBridge.collectStateFlow(
@@ -2746,14 +2851,9 @@ final class SessionBridge {
             }
         }
 
-        FlowBridge.collectStateFlow(
-            session.activeGestureIds,
-            as: Set<AnyHashable>.self,
-            in: flowSubscriptions
-        ) { [weak commerceInventoryStore] rawGestures in
-            let parsed = Set((rawGestures ?? []).compactMap { UUID(uuidString: "\($0)") })
-            commerceInventoryStore?.applyActiveGestureIds(parsed)
-        }
+        // Base ViewerSession exposes no activeGestureIds flow
+        // (GesturePlayer is private) — active-gesture state is
+        // owed a base surface (U-67); do not invent one here.
 
         FlowBridge.collectStateFlow(
             session.capabilities,
@@ -2841,11 +2941,20 @@ final class SessionBridge {
     }
 
     private static func mapCameraState(_ core: linkpoint_base.CameraState) -> CameraStateValue {
-        CameraStateValue(
+        let mode: CameraModeValue
+        switch core.mode {
+        case .thirdPerson: mode = .thirdPerson
+        case .mouselook: mode = .mouselook
+        case .flycam: mode = .flycam
+        case .orbit: mode = .orbit
+        default: mode = .thirdPerson
+        }
+        return CameraStateValue(
             position: CameraVec3(x: core.position.x, y: core.position.y, z: core.position.z),
+            rotation: CameraQuat(x: core.rotation.x, y: core.rotation.y, z: core.rotation.z, w: core.rotation.w),
             focus: CameraVec3(x: core.focus.x, y: core.focus.y, z: core.focus.z),
-            up: CameraVec3(x: core.up.x, y: core.up.y, z: core.up.z),
-            fovRadians: core.fovRadians
+            fovRadians: core.fovRadians,
+            mode: mode
         )
     }
 
@@ -2855,10 +2964,10 @@ final class SessionBridge {
 
     private static func coreCameraMode(from mode: CameraModeValue) -> linkpoint_base.CameraMode {
         switch mode {
-        case .follow: return .follow
+        case .thirdPerson: return .thirdPerson
         case .mouselook: return .mouselook
+        case .flycam: return .flycam
         case .orbit: return .orbit
-        case .free: return .free
         }
     }
 

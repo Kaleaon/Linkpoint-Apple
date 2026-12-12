@@ -817,7 +817,7 @@ struct MinimapView: View {
                     TextField("0–256", text: $waypointXInput)
                         .keyboardType(.decimalPad)
                         .textInputAutocapitalization(.never)
-                        .disableAutocorrection(true)
+                        .autocorrectionDisabled()
                         .padding(.horizontal, 12)
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                         .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
@@ -831,7 +831,7 @@ struct MinimapView: View {
                     TextField("0–256", text: $waypointYInput)
                         .keyboardType(.decimalPad)
                         .textInputAutocapitalization(.never)
-                        .disableAutocorrection(true)
+                        .autocorrectionDisabled()
                         .padding(.horizontal, 12)
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                         .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
@@ -868,7 +868,7 @@ struct MinimapView: View {
             HStack(spacing: 12) {
                 TextField("Region/128/128/30 or secondlife://…", text: $slurlDestinationInput)
                     .textInputAutocapitalization(.never)
-                    .disableAutocorrection(true)
+                    .autocorrectionDisabled()
                     .submitLabel(.go)
                     .onSubmit {
                         if teleportStore.isSessionConnected, let dest = parsedSlurlDestination {

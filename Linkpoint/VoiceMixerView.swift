@@ -9,7 +9,8 @@
 // - Moderation separation (D-VMM-3 / D-VMM-4 / D-VMM-5): personal mute
 //   ("Mute for me only" / "Unmute for me") and per-speaker volume sliders
 //   stay on the participant row; moderator actions live ONLY inside the
-//   "Moderation options" context menu, shown ONLY when `bridge.isVoiceModerator`.
+//   "Moderation options" menu (visible 44x44pt button + context menu),
+//   shown ONLY when `voiceStore.isVoiceModerator`.
 // - Listen-only recovery: clearly surfaces listen-only mode when iOS
 //   microphone permission is denied, with a direct link to iOS Settings.
 
@@ -25,6 +26,35 @@ struct VoiceMixerView: View {
     var body: some View {
         NavigationStack {
             List {
+                selfModeratorSection
+                voiceChannelSection
+                groupVoiceSection
+                nearbySpeakersSection
+                moderationSection
+                voiceProcessingSection
+            }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
+            .navigationTitle("Voice Mixer")
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+            .sheet(isPresented: $showingSoundSettings) {
+                SoundSettingsView()
+                    .linkpointScreenSurface()
+            }
+            .onAppear {
+                // D-VMM-6: refresh moderation eligibility fresh every time the
+                // mixer opens (availability and participants stream reactively).
+                voiceStore.refreshModerationContext()
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var selfModeratorSection: some View {
                 // Self-moderator-mute banner (VoiceEvent.SelfModeratorMuted):
                 // carries NO moderator name (O-B8.12-7) and never re-enables mic.
                 if let notice = voiceStore.selfModeratorMutedNotice {
@@ -41,7 +71,10 @@ struct VoiceMixerView: View {
                         }
                     }
                 }
+    }
 
+    @ViewBuilder
+    private var voiceChannelSection: some View {
                 // Voice channel connection & reactive mute controls.
                 Section("Voice channel") {
                     VStack(alignment: .leading, spacing: 6) {
@@ -134,7 +167,10 @@ struct VoiceMixerView: View {
                         }
                     }
                 }
+    }
 
+    @ViewBuilder
+    private var groupVoiceSection: some View {
                 // Group voice join (multi-agent channels)
                 if !socialChatStore.groupMemberships.isEmpty {
                     Section("Group voice") {
@@ -144,7 +180,7 @@ struct VoiceMixerView: View {
                                     .linkpointFont(.body)
                                 Spacer()
                                 Button("Join") {
-                                    voiceStore.joinGroupVoice(groupId: group.id, groupName: group.name)
+                                    voiceStore.joinGroupVoice(groupId: group.id.uuidString, groupName: group.name)
                                 }
                                 .buttonStyle(.bordered)
                                 .controlSize(.small)
@@ -153,7 +189,10 @@ struct VoiceMixerView: View {
                         }
                     }
                 }
+    }
 
+    @ViewBuilder
+    private var nearbySpeakersSection: some View {
                 // Nearby speakers with speaking meters, per-speaker gain sliders,
                 // personal mute buttons, and separated moderator context menu.
                 Section("Nearby speakers") {
@@ -167,11 +206,14 @@ struct VoiceMixerView: View {
                         .foregroundStyle(.secondary)
                     } else {
                         ForEach(voiceStore.voiceParticipants) { row in
-                            VoiceMixerParticipantRow(row: row)
+                            VoiceParticipantRowView(row: row, showMixerControls: true)
                         }
                     }
                 }
+    }
 
+    @ViewBuilder
+    private var moderationSection: some View {
                 // Embedded moderation status line (D-VMM-7)
                 if let moderationStatus = voiceStore.voiceModerationStatus {
                     Section("Moderation") {
@@ -179,25 +221,12 @@ struct VoiceMixerView: View {
                             .linkpointFont(.callout)
                     }
                 }
+    }
 
+    @ViewBuilder
+    private var voiceProcessingSection: some View {
                 // Quick voice-processing settings + SoundSettingsView entry
-                Section("Voice processing") {
-                    AccessibleSwitchRow(title: "Echo cancellation", isOn: Binding(
-                        get: { voiceStore.voiceProcessingSettings.echoCancellation },
-                        set: { voiceStore.setEchoCancellation($0) }
-                    ))
-                    AccessibleSwitchRow(title: "Automatic gain control", isOn: Binding(
-                        get: { voiceStore.voiceProcessingSettings.automaticGainControl },
-                        set: { voiceStore.setAutomaticGainControl($0) }
-                    ))
-                    Stepper(
-                        "Noise suppression: \(voiceStore.voiceProcessingSettings.noiseSuppressionName)",
-                        value: Binding(
-                            get: { voiceStore.voiceProcessingSettings.noiseSuppressionLevel },
-                            set: { voiceStore.setNoiseSuppressionLevel($0) }
-                        ),
-                        in: VoiceProcessingSettingsValue.nsNone...VoiceProcessingSettingsValue.nsVeryHigh
-                    )
+                VoiceProcessingSectionView {
                     Button {
                         showingSoundSettings = true
                     } label: {
@@ -205,126 +234,5 @@ struct VoiceMixerView: View {
                     }
                     .accessibilityIdentifier("voice_mixer_open_sound_settings")
                 }
-            }
-            .linkpointFormSurface()
-            .linkpointFont(.body)
-            .navigationTitle("Voice Mixer")
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                }
-            }
-            .sheet(isPresented: $showingSoundSettings) {
-                SoundSettingsView()
-                    .linkpointScreenSurface()
-            }
-            .onAppear {
-                // D-VMM-6: refresh moderation eligibility fresh every time the
-                // mixer opens (availability and participants stream reactively).
-                voiceStore.refreshModerationContext()
-            }
-        }
-    }
-}
-
-/// One participant row in `VoiceMixerView`: speaking indicator, level meter,
-/// per-speaker gain slider (server-side `"ug"` gain map), separate personal
-/// mute buttons (D-VMM-5), and moderator-only context menu (D-VMM-3/D-VMM-4).
-private struct VoiceMixerParticipantRow: View {
-    @Environment(VoiceStore.self) private var voiceStore
-    let row: VoiceParticipantRow
-
-    private var rankLabel: String {
-        voiceStore.trustRankLabel(for: row.id)
-    }
-
-    private var gainBinding: Binding<Float> {
-        Binding(
-            get: { voiceStore.peerGain(for: row.id) },
-            set: { voiceStore.setPeerGain(agentId: row.id, gain: $0) }
-        )
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 6) {
-                        Image(systemName: row.speaking ? "waveform" : "person.fill")
-                            .foregroundStyle(row.speaking ? .green : .secondary)
-                        Text(row.displayName)
-                            .linkpointFont(.body, weight: .medium)
-                    }
-                    HStack(spacing: 8) {
-                        if let speaking = row.speakingText {
-                            Text(speaking)
-                                .linkpointFont(.caption)
-                                .foregroundStyle(.green)
-                        }
-                        Text("Level \(row.levelPercent)%")
-                            .linkpointFont(.caption)
-                            .foregroundStyle(.secondary)
-                        if let muted = row.mutedTag {
-                            Text(muted)
-                                .linkpointFont(.caption)
-                                .foregroundStyle(.orange)
-                        }
-                    }
-                }
-                Spacer()
-            }
-
-            // Speaking level meter
-            ProgressView(value: Double(min(max(row.level, 0), 1)))
-                .tint(row.speaking ? .green : .secondary)
-
-            // Per-speaker volume slider (server-side gain map, 0%–200%)
-            AccessibleLabeledSlider(
-                label: "Volume",
-                value: gainBinding,
-                range: VoiceSpeakerGain.minGain...VoiceSpeakerGain.maxGain,
-                step: 0.05,
-                accessibilityLabelOverride: "Volume for \(row.displayName)",
-                formatValue: { "\(VoiceSpeakerGain.percent(for: $0))%" }
-            )
-
-            // Personal mute buttons (D-VMM-5): strictly separate from moderator
-            // actions; plain buttons (D-VMM-4 no-toggle rule).
-            HStack(spacing: 8) {
-                Button("Mute for me only") {
-                    voiceStore.setPeerMuted(agentId: row.id, muted: true)
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                Button("Unmute for me") {
-                    voiceStore.setPeerMuted(agentId: row.id, muted: false)
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-            }
-        }
-        .padding(.vertical, 4)
-        // Moderator context menu (D-VMM-3 / D-VMM-4 / D-VMM-5): present ONLY
-        // when the local user is currently a moderator.
-        .contextMenu {
-            if voiceStore.isVoiceModerator {
-                Menu("Moderation options") {
-                    Text("\(row.displayName) — \(rankLabel)")
-                    Button("Mute voice") {
-                        voiceStore.moderateMute(agentId: row.id, displayName: row.displayName)
-                    }
-                    Button("Unmute voice") {
-                        voiceStore.moderateUnmute(agentId: row.id, displayName: row.displayName)
-                    }
-                    Divider()
-                    Button("Mute all voices") {
-                        voiceStore.moderateMuteAll()
-                    }
-                    Button("Unmute all voices") {
-                        voiceStore.moderateUnmuteAll()
-                    }
-                }
-            }
-        }
     }
 }

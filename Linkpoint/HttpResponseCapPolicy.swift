@@ -34,10 +34,24 @@
 // - OkHttp + UrlConnectionHttp both replace whole-body
 //   reads with the bounded stream. Test fakes updated to
 //   carry maxResponseBytes through every Http override.
-// - Domain caps: capability / login XML-RPC / grid-info /
-//   grid-splash metadata / voice signaling / material
-//   writer = 1 MiB; sound = 4 MiB (maxBytesPerSound);
-//   texture / mesh / sculpt = 32 MiB.
+// - Domain caps: capability / grid-info / grid-splash
+//   metadata / voice signaling / material writer = 1 MiB;
+//   sound = 4 MiB (maxBytesPerSound); texture / mesh /
+//   sculpt = 32 MiB.
+// - Mirror cycle 503 (Android ce10de8b0f, in delta
+//   bca61a0a..8707335d): the login XML-RPC reply is
+//   account-scaled (inventory skeleton, buddy list,
+//   gestures) and legitimately exceeds 1 MiB on large
+//   accounts, so its cap rises 1 MiB -> 16 MiB (matching
+//   the default cap, still bounded); /get_grid_info stays
+//   1 MiB. The seed reply (full capability map + inline
+//   SimulatorFeatures) and an EventQueueGet batch scale
+//   with account/queued activity, so both get their own
+//   8 MiB caps; small fixed-shape capability replies
+//   (SetDisplayName, SimulatorFeatures, GetDisplayNames,
+//   legacy material) stay 1 MiB. A domain classifier
+//   below keeps call sites from re-misclassifying seed /
+//   event-queue / login bodies as small capabilities.
 //
 // iOS PARAMETERS (translation, never a macOS copy):
 // - URLSession has no OkHttp/UrlConnection; the bounded-read
@@ -67,6 +81,7 @@ import Foundation
 /// (negative cap) and IOException (oversized body) split.
 enum HttpResponseCapError: Error, Equatable {
     case negativeCap(Int)
+    case invalidAccumulation(total: Int, chunkCount: Int)
     case declaredLengthExceeds(declared: Int64, limit: Int)
     case bodyExceeds(limit: Int)
     case cachedBodyExceeds(size: Int, limit: Int)
@@ -82,8 +97,15 @@ enum HttpResponseCapPolicy {
     static let chunkBytes: Int = 8 * 1024
 
     // Domain caps (exact Android call-site values).
+    // Small fixed-shape capability replies stay tight.
     static let maxCapabilityResponseBytes: Int = 1 * 1024 * 1024
-    static let maxLoginResponseBytes: Int = 1 * 1024 * 1024
+    // Account-scaled login reply (cycle 503): 16 MiB.
+    static let maxLoginResponseBytes: Int = 16 * 1024 * 1024
+    // Seed + event-queue replies (cycle 503): 8 MiB each.
+    static let maxSeedResponseBytes: Int = 8 * 1024 * 1024
+    static let maxEventQueueResponseBytes: Int = 8 * 1024 * 1024
+    // /get_grid_info is small and fixed-shape: 1 MiB.
+    static let maxGridInfoResponseBytes: Int = 1 * 1024 * 1024
     static let maxGridMetadataBytes: Int = 1 * 1024 * 1024
     static let maxVoiceSignalingBytes: Int = 1 * 1024 * 1024
     static let maxMaterialWriterBytes: Int = 1 * 1024 * 1024
@@ -91,6 +113,54 @@ enum HttpResponseCapPolicy {
     static let maxTextureResponseBytes: Int = 32 * 1024 * 1024
     static let maxMeshResponseBytes: Int = 32 * 1024 * 1024
     static let maxSculptResponseBytes: Int = 32 * 1024 * 1024
+
+    /// Response-body domain, so a call site names what it
+    /// is fetching instead of picking a bare number — the
+    /// cycle-503 defect was seed / event-queue / login
+    /// bodies inheriting the small-capability 1 MiB cap.
+    enum Domain: Equatable {
+        case loginXmlRpc
+        case seedCapability
+        case eventQueue
+        case smallCapability
+        case gridInfo
+        case gridMetadata
+        case voiceSignaling
+        case materialWriter
+        case sound
+        case texture
+        case mesh
+        case sculpt
+        case defaultResponse
+
+        var maxResponseBytes: Int {
+            switch self {
+            case .loginXmlRpc: return HttpResponseCapPolicy.maxLoginResponseBytes
+            case .seedCapability: return HttpResponseCapPolicy.maxSeedResponseBytes
+            case .eventQueue: return HttpResponseCapPolicy.maxEventQueueResponseBytes
+            case .smallCapability: return HttpResponseCapPolicy.maxCapabilityResponseBytes
+            case .gridInfo: return HttpResponseCapPolicy.maxGridInfoResponseBytes
+            case .gridMetadata: return HttpResponseCapPolicy.maxGridMetadataBytes
+            case .voiceSignaling: return HttpResponseCapPolicy.maxVoiceSignalingBytes
+            case .materialWriter: return HttpResponseCapPolicy.maxMaterialWriterBytes
+            case .sound: return HttpResponseCapPolicy.maxSoundBytes
+            case .texture: return HttpResponseCapPolicy.maxTextureResponseBytes
+            case .mesh: return HttpResponseCapPolicy.maxMeshResponseBytes
+            case .sculpt: return HttpResponseCapPolicy.maxSculptResponseBytes
+            case .defaultResponse: return HttpResponseCapPolicy.defaultMaxResponseBytes
+            }
+        }
+    }
+
+    static func cap(for domain: Domain) -> Int {
+        domain.maxResponseBytes
+    }
+
+    /// Whole-body verdict for a domain: exact cap passes,
+    /// cap + 1 and negative sizes fail. Never truncates.
+    static func accepts(bodyBytes: Int, domain: Domain) -> Bool {
+        bodyBytes >= 0 && bodyBytes <= cap(for: domain)
+    }
 
     /// Android `require(maxResponseBytes >= 0)`.
     static func validate(maxResponseBytes: Int) throws {
@@ -137,11 +207,16 @@ enum HttpResponseCapPolicy {
     /// abort reads at most limit + one chunk).
     static func accumulate(total: Int, chunkCount: Int, limit: Int) throws -> Int {
         try validate(maxResponseBytes: limit)
-        let next = total + chunkCount
-        if next > limit {
+        if total < 0 || chunkCount < 0 {
+            throw HttpResponseCapError.invalidAccumulation(
+                total: total, chunkCount: chunkCount)
+        }
+        // Compare before adding so a hostile chunk count
+        // cannot overflow-trap instead of throwing.
+        if total > limit || chunkCount > limit - total {
             throw HttpResponseCapError.bodyExceeds(limit: limit)
         }
-        return next
+        return total + chunkCount
     }
 
     /// CachingHttp cached-hit guard: an oversized cached

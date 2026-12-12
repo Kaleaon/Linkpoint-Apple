@@ -1704,6 +1704,37 @@ struct AccessibleLabeledSlider<V: BinaryFloatingPoint>: View where V.Stride: Bin
         self.valueFormatter = formatValue
     }
 
+    init(
+        label: String,
+        value: Binding<V>,
+        range: ClosedRange<V> = 0...1,
+        unit: SliderValueUnit = .percent,
+        step: V.Stride? = nil,
+        summary: String? = nil,
+        enabled: Bool = true,
+        accessibilityLabelOverride: String? = nil,
+        accessibilityHint: String? = nil,
+        accessibilityIdentifier: String? = nil,
+        formattedValueOverride: String,
+        onEditingChanged: ((Bool) -> Void)? = nil
+    ) {
+        self.label = label
+        self._value = value
+        self.range = range
+        self.step = step
+        self.summary = summary
+        self.enabled = enabled
+        self.accessibilityLabelOverride = accessibilityLabelOverride
+        self.accessibilityHintText = accessibilityHint
+        self.accessibilityIdentifierText = accessibilityIdentifier
+        self.onEditingChanged = onEditingChanged
+        self.valueFormatter = { v in
+            formattedValueOverride.isEmpty
+                ? AccessibleControlsDefaults.formatSliderValue(Float(v), unit: unit)
+                : formattedValueOverride
+        }
+    }
+
     private var formattedValue: String {
         valueFormatter(value)
     }

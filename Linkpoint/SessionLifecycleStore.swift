@@ -120,6 +120,7 @@ enum InventoryBridgeError: LocalizedError {
     case notecardFetchFailed(Int)
     case invalidCreatedFolderId
     case notecardSaveUnavailable
+    case unsupportedVerb
 
     var errorDescription: String? {
         switch self {
@@ -137,6 +138,8 @@ enum InventoryBridgeError: LocalizedError {
             return "The service did not return a new folder ID."
         case .notecardSaveUnavailable:
             return "Notecard saving needs the base UpdateNotecardAgentInventory verbs — not yet available on iOS."
+        case .unsupportedVerb:
+            return "That inventory action is not available in this build yet (the shared core has no verb for it)."
         }
     }
 }
@@ -178,6 +181,26 @@ final class SessionLifecycleStore {
     /// when foreground reconciliation detects that a backgrounded
     /// session died or expired.
     private(set) var sessionDisconnectNotice: String?
+    /// General `ViewerNotice` consumer (U-63 O-U63-5): surfaces all 20
+    /// previously unwired core notice keys (session disconnect/circuit/caps,
+    /// chat session/invite, group invite, camera preset, gesture, and
+    /// inventory landmarks) to `ViewerNoticeBannerView`, `CameraView`, and
+    /// `TextModeView`.
+    private(set) var viewerNotices: [ViewerNoticeItem] = []
+    @ObservationIgnored private let viewerNoticeQueue = ViewerNoticeQueue()
+    /// Active app locale provider wired by `SessionBridge` to
+    /// `renderingSettingsStore.appLocale`.
+    @ObservationIgnored var appLocaleProvider: (() -> Locale)?
+
+    /// Latest active camera-preset error notice for `CameraView`'s inline error slot.
+    var cameraErrorNotice: ViewerNoticeItem? {
+        viewerNotices.first { $0.category == .camera }
+    }
+
+    /// Latest active gesture or landmark error notice for `TextModeView`'s inline error slot.
+    var textModeErrorNotice: ViewerNoticeItem? {
+        viewerNotices.first { $0.category == .textMode }
+    }
     private(set) var backgroundSessionSettings: BackgroundSessionPolicy.Settings = BackgroundSessionSettingsStore.load()
     private(set) var isAutoReconnecting: Bool = false
     private(set) var reconnectingStatusText: String = BackgroundSessionPolicy.statusReconnecting
@@ -548,9 +571,71 @@ final class SessionLifecycleStore {
         diagnosticsEndpointOverride = value
     }
 
+    // MARK: - General ViewerNotice consumer (U-63 O-U63-5)
+
+    /// Consume a core `ViewerNotice` identified by one of the 20 core notice
+    /// keys in `docs/I18N-IOS.md:L122-L136`, resolving it in the active app
+    /// locale with shell-side `{name}` / `{reason}` / `{status}` substitution.
+    func consumeViewerNotice(
+        key: ViewerNoticeKey,
+        substitutions: [String: String] = [:]
+    ) {
+        let locale = appLocaleProvider?() ?? .current
+        let message = key.localizedMessage(
+            locale: locale,
+            substitutions: substitutions
+        )
+        consumeViewerNotice(
+            message: message,
+            category: key.category,
+            isDisconnect: key.isDisconnect,
+            key: key.rawValue
+        )
+    }
+
+    /// Consume an already-localized `ViewerNotice` message (e.g. emitted by
+    /// `ViewerSession.t()` on the core side) and publish it to
+    /// `ViewerNoticeBannerView` and any matching sheet inline error slot.
+    func consumeViewerNotice(
+        message: String,
+        category: ViewerNoticeCategory = .general,
+        isDisconnect: Bool = false,
+        key: String? = nil
+    ) {
+        viewerNoticeQueue.enqueue(
+            ViewerNoticeItem(
+                key: key,
+                category: category,
+                message: message,
+                isDisconnect: isDisconnect
+            )
+        )
+        viewerNotices = viewerNoticeQueue.items
+    }
+
+    /// Dismiss a single surfaced `ViewerNotice` by id.
+    func dismissViewerNotice(id: UUID) {
+        viewerNoticeQueue.dismiss(id: id)
+        viewerNotices = viewerNoticeQueue.items
+    }
+
+    /// Dismiss all surfaced `ViewerNotice` items for a specific category
+    /// (e.g. inline error slot dismissal in `CameraView` or `TextModeView`).
+    func dismissViewerNotices(in category: ViewerNoticeCategory) {
+        viewerNoticeQueue.dismiss(category: category)
+        viewerNotices = viewerNoticeQueue.items
+    }
+
+    /// Clear all surfaced `ViewerNotice` items (called on logout).
+    func clearViewerNotices() {
+        viewerNoticeQueue.clear()
+        viewerNotices = []
+    }
+
     // MARK: - Logout Reset
 
     func resetForLogout() {
+        clearViewerNotices()
         sessionCapabilities = [:]
         state = .idle
     }

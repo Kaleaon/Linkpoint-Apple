@@ -149,6 +149,7 @@ private struct GroupConversationListView: View {
                             .filter { $0.groupId == conversation.id }.last,
                         isActive: socialChatStore.groupChatSessions.contains { $0.id == conversation.id },
                         noticeCount: socialChatStore.groupNotices.filter { $0.groupId == conversation.id }.count,
+                        unreadCount: socialChatStore.visibleGroupUnreadCount(groupId: conversation.id),
                         isSnoozed: socialChatStore.isGroupSnoozed(groupId: conversation.id),
                         onOpen: { onOpen(conversation.id, conversation.name) }
                     )
@@ -175,6 +176,7 @@ private struct GroupConversationRowView: View {
     let lastMessage: GroupChatEntry?
     let isActive: Bool
     let noticeCount: Int
+    let unreadCount: Int
     let isSnoozed: Bool
     let onOpen: () -> Void
 
@@ -208,6 +210,17 @@ private struct GroupConversationRowView: View {
                         .truncationMode(.tail)
                 }
                 Spacer()
+                if unreadCount > 0 {
+                    Text("\(unreadCount)")
+                        .linkpointFont(.caption2)
+                        .fontWeight(.bold)
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Color.accentColor)
+                        .clipShape(Capsule())
+                        .accessibilityLabel("\(unreadCount) unread messages")
+                }
                 if noticeCount > 0 {
                     Text(AppLocalization.plural(.groupChatNoticeCount, count: noticeCount, locale: locale))
                         .linkpointFont(.caption)
@@ -287,6 +300,7 @@ private struct GroupChatInviteRowView: View {
 /// (the trunk's LaunchedEffect(gid)); leaving closes the view.
 private struct GroupSessionView: View {
     @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
     let groupId: UUID
     let groupName: String
     let onBack: () -> Void
@@ -407,7 +421,19 @@ private struct GroupSessionView: View {
                 Divider()
             }
 
-            GroupTranscriptView(lines: lines)
+            GroupTranscriptView(lines: lines, onOpenProfile: { line in
+                let targetId = line.fromId
+                    ?? (line.outgoing
+                        ? lifecycleStore.selfId
+                        : socialChatStore.resolveResidentId(
+                            name: line.fromName,
+                            selfId: lifecycleStore.selfId,
+                            signedInDisplayName: lifecycleStore.signedInDisplayName
+                        ))
+                guard let targetId else { return }
+                let displayName = line.fromName.isEmpty ? "Resident" : line.fromName
+                socialChatStore.openProfile(id: targetId, name: displayName)
+            })
             GroupSessionComposerView(
                 hint: "Message \(resolvedName)",
                 onSend: { line in socialChatStore.sendGroupChat(groupId: groupId, text: line) }
@@ -415,6 +441,7 @@ private struct GroupSessionView: View {
         }
         .accessibilityIdentifier("group_session_view")
         .onAppear {
+            socialChatStore.markGroupRead(groupId: groupId)
             socialChatStore.openGroupChat(groupId: groupId)
         }
         .onChange(of: hasPendingNoticeAttachment) { _, pending in
@@ -460,9 +487,11 @@ private struct GroupSessionNoticeListView: View {
 /// the trunk's primary / tertiary split, translated to the iOS
 /// theme (no palette values invented).
 private struct GroupTranscriptView: View {
+    @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.linkpointReduceMotion) private var linkpointReduceMotion
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     let lines: [GroupChatEntry]
+    let onOpenProfile: (GroupChatEntry) -> Void
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -477,10 +506,17 @@ private struct GroupTranscriptView: View {
                         ForEach(lines) { line in
                             VStack(alignment: .leading, spacing: 2) {
                                 HStack(spacing: 8) {
-                                    Text(line.fromName)
-                                        .linkpointFont(.subheadline)
-                                        .fontWeight(.bold)
-                                        .foregroundStyle(line.outgoing || line.isMention ? Color.accentColor : Color.secondary)
+                                    Button {
+                                        onOpenProfile(line)
+                                    } label: {
+                                        Text(line.fromName)
+                                            .linkpointFont(.subheadline)
+                                            .fontWeight(.bold)
+                                            .foregroundStyle(line.outgoing || line.isMention ? Color.accentColor : Color.secondary)
+                                            .frame(minHeight: 44, alignment: .leading)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel("Open profile for \(line.fromName)")
                                     Text(Date(timeIntervalSince1970: TimeInterval(line.timestampMs) / 1000), format: .dateTime.hour().minute())
                                         .linkpointFont(.caption)
                                         .foregroundStyle(.secondary)
@@ -500,12 +536,18 @@ private struct GroupTranscriptView: View {
                                     .background(line.isMention ? Color.accentColor.opacity(0.15) : Color.clear)
                                     .clipShape(RoundedRectangle(cornerRadius: 6))
                                 if line.isMention {
-                                    Text("\(line.fromName) mentioned you")
-                                        .linkpointFont(.caption)
-                                        .fontWeight(.bold)
-                                        .foregroundStyle(Color.accentColor)
-                                        .accessibilityLabel("\(line.fromName) mentioned you")
-                                        .linkpointPoliteStatus("\(line.fromName) mentioned you")
+                                    Button {
+                                        onOpenProfile(line)
+                                    } label: {
+                                        Text("\(line.fromName) mentioned you")
+                                            .linkpointFont(.caption)
+                                            .fontWeight(.bold)
+                                            .foregroundStyle(Color.accentColor)
+                                            .frame(minHeight: 44, alignment: .leading)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel("\(line.fromName) mentioned you. Tap to open profile.")
+                                    .linkpointPoliteStatus("\(line.fromName) mentioned you")
                                 }
                             }
                             .id(line.id)
@@ -793,7 +835,8 @@ struct PendingOffersBannerView: View {
     @Environment(SocialChatStore.self) private var socialChatStore
 
     var body: some View {
-        if let first = socialChatStore.pendingOffers.first {
+        if GroupSnoozeNotificationFilter.shouldShowOfferBanner(doNotDisturb: socialChatStore.notificationDoNotDisturb),
+           let first = socialChatStore.pendingOffers.first {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
                     if first.assetTypeChip != nil {

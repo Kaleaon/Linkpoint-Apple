@@ -987,10 +987,10 @@ private struct RadarResidentActionSheet: View {
 /// WORLD→worldViewport, MORE→MoreScreen), translated to the
 /// live iOS surfaces that exist today:
 ///
-/// - CHAT → `ChatComposerView` (live — the in-session local-chat
-///   composer; a full ChatScreen lands in a later milestone).
-/// - PEOPLE → `GroupChatView` (live — the nearest live people
-///   surface; a FriendsScreen does NOT exist on iOS yet, D357-3).
+/// - CHAT → `ChatScreenView` (live local chat transcript +
+///   enhanced composer + Messages / Groups segments).
+/// - PEOPLE → `FriendsScreenView` (typed Friends and Nearby lists
+///   with tap-to-open-profile and direct IM actions).
 /// - RADAR → `RadarScreenView` (NEW this leg — the staged-351
 ///   scope, D-MOUNT-2).
 /// - MAP → `MinimapView` (live — untouched by this leg; the MAP
@@ -1264,6 +1264,8 @@ private struct WorldControlHostContent: View {
 struct AppContentDispatcherView: View {
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
+    @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
 
     var layout: LayoutPack
     var radar: RadarMountInputs = RadarMountInputs()
@@ -1275,6 +1277,7 @@ struct AppContentDispatcherView: View {
 
     @State private var internalSelectedTab: DesignPackTab
     @State private var visitedTabs: Set<DesignPackTab>
+    @State private var showingMessagesSheet = false
     @State private var showingGridSearch = false
     @State private var showingOutfits = false
 
@@ -1315,40 +1318,9 @@ struct AppContentDispatcherView: View {
     var body: some View {
         GeometryReader { proxy in
             let wide = AppContentDispatcher.isWide(width: proxy.size.width)
-            let liveShell = AppContentShellInputs(
-                title: shell.title,
-                subtitle: shell.subtitle,
-                balance: shell.balance,
-                canGoBack: teleportStore.canTeleportBack || shell.canGoBack,
-                canGoForward: teleportStore.canTeleportForward || shell.canGoForward,
-                savedAccountCount: shell.savedAccountCount,
-                accountLabel: shell.accountLabel,
-                gridLabel: shell.gridLabel,
-                isKeyboardVisible: shell.isKeyboardVisible,
-                onOpenBalance: shell.onOpenBalance,
-                onOpenMyProfile: shell.onOpenMyProfile,
-                onOpenAppearance: shell.onOpenAppearance,
-                onLogout: shell.onLogout,
-                onSelectPresence: shell.onSelectPresence,
-                onTeleportBack: {
-                    if teleportStore.canTeleportBack {
-                        teleportStore.teleportBack()
-                    } else {
-                        shell.onTeleportBack()
-                    }
-                },
-                onTeleportForward: {
-                    if teleportStore.canTeleportForward {
-                        teleportStore.teleportForward()
-                    } else {
-                        shell.onTeleportForward()
-                    }
-                },
-                onOpenAltSwitcher: shell.onOpenAltSwitcher,
-                onOpenPresenceSettings: shell.onOpenPresenceSettings
-            )
+            let resolvedShell = resolvedShellInputs()
             let context = AppContentDispatcher.makeShellContext(
-                shell: liveShell,
+                shell: resolvedShell,
                 selectedTab: activeTab,
                 isWide: wide,
                 presenceStatus: more.presenceStatus,
@@ -1369,10 +1341,57 @@ struct AppContentDispatcherView: View {
         .onChange(of: activeTab) { _, tab in
             visitedTabs.insert(tab)
         }
+        .onChange(of: socialChatStore.imTarget) { _, target in
+            if target != nil {
+                showingMessagesSheet = true
+            }
+        }
+        .sheet(isPresented: $showingMessagesSheet) {
+            MessagesView()
+                .linkpointScreenSurface()
+        }
+        .sheet(item: Binding(
+            get: { socialChatStore.profileTarget },
+            set: { target in if target == nil { socialChatStore.dismissProfile() } }
+        )) { target in
+            ResidentProfileSheet(target: target)
+                .linkpointScreenSurface()
+        }
         .sheet(isPresented: $showingOutfits) {
             OutfitsView()
                 .linkpointScreenSurface()
         }
+    }
+
+    private func resolvedShellInputs() -> AppContentShellInputs {
+        var copy = shell
+        let originalMyProfile = shell.onOpenMyProfile
+        let originalTeleportBack = shell.onTeleportBack
+        let originalTeleportForward = shell.onTeleportForward
+        copy.canGoBack = teleportStore.canTeleportBack || shell.canGoBack
+        copy.canGoForward = teleportStore.canTeleportForward || shell.canGoForward
+        copy.onOpenMyProfile = {
+            socialChatStore.openMyProfile(
+                id: lifecycleStore.selfId,
+                name: lifecycleStore.signedInDisplayName
+            )
+            originalMyProfile()
+        }
+        copy.onTeleportBack = {
+            if teleportStore.canTeleportBack {
+                teleportStore.teleportBack()
+            } else {
+                originalTeleportBack()
+            }
+        }
+        copy.onTeleportForward = {
+            if teleportStore.canTeleportForward {
+                teleportStore.teleportForward()
+            } else {
+                originalTeleportForward()
+            }
+        }
+        return copy
     }
 
     /// The tab→screen switch (D-MOUNT-1): the single content
@@ -1386,16 +1405,13 @@ struct AppContentDispatcherView: View {
     private var activeContent: some View {
         ZStack {
             if visitedTabs.contains(.chat) {
-                ScrollView {
-                    ChatComposerView()
-                        .padding()
-                }
-                .opacity(activeTab == .chat ? 1 : 0)
-                .allowsHitTesting(activeTab == .chat)
-                .accessibilityHidden(activeTab != .chat)
+                ChatScreenView()
+                    .opacity(activeTab == .chat ? 1 : 0)
+                    .allowsHitTesting(activeTab == .chat)
+                    .accessibilityHidden(activeTab != .chat)
             }
             if visitedTabs.contains(.people) {
-                GroupChatView()
+                FriendsScreenView()
                     .opacity(activeTab == .people ? 1 : 0)
                     .allowsHitTesting(activeTab == .people)
                     .accessibilityHidden(activeTab != .people)
@@ -1424,7 +1440,13 @@ struct AppContentDispatcherView: View {
                 MoreHubView(
                     accountLabel: more.accountLabel,
                     presenceStatus: more.presenceStatus,
-                    onOpenProfile: more.onOpenProfile,
+                    onOpenProfile: {
+                        socialChatStore.openMyProfile(
+                            id: lifecycleStore.selfId,
+                            name: lifecycleStore.signedInDisplayName
+                        )
+                        more.onOpenProfile()
+                    },
                     onOpenScreen: { screen in
                         if screen == .gridSearch {
                             showingGridSearch = true
