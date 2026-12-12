@@ -84,34 +84,71 @@ struct BugReport: Codable, Identifiable, Equatable {
 }
 
 /// Strips secrets from any text before it enters a bug report.
-/// The two NSRegularExpression patterns are mirrors of the core
-/// ReportRedactor patterns (ReportRedactor.kt) — same alternation,
-/// same separator forms, same replacement shape — including the
-/// quoted-value form `api_key "…"` (the Dec 1 core fix).
+/// Covers credential assignments, Authorization headers, bare
+/// Bearer tokens, email addresses, URL credentials, capability
+/// URLs, and non-loopback IPv4 addresses (preserving 127.x.x.x
+/// for local OpenSim debug URLs).
 enum ReportRedactor {
     static let redacted = "REDACTED"
 
-    /// password=hunter2 / token: abc / session-id = xyz / api_key "…"
+    /// password=hunter2 / token: abc / session-id = xyz / api_key "…" /
+    /// mfa_hash=… / mfa_token=… / bearer=… / cookie=… / circuit_code=…
     static let assignmentPattern =
-        #"(?i)(password|passwd|pwd|token|secret|api[-_ ]?key|session[-_ ]?id|secure[-_ ]?session[-_ ]?id)(\s*["']?\s*[:=]\s*["']?|\s+["'])([^\s"'&,\]]+)"#
+        #"(?i)(password|passwd|pwd|token|secret|api[-_ ]?key|session[-_ ]?id|secure[-_ ]?session[-_ ]?id|mfa[-_ ]?hash|mfa[-_ ]?token|bearer|cookie|circuit[-_ ]?code)(\s*["']?\s*[:=]\s*["']?|\s+["'])([^\s"'&,\]]+)"#
     /// Authorization: Bearer abc.def / Authorization: Basic …
     static let authHeaderPattern =
         #"(?i)(authorization\s*:\s*)(\S+(\s+\S+)?)"#
+    /// Bare Bearer tokens without an Authorization header.
+    static let bearerPattern =
+        #"(?i)\b(bearer\s+)(?!REDACTED\b)([A-Za-z0-9._~+/=-]{4,})"#
+    /// URL embedded credentials: https://user:pass@host
+    static let urlCredentialsPattern =
+        #"(?i)([a-z][a-z0-9+.-]*://)([^/\s@:]+:[^/\s@]+)(@)"#
+    /// Second Life / OpenSim capability URLs: https://host/cap/<token> or /caps/<token>
+    static let capabilityUrlPattern =
+        #"(?i)(https?://[^\s"'<>]+/(?:cap|caps)/)([^\s"'<>?&#)\]]+)"#
+    /// Email addresses: user@example.com (skipping REDACTED@ from urlCredentialsPattern).
+    static let emailPattern =
+        #"\b(?!REDACTED@)[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b"#
+    /// Non-loopback IPv4 addresses (127.x.x.x is preserved for local OpenSim debug URLs).
+    static let ipv4Pattern =
+        #"(?<![A-Za-z0-9.])(?!127\.)(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}(?![0-9.])"#
 
     /// Compiled once. `try!` is deliberate: these are fixed
-    /// literal patterns (ICU syntax, verified by the cycle-34
-    /// vectors); a compile failure must crash loudly at first
-    /// use, never silently pass secrets through unredacted.
+    /// literal patterns (ICU syntax); a compile failure must crash
+    /// loudly at first use, never silently pass secrets through
+    /// unredacted.
     static let assignment = try! NSRegularExpression(pattern: assignmentPattern)
     static let authHeader = try! NSRegularExpression(pattern: authHeaderPattern)
+    static let bearer = try! NSRegularExpression(pattern: bearerPattern)
+    static let urlCredentials = try! NSRegularExpression(pattern: urlCredentialsPattern)
+    static let capabilityUrl = try! NSRegularExpression(pattern: capabilityUrlPattern)
+    static let email = try! NSRegularExpression(pattern: emailPattern)
+    static let ipv4 = try! NSRegularExpression(pattern: ipv4Pattern)
 
     static func redact(_ text: String) -> String {
-        let range = NSRange(text.startIndex..., in: text)
-        var out = assignment.stringByReplacingMatches(
-            in: text, options: [], range: range, withTemplate: "$1$2" + redacted)
-        let range2 = NSRange(out.startIndex..., in: out)
+        var out = text
+        out = urlCredentials.stringByReplacingMatches(
+            in: out, options: [], range: NSRange(out.startIndex..., in: out),
+            withTemplate: "$1" + redacted + "$3")
+        out = capabilityUrl.stringByReplacingMatches(
+            in: out, options: [], range: NSRange(out.startIndex..., in: out),
+            withTemplate: "$1" + redacted)
+        out = assignment.stringByReplacingMatches(
+            in: out, options: [], range: NSRange(out.startIndex..., in: out),
+            withTemplate: "$1$2" + redacted)
         out = authHeader.stringByReplacingMatches(
-            in: out, options: [], range: range2, withTemplate: "$1" + redacted)
+            in: out, options: [], range: NSRange(out.startIndex..., in: out),
+            withTemplate: "$1" + redacted)
+        out = bearer.stringByReplacingMatches(
+            in: out, options: [], range: NSRange(out.startIndex..., in: out),
+            withTemplate: "$1" + redacted)
+        out = email.stringByReplacingMatches(
+            in: out, options: [], range: NSRange(out.startIndex..., in: out),
+            withTemplate: redacted)
+        out = ipv4.stringByReplacingMatches(
+            in: out, options: [], range: NSRange(out.startIndex..., in: out),
+            withTemplate: redacted)
         return out
     }
 
@@ -127,12 +164,22 @@ enum ReportRedactor {
         return out
     }
 
-    /// The core's secret-key rule (ReportRedactor.kt): a context
-    /// KEY containing one of these words redacts the whole value.
+    /// Secret-key rule: a context KEY containing one of these
+    /// secret identifiers redacts the whole value.
     static func isSecretKey(_ key: String) -> Bool {
-        let k = key.lowercased()
-        return k.contains("password") || k.contains("token") || k.contains("secret") ||
-            k.contains("session") || k.contains("api_key") || k.contains("apikey")
+        let normalized = key.lowercased()
+            .replacingOccurrences(of: "-", with: "")
+            .replacingOccurrences(of: "_", with: "")
+        return normalized.contains("password")
+            || normalized.contains("token")
+            || normalized.contains("secret")
+            || normalized.contains("session")
+            || normalized.contains("apikey")
+            || normalized.contains("mfahash")
+            || normalized.contains("mfatoken")
+            || normalized.contains("bearer")
+            || normalized.contains("cookie")
+            || normalized.contains("circuitcode")
     }
 }
 
@@ -212,9 +259,23 @@ enum DiagnosticsLog {
 enum DiagnosticsSettings {
     static let autoSendKey = "linkpoint.diagnostics.autoSend"
     static let endpointOverrideKey = "linkpoint.diagnostics.endpointOverride"
+    static let defaultEndpointInfoKey = "BUG_REPORT_ENDPOINT"
+    static let authKeyInfoKey = "BUG_REPORT_KEY"
     static let autoSendDefault = true
     static let toggleLabel = "Send bug reports to Tinker automatically"
-    static let defaultEndpoint = "https://linkpoint-reports.vercel.app/report"
+
+    /// Build-configured collector endpoint from Info.plist
+    /// (`BUG_REPORT_ENDPOINT`, e.g. Cloudflare worker URL). Empty
+    /// when not configured in the build.
+    static var defaultEndpoint: String {
+        infoPlistString(forKey: defaultEndpointInfoKey)
+    }
+
+    /// Build-configured collector bearer auth key from Info.plist
+    /// (`BUG_REPORT_KEY`). Empty when not configured in the build.
+    static var authKey: String {
+        infoPlistString(forKey: authKeyInfoKey)
+    }
 
     static var autoSend: Bool {
         get { (UserDefaults.standard.object(forKey: autoSendKey) as? Bool) ?? autoSendDefault }
@@ -226,12 +287,41 @@ enum DiagnosticsSettings {
         set { UserDefaults.standard.set(newValue, forKey: endpointOverrideKey) }
     }
 
-    /// The override when set, else the Vercel default. An empty
-    /// override means the default — there is no way to store
-    /// "send nowhere" by accident.
+    /// The override when set, else the build-configured Info.plist
+    /// endpoint. Empty when neither is configured.
     static var effectiveEndpoint: String {
         let override = endpointOverride.trimmingCharacters(in: .whitespacesAndNewlines)
         return override.isEmpty ? defaultEndpoint : override
+    }
+
+    /// Non-empty `https://` or loopback `http://` endpoint.
+    static func isValidEndpoint(_ raw: String) -> Bool {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty { return false }
+        return trimmed.hasPrefix("https://")
+            || trimmed.hasPrefix("http://127.0.0.1")
+            || trimmed.hasPrefix("http://localhost")
+    }
+
+    /// True when both a valid collector endpoint and a non-empty
+    /// bearer auth key are configured.
+    static func isCollectorConfigured(
+        endpoint: String = DiagnosticsSettings.effectiveEndpoint,
+        authKey: String = DiagnosticsSettings.authKey
+    ) -> Bool {
+        isValidEndpoint(endpoint)
+            && !authKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private static func infoPlistString(forKey key: String) -> String {
+        guard let raw = Bundle.main.object(forInfoDictionaryKey: key) as? String else {
+            return ""
+        }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty || (trimmed.hasPrefix("$(") && trimmed.hasSuffix(")")) {
+            return ""
+        }
+        return trimmed
     }
 }
 
@@ -283,6 +373,7 @@ enum DiagnosticsStore {
                 at: directory, withIntermediateDirectories: true)
             if !forceSync {
                 try json.write(to: url, atomically: true, encoding: .utf8)
+                prune(maxCount: AutoBugReporter.maxStoredReports)
                 return true
             }
             let tmp = url.appendingPathExtension("tmp")
@@ -294,10 +385,37 @@ enum DiagnosticsStore {
             try handle.synchronize()
             try? FileManager.default.removeItem(at: url)
             try FileManager.default.moveItem(at: tmp, to: url)
+            prune(maxCount: AutoBugReporter.maxStoredReports)
             return true
         } catch {
             return false
         }
+    }
+
+    /// Enforce the stored-report cap by sorting `.json` files
+    /// oldest-first and deleting excess entries beyond `maxCount`.
+    /// Non-`.json` files such as `unacknowledged-crash-id.txt` are
+    /// always preserved. Returns the number of deleted files.
+    @discardableResult
+    static func prune(maxCount: Int, in directory: URL? = nil) -> Int {
+        guard let targetDir = directory ?? bugReportsDirectory(),
+              let names = try? FileManager.default.contentsOfDirectory(atPath: targetDir.path) else {
+            return 0
+        }
+        let jsonFiles = names
+            .filter { $0.hasSuffix(".json") }
+            .sorted { $0.compare($1, options: .numeric) == .orderedAscending }
+        let limit = max(0, maxCount)
+        guard jsonFiles.count > limit else { return 0 }
+        let excess = jsonFiles.count - limit
+        var deleted = 0
+        for name in jsonFiles.prefix(excess) {
+            let url = targetDir.appendingPathComponent(name, isDirectory: false)
+            if (try? FileManager.default.removeItem(at: url)) != nil {
+                deleted += 1
+            }
+        }
+        return deleted
     }
 
     /// The unacknowledged-crash id file — the iOS form of
@@ -586,6 +704,16 @@ final class DiagnosticsReporter {
         }
         var sent = 0
         let endpoint = DiagnosticsSettings.effectiveEndpoint
+        let authKey = DiagnosticsSettings.authKey
+        guard DiagnosticsSettings.isCollectorConfigured(endpoint: endpoint, authKey: authKey) else {
+            let remaining = pendingCount
+            if remaining == 0 {
+                setLastFlushDescription("Nothing to send")
+            } else {
+                setLastFlushDescription("Collector not configured — \(remaining) report(s) queued locally")
+            }
+            return 0
+        }
         for (id, json) in DiagnosticsStore.loadAll() {
             guard let url = URL(string: endpoint),
                   let body = json.data(using: .utf8) else {
@@ -594,6 +722,7 @@ final class DiagnosticsReporter {
             var request = URLRequest(url: url)
             request.httpMethod = "POST"
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.setValue("Bearer \(authKey)", forHTTPHeaderField: "Authorization")
             request.httpBody = body
             request.timeoutInterval = Self.flushTimeoutSeconds
             do {
