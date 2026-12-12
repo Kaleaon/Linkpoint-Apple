@@ -12,11 +12,11 @@
 // rows without fixed heights, and reduced-motion scroll guards.
 
 import SwiftUI
-import UIKit
 
 struct LocalChatView: View {
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     var onMessageSent: (() -> Void)? = nil
 
     private var entries: [LocalChatEntry] {
@@ -54,7 +54,7 @@ struct LocalChatView: View {
                 }
                 .onChange(of: entries.count) { _, _ in
                     guard let last = entries.last else { return }
-                    if UIAccessibility.isReduceMotionEnabled {
+                    if systemReduceMotion {
                         proxy.scrollTo(last.id, anchor: .bottom)
                     } else {
                         withAnimation {

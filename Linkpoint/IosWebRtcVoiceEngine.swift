@@ -46,13 +46,16 @@ enum IosWebRtcVoiceError: LocalizedError {
 
 /// Saves the app's active `AVAudioSession` category/mode/options on join,
 /// switches to `.playAndRecord` + `.voiceChat`, and restores the saved state
-/// exactly once on idempotent `close()`.
+/// exactly once on idempotent `close()`. On macOS (where `AVAudioSession` is
+/// unavailable), delegates safely as a CoreAudio-backed no-op adapter.
 final class IosVoiceAdapterAudioSession: VoiceAdapterAudioSession {
     private let lock = NSLock()
     private var isVoiceSessionActive = false
+    #if os(iOS) || os(visionOS)
     private var savedCategory: AVAudioSession.Category?
     private var savedMode: AVAudioSession.Mode?
     private var savedOptions: AVAudioSession.CategoryOptions = []
+    #endif
 
     func beginVoiceAudioSession() {
         lock.lock()
@@ -60,13 +63,16 @@ final class IosVoiceAdapterAudioSession: VoiceAdapterAudioSession {
             lock.unlock()
             return
         }
+        #if os(iOS) || os(visionOS)
         let session = AVAudioSession.sharedInstance()
         savedCategory = session.category
         savedMode = session.mode
         savedOptions = session.categoryOptions
+        #endif
         isVoiceSessionActive = true
         lock.unlock()
 
+        #if os(iOS) || os(visionOS)
         do {
             try session.setCategory(
                 .playAndRecord,
@@ -77,6 +83,7 @@ final class IosVoiceAdapterAudioSession: VoiceAdapterAudioSession {
         } catch {
             // Best-effort: never crash join if another audio route interrupts.
         }
+        #endif
     }
 
     func endVoiceAudioSession() {
@@ -86,14 +93,17 @@ final class IosVoiceAdapterAudioSession: VoiceAdapterAudioSession {
             return
         }
         isVoiceSessionActive = false
+        #if os(iOS) || os(visionOS)
         let category = savedCategory
         let mode = savedMode
         let options = savedOptions
         savedCategory = nil
         savedMode = nil
         savedOptions = []
+        #endif
         lock.unlock()
 
+        #if os(iOS) || os(visionOS)
         let session = AVAudioSession.sharedInstance()
         if let category, let mode {
             do {
@@ -107,6 +117,7 @@ final class IosVoiceAdapterAudioSession: VoiceAdapterAudioSession {
         } catch {
             // Best-effort deactivation on teardown.
         }
+        #endif
     }
 }
 

@@ -33,7 +33,6 @@
 //   without the user knowing exactly what they turned on.
 
 import SwiftUI
-import UIKit
 
 /// The `/lua` console sheet. Presented from ConnectedView; needs a
 /// live session for runs, but the script text and settings load even
@@ -326,8 +325,6 @@ struct MacroConsoleView: View {
     }
 
     private func dismissKeyboard() {
-        UIApplication.shared.sendAction(
-            #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil
-        )
+        PlatformBridge.resignFirstResponder()
     }
 }

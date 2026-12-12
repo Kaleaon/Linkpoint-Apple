@@ -45,6 +45,9 @@
 // `NoRuntimeXrProbe` stays non-throwing exactly as in Kotlin.
 
 import Foundation
+#if os(visionOS) && canImport(ARKit)
+import ARKit
+#endif
 
 /// What a runtime probe found. Mirrors the trunk's sealed
 /// `XrProbeResult`.
@@ -75,5 +78,38 @@ protocol XrRuntimeProbe {
 struct NoRuntimeXrProbe: XrRuntimeProbe {
     func probe() -> XrProbeResult {
         .absent(reason: "No XR runtime found on this device", xrResult: nil)
+    }
+}
+
+#if os(visionOS)
+/// Concrete visionOS XR runtime probe backed by ARKit's `WorldTrackingProvider`.
+struct VisionOsXrRuntimeProbe: XrRuntimeProbe {
+    static let runtimeDisplayName = "Apple visionOS ARKit/RealityKit"
+
+    func probe() -> XrProbeResult {
+        #if canImport(ARKit)
+        if WorldTrackingProvider.isSupported {
+            return .present(runtimeName: Self.runtimeDisplayName)
+        }
+        return .absent(
+            reason: "ARKit WorldTrackingProvider is not supported on this device",
+            xrResult: nil
+        )
+        #else
+        return .loaderMissing(reason: "ARKit framework is unavailable in this visionOS build")
+        #endif
+    }
+}
+#endif
+
+/// Selects the honest platform-appropriate `XrRuntimeProbe`:
+/// `VisionOsXrRuntimeProbe` on visionOS, `NoRuntimeXrProbe` everywhere else.
+enum XrRuntimeProbeFactory {
+    static func makeDefault() -> XrRuntimeProbe {
+        #if os(visionOS)
+        return VisionOsXrRuntimeProbe()
+        #else
+        return NoRuntimeXrProbe()
+        #endif
     }
 }

@@ -18,7 +18,6 @@
 // `linkpoint_base.xcframework`.
 
 import SwiftUI
-import UIKit
 
 /// Live 1-on-1 instant messaging panel over `socialChatStore.imChatEntries`.
 struct MessagesPanelView: View {
@@ -233,6 +232,7 @@ private struct MessagesThreadListView: View {
 /// Inline 1-on-1 conversation view with transcript, Detach action, and reply composer.
 private struct MessagesInlineThreadView: View {
     @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     let partnerId: UUID
     let partnerName: String
     let onBack: () -> Void
@@ -325,7 +325,7 @@ private struct MessagesInlineThreadView: View {
                 }
                 .onChange(of: lines.last?.id) { _, lastId in
                     guard let lastId else { return }
-                    if UIAccessibility.isReduceMotionEnabled {
+                    if systemReduceMotion {
                         proxy.scrollTo(lastId, anchor: .bottom)
                     } else {
                         withAnimation {

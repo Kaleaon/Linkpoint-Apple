@@ -8,13 +8,17 @@
 // Guarded with `#if canImport(UIKit) && canImport(MetalKit)` so `Package.swift`
 // pure-Swift unit tests compile cleanly without UIKit or MetalKit.
 
-#if canImport(UIKit) && canImport(MetalKit)
+#if (canImport(UIKit) || canImport(AppKit)) && canImport(MetalKit)
 import Foundation
 import Metal
 import MetalKit
 import QuartzCore
 import SwiftUI
+#if canImport(UIKit)
 import UIKit
+#elseif canImport(AppKit)
+import AppKit
+#endif
 import simd
 
 // MARK: - SwapChain Token (bound to SwapChainLifecyclePolicy)
@@ -230,8 +234,16 @@ private final class MetalViewportProxy: NSObject, MTKViewDelegate {
         self.engine = engine
     }
 
+    #if canImport(UIKit)
     @objc func handleDisplayLinkTick(_ link: CADisplayLink) {
-        engine?.handleDisplayLinkTick(link)
+        _ = link
+        engine?.handleDisplayTick()
+    }
+    #endif
+
+    @objc func handleTimerTick(_ timer: Timer) {
+        _ = timer
+        engine?.handleDisplayTick()
     }
 
     func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {
@@ -283,7 +295,11 @@ final class MetalWorldRenderEngine: BaseWorldRenderEngine {
     private let cubeIndexCount: Int
 
     private weak var mtkView: MTKView?
+    #if canImport(UIKit)
     private var displayLink: CADisplayLink?
+    #else
+    private var displayTimer: Timer?
+    #endif
     private lazy var viewportProxy = MetalViewportProxy(engine: self)
     private var deferredDrainWorkItem: DispatchWorkItem?
     private let inFlightGroup = DispatchGroup()
@@ -482,9 +498,14 @@ final class MetalWorldRenderEngine: BaseWorldRenderEngine {
         view.isPaused = true
         view.enableSetNeedsDisplay = false
         // Reduced Metal tier uses a slightly lower drawable scale when requested for thermals/GPU budget.
-        view.contentScaleFactor = backend == .metalReduced
-            ? min(UIScreen.main.scale, 2.0)
-            : UIScreen.main.scale
+        let baseScale = MainActor.assumeIsolated { PlatformBridge.displayScale }
+        let targetScale = backend == .metalReduced ? min(baseScale, 2.0) : baseScale
+        #if canImport(UIKit)
+        view.contentScaleFactor = targetScale
+        #elseif canImport(AppKit)
+        view.wantsLayer = true
+        view.layer?.contentsScale = targetScale
+        #endif
         view.delegate = viewportProxy
         self.mtkView = view
 
@@ -547,24 +568,44 @@ final class MetalWorldRenderEngine: BaseWorldRenderEngine {
         super.tearDown()
     }
 
-    // MARK: - CADisplayLink Loop
+    // MARK: - Display Loop
 
     private func startDisplayLink() {
+        #if canImport(UIKit)
         guard displayLink == nil, !destroyed else { return }
         lastFrameNs = 0
         let link = CADisplayLink(target: viewportProxy, selector: #selector(MetalViewportProxy.handleDisplayLinkTick(_:)))
         link.preferredFramesPerSecond = backend == .metalReduced ? 30 : 60
         link.add(to: .main, forMode: .common)
         displayLink = link
+        #else
+        guard displayTimer == nil, !destroyed else { return }
+        lastFrameNs = 0
+        let fps = backend == .metalReduced ? 30.0 : 60.0
+        let timer = Timer(
+            timeInterval: 1.0 / fps,
+            target: viewportProxy,
+            selector: #selector(MetalViewportProxy.handleTimerTick(_:)),
+            userInfo: nil,
+            repeats: true
+        )
+        RunLoop.main.add(timer, forMode: .common)
+        displayTimer = timer
+        #endif
     }
 
     private func stopDisplayLink() {
+        #if canImport(UIKit)
         displayLink?.invalidate()
         displayLink = nil
+        #else
+        displayTimer?.invalidate()
+        displayTimer = nil
+        #endif
         lastFrameNs = 0
     }
 
-    fileprivate func handleDisplayLinkTick(_ link: CADisplayLink) {
+    fileprivate func handleDisplayTick() {
         guard SwapChainFrameGate.shouldRunFrame(started: started, destroyed: destroyed),
               let view = mtkView,
               let token = swapChainPolicy.windowSwapChain,
@@ -835,6 +876,7 @@ final class MetalWorldRenderEngine: BaseWorldRenderEngine {
 
     private func installLifecycleObservers() {
         let nc = NotificationCenter.default
+        #if canImport(UIKit)
         lifecycleObservers = [
             nc.addObserver(
                 forName: UIApplication.willResignActiveNotification,
@@ -858,6 +900,31 @@ final class MetalWorldRenderEngine: BaseWorldRenderEngine {
                 self?.resumeFromBackground()
             },
         ]
+        #elseif canImport(AppKit)
+        lifecycleObservers = [
+            nc.addObserver(
+                forName: NSApplication.willResignActiveNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                self?.pauseForBackground()
+            },
+            nc.addObserver(
+                forName: NSApplication.didHideNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                self?.pauseForBackground()
+            },
+            nc.addObserver(
+                forName: NSApplication.didBecomeActiveNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                self?.resumeFromBackground()
+            },
+        ]
+        #endif
     }
 
     private func removeLifecycleObservers() {
@@ -869,8 +936,9 @@ final class MetalWorldRenderEngine: BaseWorldRenderEngine {
     }
 }
 
-// MARK: - UIKit Container (MTKView + WorldSurfaceView)
+// MARK: - Platform Container (MTKView + WorldSurfaceView)
 
+#if canImport(UIKit)
 /// Composite `UIView` hosting the live `MTKView` underneath and the accessible
 /// `WorldSurfaceView` directly above it for touch drags, pinches, and VoiceOver.
 final class MetalWorldViewportContainerView: UIView {
@@ -996,4 +1064,127 @@ struct MetalWorldViewportRepresentable: UIViewRepresentable {
         uiView.surfaceView.virtualNodeClickHandler = nil
     }
 }
+#elseif canImport(AppKit)
+/// Composite `NSView` hosting the live `MTKView` underneath and the accessible
+/// `WorldSurfaceView` directly above it for mouse drags, scroll/pinch zoom, and VoiceOver.
+final class MetalWorldViewportContainerView: NSView {
+    let mtkView = MTKView()
+    let surfaceView = WorldSurfaceView()
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+        layer?.backgroundColor = NSColor.black.cgColor
+
+        mtkView.frame = bounds
+        mtkView.autoresizingMask = [.width, .height]
+        addSubview(mtkView)
+
+        surfaceView.frame = bounds
+        surfaceView.autoresizingMask = [.width, .height]
+        addSubview(surfaceView)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+}
+
+/// SwiftUI `NSViewRepresentable` bridging `MetalWorldRenderEngine` + `WorldSurfaceView` on macOS.
+struct MetalWorldViewportRepresentable: NSViewRepresentable {
+    let engine: MetalWorldRenderEngine
+    let focusController: WorldInputFocusController
+    var onPickResult: (WorldPickResult?) -> Void
+    var onActivateHudPrim: (Int64) -> Void
+
+    func makeNSView(context: Context) -> MetalWorldViewportContainerView {
+        let container = MetalWorldViewportContainerView(frame: .zero)
+        engine.attach(to: container.mtkView)
+
+        let surface = container.surfaceView
+        engine.onVirtualNodesInvalidated = { [weak surface] in
+            DispatchQueue.main.async {
+                surface?.invalidateVirtualNodes()
+            }
+        }
+
+        surface.onViewportTouchDown = { [weak focusController] in
+            Task { @MainActor in
+                focusController?.noteSurfaceTap()
+            }
+        }
+        surface.onViewportFocusChanged = { [weak focusController] focused in
+            Task { @MainActor in
+                focusController?.viewportFocused = focused
+            }
+        }
+        surface.onWindowFocusStateChanged = { [weak focusController] focused in
+            Task { @MainActor in
+                focusController?.noteWindowFocusChanged(focused)
+            }
+        }
+        surface.onWorldDragDelta = { [weak engine] dx, dy in
+            engine?.handleWorldDrag(deltaX: Float(dx), deltaY: Float(dy))
+        }
+        surface.onPinchScale = { [weak engine] factor in
+            engine?.handlePinchScale(Float(factor))
+        }
+        surface.onSurfaceTap = { [weak engine, weak surface] point in
+            guard let engine, let surface else { return false }
+            let size = SIMD2<Float>(Float(surface.bounds.width), Float(surface.bounds.height))
+            let hit = engine.pickObject(at: SIMD2<Float>(Float(point.x), Float(point.y)), viewportSize: size)
+            if let hit, hit.isHudPrim {
+                onActivateHudPrim(hit.localId)
+                return true
+            }
+            onPickResult(hit)
+            return hit != nil
+        }
+        surface.virtualNodesProvider = { [weak engine] size in
+            engine?.buildVirtualNodes(for: size) ?? []
+        }
+        surface.virtualNodeClickHandler = { [weak engine] node, size in
+            guard let engine else { return false }
+            if node.isHudPrim {
+                onActivateHudPrim(node.localId)
+                return true
+            }
+            let pt = SIMD2<Float>(Float(node.center.x), Float(node.center.y))
+            let vp = SIMD2<Float>(Float(size.width), Float(size.height))
+            if let hit = engine.pickObject(at: pt, viewportSize: vp), hit.localId == node.localId {
+                onPickResult(hit)
+                return true
+            }
+            let prim = engine.scenePrims.first { $0.localId == node.localId }
+            let synth = WorldPickResult(
+                localId: node.localId,
+                label: prim?.name ?? node.label,
+                isHudPrim: false,
+                isAvatar: prim?.isAvatar ?? false,
+                face: 0,
+                uv: SIMD2<Float>(0.5, 0.5),
+                st: SIMD2<Float>(0.5, 0.5),
+                worldPosition: prim?.position ?? engine.avatarPosition,
+                distanceMeters: prim.map { simd_length($0.position - engine.cameraPose.eye) } ?? 0
+            )
+            onPickResult(synth)
+            return true
+        }
+
+        return container
+    }
+
+    func updateNSView(_ nsView: MetalWorldViewportContainerView, context: Context) {
+        _ = nsView
+    }
+
+    static func dismantleNSView(_ nsView: MetalWorldViewportContainerView, coordinator: ()) {
+        nsView.surfaceView.onWorldDragDelta = nil
+        nsView.surfaceView.onPinchScale = nil
+        nsView.surfaceView.onSurfaceTap = nil
+        nsView.surfaceView.virtualNodesProvider = nil
+        nsView.surfaceView.virtualNodeClickHandler = nil
+    }
+}
+#endif
 #endif

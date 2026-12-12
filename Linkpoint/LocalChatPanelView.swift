@@ -18,12 +18,12 @@
 // `linkpoint_base.xcframework`.
 
 import SwiftUI
-import UIKit
 
 /// Combined local chat transcript and composer bar for the docked `LOCAL` tab
 /// and non-docked `ConnectedView`.
 struct LocalChatPanelView: View {
     @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
 
     /// Optional explicit transcript height when embedded inside an outer
     /// `ScrollView` (such as `ConnectedView`). Leave `nil` in `DockedSessionView`
@@ -106,7 +106,7 @@ struct LocalChatPanelView: View {
             }
             .onChange(of: entries.last?.id) { _, lastId in
                 guard let lastId else { return }
-                if UIAccessibility.isReduceMotionEnabled {
+                if systemReduceMotion {
                     proxy.scrollTo(lastId, anchor: .bottom)
                 } else {
                     withAnimation {

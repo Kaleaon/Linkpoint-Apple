@@ -12,9 +12,15 @@
 // Excluded from `LinkpointCore` in `Package.swift` so `swift test`
 // stays platform-independent.
 
+#if canImport(AVFAudio)
 import AVFAudio
+#endif
+#if canImport(AVFoundation)
+import AVFoundation
+#endif
 import Foundation
 
+#if os(iOS) || os(visionOS)
 final class AvAudioSessionCoordinator: VoiceAdapterAudioSession {
     private struct SavedSessionState {
         let category: AVAudioSession.Category
@@ -189,3 +195,96 @@ final class AvAudioSessionCoordinator: VoiceAdapterAudioSession {
         }
     }
 }
+#else
+/// macOS / non-AVAudioSession voice audio coordinator backed by `AVAudioEngine`
+/// (CoreAudio host) and `AVCaptureDevice` microphone authorization checks.
+final class AvAudioSessionCoordinator: VoiceAdapterAudioSession {
+    enum RouteChangeReason: UInt {
+        case unknown = 0
+        case configurationChange = 1
+    }
+
+    private let lock = NSLock()
+    private var isVoiceActive = false
+    #if canImport(AVFAudio)
+    private var engine: AVAudioEngine?
+    private var configChangeObserver: NSObjectProtocol?
+    #endif
+
+    /// Called on the main actor when an audio interruption begins (`true`) or ends (`false`).
+    var onInterruptionChanged: (@MainActor (Bool) -> Void)?
+
+    /// Called on the main actor when the CoreAudio hardware configuration changes.
+    var onRouteChanged: (@MainActor (RouteChangeReason) -> Void)?
+
+    deinit {
+        endVoiceAudioSession()
+    }
+
+    func beginVoiceAudioSession() {
+        lock.lock()
+        guard !isVoiceActive else {
+            lock.unlock()
+            return
+        }
+        isVoiceActive = true
+        #if canImport(AVFAudio)
+        let audioEngine = AVAudioEngine()
+        engine = audioEngine
+        configChangeObserver = NotificationCenter.default.addObserver(
+            forName: .AVAudioEngineConfigurationChange,
+            object: audioEngine,
+            queue: nil
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.onRouteChanged?(.configurationChange)
+            }
+        }
+        #endif
+        lock.unlock()
+    }
+
+    func endVoiceAudioSession() {
+        lock.lock()
+        guard isVoiceActive else {
+            lock.unlock()
+            return
+        }
+        isVoiceActive = false
+        #if canImport(AVFAudio)
+        if let observer = configChangeObserver {
+            NotificationCenter.default.removeObserver(observer)
+            configChangeObserver = nil
+        }
+        engine?.stop()
+        engine = nil
+        #endif
+        lock.unlock()
+    }
+
+    func hasMicrophonePermission() -> Bool {
+        #if os(macOS) && canImport(AVFoundation)
+        return AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
+        #else
+        return false
+        #endif
+    }
+
+    static func requestMicrophonePermission() async -> Bool {
+        #if os(macOS) && canImport(AVFoundation)
+        switch AVCaptureDevice.authorizationStatus(for: .audio) {
+        case .authorized:
+            return true
+        case .denied, .restricted:
+            return false
+        case .notDetermined:
+            return await AVCaptureDevice.requestAccess(for: .audio)
+        @unknown default:
+            return false
+        }
+        #else
+        return false
+        #endif
+    }
+}
+#endif

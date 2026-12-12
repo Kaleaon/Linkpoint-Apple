@@ -218,3 +218,141 @@ jobs:
           curl --fail-with-body --location --request POST "$URL" \
             --form "file=@build-appetize/Linkpoint.appetize.zip" \
             --form "platform=ios"
+
+  macos:
+    name: Build and test native macOS (arm64)
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - name: Check out Linkpoint-Apple
+        uses: actions/checkout@v4
+        with:
+          path: Linkpoint-Apple
+
+      - name: Check out linkpoint-base (sibling, for the XCFramework)
+        uses: actions/checkout@v4
+        with:
+          repository: Kaleaon/linkpoint-base
+          path: linkpoint-base
+
+      - name: Set up JDK 17 (Kotlin/Native in linkpoint-base)
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Cache Gradle & Kotlin/Native toolchain
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.konan
+          key: ${{ runner.os }}-konan-gradle-${{ hashFiles('linkpoint-base/gradle/**', 'linkpoint-base/*.gradle.kts') }}
+          restore-keys: |
+            ${{ runner.os }}-konan-gradle-
+
+      - name: Run SwiftPM unit tests (macOS LinkpointCore)
+        working-directory: Linkpoint-Apple
+        run: swift test
+
+      - name: Build linkpoint_base XCFramework (including macosArm64 when available)
+        working-directory: Linkpoint-Apple
+        env:
+          LINKPOINT_BASE_SLICES: "iosSimulatorArm64 macosArm64"
+        run: sh scripts/build-linkpoint-base-xcframework.sh ../linkpoint-base
+
+      - name: Build and test native macOS app target
+        working-directory: Linkpoint-Apple
+        run: |
+          set -o pipefail
+          if [ ! -d "Linkpoint/Frameworks/linkpoint_base.xcframework/macos-arm64" ]; then
+            echo "::notice::linkpoint-base does not yet publish a macosArm64 slice; skipping macOS Xcode link step until upstream target is enabled."
+            exit 0
+          fi
+          if ! xcodebuild test \
+            -project Linkpoint/Linkpoint.xcodeproj \
+            -scheme Linkpoint \
+            -configuration Debug \
+            -sdk macosx \
+            -destination "platform=macOS,arch=arm64" \
+            -derivedDataPath build-macos/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=YES 2>&1 | tee /tmp/xcodebuild-macos.log; then
+            grep -E "error:|failed -|FAIL:" /tmp/xcodebuild-macos.log | head -40 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit 1
+          fi
+
+  visionos:
+    name: Build native visionOS Simulator (arm64)
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - name: Check out Linkpoint-Apple
+        uses: actions/checkout@v4
+        with:
+          path: Linkpoint-Apple
+
+      - name: Check out linkpoint-base (sibling, for the XCFramework)
+        uses: actions/checkout@v4
+        with:
+          repository: Kaleaon/linkpoint-base
+          path: linkpoint-base
+
+      - name: Set up JDK 17 (Kotlin/Native in linkpoint-base)
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Cache Gradle & Kotlin/Native toolchain
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.konan
+          key: ${{ runner.os }}-konan-gradle-${{ hashFiles('linkpoint-base/gradle/**', 'linkpoint-base/*.gradle.kts') }}
+          restore-keys: |
+            ${{ runner.os }}-konan-gradle-
+
+      - name: Build linkpoint_base XCFramework (including visionOS slices when available)
+        working-directory: Linkpoint-Apple
+        env:
+          LINKPOINT_BASE_SLICES: "iosSimulatorArm64 visionosSimulatorArm64 xrosSimulatorArm64"
+        run: sh scripts/build-linkpoint-base-xcframework.sh ../linkpoint-base
+
+      - name: Build native visionOS Simulator app target
+        working-directory: Linkpoint-Apple
+        run: |
+          set -o pipefail
+          if ! xcodebuild -showsdks | grep -q "xrsimulator"; then
+            echo "::notice::visionOS Simulator SDK (xrsimulator) is not installed on this runner; skipping visionOS Xcode build."
+            exit 0
+          fi
+          if [ ! -d "Linkpoint/Frameworks/linkpoint_base.xcframework/xros-arm64-simulator" ]; then
+            echo "::notice::linkpoint-base does not yet publish a visionOS simulator slice; skipping visionOS Xcode link step until upstream target is enabled."
+            exit 0
+          fi
+          if ! xcodebuild build \
+            -project Linkpoint/Linkpoint.xcodeproj \
+            -scheme Linkpoint \
+            -configuration Debug \
+            -sdk xrsimulator \
+            -destination 'generic/platform=visionOS Simulator' \
+            -derivedDataPath build-visionos/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=YES 2>&1 | tee /tmp/xcodebuild-visionos.log; then
+            grep -E "error:|failed -|FAIL:" /tmp/xcodebuild-visionos.log | head -40 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit 1
+          fi

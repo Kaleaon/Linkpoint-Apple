@@ -287,9 +287,7 @@ final class SessionLifecycleStore {
 
     static var viewerVersion: String { installedAppVersion() }
 
-#if canImport(UIKit)
     let updates = AppUpdateController()
-#endif
     let launchModals = LaunchModalCoordinator()
 
     init(defaults: UserDefaults = .standard) {

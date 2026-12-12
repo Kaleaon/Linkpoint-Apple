@@ -51,6 +51,9 @@
 //   no loader, no device leg — the seam only.
 
 import Foundation
+#if os(visionOS) && canImport(simd)
+import simd
+#endif
 
 /// Per-eye view + projection math for the Phase 6 OpenXR spike.
 /// Pure Swift, no Apple XR framework imports, no native code.
@@ -230,4 +233,83 @@ enum XrCameraRig {
             (m[8] * x + m[9] * y + m[10] * z + m[11]) / w,
         ]
     }
+
+    /// Converts a right-handed Y-up 4×4 column-major transform (ARKit / RealityKit:
+    /// +X right, +Y up, −Z forward) into an SL right-handed Z-up head pose
+    /// (+X forward, +Y left, +Z up) as `(position: [x, y, z], orientation: [x, y, z, w])`.
+    static func headPoseFromYUpTransform(_ columns: [[Double]]) -> (position: [Double], orientation: [Double]) {
+        precondition(
+            columns.count == 4 && columns.allSatisfy { $0.count == 4 && $0.allSatisfy(\.isFinite) },
+            "transform must be 4 finite columns of 4 elements"
+        )
+        // Translation: ARKit (tx, ty, tz) -> SL (-tz, -tx, ty).
+        let pos = [-columns[3][2], -columns[3][0], columns[3][1]]
+
+        // Change-of-basis B maps ARKit (x, y, z) -> SL (-z, -x, y).
+        // R_sl = B * R_arkit * B^T where R_arkit has columns c0, c1, c2.
+        // Basis vectors in ARKit: SL +X = (0,0,-1), SL +Y = (-1,0,0), SL +Z = (0,1,0).
+        let r00 = columns[2][2]
+        let r01 = columns[0][2]
+        let r02 = -columns[1][2]
+
+        let r10 = columns[2][0]
+        let r11 = columns[0][0]
+        let r12 = -columns[1][0]
+
+        let r20 = -columns[2][1]
+        let r21 = -columns[0][1]
+        let r22 = columns[1][1]
+
+        let trace = r00 + r11 + r22
+        let qx: Double
+        let qy: Double
+        let qz: Double
+        let qw: Double
+        if trace > 0.0 {
+            let s = sqrt(trace + 1.0) * 2.0
+            qw = 0.25 * s
+            qx = (r21 - r12) / s
+            qy = (r02 - r20) / s
+            qz = (r10 - r01) / s
+        } else if r00 > r11 && r00 > r22 {
+            let s = sqrt(max(1.0 + r00 - r11 - r22, 1e-12)) * 2.0
+            qw = (r21 - r12) / s
+            qx = 0.25 * s
+            qy = (r01 + r10) / s
+            qz = (r02 + r20) / s
+        } else if r11 > r22 {
+            let s = sqrt(max(1.0 + r11 - r00 - r22, 1e-12)) * 2.0
+            qw = (r02 - r20) / s
+            qx = (r01 + r10) / s
+            qy = 0.25 * s
+            qz = (r12 + r21) / s
+        } else {
+            let s = sqrt(max(1.0 + r22 - r00 - r11, 1e-12)) * 2.0
+            qw = (r10 - r01) / s
+            qx = (r02 + r20) / s
+            qy = (r12 + r21) / s
+            qz = 0.25 * s
+        }
+        return (position: pos, orientation: [qx, qy, qz, qw])
+    }
+
+    #if os(visionOS) && canImport(simd)
+    /// Converts a visionOS `ARKit` `DeviceAnchor.originFromAnchorTransform` into
+    /// left and right SL Z-up `EyeView` triples.
+    static func eyeViews(
+        fromArkKitTransform transform: simd_float4x4,
+        ipdMeters: Double = defaultIPDMeters
+    ) -> (left: EyeView, right: EyeView) {
+        let cols: [[Double]] = [
+            [Double(transform.columns.0.x), Double(transform.columns.0.y), Double(transform.columns.0.z), Double(transform.columns.0.w)],
+            [Double(transform.columns.1.x), Double(transform.columns.1.y), Double(transform.columns.1.z), Double(transform.columns.1.w)],
+            [Double(transform.columns.2.x), Double(transform.columns.2.y), Double(transform.columns.2.z), Double(transform.columns.2.w)],
+            [Double(transform.columns.3.x), Double(transform.columns.3.y), Double(transform.columns.3.z), Double(transform.columns.3.w)],
+        ]
+        let pose = headPoseFromYUpTransform(cols)
+        let left = eyeView(headPosition: pose.position, headOrientation: pose.orientation, eye: .left, ipdMeters: ipdMeters)
+        let right = eyeView(headPosition: pose.position, headOrientation: pose.orientation, eye: .right, ipdMeters: ipdMeters)
+        return (left: left, right: right)
+    }
+    #endif
 }

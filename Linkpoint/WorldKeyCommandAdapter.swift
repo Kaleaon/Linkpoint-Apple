@@ -17,7 +17,13 @@
 
 import Foundation
 import SwiftUI
+#if canImport(UIKit)
 import UIKit
+#elseif canImport(AppKit)
+import AppKit
+#endif
+
+#if canImport(UIKit)
 
 /// `UIResponder` host view that installs `UIKeyCommand` entries from
 /// `WorldKeyCommandSpecs` and forwards hardware key presses to
@@ -226,3 +232,127 @@ struct WorldKeyCommandHostView: UIViewRepresentable {
         }
     }
 }
+#elseif canImport(AppKit)
+/// `NSResponder` host view that forwards macOS hardware keyboard events to
+/// `WorldInputController.handleKeyEvent` while respecting `WorldInputFocusController` gates.
+final class WorldKeyCommandResponderView: NSView {
+    var focusController: WorldInputFocusController?
+    var inputController: WorldInputController? {
+        focusController?.input
+    }
+
+    override var acceptsFirstResponder: Bool { true }
+
+    override func resignFirstResponder() -> Bool {
+        let resigned = super.resignFirstResponder()
+        if resigned {
+            focusController?.noteHudFocusTaken()
+        }
+        return resigned
+    }
+
+    override func keyDown(with event: NSEvent) {
+        if !forwardEvent(event, action: .down) {
+            super.keyDown(with: event)
+        }
+    }
+
+    override func keyUp(with event: NSEvent) {
+        if !forwardEvent(event, action: .up) {
+            super.keyUp(with: event)
+        }
+    }
+
+    private func exitViewportFocus() {
+        focusController?.noteHudFocusTaken()
+        window?.makeFirstResponder(nil)
+    }
+
+    private func forwardEvent(_ event: NSEvent, action: WorldKeyEventAction) -> Bool {
+        guard let focus = focusController else { return false }
+        guard let worldKey = Self.mapNSEvent(event) else { return false }
+        let modifiers = event.modifierFlags
+        let shift = modifiers.contains(.shift)
+        let ctrl = modifiers.contains(.control)
+        let alt = modifiers.contains(.option)
+
+        // Shift+Tab ALWAYS escapes viewport focus and is NEVER swallowed.
+        if worldKey == .tab && shift && !ctrl && !alt {
+            if action == .down {
+                exitViewportFocus()
+            }
+            return false
+        }
+
+        // Escape cancels rebind capture or active pointer capture before world routing.
+        if worldKey == .escape && action == .down {
+            if focus.handleEscape() {
+                return true
+            }
+        }
+
+        guard focus.viewportFocused || focus.input.captureListener != nil else {
+            return false
+        }
+
+        return focus.input.handleKeyEvent(
+            key: worldKey,
+            action: action,
+            repeatCount: event.isARepeat ? 1 : 0,
+            shift: shift,
+            ctrl: ctrl,
+            alt: alt,
+            isGamepad: false
+        )
+    }
+
+    /// Maps a macOS `NSEvent` keyCode / character to a `WorldKey`.
+    static func mapNSEvent(_ event: NSEvent) -> WorldKey? {
+        switch event.keyCode {
+        case 53: return .escape
+        case 48: return .tab
+        case 36: return .enter
+        case 76: return .numpadEnter
+        case 49: return .space
+        case 116: return .pageUp
+        case 121: return .pageDown
+        case 115: return .home
+        case 126: return .dpadUp
+        case 125: return .dpadDown
+        case 123: return .dpadLeft
+        case 124: return .dpadRight
+        case 24: return .equals
+        case 27: return .minus
+        default:
+            let chars = (event.charactersIgnoringModifiers ?? "").lowercased()
+            if !chars.isEmpty, let matched = WorldKey(rawValue: chars) {
+                return matched
+            }
+            return nil
+        }
+    }
+}
+
+/// SwiftUI wrapper that mounts `WorldKeyCommandResponderView` on macOS and syncs
+/// first-responder state with `WorldInputFocusController.viewportFocused`.
+struct WorldKeyCommandHostView: NSViewRepresentable {
+    @ObservedObject var focusController: WorldInputFocusController
+
+    func makeNSView(context: Context) -> WorldKeyCommandResponderView {
+        let view = WorldKeyCommandResponderView(frame: .zero)
+        view.focusController = focusController
+        return view
+    }
+
+    func updateNSView(_ nsView: WorldKeyCommandResponderView, context: Context) {
+        nsView.focusController = focusController
+        if focusController.viewportFocused || focusController.input.captureListener != nil {
+            if nsView.window?.firstResponder !== nsView, let window = nsView.window {
+                window.makeFirstResponder(nsView)
+            }
+        } else if nsView.window?.firstResponder === nsView {
+            nsView.window?.makeFirstResponder(nil)
+        }
+    }
+}
+#endif

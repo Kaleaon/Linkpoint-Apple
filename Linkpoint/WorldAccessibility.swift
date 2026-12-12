@@ -106,8 +106,15 @@
 // first-build pins (T78.4–T78.6).
 
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 import simd
+#if canImport(UIKit)
 import UIKit
+#elseif canImport(AppKit)
+import AppKit
+#endif
 
 // MARK: - Virtual world node (WorldSurfaceView.kt:22-44)
 
@@ -733,6 +740,7 @@ enum WorldVirtualNodeActivation {
 
 // MARK: - The accessible surface (WorldSurfaceView.kt:46-140)
 
+#if canImport(UIKit)
 /// One virtual node's VoiceOver element: a
 /// `UIAccessibilityElement` whose activation routes through
 /// the surface's `virtualNodeClickHandler`. The element
@@ -1170,6 +1178,236 @@ final class WorldSurfaceView: UIView {
         return elements
     }
 }
+#elseif canImport(AppKit)
+/// One virtual node's macOS VoiceOver element (`NSAccessibilityElement`).
+final class WorldAccessibilityElement: NSAccessibilityElement {
+    var virtualId: Int = 0
+    weak var surface: WorldSurfaceView?
+
+    override func accessibilityPerformPress() -> Bool {
+        guard let surface, let node = surface.node(forVirtualId: virtualId) else { return false }
+        let size = surface.bounds.size
+        return surface.virtualNodeClickHandler?(node, size) ?? false
+    }
+}
+
+/// Host viewport macOS VoiceOver element representing the 3D world canvas.
+final class WorldViewportAccessibilityElement: NSAccessibilityElement {
+    weak var surface: WorldSurfaceView?
+
+    override func accessibilityPerformPress() -> Bool {
+        guard let surface else { return false }
+        let center = CGPoint(x: surface.bounds.midX, y: surface.bounds.midY)
+        return surface.onSurfaceTap?(center) ?? false
+    }
+}
+
+/// macOS `NSView` accessible 3D world surface matching the UIKit `WorldSurfaceView`
+/// contract: mouse drag to orbit/pan, scroll/magnify to zoom, click to pick,
+/// `NSAccessibility` virtual button children, and `NSWindow` key focus tracking.
+final class WorldSurfaceView: NSView {
+    var onSurfaceTap: ((CGPoint) -> Bool)?
+    var onViewportFocusChanged: ((Bool) -> Void)?
+    var onWindowFocusStateChanged: ((Bool) -> Void)?
+    var onViewportTouchDown: (() -> Void)?
+    var onWorldDragDelta: ((_ dx: CGFloat, _ dy: CGFloat) -> Void)?
+    var onPinchScale: ((CGFloat) -> Void)?
+    var virtualNodesProvider: ((CGSize) -> [WorldVirtualNode])?
+    var virtualNodeClickHandler: ((WorldVirtualNode, CGSize) -> Bool)?
+
+    private var nodeCache = WorldNodeCache()
+    private var childElements: [Int: WorldAccessibilityElement] = [:]
+    private var hostElement: WorldViewportAccessibilityElement?
+    private var windowObservers: [NSObjectProtocol] = []
+
+    static let tapMaxMs: TimeInterval = 500
+    static let tapSlopPt: CGFloat = 24
+    private var downPoint: CGPoint = .zero
+    private var lastPoint: CGPoint = .zero
+    private var downTime: TimeInterval = 0
+    private var dragged = false
+
+    override var isFlipped: Bool { true }
+    override var acceptsFirstResponder: Bool { true }
+
+    deinit {
+        for observer in windowObservers {
+            NotificationCenter.default.removeObserver(observer)
+        }
+    }
+
+    override func isAccessibilityElement() -> Bool { false }
+
+    override func accessibilityChildren() -> [Any]? {
+        currentElements()
+    }
+
+    func node(forVirtualId virtualId: Int) -> WorldVirtualNode? {
+        currentNodes().first { $0.virtualId == virtualId }
+    }
+
+    func node(at point: CGPoint) -> WorldVirtualNode? {
+        var best: WorldVirtualNode?
+        for node in currentNodes() {
+            if node.frame.contains(point) {
+                if let current = best {
+                    if compareWorldNodeHitPriority(node, current) > 0 {
+                        best = node
+                    }
+                } else {
+                    best = node
+                }
+            }
+        }
+        return best
+    }
+
+    func invalidateVirtualNodes() {
+        nodeCache.invalidate()
+        childElements.removeAll()
+        hostElement = nil
+        NSAccessibility.post(element: self, notification: .layoutChanged)
+    }
+
+    override func becomeFirstResponder() -> Bool {
+        let accepted = super.becomeFirstResponder()
+        if accepted {
+            onViewportFocusChanged?(true)
+        }
+        return accepted
+    }
+
+    override func resignFirstResponder() -> Bool {
+        let resigned = super.resignFirstResponder()
+        if resigned {
+            onViewportFocusChanged?(false)
+        }
+        return resigned
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        for observer in windowObservers {
+            NotificationCenter.default.removeObserver(observer)
+        }
+        windowObservers = []
+        guard let window else { return }
+        windowObservers = [
+            NotificationCenter.default.addObserver(
+                forName: NSWindow.didBecomeKeyNotification,
+                object: window,
+                queue: .main
+            ) { [weak self] _ in
+                self?.onWindowFocusStateChanged?(true)
+            },
+            NotificationCenter.default.addObserver(
+                forName: NSWindow.didResignKeyNotification,
+                object: window,
+                queue: .main
+            ) { [weak self] _ in
+                self?.onWindowFocusStateChanged?(false)
+            },
+        ]
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        downPoint = point
+        lastPoint = point
+        downTime = event.timestamp
+        dragged = false
+        onViewportTouchDown?()
+        window?.makeFirstResponder(self)
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        let travel = abs(point.x - downPoint.x) + abs(point.y - downPoint.y)
+        if travel > Self.tapSlopPt {
+            dragged = true
+        }
+        if dragged {
+            onWorldDragDelta?(point.x - lastPoint.x, point.y - lastPoint.y)
+        }
+        lastPoint = point
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        defer { dragged = false }
+        let point = convert(event.locationInWindow, from: nil)
+        let travel = abs(point.x - downPoint.x) + abs(point.y - downPoint.y)
+        let elapsedMs = (event.timestamp - downTime) * 1000
+        let durationOk = PlatformBridge.isVoiceOverRunning || elapsedMs < Self.tapMaxMs
+        guard !dragged && travel <= Self.tapSlopPt && durationOk else { return }
+        if let node = node(at: point) {
+            _ = virtualNodeClickHandler?(node, bounds.size)
+            return
+        }
+        _ = onSurfaceTap?(point)
+    }
+
+    override func magnify(with event: NSEvent) {
+        let factor = 1.0 + event.magnification
+        if factor.isFinite && factor > 0 && factor != 1 {
+            onPinchScale?(factor)
+        }
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        let delta = event.scrollingDeltaY
+        guard delta.isFinite && delta != 0 else { return }
+        let factor = max(0.5, min(2.0, 1.0 + (delta * 0.01)))
+        if factor != 1 {
+            onPinchScale?(factor)
+        }
+    }
+
+    private func currentNodes() -> [WorldVirtualNode] {
+        let size = bounds.size
+        guard size.width > 0 && size.height > 0 else { return [] }
+        let nowMs = Int64(DispatchTime.now().uptimeNanoseconds / 1_000_000)
+        return nodeCache.value(width: size.width, height: size.height, nowMs: nowMs) {
+            virtualNodesProvider?(size) ?? []
+        }
+    }
+
+    private func currentElements() -> [Any] {
+        let nodes = currentNodes()
+        var elements: [Any] = []
+        let host: WorldViewportAccessibilityElement
+        if let existing = hostElement {
+            host = existing
+        } else {
+            host = WorldViewportAccessibilityElement()
+            host.setAccessibilityParent(self)
+            host.setAccessibilityRole(.button)
+            host.setAccessibilityLabel("3D World Viewport")
+            host.surface = self
+            hostElement = host
+        }
+        host.setAccessibilityFrameInParentSpace(bounds)
+        elements.append(host)
+        for node in nodes {
+            if let existing = childElements[node.virtualId] {
+                existing.setAccessibilityFrameInParentSpace(node.frame)
+                existing.setAccessibilityLabel(node.label)
+                elements.append(existing)
+                continue
+            }
+            let element = WorldAccessibilityElement()
+            element.setAccessibilityParent(self)
+            element.setAccessibilityRole(.button)
+            element.virtualId = node.virtualId
+            element.surface = self
+            element.setAccessibilityFrameInParentSpace(node.frame)
+            element.setAccessibilityLabel(node.label)
+            childElements[node.virtualId] = element
+            elements.append(element)
+        }
+        return elements
+    }
+}
+#endif
 
 // MARK: - Small helpers
 
