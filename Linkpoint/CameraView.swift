@@ -92,7 +92,9 @@ enum CameraFloaterSliderRanges {
 
 struct CameraView: View {
     @Environment(CameraDirectorStore.self) private var cameraDirectorStore
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
 
     @State private var newPresetName = ""
     @State private var newCameraX: Double = -3.0
@@ -174,6 +176,24 @@ struct CameraView: View {
     var body: some View {
         NavigationStack {
             List {
+                if let cameraError = lifecycleStore.cameraErrorNotice {
+                    Section(LocalizedStringKey("shell.notice.error_title")) {
+                        HStack(alignment: .top, spacing: 12) {
+                            Text(cameraError.message)
+                                .linkpointFont(.footnote)
+                                .foregroundStyle(.red)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Spacer()
+                            Button(LocalizedStringKey("common.dismiss")) {
+                                lifecycleStore.dismissViewerNotices(in: .camera)
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .accessibilityLabel(Text(LocalizedStringKey("notices.dismiss")))
+                        }
+                        .accessibilityIdentifier("camera_inline_error")
+                    }
+                }
                 presetsSection
                 editorSection
                 poseSection
@@ -574,10 +594,14 @@ struct CameraView: View {
 
     private func apply(_ preset: CameraPresetValue) {
         if cameraDirectorStore.applyCameraPreset(preset.name) {
+            lifecycleStore.dismissViewerNotices(in: .camera)
             refresh()
             status = "Applied \"\(preset.name)\"."
         } else {
-            status = "No camera preset named \"\(preset.name)\"."
+            status = ViewerNoticeKey.cameraPresetNotFound.localizedMessage(
+                locale: locale,
+                substitutions: ["name": preset.name]
+            )
         }
     }
 
@@ -658,13 +682,18 @@ struct CameraView: View {
 
     private func saveCustom() {
         let name = newPresetName.trimmingCharacters(in: .whitespaces)
-        guard !name.isEmpty else { return }
+        guard !name.isEmpty else {
+            lifecycleStore.consumeViewerNotice(key: .cameraPresetNeedsName)
+            status = ViewerNoticeKey.cameraPresetNeedsName.localizedMessage(locale: locale)
+            return
+        }
         let preset = CameraPresetValue(
             name: name,
             cameraOffset: CameraVec3(x: Float(newCameraX), y: Float(newCameraY), z: Float(newCameraZ)),
             focusOffset: CameraVec3(x: Float(newFocusX), y: Float(newFocusY), z: Float(newFocusZ))
         )
         if cameraDirectorStore.saveCameraPreset(preset) {
+            lifecycleStore.dismissViewerNotices(in: .camera)
             refresh()
             status = "Saved \"\(name)\"."
         } else {
@@ -676,11 +705,12 @@ struct CameraView: View {
         let name = newPresetName.trimmingCharacters(in: .whitespaces)
         guard !name.isEmpty else { return }
         if cameraDirectorStore.deleteCameraPreset(name) {
+            lifecycleStore.dismissViewerNotices(in: .camera)
             newPresetName = ""
             refresh()
             status = "Deleted \"\(name)\"."
         } else {
-            status = "Built-in presets can't be deleted — Reset restores the defaults."
+            status = ViewerNoticeKey.cameraPresetBuiltinLocked.localizedMessage(locale: locale)
         }
     }
 

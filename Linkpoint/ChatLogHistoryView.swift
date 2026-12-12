@@ -291,7 +291,7 @@ struct ChatLogHistoryView: View {
                         Text(entry.senderName)
                             .linkpointFont(.subheadline)
                             .fontWeight(.semibold)
-                            .foregroundStyle(entry.outgoing ? .accentColor : .primary)
+                            .foregroundStyle(entry.outgoing ? Color.accentColor : Color.primary)
                             .lineLimit(1)
                         Spacer()
                         Text("\(entry.channelLabel) · \(Self.rowDateFormatter.string(from: Date(timeIntervalSince1970: TimeInterval(entry.timestampMs) / 1000)))")
