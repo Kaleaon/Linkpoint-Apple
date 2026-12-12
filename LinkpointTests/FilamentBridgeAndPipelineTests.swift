@@ -11,75 +11,75 @@ import simd
 @testable import Linkpoint
 #endif
 
-private final class StubReflectionsEngine: ReflectionsEngine {
+private final class ReflectionsEngineSpy {
     var createdCubemapCount = 0
-    var destroyedCount = 0
-    var setIndirectLightCount = 0
-    var lastIntensity: Float = 0
+    var createdSkyboxCount = 0
+    var destroyedTextureCount = 0
+    var destroyedSkyboxCount = 0
 
-    func createCubemapTexture(size: Int, levels: Int, faces: [Data]) -> AnyObject? {
-        createdCubemapCount += 1
-        return NSObject()
-    }
-
-    func createIndirectLight(irradianceSH: [Float], reflections: AnyObject?, intensity: Float) -> AnyObject? {
-        lastIntensity = intensity
-        return NSObject()
-    }
-
-    func setSceneIndirectLight(_ light: AnyObject?) {
-        setIndirectLightCount += 1
-    }
-
-    func destroyTexture(_ texture: AnyObject) {
-        destroyedCount += 1
-    }
-
-    func destroyIndirectLight(_ light: AnyObject) {
-        destroyedCount += 1
+    func makeEngine() -> ReflectionsEngine {
+        ReflectionsEngine(
+            buildTexture: { [weak self] _ in
+                self?.createdCubemapCount += 1
+                return NSObject()
+            },
+            buildSkybox: { [weak self] _ in
+                self?.createdSkyboxCount += 1
+                return NSObject()
+            },
+            buildFlatSkybox: { [weak self] _ in
+                self?.createdSkyboxCount += 1
+                return NSObject()
+            },
+            destroyTexture: { [weak self] _ in
+                self?.destroyedTextureCount += 1
+            },
+            destroySkybox: { [weak self] _ in
+                self?.destroyedSkyboxCount += 1
+            }
+        )
     }
 }
 
-private final class StubRefractionEngine: RefractionPassEngine {
+private final class RefractionPassEngineSpy {
     var createdViews = 0
-    var createdTextures = 0
     var createdTargets = 0
     var renderedCount = 0
     var destroyedCount = 0
+    var waterLayerDisabled = false
+    var postProcessingDisabled = false
 
-    func createView() -> AnyObject {
-        createdViews += 1
-        return NSObject()
+    func makeEngine() -> RefractionPassEngine {
+        RefractionPassEngine(
+            createView: { [weak self] _, _ in
+                self?.createdViews += 1
+                return NSObject()
+            },
+            setLayerEnabled: { [weak self] _, layer, enabled in
+                if layer == WaterRenderLayers.waterLayer && !enabled {
+                    self?.waterLayerDisabled = true
+                }
+            },
+            setPostProcessingEnabled: { [weak self] _, enabled in
+                if !enabled {
+                    self?.postProcessingDisabled = true
+                }
+            },
+            createTarget: { [weak self] _, _, _ in
+                self?.createdTargets += 1
+                return (NSObject(), NSObject())
+            },
+            renderView: { [weak self] _ in
+                self?.renderedCount += 1
+            },
+            destroyTarget: { [weak self] _ in
+                self?.destroyedCount += 1
+            },
+            destroyView: { [weak self] _ in
+                self?.destroyedCount += 1
+            }
+        )
     }
-
-    func configureView(_ view: AnyObject, scene: AnyObject, camera: AnyObject, postProcessing: Bool, shadowType: RefractionShadowType, viewportWidth: Int, viewportHeight: Int) {}
-
-    func createColorTexture(width: Int, height: Int) -> AnyObject {
-        createdTextures += 1
-        return NSObject()
-    }
-
-    func createDepthTexture(width: Int, height: Int) -> AnyObject {
-        createdTextures += 1
-        return NSObject()
-    }
-
-    func createRenderTarget(color: AnyObject, depth: AnyObject) -> AnyObject {
-        createdTargets += 1
-        return NSObject()
-    }
-
-    func setViewRenderTarget(_ view: AnyObject, target: AnyObject?) {}
-
-    func setViewViewport(_ view: AnyObject, width: Int, height: Int) {}
-
-    func renderView(_ renderer: AnyObject, view: AnyObject) {
-        renderedCount += 1
-    }
-
-    func destroyView(_ view: AnyObject) { destroyedCount += 1 }
-    func destroyRenderTarget(_ target: AnyObject) { destroyedCount += 1 }
-    func destroyTexture(_ texture: AnyObject) { destroyedCount += 1 }
 }
 
 final class FilamentBridgeAndPipelineTests: XCTestCase {
@@ -150,15 +150,20 @@ final class FilamentBridgeAndPipelineTests: XCTestCase {
         XCTAssertTrue(resolvedFallback.status.fallbackOccurred)
         XCTAssertTrue(resolvedFallback.status.showFallbackBanner)
 
+        let initError = NSError(
+            domain: "FilamentTest",
+            code: 1,
+            userInfo: [NSLocalizedDescriptionKey: "SwapChain creation failed"]
+        )
         let initFailure = RenderBackendProbe.buildInitFailureFallback(
             requested: .metal,
             capability: metal3,
-            errorMessage: "SwapChain creation failed"
+            error: initError
         )
-        XCTAssertEqual(initFailure.active, .metalReduced)
+        XCTAssertEqual(initFailure.activeBackend, .metalReduced)
         XCTAssertTrue(initFailure.fallbackOccurred)
         XCTAssertTrue(initFailure.showFallbackBanner)
-        XCTAssertTrue(initFailure.fallbackReason.contains("SwapChain creation failed"))
+        XCTAssertTrue(initFailure.fallbackReason?.contains("SwapChain creation failed") == true)
     }
 
     // MARK: - Nine Rendering Modules & Live Diagnostics
@@ -170,10 +175,14 @@ final class FilamentBridgeAndPipelineTests: XCTestCase {
         coordinator.weatherDensity = 0.65
         coordinator.weatherKind = 1.0
 
-        let reflectionsEngine = StubReflectionsEngine()
-        let refractionEngine = StubRefractionEngine()
+        let reflectionsSpy = ReflectionsEngineSpy()
+        let reflectionsEngine = reflectionsSpy.makeEngine()
+        let refractionSpy = RefractionPassEngineSpy()
+        let refractionEngine = refractionSpy.makeEngine()
         coordinator.installRefractionPass(engine: refractionEngine, scene: NSObject(), camera: NSObject())
         coordinator.resizeRefractionPass(viewportWidth: 1200, viewportHeight: 800)
+        XCTAssertTrue(refractionSpy.waterLayerDisabled)
+        XCTAssertTrue(refractionSpy.postProcessingDisabled)
 
         let visiblePrim = WorldRenderPrim(
             localId: 101,
@@ -189,14 +198,14 @@ final class FilamentBridgeAndPipelineTests: XCTestCase {
             scale: SIMD3<Float>(0.6, 0.6, 1.8),
             isAvatar: true
         )
-        let farCulledPrim = WorldRenderPrim(
+        let behindCameraPrim = WorldRenderPrim(
             localId: 303,
-            name: "Distant Tower",
-            position: SIMD3<Float>(420, 128, 22),
+            name: "Behind Camera Tower",
+            position: SIMD3<Float>(90, 128, 22),
             scale: SIMD3<Float>(4, 4, 12),
             isAvatar: false
         )
-        coordinator.syncScenePrims([visiblePrim, visibleAvatar, farCulledPrim])
+        coordinator.syncScenePrims([visiblePrim, visibleAvatar, behindCameraPrim])
 
         let aboveWaterPose = WorldEngineCameraPose(
             eye: SIMD3<Float>(122, 128, 24),
@@ -279,7 +288,7 @@ final class FilamentBridgeAndPipelineTests: XCTestCase {
         XCTAssertEqual(frame1.avatarCount, 1)
         XCTAssertNotNil(frame1.avatarJointPalettes[202], "MeshSkinner must produce joint palette for visible avatar")
         XCTAssertTrue(frame1.reflectionsRebuilt, "First frame must build DynamicCubemap via ReflectionsManager")
-        XCTAssertEqual(reflectionsEngine.createdCubemapCount, 1)
+        XCTAssertEqual(reflectionsSpy.createdCubemapCount, 1)
         XCTAssertEqual(frame1.spotShadowWinners.count, 2, "SpotShadow must cap shadow-casting spots at 2")
         XCTAssertGreaterThan(frame1.weatherTimeSeconds, 0)
         XCTAssertEqual(frame1.pipelineTelemetry.backendLabel, "Filament (Metal)")
@@ -313,14 +322,12 @@ final class FilamentBridgeAndPipelineTests: XCTestCase {
 
         // Verify BaseWorldRenderEngine.diagnosticsSnapshot surfaces live telemetry
         let baseEngine = BaseWorldRenderEngine(backend: .metal)
-        baseEngine.syncScene(prims: [visiblePrim, visibleAvatar, farCulledPrim], wornHuds: [])
-        baseEngine.measuredFps = 60.0
-        baseEngine.measuredFrameMs = 16.6
-        baseEngine.measuredDrawnCount = frame1.visibleCandidates.count
+        baseEngine.syncScene(prims: [visiblePrim, visibleAvatar, behindCameraPrim], wornHuds: [])
+        baseEngine.measuredFps = 60
         baseEngine.measuredCulledCount = frame1.culledCount
         baseEngine.measuredAvatarCount = frame1.avatarCount
         baseEngine.measuredDrawnRecords = frame1.drawnRecords
-        baseEngine.measuredVramBytes = 32 * 1024 * 1024
+        baseEngine.measuredVramMb = 32
         baseEngine.pipelineTelemetry = frame1.pipelineTelemetry
 
         let snapshot = baseEngine.diagnosticsSnapshot
@@ -328,10 +335,10 @@ final class FilamentBridgeAndPipelineTests: XCTestCase {
         XCTAssertEqual(snapshot.drawn, frame1.visibleCandidates.count)
         XCTAssertEqual(snapshot.culled, 1)
         XCTAssertEqual(snapshot.avatars, 1)
-        XCTAssertEqual(snapshot.fps, 60.0, accuracy: 1e-4)
-        XCTAssertEqual(snapshot.vramBytes, 32 * 1024 * 1024)
-        XCTAssertEqual(snapshot.pipeline?.backendLabel, "Filament (Metal)")
-        XCTAssertEqual(snapshot.pipeline?.refractionPassActive, true)
+        XCTAssertEqual(snapshot.fps, 60)
+        XCTAssertEqual(snapshot.vramUsedMb, 32)
+        XCTAssertEqual(snapshot.pipelineTelemetry?.backendLabel, "Filament (Metal)")
+        XCTAssertEqual(snapshot.pipelineTelemetry?.refractionPassActive, true)
     }
 
     // MARK: - SwapChain Background Lifecycle Policy
