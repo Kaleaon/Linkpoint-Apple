@@ -52,9 +52,22 @@ struct LinkpointApp: App {
                 .environmentObject(clientAoStore)
                 .environmentObject(clientAoAdapter)
                 .onAppear {
-                    navigationCoordinator.attach(driver: SessionBridgeNavigationDriver(bridge: bridge))
+                    navigationCoordinator.attach(driver: SessionBridgeNavigationDriver(bridge: bridge, coordinator: navigationCoordinator))
+                    bridge.renderingSettingsStore.autoPilotStateProvider = { [weak navigationCoordinator] in
+                        navigationCoordinator?.autoPilotState ?? .idle
+                    }
                     bridge.renderingSettingsStore.onManualMovement = { [weak navigationCoordinator] forward, strafe, up, turn in
                         navigationCoordinator?.noteManualMovement(forward: forward, strafe: strafe, up: up, turn: turn)
+                    }
+                    bridge.commerceInventoryStore.onTeleportToLandmark = { [weak navigationCoordinator] id, name in
+                        guard let navigationCoordinator else { return false }
+                        navigationCoordinator.teleportToLandmark(id: id, name: name)
+                        return true
+                    }
+                    bridge.commerceInventoryStore.onTeleportHome = { [weak navigationCoordinator] in
+                        guard let navigationCoordinator else { return false }
+                        navigationCoordinator.teleportHome()
+                        return true
                     }
                     navigationCoordinator.setForegroundActive(scenePhase == .active)
                 }
@@ -74,16 +87,13 @@ struct LinkpointApp: App {
                     if case .connected = state {
                         clientAoStore.setAccount(bridge.lifecycleStore.signedInDisplayName)
                         clientAoAdapter.attach(store: bridge.commerceInventoryStore)
-                        navigationCoordinator.attach(driver: SessionBridgeNavigationDriver(bridge: bridge))
+                        navigationCoordinator.attach(driver: SessionBridgeNavigationDriver(bridge: bridge, coordinator: navigationCoordinator))
                         navigationCoordinator.syncFromDriver()
                     } else {
                         clientAoAdapter.detach()
                         clientAoStore.setAccount(nil)
                         navigationCoordinator.resetForDisconnect()
                     }
-                }
-                .onChange(of: bridge.teleportStore.teleportSession) { _, session in
-                    navigationCoordinator.observeTeleportUpdate(session)
                 }
                 // U-63 live switch (D-LANG-4, mirror cycle 27):
                 // the app renders catalogue strings
@@ -383,6 +393,7 @@ struct SessionShellContainer<Content: View>: View {
     @Environment(VoiceStore.self) private var voiceStore
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    @EnvironmentObject private var navigationCoordinator: NavigationCoordinator
     @Environment(\.linkpointTheme) private var theme
     let onOpenGroupTarget: () -> Void
     @ViewBuilder let content: () -> Content
@@ -437,7 +448,9 @@ struct SessionShellContainer<Content: View>: View {
                 }
                 .accessibilityIdentifier("external_teleport_cancel")
                 Button("Teleport") {
-                    teleportStore.confirmPendingTeleport()
+                    if let confirmed = teleportStore.consumePendingTeleportPrompt() {
+                        navigationCoordinator.teleportToSlurl(confirmed)
+                    }
                 }
                 .accessibilityIdentifier("external_teleport_confirm")
             } message: { dest in
@@ -1587,6 +1600,7 @@ struct SessionPromptPresenter<Content: View>: View {
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(SocialChatStore.self) private var socialChatStore
+    @EnvironmentObject private var navigationCoordinator: NavigationCoordinator
     @Environment(\.locale) private var locale
     @Binding var activeToolSheet: ActiveToolSheet?
     @Binding var isWaitingForToolSheetDismiss: Bool
@@ -1602,7 +1616,7 @@ struct SessionPromptPresenter<Content: View>: View {
 
     private var promptSignals: SessionPromptSignals {
         SessionPromptSignals(
-            hasTeleportSession: teleportStore.teleportSession != nil,
+            hasTeleportSession: navigationCoordinator.teleportSession != nil,
             hasPendingTeleportPrompt: teleportStore.pendingTeleportPrompt != nil,
             hasPaymentTarget: commerceInventoryStore.paymentTarget != nil,
             hasScriptDialog: socialChatStore.scriptDialogs.first != nil
@@ -1631,7 +1645,9 @@ struct SessionPromptPresenter<Content: View>: View {
                 }
                 .accessibilityIdentifier("external_teleport_cancel")
                 Button(LocalizedStringKey("screen.teleport")) {
-                    teleportStore.confirmPendingTeleport()
+                    if let confirmed = teleportStore.consumePendingTeleportPrompt() {
+                        navigationCoordinator.teleportToSlurl(confirmed)
+                    }
                     syncPromptPresentation()
                 }
                 .accessibilityIdentifier("external_teleport_confirm")
@@ -1644,17 +1660,17 @@ struct SessionPromptPresenter<Content: View>: View {
     private func promptCoverContent(for kind: SessionPromptKind) -> some View {
         switch kind {
         case .teleportProgress:
-            if let teleportSession = teleportStore.teleportSession {
+            if let teleportSession = navigationCoordinator.teleportSession {
                 TeleportProgressView(
                     session: teleportSession,
                     isConnected: isConnected,
-                    onRetry: { teleportStore.retryTeleport(isConnected: isConnected) },
+                    onRetry: { navigationCoordinator.retryTeleport() },
                     onCancel: {
-                        teleportStore.cancelTeleportSession()
+                        navigationCoordinator.cancelTeleport()
                         presentedCoverPrompt = nil
                     },
                     onDismiss: {
-                        teleportStore.cancelTeleportSession()
+                        navigationCoordinator.cancelTeleport()
                         presentedCoverPrompt = nil
                     }
                 )
@@ -1716,8 +1732,8 @@ struct SessionPromptPresenter<Content: View>: View {
     private func handleCoverDismiss() {
         switch router.activePrompt {
         case .teleportProgress:
-            if teleportStore.teleportSession != nil {
-                teleportStore.cancelTeleportSession()
+            if navigationCoordinator.teleportSession != nil {
+                navigationCoordinator.cancelTeleport()
             }
         case .payment:
             if commerceInventoryStore.paymentTarget != nil {

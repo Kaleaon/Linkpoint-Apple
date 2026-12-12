@@ -131,7 +131,7 @@ struct WorldMapView: View {
                         .frame(minWidth: 44, minHeight: 44)
                 }
                 .buttonStyle(.bordered)
-                .disabled(!navigation.teleportHistory.canGoBack)
+                .disabled(!navigation.canGoBack)
                 .accessibilityLabel("Teleport back to previous location")
 
                 Button {
@@ -141,7 +141,7 @@ struct WorldMapView: View {
                         .frame(minWidth: 44, minHeight: 44)
                 }
                 .buttonStyle(.bordered)
-                .disabled(!navigation.teleportHistory.canGoForward)
+                .disabled(!navigation.canGoForward)
                 .accessibilityLabel("Teleport forward to next location")
 
                 Button {

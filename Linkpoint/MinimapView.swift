@@ -860,7 +860,7 @@ struct MinimapView: View {
     // MARK: - SLurl destination (§6.5, mirror cycle 74)
 
     /// The "Go to region or SLurl" row: parses input live through `SlurlParser`
-    /// and teleports via `SessionBridge.teleportToSlurlDestination(_:)` when connected.
+    /// and teleports via `NavigationCoordinator.teleportToSlurl(_:)` when connected.
     private var slurlDestinationRow: some View {
         VStack(alignment: .leading, spacing: 8) {
             AccessibleSectionHeader("Go to region or SLurl")
@@ -871,7 +871,7 @@ struct MinimapView: View {
                     .submitLabel(.go)
                     .onSubmit {
                         if teleportStore.isSessionConnected, let dest = parsedSlurlDestination {
-                            teleportStore.teleportToSlurlDestination(dest)
+                            navigation.teleportToSlurl(dest)
                         }
                     }
                     .padding(.horizontal, 12)
