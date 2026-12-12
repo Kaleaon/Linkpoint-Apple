@@ -113,6 +113,12 @@ struct LiveDesignPreviewCard: View {
     var body: some View {
         let borderWidth = Self.cardBorderWidth(layout: layout)
         HStack(spacing: 12) {
+            // LayoutWireframePreview lives in AppearanceViews.swift, which
+            // Package.swift excludes from the SwiftPM core target (it uses
+            // SessionBridge). Guard the call so `swift test` on macOS
+            // compiles this file; the Xcode iOS app (UIKit present) gets
+            // the real preview. Same pattern as the other in-source
+            // #if canImport(UIKit) guards noted in Package.swift.
             #if canImport(UIKit)
             LayoutWireframePreview(
                 chrome: layout.navChrome,
@@ -120,8 +126,7 @@ struct LiveDesignPreviewCard: View {
             )
             .frame(width: 72, height: 48)
             #else
-            RoundedRectangle(cornerRadius: layout.cornerSmall)
-                .fill(theme.scheme.surfaceContainerHigh.color)
+            Color.clear
                 .frame(width: 72, height: 48)
             #endif
             VStack(alignment: .leading, spacing: 4) {
@@ -144,14 +149,14 @@ struct LiveDesignPreviewCard: View {
                         AppearancePreviewBadge(
                             text: crtEffectsEnabled ? "CRT ON" : "CRT OFF",
                             accent: crtEffectsEnabled
-                                ? theme.extra.ok
+                                ? theme.scheme.ok
                                 : theme.scheme.onSurfaceVariant,
                             layout: layout
                         )
                     } else {
                         AppearancePreviewBadge(
                             text: palette.light ? "Daylight" : "Dark",
-                            accent: theme.extra.info,
+                            accent: theme.scheme.info,
                             layout: layout
                         )
                     }

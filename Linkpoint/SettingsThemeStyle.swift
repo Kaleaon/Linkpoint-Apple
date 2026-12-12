@@ -80,6 +80,12 @@ enum PresetGroupHeaderMark: Equatable {
 /// The Android `SettingsThemeStyle` object: list spacing, button
 /// shape, badge shape, and the preset-group header-strip mark.
 /// Pure functions of `LayoutPack` — no view state, no environment.
+// Exhaustiveness (s1103): NavChrome has 17 cases; the 5 classic-skin
+// chromes (winamp/win95/frutiger/psp/macAqua, cycle 370) take the
+// rectangle/glossy arms matching their cornerSmall + spacingUnit,
+// headerMark else-arm shapedSquare. Android HEAD delegates these
+// tables to LookResolver (look.card) — full migration is queued;
+// this keeps the navChrome tables compiling meanwhile.
 enum SettingsThemeStyle {
 
     /// `SettingsThemeStyle.listSpacing` — `SettingsThemeStyle.kt:86`.
@@ -87,12 +93,14 @@ enum SettingsThemeStyle {
     /// LIQUID_GLASS + M3_EXPRESSIVE 14.
     static func listSpacing(_ layout: LayoutPack) -> CGFloat {
         switch layout.navChrome {
-        case .compactDock, .bottomTerminal, .pipBoy, .winampClassic, .win95Classic:
+        case .compactDock, .bottomTerminal, .pipBoy,
+             .winampClassic, .win95Classic:
             return 10
         case .lcarsSplitFrame, .stargateCommand:
             return 12
         case .bottomDock, .bottomEditorial, .topPivot,
-             .liquidGlass, .m3Expressive, .frutigerAero, .pspXmb, .macAqua:
+             .liquidGlass, .m3Expressive, .frutigerAero,
+             .pspXmb, .macAqua:
             return 14
         case .leftRail, .orbitalHud:
             return 12
@@ -104,9 +112,9 @@ enum SettingsThemeStyle {
     /// LIQUID_GLASS + M3_EXPRESSIVE pill.
     static func buttonShape(_ layout: LayoutPack) -> SettingsShape {
         switch layout.navChrome {
-        case .topPivot:
+        case .topPivot, .winampClassic, .win95Classic:
             return .rectangle
-        case .bottomTerminal, .pipBoy, .winampClassic, .win95Classic:
+        case .bottomTerminal, .pipBoy:
             return .rounded(2)
         case .bottomEditorial:
             return .rounded(2)
@@ -115,8 +123,10 @@ enum SettingsThemeStyle {
         case .compactDock:
             return .rounded(8)
         case .lcarsSplitFrame, .orbitalHud, .liquidGlass, .m3Expressive,
-             .frutigerAero, .pspXmb, .macAqua:
+             .frutigerAero, .macAqua:
             return .pill
+        case .pspXmb:
+            return .rounded(layout.cornerSmall)
         case .bottomDock:
             // `RoundedCornerShape(layout.cornerSmall)` — POLISHED is 10.
             return .rounded(layout.cornerSmall)
@@ -128,16 +138,17 @@ enum SettingsThemeStyle {
     /// LIQUID_GLASS + M3_EXPRESSIVE pill.
     static func badgeShape(_ layout: LayoutPack) -> SettingsShape {
         switch layout.navChrome {
-        case .topPivot:
+        case .topPivot, .winampClassic, .win95Classic:
             return .rectangle
-        case .bottomTerminal, .bottomEditorial, .pipBoy, .winampClassic, .win95Classic:
+        case .bottomTerminal, .bottomEditorial, .pipBoy:
             return .rounded(2)
         case .leftRail, .stargateCommand:
             return .rounded(4)
         case .compactDock:
             return .rounded(6)
         case .lcarsSplitFrame, .orbitalHud, .bottomDock,
-             .liquidGlass, .m3Expressive, .frutigerAero, .pspXmb, .macAqua:
+             .liquidGlass, .m3Expressive, .frutigerAero,
+             .pspXmb, .macAqua:
             return .pill
         }
     }
@@ -162,7 +173,8 @@ enum SettingsThemeStyle {
             return .verticalBar(width: 3, height: 16)
         case .bottomDock, .topPivot, .compactDock,
              .orbitalHud, .liquidGlass, .m3Expressive,
-             .winampClassic, .win95Classic, .frutigerAero, .pspXmb, .macAqua:
+             .winampClassic, .win95Classic, .frutigerAero,
+             .pspXmb, .macAqua:
             return .shapedSquare(size: 10, shape: badgeShape(layout))
         }
     }
