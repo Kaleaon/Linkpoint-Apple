@@ -474,7 +474,9 @@ final class MovementDispatchTests: XCTestCase {
     }
 
     func testLoopPulseReplacesRunningPulseOnSameChannel() {
-        let (_, sink, loop) = makeLoop()
+        // Feed must stay alive: the loop holds it weak.
+        let (feed, sink, loop) = makeLoop()
+        _ = feed
         loop.pulse(.moveForward)
         loop.pulse(.moveBackward)
         loop.tick(stepMs: 16)

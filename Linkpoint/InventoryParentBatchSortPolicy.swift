@@ -395,9 +395,9 @@ struct InventoryParentBatchState: Equatable {
             if let prior = parentByItem[raw.id], prior != folderId {
                 items[prior]?.removeAll { $0.id == raw.id }
             }
-            existing.insert(raw.id)
             dest.append(raw.withParent(folderId))
             parentByItem[raw.id] = folderId
+            existing.insert(raw.id)
             added.append(raw.id)
         }
         items[folderId] = dest
