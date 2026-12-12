@@ -84,6 +84,15 @@ struct LinkpointApp: App {
                 // leaves Dynamic Type alone; Large / Extra
                 // Large scale on top of it.
                 .environment(\.linkpointTextScale, bridge.accessibilitySettings.textScale.multiplier)
+                // Accessibility reduce motion (U-74): the saved
+                // in-app reduce-motion toggle, published for UI
+                // transition gates to combine with the iOS
+                // system setting.
+                .environment(\.linkpointReduceMotion, bridge.accessibilitySettings.reduceMotion)
+                // Preference-gated haptics: flows the persisted
+                // Graphics & Quality haptic toggle to all SwiftUI
+                // controls and presented sheets.
+                .environment(\.hapticsEnabled, bridge.graphicsRenderPreferences.hapticFeedbackEnabled)
         }
         .onChange(of: scenePhase) { _, phase in
             bridge.scenePhaseChanged(phase)
@@ -109,15 +118,14 @@ struct ContentView: View {
 
     var body: some View {
         Group {
-            switch bridge.state {
-            case .connected(let session):
-                if DockedLayoutFlag.isEnabled() {
-                    DockedSessionHost(
-                        layoutPackKey: bridge.appearanceLayoutKey)
-                } else {
-                    SessionShellHost(session: session)
-                }
-            default:
+            if let activeSession = bridge.activeShellSession {
+                connectedShell(for: activeSession)
+                    .safeAreaInset(edge: .top, spacing: 0) {
+                        if case .disconnected(let disconnected) = bridge.state {
+                            ReconnectRecoveryBannerView(disconnected: disconnected)
+                        }
+                    }
+            } else {
                 LoginView()
             }
         }
@@ -125,6 +133,132 @@ struct ContentView: View {
         // launch check + the update alert, attached at the root so
         // it pops on the login screen as well as in session.
         .appUpdateGate(bridge.updates)
+    }
+
+    @ViewBuilder
+    private func connectedShell(for session: ConnectedSession) -> some View {
+        if DockedLayoutFlag.isEnabled() {
+            DockedSessionHost(
+                layoutPackKey: bridge.appearanceLayoutKey)
+        } else {
+            SessionShellHost(session: session)
+        }
+    }
+}
+
+/// Safe-area reconnect recovery banner displayed over the mounted
+/// connected shell when iOS suspends the process and drops the UDP
+/// circuit. Uses the existing `settings.reconnect_grid` and
+/// `offlinegrid.retry_reconnection` localization keys (en / fr / ja)
+/// and enforces touch-first >= 44 pt tap targets.
+private struct ReconnectRecoveryBannerView: View {
+    let disconnected: DisconnectedSession
+    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(\.linkpointTheme) private var theme
+    @State private var password = ""
+    @State private var mfaCode = ""
+
+    private var minTouchTarget: CGFloat {
+        CGFloat(BackgroundGraceReconnectPolicy.minTouchTargetPt)
+    }
+
+    private var canSubmitRetry: Bool {
+        if disconnected.isReconnecting { return false }
+        if disconnected.needsPassword && password.isEmpty { return false }
+        if disconnected.needsMfa && mfaCode.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return false
+        }
+        return true
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                if disconnected.isReconnecting {
+                    ProgressView()
+                        .controlSize(.small)
+                } else {
+                    Image(systemName: "wifi.exclamationmark")
+                        .foregroundStyle(.orange)
+                }
+                Text("settings.reconnect_grid")
+                    .font(.headline)
+                    .accessibilityIdentifier("reconnect_banner_title")
+            }
+
+            if let reasonKey = disconnected.reasonKey {
+                Text(LocalizedStringKey(reasonKey))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+
+            if let errorMessage = disconnected.errorMessage, !errorMessage.isEmpty {
+                Text(errorMessage)
+                    .font(.footnote)
+                    .foregroundStyle(.red)
+                    .accessibilityIdentifier("reconnect_banner_error")
+            }
+
+            if disconnected.needsPassword {
+                SecureField("Password", text: $password)
+                    .textContentType(.password)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(minHeight: minTouchTarget)
+                    .disabled(disconnected.isReconnecting)
+                    .accessibilityIdentifier("reconnect_password_field")
+            }
+
+            if disconnected.needsMfa {
+                TextField("Authenticator code", text: $mfaCode)
+                    .keyboardType(.numberPad)
+                    .textContentType(.oneTimeCode)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(minHeight: minTouchTarget)
+                    .disabled(disconnected.isReconnecting)
+                    .accessibilityIdentifier("reconnect_mfa_field")
+            }
+
+            HStack(spacing: 12) {
+                Button {
+                    let enteredPassword = password.isEmpty ? nil : password
+                    let enteredMfa = mfaCode.trimmingCharacters(in: .whitespacesAndNewlines)
+                    bridge.reconnectSession(password: enteredPassword, mfaToken: enteredMfa)
+                } label: {
+                    Text("offlinegrid.retry_reconnection")
+                        .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .disabled(!canSubmitRetry)
+                .accessibilityIdentifier("reconnect_retry_button")
+
+                Button(role: .destructive) {
+                    password = ""
+                    mfaCode = ""
+                    bridge.logout()
+                } label: {
+                    Text("Log out")
+                        .frame(minHeight: minTouchTarget)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
+                .accessibilityIdentifier("reconnect_logout_button")
+            }
+        }
+        .padding()
+        .background(theme.scheme.surface.color)
+        .overlay(alignment: .bottom) {
+            Divider()
+        }
+        .onChange(of: disconnected.needsPassword) { _, needsPassword in
+            if needsPassword {
+                password = ""
+            }
+        }
+        .onDisappear {
+            password = ""
+            mfaCode = ""
+        }
     }
 }
 
@@ -200,19 +334,19 @@ struct DockedSessionHost: View {
     /// the session bridge from the environment, which flows down
     /// from `LinkpointApp`'s `.environmentObject(bridge)`.
     ///
-    /// Wired (12): world_3d (honest not-landed placeholder — the
+    /// Wired (15): world_3d (honest not-landed placeholder — the
     /// 3D view has not landed on iOS yet, M5.1 carried), chat
-    /// (the in-session local-chat composer), map, offers, groups,
-    /// inventory, asset_upload, settings (the T125.1 toggle pane
-    /// itself), automation, text_mode, camera, voice.
+    /// (`LocalChatPanelView`: scrollable local transcript +
+    /// speech-range/channel composer), chat.im (`MessagesPanelView`:
+    /// 1-on-1 IM threads + `DetachedConversationSheet` host), radar,
+    /// map, offers, groups, inventory, outfits, asset_upload, settings
+    /// (the T125.1 toggle pane itself), automation, text_mode, camera,
+    /// voice.
     ///
-    /// Deliberately unwired: chat.im — iOS has no Messages view
-    /// yet, so the adapter shows its honest not-available label,
-    /// the trunk's Basic-mode shape (chat.im has no builder
-    /// there either). Every other unwired tab id has no iOS view
-    /// yet and rides the MORE · LEGACY list until its O4
-    /// migration; the adapter's guarded-builder placeholder
-    /// (D-O2-IOS-7) covers any panel raised before then.
+    /// Every other unwired tab id has no iOS view yet and rides the
+    /// MORE · LEGACY list until its O4 migration; the adapter's
+    /// guarded-builder placeholder (D-O2-IOS-7) covers any panel
+    /// raised before then.
     /// Poser / PhotoTools are NOT wired: their files are staged
     /// untracked pieces, not in the tree — referencing them
     /// would break the Xcode build.
@@ -223,7 +357,8 @@ struct DockedSessionHost: View {
                     Text("The 3D world view lands in a later milestone — this cycle is the login milestone.")
                         .accessibilityLabel("3D world view not available yet"))
             },
-            "chat": { AnyView(ChatComposerView()) },
+            "chat": { AnyView(LocalChatPanelView()) },
+            "chat.im": { AnyView(MessagesPanelView()) },
             "radar": { AnyView(RadarScreenView()) },
             "map": { AnyView(MinimapView()) },
             "offers": { AnyView(PendingOffersBannerView()) },
@@ -269,6 +404,7 @@ enum ActiveToolSheet: String, Identifiable, Hashable {
 /// Sub-sections grouped inside the Chat tab.
 private enum ChatWorkspaceSection: String, CaseIterable, Hashable {
     case local = "Local Chat"
+    case messages = "Messages"
     case groups = "Groups"
 }
 
@@ -319,6 +455,13 @@ struct SessionPromptPresenter<Content: View>: View {
     private var isConnected: Bool {
         if case .connected = bridge.state { return true }
         return false
+    }
+
+    /// Whether periodic teleport session polling should be active.
+    /// Flipping to `false` (on disconnect, cancel, or core auto-clear)
+    /// cancels the cover's structured `.task(id:)` polling loop.
+    private var teleportPollActive: Bool {
+        isConnected && bridge.teleportSession != nil
     }
 
     private var promptSignals: SessionPromptSignals {
@@ -379,8 +522,20 @@ struct SessionPromptPresenter<Content: View>: View {
                         presentedCoverPrompt = nil
                     }
                 )
-                .onAppear {
+                .task(id: teleportPollActive) {
+                    guard teleportPollActive else { return }
                     bridge.refreshTeleportSession()
+                    while !Task.isCancelled && isConnected && bridge.teleportSession != nil {
+                        do {
+                            try await Task.sleep(for: .milliseconds(250))
+                        } catch {
+                            break
+                        }
+                        guard !Task.isCancelled && isConnected && bridge.teleportSession != nil else {
+                            break
+                        }
+                        bridge.refreshTeleportSession()
+                    }
                 }
             }
         case .payment:
@@ -681,18 +836,15 @@ struct ConnectedView: View {
 
                 switch chatSection {
                 case .local:
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 16) {
-                            ChatComposerView()
-                        }
-                        .padding()
-                    }
+                    LocalChatPanelView()
+                case .messages:
+                    MessagesPanelView()
                 case .groups:
                     GroupChatView(embeddedInNavigationStack: true)
                 }
             }
             .background(theme.scheme.background.color)
-            .navigationTitle(chatSection == .local ? "Chat" : "Groups")
+            .navigationTitle(chatSection.rawValue)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -997,9 +1149,15 @@ struct ConnectedSettingsHubView: View {
             CacheSettingsView(embeddedInNavigationStack: true)
                 .environmentObject(bridge)
         case .controls:
-            WorldInputSettingsView(controller: bridge.worldInputController) { next in
-                _ = bridge.applyWorldInputConfig(next)
-            }
+            WorldInputSettingsView(
+                controller: bridge.worldInputController,
+                onChange: { next in
+                    _ = bridge.applyWorldInputConfig(next)
+                },
+                onControlStyleChange: { next in
+                    bridge.setMovementControlStyle(next)
+                }
+            )
         case .clientAo:
             ClientAoSettingsView(
                 store: clientAoStore,
@@ -1096,6 +1254,10 @@ struct SessionShellHost: View {
     private var isConnected: Bool {
         if case .connected = bridge.state { return true }
         return false
+    }
+
+    private var teleportPollActive: Bool {
+        isConnected && bridge.teleportSession != nil
     }
 
     private var compactBalanceText: String {
@@ -1341,8 +1503,20 @@ struct SessionShellHost: View {
                         onCancel: { bridge.cancelTeleportSession() },
                         onDismiss: { bridge.cancelTeleportSession() }
                     )
-                    .onAppear {
+                    .task(id: teleportPollActive) {
+                        guard teleportPollActive else { return }
                         bridge.refreshTeleportSession()
+                        while !Task.isCancelled && isConnected && bridge.teleportSession != nil {
+                            do {
+                                try await Task.sleep(for: .milliseconds(250))
+                            } catch {
+                                break
+                            }
+                            guard !Task.isCancelled && isConnected && bridge.teleportSession != nil else {
+                                break
+                            }
+                            bridge.refreshTeleportSession()
+                        }
                     }
                 }
             }
