@@ -51,6 +51,19 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     @ObservationIgnored private var residentProjectorTextureWidths: [UUID: Int] = [:]
     @ObservationIgnored var projectionTextureWidthProvider: ((UUID) -> Int?)?
     @ObservationIgnored private var waterFogSettings: WaterFogSettings = .default
+    /// Read-only view of the region's current water fog & height settings for the Metal water pass.
+    var currentWaterFogSettings: WaterFogSettings { waterFogSettings }
+    /// Cached per-session mesh/sculpt geometry supply shared by `WaterPrimRenderer` and `MetalWorldRenderEngine`.
+    @ObservationIgnored let waterPrimMeshSupply = WaterPrimMeshSupply()
+    /// Marked water-prim surface renderer reconciled from live scene updates.
+    @ObservationIgnored let waterPrimRenderer = WaterPrimRenderer()
+    /// Provider wired by `SessionBridge` to capture a live `WorldLiveSceneSnapshot` from `session.scene.snapshot()`.
+    @ObservationIgnored var liveSceneSnapshotProvider: (([Float]) -> WorldLiveSceneSnapshot?)?
+
+    /// Fetch the latest live scene snapshot (objects, worn HUDs, terrain heights, water state, water prims, animesh).
+    func fetchLiveSceneSnapshot(terrainHeights: [Float]) -> WorldLiveSceneSnapshot? {
+        liveSceneSnapshotProvider?(terrainHeights)
+    }
 
     @ObservationIgnored private(set) var filamentLightCount: Int = 0
     private(set) var shadowDetail: Int = shadowDetailDefault
@@ -1199,6 +1212,8 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         waterUnderwater = false
         waterPrimPlans = [:]
         waterPrimDrawCount = 0
+        waterPrimMeshSupply.clear()
+        waterPrimRenderer.destroy()
         textureStore.clear()
         textureCount = 0
         textureBytesUsed = 0
