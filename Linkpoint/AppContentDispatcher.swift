@@ -1077,7 +1077,6 @@ private struct WorldControlHostContent: View {
 /// the bridge, which are the standing base gaps, so no
 /// ContentView patch is staged here and no bridge API is
 /// invented.
-#if canImport(UIKit)
 struct AppContentDispatcherView: View {
     var layout: LayoutPack
     var radar: RadarMountInputs = RadarMountInputs()
