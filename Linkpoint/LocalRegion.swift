@@ -463,12 +463,12 @@ struct LocalRegionSettings {
     /// Visitors enter it as the login password; anyone who
     /// knows it can choose a resident name.
     var inviteCode: String {
-        if let existing = Self.keychainRead(service: Self.inviteService, account: Self.inviteAccount),
+        if let existing = KeychainStore.read(service: Self.inviteService, account: Self.inviteAccount),
            !existing.isEmpty {
             return existing
         }
         let generated = Self.generateInviteCode()
-        Self.keychainWrite(generated, service: Self.inviteService, account: Self.inviteAccount)
+        KeychainStore.write(generated, service: Self.inviteService, account: Self.inviteAccount)
         return generated
     }
 
@@ -482,41 +482,6 @@ struct LocalRegionSettings {
     static func generateInviteCode() -> String {
         var generator = SystemRandomNumberGenerator()
         return generateInviteCode(using: &generator)
-    }
-
-    // MARK: - Keychain (mirrors SessionBridge's helpers)
-
-    private static func keychainRead(service: String, account: String) -> String? {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
-            kSecReturnData as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne,
-        ]
-        var item: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
-              let data = item as? Data,
-              let value = String(data: data, encoding: .utf8) else {
-            return nil
-        }
-        return value
-    }
-
-    private static func keychainWrite(_ value: String, service: String, account: String) {
-        guard let data = value.data(using: .utf8) else { return }
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
-        ]
-        if SecItemCopyMatching(query as CFDictionary, nil) == errSecSuccess {
-            SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
-        } else {
-            var attributes = query
-            attributes[kSecValueData as String] = data
-            SecItemAdd(attributes as CFDictionary, nil)
-        }
     }
 }
 

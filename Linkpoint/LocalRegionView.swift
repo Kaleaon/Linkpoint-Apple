@@ -26,6 +26,7 @@ import UIKit
 ///   hosting starts (the engine picks the private Wi-Fi
 ///   address then).
 struct LocalRegionView: View {
+    @Environment(\.dismiss) private var dismiss
     @StateObject private var runtime = LocalRegionRuntime()
     @State private var shareable: Bool
 
@@ -42,13 +43,14 @@ struct LocalRegionView: View {
                         .foregroundStyle(.secondary)
                 } header: {
                     Text("Your Local Region")
+                        .accessibilityAddTraits(.isHeader)
                 } footer: {
                     if runtime.status == .stopped {
                         Text("On-device hosting arrives in the next chunk — the embedded server engine is not in this build yet. You can already visit a region hosted by another Linkpoint on this Wi-Fi network: choose On-device Local Region on the login screen and enter the invite code as the password.")
                     }
                 }
 
-                Section("Hosting") {
+                Section {
                     switch runtime.status {
                     case .stopped:
                         // Read-only status notice until BF-180-2
@@ -79,14 +81,19 @@ struct LocalRegionView: View {
                         )
                         .accessibilityIdentifier("settings_local_region_toggle")
                     }
+                } header: {
+                    Text("Hosting")
+                        .accessibilityAddTraits(.isHeader)
                 }
 
-                Section("Access") {
+                Section {
                     Picker("Access", selection: $shareable) {
                         Text("Device only").tag(false)
                         Text("Share on Wi-Fi/LAN").tag(true)
                     }
                     .pickerStyle(.segmented)
+                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                    .accessibilityLabel("Local region access mode")
                     .accessibilityIdentifier("settings_local_region_access")
                     .onChange(of: shareable) { _, newValue in
                         runtime.settings.shareable = newValue
@@ -96,16 +103,19 @@ struct LocalRegionView: View {
                          : "Only this app on this device can connect.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
+                } header: {
+                    Text("Access")
+                        .accessibilityAddTraits(.isHeader)
                 }
 
-                Section("Join") {
+                Section {
                     if case .hosting(let loginURL, let hostingShareable, let inviteCode) = runtime.status {
                         HStack {
                             Text(loginURL)
                                 .font(.footnote)
                                 .textSelection(.enabled)
                             Spacer()
-                            TimedCopyButton(valueToCopy: loginURL)
+                            TimedCopyButton(valueToCopy: loginURL, subject: "login URL")
                                 .accessibilityIdentifier("settings_local_region_copy_url")
                         }
                         if hostingShareable {
@@ -115,7 +125,7 @@ struct LocalRegionView: View {
                                     .font(.footnote)
                                     .textSelection(.enabled)
                                 Spacer()
-                                TimedCopyButton(valueToCopy: resolvedCode)
+                                TimedCopyButton(valueToCopy: resolvedCode, subject: "invite code")
                                     .accessibilityIdentifier("settings_local_region_copy_code")
                             }
                             Text("Add this login URL as a custom grid on the visiting Linkpoint, then use the invite code as its password. Anyone with the shared code can choose a resident name. Use trusted Wi-Fi only; traffic is not encrypted.")
@@ -136,10 +146,18 @@ struct LocalRegionView: View {
                         )
                         .accessibilityIdentifier("settings_local_region_join_unavailable")
                     }
+                } header: {
+                    Text("Join")
+                        .accessibilityAddTraits(.isHeader)
                 }
             }
             .navigationTitle("Local Region")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { dismiss() }
+                }
+            }
         }
     }
 }

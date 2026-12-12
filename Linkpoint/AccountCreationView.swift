@@ -103,34 +103,33 @@ struct JoinWebView: UIViewRepresentable {
                 decisionHandler(.cancel)
                 return
             }
-            // The bridge is intercepted BEFORE the frame navigates;
-            // intercepted URLs never load as pages.
-            if interceptBridge, let action = AccountCreationBridge.parse(url.absoluteString) {
+            // The bridge is intercepted BEFORE the frame navigates, and
+            // only for main-frame navigations initiated from the main
+            // frame so subframes cannot trigger prefill or sheet actions.
+            // Normal web navigation stays inside the join flow over HTTPS.
+            switch JoinWebViewNavigationPolicy.evaluateNavigation(
+                url: url,
+                interceptBridge: interceptBridge,
+                sourceFrameIsMainFrame: navigationAction.sourceFrame.isMainFrame,
+                targetFrameIsMainFrame: navigationAction.targetFrame?.isMainFrame,
+                parseBridge: { AccountCreationBridge.parse($0.absoluteString) }
+            ) {
+            case .interceptBridge(let action):
                 decisionHandler(.cancel)
                 onBridgeAction(action)
-                return
-            }
-            // Normal web navigation stays inside the join flow.
-            // View-local host check (the navigation rule, not the
-            // core gate — the core gate answers "system grid?", this
-            // answers "may this page load here?").
-            if let host = url.host, Self.isAllowedHost(host) {
+            case .allowWebNavigation:
                 decisionHandler(.allow)
-                return
+            case .cancelBlockedNavigation:
+                decisionHandler(.cancel)
+                onBlockedNavigation()
             }
-            decisionHandler(.cancel)
-            onBlockedNavigation()
         }
 
-        /// Whether a host is inside the join flow (`secondlife.com`
-        /// / `lindenlab.com`, or a subdomain of either).
-        /// Case-insensitive, suffix-exact — `lindenlab.com.evil`
-        /// and `notlindenlab.com` both fail.
-        private static func isAllowedHost(_ host: String) -> Bool {
-            AccountCreationURLs.allowedHosts.contains { domain in
-                host.caseInsensitiveCompare(domain) == .orderedSame
-                    || host.lowercased().hasSuffix("." + domain.lowercased())
-            }
+        /// Whether a web URL is permitted inside the join flow
+        /// (`https` scheme on `secondlife.com` / `lindenlab.com` or
+        /// a subdomain of either).
+        static func isAllowedWebURL(_ url: URL) -> Bool {
+            JoinWebViewNavigationPolicy.isAllowedWebURL(url)
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -161,6 +160,7 @@ struct ManagedWebSheetView: View {
     let url: URL
     let interceptBridge: Bool
     let failureMessage: String
+    var loadingStatus: String? = nil
     let onBridgeAction: (AccountCreationAction) -> Void
     let onBlockedNavigation: () -> Void
     let onClose: () -> Void
@@ -183,17 +183,18 @@ struct ManagedWebSheetView: View {
                 )
                 .id(state.reloadToken)
                 .opacity(state.loadFailed ? 0 : 1)
+                .accessibilityHidden(state.loadFailed)
 
                 if state.showsProgressOverlay {
                     ProgressView()
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .background(Color(.systemBackground))
-                        .linkpointLoadingStatus("Loading \(title)")
+                        .linkpointLoadingStatus(loadingStatus ?? "Loading \(title)")
                 }
 
                 if state.loadFailed {
                     VStack(spacing: 16) {
-                        Text(failureMessage)
+                        AccessibleErrorBanner(message: failureMessage)
                             .multilineTextAlignment(.center)
                         Button("Retry") {
                             state.retry()
@@ -215,9 +216,7 @@ struct ManagedWebSheetView: View {
             }
 
             if let errorLine = state.errorLine {
-                Text(errorLine)
-                    .font(.subheadline)
-                    .foregroundStyle(.orange)
+                AccessibleErrorBanner(message: errorLine, tint: .orange)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 8)
@@ -229,6 +228,7 @@ struct ManagedWebSheetView: View {
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button("CLOSE", action: onClose)
+                    .accessibilityLabel("Close")
             }
         }
     }
@@ -268,6 +268,7 @@ struct AccountCreationSheetView: View {
                 url: AccountCreationURLs.join,
                 interceptBridge: true,
                 failureMessage: "Account creation couldn't load the sign-up page.",
+                loadingStatus: "Loading account sign-up page",
                 onBridgeAction: handleBridgeAction,
                 onBlockedNavigation: {
                     webState.handleErrorMessage(Self.leftFlowLine)

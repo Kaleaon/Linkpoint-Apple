@@ -82,6 +82,7 @@ enum SliderValueUnit {
     case meters
     case multiplier
     case integer
+    case seconds
 }
 
 #if canImport(SwiftUI) && canImport(UIKit)
@@ -147,6 +148,11 @@ enum AccessibleControlsDefaults {
         "\(Int(value.rounded()))"
     }
 
+    /// "1.5 s" (en-US, one decimal).
+    static func formatSeconds(_ seconds: Float) -> String {
+        String(format: "%.1f s", locale: Locale(identifier: "en_US"), seconds)
+    }
+
     /// The domain-formatted value for a slider, by unit — the
     /// trunk's formatSliderValue, verbatim.
     static func formatSliderValue(_ value: Float, unit: SliderValueUnit) -> String {
@@ -158,7 +164,27 @@ enum AccessibleControlsDefaults {
         case .meters: return formatMeters(value)
         case .multiplier: return formatMultiplier(value)
         case .integer: return formatInteger(value)
+        case .seconds: return formatSeconds(value)
         }
+    }
+
+    /// Context-aware accessibility label for a copy button (WCAG 4.1.2).
+    static func copyButtonLabel(subject: String) -> String {
+        "Copy \(subject)"
+    }
+
+    /// Polite VoiceOver confirmation posted after copying a value (WCAG 4.1.3).
+    static func copyButtonAnnouncement(subject: String) -> String {
+        "Copied \(subject)"
+    }
+
+    /// Non-color-only error text prefix for error banners (WCAG 3.3.1, 1.4.1).
+    static func errorBannerText(_ message: String) -> String {
+        let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.lowercased().hasPrefix("error:") {
+            return trimmed
+        }
+        return "Error: \(trimmed)"
     }
 
     /// The determinate-progress fraction for a percent, clamped
@@ -787,6 +813,7 @@ struct AccessibleLabeledSlider: View {
     let label: String
     @Binding var value: Float
     let range: ClosedRange<Float>
+    let step: Float?
     let unit: SliderValueUnit
     var summary: String? = nil
     var enabled: Bool = true
@@ -794,12 +821,14 @@ struct AccessibleLabeledSlider: View {
     init(
         label: String, value: Binding<Float>,
         range: ClosedRange<Float> = 0...1,
+        step: Float? = nil,
         unit: SliderValueUnit = .percent,
         summary: String? = nil, enabled: Bool = true
     ) {
         self.label = label
         self._value = value
         self.range = range
+        self.step = step
         self.unit = unit
         self.summary = summary
         self.enabled = enabled
@@ -825,12 +854,157 @@ struct AccessibleLabeledSlider: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-            Slider(value: $value, in: range)
-                .disabled(!enabled)
-                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                .accessibilityLabel(label)
-                .accessibilityValue(formattedValue)
+            if let step {
+                Slider(value: $value, in: range, step: step)
+                    .disabled(!enabled)
+                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                    .accessibilityLabel(label)
+                    .accessibilityValue(formattedValue)
+            } else {
+                Slider(value: $value, in: range)
+                    .disabled(!enabled)
+                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                    .accessibilityLabel(label)
+                    .accessibilityValue(formattedValue)
+            }
         }
+    }
+}
+
+/// Accessible >= 44pt filter / preset chip conveying selection via
+/// non-color cues (checkmark icon, bold text, heavier border) plus
+/// the `.isSelected` accessibility trait (WCAG 1.4.1, 4.1.2, 2.5.8).
+struct AccessibleFilterChip: View {
+    let label: String
+    let isSelected: Bool
+    var tint: Color = .accentColor
+    var isFullWidth: Bool = false
+    var accessibilityLabelText: String? = nil
+    let action: () -> Void
+
+    init(
+        label: String,
+        isSelected: Bool,
+        tint: Color = .accentColor,
+        isFullWidth: Bool = false,
+        accessibilityLabel: String? = nil,
+        action: @escaping () -> Void
+    ) {
+        self.label = label
+        self.isSelected = isSelected
+        self.tint = tint
+        self.isFullWidth = isFullWidth
+        self.accessibilityLabelText = accessibilityLabel
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                if isSelected {
+                    Image(systemName: "checkmark")
+                        .font(.caption.weight(.bold))
+                        .accessibilityHidden(true)
+                }
+                Text(label)
+                    .font(.subheadline)
+                    .fontWeight(isSelected ? .semibold : .regular)
+            }
+            .padding(.horizontal, 12)
+            .frame(
+                maxWidth: isFullWidth ? .infinity : nil,
+                minHeight: AccessibleControlsDefaults.minControlRowHeight
+            )
+            .foregroundStyle(isSelected ? tint : .primary)
+            .background(
+                isSelected ? tint.opacity(0.15) : Color(.secondarySystemBackground),
+                in: RoundedRectangle(cornerRadius: 10)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 10)
+                    .stroke(isSelected ? tint : Color(.separator), lineWidth: isSelected ? 2 : 1)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 10))
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(accessibilityLabelText ?? label)
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+    }
+}
+
+/// Accessible >= 44pt copy button with a required context-aware
+/// subject for `.accessibilityLabel("Copy \(subject)")` and a polite
+/// `"Copied \(subject)"` VoiceOver announcement (WCAG 2.5.8, 4.1.2, 4.1.3).
+struct AccessibleCopyButton: View {
+    let title: String
+    let copiedTitle: String
+    let subject: String
+    let valueToCopy: String
+    @State private var copied = false
+
+    init(
+        title: String = "Copy",
+        copiedTitle: String = "Copied",
+        subject: String,
+        valueToCopy: String
+    ) {
+        self.title = title
+        self.copiedTitle = copiedTitle
+        self.subject = subject
+        self.valueToCopy = valueToCopy
+    }
+
+    var body: some View {
+        Button {
+            UIPasteboard.general.string = valueToCopy
+            copied = true
+            LinkpointAccessibilityAnnouncer.announcePolite(
+                AccessibleControlsDefaults.copyButtonAnnouncement(subject: subject)
+            )
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: copied ? "checkmark" : "doc.on.doc")
+                    .accessibilityHidden(true)
+                Text(copied ? copiedTitle : title)
+            }
+            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+        }
+        .buttonStyle(.bordered)
+        .accessibilityLabel(AccessibleControlsDefaults.copyButtonLabel(subject: subject))
+        .accessibilityValue(copied ? copiedTitle : "")
+    }
+}
+
+/// Accessible error banner pairing a warning symbol and explicit
+/// "Error:" text prefix with an assertive live-region alert
+/// (WCAG 3.3.1, 1.4.1, 4.1.3).
+struct AccessibleErrorBanner: View {
+    let message: String
+    var tint: Color = .red
+
+    init(message: String, tint: Color = .red) {
+        self.message = message
+        self.tint = tint
+    }
+
+    private var bannerText: String {
+        AccessibleControlsDefaults.errorBannerText(message)
+    }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(tint)
+                .accessibilityHidden(true)
+            Text(bannerText)
+                .font(.footnote)
+                .foregroundStyle(tint)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(bannerText)
+        .linkpointAssertiveAlert(bannerText)
     }
 }
 
@@ -870,27 +1044,50 @@ struct TimedCopyButton: View {
     let valueToCopy: String
     var title: String = "Copy"
     var copiedTitle: String = "Copied"
+    var subject: String? = nil
     var enabled: Bool = true
     var resetDelayNanoseconds: UInt64 = TimedCopyDefaults.resetDelayNanoseconds
 
     @State private var copyState = TimedCopyState()
     @State private var resetTask: Task<Void, Never>?
 
+    private var announcementText: String {
+        if let subject {
+            return AccessibleControlsDefaults.copyButtonAnnouncement(subject: subject)
+        }
+        return copiedTitle
+    }
+
+    private var accessibilityLabelText: String {
+        if let subject {
+            return AccessibleControlsDefaults.copyButtonLabel(subject: subject)
+        }
+        return copyState.label(defaultTitle: title, copiedTitle: copiedTitle)
+    }
+
     var body: some View {
-        Button(copyState.label(defaultTitle: title, copiedTitle: copiedTitle)) {
+        Button {
             UIPasteboard.general.string = valueToCopy
             resetTask?.cancel()
             let generation = copyState.markCopied()
-            LinkpointAccessibilityAnnouncer.announcePolite(copiedTitle)
+            LinkpointAccessibilityAnnouncer.announcePolite(announcementText)
             resetTask = Task { @MainActor in
                 try? await Task.sleep(nanoseconds: resetDelayNanoseconds)
                 guard !Task.isCancelled else { return }
                 _ = copyState.resetIfCurrent(generation: generation)
             }
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: copyState.isCopied ? "checkmark" : "doc.on.doc")
+                    .accessibilityHidden(true)
+                Text(copyState.label(defaultTitle: title, copiedTitle: copiedTitle))
+            }
+            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
         }
         .buttonStyle(.bordered)
-        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
         .disabled(!enabled)
+        .accessibilityLabel(accessibilityLabelText)
+        .accessibilityValue(copyState.isCopied ? copiedTitle : "")
         .onChange(of: enabled) { _, isEnabled in
             if !isEnabled {
                 resetTask?.cancel()
