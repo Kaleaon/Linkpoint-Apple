@@ -103,20 +103,15 @@ struct SoundSettingsView: View {
                         HStack {
                             Text("Parcel media stream")
                             Spacer()
-                            Text("\(Int((voiceStore.soundAudioSettings.parcelStreamVolume * 100).rounded()))%")
-                                .linkpointFont(.caption, monospacedDigit: true)
+                            Text("Unavailable")
+                                .linkpointFont(.caption, weight: .semibold)
                                 .foregroundStyle(.secondary)
                         }
-                        Slider(
-                            value: Binding(
-                                get: { voiceStore.soundAudioSettings.parcelStreamVolume },
-                                set: { voiceStore.setParcelStreamVolume($0) }
-                            ),
-                            in: 0.0...1.0,
-                            step: 0.05
-                        )
-                        .disabled(voiceStore.soundAudioSettings.masterMuted)
+                        Text("Parcel media stream playback is not yet available on iOS.")
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(.secondary)
                     }
+                    .accessibilityIdentifier("sound_settings_parcel_stream_unavailable")
 
                     AccessibleSwitchRow(title: "Spatial ears at camera", isOn: Binding(
                         get: { voiceStore.soundAudioSettings.earsAtCamera },

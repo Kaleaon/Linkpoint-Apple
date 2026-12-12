@@ -108,6 +108,8 @@ final class VoiceParityCoordinator {
     private(set) var retryAlreadyTriggered: Bool = false
     private(set) var microphoneMuted: Bool = VoiceParityPolicy.initialMicrophoneMuted
     private(set) var pushToTalkActive: Bool = false
+    private(set) var listenOnly: Bool = false
+    private(set) var moderatorMuted: Bool = false
     private(set) var suspendedForBackground: Bool = false
     private(set) var lastSentSpatialFrame: VoiceParityPolicy.SpatialFrame?
 
@@ -281,6 +283,9 @@ final class VoiceParityCoordinator {
         activeSpec = nil
         activeChannelUri = nil
         suspendedForBackground = false
+        pushToTalkActive = false
+        listenOnly = false
+        moderatorMuted = false
         lastSentSpatialFrame = nil
     }
 
@@ -288,6 +293,9 @@ final class VoiceParityCoordinator {
         applyLeaveEffects(VoiceParityPolicy.internalLeave)
         activeSpec = nil
         activeChannelUri = nil
+        pushToTalkActive = false
+        listenOnly = false
+        moderatorMuted = false
         lastSentSpatialFrame = nil
     }
 
@@ -298,13 +306,16 @@ final class VoiceParityCoordinator {
         suspendedForBackground = false
         microphoneMuted = VoiceParityPolicy.initialMicrophoneMuted
         pushToTalkActive = false
+        listenOnly = false
+        moderatorMuted = false
         lastSentSpatialFrame = nil
         generation &+= 1
     }
 
     /// Foreground-only background suspension: closes the active spatial peer
     /// connection while preserving `spatialJoinDesired` so returning to the
-    /// foreground automatically rejoins.
+    /// foreground automatically rejoins. Always resets push-to-talk and mutes
+    /// the local microphone.
     @discardableResult
     func onBackgroundSuspend() -> Bool {
         let hadSpatial = (activeSpec?.isLocal == true) || spatialJoinDesired
@@ -315,6 +326,7 @@ final class VoiceParityCoordinator {
             activeChannelUri = nil
         }
         pushToTalkActive = false
+        microphoneMuted = true
         lastSentSpatialFrame = nil
         return hadSpatial
     }
@@ -345,24 +357,42 @@ final class VoiceParityCoordinator {
 
     // MARK: - Reactive mute & push-to-talk
 
+    var canUsePushToTalk: Bool {
+        !listenOnly && !moderatorMuted
+    }
+
     @discardableResult
     func toggleMute() -> Bool {
+        guard !listenOnly else {
+            pushToTalkActive = false
+            microphoneMuted = true
+            return microphoneMuted
+        }
         pushToTalkActive = false
         microphoneMuted = VoiceParityPolicy.toggledMute(current: microphoneMuted)
         return microphoneMuted
     }
 
     @discardableResult
-    func applyListenOnlyMute() -> Bool {
-        pushToTalkActive = false
-        microphoneMuted = true
+    func setListenOnly(_ enabled: Bool) -> Bool {
+        listenOnly = enabled
+        if enabled {
+            pushToTalkActive = false
+            microphoneMuted = true
+        }
         return microphoneMuted
+    }
+
+    @discardableResult
+    func applyListenOnlyMute() -> Bool {
+        setListenOnly(true)
     }
 
     /// Inbound self-moderator mute cuts the mic immediately; moderator unmute
     /// never auto-unmutes the local microphone.
     @discardableResult
     func applyModeratorMute(_ moderatorMuted: Bool) -> Bool {
+        self.moderatorMuted = moderatorMuted
         if moderatorMuted {
             pushToTalkActive = false
         }
@@ -373,9 +403,26 @@ final class VoiceParityCoordinator {
         return microphoneMuted
     }
 
+    /// Audio session interruption resets push-to-talk and mutes the microphone
+    /// when beginning; ending an interruption never auto-unmutes locally.
+    @discardableResult
+    func onAudioInterruption(_ interrupted: Bool) -> Bool {
+        if interrupted {
+            pushToTalkActive = false
+            microphoneMuted = true
+        }
+        return microphoneMuted
+    }
+
     /// Hold-to-talk control: pressing unmutes the microphone; releasing mutes it.
+    /// Blocked while listen-only mode or moderator mute is active.
     @discardableResult
     func setPushToTalk(_ active: Bool) -> Bool {
+        guard canUsePushToTalk else {
+            pushToTalkActive = false
+            microphoneMuted = true
+            return microphoneMuted
+        }
         pushToTalkActive = active
         microphoneMuted = !active
         return microphoneMuted

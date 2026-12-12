@@ -1128,51 +1128,7 @@ struct SessionShellHost: View {
 
     @ViewBuilder
     private var voiceCallControlsSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(voiceCallStatusLine)
-                .linkpointFont(13)
-                .foregroundStyle(.secondary)
-                .accessibilityIdentifier("voice_call_status_text")
-            if voiceStore.voiceAudioInterrupted {
-                Text(LocalizedStringKey("shell.connected.voice_interrupted"))
-                    .linkpointFont(12)
-                    .foregroundStyle(.secondary)
-            }
-            HStack(spacing: 12) {
-                if voiceStore.voiceCallState.isActive {
-                    Button("Leave voice") {
-                        voiceStore.leaveVoice()
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .accessibilityIdentifier("voice_leave_button")
-
-                    Button(voiceStore.voiceMicrophoneMuted ? "Unmute mic" : "Mute mic") {
-                        voiceStore.toggleVoiceMicrophoneMute()
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .disabled(voiceStore.voiceListenOnly)
-                    .accessibilityIdentifier("voice_mute_button")
-                } else {
-                    Button("Join voice") {
-                        voiceStore.joinLocalVoice()
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .disabled(voiceStore.voiceAvailability != .webRTC || voiceStore.voiceCallState == .connecting)
-                    .accessibilityIdentifier("voice_join_button")
-                }
-            }
-        }
-    }
-
-    private var voiceCallStatusLine: String {
-        let base = voiceStore.voiceCallState.statusText
-        if voiceStore.voiceListenOnly && voiceStore.voiceCallState.isActive {
-            return "\(base) (Listen-only — microphone access denied)"
-        }
-        return base
+        VoiceCallControlsView(showStatusLine: true)
     }
 
     private func handleMoreScreen(_ screen: MoreScreen) {
@@ -2184,70 +2140,7 @@ struct ConnectedView: View {
 
     @ViewBuilder
     private var voiceCallControlsSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if voiceStore.voiceListenOnly && voiceStore.voiceSessionState.isActive {
-                Text(LocalizedStringKey("shell.connected.voice_listen_only"))
-                    .linkpointFont(12)
-                    .foregroundStyle(.secondary)
-                    .accessibilityIdentifier("voice_listen_only_text")
-            }
-            if voiceStore.voiceAudioInterrupted {
-                Text(LocalizedStringKey("shell.connected.voice_interrupted"))
-                    .linkpointFont(12)
-                    .foregroundStyle(.secondary)
-            }
-            HStack(spacing: 12) {
-                if voiceStore.voiceSessionState.isActive {
-                    Button(LocalizedStringKey("shell.connected.voice_leave")) {
-                        voiceStore.leaveVoice()
-                    }
-                    .buttonStyle(.bordered)
-                    .frame(minHeight: 44)
-                    .accessibilityIdentifier("voice_leave_button")
-                } else {
-                    Button(LocalizedStringKey("shell.connected.voice_join")) {
-                        voiceStore.joinSpatialVoice()
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(!voiceStore.voiceAvailability.permitsJoin)
-                    .frame(minHeight: 44)
-                    .accessibilityIdentifier("voice_join_button")
-                }
-                Button(LocalizedStringKey(voiceStore.microphoneMuted ? "shell.connected.voice_unmute_mic" : "shell.connected.voice_mute_mic")) {
-                    voiceStore.toggleMicrophoneMute()
-                }
-                .buttonStyle(.bordered)
-                .disabled(voiceStore.voiceListenOnly)
-                .frame(minHeight: 44)
-                .accessibilityIdentifier("voice_mute_button")
-            }
-            Text(voiceStore.isPushToTalkActive ? "Talking (release to mute)" : "Hold to talk")
-                .linkpointFont(16, weight: .medium)
-                .padding(.horizontal, 16)
-                .frame(minWidth: 140, minHeight: 44)
-                .background(
-                    RoundedRectangle(cornerRadius: 10)
-                        .fill(voiceStore.isPushToTalkActive ? Color.accentColor : Color.secondary.opacity(0.18))
-                )
-                .foregroundStyle(voiceStore.isPushToTalkActive ? Color.white : Color.primary)
-                .opacity(voiceStore.voiceListenOnly ? 0.5 : 1.0)
-                .contentShape(Rectangle())
-                .gesture(
-                    DragGesture(minimumDistance: 0)
-                        .onChanged { _ in
-                            if !voiceStore.voiceListenOnly && !voiceStore.isPushToTalkActive {
-                                voiceStore.setPushToTalk(true)
-                            }
-                        }
-                        .onEnded { _ in
-                            voiceStore.setPushToTalk(false)
-                        }
-                )
-                .accessibilityAddTraits(.isButton)
-                .accessibilityLabel("Push to talk")
-                .accessibilityValue(voiceStore.isPushToTalkActive ? "Active" : "Inactive")
-                .accessibilityIdentifier("voice_ptt_button")
-        }
+        VoiceCallControlsView(showStatusLine: false)
     }
 
     private var voiceConnectedSummaryLine: String {

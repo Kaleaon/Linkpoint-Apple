@@ -118,6 +118,7 @@ struct VoiceMixerView: View {
                                 .frame(maxWidth: .infinity)
                             }
                             .buttonStyle(.borderedProminent)
+                            .frame(minHeight: 44)
                             .accessibilityIdentifier("voice_mixer_leave_button")
                         } else {
                             Button {
@@ -127,6 +128,7 @@ struct VoiceMixerView: View {
                                     .frame(maxWidth: .infinity)
                             }
                             .buttonStyle(.borderedProminent)
+                            .frame(minHeight: 44)
                             .disabled(!voiceStore.voiceAvailability.permitsJoin)
                             .accessibilityIdentifier("voice_mixer_join_spatial_button")
                         }
@@ -145,10 +147,14 @@ struct VoiceMixerView: View {
                             Text(voiceStore.microphoneMuted ? "Unmute" : "Mute")
                                 .linkpointFont(.subheadline, weight: .semibold)
                         }
+                        .frame(minHeight: 44)
                     }
                     .tint(voiceStore.microphoneMuted ? .secondary : .green)
                     .disabled(voiceStore.voiceListenOnly && voiceStore.voiceMicrophonePermissionDenied)
                     .accessibilityIdentifier("voice_mixer_mute_button")
+
+                    // Shared hold-to-talk control
+                    VoicePushToTalkControl(fullWidth: true)
 
                     if voiceStore.voiceMicrophonePermissionDenied {
                         HStack {

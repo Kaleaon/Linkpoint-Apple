@@ -232,8 +232,16 @@ final class SessionBridge {
 
         wireStoreCallbacks()
         // Dispatch AVAudioSession interruption notifications to VoiceStore on MainActor.
-        self.audioSessionCoordinator.onInterruptionChanged = { [weak voiceStore] interrupted in
-            voiceStore?.applyVoiceAudioInterrupted(interrupted)
+        self.audioSessionCoordinator.onInterruptionChanged = { [weak self] interrupted in
+            guard let self else { return }
+            self.voiceStore.applyVoiceAudioInterrupted(interrupted)
+            if interrupted {
+                let muted = self.voiceCoordinator.onAudioInterruption(true)
+                self.voiceStore.applyPushToTalkActive(false)
+                self.voiceStore.applyVoiceMicrophoneMuted(muted)
+                self.session?.voice.setMicrophoneMuted(muted: muted)
+                self.voiceEngine?.setAllMicrophonesEnabled(VoiceParityPolicy.microphoneEnabled(muted: muted))
+            }
         }
         // Clear any volatile in-memory reconnect credential and end
         // any active background task immediately when the process
@@ -448,6 +456,9 @@ final class SessionBridge {
                 self.voiceEngine?.setAllMicrophonesEnabled(false)
                 self.session?.voice.setMicrophoneMuted(muted: true)
             }
+        }
+        voiceStore.onApplySoundAudioSettings = { [weak self] settings in
+            self?.voiceEngine?.applySoundAudioSettings(settings)
         }
 
         // Camera & Director wiring
@@ -1237,12 +1248,15 @@ final class SessionBridge {
         self.stopVoiceSpatialTick()
         self.voiceEngine?.release()
         let engine = IosWebRtcVoiceEngine(audioSession: self.audioSessionCoordinator)
+        engine.applySoundAudioSettings(self.voiceStore.soundAudioSettings)
         engine.onListenOnlyFallback = { [weak self] in
             Task { @MainActor [weak self] in
                 guard let self else { return }
+                let muted = self.voiceCoordinator.applyListenOnlyMute()
                 self.voiceStore.applyVoiceListenOnly(true)
                 self.voiceStore.applyVoiceMicrophonePermissionDenied(!IosWebRtcVoiceEngine.hasMicrophonePermission)
-                self.voiceStore.applyVoiceMicrophoneMuted(true)
+                self.voiceStore.applyVoiceMicrophoneMuted(muted)
+                self.voiceStore.applyPushToTalkActive(false)
                 self.voiceStore.applyVoiceStatusMessage("Microphone access denied — joined in listen-only mode.")
             }
         }
@@ -1559,6 +1573,7 @@ final class SessionBridge {
                 session.voice.setMicrophoneMuted(muted: true)
                 self.voiceEngine?.setAllMicrophonesEnabled(false)
             } else {
+                _ = self.voiceCoordinator.setListenOnly(false)
                 session.voice.setMicrophoneMuted(muted: self.voiceStore.microphoneMuted)
                 self.voiceEngine?.setAllMicrophonesEnabled(
                     VoiceParityPolicy.microphoneEnabled(muted: self.voiceStore.microphoneMuted)
@@ -1598,6 +1613,7 @@ final class SessionBridge {
                 session.voice.setMicrophoneMuted(muted: true)
                 self.voiceEngine?.setAllMicrophonesEnabled(false)
             } else {
+                _ = self.voiceCoordinator.setListenOnly(false)
                 session.voice.setMicrophoneMuted(muted: self.voiceStore.microphoneMuted)
                 self.voiceEngine?.setAllMicrophonesEnabled(
                     VoiceParityPolicy.microphoneEnabled(muted: self.voiceStore.microphoneMuted)
@@ -1706,13 +1722,15 @@ final class SessionBridge {
     }
 
     private func setPushToTalk(_ active: Bool) {
-        guard !voiceStore.voiceListenOnly else {
+        guard !voiceStore.voiceListenOnly && !voiceStore.selfModeratorMuted else {
             voiceStore.applyPushToTalkActive(false)
             voiceStore.applyVoiceMicrophoneMuted(true)
+            session?.voice.setMicrophoneMuted(muted: true)
+            voiceEngine?.setAllMicrophonesEnabled(false)
             return
         }
         let muted = voiceCoordinator.setPushToTalk(active)
-        voiceStore.applyPushToTalkActive(active)
+        voiceStore.applyPushToTalkActive(voiceCoordinator.pushToTalkActive)
         voiceStore.applyVoiceMicrophoneMuted(muted)
         session?.voice.setMicrophoneMuted(muted: muted)
         voiceEngine?.setAllMicrophonesEnabled(VoiceParityPolicy.microphoneEnabled(muted: muted))
@@ -1934,6 +1952,11 @@ final class SessionBridge {
             stopVoiceSpatialTick()
             let hadSpatial = voiceCoordinator.onBackgroundSuspend()
             voiceStore.applyPushToTalkActive(false)
+            voiceStore.applyVoiceMicrophoneMuted(voiceCoordinator.microphoneMuted)
+            session?.voice.setMicrophoneMuted(muted: voiceCoordinator.microphoneMuted)
+            voiceEngine?.setAllMicrophonesEnabled(
+                VoiceParityPolicy.microphoneEnabled(muted: voiceCoordinator.microphoneMuted)
+            )
             if hadSpatial || voiceStore.voiceSessionState.isActive {
                 voiceEngine?.closeActivePeerConnections()
                 voiceStore.applyVoiceStatusMessage("Voice disconnected while app was in background.")

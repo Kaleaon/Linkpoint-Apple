@@ -86,6 +86,7 @@ final class VoiceStore {
     @ObservationIgnored var onToggleMicrophoneMute: (() -> Void)?
     @ObservationIgnored var onSetPushToTalk: ((Bool) -> Void)?
     @ObservationIgnored var onSelfModeratorMuted: ((Bool) -> Void)?
+    @ObservationIgnored var onApplySoundAudioSettings: ((SoundAudioSettings) -> Void)?
 
     init(recordingConsentGateway: any RecordingConsentGateway = PendingBaseRecordingConsentGateway()) {
         self.recordingConsentGateway = recordingConsentGateway
@@ -254,7 +255,7 @@ final class VoiceStore {
             handler(active)
             return
         }
-        guard !voiceListenOnly else {
+        guard !voiceListenOnly && !selfModeratorMuted else {
             isPushToTalkActive = false
             microphoneMuted = true
             return
@@ -388,6 +389,7 @@ final class VoiceStore {
         let clamped = next.clamped()
         soundAudioSettings = clamped
         SoundAudioSettingsStore.save(clamped)
+        onApplySoundAudioSettings?(clamped)
     }
 
     func setMasterMuted(_ muted: Bool) {
