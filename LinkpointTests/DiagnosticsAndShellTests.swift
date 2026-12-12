@@ -820,6 +820,11 @@ final class DiagnosticsAndShellTests: XCTestCase {
         XCTAssertEqual(AccessibleControlsDefaults.formatSliderValue(4.5, unit: .meters), "4.5 m")
         XCTAssertEqual(AccessibleControlsDefaults.formatSliderValue(1.25, unit: .multiplier), "1.25x")
         XCTAssertEqual(AccessibleControlsDefaults.formatSliderValue(120_000, unit: .integer), "120000")
+        XCTAssertEqual(AccessibleControlsDefaults.formatSliderValue(1.5, unit: .seconds), "1.5 s")
+        XCTAssertEqual(AccessibleControlsDefaults.copyButtonLabel(subject: "login URL"), "Copy login URL")
+        XCTAssertEqual(AccessibleControlsDefaults.copyButtonAnnouncement(subject: "login URL"), "Copied login URL")
+        XCTAssertEqual(AccessibleControlsDefaults.errorBannerText("Network unavailable"), "Error: Network unavailable")
+        XCTAssertEqual(AccessibleControlsDefaults.errorBannerText("Error: Already prefixed"), "Error: Already prefixed")
         XCTAssertEqual(AccessibleControlsDefaults.determinateProgressFraction(percent: 150), 1.0, accuracy: 1e-6)
         XCTAssertEqual(AccessibleControlsDefaults.determinateProgressFraction(percent: -10), 0.0, accuracy: 1e-6)
 
