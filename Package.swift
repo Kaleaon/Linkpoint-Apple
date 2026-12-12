@@ -33,8 +33,8 @@
 // ChatLogHistoryView / SavedAccountsSheet (SessionBridge +
 // navigationBarTitleDisplayMode), ClientAoSettings
 // (navigationBarTitleDisplayMode + textInputAutocapitalization),
-// InventoryShoppingToolsViews (import UIKit), weather_precip.mat
-// (unhandled resource). Audit: no SwiftPM-included file or test
+// InventoryShoppingToolsViews (import UIKit), Materials/ (Metal .filamat
+// bundles, cycle 466; canonical .mat sources live in materials/). Audit: no SwiftPM-included file or test
 // references their types (only excluded app files do). Files whose
 // types ARE referenced by included files/tests were guarded in-source
 // with #if canImport(UIKit) instead of excluded: ClientAoSessionAdapter,
@@ -134,7 +134,6 @@ let package = Package(
                 "WorldInputFocus.swift",
                 "WorldInputSettings.swift",
                 "WorldKeyCommandAdapter.swift",
-                "weather_precip.mat",
             ]
         ),
         .testTarget(

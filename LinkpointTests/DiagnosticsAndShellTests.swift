@@ -1,5 +1,8 @@
 import Foundation
 import XCTest
+#if canImport(SwiftUI) && canImport(UIKit)
+import SwiftUI
+#endif
 #if canImport(LinkpointCore)
 @testable import LinkpointCore
 #else
@@ -1093,6 +1096,32 @@ final class DiagnosticsAndShellTests: XCTestCase {
         XCTAssertEqual(coalescer.flush(nowMs: 3_500), "Incoming from Alice: (shouts) watch out")
     }
 
+    func testAccessibleRowActionNormalizationAndMinimapZoomClamp() {
+        var invoked: [String] = []
+        let normalized = AccessibleControlsDefaults.normalizedRowActions([
+            AccessibleRowAction(name: "  Touch  ") { invoked.append("touch") },
+            AccessibleRowAction(name: "   ") { invoked.append("blank") },
+            AccessibleRowAction(id: "item-actions", name: "Item actions") { invoked.append("actions") },
+        ])
+        XCTAssertEqual(normalized.map(\.name), ["Touch", "Item actions"])
+        XCTAssertEqual(normalized.map(\.id), ["Touch", "item-actions"])
+        normalized.forEach { $0.handler() }
+        XCTAssertEqual(invoked, ["touch", "actions"])
+
+        // Zoom-aware edge-clamping: a marker 50 m away clamps at 64 m span
+        // (radius 32 m) and stays inside at 128 m span (radius 64 m).
+        XCTAssertTrue(
+            MinimapGeometry.clampedPoint(
+                offsetDx: 50, offsetDy: 0, spanMetres: 64, canvasSize: 200
+            ).clamped
+        )
+        XCTAssertFalse(
+            MinimapGeometry.clampedPoint(
+                offsetDx: 50, offsetDy: 0, spanMetres: 128, canvasSize: 200
+            ).clamped
+        )
+    }
+
     // MARK: - Simulator App-Host Integration Tests (Xcode Linkpoint.app Host)
 
     #if !canImport(LinkpointCore) && canImport(UIKit)
@@ -1154,6 +1183,36 @@ final class DiagnosticsAndShellTests: XCTestCase {
 
         // Non-SLurl links are ignored cleanly.
         XCTAssertFalse(bridge.handleExternalSlurl("https://example.com/not-a-slurl"))
+    }
+
+    @MainActor
+    func testAccessibleActionRowContainerAndCustomActions() {
+        var triggered: [String] = []
+        let row = AccessibleActionRow(
+            customActions: [
+                AccessibleRowAction(name: "Touch") { triggered.append("touch") },
+                AccessibleRowAction(name: "   ") { triggered.append("ignored") },
+                AccessibleRowAction(name: "Folder actions") { triggered.append("folder") },
+            ],
+            minHeight: 20
+        ) {
+            HStack {
+                Text("Object 42")
+                Button("Touch") { triggered.append("button") }
+            }
+        }
+        XCTAssertEqual(row.minHeight, AccessibleControlsDefaults.minControlRowHeight)
+        XCTAssertEqual(row.customActions.map(\.name), ["Touch", "Folder actions"])
+        row.customActions.forEach { $0.handler() }
+        XCTAssertEqual(triggered, ["touch", "folder"])
+        _ = row.body
+
+        let plainRow = AccessibleActionRow {
+            Text("Plain action row")
+        }
+        XCTAssertTrue(plainRow.customActions.isEmpty)
+        XCTAssertEqual(plainRow.minHeight, AccessibleControlsDefaults.minControlRowHeight)
+        _ = plainRow.body
     }
 
     @MainActor
