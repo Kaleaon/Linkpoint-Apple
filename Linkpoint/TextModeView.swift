@@ -35,6 +35,7 @@ import SwiftUI
 struct TextModeView: View {
     @Environment(SessionBridge.self) private var bridge
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
 
     @State private var objects: [TextModeObject] = []
     @State private var landmarks: [TextModeLandmark] = []
@@ -52,6 +53,24 @@ struct TextModeView: View {
     var body: some View {
         NavigationStack {
             List {
+                if let textModeError = bridge.textModeErrorNotice {
+                    Section(LocalizedStringKey("shell.notice.error_title")) {
+                        HStack(alignment: .top, spacing: 12) {
+                            Text(textModeError.message)
+                                .linkpointFont(.footnote)
+                                .foregroundStyle(.red)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Spacer()
+                            Button(LocalizedStringKey("common.dismiss")) {
+                                bridge.dismissViewerNotices(in: .textMode)
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .accessibilityLabel(Text(LocalizedStringKey("notices.dismiss")))
+                        }
+                        .accessibilityIdentifier("text_mode_inline_error")
+                    }
+                }
                 settingsSection
                 objectsSection
                 markersSection
@@ -364,11 +383,12 @@ struct TextModeView: View {
                 }
                 let created = bridge.createLandmark(name: name, description: landmarkDescription)
                 if created {
+                    bridge.dismissViewerNotices(in: .textMode)
                     status = "Landmark “\(name)” requested — its id is assigned by the simulator and appears here after the next inventory fetch."
                     landmarkName = ""
                     landmarkDescription = ""
                 } else {
-                    status = "Could not create the landmark — the Landmarks folder is not known yet. Fetch inventory first, then try again."
+                    status = ViewerNoticeKey.inventoryLandmarksUnknown.localizedMessage(locale: locale)
                 }
             }
             .buttonStyle(.bordered)
@@ -415,9 +435,12 @@ struct TextModeView: View {
                     Spacer()
                     Button("Play") {
                         let played = bridge.playGesture(itemId: gesture.id)
-                        status = played
-                            ? "Playing gesture “\(gesture.name)”."
-                            : "Could not play “\(gesture.name)” — the asset fetch did not start (text mode may be on, or the region has not answered the ViewerAsset capability yet)."
+                        if played {
+                            bridge.dismissViewerNotices(in: .textMode)
+                            status = "Playing gesture “\(gesture.name)”."
+                        } else {
+                            status = ViewerNoticeKey.gestureFetchFailed.localizedMessage(locale: locale)
+                        }
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)

@@ -1103,6 +1103,24 @@ final class SessionBridge {
     /// cancels any active Auto-Pilot session immediately.
     var onManualMovement: ((Int, Int, Int, Int) -> Void)?
 
+    /// General `ViewerNotice` consumer (U-63 O-U63-5): surfaces all 20
+    /// previously unwired core notice keys (session disconnect/circuit/caps,
+    /// chat session/invite, group invite, camera preset, gesture, and
+    /// inventory landmarks) to `ViewerNoticeBannerView`, `CameraView`, and
+    /// `TextModeView`.
+    private(set) var viewerNotices: [ViewerNoticeItem] = []
+    private let viewerNoticeQueue = ViewerNoticeQueue()
+
+    /// Latest active camera-preset error notice for `CameraView`'s inline error slot.
+    var cameraErrorNotice: ViewerNoticeItem? {
+        viewerNotices.first { $0.category == .camera }
+    }
+
+    /// Latest active gesture or landmark error notice for `TextModeView`'s inline error slot.
+    var textModeErrorNotice: ViewerNoticeItem? {
+        viewerNotices.first { $0.category == .textMode }
+    }
+
     private var session: ViewerSession?
     private var backgroundTaskID: UIBackgroundTaskIdentifier = .invalid
     private var backgroundChatPollTask: Task<Void, Never>?
@@ -1315,6 +1333,9 @@ final class SessionBridge {
                 gridKey: remembered.gridKey, name: remembered.name
             )
             self.languagePreference = LanguagePreferenceValue.parse(text)
+        }
+        self.teleportSessionStore.localeProvider = { [weak self] in
+            self?.appLocale ?? .current
         }
         // Layout packs + theme (mirror cycle 35): the same
         // pre-login rule as the language preference — a REMEMBERED
@@ -2317,6 +2338,7 @@ final class SessionBridge {
         self.stopTeleportObservation()
         self.teleportSessionStore.cancelTeleportSession()
         self.teleportSession = nil
+        self.clearViewerNotices()
         self.mapServerURL = nil
         self.hasVerifiedHeadingYaw = false
         // Voice gate & WebRTC engine teardown: cancel reactive
@@ -5347,7 +5369,11 @@ final class SessionBridge {
     @discardableResult
     func createLandmark(name: String, description: String = "") -> Bool {
         guard case .connected = state, let session else { return false }
-        return session.createLandmark(name: name, description: description)
+        let created = session.createLandmark(name: name, description: description)
+        if !created {
+            consumeViewerNotice(key: .inventoryLandmarksUnknown)
+        }
+        return created
     }
 
     /// The landmarks in the Landmarks folder, from inventory state
@@ -5408,8 +5434,15 @@ final class SessionBridge {
     /// that in the view. No-op while disconnected.
     @discardableResult
     func playGesture(itemId: String) -> Bool {
-        guard case .connected = state, let session, let id = Uuid.companion.parse(text: itemId) else { return false }
-        return session.playGesture(itemId: id)
+        guard case .connected = state, let session, let id = Uuid.companion.parse(text: itemId) else {
+            consumeViewerNotice(key: .gestureNotInInventory)
+            return false
+        }
+        let started = session.playGesture(itemId: id)
+        if !started {
+            consumeViewerNotice(key: .gestureFetchFailed)
+        }
+        return started
     }
 
     /// Play a gesture by its asset id (U-60). Returns false when
@@ -6285,7 +6318,10 @@ final class SessionBridge {
     @discardableResult
     func applyCameraPreset(_ name: String) -> Bool {
         guard let session else { return false }
-        guard session.applyCameraPreset(name: name) else { return false }
+        guard session.applyCameraPreset(name: name) else {
+            consumeViewerNotice(key: .cameraPresetNotFound, substitutions: ["name": name])
+            return false
+        }
         guard let presetSettings = session.cameraPresetSettings.value_ as? linkpoint_base.CameraPresetSettings else { return false }
         cameraPresetSettings = cameraPresetSettingsValue(from: presetSettings)
         persistCameraPresetFile()
@@ -6302,6 +6338,10 @@ final class SessionBridge {
     @discardableResult
     func saveCameraPreset(_ preset: CameraPresetValue) -> Bool {
         guard let session else { return false }
+        if preset.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            consumeViewerNotice(key: .cameraPresetNeedsName)
+            return false
+        }
         guard session.saveCameraPreset(preset: cameraPresetToBase(preset)) else { return false }
         cameraPresetSettings = cameraPresetSettings.withCustom(preset)
         persistCameraPresetFile()
@@ -6330,7 +6370,10 @@ final class SessionBridge {
     @discardableResult
     func deleteCameraPreset(_ name: String) -> Bool {
         guard let session else { return false }
-        guard session.deleteCameraPreset(name: name) else { return false }
+        guard session.deleteCameraPreset(name: name) else {
+            consumeViewerNotice(key: .cameraPresetBuiltinLocked)
+            return false
+        }
         cameraPresetSettings = cameraPresetSettings.withoutCustom(name)
         if cameraPresetSettings.activeName == name {
             cameraPresetSettings = CameraPresetSettingsValue(
@@ -7863,6 +7906,71 @@ final class SessionBridge {
     /// presses push-to-talk again, even after the notice is gone.
     func dismissSelfModeratorMuteNotice() {
         selfModeratorMutedNotice = nil
+    }
+
+    // MARK: - General ViewerNotice consumer (U-63 O-U63-5)
+
+    /// Consume a core `ViewerNotice` identified by one of the 20 core notice
+    /// keys in `docs/I18N-IOS.md:L122-L136`, resolving it in `appLocale` with
+    /// shell-side `{name}` / `{reason}` / `{status}` substitution.
+    ///
+    /// TODO(first-Xcode-build): attach a Kotlin SharedFlow collector for
+    /// `ViewerSession.notices` once the XCFramework export spelling is pinned
+    /// and route emitted `ViewerNotice.Error` / `ViewerNotice.Disconnected`
+    /// events into `consumeViewerNotice(message:category:isDisconnect:key:)`.
+    func consumeViewerNotice(
+        key: ViewerNoticeKey,
+        substitutions: [String: String] = [:]
+    ) {
+        let message = key.localizedMessage(
+            locale: appLocale,
+            substitutions: substitutions
+        )
+        consumeViewerNotice(
+            message: message,
+            category: key.category,
+            isDisconnect: key.isDisconnect,
+            key: key.rawValue
+        )
+    }
+
+    /// Consume an already-localized `ViewerNotice` message (e.g. emitted by
+    /// `ViewerSession.t()` on the core side) and publish it to
+    /// `ViewerNoticeBannerView` and any matching sheet inline error slot.
+    func consumeViewerNotice(
+        message: String,
+        category: ViewerNoticeCategory = .general,
+        isDisconnect: Bool = false,
+        key: String? = nil
+    ) {
+        viewerNoticeQueue.enqueue(
+            ViewerNoticeItem(
+                key: key,
+                category: category,
+                message: message,
+                isDisconnect: isDisconnect
+            )
+        )
+        viewerNotices = viewerNoticeQueue.items
+    }
+
+    /// Dismiss a single surfaced `ViewerNotice` by id.
+    func dismissViewerNotice(id: UUID) {
+        viewerNoticeQueue.dismiss(id: id)
+        viewerNotices = viewerNoticeQueue.items
+    }
+
+    /// Dismiss all surfaced `ViewerNotice` items for a specific category
+    /// (e.g. inline error slot dismissal in `CameraView` or `TextModeView`).
+    func dismissViewerNotices(in category: ViewerNoticeCategory) {
+        viewerNoticeQueue.dismiss(category: category)
+        viewerNotices = viewerNoticeQueue.items
+    }
+
+    /// Clear all surfaced `ViewerNotice` items (called on logout).
+    func clearViewerNotices() {
+        viewerNoticeQueue.clear()
+        viewerNotices = []
     }
 
     // MARK: - Voice-processing settings (U-62)

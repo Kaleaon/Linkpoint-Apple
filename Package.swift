@@ -123,6 +123,7 @@ let package = Package(
                 "TeleportProgressView.swift",
                 "TextModePreferences.swift",
                 "TextModeView.swift",
+                "ViewerNoticeBannerView.swift",
                 "VoiceMixerView.swift",
                 "VoiceModerationView.swift",
                 "WorldAccessibility.swift",

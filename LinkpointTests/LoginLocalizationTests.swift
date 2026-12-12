@@ -27,11 +27,22 @@ final class LoginLocalizationTests: XCTestCase {
     private static let requiredLanguages = ["en", "fr", "ja"]
 
     private static let expectedLoginKeys: [String] = [
-        "common.save",
+        "login.add_custom_grid",
         "login.avatar_name",
+        "login.avatar_name_example",
+        "login.cancel_adding_grid",
+        "login.grid_name",
+        "login.grid_name_placeholder",
+        "login.login_uri",
+        "login.login_uri_placeholder",
+        "login.open_settings",
         "login.password",
         "login.remove_profile",
+        "login.save_custom_grid",
+        "login.save_profile",
         "login.saved_profile",
+        "login.select_saved_profile",
+        "login.toggle_logo_animation",
         "shell.language.title",
         "shell.login.appearance",
         "shell.login.authenticator_code",
@@ -61,6 +72,7 @@ final class LoginLocalizationTests: XCTestCase {
         "shell.login.tos_agree",
         "shell.login.tos_read",
         "shell.login.tos_website_notice",
+        "shell.login.viewer_version",
     ]
 
     private static let parameterizedKeys: [String: [String]] = [

@@ -164,9 +164,63 @@ final class TeleportAttemptEpoch {
 final class TeleportSessionStore {
     private let epoch = TeleportAttemptEpoch()
 
+    /// Active UI locale provider (configured by `SessionBridge` to read
+    /// `appLocale` so local teleport states render in the active in-app
+    /// language without restarting).
+    var localeProvider: () -> Locale = { .current }
+
+    /// Optional catalog lookup override used by unit tests (SwiftPM has no
+    /// compiled `.xcstrings` app bundle). When nil, resolves through
+    /// `String(localized:defaultValue:bundle:locale:)`.
+    var stringResolver: ((_ key: String, _ defaultValue: String, _ locale: Locale) -> String)?
+
     /// The current teleport session, or nil when none is active.
     /// Mirrors the base's `_teleportSession` StateFlow value.
     private(set) var session: TeleportSessionState?
+
+    private func localizedTemplate(
+        _ key: StaticString,
+        defaultValue: String.LocalizationValue,
+        fallback: String
+    ) -> String {
+        let locale = localeProvider()
+        if let stringResolver {
+            return stringResolver(String(describing: key), fallback, locale)
+        }
+        return String(localized: key, defaultValue: defaultValue, bundle: .main, locale: locale)
+    }
+
+    private func resolvingStatusText(destination: String) -> String {
+        localizedTemplate(
+            "session.teleport.resolving",
+            defaultValue: "Resolving {destination}...",
+            fallback: "Resolving {destination}..."
+        ).replacingOccurrences(of: "{destination}", with: destination)
+    }
+
+    private func failedStatusText(reason: String) -> String {
+        localizedTemplate(
+            "session.teleport.failed",
+            defaultValue: "Teleport failed: {reason}",
+            fallback: "Teleport failed: {reason}"
+        ).replacingOccurrences(of: "{reason}", with: reason)
+    }
+
+    private func arrivedStatusText() -> String {
+        localizedTemplate(
+            "session.teleport.arrived",
+            defaultValue: "Arrived at destination",
+            fallback: "Arrived at destination"
+        )
+    }
+
+    private func fallbackDestinationText() -> String {
+        localizedTemplate(
+            "session.teleport.destination",
+            defaultValue: "Destination",
+            fallback: "Destination"
+        )
+    }
 
     /// Start a session for a typed `target` (`ViewerSession.kt:290-301`):
     /// INITIATING at 15%, stamped with a fresh attempt id.
@@ -188,7 +242,7 @@ final class TeleportSessionStore {
             target: target,
             phase: .initiating,
             stepPercent: 15,
-            statusText: "Resolving \(destination)...",
+            statusText: resolvingStatusText(destination: destination),
             startedAt: Date(),
             attemptId: epoch.next()
         )
@@ -198,7 +252,7 @@ final class TeleportSessionStore {
 
     /// Advance the session (`ViewerSession.kt:303-330`): a nil session
     /// starts a fresh stamped one (destination `regionName` or
-    /// "Destination"); an existing session is copied forward, keeping
+    /// localized "Destination"); an existing session is copied forward, keeping
     /// its attempt id and typed target, with the percent clamped to 0...100.
     func updateTeleportProgress(
         phase: TeleportPhase,
@@ -224,7 +278,7 @@ final class TeleportSessionStore {
         } else {
             session = TeleportSessionState(
                 active: true,
-                destination: regionName ?? "Destination",
+                destination: regionName ?? fallbackDestinationText(),
                 target: regionName.map { TeleportTarget.inferred(from: $0) },
                 regionName: regionName,
                 phase: phase,
@@ -247,6 +301,7 @@ final class TeleportSessionStore {
     /// including fabricating a FAILED state when the session is nil.
     func failTeleportSession(reason: String, attemptId: Int64? = nil) {
         if let attemptId, session?.attemptId != attemptId { return }
+        let statusText = failedStatusText(reason: reason)
         if let current = session {
             session = TeleportSessionState(
                 active: current.active,
@@ -255,7 +310,7 @@ final class TeleportSessionStore {
                 regionName: current.regionName,
                 phase: .failed,
                 stepPercent: current.stepPercent,
-                statusText: "Teleport failed: \(reason)",
+                statusText: statusText,
                 error: reason,
                 startedAt: current.startedAt,
                 completedAt: current.completedAt,
@@ -264,10 +319,10 @@ final class TeleportSessionStore {
         } else {
             session = TeleportSessionState(
                 active: true,
-                destination: "Destination",
+                destination: fallbackDestinationText(),
                 phase: .failed,
                 stepPercent: 0,
-                statusText: "Teleport failed: \(reason)",
+                statusText: statusText,
                 error: reason,
                 startedAt: Date(),
                 attemptId: epoch.next()
@@ -276,7 +331,7 @@ final class TeleportSessionStore {
     }
 
     /// Mark the session COMPLETED (`ViewerSession.kt:363-375`): 100%,
-    /// "Arrived at destination", `completedAt` stamped. The base then
+    /// localized "Arrived at destination", `completedAt` stamped. The base then
     /// clears the session after a 500 ms delay from its own scope;
     /// the shell mirror does NOT fake that timer — the bridge clears
     /// via `clearSession()` (or the core flow, once observed).
@@ -289,7 +344,7 @@ final class TeleportSessionStore {
             regionName: regionName ?? current.regionName,
             phase: .completed,
             stepPercent: 100,
-            statusText: "Arrived at destination",
+            statusText: arrivedStatusText(),
             error: current.error,
             startedAt: current.startedAt,
             completedAt: Date(),

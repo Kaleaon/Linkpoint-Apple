@@ -195,6 +195,7 @@ struct LanguageSettingsView: View {
                         applyStaged()
                     }
                     .buttonStyle(.borderedProminent)
+                    .frame(minHeight: 44)
                     .disabled(!hasStagedChange)
                     .accessibilityLabel(AppLocalization.string(.shellLanguageApplyA11y, locale: locale))
                 }
