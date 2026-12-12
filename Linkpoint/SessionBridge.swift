@@ -1097,6 +1097,16 @@ final class SessionBridge: ObservableObject {
     /// common pre-login path persists straight to the remembered
     /// account's file instead.
     private var pendingPreLoginAppearance: AppearanceValue?
+    /// Dedicated ephemeral URLSession for notecard fetches so bearer
+    /// `ViewerAsset` capability URLs and private notecard payloads stay
+    /// out of `URLCache.shared` and persistent cookie storage. Reused
+    /// across fetches and invalidated on `deinit`.
+    private let notecardSession: URLSession = NotecardFetchSession.makeSession()
+
+    /// Exposes the active notecard URLSession configuration for unit tests.
+    var notecardSessionConfiguration: URLSessionConfiguration {
+        notecardSession.configuration
+    }
 
     /// Preference keys. Internal (not private) so LoginView can
     /// seed its fields from the same stored values without owning
@@ -1263,6 +1273,10 @@ final class SessionBridge: ObservableObject {
         if AutoBugReporter.shouldAutoUpload() {
             flushBugReports()
         }
+    }
+
+    deinit {
+        notecardSession.invalidateAndCancel()
     }
 
     // MARK: - Grids
@@ -5277,9 +5291,11 @@ final class SessionBridge: ObservableObject {
     /// (`?notecard_id=<assetId>`) and extracts its UTF-8 body
     /// text via NotecardParser — the trunk's `fetchNotecardText`
     /// (ViewerSession.kt), spelled shell-side because the base
-    /// has no fetchNotecardText (BF-83-4). No disk cache: the
-    /// trunk caches in its asset disk cache; the shell re-fetches
-    /// on open / retry. The URLSession request is foreground
+    /// has no fetchNotecardText (BF-83-4). Uses the dedicated
+    /// ephemeral `notecardSession` (`urlCache == nil`,
+    /// `httpCookieStorage == nil`, `.reloadIgnoringLocalCacheData`)
+    /// so bearer capability URLs and private notecard bodies are
+    /// never persisted to disk. The URLSession request is foreground
     /// only (no background session), matching the base Apple
     /// HTTP actual's foreground-only rule.
     func fetchNotecardText(assetId: UUID, completion: @escaping (String?, Error?) -> Void) {
@@ -5297,7 +5313,8 @@ final class SessionBridge: ObservableObject {
             completion(nil, InventoryBridgeError.badCapUrl(cap))
             return
         }
-        URLSession.shared.dataTask(with: url) { data, response, error in
+        let request = NotecardFetchSession.makeRequest(url: url)
+        notecardSession.dataTask(with: request) { data, response, error in
             if let error {
                 completion(nil, error)
                 return
