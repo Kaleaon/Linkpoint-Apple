@@ -102,6 +102,54 @@ enum SliderValueUnit {
     case seconds
 }
 
+/// Semantic tone for a non-colour status badge (mirror cycle 477,
+/// Android PR #182 `StatusBadgeTone`, same order). Tone is never
+/// the only signal: the badge always carries text (and usually an
+/// icon), per WCAG 2.2 SC 1.4.1.
+enum StatusBadgeTone: CaseIterable {
+    case neutral
+    case primary
+    case positive
+    case warning
+    case error
+
+    /// SF Symbol pairing each tone with a non-colour cue.
+    var systemImage: String {
+        switch self {
+        case .neutral: return "info.circle"
+        case .primary: return "circle.fill"
+        case .positive: return "checkmark.circle.fill"
+        case .warning: return "exclamationmark.triangle.fill"
+        case .error: return "xmark.octagon.fill"
+        }
+    }
+}
+
+/// Contrast-verified colours for `AccessibleStatusBadge` — the
+/// trunk's `StatusBadgeColors`, in LinkpointRGB. Unguarded (unlike
+/// the cycle-90 milestone colours) because Theme.swift/Palettes.swift
+/// are in the SwiftPM target, so the 952-combination contrast test
+/// actually runs under `swift test` on macOS.
+struct StatusBadgeColors {
+    let effectiveBackground: LinkpointRGB
+    /// Opaque composite actually painted (LinkpointRGB has no
+    /// alpha — D90.10): identical to `effectiveBackground`.
+    let containerColor: LinkpointRGB
+    let borderColor: LinkpointRGB
+    let iconTint: LinkpointRGB
+    let textTint: LinkpointRGB
+}
+
+/// Programmatic name + state for a status indicator — the iOS
+/// translation of Android's contentDescription + stateDescription
+/// pair (WCAG 2.2 SC 4.1.2): `label` feeds `.accessibilityLabel`,
+/// `value` feeds `.accessibilityValue`. A blank label stays nil so
+/// VoiceOver never gets an empty stop; the state is always spoken.
+struct StatusSemantics: Equatable {
+    let label: String?
+    let value: String
+}
+
 #if canImport(SwiftUI) && canImport(UIKit)
 /// Contrast-verified foreground, icon, and border colours for a
 /// teleport milestone card — the trunk's MilestoneAccessibleColors,
@@ -211,6 +259,97 @@ enum AccessibleControlsDefaults {
     /// the percent; the fraction is what the vectors pin).
     static func determinateProgressFraction(percent: Int) -> Double {
         Double(min(max(percent, 0), 100)) / 100.0
+    }
+
+    /// Entity-qualified accessible name that ALWAYS begins with the
+    /// exact visible `action` label (WCAG 2.2 SC 2.5.3 Label in
+    /// Name — Voice Control matches visible text) while VoiceOver
+    /// distinguishes repeated row actions (SC 2.4.6): "Teleport,
+    /// Maya Vance". Mirror cycle 477, Android PR #182
+    /// `formatEntityActionLabel`, with two defects NOT copied:
+    /// (a) Android dedups on a bare suffix match, so action
+    /// "Remove Alice" + entity "ice" silently drops the
+    /// qualification — here dedup requires a word boundary
+    /// (exact match, or " <entity>" / ", <entity>" suffix);
+    /// (b) Android treats only "—" as a placeholder entity — here
+    /// "—", "–" and "-" all fall back.
+    static func formatEntityActionLabel(
+        action: String,
+        entity: String?,
+        fallbackEntity: String = ""
+    ) -> String {
+        let cleanAction = action.trimmingCharacters(in: .whitespacesAndNewlines)
+        let rawEntity = (entity ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let placeholders: Set<String> = ["\u{2014}", "\u{2013}", "-"]
+        let resolvedEntity = (!rawEntity.isEmpty && !placeholders.contains(rawEntity))
+            ? rawEntity
+            : fallbackEntity.trimmingCharacters(in: .whitespacesAndNewlines)
+        if resolvedEntity.isEmpty { return cleanAction }
+        if cleanAction.isEmpty { return resolvedEntity }
+        let lowerAction = cleanAction.lowercased()
+        let lowerEntity = resolvedEntity.lowercased()
+        if lowerAction == lowerEntity
+            || lowerAction.hasSuffix(" " + lowerEntity)
+            || lowerAction.hasSuffix(", " + lowerEntity) {
+            return cleanAction
+        }
+        return "\(cleanAction), \(resolvedEntity)"
+    }
+
+    /// Name + state semantics for a non-colour status indicator
+    /// (Android PR #182 `buildStatusSemantics`): trimmed label
+    /// (nil when blank) and trimmed state, never merged into one
+    /// string, so VoiceOver reads name then value.
+    static func statusSemantics(label: String, state: String) -> StatusSemantics {
+        let cleanLabel = label.trimmingCharacters(in: .whitespacesAndNewlines)
+        return StatusSemantics(
+            label: cleanLabel.isEmpty ? nil : cleanLabel,
+            value: state.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    /// Contrast-safe badge colours (>= 4.5:1 text, >= 3.0:1 icon
+    /// and border against both surface and badge background) —
+    /// Android PR #182 `resolveStatusBadgeColors`, transliterated
+    /// onto the iOS ColorContrast (blend 0.35 neutral / 0.16
+    /// toned, same accent mapping). `ok`/`warn` are the theme's
+    /// `extra` tokens, never scheme slots.
+    static func resolveStatusBadgeColors(
+        tone: StatusBadgeTone,
+        surface: LinkpointRGB,
+        surfaceVariant: LinkpointRGB,
+        onSurface: LinkpointRGB,
+        onSurfaceVariant: LinkpointRGB,
+        primary: LinkpointRGB,
+        error: LinkpointRGB,
+        ok: LinkpointRGB,
+        warn: LinkpointRGB,
+        outlineVariant: LinkpointRGB
+    ) -> StatusBadgeColors {
+        let accent: LinkpointRGB
+        switch tone {
+        case .neutral: accent = onSurfaceVariant
+        case .primary: accent = primary
+        case .positive: accent = ok
+        case .warning: accent = warn
+        case .error: accent = error
+        }
+        let blendFraction = tone == .neutral ? 0.35 : 0.16
+        let tintSource = tone == .neutral ? surfaceVariant : accent
+        let effectiveBg = ColorContrast.blend(surface, tintSource, fraction: blendFraction)
+        let rawBorder = tone == .neutral ? outlineVariant : accent
+        let rawText = tone == .neutral ? onSurface : accent
+        return StatusBadgeColors(
+            effectiveBackground: effectiveBg,
+            containerColor: effectiveBg,
+            borderColor: ColorContrast.ensureMinContrastAgainstBoth(
+                rawBorder, bg1: surface, bg2: effectiveBg,
+                minRatio: ColorContrast.wcagAAChrome),
+            iconTint: ColorContrast.ensureMinContrast(
+                fg: accent, bg: effectiveBg,
+                minRatio: ColorContrast.wcagAAChrome),
+            textTint: ColorContrast.ensureMinContrast(
+                fg: rawText, bg: effectiveBg,
+                minRatio: ColorContrast.wcagAAText))
     }
 
     /// Resolves "Completed", "In progress", "Pending", or
@@ -747,6 +886,23 @@ extension View {
         self
             .accessibilityAddTraits(.isHeader)
             .accessibilityHeading(level)
+    }
+
+    /// Entity-qualified accessible name for a repeated row action
+    /// (mirror cycle 477, Android PR #182): the spoken label
+    /// begins with the exact visible `action` text, then the
+    /// entity — "Offer TP, Alex Resident" — so Voice Control
+    /// still matches the visible label (SC 2.5.3) and VoiceOver
+    /// tells identical rows apart (SC 2.4.6). Pair with a control
+    /// that already meets the 44pt floor (D90.1); this modifier
+    /// only names, it never resizes.
+    func linkpointEntityActionLabel(
+        action: String,
+        entity: String?,
+        fallbackEntity: String = ""
+    ) -> some View {
+        accessibilityLabel(AccessibleControlsDefaults.formatEntityActionLabel(
+            action: action, entity: entity, fallbackEntity: fallbackEntity))
     }
 
     /// Semantic container landmark region (WCAG 2.2 SC 1.3.1 — H101, ARIA11).
@@ -1447,6 +1603,12 @@ struct AccessibleFilterChip: View {
     var tint: Color = .accentColor
     var isFullWidth: Bool = false
     var accessibilityLabelText: String? = nil
+    /// Entity this chip acts on (mirror cycle 477): when set and
+    /// no explicit accessibility label is given, the spoken name
+    /// is entity-qualified ("Friends, Maya Vance") while the
+    /// visible text stays `label` alone.
+    var entityName: String? = nil
+    var fallbackEntity: String = ""
     let action: () -> Void
 
     init(
@@ -1455,6 +1617,8 @@ struct AccessibleFilterChip: View {
         tint: Color = .accentColor,
         isFullWidth: Bool = false,
         accessibilityLabel: String? = nil,
+        entityName: String? = nil,
+        fallbackEntity: String = "",
         action: @escaping () -> Void
     ) {
         self.label = label
@@ -1462,7 +1626,14 @@ struct AccessibleFilterChip: View {
         self.tint = tint
         self.isFullWidth = isFullWidth
         self.accessibilityLabelText = accessibilityLabel
+        self.entityName = entityName
+        self.fallbackEntity = fallbackEntity
         self.action = action
+    }
+
+    private var spokenLabel: String {
+        accessibilityLabelText ?? AccessibleControlsDefaults.formatEntityActionLabel(
+            action: label, entity: entityName, fallbackEntity: fallbackEntity)
     }
 
     var body: some View {
@@ -1496,7 +1667,7 @@ struct AccessibleFilterChip: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(accessibilityLabelText ?? label)
+        .accessibilityLabel(spokenLabel)
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     }
 }
@@ -1573,6 +1744,64 @@ struct AccessibleErrorBanner: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel(bannerText)
         .linkpointAssertiveAlert(bannerText)
+    }
+}
+
+/// Non-colour status pill (mirror cycle 477, Android PR #182
+/// `ThemedStatusBadge` in iOS parameters): contrast-verified
+/// border + tone icon + text label, one combined VoiceOver stop
+/// whose label is the badge name and whose value is the state —
+/// status is never conveyed by colour alone (WCAG 2.2 SC 1.4.1,
+/// 4.1.2). Colours resolve from the live theme; `ok`/`warn` come
+/// from `theme.extra`, not the scheme.
+struct AccessibleStatusBadge: View {
+    @Environment(\.linkpointTheme) private var theme
+
+    let label: String
+    var tone: StatusBadgeTone = .neutral
+    /// Spoken state when it differs from the visible label;
+    /// nil speaks the label itself as the value.
+    var stateDescriptionText: String? = nil
+    var showsIcon: Bool = true
+
+    private var colors: StatusBadgeColors {
+        AccessibleControlsDefaults.resolveStatusBadgeColors(
+            tone: tone,
+            surface: theme.scheme.surface,
+            surfaceVariant: theme.scheme.surfaceVariant,
+            onSurface: theme.scheme.onSurface,
+            onSurfaceVariant: theme.scheme.onSurfaceVariant,
+            primary: theme.scheme.primary,
+            error: theme.scheme.error,
+            ok: theme.extra.ok,
+            warn: theme.extra.warn,
+            outlineVariant: theme.scheme.outlineVariant)
+    }
+
+    var body: some View {
+        let semantics = AccessibleControlsDefaults.statusSemantics(
+            label: label, state: stateDescriptionText ?? label)
+        HStack(spacing: 4) {
+            if showsIcon {
+                Image(systemName: tone.systemImage)
+                    .linkpointFont(.caption)
+                    .foregroundStyle(colors.iconTint.color)
+                    .accessibilityHidden(true)
+            }
+            Text(label)
+                .linkpointFont(.caption)
+                .fontWeight(.semibold)
+                .foregroundStyle(colors.textTint.color)
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3)
+        .background(colors.containerColor.color, in: Capsule())
+        .overlay(Capsule().stroke(colors.borderColor.color, lineWidth: 1))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(semantics.label ?? label)
+        .accessibilityValue(semantics.value)
+        .accessibilityAddTraits(.isStaticText)
     }
 }
 
