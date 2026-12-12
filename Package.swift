@@ -39,6 +39,12 @@
 // types ARE referenced by included files/tests were guarded in-source
 // with #if canImport(UIKit) instead of excluded: ClientAoSessionAdapter,
 // PresenceViews, QuickPrefsViews, WorldDrawerMounts, WorldMovementPad.
+//
+// NOTE (Build Studio & Inventory Asset Picker): BuildStudioTextureLogic.swift,
+// InventoryAssetPickerSheetView.swift, and BuildStudioSheetView.swift are
+// deliberately INCLUDED in LinkpointCore (pure Swift/SwiftUI with #if os(iOS)
+// guards for iOS-only input modifiers) so `swift build` and `swift test`
+// verify both logic and view compilation on macOS CI.
 
 import PackageDescription
 
