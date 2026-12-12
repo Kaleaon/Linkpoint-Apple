@@ -179,7 +179,7 @@ struct VoiceMixerView: View {
                                     .linkpointFont(.body)
                                 Spacer()
                                 Button("Join") {
-                                    voiceStore.joinGroupVoice(groupId: group.id, groupName: group.name)
+                                    voiceStore.joinGroupVoice(groupId: group.id.uuidString, groupName: group.name)
                                 }
                                 .buttonStyle(.bordered)
                                 .controlSize(.small)
