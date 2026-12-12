@@ -8,6 +8,7 @@
 import SwiftUI
 
 struct FriendsView: View {
+    var embeddedInNavigationStack: Bool = false
     @EnvironmentObject private var bridge: SessionBridge
     @State private var searchQuery = ""
 
@@ -24,80 +25,16 @@ struct FriendsView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 0) {
-                HStack(spacing: 8) {
-                    Image(systemName: "magnifyingglass")
-                        .foregroundStyle(.secondary)
-                        .accessibilityHidden(true)
-                    TextField("Search friends and nearby…", text: $searchQuery)
-                        .textFieldStyle(.roundedBorder)
-                        .autocorrectionDisabled()
-                        .textInputAutocapitalization(.never)
-                        .accessibilityIdentifier("friends_search_field")
-                    if !searchQuery.isEmpty {
-                        Button("Clear") {
-                            searchQuery = ""
-                        }
-                        .buttonStyle(.bordered)
-                        .frame(minHeight: 44)
-                        .accessibilityLabel("Clear search")
-                    }
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-
-                List {
-                    Section("Friends (\(onlineFriendsCount) online / \(filteredFriends.count))") {
-                        if filteredFriends.isEmpty {
-                            Text(searchQuery.isEmpty
-                                 ? "No friends loaded yet."
-                                 : "No friends matching \"\(searchQuery)\".")
-                                .foregroundStyle(.secondary)
-                        } else {
-                            ForEach(filteredFriends) { friend in
-                                FriendDirectoryRowView(
-                                    friend: friend,
-                                    onMessage: {
-                                        bridge.openIm(partnerId: friend.id, partnerName: friend.name)
-                                    },
-                                    onProfile: {
-                                        bridge.openProfile(id: friend.id, name: friend.name)
-                                    }
-                                )
-                            }
-                        }
-                    }
-
-                    Section("Nearby (\(filteredNearby.count))") {
-                        if filteredNearby.isEmpty {
-                            Text(searchQuery.isEmpty
-                                 ? "No nearby residents detected right now."
-                                 : "No nearby residents matching \"\(searchQuery)\".")
-                                .foregroundStyle(.secondary)
-                        } else {
-                            ForEach(filteredNearby) { resident in
-                                NearbyDirectoryRowView(
-                                    resident: resident,
-                                    onMessage: {
-                                        bridge.openIm(partnerId: resident.id, partnerName: resident.name)
-                                    },
-                                    onProfile: {
-                                        bridge.openProfile(id: resident.id, name: resident.name)
-                                    }
-                                )
-                            }
-                        }
-                    }
-                }
-                .listStyle(.plain)
-                .accessibilityIdentifier("friends_directory_list")
-                .refreshable {
-                    refreshFeeds()
+        Group {
+            if embeddedInNavigationStack {
+                friendsContent
+            } else {
+                NavigationStack {
+                    friendsContent
+                        .navigationTitle("People")
+                        .navigationBarTitleDisplayMode(.inline)
                 }
             }
-            .navigationTitle("People")
-            .navigationBarTitleDisplayMode(.inline)
         }
         .accessibilityIdentifier("friends_view")
         .onAppear {
@@ -107,6 +44,80 @@ struct FriendsView: View {
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 2_000_000_000)
                 guard !Task.isCancelled else { break }
+                refreshFeeds()
+            }
+        }
+    }
+
+    private var friendsContent: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+                TextField("Search friends and nearby…", text: $searchQuery)
+                    .textFieldStyle(.roundedBorder)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+                    .accessibilityIdentifier("friends_search_field")
+                if !searchQuery.isEmpty {
+                    Button("Clear") {
+                        searchQuery = ""
+                    }
+                    .buttonStyle(.bordered)
+                    .frame(minHeight: 44)
+                    .accessibilityLabel("Clear search")
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+
+            List {
+                Section("Friends (\(onlineFriendsCount) online / \(filteredFriends.count))") {
+                    if filteredFriends.isEmpty {
+                        Text(searchQuery.isEmpty
+                             ? "No friends loaded yet."
+                             : "No friends matching \"\(searchQuery)\".")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(filteredFriends) { friend in
+                            FriendDirectoryRowView(
+                                friend: friend,
+                                onMessage: {
+                                    bridge.openIm(partnerId: friend.id, partnerName: friend.name)
+                                },
+                                onProfile: {
+                                    bridge.openProfile(id: friend.id, name: friend.name)
+                                }
+                            )
+                        }
+                    }
+                }
+
+                Section("Nearby (\(filteredNearby.count))") {
+                    if filteredNearby.isEmpty {
+                        Text(searchQuery.isEmpty
+                             ? "No nearby residents detected right now."
+                             : "No nearby residents matching \"\(searchQuery)\".")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(filteredNearby) { resident in
+                            NearbyDirectoryRowView(
+                                resident: resident,
+                                onMessage: {
+                                    bridge.openIm(partnerId: resident.id, partnerName: resident.name)
+                                },
+                                onProfile: {
+                                    bridge.openProfile(id: resident.id, name: resident.name)
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+            .listStyle(.plain)
+            .accessibilityIdentifier("friends_directory_list")
+            .refreshable {
                 refreshFeeds()
             }
         }

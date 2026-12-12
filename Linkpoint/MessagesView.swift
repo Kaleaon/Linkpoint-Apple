@@ -9,6 +9,7 @@ import SwiftUI
 import UIKit
 
 struct MessagesView: View {
+    var embeddedInNavigationStack: Bool = false
     @EnvironmentObject private var bridge: SessionBridge
 
     @State private var openPartnerId: UUID?
@@ -35,44 +36,16 @@ struct MessagesView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Group {
-                if let partnerId = openPartnerId {
-                    let resolvedName = threads.first(where: { $0.id == partnerId })?.partnerName
-                        ?? (openPartnerName.isEmpty ? partnerId.uuidString : openPartnerName)
-                    ImThreadDetailView(
-                        partnerId: partnerId,
-                        partnerName: resolvedName,
-                        isDetached: bridge.detachedImPartners.contains(partnerId),
-                        onBack: { openPartnerId = nil },
-                        onDetach: {
-                            bridge.detachImConversation(partnerId: partnerId)
-                            detachedSheetTarget = ResidentProfileTarget(id: partnerId, name: resolvedName)
-                        },
-                        onOpenProfile: { id, name in
-                            bridge.openProfile(id: id, name: name)
-                        }
-                    )
-                } else {
-                    ImConversationListView(
-                        threads: threads,
-                        detachedPartners: bridge.detachedImPartners,
-                        onOpen: { thread in
-                            if bridge.detachedImPartners.contains(thread.id) {
-                                detachedSheetTarget = ResidentProfileTarget(id: thread.id, name: thread.partnerName)
-                            } else {
-                                openPartnerId = thread.id
-                                openPartnerName = thread.partnerName
-                            }
-                        },
-                        onOpenProfile: { thread in
-                            bridge.openProfile(id: thread.id, name: thread.partnerName)
-                        }
-                    )
+        Group {
+            if embeddedInNavigationStack {
+                messagesContent
+            } else {
+                NavigationStack {
+                    messagesContent
+                        .navigationTitle("Messages")
+                        .navigationBarTitleDisplayMode(.inline)
                 }
             }
-            .navigationTitle("Messages")
-            .navigationBarTitleDisplayMode(.inline)
         }
         .accessibilityIdentifier("messages_view")
         .onAppear {
@@ -109,6 +82,43 @@ struct MessagesView: View {
                     bridge.reattachImConversation(partnerId: target.id)
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private var messagesContent: some View {
+        if let partnerId = openPartnerId {
+            let resolvedName = threads.first(where: { $0.id == partnerId })?.partnerName
+                ?? (openPartnerName.isEmpty ? partnerId.uuidString : openPartnerName)
+            ImThreadDetailView(
+                partnerId: partnerId,
+                partnerName: resolvedName,
+                isDetached: bridge.detachedImPartners.contains(partnerId),
+                onBack: { openPartnerId = nil },
+                onDetach: {
+                    bridge.detachImConversation(partnerId: partnerId)
+                    detachedSheetTarget = ResidentProfileTarget(id: partnerId, name: resolvedName)
+                },
+                onOpenProfile: { id, name in
+                    bridge.openProfile(id: id, name: name)
+                }
+            )
+        } else {
+            ImConversationListView(
+                threads: threads,
+                detachedPartners: bridge.detachedImPartners,
+                onOpen: { thread in
+                    if bridge.detachedImPartners.contains(thread.id) {
+                        detachedSheetTarget = ResidentProfileTarget(id: thread.id, name: thread.partnerName)
+                    } else {
+                        openPartnerId = thread.id
+                        openPartnerName = thread.partnerName
+                    }
+                },
+                onOpenProfile: { thread in
+                    bridge.openProfile(id: thread.id, name: thread.partnerName)
+                }
+            )
         }
     }
 
