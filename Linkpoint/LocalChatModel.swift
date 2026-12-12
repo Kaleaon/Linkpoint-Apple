@@ -290,13 +290,25 @@ enum LocalChatPipeline {
 
 // MARK: - 1-on-1 IM entries & partner threads
 
+/// Shared read-only projection for transcript rows rendered by
+/// `ChatTranscriptView`, implemented by both `ImChatEntry` and
+/// `GroupChatEntry`.
+protocol ChatTranscriptLine: Identifiable where ID == Int64 {
+    var id: Int64 { get }
+    var fromName: String { get }
+    var text: String { get }
+    var outgoing: Bool { get }
+    var timestampMs: Int64 { get }
+    var isMention: Bool { get }
+}
+
 /// One line of a 1-to-1 IM conversation, built from a base
 /// `ChatEntry` whose sessionId is the partner id (the group
 /// transcript's `GroupChatEntry` is the same shape for groups).
 /// The id is the base chat row's id (a chat-row sequence number,
 /// NOT a UUID — the trunk's GroupChatEntry.id is a Long for the
 /// same reason).
-struct ImChatEntry: Identifiable, Equatable {
+struct ImChatEntry: Identifiable, Equatable, ChatTranscriptLine {
     let id: Int64
     let partnerId: UUID
     let fromId: UUID?
