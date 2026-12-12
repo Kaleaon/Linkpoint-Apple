@@ -245,7 +245,7 @@ enum VoiceEngineContract {
 
     /// Audio device module — pinned to `stasel/WebRTC` 159.0.0: the
     /// framework's built-in iOS ADM (`RTCAudioSession` / CoreAudio
-    /// VoiceProcessingIO) runs behind `IosVoiceAdapterAudioSession`,
+    /// VoiceProcessingIO) runs behind `AvAudioSessionCoordinator`,
     /// which owns saving and restoring `AVAudioSession` around the
     /// `.playAndRecord` / `.voiceChat` join/close pair.
     static let audioDeviceModuleTodo = "stasel/WebRTC 159.0.0: built-in iOS ADM + AVAudioSession (.playAndRecord/.voiceChat)"

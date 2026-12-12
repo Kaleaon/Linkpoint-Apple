@@ -154,4 +154,135 @@ final class CameraRigCouplingPolicyTests: XCTestCase {
                        CameraRigCouplingPolicy.maxDistance, accuracy: 1e-4)
         XCTAssertEqual(clamped?.decouplesAvatar, false)
     }
+    // Mirror cycle 504 — Android PR #324 pitch normalization.
+    func testOrbitDeltaPitchTiltsUpInEveryMode() {
+        for target in CameraRigMode.allCases {
+            var rig = CameraRigCouplingState(mode: target, pitch: 0)
+            rig.orbit(deltaYaw: 0, deltaPitch: 0.2)
+            if target == .mouselook {
+                XCTAssertEqual(rig.pitch, 0.2, accuracy: 1e-5)
+            } else {
+                XCTAssertEqual(rig.pitch, -0.2, accuracy: 1e-5)
+            }
+        }
+        var follow = CameraRigCouplingState(mode: .follow, pitch: 0.2)
+        follow.orbit(deltaYaw: 0, deltaPitch: 0.1)
+        XCTAssertEqual(follow.pitch, 0.1, accuracy: 1e-5)
+        follow.orbit(deltaYaw: 0, deltaPitch: 5)
+        XCTAssertEqual(follow.pitch, -0.45, accuracy: 1e-5)
+        follow.orbit(deltaYaw: 0, deltaPitch: -5)
+        XCTAssertEqual(follow.pitch, 1.42, accuracy: 1e-5)
+        follow.mode = .mouselook
+        XCTAssertEqual(follow.pitch, -1.2, accuracy: 1e-5)
+        follow.orbit(deltaYaw: 0, deltaPitch: -5)
+        XCTAssertEqual(follow.pitch, -1.42, accuracy: 1e-5)
+    }
+
+    func testTouchDragUpLooksUpInOrbitAndMouselook() {
+        for target in [CameraRigMode.follow, .freeOrbit, .mouselook] {
+            var rig = CameraRigCouplingState(mode: target, pitch: 0)
+            rig.handleTouchDrag(deltaX: 0, deltaY: -60)
+            // deltaPitch = +0.24; stored sign flips outside mouselook.
+            XCTAssertEqual(rig.pitch, target == .mouselook ? 0.24 : -0.24,
+                           accuracy: 1e-5)
+        }
+    }
+
+    func testModeTransitionsNegateAndClampExactlyOnce() {
+        var rig = CameraRigCouplingState(mode: .follow, pitch: 0.32)
+        rig.mode = .mouselook
+        XCTAssertEqual(rig.pitch, -0.32, accuracy: 1e-5)
+        rig.mode = .mouselook
+        XCTAssertEqual(rig.pitch, -0.32, accuracy: 1e-5)
+        rig.mode = .follow
+        XCTAssertEqual(rig.pitch, 0.32, accuracy: 1e-5)
+        rig.pitch = 1.4
+        rig.mode = .mouselook
+        XCTAssertEqual(rig.pitch, -1.2, accuracy: 1e-5)
+        rig.pitch = 0.9
+        rig.mode = .follow
+        XCTAssertEqual(rig.pitch, -0.45, accuracy: 1e-5)
+        // Non-mouselook to non-mouselook never flips.
+        rig.pitch = 0.32
+        rig.mode = .freeOrbit
+        XCTAssertEqual(rig.pitch, 0.32, accuracy: 1e-5)
+        rig.mode = .cameraPan
+        XCTAssertEqual(rig.pitch, 0.32, accuracy: 1e-5)
+    }
+
+    func testTransitionHelpersDoNotDoubleNegate() {
+        var rig = CameraRigCouplingState(mode: .follow, pitch: 0.32,
+                                         distance: CameraRigCouplingPolicy.minDistance)
+        rig.zoom(deltaMeters: -0.5)
+        XCTAssertEqual(rig.mode, .mouselook)
+        XCTAssertEqual(rig.pitch, -0.32, accuracy: 1e-5)
+        rig.zoom(deltaMeters: 0.5)
+        XCTAssertEqual(rig.mode, .follow)
+        XCTAssertEqual(rig.pitch, 0.32, accuracy: 1e-5)
+
+        rig = CameraRigCouplingState(mode: .mouselook, pitch: -0.32)
+        rig.pan(deltaRight: 0.5, deltaUp: 0)
+        XCTAssertEqual(rig.mode, .cameraPan)
+        XCTAssertEqual(rig.pitch, 0.32, accuracy: 1e-5)
+
+        rig = CameraRigCouplingState(mode: .mouselook, pitch: -0.32)
+        rig.enterMovementFollow(avatarYaw: 0.4)
+        XCTAssertEqual(rig.mode, .follow)
+        XCTAssertEqual(rig.pitch, 0.32, accuracy: 1e-5)
+
+        rig = CameraRigCouplingState(mode: .mouselook, pitch: -0.32)
+        rig.enterCameraOnlyOrbit()
+        XCTAssertEqual(rig.mode, .freeOrbit)
+        XCTAssertEqual(rig.pitch, 0.32, accuracy: 1e-5)
+
+        rig = CameraRigCouplingState(mode: .mouselook, pitch: -0.32)
+        rig.enterCameraOnlyPan()
+        XCTAssertEqual(rig.mode, .cameraPan)
+        XCTAssertEqual(rig.pitch, 0.32, accuracy: 1e-5)
+
+        rig.cycleMode()
+        XCTAssertEqual(rig.mode, .mouselook)
+        XCTAssertEqual(rig.pitch, -0.32, accuracy: 1e-5)
+        rig.cycleMode()
+        XCTAssertEqual(rig.mode, .follow)
+        XCTAssertEqual(rig.pitch, 0.32, accuracy: 1e-5)
+
+        rig = CameraRigCouplingState(mode: .follow, pitch: 0.32)
+        rig.toggleMouselook()
+        XCTAssertEqual(rig.pitch, -0.32, accuracy: 1e-5)
+        rig.toggleMouselook()
+        XCTAssertEqual(rig.pitch, 0.32, accuracy: 1e-5)
+    }
+
+    func testRawRestoreAndCaptureCustomAngle() {
+        var dst = CameraRigCouplingState(mode: .follow, pitch: 0.5)
+        dst.copyPose(from: CameraRigCouplingState(mode: .mouselook, pitch: -0.32))
+        XCTAssertEqual(dst.mode, .mouselook)
+        XCTAssertEqual(dst.pitch, -0.32, accuracy: 1e-5)
+        dst.restoreRawPose(mode: .follow, yaw: 0.2, pitch: 0.38, distance: 5)
+        XCTAssertEqual(dst.mode, .follow)
+        XCTAssertEqual(dst.pitch, 0.38, accuracy: 1e-5)
+        dst.restoreRawPose(mode: .mouselook, yaw: 0.2, pitch: -0.38, distance: 2)
+        XCTAssertEqual(dst.pitch, -0.38, accuracy: 1e-5)
+
+        let ml = CameraRigCouplingState(mode: .mouselook, yaw: 0.5, pitch: -0.35)
+        let captured = ml.captureCustomAngle(avatarYaw: 0.5)
+        XCTAssertEqual(captured.pitchRad, 0.35, accuracy: 1e-5)
+        XCTAssertFalse(captured.decouplesAvatar)
+        var restored = CameraRigCouplingState()
+        restored.snapToCustomAngle(captured, avatarYaw: 0.5)
+        XCTAssertEqual(restored.mode, .follow)
+        XCTAssertEqual(restored.pitch, 0.35, accuracy: 1e-5)
+    }
+
+    func testNonFinitePitchAndDeltasGuarded() {
+        var rig = CameraRigCouplingState(mode: .follow, pitch: 0.32)
+        rig.orbit(deltaYaw: .nan, deltaPitch: .infinity)
+        XCTAssertEqual(rig.pitch, 0.32, accuracy: 1e-5)
+        XCTAssertTrue(rig.yaw.isFinite)
+        rig.pitch = .nan
+        rig.mode = .mouselook
+        XCTAssertEqual(rig.pitch, 0, accuracy: 1e-5)
+    }
+
 }

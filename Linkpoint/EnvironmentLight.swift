@@ -96,8 +96,8 @@ struct EnvironmentLight: Equatable {
         precondition(sunAmbient.count == 3, "sunAmbient must be a 3-vector")
         precondition(moonAmbient.count == 3, "moonAmbient must be a 3-vector")
 
-        let sun = Self.normalized(sunDirection)
-        let moon = Self.normalized(moonDirection)
+        let sun = SceneMath.normalized(sunDirection, eps: 1e-9, fallback: [0.0, 0.0, 0.0])
+        let moon = SceneMath.normalized(moonDirection, eps: 1e-9, fallback: [0.0, 0.0, 0.0])
         let sunUp = sun[2] >= 0
         let moonUp = moon[2] >= 0
         if sunUp {
@@ -121,15 +121,5 @@ struct EnvironmentLight: Equatable {
             lightDiffuse = [0.0, 0.0, 0.0]
             ambient = moonAmbient
         }
-    }
-
-    /// Normalise a 3-vector; a zero vector stays zero (the core
-    /// falls back to its rotation-derived direction instead, so a
-    /// zero never reaches this model from the core — this is only
-    /// the defensive path for direct callers).
-    private static func normalized(_ v: [Double]) -> [Double] {
-        let n = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).squareRoot()
-        guard n > 1e-9 else { return [0.0, 0.0, 0.0] }
-        return [v[0] / n, v[1] / n, v[2] / n]
     }
 }
