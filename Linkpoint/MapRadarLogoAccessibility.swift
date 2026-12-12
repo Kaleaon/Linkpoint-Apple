@@ -210,6 +210,37 @@ struct RadarAvatar {
     /// Distance from self in metres, when known. Nil → computed
     /// from `selfPosition` when available, else unknown.
     var distance: Double?
+    /// Resident id when the session knows it (mirror cycle 477):
+    /// drives the friend/blocked breakdown in the summary. Nil
+    /// (minimap markers carry no id) simply never counts.
+    var id: UUID? = nil
+}
+
+/// Geometric radar marker kind (mirror cycle 477, Android PR
+/// #182 `RadarMarkerKind`): status is shape, not colour alone —
+/// friend is a diamond, resident a circle, blocked a crossed
+/// square (WCAG 2.2 SC 1.4.1). Blocked wins over friend.
+enum RadarMarkerKind {
+    case friend
+    case blocked
+    case resident
+
+    /// Shape name spoken in the legend / row descriptions.
+    var shapeName: String {
+        switch self {
+        case .friend: return "Diamond"
+        case .blocked: return "Crossed square"
+        case .resident: return "Circle"
+        }
+    }
+
+    var spokenName: String {
+        switch self {
+        case .friend: return "Friend"
+        case .blocked: return "Blocked"
+        case .resident: return "Resident"
+        }
+    }
 }
 
 /// The Android `RadarAccessibility` object, verbatim strings and
@@ -220,6 +251,23 @@ struct RadarAvatar {
 /// self position is unknown.
 enum RadarAccessibility {
     static let emptySummary = "Region radar: 0 other avatars nearby"
+
+    /// Legend sentence for the geometric markers — Android's
+    /// radar_shape_legend content description, verbatim.
+    static let shapeLegendLabel =
+        "Radar legend: Diamond is Friend, Circle is Resident, Crossed square is Blocked, Crosshair is You"
+
+    /// Marker classification (Android `resolveMarkerKind`):
+    /// blocked (muted) takes precedence over friend.
+    static func resolveMarkerKind(
+        avatarId: UUID,
+        friendIds: Set<UUID>,
+        mutedIds: Set<UUID>
+    ) -> RadarMarkerKind {
+        if mutedIds.contains(avatarId) { return .blocked }
+        if friendIds.contains(avatarId) { return .friend }
+        return .resident
+    }
 
     private static let compassDirections = [
         "North", "North-East", "East", "South-East",
@@ -243,12 +291,42 @@ enum RadarAccessibility {
     /// spoken and a missing distance leaves the count alone.
     static func summarizeRadar(
         avatars: [RadarAvatar],
-        selfPosition: (x: Double, y: Double, z: Double)?
+        selfPosition: (x: Double, y: Double, z: Double)?,
+        friendIds: Set<UUID> = [],
+        mutedIds: Set<UUID> = []
     ) -> String {
         if avatars.isEmpty { return emptySummary }
         let countLabel = avatars.count == 1
             ? "1 avatar nearby"
             : "\(avatars.count) avatars nearby"
+        // Friend/blocked breakdown (mirror cycle 477, Android
+        // PR #182 HEAD form): friends exclude muted, blocked
+        // includes friend-and-muted; joined with ", " — the
+        // feature commit's list interpolation ("[1 friend, …]")
+        // is a defect not copied. Nearest NAME is deliberately
+        // not spoken (Android HEAD dropped it; hide-names
+        // surfaces must not leak it through the summary).
+        var roleBreakdown: [String] = []
+        if !friendIds.isEmpty {
+            let friendCount = avatars.count {
+                guard let id = $0.id else { return false }
+                return friendIds.contains(id) && !mutedIds.contains(id)
+            }
+            if friendCount > 0 {
+                roleBreakdown.append(friendCount == 1 ? "1 friend" : "\(friendCount) friends")
+            }
+        }
+        if !mutedIds.isEmpty {
+            let blockedCount = avatars.count {
+                guard let id = $0.id else { return false }
+                return mutedIds.contains(id)
+            }
+            if blockedCount > 0 {
+                roleBreakdown.append("\(blockedCount) blocked")
+            }
+        }
+        let roleSuffix = roleBreakdown.isEmpty
+            ? "" : ", " + roleBreakdown.joined(separator: ", ")
         let selfKnown: (x: Double, y: Double, z: Double)? = {
             guard let s = selfPosition, s.x.isFinite, s.y.isFinite else { return nil }
             return s
@@ -270,24 +348,24 @@ enum RadarAccessibility {
             by: { (effectiveDistance($0) ?? Double.greatestFiniteMagnitude)
                 < (effectiveDistance($1) ?? Double.greatestFiniteMagnitude) }
         ) else {
-            return "Region radar: \(countLabel)"
+            return "Region radar: \(countLabel)\(roleSuffix)"
         }
         let nearestDistance = effectiveDistance(nearest)
         guard let s = selfKnown else {
             guard let d = nearestDistance else {
-                return "Region radar: \(countLabel)"
+                return "Region radar: \(countLabel)\(roleSuffix)"
             }
             let meters = Int(d.rounded())
-            return "Region radar: \(countLabel), nearest \(meters) \(meters == 1 ? "meter" : "meters")"
+            return "Region radar: \(countLabel), nearest \(meters) \(meters == 1 ? "meter" : "meters")\(roleSuffix)"
         }
         let dx = nearest.x - s.x
         let dy = nearest.y - s.y
         let meters = Int((nearestDistance ?? hypot(dx, dy)).rounded())
         let unit = meters == 1 ? "meter" : "meters"
         if dx == 0 && dy == 0 {
-            return "Region radar: \(countLabel), nearest \(meters) \(unit) at current position"
+            return "Region radar: \(countLabel), nearest \(meters) \(unit) at current position\(roleSuffix)"
         }
-        return "Region radar: \(countLabel), nearest \(meters) \(unit) \(compassBearing(dx: dx, dy: dy))"
+        return "Region radar: \(countLabel), nearest \(meters) \(unit) \(compassBearing(dx: dx, dy: dy))\(roleSuffix)"
     }
 
     /// Adapter for the live surface: the minimap snapshot's
@@ -435,13 +513,13 @@ struct LinkpointLogoLockupView: View {
             bg: theme.scheme.background, surf: theme.scheme.surface)
         VStack(spacing: 2) {
             Text(LinkpointLogoSpec.lockupTitle)
-                .font(.system(size: titleSize, weight: .heavy))
+                .linkpointFont(titleSize, weight: .heavy)
                 .tracking(titleSize * 0.14)
                 .lineLimit(nil)
                 .multilineTextAlignment(.center)
                 .foregroundStyle(colours.title.color)
             Text(LinkpointLogoSpec.lockupSubtitle)
-                .font(.system(size: subtitleSize, weight: .medium))
+                .linkpointFont(subtitleSize, weight: .medium)
                 .tracking(subtitleSize * 0.12)
                 .lineLimit(nil)
                 .multilineTextAlignment(.center)
