@@ -53,7 +53,7 @@ import SwiftUI
 /// persist per account (`MotionInterpolationStore`) and push to
 /// the core once per login.
 struct MotionInterpolationView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
 
     /// The display values: the shipped defaults, always — in M2
     /// there is no stored value to read, and no edit to stage.

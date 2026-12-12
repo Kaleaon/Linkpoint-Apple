@@ -52,7 +52,7 @@ struct ChatLogTextDocument: FileDocument {
 
 /// Searchable, per-account app-private chat & IM log history.
 struct ChatLogHistoryView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.dismiss) private var dismiss
 
     @State private var allRecords: [ChatLogRecord] = []

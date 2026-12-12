@@ -401,7 +401,7 @@ struct TeleportProgressView: View {
 /// directory inspector sheets) surface immediately without dismissing
 /// the presenter.
 struct TeleportProgressOverlayModifier: ViewModifier {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @EnvironmentObject private var navigation: NavigationCoordinator
 
     private var isConnected: Bool {

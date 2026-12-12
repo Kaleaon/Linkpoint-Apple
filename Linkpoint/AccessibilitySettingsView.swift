@@ -48,7 +48,7 @@ import SwiftUI
 /// the value is held pending for the next login).
 struct AccessibilitySettingsView: View {
     var embeddedInNavigationStack: Bool = false
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.dismiss) private var dismiss
 
     /// Staged values — what Apply will save. Seeded from
@@ -290,7 +290,7 @@ struct AccessibilitySettingsView: View {
 /// GameController / UIKeyCommand input path — no capture
 /// button is shipped that cannot capture.
 struct AccessibilityRemapView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
 
     /// The staged table — what Apply will save. Seeded
     /// from the bridge on appear and whenever the saved

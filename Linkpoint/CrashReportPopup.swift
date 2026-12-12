@@ -479,7 +479,7 @@ struct CrashDetectedDialog: View {
     @State private var sharePayload: GitHubIssuePayload?
     @State private var launchFailed = false
     @State private var sendNotice: String?
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.openURL) private var openURL
 
     init(report: BugReport, onClose: @escaping () -> Void = {}) {

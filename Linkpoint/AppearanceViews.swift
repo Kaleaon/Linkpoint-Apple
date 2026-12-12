@@ -38,7 +38,7 @@ import SwiftUI
 
 struct AppearanceView: View {
     var embeddedInNavigationStack: Bool = false
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.linkpointTheme) private var theme
     @State private var family: PaletteFamily = .all
 

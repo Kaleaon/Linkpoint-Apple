@@ -36,7 +36,7 @@ import SwiftUI
 /// the organisation actions for one folder or item at a time.
 struct InventoryView: View {
     var embeddedInNavigationStack: Bool = false
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @State private var path: [UUID] = []
     @State private var filterQuery = ""
     // Mirror cycle 140: the active filter tab — in-memory view
@@ -1157,7 +1157,7 @@ private struct InventoryItemRow: View {
 /// Rows follow the trunk's sheet order and the capabilities computed
 /// by `InventoryActionLogic.capabilitiesFor`.
 private struct InventoryActionSheetView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     let target: InventoryTarget
     let snapshot: InventorySnapshot
     let onWearOrAttach: (InventoryItemInfo, Bool) -> Void

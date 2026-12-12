@@ -91,7 +91,7 @@ enum CameraFloaterSliderRanges {
 }
 
 struct CameraView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.dismiss) private var dismiss
 
     @State private var newPresetName = ""

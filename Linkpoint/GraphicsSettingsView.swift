@@ -54,7 +54,7 @@ import SwiftUI
 /// leg lands) applied to the renderer — no relog, no rebuild.
 struct GraphicsSettingsView: View {
     var embeddedInNavigationStack: Bool = false
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @State private var prefs: GraphicsRenderPreferences = .default
     @State private var showSavePresetDialog = false
     @State private var newPresetName = ""

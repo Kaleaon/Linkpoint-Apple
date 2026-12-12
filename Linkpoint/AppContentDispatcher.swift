@@ -152,7 +152,7 @@ struct RadarScreenView: View {
     var inputs: RadarMountInputs = RadarMountInputs()
 
     #if canImport(UIKit)
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @EnvironmentObject private var navigation: NavigationCoordinator
     @Environment(\.linkpointTheme) private var theme
     @Environment(\.scenePhase) private var scenePhase
@@ -341,7 +341,7 @@ struct RadarScreenView: View {
                     bridge.dismissPaymentModal()
                     activeModal = nil
                 }
-                .environmentObject(bridge)
+                .environment(bridge)
             case .teleport:
                 if let teleportSession = bridge.teleportSession {
                     TeleportProgressView(
@@ -1089,7 +1089,7 @@ enum AppContentDispatcher {
 /// while visible, forwards hardware keyboard input, and displays live movement
 /// axes and connected controller status.
 struct WorldControlHostView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
 
     var body: some View {
         WorldControlHostContent(inputController: bridge.worldInputController)
@@ -1107,7 +1107,7 @@ struct WorldControlHostView: View {
 }
 
 private struct WorldControlHostContent: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @ObservedObject var inputController: WorldInputController
     @State private var horizontalMode: JoystickHorizontalMode = MovementPreferences.horizontalMode()
 

@@ -140,7 +140,7 @@ enum LodDebugFormat {
 /// a feed point today (no renderer histogram yet — the strip stays
 /// "—" until the renderer feeds a snapshot).
 struct LodDebugOverlayView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @State private var pollTimer: Timer?
 
     var body: some View {

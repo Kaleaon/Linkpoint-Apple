@@ -33,7 +33,7 @@
 import SwiftUI
 
 struct TextModeView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.dismiss) private var dismiss
 
     @State private var objects: [TextModeObject] = []

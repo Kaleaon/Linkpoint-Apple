@@ -311,7 +311,7 @@ enum QuickPrefsMath {
 /// Android's `tool_panel_close` provides — T20 records that Android
 /// has no swipe/outside-tap dismissal, and neither is invented here).
 struct QuickPrefsView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.dismiss) private var dismiss
 
     // Movement chips read the 338-staged store directly (the store

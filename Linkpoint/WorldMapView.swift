@@ -22,7 +22,7 @@ enum MapTabMode: String, CaseIterable, Identifiable {
 /// and the live Minimap strip behind a segmented mode switcher, plus a
 /// Search button opening the Places / Events / Groups directory sheet.
 struct MapTabView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @EnvironmentObject private var navigation: NavigationCoordinator
     @Environment(\.dismiss) private var dismiss
 
@@ -71,7 +71,7 @@ struct MapTabView: View {
             }
             .sheet(isPresented: $showingSearch) {
                 DirectorySearchSheet()
-                    .environmentObject(bridge)
+                    .environment(bridge)
                     .environmentObject(navigation)
             }
         }
@@ -83,7 +83,7 @@ struct MapTabView: View {
 /// tiles (`MapTileLoader` + `waterColor` fallback), teleport history
 /// Back/Forward buttons, and tap-to-inspect region card.
 struct WorldMapView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @EnvironmentObject private var navigation: NavigationCoordinator
     @Environment(\.scenePhase) private var scenePhase
 
@@ -438,7 +438,7 @@ struct WorldMapView: View {
 // MARK: - Directory Search & Inspectors (Places, Events, Groups)
 
 struct DirectorySearchSheet: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @EnvironmentObject private var navigation: NavigationCoordinator
     @Environment(\.dismiss) private var dismiss
 
@@ -489,15 +489,15 @@ struct DirectorySearchSheet: View {
                 case .place(let place):
                     PlaceInspectorSheet(place: place)
                         .environmentObject(navigation)
-                        .environmentObject(bridge)
+                        .environment(bridge)
                 case .event(let event):
                     EventInspectorSheet(event: event)
                         .environmentObject(navigation)
-                        .environmentObject(bridge)
+                        .environment(bridge)
                 case .group(let group):
                     GroupInspectorSheet(group: group)
                         .environmentObject(navigation)
-                        .environmentObject(bridge)
+                        .environment(bridge)
                 }
             }
         }

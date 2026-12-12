@@ -874,7 +874,7 @@ public final class DockedSessionWindow: ObservableObject {
 /// end-point); moving a sheet is a later gesture, not this chunk.
 public struct DockedSessionView: View {
     @ObservedObject public var window: DockedSessionWindow
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @State private var showingLegacyList = false
 
     public init(window: DockedSessionWindow) {

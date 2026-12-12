@@ -31,7 +31,7 @@ import SwiftUI
 /// the per-account file needs the logged-in account binding).
 struct RecordingConsentView: View {
     var embeddedInNavigationStack: Bool = false
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {

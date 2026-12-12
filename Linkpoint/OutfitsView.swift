@@ -10,16 +10,16 @@
 import SwiftUI
 
 struct OutfitsView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
 
     var body: some View {
         OutfitsContentView(controller: bridge.wearablesController)
-            .environmentObject(bridge)
+            .environment(bridge)
     }
 }
 
 private struct OutfitsContentView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @ObservedObject var controller: WearablesController
     @Environment(\.dismiss) private var dismiss
 

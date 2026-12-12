@@ -75,7 +75,7 @@ import SwiftUI
 /// writes, simulates, or smooths.
 struct AssetStreamingView: View {
     var embeddedInNavigationStack: Bool = false
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
 
     /// "—" before the first real arrival (spec §3.2): nil is
     /// "no snapshot yet", never a measured zero.

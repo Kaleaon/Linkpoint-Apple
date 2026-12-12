@@ -31,7 +31,7 @@ import PhotosUI
 import UniformTypeIdentifiers
 
 struct AssetUploadView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
 
     @State private var kind: UploadAssetKind = .mesh
     @State private var fileName: String?

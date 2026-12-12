@@ -44,7 +44,7 @@ import SwiftUI
 /// next light sync re-selects the ≤ 2 winners. Level 1 enables
 /// the sun's 4-split shadow map and its row says so.
 struct SpotShadowView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
 
     var body: some View {
         Form {
