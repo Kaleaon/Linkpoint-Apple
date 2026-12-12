@@ -47,8 +47,7 @@ struct SpotShadowView: View {
     @Environment(SessionBridge.self) private var bridge
 
     var body: some View {
-        NavigationStack {
-            Form {
+        Form {
                 Section {
                     // The three levels under their viewer labels,
                     // in viewer order — the rows are verbatim from
@@ -95,7 +94,6 @@ struct SpotShadowView: View {
                     }
                 }
             }
-            .navigationTitle("Shadow Detail")
-        }
+            .linkpointSheetChrome(title: "Shadow Detail")
     }
 }

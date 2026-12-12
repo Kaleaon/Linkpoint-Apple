@@ -93,6 +93,7 @@ struct TextModeView: View {
                 LindenPaymentView(target: target, onDismiss: { paymentTarget = nil })
             }
         }
+        .teleportProgressOverlay()
     }
 
     // MARK: - Settings
@@ -159,7 +160,7 @@ struct TextModeView: View {
                         .accessibilityElement(children: .combine)
                         .accessibilityLabel(accessibilityLabel(object))
 
-                        HStack(spacing: 12) {
+                        WrappingFlowLayout(horizontalSpacing: 8, verticalSpacing: 8) {
                             Button("Touch") {
                                 touchObject(object)
                             }

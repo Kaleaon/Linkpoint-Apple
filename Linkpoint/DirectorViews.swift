@@ -62,30 +62,27 @@ struct DirectorView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            List {
-                trackSection
-                timelineSection
-                playbackSection
-                captureSection
-                keyframeSection
-                trackSettingsSection
-                recorderSection
-            }
-            .navigationTitle("Director")
-            .navigationBarTitleDisplayMode(.inline)
-            .task(id: isPlaybackActive) {
-                guard isPlaybackActive else { return }
-                while !Task.isCancelled && bridge.directorPlaybackState != .idle {
-                    try? await Task.sleep(nanoseconds: 33_333_333)
-                    guard !Task.isCancelled, bridge.directorPlaybackState != .idle else { break }
-                    bridge.directorTick()
-                }
-            }
-            .onDisappear {
-                bridge.directorStop()
+        List {
+            trackSection
+            timelineSection
+            playbackSection
+            captureSection
+            keyframeSection
+            trackSettingsSection
+            recorderSection
+        }
+        .task(id: isPlaybackActive) {
+            guard isPlaybackActive else { return }
+            while !Task.isCancelled && bridge.directorPlaybackState != .idle {
+                try? await Task.sleep(nanoseconds: 33_333_333)
+                guard !Task.isCancelled, bridge.directorPlaybackState != .idle else { break }
+                bridge.directorTick()
             }
         }
+        .onDisappear {
+            bridge.directorStop()
+        }
+        .linkpointSheetChrome(title: "Director")
     }
 
     // MARK: - Track
@@ -235,7 +232,7 @@ struct DirectorView: View {
                 }
                 .buttonStyle(.bordered)
             }
-            HStack {
+            WrappingFlowLayout(horizontalSpacing: 8, verticalSpacing: 8) {
                 Button("Play") {
                     bridge.directorPlay(loop: false)
                 }
