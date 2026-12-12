@@ -143,6 +143,7 @@
 		C483483483483460 /* InventoryParentBatchSortPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C483483483483461 /* InventoryParentBatchSortPolicy.swift */; };
 		C484484484484460 /* WorldHudSlotArchitecturePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C484484484484461 /* WorldHudSlotArchitecturePolicy.swift */; };
 		C485485485485460 /* ChatLinkUnreadPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C485485485485461 /* ChatLinkUnreadPolicy.swift */; };
+		C486486486486460 /* LocalizationRestoration486Policy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C486486486486461 /* LocalizationRestoration486Policy.swift */; };
 		C476476476476460 /* WearableLinkFetchPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C476476476476461 /* WearableLinkFetchPolicy.swift */; };
 		C466466466466464 /* Materials in Resources */ = {isa = PBXBuildFile; fileRef = C466466466466465 /* Materials */; };
 		A1B2C3D4E5F603E8 /* SearchActionsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603E9 /* SearchActionsViews.swift */; };
@@ -299,6 +300,7 @@
 		C483483483483462 /* InventoryParentBatchSortPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C483483483483463 /* InventoryParentBatchSortPolicyTests.swift */; };
 		C484484484484462 /* WorldHudSlotArchitecturePolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C484484484484463 /* WorldHudSlotArchitecturePolicyTests.swift */; };
 		C485485485485462 /* ChatLinkUnreadPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C485485485485463 /* ChatLinkUnreadPolicyTests.swift */; };
+		C486486486486462 /* LocalizationRestoration486PolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C486486486486463 /* LocalizationRestoration486PolicyTests.swift */; };
 		C476476476476462 /* WearableLinkFetchPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C476476476476463 /* WearableLinkFetchPolicyTests.swift */; };
 		A1B2C3D4E5F603F2 /* JoinWebViewNavigationPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603F3 /* JoinWebViewNavigationPolicyTests.swift */; };
 		A1B2C3D4E5F603F6 /* AccountUserDefaultsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603F7 /* AccountUserDefaultsTests.swift */; };
@@ -601,6 +603,7 @@
 		C483483483483461 /* InventoryParentBatchSortPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryParentBatchSortPolicy.swift; sourceTree = "<group>"; };
 		C484484484484461 /* WorldHudSlotArchitecturePolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldHudSlotArchitecturePolicy.swift; sourceTree = "<group>"; };
 		C485485485485461 /* ChatLinkUnreadPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatLinkUnreadPolicy.swift; sourceTree = "<group>"; };
+		C486486486486461 /* LocalizationRestoration486Policy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalizationRestoration486Policy.swift; sourceTree = "<group>"; };
 		C476476476476461 /* WearableLinkFetchPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WearableLinkFetchPolicy.swift; sourceTree = "<group>"; };
 		C466466466466465 /* Materials */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Materials; sourceTree = "<group>"; };
 		A1B2C3D4E5F603E9 /* SearchActionsViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchActionsViews.swift; sourceTree = "<group>"; };
@@ -757,6 +760,7 @@
 		C483483483483463 /* InventoryParentBatchSortPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryParentBatchSortPolicyTests.swift; sourceTree = "<group>"; };
 		C484484484484463 /* WorldHudSlotArchitecturePolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldHudSlotArchitecturePolicyTests.swift; sourceTree = "<group>"; };
 		C485485485485463 /* ChatLinkUnreadPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatLinkUnreadPolicyTests.swift; sourceTree = "<group>"; };
+		C486486486486463 /* LocalizationRestoration486PolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalizationRestoration486PolicyTests.swift; sourceTree = "<group>"; };
 		C476476476476463 /* WearableLinkFetchPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WearableLinkFetchPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603F3 /* JoinWebViewNavigationPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JoinWebViewNavigationPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603F7 /* AccountUserDefaultsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountUserDefaultsTests.swift; sourceTree = "<group>"; };
@@ -1059,6 +1063,7 @@
 				C483483483483461 /* InventoryParentBatchSortPolicy.swift */,
 				C484484484484461 /* WorldHudSlotArchitecturePolicy.swift */,
 				C485485485485461 /* ChatLinkUnreadPolicy.swift */,
+				C486486486486461 /* LocalizationRestoration486Policy.swift */,
 				C476476476476461 /* WearableLinkFetchPolicy.swift */,
 				C466466466466465 /* Materials */,
 				A1B2C3D4E5F603E9 /* SearchActionsViews.swift */,
@@ -1333,6 +1338,7 @@
 				C483483483483463 /* InventoryParentBatchSortPolicyTests.swift */,
 				C484484484484463 /* WorldHudSlotArchitecturePolicyTests.swift */,
 				C485485485485463 /* ChatLinkUnreadPolicyTests.swift */,
+				C486486486486463 /* LocalizationRestoration486PolicyTests.swift */,
 				C476476476476463 /* WearableLinkFetchPolicyTests.swift */,
 				A1B2C3D4E5F603F3 /* JoinWebViewNavigationPolicyTests.swift */,
 				A1B2C3D4E5F603F7 /* AccountUserDefaultsTests.swift */,
@@ -1616,6 +1622,7 @@
 				C483483483483460 /* InventoryParentBatchSortPolicy.swift in Sources */,
 				C484484484484460 /* WorldHudSlotArchitecturePolicy.swift in Sources */,
 				C485485485485460 /* ChatLinkUnreadPolicy.swift in Sources */,
+				C486486486486460 /* LocalizationRestoration486Policy.swift in Sources */,
 				C476476476476460 /* WearableLinkFetchPolicy.swift in Sources */,
 				A1B2C3D4E5F603E8 /* SearchActionsViews.swift in Sources */,
 				A1B2C3D4E5F603F0 /* JoinWebViewNavigationPolicy.swift in Sources */,
@@ -1875,6 +1882,7 @@
 				C483483483483462 /* InventoryParentBatchSortPolicyTests.swift in Sources */,
 				C484484484484462 /* WorldHudSlotArchitecturePolicyTests.swift in Sources */,
 				C485485485485462 /* ChatLinkUnreadPolicyTests.swift in Sources */,
+				C486486486486462 /* LocalizationRestoration486PolicyTests.swift in Sources */,
 				C476476476476462 /* WearableLinkFetchPolicyTests.swift in Sources */,
 				A1B2C3D4E5F603F2 /* JoinWebViewNavigationPolicyTests.swift in Sources */,
 				A1B2C3D4E5F603F6 /* AccountUserDefaultsTests.swift in Sources */,

@@ -245,7 +245,8 @@ enum BuildStudioAssetPickerPolicy {
         for list in snapshot.items.values {
             for item in list
             where resolvePickerAssetId(in: snapshot, item: item) == assetId {
-                return item.name.isEmpty ? nil : item.name
+                let resolved = snapshot.resolveLinkedItem(item)
+                return resolved.name.isEmpty ? nil : resolved.name
             }
         }
         return nil
