@@ -56,4 +56,7 @@ Disk 66 GB. No Xcode: UNVERIFIED-ON-APPLE.
   diagnosis, not raced by this leg; verdict on this landing
   still owed.
 
-Landed: (record-fill after push)
+Landed: remote 576b78a76003c9445654233cab8ec5d930c169ea
+(parent 992d7549, tree 09479f08 verified equal to local,
+6 files +770/-0), PATCH ref 200, fresh commit readback
+verified.
