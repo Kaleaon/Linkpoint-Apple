@@ -74,7 +74,7 @@ struct ClientAoSettingsView: View {
                     .help("Replace the built-in locomotion animations with this set's (D261, the trunk's client-side AO). Off by default; a fresh account plays the Linden animations until the user opts in.")
                     .frame(minHeight: 48)
                     Text(liveSubtitle)
-                        .font(.callout)
+                        .linkpointFont(.callout)
                         .foregroundStyle(.secondary)
                         .accessibilityLabel("AO status: \(liveSubtitle)")
                     if let error = store.lastError ?? adapter.lastError {
@@ -170,10 +170,11 @@ struct ClientAoSettingsView: View {
                     .help("The locomotion slot these animations override. FALL and TYPING have no slot — the trunk never landed them.")
                     let assigned = activeSet.animationsFor(selectedSlot)
                     Text("\(selectedSlot.label) (\(assigned.count))")
-                        .font(.headline)
+                        .linkpointFont(.headline)
+                        .linkpointHeading(.h3)
                     if assigned.isEmpty {
                         Text("No \(selectedSlot.label.lowercased()) animation assigned yet. Add one by asset UUID below — the inventory picker is follow-up.")
-                            .font(.callout)
+                            .linkpointFont(.callout)
                             .foregroundStyle(.secondary)
                     } else {
                         ForEach(assigned, id: \.assetId) { entry in
@@ -183,7 +184,7 @@ struct ClientAoSettingsView: View {
                                         .lineLimit(1)
                                     if adapter.runtime.enabled && adapter.runtime.playingAssetId == entry.assetId {
                                         Text("Playing now")
-                                            .font(.caption)
+                                            .linkpointFont(.caption)
                                             .foregroundStyle(.secondary)
                                     }
                                 }
@@ -234,10 +235,12 @@ struct ClientAoSettingsView: View {
                     .help("Turn the AO off and restore the single empty \"Default AO\" set.")
                 } footer: {
                     Text("This is the D261 client-side AO (Android a60b1d1c, v2.0.0.106) — not the U-52 Animation Override cited in Poser.swift, which is the core's 26-state engine. Profiles are per account, stored as AoCodec line records under Application Support/Linkpoint/ClientAo/<account>/ao_profile.txt — the same format Android uses, so a profile file copies between platforms. FALL and TYPING have no slot (the trunk never landed them). Live apply sends AgentAnimation start/stop toggles through the session; the batched single-message send is a base follow-up. The inventory animation picker is follow-up.")
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                 }
             }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
             .navigationTitle("Animation Overrider")
             .navigationBarTitleDisplayMode(.inline)
     }

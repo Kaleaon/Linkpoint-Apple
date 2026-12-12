@@ -66,6 +66,7 @@ import SwiftUI
 /// state feeds `MovementPressedButtons`), so a tap step on lift
 /// would double-step — the gate is the trunk's rule, verbatim.
 struct WorldPadButton: View {
+    @Environment(\.linkpointTheme) private var theme
     var label: String
     var systemImage: String
     var accessibilityId: String
@@ -79,11 +80,12 @@ struct WorldPadButton: View {
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 12)
-                .fill(isPressed ? Color.accentColor.opacity(0.25) : Color.secondary.opacity(0.15))
+            RoundedRectangle(cornerRadius: theme.layout.cornerSmall)
+                .fill(isPressed ? theme.scheme.primaryContainer.color : theme.scheme.surface.color.opacity(0.85))
                 .frame(width: 48, height: 48)
             Image(systemName: systemImage)
-                .font(.title3)
+                .linkpointFont(.title3)
+                .foregroundStyle(isPressed ? theme.scheme.onPrimaryContainer.color : theme.scheme.onSurface.color)
         }
         .accessibilityLabel(label)
         .accessibilityAddTraits(.isButton)
@@ -118,7 +120,7 @@ struct WorldPadButton: View {
 /// bridge's `movementTapStep` (350 ms, 0.28 rad turn orbit —
 /// the `MovementDispatchLoop.tapStep` defaults).
 struct WorldDPadColumn: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
 
     @State private var pressed = MovementPressedButtons.none
 
@@ -187,7 +189,7 @@ struct WorldDPadColumn: View {
 /// The host places this view BottomStart; the future world
 /// view owns that placement and the chat-bar clearance.
 struct WorldMovementPad: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
 
     /// Bottom clearance: 70 pt while the chat bar is visible,
     /// 16 pt when hidden (Android `hudBottomClearance`).
@@ -223,7 +225,7 @@ struct WorldMovementPad: View {
             Button(action: toggleStyle) {
                 Image(systemName: bridge.movementControlStyle == .joystick
                     ? "video.fill" : "gamecontroller.fill")
-                    .font(.system(size: 18))
+                    .linkpointFont(18)
             }
             .buttonStyle(.bordered)
             .frame(minWidth: 48, minHeight: 48)
