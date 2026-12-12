@@ -706,18 +706,13 @@ struct LindenPaymentView: View {
                     if target.isResident == false && loadingPayPrice {
                         // Before PayPriceReply arrives, object presets
                         // + custom input stay HIDDEN (loading state).
-                        HStack {
-                            ProgressView()
-                            Text("Loading pay prices…")
-                                .font(.body)
-                                .foregroundStyle(.secondary)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .linkpointLoadingStatus("Loading pay prices")
-                        .accessibilityIdentifier("payment_pay_price_loading")
+                        AccessibleLoadingRow("Loading pay prices…")
+                            .accessibilityIdentifier("payment_pay_price_loading")
                     } else if target.isResident == false && payPriceLoadFailed && payPrice == nil {
-                        AccessibleErrorBanner(
-                            message: "The core has no pay-price request verb yet — the object’s prices cannot be read. Nothing was sent."
+                        AccessibleStatusBanner(
+                            "The core has no pay-price request verb yet — the object’s prices cannot be read. Nothing was sent.",
+                            role: .error,
+                            font: .body
                         )
                         HStack {
                             Spacer()
@@ -734,11 +729,13 @@ struct LindenPaymentView: View {
                             .accessibilityIdentifier("payment_retry_pay_price")
                         }
                     } else if target.isResident == false && payPrice?.isPayable == false {
-                        Text("This object has hidden all L$ payment buttons and custom input.")
-                            .font(.body)
-                            .foregroundStyle(.secondary)
-                            .linkpointPoliteStatus("This object has hidden all Linden dollar payment buttons and custom input.")
-                            .accessibilityIdentifier("payment_not_payable_message")
+                        AccessibleStatusBanner(
+                            "This object has hidden all L$ payment buttons and custom input.",
+                            role: .status,
+                            font: .body,
+                            announcement: "This object has hidden all Linden dollar payment buttons and custom input."
+                        )
+                        .accessibilityIdentifier("payment_not_payable_message")
                         HStack {
                             Spacer()
                             Button("Close", action: onDismiss)
@@ -809,6 +806,7 @@ struct LindenPaymentView: View {
                     .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                     .accessibilityLabel("Custom Linden dollar amount")
                     .accessibilityIdentifier("payment_custom_amount_input")
+                    .accessibilityHint(validationText ?? "")
                     .onChange(of: customInput) { _, newValue in
                         let clean = LindenPaymentModalDefaults.sanitizeDigitsInput(newValue)
                         if clean != newValue { customInput = clean }
@@ -830,7 +828,7 @@ struct LindenPaymentView: View {
                     }
             }
             if let issue = submitError ?? validationText {
-                AccessibleErrorBanner(message: issue)
+                AccessibleStatusBanner(issue, role: .error)
                     .accessibilityIdentifier("payment_validation_error")
             }
             HStack {
@@ -903,7 +901,7 @@ struct LindenPaymentView: View {
             .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
             .accessibilityIdentifier("payment_confirmation_summary")
             if let issue = submitError ?? validationText {
-                AccessibleErrorBanner(message: issue)
+                AccessibleStatusBanner(issue, role: .error)
                     .accessibilityIdentifier("payment_confirm_error")
             }
             HStack {
