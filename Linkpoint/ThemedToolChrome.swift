@@ -24,7 +24,7 @@
 // - dp → pt 1:1 (cycle-347 precedent: 48 dp → 48 pt).
 // - Colours come from `@Environment(\.linkpointTheme)` — the
 //   live `LinkpointTheme` (Theme.swift), never hardcoded.
-// - The accent is a `LinkpointAccent` slot, resolved through
+// - The accent is a `LinkpointTheme.LinkpointAccent` slot, resolved through
 //   `LinkpointTheme.onColor(for:)` — never a colour-equality
 //   match (Theme.swift's own rule; Swift has no cheap
 //   Color-identity for the slots).
@@ -41,12 +41,6 @@
 import SwiftUI
 
 // MARK: - Geometry model (pure, testable — no View code below this line owns state)
-
-/// `LinkpointRGB` (Theme.swift) carries no `Equatable`
-/// conformance; the geometry structs below compare by value,
-/// so this file adds it. No other staged or live file adds
-/// this conformance (checked this cycle).
-extension LinkpointRGB: Equatable {}
 
 // MARK: Corner radii
 
@@ -158,7 +152,7 @@ enum ThemedToolChromeGeometry {
     /// same switch, same fallback (`onPrimary` for primary and
     /// any custom accent). See Theme.swift's `onColor(for:)`.
     static func matchedOnColor(
-        for accentSlot: LinkpointAccent,
+        for accentSlot: LinkpointTheme.LinkpointAccent,
         scheme: LinkpointScheme,
         extra: LinkpointExtraColors
     ) -> LinkpointRGB {
@@ -180,7 +174,7 @@ enum ThemedToolChromeGeometry {
     /// adjust the preferred colour until it does.
     static func activeAccentForeground(
         accent: LinkpointRGB,
-        accentSlot: LinkpointAccent,
+        accentSlot: LinkpointTheme.LinkpointAccent,
         scheme: LinkpointScheme,
         extra: LinkpointExtraColors
     ) -> LinkpointRGB {
@@ -197,7 +191,7 @@ enum ThemedToolChromeGeometry {
     static func panelHeaderColors(
         navChrome: NavChrome,
         accent: LinkpointRGB,
-        accentSlot: LinkpointAccent,
+        accentSlot: LinkpointTheme.LinkpointAccent,
         scheme: LinkpointScheme,
         extra: LinkpointExtraColors
     ) -> ChromeColorPair {
@@ -362,7 +356,7 @@ enum ThemedToolChromeGeometry {
     static func hudChipColors(
         active: Bool,
         accent: LinkpointRGB,
-        accentSlot: LinkpointAccent,
+        accentSlot: LinkpointTheme.LinkpointAccent,
         navChrome: NavChrome,
         scheme: LinkpointScheme,
         extra: LinkpointExtraColors
@@ -493,7 +487,7 @@ extension LinkpointTheme {
     /// `onColor(for:)`. Primary and custom fall back to
     /// `primary`, exactly as Android's `activeAccentForeground`
     /// prefers `onPrimary` for those slots.
-    func accentRGB(for slot: LinkpointAccent) -> LinkpointRGB {
+    func accentRGB(for slot: LinkpointTheme.LinkpointAccent) -> LinkpointRGB {
         switch slot {
         case .primary, .custom: return scheme.primary
         case .secondary: return scheme.secondary
@@ -529,7 +523,7 @@ extension LinkpointTheme {
 struct ThemedToolPanel<Content: View>: View {
     var title: String
     var subtitle: String? = nil
-    var accentSlot: LinkpointAccent = .primary
+    var accentSlot: LinkpointTheme.LinkpointAccent = .primary
     var onClose: (() -> Void)? = nil
     @ViewBuilder var content: Content
 
@@ -597,7 +591,7 @@ struct ThemedToolPanel<Content: View>: View {
             if let onClose {
                 Button(action: onClose) {
                     Image(systemName: "xmark")
-                        .font(.system(size: 18))
+                        .linkpointFont(18)
                         .foregroundStyle(tint)
                 }
                 .frame(minWidth: 48, minHeight: 48)
@@ -607,9 +601,9 @@ struct ThemedToolPanel<Content: View>: View {
         }
     }
 
-    private func titleText(_ text: String, font: Font, weight: Font.Weight = .regular, tracking: CGFloat = 0) -> some View {
+    private func titleText(_ text: String, style: LinkpointTextStyle, weight: Font.Weight = .regular, tracking: CGFloat = 0) -> some View {
         Text(text)
-            .font(font)
+            .linkpointFont(style)
             .fontWeight(weight)
             .tracking(tracking)
             .foregroundStyle(header.foreground.color)
@@ -617,9 +611,9 @@ struct ThemedToolPanel<Content: View>: View {
             .accessibilityAddTraits(.isHeader)
     }
 
-    private func subtitleText(_ text: String, font: Font = .caption, color: Color? = nil, uppercase: Bool = false) -> some View {
+    private func subtitleText(_ text: String, style: LinkpointTextStyle = .caption, color: Color? = nil, uppercase: Bool = false) -> some View {
         Text(uppercase ? text.uppercased() : text)
-            .font(font)
+            .linkpointFont(style)
             .foregroundStyle(color ?? scheme.onSurfaceVariant.color)
     }
 
@@ -664,7 +658,7 @@ struct ThemedToolPanel<Content: View>: View {
                     // TIME by the branch itself (`title.uppercase()`),
                     // not via the pack flag — the two must not be
                     // conflated.
-                    titleText(title.uppercased(), font: .callout, weight: .bold, tracking: 1.6)
+                    titleText(title.uppercased(), style: .callout, weight: .bold, tracking: 1.6)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     closeButton(tint: header.foreground.color)
                 }
@@ -672,7 +666,7 @@ struct ThemedToolPanel<Content: View>: View {
                 .padding(.vertical, 6)
                 .background(accent.color)
                 if let subtitle {
-                    subtitleText(subtitle.uppercased(), font: .caption, color: scheme.secondary.color)
+                    subtitleText(subtitle.uppercased(), style: .caption, color: scheme.secondary.color)
                         .tracking(1.2)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 4)
@@ -696,7 +690,7 @@ struct ThemedToolPanel<Content: View>: View {
             HStack {
                 // T-6: "[ TITLE ]" uppercases at render time
                 // (`"[ ${title.uppercase()} ]"`), not via the pack flag.
-                titleText("[ \(title.uppercased()) ]", font: .callout, tracking: 1.1)
+                titleText("[ \(title.uppercased()) ]", style: .callout, tracking: 1.1)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 closeButton(tint: header.foreground.color)
             }
@@ -724,7 +718,7 @@ struct ThemedToolPanel<Content: View>: View {
                 .frame(height: 4)
             HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 0) {
-                    titleText(title.lowercased(), font: .title3, weight: .light)
+                    titleText(title.lowercased(), style: .title3, weight: .light)
                     if let subtitle {
                         subtitleText(
                             subtitle,
@@ -755,7 +749,7 @@ struct ThemedToolPanel<Content: View>: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 0) {
                         // T-6: uppercased at render time by the branch.
-                        titleText(title.uppercased(), font: .callout, tracking: 1.4)
+                        titleText(title.uppercased(), style: .callout, tracking: 1.4)
                         if let subtitle {
                             subtitleText(subtitle)
                         }
@@ -783,7 +777,7 @@ struct ThemedToolPanel<Content: View>: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 VStack(alignment: .leading, spacing: 0) {
-                    titleText(title, font: .title2)
+                    titleText(title, style: .title2)
                     if let subtitle {
                         subtitleText(subtitle)
                     }
@@ -820,7 +814,7 @@ struct ThemedToolPanel<Content: View>: View {
                     .frame(width: 10, height: 10)
                 VStack(alignment: .leading, spacing: 0) {
                     // T-6: uppercased at render time by the branch.
-                    titleText(title.uppercased(), font: .subheadline, tracking: 1.1)
+                    titleText(title.uppercased(), style: .subheadline, tracking: 1.1)
                     if let subtitle {
                         subtitleText(subtitle, color: orbitalAccentFg.color)
                     }
@@ -845,7 +839,7 @@ struct ThemedToolPanel<Content: View>: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 VStack(alignment: .leading, spacing: 0) {
-                    titleText(title, font: .subheadline)
+                    titleText(title, style: .subheadline)
                     if let subtitle {
                         subtitleText(subtitle)
                     }
@@ -876,7 +870,7 @@ struct ThemedToolPanel<Content: View>: View {
                     // T-6: title AND subtitle uppercase at render
                     // time by the branch (`title.uppercase()` /
                     // `subtitle.uppercase()`), not via the pack flag.
-                    titleText(title.uppercased(), font: .callout, weight: .bold, tracking: 1.4)
+                    titleText(title.uppercased(), style: .callout, weight: .bold, tracking: 1.4)
                     if let subtitle {
                         subtitleText(subtitle, uppercase: true)
                     }
@@ -913,7 +907,7 @@ struct ThemedToolPanel<Content: View>: View {
                 VStack(alignment: .leading, spacing: 0) {
                     titleText(
                         title,
-                        font: .headline,
+                        style: .headline,
                         weight: pack.navChrome == .m3Expressive ? .bold : .regular
                     )
                     if let subtitle {
@@ -953,7 +947,7 @@ struct ThemedHudChip: View {
     var label: String
     var systemImage: String? = nil
     var active: Bool = false
-    var accentSlot: LinkpointAccent = .primary
+    var accentSlot: LinkpointTheme.LinkpointAccent = .primary
     /// When non-nil the chip is selectable (Android's
     /// `selected` param): the `isSelected` trait is set and
     /// the tap haptic is `.selection`.
@@ -991,11 +985,11 @@ struct ThemedHudChip: View {
             HStack(spacing: 6) {
                 if let systemImage {
                     Image(systemName: systemImage)
-                        .font(.system(size: 16))
+                        .linkpointFont(16)
                         .foregroundStyle(colors.foreground.color)
                 }
                 Text(displayLabel)
-                    .font(.callout)
+                    .linkpointFont(.callout)
                     .fontWeight(isActive || pack.navChrome == .lcarsSplitFrame ? .bold : .semibold)
                     .tracking(pack.uppercaseHeaders ? 0.9 : 0)
                     .foregroundStyle(colors.foreground.color)
@@ -1058,7 +1052,7 @@ struct ThemedSectionTitle: View {
                         .frame(width: 3, height: 14)
                 case .bottomTerminal:
                     Text(">")
-                        .font(.callout)
+                        .linkpointFont(.callout)
                         .tracking(pack.headerLetterSpacing)
                         .foregroundStyle(scheme.primary.color)
                         .accessibilityHidden(true)
@@ -1066,7 +1060,7 @@ struct ThemedSectionTitle: View {
                     EmptyView()
                 }
                 Text(theme.header(title))
-                    .font(.callout)
+                    .linkpointFont(.callout)
                     .tracking(pack.headerLetterSpacing)
                     .foregroundStyle(sectionColor)
             }

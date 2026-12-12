@@ -589,7 +589,7 @@ private extension Array {
 /// confirmation review showing recipient name, object owner name,
 /// and exact L$ amount before transmitting `MoneyTransferRequest`.
 struct LindenPaymentView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     let target: PaymentTarget
     let onDismiss: () -> Void
 
@@ -648,10 +648,10 @@ struct LindenPaymentView: View {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(target.isResident ? "Recipient" : "Object")
-                                    .font(.caption)
+                                    .linkpointFont(.caption)
                                     .foregroundStyle(.secondary)
                                 Text(recipientName)
-                                    .font(.headline)
+                                    .linkpointFont(.headline)
                                     .lineLimit(2)
                                     .accessibilityLabel(
                                         recipientName == "—"
@@ -663,10 +663,10 @@ struct LindenPaymentView: View {
                             Spacer()
                             VStack(alignment: .trailing, spacing: 2) {
                                 Text("Your Balance")
-                                    .font(.caption)
+                                    .linkpointFont(.caption)
                                     .foregroundStyle(.secondary)
                                 Text(bridge.lindenBalance.map { "L$ \($0)" } ?? "L$ —")
-                                    .font(.headline)
+                                    .linkpointFont(.headline)
                                     .accessibilityLabel(
                                         bridge.lindenBalance.map { "\($0) Linden dollars" } ?? "Balance unavailable"
                                     )
@@ -685,11 +685,11 @@ struct LindenPaymentView: View {
                             Divider()
                             HStack {
                                 Text("Owner")
-                                    .font(.subheadline)
+                                    .linkpointFont(.subheadline)
                                     .foregroundStyle(.secondary)
                                 Spacer()
                                 Text(ownerDisplayName ?? "—")
-                                    .font(.body)
+                                    .linkpointFont(.body)
                                     .accessibilityLabel(ownerDisplayName ?? "Unknown owner")
                                     .accessibilityIdentifier("payment_owner_name")
                             }
@@ -701,18 +701,13 @@ struct LindenPaymentView: View {
                     if target.isResident == false && loadingPayPrice {
                         // Before PayPriceReply arrives, object presets
                         // + custom input stay HIDDEN (loading state).
-                        HStack {
-                            ProgressView()
-                            Text("Loading pay prices…")
-                                .font(.body)
-                                .foregroundStyle(.secondary)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .linkpointLoadingStatus("Loading pay prices")
-                        .accessibilityIdentifier("payment_pay_price_loading")
+                        AccessibleLoadingRow("Loading pay prices…")
+                            .accessibilityIdentifier("payment_pay_price_loading")
                     } else if target.isResident == false && payPriceLoadFailed && payPrice == nil {
-                        AccessibleErrorBanner(
-                            message: "The core has no pay-price request verb yet — the object’s prices cannot be read. Nothing was sent."
+                        AccessibleStatusBanner(
+                            "The core has no pay-price request verb yet — the object’s prices cannot be read. Nothing was sent.",
+                            role: .error,
+                            font: .body
                         )
                         HStack {
                             Spacer()
@@ -729,11 +724,13 @@ struct LindenPaymentView: View {
                             .accessibilityIdentifier("payment_retry_pay_price")
                         }
                     } else if target.isResident == false && payPrice?.isPayable == false {
-                        Text("This object has hidden all L$ payment buttons and custom input.")
-                            .font(.body)
-                            .foregroundStyle(.secondary)
-                            .linkpointPoliteStatus("This object has hidden all Linden dollar payment buttons and custom input.")
-                            .accessibilityIdentifier("payment_not_payable_message")
+                        AccessibleStatusBanner(
+                            "This object has hidden all L$ payment buttons and custom input.",
+                            role: .status,
+                            font: .body,
+                            announcement: "This object has hidden all Linden dollar payment buttons and custom input."
+                        )
+                        .accessibilityIdentifier("payment_not_payable_message")
                         HStack {
                             Spacer()
                             Button("Close", action: onDismiss)
@@ -774,8 +771,8 @@ struct LindenPaymentView: View {
         Group {
             if !presets.isEmpty {
                 Text(target.isResident ? "Quick Amounts" : "Vendor Amounts")
-                    .font(.headline)
-                    .accessibilityAddTraits(.isHeader)
+                    .linkpointFont(.headline)
+                    .linkpointHeading(.h2)
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 100))], spacing: 8) {
                     ForEach(presets, id: \.self) { amount in
                         AccessibleFilterChip(
@@ -801,6 +798,7 @@ struct LindenPaymentView: View {
                     .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                     .accessibilityLabel("Custom Linden dollar amount")
                     .accessibilityIdentifier("payment_custom_amount_input")
+                    .accessibilityHint(validationText ?? "")
                     .onChange(of: customInput) { _, newValue in
                         let clean = LindenPaymentModalDefaults.sanitizeDigitsInput(newValue)
                         if clean != newValue { customInput = clean }
@@ -821,7 +819,7 @@ struct LindenPaymentView: View {
                     }
             }
             if let issue = submitError ?? validationText {
-                AccessibleErrorBanner(message: issue)
+                AccessibleStatusBanner(issue, role: .error)
                     .accessibilityIdentifier("payment_validation_error")
             }
             HStack {
@@ -857,9 +855,9 @@ struct LindenPaymentView: View {
             let cleanNote = PaymentValidator.sanitizeDescription(paymentNote)
             VStack(alignment: .leading, spacing: 8) {
                 Text("Please confirm exact payment details")
-                    .font(.subheadline)
+                    .linkpointFont(.subheadline)
                     .bold()
-                    .accessibilityAddTraits(.isHeader)
+                    .linkpointHeading(.h2)
                 confirmationRow(
                     label: target.isResident ? "Recipient" : "Object",
                     value: recipientName,
@@ -893,7 +891,7 @@ struct LindenPaymentView: View {
             .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
             .accessibilityIdentifier("payment_confirmation_summary")
             if let issue = submitError ?? validationText {
-                AccessibleErrorBanner(message: issue)
+                AccessibleStatusBanner(issue, role: .error)
                     .accessibilityIdentifier("payment_confirm_error")
             }
             HStack {
@@ -926,11 +924,11 @@ struct LindenPaymentView: View {
     ) -> some View {
         HStack {
             Text(label)
-                .font(.footnote)
+                .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
             Spacer()
             Text(value)
-                .font(emphasize ? .headline : .body)
+                .linkpointFont(emphasize ? .headline : .body)
                 .bold(emphasize)
                 .lineLimit(2)
         }
@@ -992,7 +990,7 @@ struct LindenPaymentView: View {
 /// target; notices with no target are rows, not buttons.
 struct BalanceAndPaymentsView: View {
     var embeddedInNavigationStack: Bool = false
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @State private var noticeTarget: PaymentTarget?
@@ -1024,10 +1022,10 @@ struct BalanceAndPaymentsView: View {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Current Balance")
-                                    .font(.caption)
+                                    .linkpointFont(.caption)
                                     .foregroundStyle(.secondary)
                                 Text(LindenPaymentModalDefaults.balancePillLabel(for: bridge.lindenBalance))
-                                    .font(.title3)
+                                    .linkpointFont(.title3)
                                     .bold()
                                     .accessibilityIdentifier("balance_dialog_amount")
                             }
@@ -1055,11 +1053,12 @@ struct BalanceAndPaymentsView: View {
                     .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
 
                     Text("Session Payment Notices (\(bridge.paymentNotices.count))")
-                        .font(.headline)
+                        .linkpointFont(.headline)
+                        .linkpointHeading(.h2)
 
                     if bridge.paymentNotices.isEmpty {
                         Text("No payments yet this session.")
-                            .font(.body)
+                            .linkpointFont(.body)
                             .foregroundStyle(.secondary)
                             .padding(.vertical, 8)
                             .accessibilityIdentifier("balance_dialog_empty_notices")
@@ -1120,27 +1119,27 @@ struct BalanceAndPaymentsView: View {
         let row = VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Text(notice.targetName.isEmpty ? "—" : notice.targetName)
-                    .font(.body)
+                    .linkpointFont(.body)
                     .bold()
                     .lineLimit(1)
                 Spacer()
                 Text(signedAmount)
-                    .font(.headline)
+                    .linkpointFont(.headline)
                     .foregroundStyle(notice.status == .failed ? Color.red : Color.primary)
             }
             HStack {
                 Text(statusLabel + ownerSuffix(notice) + balanceSuffix(notice))
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
                 Spacer()
                 Text(timeText)
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             }
             let detail = notice.description.isEmpty ? notice.simulatorMessage : notice.description
             if !detail.isEmpty {
                 Text(detail)
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
             }
