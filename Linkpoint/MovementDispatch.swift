@@ -69,32 +69,11 @@
 
 import Foundation
 
-// MARK: - Single-pointer step constants (WorldScreen.kt, spec S11 / V11-V12)
-
-/// The portable step numbers for the world view's
-/// single-pointer controls (spec §4 S11): a tap is a
-/// 350 ms step nudge (turn step 0.28 rad per tap), a hold
-/// is continuous, and a zoom tap moves the camera 1.4 m.
-/// Kept in pure-Swift `MovementDispatch.swift` (rather than the UIKit-only
-/// `WorldInputFocus.swift`) so both `LinkpointCore` and `Linkpoint.app`
-/// share one canonical declaration.
-enum WorldStepInput {
-    /// A tap's step duration, in milliseconds
-    /// (`STEP_NUDGE_MS = 350`, `WorldScreen.kt`).
-    static let nudgeMs: Int = 350
-    /// One turn tap's orbit step, in radians
-    /// (`STEP_TURN_RAD = 0.28`, `WorldScreen.kt`).
-    static let turnStepRad: Float = 0.28
-    /// One zoom tap's camera move, in metres
-    /// (`CAMERA_ZOOM_STEP_METERS = 1.4`, `WorldScreen.kt`).
-    static let zoomStepMeters: Float = 1.4
-}
-
 // MARK: - Constants (WorldScreen.kt file tail + dispatch loop)
 
 /// The dispatch numbers for the W1–W2 rework. `WorldStepInput`
-/// (cycle 78) pins STEP_NUDGE_MS 350 / STEP_TURN_RAD 0.28 /
-/// CAMERA_ZOOM_STEP_METERS 1.4 above.
+/// (cycle 78, `WorldInput.swift`) pins STEP_NUDGE_MS 350 /
+/// STEP_TURN_RAD 0.28 / CAMERA_ZOOM_STEP_METERS 1.4.
 enum MovementDispatchConstants {
     /// Refresh cadence while input is held (WorldScreen.kt: the
     /// `moveRefreshAccumMs >= 96L` arm of `shouldDispatchMovement`).
@@ -117,26 +96,14 @@ enum MovementDispatchConstants {
 
 // MARK: - AutoPilot state (trunk `core/model/AutoPilotState`, B346-2)
 
-/// Convenience active-state defaults on `AutoPilotState` (defined in
-/// `RadarParity.swift`) for callers and tests that only distinguish
-/// active states from `.idle` (W1).
-extension AutoPilotState {
-    private static let placeholderTargetId =
-        UUID(uuidString: "00000000-0000-0000-0000-000000000000")!
-
-    static let following: AutoPilotState = .following(
-        targetId: placeholderTargetId,
-        targetName: "",
-        distanceMetres: 0
-    )
-
-    static let walkingTo: AutoPilotState = .walkingTo(
-        label: "",
-        targetX: 0,
-        targetY: 0,
-        targetZ: 0,
-        distanceMetres: 0
-    )
+/// Shell mirror of the trunk's `AutoPilotState` (Idle / Following /
+/// WalkingTo). Base has no AutoPilot file at all (`f251ca87`), so the
+/// bridge holds this locally until the base exposes it (B346-2).
+/// Only `.idle` gates the no-input yaw dispatch (W1).
+enum MovementAutoPilotState: Equatable {
+    case idle
+    case following
+    case walkingTo
 }
 
 // MARK: - Locomotion snapshot (trunk `AoLocomotionState`, B346-3)
@@ -357,9 +324,9 @@ enum MovementSessionApply {
     static func apply(
         _ state: MovementControlState,
         alwaysRun: Bool,
-        currentAutoPilot: AutoPilotState,
+        currentAutoPilot: MovementAutoPilotState,
         isSeated: Bool
-    ) -> (locomotion: MovementLocomotionState, autoPilot: AutoPilotState, isRunning: Bool, bodyYaw: Float) {
+    ) -> (locomotion: MovementLocomotionState, autoPilot: MovementAutoPilotState, isRunning: Bool, bodyYaw: Float) {
         var autoPilot = currentAutoPilot
         if !state.fromAutoPilot
             && (state.forward != 0 || state.strafe != 0 || state.up != 0 || state.turn != 0)

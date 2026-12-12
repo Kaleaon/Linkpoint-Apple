@@ -59,7 +59,7 @@ import SwiftUI
 /// bloom options. On: "Glowing faces bloom — bright faces soften
 /// into the scene". Off: "Off — no bloom post-processing".
 struct GlowSettingsView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
 
     var body: some View {
         Form {

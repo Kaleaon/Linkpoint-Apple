@@ -118,10 +118,9 @@ import UIKit
 
 // MARK: - Single-pointer step constants (WorldScreen.kt, spec S11 / V11-V12)
 
-// `WorldStepInput` lives in `MovementDispatch.swift` so pure-Swift
-// `LinkpointCore` builds (which exclude this UIKit file) can reference it
-// alongside `MovementDispatchLoop` without duplicating the declaration in
-// the Xcode app target.
+// `WorldStepInput` (pure-Swift step constants) lives in `WorldInput.swift`
+// so `LinkpointCore` (`MovementDispatch.swift`) can reference it without
+// pulling in UIKit-only focus/key-command code from this file.
 
 // MARK: - Pointer split (WorldRenderer.kt:397-410, 1659-1673)
 

@@ -77,13 +77,24 @@ final class WorldMapGridSearchTeleportTests: XCTestCase {
     }
 
     func testAppContentDispatcherBindTeleportHistory() {
-        let base = AppContentShellInputs(regionName: "Ahern", canGoBack: false, canGoForward: false)
+        let store = TeleportHistoryStore()
+        store.record(TeleportHistoryRecord(regionName: "Ahern", regionHandle: 1, x: 128, y: 128, z: 30))
+        store.record(TeleportHistoryRecord(regionName: "Morris", regionHandle: 2, x: 128, y: 128, z: 30))
+        store.record(TeleportHistoryRecord(regionName: "Sandbox", regionHandle: 3, x: 128, y: 128, z: 30))
+        _ = store.goBack() // current = Morris -> canGoBack = true, canGoForward = true
+
+        let base = AppContentShellInputs(
+            title: "Morris",
+            subtitle: "Second Life",
+            balance: "L$ 0",
+            canGoBack: false,
+            canGoForward: false
+        )
         var backCalled = false
         var forwardCalled = false
         let bound = AppContentDispatcher.bindTeleportHistory(
-            base,
-            canGoBack: true,
-            canGoForward: true,
+            to: base,
+            history: store,
             onTeleportBack: { backCalled = true },
             onTeleportForward: { forwardCalled = true }
         )

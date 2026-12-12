@@ -22,7 +22,7 @@ enum MapTabMode: String, CaseIterable, Identifiable {
 /// and the live Minimap strip behind a segmented mode switcher, plus a
 /// Search button opening the Places / Events / Groups directory sheet.
 struct MapTabView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @EnvironmentObject private var navigation: NavigationCoordinator
     @Environment(\.dismiss) private var dismiss
 
@@ -71,7 +71,7 @@ struct MapTabView: View {
             }
             .sheet(isPresented: $showingSearch) {
                 DirectorySearchSheet()
-                    .environmentObject(bridge)
+                    .environment(bridge)
                     .environmentObject(navigation)
             }
         }
@@ -83,7 +83,7 @@ struct MapTabView: View {
 /// tiles (`MapTileLoader` + `waterColor` fallback), teleport history
 /// Back/Forward buttons, and tap-to-inspect region card.
 struct WorldMapView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @EnvironmentObject private var navigation: NavigationCoordinator
     @Environment(\.scenePhase) private var scenePhase
 
@@ -230,7 +230,7 @@ struct WorldMapView: View {
 
                             if let block, !block.name.isEmpty {
                                 Text(block.name)
-                                    .font(.caption2)
+                                    .linkpointFont(.caption2)
                                     .lineLimit(1)
                                     .foregroundStyle(.white)
                                     .padding(.horizontal, 4)
@@ -355,21 +355,22 @@ struct WorldMapView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(regionName)
-                        .font(.headline)
+                        .linkpointFont(.headline)
+                        .linkpointHeading(.h2)
                     HStack(spacing: 8) {
                         Text("(\(tap.localX), \(tap.localY), 25)")
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                         if let rating {
                             Text(rating)
-                                .font(.caption)
+                                .linkpointFont(.caption)
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)
                                 .background(.quaternary, in: Capsule())
                         }
                         if let agents = tap.block?.agents, agents > 0 {
                             Text("\(agents) online")
-                                .font(.caption)
+                                .linkpointFont(.caption)
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -402,7 +403,7 @@ struct WorldMapView: View {
             }
             if let notice = navigation.lastNavigationNotice, !notice.isEmpty {
                 Text(notice)
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             }
         }
@@ -437,7 +438,7 @@ struct WorldMapView: View {
 // MARK: - Directory Search & Inspectors (Places, Events, Groups)
 
 struct DirectorySearchSheet: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @EnvironmentObject private var navigation: NavigationCoordinator
     @Environment(\.dismiss) private var dismiss
 
@@ -488,15 +489,15 @@ struct DirectorySearchSheet: View {
                 case .place(let place):
                     PlaceInspectorSheet(place: place)
                         .environmentObject(navigation)
-                        .environmentObject(bridge)
+                        .environment(bridge)
                 case .event(let event):
                     EventInspectorSheet(event: event)
                         .environmentObject(navigation)
-                        .environmentObject(bridge)
+                        .environment(bridge)
                 case .group(let group):
                     GroupInspectorSheet(group: group)
                         .environmentObject(navigation)
-                        .environmentObject(bridge)
+                        .environment(bridge)
                 }
             }
         }
@@ -539,13 +540,13 @@ struct DirectorySearchSheet: View {
                 } label: {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(place.name)
-                            .font(.headline)
+                            .linkpointFont(.headline)
                         HStack(spacing: 8) {
                             Text(place.simName.isEmpty ? "Unknown region" : place.simName)
-                                .font(.caption)
+                                .linkpointFont(.caption)
                                 .foregroundStyle(.secondary)
                             Text(MapSearchTeleportPolicy.ratingName(access: place.coords.access))
-                                .font(.caption2)
+                                .linkpointFont(.caption2)
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)
                                 .background(.quaternary, in: Capsule())
@@ -570,9 +571,9 @@ struct DirectorySearchSheet: View {
                 } label: {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(event.name)
-                            .font(.headline)
+                            .linkpointFont(.headline)
                         Text("\(event.dateString) · \(event.simName)")
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     }
                     .frame(minHeight: 44, alignment: .leading)
@@ -594,9 +595,9 @@ struct DirectorySearchSheet: View {
                 } label: {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(group.name)
-                            .font(.headline)
+                            .linkpointFont(.headline)
                         Text("\(group.memberCount) members\(group.membershipFee > 0 ? " · L$\(group.membershipFee)" : " · Free")")
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     }
                     .frame(minHeight: 44, alignment: .leading)
@@ -617,9 +618,11 @@ struct PlaceInspectorSheet: View {
         NavigationStack {
             Form {
                 Section("Place") {
-                    Text(place.name).font(.headline)
+                    Text(place.name)
+                        .linkpointFont(.headline)
+                        .linkpointHeading(.h2)
                     if !place.description.isEmpty {
-                        Text(place.description).font(.body)
+                        Text(place.description).linkpointFont(.body)
                     }
                     LabeledContent("Region", value: place.simName.isEmpty ? "Unknown" : place.simName)
                     LabeledContent("Maturity", value: MapSearchTeleportPolicy.ratingName(access: coords.access))
@@ -673,9 +676,11 @@ struct EventInspectorSheet: View {
         NavigationStack {
             Form {
                 Section("Event") {
-                    Text(event.name).font(.headline)
+                    Text(event.name)
+                        .linkpointFont(.headline)
+                        .linkpointHeading(.h2)
                     if !event.description.isEmpty {
-                        Text(event.description).font(.body)
+                        Text(event.description).linkpointFont(.body)
                     }
                     LabeledContent("Category", value: event.category)
                     LabeledContent("When", value: event.dateString)
@@ -725,9 +730,11 @@ struct GroupInspectorSheet: View {
         NavigationStack {
             Form {
                 Section("Group") {
-                    Text(group.name).font(.headline)
+                    Text(group.name)
+                        .linkpointFont(.headline)
+                        .linkpointHeading(.h2)
                     if !group.charter.isEmpty {
-                        Text(group.charter).font(.body)
+                        Text(group.charter).linkpointFont(.body)
                     }
                     LabeledContent("Members", value: "\(group.memberCount)")
                     LabeledContent("Enrollment", value: group.openEnrollment ? "Open" : "Invite only")

@@ -46,10 +46,8 @@
 
 import Foundation
 
-/// Quaternion delta for local-avatar bone rotation overrides.
-/// Defined here while `Poser.swift` remains uncommitted so
-/// `PoseRiggedUnifyPolicy` and `PoseRiggedUnifyPolicyTests` compile
-/// cleanly in both `LinkpointCore` and `Linkpoint.app`.
+/// Quaternion rotation delta used by `PoseRiggedUnifyPolicy.SelfPoserOverrides`
+/// (matches the `PoserQuat(x:y:z:w:)` shape from the staged Poser surface).
 struct PoserQuat: Equatable, Hashable, Sendable {
     var x: Float
     var y: Float

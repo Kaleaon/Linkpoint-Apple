@@ -5,7 +5,7 @@ import SwiftUI
 
 /// Destination view for `MoreScreen.gridSearch` and the World Map search toolbar button.
 struct GridSearchView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.linkpointTheme) private var theme
     @Environment(\.dismiss) private var dismiss
 
@@ -20,7 +20,7 @@ struct GridSearchView: View {
                 searchBar
                 if let status = bridge.gridSearchStatusMessage, !status.isEmpty {
                     Text(status)
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 16)
@@ -39,7 +39,7 @@ struct GridSearchView: View {
             }
             .sheet(item: $activeInspector) { selection in
                 GridSearchInspectorSheet(selection: selection)
-                    .environmentObject(bridge)
+                    .environment(bridge)
             }
             .onAppear {
                 bridge.performGridSearch(tab: selectedTab, query: queryText)
@@ -120,9 +120,9 @@ struct GridSearchView: View {
                             } label: {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(place.name)
-                                        .font(.headline)
+                                        .linkpointFont(.headline)
                                     Text("\(place.simName) · \(place.directoryCoords.maturityLabel)")
-                                        .font(.subheadline)
+                                        .linkpointFont(.subheadline)
                                         .foregroundStyle(.secondary)
                                 }
                                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -142,15 +142,15 @@ struct GridSearchView: View {
                                 HStack {
                                     VStack(alignment: .leading, spacing: 4) {
                                         Text(person.displayName)
-                                            .font(.headline)
+                                            .linkpointFont(.headline)
                                         Text(person.isOnline ? "Online" : "Offline")
-                                            .font(.subheadline)
+                                            .linkpointFont(.subheadline)
                                             .foregroundStyle(.secondary)
                                     }
                                     Spacer()
                                     if person.isFriend {
                                         Text("Friend")
-                                            .font(.caption)
+                                            .linkpointFont(.caption)
                                             .padding(.horizontal, 8)
                                             .padding(.vertical, 3)
                                             .background(.quaternary, in: Capsule())
@@ -172,9 +172,9 @@ struct GridSearchView: View {
                             } label: {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(event.name)
-                                        .font(.headline)
+                                        .linkpointFont(.headline)
                                     Text("\(event.category) · \(event.simName) · \(event.directoryCoords.maturityLabel)")
-                                        .font(.subheadline)
+                                        .linkpointFont(.subheadline)
                                         .foregroundStyle(.secondary)
                                 }
                                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -194,15 +194,15 @@ struct GridSearchView: View {
                                 HStack {
                                     VStack(alignment: .leading, spacing: 4) {
                                         Text(group.name)
-                                            .font(.headline)
+                                            .linkpointFont(.headline)
                                         Text("\(group.memberCount) members · \(group.openEnrollment ? (group.membershipFee > 0 ? "L$ \(group.membershipFee) fee" : "Free to join") : "Invite only")")
-                                            .font(.subheadline)
+                                            .linkpointFont(.subheadline)
                                             .foregroundStyle(.secondary)
                                     }
                                     Spacer()
                                     if group.isMember {
                                         Text("Member")
-                                            .font(.caption)
+                                            .linkpointFont(.caption)
                                             .padding(.horizontal, 8)
                                             .padding(.vertical, 3)
                                             .background(.quaternary, in: Capsule())
@@ -221,7 +221,7 @@ struct GridSearchView: View {
 
     private func emptyStateRow(_ message: String) -> some View {
         Text(message)
-            .font(.subheadline)
+            .linkpointFont(.subheadline)
             .foregroundStyle(.secondary)
             .padding(.vertical, 12)
     }
@@ -231,7 +231,7 @@ struct GridSearchView: View {
 
 /// Detail inspector sheet for a Place, Person, Event, or Group search result.
 struct GridSearchInspectorSheet: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.dismiss) private var dismiss
 
     let selection: GridSearchInspectorSelection
@@ -256,7 +256,7 @@ struct GridSearchInspectorSheet: View {
 
                     if let feedbackMessage {
                         Text(feedbackMessage)
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                             .accessibilityLabel("Status: \(feedbackMessage)")
                     }
@@ -311,11 +311,11 @@ struct GridSearchInspectorSheet: View {
         let teleport = place.inspectorTeleport
         return VStack(alignment: .leading, spacing: 12) {
             Text(place.name)
-                .font(.title2)
-                .fontWeight(.semibold)
+                .linkpointFont(.title2, weight: .semibold)
+                .linkpointHeading(.h2)
             if !place.description.isEmpty {
                 Text(place.description)
-                    .font(.body)
+                    .linkpointFont(.body)
             }
             LabeledContent("Region", value: place.simName.isEmpty ? "Unknown" : place.simName)
             LabeledContent("Rating", value: coords.maturityLabel)
@@ -347,8 +347,8 @@ struct GridSearchInspectorSheet: View {
     private func personInspector(_ person: GridSearchPersonResult) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(person.displayName)
-                .font(.title2)
-                .fontWeight(.semibold)
+                .linkpointFont(.title2, weight: .semibold)
+                .linkpointHeading(.h2)
             if !person.username.isEmpty && person.username != person.displayName {
                 LabeledContent("Username", value: person.username)
             }
@@ -356,7 +356,7 @@ struct GridSearchInspectorSheet: View {
             LabeledContent("Relationship", value: person.isFriend ? "Friend" : "Resident")
             if !person.about.isEmpty {
                 Text(person.about)
-                    .font(.body)
+                    .linkpointFont(.body)
             }
         }
     }
@@ -368,11 +368,11 @@ struct GridSearchInspectorSheet: View {
         let teleport = event.inspectorTeleport
         return VStack(alignment: .leading, spacing: 12) {
             Text(event.name)
-                .font(.title2)
-                .fontWeight(.semibold)
+                .linkpointFont(.title2, weight: .semibold)
+                .linkpointHeading(.h2)
             if !event.description.isEmpty {
                 Text(event.description)
-                    .font(.body)
+                    .linkpointFont(.body)
             }
             LabeledContent("Category", value: event.category)
             if !event.dateText.isEmpty {
@@ -409,11 +409,11 @@ struct GridSearchInspectorSheet: View {
         )
         return VStack(alignment: .leading, spacing: 12) {
             Text(group.name)
-                .font(.title2)
-                .fontWeight(.semibold)
+                .linkpointFont(.title2, weight: .semibold)
+                .linkpointHeading(.h2)
             if !group.charter.isEmpty {
                 Text(group.charter)
-                    .font(.body)
+                    .linkpointFont(.body)
             }
             LabeledContent("Members", value: "\(group.memberCount)")
             LabeledContent("Enrollment", value: group.openEnrollment ? "Open" : "Invite only")

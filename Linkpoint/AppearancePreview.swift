@@ -125,12 +125,12 @@ struct LiveDesignPreviewCard: View {
             #endif
             VStack(alignment: .leading, spacing: 4) {
                 Text(Self.previewTitle(layout: layout, palette: palette))
-                    .font(.subheadline)
+                    .linkpointFont(.subheadline)
                     .fontWeight(.bold)
                     .foregroundStyle(theme.scheme.primary.color)
                     .lineLimit(1)
                 Text(layout.subtitle)
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                     .lineLimit(2)
                 HStack(spacing: 6) {
@@ -190,7 +190,7 @@ private struct AppearancePreviewBadge: View {
         let bg = ColorContrast.blend(theme.scheme.surfaceContainerHigh, accent, 0.24)
         let fg = ColorContrast.ensureMinContrast(fg: accent, bg: bg)
         Text(layout.uppercaseHeaders ? text.uppercased() : text)
-            .font(.caption)
+            .linkpointFont(.caption)
             .fontWeight(.semibold)
             .tracking(layout.uppercaseHeaders ? 0.9 : 0.2)
             .foregroundStyle(fg.color)

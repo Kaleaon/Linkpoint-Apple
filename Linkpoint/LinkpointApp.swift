@@ -26,7 +26,7 @@ import SwiftUI
 
 @main
 struct LinkpointApp: App {
-    @StateObject private var bridge = SessionBridge()
+    @State private var bridge = SessionBridge()
     @StateObject private var navigationCoordinator = NavigationCoordinator()
     /// D261 client-side AO (mirror cycle 339, fork (b)): the
     /// per-account profile store + the live session adapter.
@@ -40,7 +40,7 @@ struct LinkpointApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
-                .environmentObject(bridge)
+                .environment(bridge)
                 .environmentObject(navigationCoordinator)
                 .environmentObject(clientAoStore)
                 .environmentObject(clientAoAdapter)
@@ -98,7 +98,12 @@ struct LinkpointApp: App {
                 // 43): the saved shell multiplier, published
                 // for scaled surfaces to read. System (1.0)
                 // leaves Dynamic Type alone; Large / Extra
-                // Large scale on top of it.
+                // Large scale on top of it. `.linkpointFont(.body)`
+                // sits inside the environment provider so it
+                // reads the live multiplier and cascades scaled
+                // body text to unstyled Text, Toggle, Picker,
+                // Button, and LabeledContent controls.
+                .linkpointFont(.body)
                 .environment(\.linkpointTextScale, bridge.accessibilitySettings.textScale.multiplier)
                 // Accessibility reduce motion (U-74): the saved
                 // in-app reduce-motion toggle, published for UI
@@ -131,7 +136,7 @@ struct LinkpointApp: App {
 /// and the toggle takes effect at the next login, never
 /// mid-session (D-O2-1/D-O2-2).
 struct ContentView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
 
     var body: some View {
         Group {
@@ -180,7 +185,7 @@ struct ContentView: View {
 /// and enforces touch-first >= 44 pt tap targets.
 private struct ReconnectRecoveryBannerView: View {
     let disconnected: DisconnectedSession
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.linkpointTheme) private var theme
     @State private var password = ""
     @State private var mfaCode = ""
@@ -209,19 +214,20 @@ private struct ReconnectRecoveryBannerView: View {
                         .foregroundStyle(.orange)
                 }
                 Text("settings.reconnect_grid")
-                    .font(.headline)
+                    .linkpointFont(.headline)
+                    .linkpointHeading(.h2)
                     .accessibilityIdentifier("reconnect_banner_title")
             }
 
             if let reasonKey = disconnected.reasonKey {
                 Text(LocalizedStringKey(reasonKey))
-                    .font(.subheadline)
+                    .linkpointFont(.subheadline)
                     .foregroundStyle(.secondary)
             }
 
             if let errorMessage = disconnected.errorMessage, !errorMessage.isEmpty {
                 Text(errorMessage)
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.red)
                     .accessibilityIdentifier("reconnect_banner_error")
             }
@@ -305,16 +311,17 @@ private struct ReconnectingView: View {
             ProgressView()
                 .controlSize(.large)
             Text(statusText)
-                .font(.title2.weight(.semibold))
+                .linkpointFont(.title2)
+                .fontWeight(.semibold)
                 .accessibilityIdentifier("reconnecting_status_text")
             if attempt > 0 {
                 Text("Attempt \(attempt) of \(maxAttempts) — returning to your last location")
-                    .font(.subheadline)
+                    .linkpointFont(.subheadline)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
             } else {
                 Text("Restoring your session at your last location")
-                    .font(.subheadline)
+                    .linkpointFont(.subheadline)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
             }
@@ -353,7 +360,7 @@ private final class DockedWindowRef {
 /// this VM, Apple proof pending.
 struct DockedSessionHost: View {
     @StateObject private var window: DockedSessionWindow
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
 
     init(layoutPackKey: String) {
         // The window is built once per host identity. The
@@ -515,7 +522,7 @@ enum SettingsDestination: Hashable {
 /// sheet so active sheets or Settings navigation never suppress live
 /// prompts.
 struct SessionPromptPresenter<Content: View>: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @Binding var activeToolSheet: ActiveToolSheet?
     @Binding var isWaitingForToolSheetDismiss: Bool
     @ViewBuilder let content: () -> Content
@@ -702,7 +709,7 @@ struct SessionPromptPresenter<Content: View>: View {
 /// and a root `SessionPromptPresenter` for live prompts.
 struct ConnectedView: View {
     let session: ConnectedSession
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @EnvironmentObject private var navigationCoordinator: NavigationCoordinator
     @EnvironmentObject private var clientAoStore: ClientAoStore
     @EnvironmentObject private var clientAoAdapter: ClientAoSessionAdapter
@@ -785,8 +792,8 @@ struct ConnectedView: View {
                         selectedTab = .inventory
                     } label: {
                         Text(LindenPaymentModalDefaults.balancePillLabel(for: bridge.lindenBalance))
-                            .font(.subheadline.weight(.semibold))
-                            .monospacedDigit()
+                            .linkpointFont(.subheadline, monospacedDigit: true)
+                            .fontWeight(.semibold)
                             .foregroundStyle(theme.scheme.primary.color)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 5)
@@ -854,7 +861,8 @@ struct ConnectedView: View {
     private var worldToolsBar: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("World Tools")
-                .font(.headline)
+                .linkpointFont(.headline)
+                .linkpointHeading(.h2)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     Button("Radar") { activeToolSheet = .radar }
@@ -1091,38 +1099,38 @@ struct ConnectedView: View {
                         }
                     }
             }
-            .environmentObject(bridge)
+            .environment(bridge)
             .environmentObject(navigationCoordinator)
         case .minimap:
             MapTabView()
-                .environmentObject(bridge)
+                .environment(bridge)
                 .environmentObject(navigationCoordinator)
         case .gridSearch:
             GridSearchView()
-                .environmentObject(bridge)
+                .environment(bridge)
         case .camera:
             CameraView()
         case .director:
             DirectorView()
         case .textMode:
             TextModeView()
-                .environmentObject(bridge)
+                .environment(bridge)
                 .environmentObject(navigationCoordinator)
         case .gestures:
             GesturesView()
         case .outfits:
             OutfitsView()
-                .environmentObject(bridge)
+                .environment(bridge)
         case .macroConsole:
             MacroConsoleView()
         case .localRegion:
             LocalRegionView()
         case .quickPrefs:
             QuickPrefsView()
-                .environmentObject(bridge)
+                .environment(bridge)
         case .chatLogs:
             ChatLogHistoryView()
-                .environmentObject(bridge)
+                .environment(bridge)
         }
     }
 
@@ -1141,7 +1149,7 @@ struct ConnectedView: View {
 struct ConnectedSettingsHubView: View {
     let session: ConnectedSession
     @Binding var path: [SettingsDestination]
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @EnvironmentObject private var clientAoStore: ClientAoStore
     @EnvironmentObject private var clientAoAdapter: ClientAoSessionAdapter
 
@@ -1232,12 +1240,12 @@ struct ConnectedSettingsHubView: View {
         switch destination {
         case .graphicsQuality:
             GraphicsSettingsView(embeddedInNavigationStack: true)
-                .environmentObject(bridge)
+                .environment(bridge)
         case .assetStreaming:
             AssetStreamingView(embeddedInNavigationStack: true)
         case .cache:
             CacheSettingsView(embeddedInNavigationStack: true)
-                .environmentObject(bridge)
+                .environment(bridge)
         case .controls:
             WorldInputSettingsView(
                 controller: bridge.worldInputController,
@@ -1282,10 +1290,10 @@ struct ConnectedSettingsHubView: View {
             DockedLayoutSettingsView()
         case .backgroundSession:
             BackgroundSessionSettingsView(embeddedInNavigationStack: true)
-                .environmentObject(bridge)
+                .environment(bridge)
         case .savedAccounts:
             SavedAccountsSheet(embeddedInNavigationStack: true)
-                .environmentObject(bridge)
+                .environment(bridge)
         }
     }
 }
@@ -1337,7 +1345,7 @@ private enum SessionShellSheet: Identifiable {
 /// script dialogs, L$ payments, and external SLurl confirmation).
 struct SessionShellHost: View {
     let session: ConnectedSession
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @EnvironmentObject private var navigationCoordinator: NavigationCoordinator
     @EnvironmentObject private var clientAoStore: ClientAoStore
     @EnvironmentObject private var clientAoAdapter: ClientAoSessionAdapter
@@ -1527,28 +1535,28 @@ struct SessionShellHost: View {
         switch sheet {
         case .balance:
             BalanceAndPaymentsView()
-                .environmentObject(bridge)
+                .environment(bridge)
         case .appearance:
             AppearanceView()
-                .environmentObject(bridge)
+                .environment(bridge)
         case .presenceSettings:
             PresenceSettingsView(config: bridge.presenceConfig)
-                .environmentObject(bridge)
+                .environment(bridge)
         case .savedAccounts:
             SavedAccountsSheet()
-                .environmentObject(bridge)
+                .environment(bridge)
         case .inventory:
             InventoryView()
-                .environmentObject(bridge)
+                .environment(bridge)
         case .groups:
             GroupChatView()
-                .environmentObject(bridge)
+                .environment(bridge)
         case .gestures:
             GesturesView()
-                .environmentObject(bridge)
+                .environment(bridge)
         case .assetUpload:
             AssetUploadView()
-                .environmentObject(bridge)
+                .environment(bridge)
         case .controls:
             NavigationStack {
                 WorldInputSettingsView(controller: bridge.worldInputController) { next in
@@ -1557,19 +1565,19 @@ struct SessionShellHost: View {
             }
         case .diagnostics:
             DiagnosticsSummaryView(regionName: session.regionName ?? "")
-                .environmentObject(bridge)
+                .environment(bridge)
         case .sound:
             VoiceModerationView()
-                .environmentObject(bridge)
+                .environment(bridge)
         case .settings:
             SettingsHubView(session: session)
-                .environmentObject(bridge)
+                .environment(bridge)
                 .environmentObject(navigationCoordinator)
                 .environmentObject(clientAoStore)
                 .environmentObject(clientAoAdapter)
         case .graphicsSettings:
             GraphicsSettingsView()
-                .environmentObject(bridge)
+                .environment(bridge)
         case .unavailable(let notice):
             UnavailableFeatureSheetView(notice: notice)
         }
@@ -1677,7 +1685,7 @@ private enum SettingsHubSheet: String, Identifiable {
 /// `ConnectedView` so zero capabilities are hidden by the six-tab shell.
 struct SettingsHubView: View {
     let session: ConnectedSession
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @EnvironmentObject private var navigationCoordinator: NavigationCoordinator
     @EnvironmentObject private var clientAoStore: ClientAoStore
     @EnvironmentObject private var clientAoAdapter: ClientAoSessionAdapter
@@ -1800,7 +1808,7 @@ struct SettingsHubView: View {
                 Label(title, systemImage: systemImage)
                 Spacer()
                 Image(systemName: "chevron.right")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             }
             .frame(minHeight: 44)
@@ -1815,39 +1823,39 @@ struct SettingsHubView: View {
         switch sheet {
         case .appearance:
             AppearanceView()
-                .environmentObject(bridge)
+                .environment(bridge)
         case .language:
             LanguageSettingsView()
-                .environmentObject(bridge)
+                .environment(bridge)
         case .accessibility:
             AccessibilitySettingsView()
-                .environmentObject(bridge)
+                .environment(bridge)
         case .dockedLayout:
             NavigationStack { DockedLayoutSettingsView() }
         case .graphics:
             GraphicsSettingsView()
-                .environmentObject(bridge)
+                .environment(bridge)
         case .shadowDetail:
             SpotShadowView()
-                .environmentObject(bridge)
+                .environment(bridge)
         case .glow:
             GlowSettingsView()
-                .environmentObject(bridge)
+                .environment(bridge)
         case .lod:
             LodSettingsView()
-                .environmentObject(bridge)
+                .environment(bridge)
         case .motionSmoothing:
             MotionInterpolationView()
-                .environmentObject(bridge)
+                .environment(bridge)
         case .assetStreaming:
             AssetStreamingView()
-                .environmentObject(bridge)
+                .environment(bridge)
         case .quickPrefs:
             QuickPrefsView()
-                .environmentObject(bridge)
+                .environment(bridge)
         case .camera:
             CameraView()
-                .environmentObject(bridge)
+                .environment(bridge)
         case .controls:
             NavigationStack {
                 WorldInputSettingsView(controller: bridge.worldInputController) { next in
@@ -1858,63 +1866,63 @@ struct SettingsHubView: View {
             ClientAoSettingsView(store: clientAoStore, adapter: clientAoAdapter)
         case .gestures:
             GesturesView()
-                .environmentObject(bridge)
+                .environment(bridge)
         case .minimap:
             MapTabView()
-                .environmentObject(bridge)
+                .environment(bridge)
                 .environmentObject(navigationCoordinator)
         case .groups:
             GroupChatView()
-                .environmentObject(bridge)
+                .environment(bridge)
         case .chatLogs:
             ChatLogHistoryView()
-                .environmentObject(bridge)
+                .environment(bridge)
         case .omnifilter:
             OmnifilterSettingsView()
-                .environmentObject(bridge)
+                .environment(bridge)
         case .voiceModeration:
             VoiceModerationView()
-                .environmentObject(bridge)
+                .environment(bridge)
         case .privacy:
             RecordingConsentView()
-                .environmentObject(bridge)
+                .environment(bridge)
         case .macroConsole:
             MacroConsoleView()
-                .environmentObject(bridge)
+                .environment(bridge)
         case .textMode:
             TextModeView()
-                .environmentObject(bridge)
+                .environment(bridge)
                 .environmentObject(navigationCoordinator)
         case .director:
             DirectorView()
-                .environmentObject(bridge)
+                .environment(bridge)
         case .assetUpload:
             AssetUploadView()
-                .environmentObject(bridge)
+                .environment(bridge)
         case .balance:
             BalanceAndPaymentsView()
-                .environmentObject(bridge)
+                .environment(bridge)
         case .inventory:
             InventoryView()
-                .environmentObject(bridge)
+                .environment(bridge)
         case .presenceSettings:
             PresenceSettingsView(config: bridge.presenceConfig)
-                .environmentObject(bridge)
+                .environment(bridge)
         case .savedAccounts:
             SavedAccountsSheet()
-                .environmentObject(bridge)
+                .environment(bridge)
         case .diagnostics:
             DiagnosticsSummaryView(regionName: session.regionName ?? "")
-                .environmentObject(bridge)
+                .environment(bridge)
         case .bugReports:
             BugReportsView()
-                .environmentObject(bridge)
+                .environment(bridge)
         case .localRegion:
             LocalRegionView()
-                .environmentObject(bridge)
+                .environment(bridge)
         case .cache:
             CacheSettingsView()
-                .environmentObject(bridge)
+                .environment(bridge)
         case .updates:
             UpdateSettingsView(controller: bridge.updates)
         }
@@ -1935,20 +1943,21 @@ struct UnavailableFeatureSheetView: View {
             VStack(spacing: 16) {
                 Spacer()
                 Image(systemName: notice.sfSymbol)
-                    .font(.system(size: 44))
+                    .linkpointFont(44)
                     .foregroundStyle(theme.scheme.primary.color)
                     .accessibilityHidden(true)
                 Text(notice.title)
-                    .font(.title2.weight(.semibold))
+                    .linkpointFont(.title2)
+                    .fontWeight(.semibold)
                     .multilineTextAlignment(.center)
                 if !notice.subtitle.isEmpty {
                     Text(notice.subtitle)
-                        .font(.subheadline)
+                        .linkpointFont(.subheadline)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                 }
                 Text(notice.message)
-                    .font(.body)
+                    .linkpointFont(.body)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 24)
