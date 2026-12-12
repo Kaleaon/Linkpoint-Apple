@@ -525,6 +525,10 @@ final class VoiceStore {
 
     @discardableResult
     func acceptIncomingVoiceCall(callId: String? = nil) -> [IncomingVoiceCallEvent482] {
+        guard supportsIncomingVoiceCallSignaling else {
+            voiceStatusMessage = "Incoming voice call signaling is not yet available in linkpoint-base."
+            return []
+        }
         let events = incomingCallLifecycle.accept(callId: callId)
         ringingIncomingCall = incomingCallLifecycle.ringing
         for event in events {

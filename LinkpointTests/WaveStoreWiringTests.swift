@@ -58,7 +58,7 @@ final class WaveStoreWiringTests: XCTestCase {
         XCTAssertEqual(wearPlan, .outfitOnly(folderA.uuidString))
 
         let bomChip = store.bomChipKind(forSlotCode: nil)
-        XCTAssertEqual(bomChip, .none)
+        XCTAssertEqual(bomChip, .statusOnly)
     }
 
     // MARK: - Wave 2: SocialChatStore & VoiceStore
