@@ -53,7 +53,8 @@ struct BugReportsView: View {
                         get: { bridge.diagnosticsAutoSend },
                         set: { bridge.setDiagnosticsAutoSend($0) }
                     ))
-                    Text(L10n.Shell.Diagnostics.defaultOnJoeSOrder.key)
+                    // Default ON (Joe's order); turning off keeps reports queued locally.
+                    Text(LocalizedStringKey("diagnostics.reports.auto_send_note"))
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                     TextField(L10n.Shell.Diagnostics.endpointOverrideEmptyDefault.key, text: Binding(

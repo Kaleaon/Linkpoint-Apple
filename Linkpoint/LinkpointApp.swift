@@ -712,7 +712,7 @@ struct DockedSessionHost: View {
         [
             "world_3d": DockedPanelBuilder(ownsNavigationStack: false) {
                 AnyView(
-                    Text(L10n.Shell.Connected.the3dWorldViewLands.key)
+                    Text(LocalizedStringKey("world.placeholder.coming_soon"))
                         .linkpointFont(.body)
                         .accessibilityLabel(L10n.Shell.Connected.worldPlaceholderA11y.key)
                         .linkpointScreenSurface())
@@ -2045,7 +2045,7 @@ struct ConnectedView: View {
         // world view lands, the same key tears the old engine down
         // and mounts the new one on a backend change.
         Group {
-            Text(L10n.Shell.Connected.the3dWorldViewLands.key)
+            Text(LocalizedStringKey("world.placeholder.coming_soon"))
                 .linkpointFont(13)
                 .foregroundStyle(.secondary)
             if bridge.renderBackendStatus.showFallbackBanner {

@@ -625,7 +625,6 @@ public enum LocalizedStrings {
             public static let fov = L10nKey(rawValue: "shell.camera.fov")
             public static let leapGetcameraReadOnlyNo = L10nKey(rawValue: "shell.camera.leap_getcamera_read_only_no")
             public static let mode = L10nKey(rawValue: "shell.camera.mode")
-            public static let modeSwitchingNeedsThe3d = L10nKey(rawValue: "shell.camera.mode_switching_needs_the_3d")
             public static let noCameraStateYetApply = L10nKey(rawValue: "shell.camera.no_camera_state_yet_apply")
             public static let offsetsAreInYourAvatar = L10nKey(rawValue: "shell.camera.offsets_are_in_your_avatar")
             public static let position = L10nKey(rawValue: "shell.camera.position")
@@ -638,13 +637,11 @@ public enum LocalizedStrings {
             public static let saveApply = L10nKey(rawValue: "shell.camera.save_apply")
             public static let savePreset = L10nKey(rawValue: "shell.camera.save_preset")
             public static let savingUnderABuiltIn = L10nKey(rawValue: "shell.camera.saving_under_a_built_in")
-            public static let slidersEditTheSelectedPreset = L10nKey(rawValue: "shell.camera.sliders_edit_the_selected_preset")
             public static let tapAPresetToEdit = L10nKey(rawValue: "shell.camera.tap_a_preset_to_edit")
-            public static let theLiveCameraStateOf = L10nKey(rawValue: "shell.camera.the_live_camera_state_of")
             public static let theOfficialViewerSLlagent = L10nKey(rawValue: "shell.camera.the_official_viewer_s_llagent")
             public static let unsavedEditsSavePersistsThem = L10nKey(rawValue: "shell.camera.unsaved_edits_save_persists_them")
             public static let zoom = L10nKey(rawValue: "shell.camera.zoom")
-            public static let allKeys: [L10nKey] = [cameraMode, cameraPresets, cameraReadOutLeapGetcamera, copyActivePresetIntoThe, currentPose, discardEdits, editing, fieldOfView, focus, fov, leapGetcameraReadOnlyNo, mode, modeSwitchingNeedsThe3d, noCameraStateYetApply, offsetsAreInYourAvatar, position, presetEditor, presetName, replace, resetRestoresRearViewAs, resetToDefaults, saveACustomPreset, saveApply, savePreset, savingUnderABuiltIn, slidersEditTheSelectedPreset, tapAPresetToEdit, theLiveCameraStateOf, theOfficialViewerSLlagent, unsavedEditsSavePersistsThem, zoom]
+            public static let allKeys: [L10nKey] = [cameraMode, cameraPresets, cameraReadOutLeapGetcamera, copyActivePresetIntoThe, currentPose, discardEdits, editing, fieldOfView, focus, fov, leapGetcameraReadOnlyNo, mode, noCameraStateYetApply, offsetsAreInYourAvatar, position, presetEditor, presetName, replace, resetRestoresRearViewAs, resetToDefaults, saveACustomPreset, saveApply, savePreset, savingUnderABuiltIn, tapAPresetToEdit, theOfficialViewerSLlagent, unsavedEditsSavePersistsThem, zoom]
         }
 
         public enum Chat {
@@ -727,12 +724,11 @@ public enum LocalizedStrings {
             public static let shadowDetail = L10nKey(rawValue: "shell.connected.shadow_detail")
             public static let teleportSlurlTitle = L10nKey(rawValue: "shell.connected.teleport_slurl_title")
             public static let textMode = L10nKey(rawValue: "shell.connected.text_mode")
-            public static let the3dWorldViewLands = L10nKey(rawValue: "shell.connected.the_3d_world_view_lands")
             public static let updates = L10nKey(rawValue: "shell.connected.updates")
             public static let voiceCallsAreNotWired = L10nKey(rawValue: "shell.connected.voice_calls_are_not_wired")
             public static let voiceModeration = L10nKey(rawValue: "shell.connected.voice_moderation")
             public static let worldPlaceholderA11y = L10nKey(rawValue: "shell.connected.world_placeholder_a11y")
-            public static let allKeys: [L10nKey] = [accessibility, appearance, assetStreaming, automationLua, bugReports, camera, chatLogs, controls, director, dockedLayout, externalTeleportConfirm, gestures, gridHostValue, lindenBalance, lindenBalanceUnknown, localRegion, logOut, loggedInAs, messageRules, minimap, motionSmoothing, openGraphicsSettings, privacy, quickPrefs, reducedMetalFallback, regionValue, savedAccounts, sessionValue, shadowDetail, teleportSlurlTitle, textMode, the3dWorldViewLands, updates, voiceCallsAreNotWired, voiceModeration, worldPlaceholderA11y]
+            public static let allKeys: [L10nKey] = [accessibility, appearance, assetStreaming, automationLua, bugReports, camera, chatLogs, controls, director, dockedLayout, externalTeleportConfirm, gestures, gridHostValue, lindenBalance, lindenBalanceUnknown, localRegion, logOut, loggedInAs, messageRules, minimap, motionSmoothing, openGraphicsSettings, privacy, quickPrefs, reducedMetalFallback, regionValue, savedAccounts, sessionValue, shadowDetail, teleportSlurlTitle, textMode, updates, voiceCallsAreNotWired, voiceModeration, worldPlaceholderA11y]
         }
 
         public enum Controls {
@@ -780,24 +776,19 @@ public enum LocalizedStrings {
 
         public enum Diagnostics {
             public static let automaticSending = L10nKey(rawValue: "shell.diagnostics.automatic_sending")
-            public static let defaultOnJoeSOrder = L10nKey(rawValue: "shell.diagnostics.default_on_joe_s_order")
             public static let endpointOverrideEmptyDefault = L10nKey(rawValue: "shell.diagnostics.endpoint_override_empty_default")
             public static let noReportsQueued = L10nKey(rawValue: "shell.diagnostics.no_reports_queued")
             public static let queuedReports = L10nKey(rawValue: "shell.diagnostics.queued_reports")
             public static let reportAProblemManually = L10nKey(rawValue: "shell.diagnostics.report_a_problem_manually")
-            public static let reportsAreSentToTinker = L10nKey(rawValue: "shell.diagnostics.reports_are_sent_to_tinker")
             public static let saveLocalSnapshot = L10nKey(rawValue: "shell.diagnostics.save_local_snapshot")
             public static let sendNow = L10nKey(rawValue: "shell.diagnostics.send_now")
             public static let sentToGithub = L10nKey(rawValue: "shell.diagnostics.sent_to_github")
-            public static let allKeys: [L10nKey] = [automaticSending, defaultOnJoeSOrder, endpointOverrideEmptyDefault, noReportsQueued, queuedReports, reportAProblemManually, reportsAreSentToTinker, saveLocalSnapshot, sendNow, sentToGithub]
+            public static let allKeys: [L10nKey] = [automaticSending, endpointOverrideEmptyDefault, noReportsQueued, queuedReports, reportAProblemManually, saveLocalSnapshot, sendNow, sentToGithub]
         }
 
         public enum Director {
-            public static let aLockSteersRotationOnly = L10nKey(rawValue: "shell.director.a_lock_steers_rotation_only")
-            public static let blankFocusDistanceFollowsThe = L10nKey(rawValue: "shell.director.blank_focus_distance_follows_the")
             public static let capture = L10nKey(rawValue: "shell.director.capture")
             public static let captureKeyframe = L10nKey(rawValue: "shell.director.capture_keyframe")
-            public static let capturesTheLiveCameraPosition = L10nKey(rawValue: "shell.director.captures_the_live_camera_position")
             public static let catmullRom = L10nKey(rawValue: "shell.director.catmull_rom")
             public static let clearLock = L10nKey(rawValue: "shell.director.clear_lock")
             public static let curve = L10nKey(rawValue: "shell.director.curve")
@@ -815,7 +806,6 @@ public enum LocalizedStrings {
             public static let loop = L10nKey(rawValue: "shell.director.loop")
             public static let newTrack = L10nKey(rawValue: "shell.director.new_track")
             public static let newTrackName = L10nKey(rawValue: "shell.director.new_track_name")
-            public static let noEncoderInThisBuild = L10nKey(rawValue: "shell.director.no_encoder_in_this_build")
             public static let noKeyframesYetCaptureThe = L10nKey(rawValue: "shell.director.no_keyframes_yet_capture_the")
             public static let noLockSettingALock = L10nKey(rawValue: "shell.director.no_lock_setting_a_lock")
             public static let noTrackLoadedStartA = L10nKey(rawValue: "shell.director.no_track_loaded_start_a")
@@ -823,14 +813,12 @@ public enum LocalizedStrings {
             public static let playback = L10nKey(rawValue: "shell.director.playback")
             public static let playbackNeedsASessionLog = L10nKey(rawValue: "shell.director.playback_needs_a_session_log")
             public static let recorder = L10nKey(rawValue: "shell.director.recorder")
-            public static let recordingIsLocalCaptureOnly = L10nKey(rawValue: "shell.director.recording_is_local_capture_only")
             public static let redo = L10nKey(rawValue: "shell.director.redo")
             public static let resume = L10nKey(rawValue: "shell.director.resume")
             public static let savedTracks = L10nKey(rawValue: "shell.director.saved_tracks")
             public static let segmentDuration = L10nKey(rawValue: "shell.director.segment_duration")
             public static let straight = L10nKey(rawValue: "shell.director.straight")
             public static let tapAKeyframeChipOn = L10nKey(rawValue: "shell.director.tap_a_keyframe_chip_on")
-            public static let theFirstKeyframeStaysAt = L10nKey(rawValue: "shell.director.the_first_keyframe_stays_at")
             public static let timeline = L10nKey(rawValue: "shell.director.timeline")
             public static let totalDuration = L10nKey(rawValue: "shell.director.total_duration")
             public static let track = L10nKey(rawValue: "shell.director.track")
@@ -838,7 +826,7 @@ public enum LocalizedStrings {
             public static let undo = L10nKey(rawValue: "shell.director.undo")
             public static let v100Steps = L10nKey(rawValue: "shell.director.v_100_steps")
             public static let viewAngle = L10nKey(rawValue: "shell.director.view_angle")
-            public static let allKeys: [L10nKey] = [aLockSteersRotationOnly, blankFocusDistanceFollowsThe, capture, captureKeyframe, capturesTheLiveCameraPosition, catmullRom, clearLock, curve, deleteKeyframe, easeFirstLastSegment, evenSpeed, focusDistanceM, framesPerSecond, goToStart, hold, holdHereUntilResume, isolationIsStoredForRound, keyColor, keyframe, loop, newTrack, newTrackName, noEncoderInThisBuild, noKeyframesYetCaptureThe, noLockSettingALock, noTrackLoadedStartA, pictureFormat, playback, playbackNeedsASessionLog, recorder, recordingIsLocalCaptureOnly, redo, resume, savedTracks, segmentDuration, straight, tapAKeyframeChipOn, theFirstKeyframeStaysAt, timeline, totalDuration, track, trackSettings, undo, v100Steps, viewAngle]
+            public static let allKeys: [L10nKey] = [capture, captureKeyframe, catmullRom, clearLock, curve, deleteKeyframe, easeFirstLastSegment, evenSpeed, focusDistanceM, framesPerSecond, goToStart, hold, holdHereUntilResume, isolationIsStoredForRound, keyColor, keyframe, loop, newTrack, newTrackName, noKeyframesYetCaptureThe, noLockSettingALock, noTrackLoadedStartA, pictureFormat, playback, playbackNeedsASessionLog, recorder, redo, resume, savedTracks, segmentDuration, straight, tapAKeyframeChipOn, timeline, totalDuration, track, trackSettings, undo, v100Steps, viewAngle]
         }
 
         public enum Docked {
@@ -897,12 +885,8 @@ public enum LocalizedStrings {
             public static let general = L10nKey(rawValue: "shell.graphics.general")
             public static let godRayIntensity = L10nKey(rawValue: "shell.graphics.god_ray_intensity")
             public static let hapticFeedback = L10nKey(rawValue: "shell.graphics.haptic_feedback")
-            public static let hapticFeedbackIsNotAvailable = L10nKey(rawValue: "shell.graphics.haptic_feedback_is_not_available")
-            public static let matchesRendervolumelodfactor05x4 = L10nKey(rawValue: "shell.graphics.matches_rendervolumelodfactor_0_5x_4")
             public static let maxRenderedObjects = L10nKey(rawValue: "shell.graphics.max_rendered_objects")
             public static let meshAvatars = L10nKey(rawValue: "shell.graphics.mesh_avatars")
-            public static let mirrorCycle181AndroidC6c98df0 = L10nKey(rawValue: "shell.graphics.mirror_cycle_181_android_c6c98df0")
-            public static let mirroringLinkpointPcBe19cf5bSlice = L10nKey(rawValue: "shell.graphics.mirroring_linkpoint_pc_be19cf5b_slice")
             public static let nightTwilightSkyAurora = L10nKey(rawValue: "shell.graphics.night_twilight_sky_aurora")
             public static let objectMeshDetailLodFactor = L10nKey(rawValue: "shell.graphics.object_mesh_detail_lod_factor")
             public static let performanceVsQuality = L10nKey(rawValue: "shell.graphics.performance_vs_quality")
@@ -915,19 +899,19 @@ public enum LocalizedStrings {
             public static let saveCustomGraphicsProfilesE = L10nKey(rawValue: "shell.graphics.save_custom_graphics_profiles_e")
             public static let savedGraphicsPresets = L10nKey(rawValue: "shell.graphics.saved_graphics_presets")
             public static let scalesHeightAwareAtmosphericHaze = L10nKey(rawValue: "shell.graphics.scales_height_aware_atmospheric_haze")
-            public static let shadowDetailGlowVramBudget = L10nKey(rawValue: "shell.graphics.shadow_detail_glow_vram_budget")
             public static let skyAuroraIntensity = L10nKey(rawValue: "shell.graphics.sky_aurora_intensity")
             public static let storeYourCurrentDrawDistance = L10nKey(rawValue: "shell.graphics.store_your_current_draw_distance")
             public static let streamsYourAvatarNearbyResidents = L10nKey(rawValue: "shell.graphics.streams_your_avatar_nearby_residents")
             public static let sunMoonGodRays = L10nKey(rawValue: "shell.graphics.sun_moon_god_rays")
             public static let switchBetweenFullMetalFilament = L10nKey(rawValue: "shell.graphics.switch_between_full_metal_filament")
-            public static let theMetalWorldViewDoes = L10nKey(rawValue: "shell.graphics.the_metal_world_view_does")
             public static let v3dRenderEngine = L10nKey(rawValue: "shell.graphics.v_3d_render_engine")
             public static let v3dRenderEngine2 = L10nKey(rawValue: "shell.graphics.v_3d_render_engine_2")
             public static let vSyncFramePacing = L10nKey(rawValue: "shell.graphics.v_sync_frame_pacing")
             public static let vSyncMode = L10nKey(rawValue: "shell.graphics.v_sync_mode")
             public static let visibilityHorizonForPrimsMeshes = L10nKey(rawValue: "shell.graphics.visibility_horizon_for_prims_meshes")
-            public static let allKeys: [L10nKey] = [adaptiveQuality, adaptiveQualityDeltafps, animatedNorthernLightsCurtainsAcross, atmosphericFogDensity, auroraAtmosphereShaders, batterySaverCapsTheFrame, bloomGlowStrength, capsSimultaneousVisibleObjectsClosest, crepuscularRadialLightShaftsAround, dynamicResolutionScaling, general, godRayIntensity, hapticFeedback, hapticFeedbackIsNotAvailable, matchesRendervolumelodfactor05x4, maxRenderedObjects, meshAvatars, mirrorCycle181AndroidC6c98df0, mirroringLinkpointPcBe19cf5bSlice, nightTwilightSkyAurora, objectMeshDetailLodFactor, performanceVsQuality, powerEfficiencyAdaptiveVSync, predictiveTexturePreloading, presetNameEGClubbing, progressiveAvatarLoadIn, qualityAndSpeedLowTo, resetGraphicsToRecommendedMid, saveCustomGraphicsProfilesE, savedGraphicsPresets, scalesHeightAwareAtmosphericHaze, shadowDetailGlowVramBudget, skyAuroraIntensity, storeYourCurrentDrawDistance, streamsYourAvatarNearbyResidents, sunMoonGodRays, switchBetweenFullMetalFilament, theMetalWorldViewDoes, v3dRenderEngine, v3dRenderEngine2, vSyncFramePacing, vSyncMode, visibilityHorizonForPrimsMeshes]
+                        public static let adaptiveDisabledDetail = L10nKey(rawValue: "settings.graphics.adaptive.disabled_detail")
+            public static let adaptiveEnabledDetail = L10nKey(rawValue: "settings.graphics.adaptive.enabled_detail")
+public static let allKeys: [L10nKey] = [adaptiveDisabledDetail, adaptiveEnabledDetail, adaptiveQuality, adaptiveQualityDeltafps, animatedNorthernLightsCurtainsAcross, atmosphericFogDensity, auroraAtmosphereShaders, batterySaverCapsTheFrame, bloomGlowStrength, capsSimultaneousVisibleObjectsClosest, crepuscularRadialLightShaftsAround, dynamicResolutionScaling, general, godRayIntensity, hapticFeedback, maxRenderedObjects, meshAvatars, nightTwilightSkyAurora, objectMeshDetailLodFactor, performanceVsQuality, powerEfficiencyAdaptiveVSync, predictiveTexturePreloading, presetNameEGClubbing, progressiveAvatarLoadIn, qualityAndSpeedLowTo, resetGraphicsToRecommendedMid, saveCustomGraphicsProfilesE, savedGraphicsPresets, scalesHeightAwareAtmosphericHaze, skyAuroraIntensity, storeYourCurrentDrawDistance, streamsYourAvatarNearbyResidents, sunMoonGodRays, switchBetweenFullMetalFilament, v3dRenderEngine, v3dRenderEngine2, vSyncFramePacing, vSyncMode, visibilityHorizonForPrimsMeshes]
         }
 
         public enum Groups {
@@ -1191,10 +1175,11 @@ public enum LocalizedStrings {
             public static let owner = L10nKey(rawValue: "shell.payment.owner")
             public static let paymentNoteOptional = L10nKey(rawValue: "shell.payment.payment_note_optional")
             public static let pleaseConfirmExactPaymentDetails = L10nKey(rawValue: "shell.payment.please_confirm_exact_payment_details")
-            public static let theCoreHasNoPay = L10nKey(rawValue: "shell.payment.the_core_has_no_pay")
             public static let thisObjectHasHiddenAll = L10nKey(rawValue: "shell.payment.this_object_has_hidden_all")
             public static let yourBalance = L10nKey(rawValue: "shell.payment.your_balance")
-            public static let allKeys: [L10nKey] = [currentBalance, customLAmount, loadingPayPrices, noPaymentsYetThisSession, owner, paymentNoteOptional, pleaseConfirmExactPaymentDetails, theCoreHasNoPay, thisObjectHasHiddenAll, yourBalance]
+                        public static let objectLoadFailed = L10nKey(rawValue: "payment.object.load_failed")
+            public static let transferDisabled = L10nKey(rawValue: "payment.transfer.disabled")
+public static let allKeys: [L10nKey] = [currentBalance, customLAmount, loadingPayPrices, noPaymentsYetThisSession, objectLoadFailed, owner, paymentNoteOptional, pleaseConfirmExactPaymentDetails, thisObjectHasHiddenAll, transferDisabled, yourBalance]
         }
 
         public enum Presence {
@@ -1254,14 +1239,12 @@ public enum LocalizedStrings {
 
         public enum Streaming {
             public static let aDisplayedBudgetNotAn = L10nKey(rawValue: "shell.streaming.a_displayed_budget_not_an")
-            public static let animationsLiveTexturesMeshesSculpts = L10nKey(rawValue: "shell.streaming.animations_live_textures_meshes_sculpts")
             public static let assetFetchingOffTextMode = L10nKey(rawValue: "shell.streaming.asset_fetching_off_text_mode")
             public static let assetStreaming = L10nKey(rawValue: "shell.streaming.asset_streaming")
             public static let bytesDownloadedThisSession = L10nKey(rawValue: "shell.streaming.bytes_downloaded_this_session")
             public static let cache5010TheStoreIs = L10nKey(rawValue: "shell.streaming.cache_5010_the_store_is")
             public static let capabilities = L10nKey(rawValue: "shell.streaming.capabilities")
             public static let contractOnlyInM2Drag = L10nKey(rawValue: "shell.streaming.contract_only_in_m2_drag")
-            public static let diagnostics5020CardNet03 = L10nKey(rawValue: "shell.streaming.diagnostics_5020_card_net_03")
             public static let diskCacheCapacity = L10nKey(rawValue: "shell.streaming.disk_cache_capacity")
             public static let displayedBudget = L10nKey(rawValue: "shell.streaming.displayed_budget")
             public static let frameBudget = L10nKey(rawValue: "shell.streaming.frame_budget")
@@ -1275,15 +1258,16 @@ public enum LocalizedStrings {
             public static let onDemandFetch = L10nKey(rawValue: "shell.streaming.on_demand_fetch")
             public static let onDemandFetchJumpsThe = L10nKey(rawValue: "shell.streaming.on_demand_fetch_jumps_the")
             public static let onDemandInFlight = L10nKey(rawValue: "shell.streaming.on_demand_in_flight")
-            public static let onDemandIsTexturesOnly = L10nKey(rawValue: "shell.streaming.on_demand_is_textures_only")
             public static let priorityQueueLiveReprioritizationOn = L10nKey(rawValue: "shell.streaming.priority_queue_live_reprioritization_on")
             public static let sculptsPending = L10nKey(rawValue: "shell.streaming.sculpts_pending")
             public static let settings4030NetworkUnchangedIn = L10nKey(rawValue: "shell.streaming.settings_4030_network_unchanged_in")
             public static let streamingCapabilities = L10nKey(rawValue: "shell.streaming.streaming_capabilities")
             public static let texturesPending = L10nKey(rawValue: "shell.streaming.textures_pending")
-            public static let the8CAbiNames = L10nKey(rawValue: "shell.streaming.the_8_c_abi_names")
-            public static let thePersistentCacheStoreLanded = L10nKey(rawValue: "shell.streaming.the_persistent_cache_store_landed")
-            public static let allKeys: [L10nKey] = [aDisplayedBudgetNotAn, animationsLiveTexturesMeshesSculpts, assetFetchingOffTextMode, assetStreaming, bytesDownloadedThisSession, cache5010TheStoreIs, capabilities, contractOnlyInM2Drag, diagnostics5020CardNet03, diskCacheCapacity, displayedBudget, frameBudget, highestPriorityWaiting, m3TheStreamingPillStreaming, materialsPending, maximumBandwidth, maximumBandwidthStaysDisabledThe, meshesPending, network, onDemandFetch, onDemandFetchJumpsThe, onDemandInFlight, onDemandIsTexturesOnly, priorityQueueLiveReprioritizationOn, sculptsPending, settings4030NetworkUnchangedIn, streamingCapabilities, texturesPending, the8CAbiNames, thePersistentCacheStoreLanded]
+                        public static let budgetUnavailable = L10nKey(rawValue: "streaming.budget.unavailable")
+            public static let capabilitiesTickDetail = L10nKey(rawValue: "streaming.capabilities.tick_detail")
+            public static let capabilitiesTickPrefix = L10nKey(rawValue: "streaming.capabilities.tick_prefix")
+            public static let onDemandUnavailable = L10nKey(rawValue: "streaming.ondemand.unavailable")
+public static let allKeys: [L10nKey] = [aDisplayedBudgetNotAn, assetFetchingOffTextMode, assetStreaming, budgetUnavailable, bytesDownloadedThisSession, cache5010TheStoreIs, capabilities, capabilitiesTickDetail, capabilitiesTickPrefix, contractOnlyInM2Drag, diskCacheCapacity, displayedBudget, frameBudget, highestPriorityWaiting, m3TheStreamingPillStreaming, materialsPending, maximumBandwidth, maximumBandwidthStaysDisabledThe, meshesPending, network, onDemandFetch, onDemandFetchJumpsThe, onDemandInFlight, onDemandUnavailable, priorityQueueLiveReprioritizationOn, sculptsPending, settings4030NetworkUnchangedIn, streamingCapabilities, texturesPending]
         }
 
         public enum Teleport {

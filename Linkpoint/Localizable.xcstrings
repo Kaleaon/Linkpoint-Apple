@@ -1,6 +1,72 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "camera.editor.footer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sliders edit the selected preset in memory until you tap Save. Tap Discard or swipe down to revert unsaved changes. Field of view is stored in radians and shown in degrees."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Sliders edit the selected preset in memory until you tap Save. Tap Discard or swipe down to revert unsaved changes. Field of view is stored in radians and shown in degrees."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Sliders edit the selected preset in memory until you tap Save. Tap Discard or swipe down to revert unsaved changes. Field of view is stored in radians and shown in degrees."
+          }
+        }
+      }
+    },
+    "camera.mode.footer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switching camera modes requires the 3D world view. Use the preset list above to adjust Third Person framing."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Switching camera modes requires the 3D world view. Use the preset list above to adjust Third Person framing."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Switching camera modes requires the 3D world view. Use the preset list above to adjust Third Person framing."
+          }
+        }
+      }
+    },
+    "camera.pose.footer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read-only live camera state measured from your avatar position. Head-height offset refinement will be added with the 3D view."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Read-only live camera state measured from your avatar position. Head-height offset refinement will be added with the 3D view."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Read-only live camera state measured from your avatar position. Head-height offset refinement will be added with the 3D view."
+          }
+        }
+      }
+    },
     "camera.preset.builtin_locked": {
       "localizations": {
         "en": {
@@ -63,6 +129,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "「{name}」というカメラプリセットはありません。"
+          }
+        }
+      }
+    },
+    "camera.presets.storage_footer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offsets are relative to your avatar: X is forward (negative is behind you), Y is side (positive is left), Z is up. Saving under a built-in preset's name replaces it; Reset restores the defaults."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Offsets are relative to your avatar: X is forward (negative is behind you), Y is side (positive is left), Z is up. Saving under a built-in preset's name replaces it; Reset restores the defaults."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Offsets are relative to your avatar: X is forward (negative is behind you), Y is side (positive is left), Z is up. Saving under a built-in preset's name replaces it; Reset restores the defaults."
+          }
+        }
+      }
+    },
+    "camera.script_readout.footer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read-only camera readout showing position, rotation, field of view, and focus in avatar coordinates."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Read-only camera readout showing position, rotation, field of view, and focus in avatar coordinates."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Read-only camera readout showing position, rotation, field of view, and focus in avatar coordinates."
           }
         }
       }
@@ -1723,6 +1833,28 @@
         }
       }
     },
+    "common.done": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terminé"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完了"
+          }
+        }
+      }
+    },
     "common.go_back": {
       "localizations": {
         "en": {
@@ -1851,6 +1983,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "オン"
+          }
+        }
+      }
+    },
+    "common.remove": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supprimer"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "削除"
           }
         }
       }
@@ -2031,6 +2185,50 @@
         }
       }
     },
+    "diagnostics.reports.auto_send_note": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On by default. When turned off, reports stay queued on this device until you send them from this screen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "On by default. When turned off, reports stay queued on this device until you send them from this screen."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "On by default. When turned off, reports stay queued on this device until you send them from this screen."
+          }
+        }
+      }
+    },
+    "diagnostics.reports.queue_status": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reports are queued locally on this device and sent automatically when the reporting service is reachable. You can also send any queued report manually below."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Reports are queued locally on this device and sent automatically when the reporting service is reachable. You can also send any queued report manually below."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Reports are queued locally on this device and sent automatically when the reporting service is reachable. You can also send any queued report manually below."
+          }
+        }
+      }
+    },
     "diagnostics.simulator_fps": {
       "localizations": {
         "en": {
@@ -2071,6 +2269,182 @@
           "stringUnit": {
             "state": "translated",
             "value": "タイムダイレーション"
+          }
+        }
+      }
+    },
+    "director.capture.description": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Captures the live camera—position, rotation with roll, and view angle—at the current playhead time. Tracks stay local and never move your avatar or send data to the grid."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Captures the live camera—position, rotation with roll, and view angle—at the current playhead time. Tracks stay local and never move your avatar or send data to the grid."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Captures the live camera—position, rotation with roll, and view angle—at the current playhead time. Tracks stay local and never move your avatar or send data to the grid."
+          }
+        }
+      }
+    },
+    "director.keyframe.first_locked": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The first keyframe is fixed at 0 seconds."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "The first keyframe is fixed at 0 seconds."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "The first keyframe is fixed at 0 seconds."
+          }
+        }
+      }
+    },
+    "director.keyframe.lock_note": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A target lock steers camera rotation only. Target names are not displayed."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "A target lock steers camera rotation only. Target names are not displayed."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "A target lock steers camera rotation only. Target names are not displayed."
+          }
+        }
+      }
+    },
+    "director.keyframe.no_lock_note": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No lock set. Selecting a target requires the 3D world view."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "No lock set. Selecting a target requires the 3D world view."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "No lock set. Selecting a target requires the 3D world view."
+          }
+        }
+      }
+    },
+    "director.recorder.capture_note": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recording uses the device's built-in screen capture. Playback runs in real time so late frames are held rather than skipped."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Recording uses the device's built-in screen capture. Playback runs in real time so late frames are held rather than skipped."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Recording uses the device's built-in screen capture. Playback runs in real time so late frames are held rather than skipped."
+          }
+        }
+      }
+    },
+    "director.recorder.privacy_note": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recording is saved locally only. Your recording-consent setting in Privacy controls whether others appear in captures."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Recording is saved locally only. Your recording-consent setting in Privacy controls whether others appear in captures."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Recording is saved locally only. Your recording-consent setting in Privacy controls whether others appear in captures."
+          }
+        }
+      }
+    },
+    "director.track.focus_note": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leave blank to follow the locked target. Frame guides and rule-of-thirds overlays will be available in the 3D view."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Leave blank to follow the locked target. Frame guides and rule-of-thirds overlays will be available in the 3D view."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Leave blank to follow the locked target. Frame guides and rule-of-thirds overlays will be available in the 3D view."
+          }
+        }
+      }
+    },
+    "director.track.isolation_note": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Key color is saved with the track and will be applied once the 3D renderer supports isolation."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Key color is saved with the track and will be applied once the 3D renderer supports isolation."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Key color is saved with the track and will be applied once the 3D renderer supports isolation."
           }
         }
       }
@@ -2467,6 +2841,220 @@
           "stringUnit": {
             "state": "translated",
             "value": "ログを絞り込み…"
+          }
+        }
+      }
+    },
+    "group.chat.empty_list": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No groups yet. Join a group or wait for the grid to send your group list."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucun groupe pour l'instant. Rejoignez un groupe ou attendez que la grille envoie votre liste de groupes."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "まだグループがありません。グループに参加するか、グリッドからグループ一覧が届くまでお待ちください。"
+          }
+        }
+      }
+    },
+    "group.chat.live_badge": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En direct"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ライブ"
+          }
+        }
+      }
+    },
+    "group.chat.live_badge_a11y": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Group session live"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Session de groupe en direct"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "グループセッション進行中"
+          }
+        }
+      }
+    },
+    "group.chat.name_snoozed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{name} [snoozed]"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{name} [en veille]"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{name} [スヌーズ中]"
+          }
+        }
+      }
+    },
+    "group.chat.notice_count": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld notice"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld notices"
+                }
+              }
+            }
+          }
+        },
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld avis"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld avis"
+                }
+              }
+            }
+          }
+        },
+        "ja": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld件の通知"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "group.chat.notice_count_a11y": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld group notice"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld group notices"
+                }
+              }
+            }
+          }
+        },
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld avis de groupe"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld avis de groupe"
+                }
+              }
+            }
+          }
+        },
+        "ja": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "グループ通知%lld件"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "group.chat.session_invitations": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Session invitations"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invitations de session"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "セッション招待"
           }
         }
       }
@@ -2889,6 +3477,28 @@
         }
       }
     },
+    "login.authenticator_code": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Authenticator code"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Code d'authentification"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "認証コード"
+          }
+        }
+      }
+    },
     "login.avatar_name": {
       "localizations": {
         "en": {
@@ -2933,6 +3543,50 @@
         }
       }
     },
+    "login.bug_report.send": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send bug report"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envoyer un rapport de bogue"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "バグ報告を送信"
+          }
+        }
+      }
+    },
+    "login.bug_report.send_with_count": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send bug report ({count} saved)"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envoyer un rapport de bogue ({count} enregistré(s))"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "バグ報告を送信（{count}件保存済み）"
+          }
+        }
+      }
+    },
     "login.cancel_adding_grid": {
       "localizations": {
         "en": {
@@ -2951,6 +3605,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "グリッドの追加をキャンセル"
+          }
+        }
+      }
+    },
+    "login.create_account": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CREATE ACCOUNT"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CRÉER UN COMPTE"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アカウント作成"
+          }
+        }
+      }
+    },
+    "login.custom_profile": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "-- Custom profile --"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "-- Profil personnalisé --"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "-- カスタムプロフィール --"
+          }
+        }
+      }
+    },
+    "login.forgot_password": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "FORGOT PASSWORD?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MOT DE PASSE OUBLIÉ ?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "パスワードをお忘れですか？"
+          }
+        }
+      }
+    },
+    "login.grid": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grid"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grille"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "グリッド"
           }
         }
       }
@@ -2995,6 +3737,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "グリッド名"
+          }
+        }
+      }
+    },
+    "login.log_in": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Log in"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se connecter"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ログイン"
+          }
+        }
+      }
+    },
+    "login.logging_in": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Logging in"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connexion en cours"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ログイン中"
           }
         }
       }
@@ -3087,6 +3873,50 @@
         }
       }
     },
+    "login.password_notice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passwords are sent only to the grid's login service and are never stored."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les mots de passe sont envoyés uniquement au service de connexion de la grille et ne sont jamais stockés."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "パスワードはグリッドのログインサービスにのみ送信され、保存されることはありません。"
+          }
+        }
+      }
+    },
+    "login.remember_name": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remember my name on this device"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mémoriser mon nom sur cet appareil"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この端末に名前を記憶する"
+          }
+        }
+      }
+    },
     "login.remove_profile": {
       "localizations": {
         "en": {
@@ -3153,6 +3983,28 @@
         }
       }
     },
+    "login.saved_accounts": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved Accounts"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comptes enregistrés"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存済みアカウント"
+          }
+        }
+      }
+    },
     "login.saved_profile": {
       "localizations": {
         "en": {
@@ -3197,6 +4049,204 @@
         }
       }
     },
+    "login.start.custom": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Custom region or SLurl"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Région personnalisée ou SLurl"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "カスタムリージョンまたは SLurl"
+          }
+        }
+      }
+    },
+    "login.start.custom_ellipsis": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Custom region or SLurl…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Région personnalisée ou SLurl…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "カスタムリージョンまたは SLurl…"
+          }
+        }
+      }
+    },
+    "login.start.custom_placeholder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Region, Region/x/y/z, or SLurl"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Région, Région/x/y/z ou SLurl"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リージョン、リージョン/x/y/z、または SLurl"
+          }
+        }
+      }
+    },
+    "login.start.destination": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Destination: {destination}"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Destination : {destination}"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目的地: {destination}"
+          }
+        }
+      }
+    },
+    "login.start.home": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Home"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Domicile"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ホーム"
+          }
+        }
+      }
+    },
+    "login.start.invalid": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a valid region name, Region/x/y/z, or SLurl"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saisissez un nom de région valide, Région/x/y/z ou un SLurl"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有効なリージョン名、リージョン/x/y/z、または SLurl を入力してください"
+          }
+        }
+      }
+    },
+    "login.start.last_location": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last location"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dernier emplacement"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前回の場所"
+          }
+        }
+      }
+    },
+    "login.start.region": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Region: {name}"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Région : {name}"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リージョン: {name}"
+          }
+        }
+      }
+    },
+    "login.start_at": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start at"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Démarrer à"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開始場所"
+          }
+        }
+      }
+    },
     "login.toggle_logo_animation": {
       "localizations": {
         "en": {
@@ -3215,6 +4265,72 @@
           "stringUnit": {
             "state": "translated",
             "value": "ロゴアニメーションの切り替え"
+          }
+        }
+      }
+    },
+    "login.tos.agree": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I agree to the Terms of Service of the grid I'm logging into"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "J'accepte les conditions d'utilisation de la grille à laquelle je me connecte"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ログインするグリッドの利用規約に同意します"
+          }
+        }
+      }
+    },
+    "login.tos.read_link": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read the {name} Terms of Service"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lire les conditions d'utilisation de {name}"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{name} の利用規約を読む"
+          }
+        }
+      }
+    },
+    "login.tos.read_website": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Before logging in, read the Terms of Service published by {name} on its website."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Avant de vous connecter, lisez les conditions d'utilisation publiées par {name} sur son site web."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ログインする前に、{name} がウェブサイトで公開している利用規約をお読みください。"
           }
         }
       }
@@ -4951,6 +6067,358 @@
         }
       }
     },
+    "payment.balance.current": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Current Balance"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solde actuel"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "現在の残高"
+          }
+        }
+      }
+    },
+    "payment.balance.no_payments": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No payments yet this session."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucun paiement pour cette session."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このセッションではまだ支払いがありません。"
+          }
+        }
+      }
+    },
+    "payment.balance.notices_header": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Session Payment Notices ({count})"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Avis de paiement de la session ({count})"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "セッションの支払い通知（{count}）"
+          }
+        }
+      }
+    },
+    "payment.balance.refresh": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actualiser"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更新"
+          }
+        }
+      }
+    },
+    "payment.balance.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L$ Balance & Payments"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solde L$ et paiements"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L$ 残高と支払い"
+          }
+        }
+      }
+    },
+    "payment.notice.summary.status_balance": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{status} · Bal: L$ {amount}"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{status} · Solde : L$ {amount}"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{status} · 残高: L$ {amount}"
+          }
+        }
+      }
+    },
+    "payment.notice.summary.status_only": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{status}"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{status}"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{status}"
+          }
+        }
+      }
+    },
+    "payment.notice.summary.status_owner": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{status} · Owner: {name}"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{status} · Propriétaire : {name}"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{status} · 所有者: {name}"
+          }
+        }
+      }
+    },
+    "payment.notice.summary.status_owner_balance": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{status} · Owner: {name} · Bal: L$ {amount}"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{status} · Propriétaire : {name} · Solde : L$ {amount}"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{status} · 所有者: {name} · 残高: L$ {amount}"
+          }
+        }
+      }
+    },
+    "payment.object.load_failed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not load prices for this object. Please try again. No funds were sent."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Could not load prices for this object. Please try again. No funds were sent."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Could not load prices for this object. Please try again. No funds were sent."
+          }
+        }
+      }
+    },
+    "payment.object.unavailable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Object payments are not available in this build yet. No funds were sent."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Object payments are not available in this build yet. No funds were sent."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Object payments are not available in this build yet. No funds were sent."
+          }
+        }
+      }
+    },
+    "payment.status.confirmed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirmed"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirmé"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "確認済み"
+          }
+        }
+      }
+    },
+    "payment.status.failed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Failed"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Échoué"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "失敗"
+          }
+        }
+      }
+    },
+    "payment.status.received": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Received"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reçu"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "受取済み"
+          }
+        }
+      }
+    },
+    "payment.status.sent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sent"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envoyé"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "送信済み"
+          }
+        }
+      }
+    },
+    "payment.transfer.disabled": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live L$ transfers are disabled in this build. Your payment was validated, and no funds moved."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Live L$ transfers are disabled in this build. Your payment was validated, and no funds moved."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Live L$ transfers are disabled in this build. Your payment was validated, and no funds moved."
+          }
+        }
+      }
+    },
     "profile.offer_teleport": {
       "localizations": {
         "en": {
@@ -6557,6 +8025,182 @@
           "stringUnit": {
             "state": "translated",
             "value": "フレームレート上限"
+          }
+        }
+      }
+    },
+    "settings.graphics.adaptive.disabled_detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off — your quality preset is never changed automatically. Turn it on to let the viewer lower quality on sustained low frame rates (below 24 FPS) and restore it when performance recovers (above 55 FPS), never exceeding your selected preset."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Off — your quality preset is never changed automatically. Turn it on to let the viewer lower quality on sustained low frame rates (below 24 FPS) and restore it when performance recovers (above 55 FPS), never exceeding your selected preset."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Off — your quality preset is never changed automatically. Turn it on to let the viewer lower quality on sustained low frame rates (below 24 FPS) and restore it when performance recovers (above 55 FPS), never exceeding your selected preset."
+          }
+        }
+      }
+    },
+    "settings.graphics.adaptive.enabled_detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatically lowers quality on sustained low frame rates (below 24 FPS) and restores it when performance recovers (above 55 FPS), never exceeding your selected preset. Frame-rate adjustments will begin once the 3D world view is active."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Automatically lowers quality on sustained low frame rates (below 24 FPS) and restores it when performance recovers (above 55 FPS), never exceeding your selected preset. Frame-rate adjustments will begin once the 3D world view is active."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Automatically lowers quality on sustained low frame rates (below 24 FPS) and restores it when performance recovers (above 55 FPS), never exceeding your selected preset. Frame-rate adjustments will begin once the 3D world view is active."
+          }
+        }
+      }
+    },
+    "settings.graphics.adaptive.footer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Requires several consecutive low-FPS samples before lowering quality and sustained headroom before restoring, with a cooldown between changes so brief dips do not cause flickering."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Requires several consecutive low-FPS samples before lowering quality and sustained headroom before restoring, with a cooldown between changes so brief dips do not cause flickering."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Requires several consecutive low-FPS samples before lowering quality and sustained headroom before restoring, with a cooldown between changes so brief dips do not cause flickering."
+          }
+        }
+      }
+    },
+    "settings.graphics.aurora.footer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Atmosphere and shader preferences are saved now and will take effect when the 3D world view is active."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Atmosphere and shader preferences are saved now and will take effect when the 3D world view is active."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Atmosphere and shader preferences are saved now and will take effect when the 3D world view is active."
+          }
+        }
+      }
+    },
+    "settings.graphics.engine.footer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your render engine choice is saved and will apply when the 3D world view is active. Switching engines reloads the world view without signing out."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Your render engine choice is saved and will apply when the 3D world view is active. Switching engines reloads the world view without signing out."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Your render engine choice is saved and will apply when the 3D world view is active. Switching engines reloads the world view without signing out."
+          }
+        }
+      }
+    },
+    "settings.graphics.haptics.unavailable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Haptic feedback is not available in this build. Your preference is saved for a future update."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Haptic feedback is not available in this build. Your preference is saved for a future update."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Haptic feedback is not available in this build. Your preference is saved for a future update."
+          }
+        }
+      }
+    },
+    "settings.graphics.lod.description": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adjusts object and mesh detail (0.5x–4.0x, default 1.25x). Higher values keep distant mesh detail; lower values improve frame rate."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Adjusts object and mesh detail (0.5x–4.0x, default 1.25x). Higher values keep distant mesh detail; lower values improve frame rate."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Adjusts object and mesh detail (0.5x–4.0x, default 1.25x). Higher values keep distant mesh detail; lower values improve frame rate."
+          }
+        }
+      }
+    },
+    "settings.graphics.mesh_avatars.footer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Additional rendering options such as shadow detail, glow, memory budget, and dynamic sky are managed in their dedicated settings sections."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Additional rendering options such as shadow detail, glow, memory budget, and dynamic sky are managed in their dedicated settings sections."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Additional rendering options such as shadow detail, glow, memory budget, and dynamic sky are managed in their dedicated settings sections."
           }
         }
       }
@@ -9781,6 +11425,622 @@
         }
       }
     },
+    "shell.action.accessibility": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accessibility"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accessibilité"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アクセシビリティ"
+          }
+        }
+      }
+    },
+    "shell.action.animation_overrider": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Animation overrider"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remplacement d'animation"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アニメーションオーバーライダー"
+          }
+        }
+      }
+    },
+    "shell.action.asset_streaming": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Asset streaming"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Streaming d'actifs"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アセットストリーミング"
+          }
+        }
+      }
+    },
+    "shell.action.automation": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automation (/lua)"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatisation (/lua)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "オートメーション (/lua)"
+          }
+        }
+      }
+    },
+    "shell.action.bug_reports": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bug reports"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rapports de bogues"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "バグ報告"
+          }
+        }
+      }
+    },
+    "shell.action.camera": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Camera"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caméra"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "カメラ"
+          }
+        }
+      }
+    },
+    "shell.action.chat_logs": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chat logs"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Journaux de chat"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "チャットログ"
+          }
+        }
+      }
+    },
+    "shell.action.controls": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Controls"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commandes"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "操作"
+          }
+        }
+      }
+    },
+    "shell.action.director": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Director"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réalisateur"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ディレクター"
+          }
+        }
+      }
+    },
+    "shell.action.docked_layout": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Docked layout"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disposition ancrée"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ドックレイアウト"
+          }
+        }
+      }
+    },
+    "shell.action.gestures": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gestures"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gestes"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ジェスチャー"
+          }
+        }
+      }
+    },
+    "shell.action.glow_bloom": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Glow / bloom"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lueur / bloom"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "グロー / ブルーム"
+          }
+        }
+      }
+    },
+    "shell.action.graphics": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Graphics"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Graphismes"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "グラフィック"
+          }
+        }
+      }
+    },
+    "shell.action.local_region": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local Region"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Région locale"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ローカルリージョン"
+          }
+        }
+      }
+    },
+    "shell.action.lod": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LOD"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LOD"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LOD"
+          }
+        }
+      }
+    },
+    "shell.action.log_out": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Log out"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se déconnecter"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ログアウト"
+          }
+        }
+      }
+    },
+    "shell.action.message_rules": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Message rules"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Règles de messages"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "メッセージルール"
+          }
+        }
+      }
+    },
+    "shell.action.minimap": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Minimap"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Minicarte"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ミニマップ"
+          }
+        }
+      }
+    },
+    "shell.action.motion_smoothing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Motion smoothing"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lissage du mouvement"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "モーション補間"
+          }
+        }
+      }
+    },
+    "shell.action.open_graphics_settings": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Graphics Settings"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvrir les paramètres graphiques"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "グラフィック設定を開く"
+          }
+        }
+      }
+    },
+    "shell.action.privacy": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Privacy"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confidentialité"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プライバシー"
+          }
+        }
+      }
+    },
+    "shell.action.quick_prefs": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quick-Prefs"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Préférences rapides"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "クイック設定"
+          }
+        }
+      }
+    },
+    "shell.action.saved_accounts": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved accounts"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comptes enregistrés"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存済みアカウント"
+          }
+        }
+      }
+    },
+    "shell.action.shadow_detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shadow detail"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Détail des ombres"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "影の詳細"
+          }
+        }
+      }
+    },
+    "shell.action.text_mode": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text mode"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mode texte"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "テキストモード"
+          }
+        }
+      }
+    },
+    "shell.action.updates": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Updates"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mises à jour"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アップデート"
+          }
+        }
+      }
+    },
+    "shell.action.upload": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Upload"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importer"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アップロード"
+          }
+        }
+      }
+    },
+    "shell.action.voice_moderation": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voice moderation"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modération vocale"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ボイス管理"
+          }
+        }
+      }
+    },
     "shell.ao.animation_name": {
       "comment": "Shell-owned iOS chrome",
       "localizations": {
@@ -10264,25 +12524,91 @@
         }
       }
     },
+    "shell.appearance.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appearance"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apparence"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "外観"
+          }
+        }
+      }
+    },
+    "shell.balance.unknown": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L$ Balance — L$ —"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solde L$ — L$ —"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L$ 残高 — L$ —"
+          }
+        }
+      }
+    },
+    "shell.balance.with_amount": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L$ Balance — L$ {amount}"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solde L$ — L$ {amount}"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L$ 残高 — L$ {amount}"
+          }
+        }
+      }
+    },
     "shell.cache.cache_5010_the_persistent_cache": {
       "comment": "Shell-owned iOS chrome",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cache · 5010 — the persistent cache the U-69 streaming sheet pointed at as its §5.3 follow-up. Fetchers still download fresh until they are wired to it; the store is live, the fetch paths are not."
+            "value": "Manage persistent local cache storage for textures, sounds, and other downloaded assets."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cache · 5010 — le cache persistant annoncé par l’écran de streaming U-69 (§5.3). Les récupérateurs téléchargent encore à neuf jusqu’à leur câblage ; le stockage est actif, pas encore les chemins de récupération."
+            "value": "Gérez le stockage du cache local persistant pour les textures, les sons et les autres ressources téléchargées."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cache · 5010 — U-69ストリーミング画面（§5.3）で予告された永続キャッシュです。ストアは稼働していますが、フェッチャーが接続されるまでは新規ダウンロードされます。"
+            "value": "テクスチャ、サウンド、その他のダウンロード済みアセット用の永続的なローカルキャッシュ容量を管理します。"
           }
         }
       }
@@ -10816,29 +13142,6 @@
         }
       }
     },
-    "shell.camera.mode_switching_needs_the_3d": {
-      "comment": "Shell-owned iOS chrome",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mode switching needs the 3D view — Mouselook and Flycam have no render effect yet, and Orbit is U-66. The preset list above drives Third Person."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Le changement de mode nécessite la vue 3D — Mouselook et Flycam n’ont pas encore d’effet de rendu, et Orbite correspond à U-66. La liste des préréglages pilote la troisième personne."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "モード切替には3Dビューが必要です。マウスルックとフライカムは未反映で、オービットはU-66で対応します。上のプリセット一覧は三人称視点を制御します。"
-          }
-        }
-      }
-    },
     "shell.camera.no_camera_state_yet_apply": {
       "comment": "Shell-owned iOS chrome",
       "localizations": {
@@ -11115,29 +13418,6 @@
         }
       }
     },
-    "shell.camera.sliders_edit_the_selected_preset": {
-      "comment": "Shell-owned iOS chrome",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sliders edit the selected preset in memory only — nothing is written until Save. Discard restores the saved values; swiping the sheet down discards them too. FoV is stored per preset in radians (the label shows degrees); the zoom slider writes the preset-file zoomFraction, never the 0.9 settings default. Slider ranges are a provisional bracket — see CameraFloaterSliderRanges."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Les curseurs modifient le préréglage en mémoire uniquement — rien n’est écrit avant Enregistrer. Annuler ou fermer la feuille restaure les valeurs enregistrées."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "スライダーは選択中プリセットをメモリ上でのみ編集し、保存するまで書き込まれません。破棄またはシートを閉じると保存値に戻ります。"
-          }
-        }
-      }
-    },
     "shell.camera.tap_a_preset_to_edit": {
       "comment": "Shell-owned iOS chrome",
       "localizations": {
@@ -11157,29 +13437,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "下のフォームで編集するプリセットをタップしてください（選択だけでは有効になりません。「適用」で有効になります）。"
-          }
-        }
-      }
-    },
-    "shell.camera.the_live_camera_state_of": {
-      "comment": "Shell-owned iOS chrome",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The live camera state of record, read-only. Shown as-is from the avatar root — the viewer's head-height refinement (mThirdPersonHeadOffset) is M3 work, never faked here."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "État en direct de la caméra, en lecture seule, affiché tel quel depuis la racine de l’avatar."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "読み取り専用のライブカメラ状態です。アバターのルート座標からそのまま表示しています。"
           }
         }
       }
@@ -12886,29 +15143,6 @@
         }
       }
     },
-    "shell.connected.the_3d_world_view_lands": {
-      "comment": "Shell-owned iOS chrome",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The 3D world view lands in a later milestone — this cycle is the login milestone."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La vue du monde 3D arrivera dans un jalon ultérieur — ce cycle couvre la connexion."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "3Dワールドビューは後のマイルストーンで追加されます。このサイクルはログインマイルストーンです。"
-          }
-        }
-      }
-    },
     "shell.connected.updates": {
       "comment": "Shell-owned iOS chrome",
       "localizations": {
@@ -13737,29 +15971,6 @@
         }
       }
     },
-    "shell.diagnostics.default_on_joe_s_order": {
-      "comment": "Shell-owned iOS chrome",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Default ON (Joe's order). Off means reports queue on this device until you send them from here."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Activé par défaut. Désactivé signifie que les rapports restent en file d’attente sur cet appareil jusqu’à ce que vous les envoyiez ici."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "デフォルトはオンです。オフにすると、ここから手動送信するまでレポートはこのデバイスにキュー保存されます。"
-          }
-        }
-      }
-    },
     "shell.diagnostics.endpoint_override_empty_default": {
       "comment": "Shell-owned iOS chrome",
       "localizations": {
@@ -13852,29 +16063,6 @@
         }
       }
     },
-    "shell.diagnostics.reports_are_sent_to_tinker": {
-      "comment": "Shell-owned iOS chrome",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reports are sent to Tinker only when the collector is reachable. The Vercel endpoint is not deployed yet, so sends fail and reports stay queued on this device — nothing has been sent yet."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Les rapports ne sont envoyés à Tinker que lorsque le collecteur est joignable. Le point de terminaison n’est pas encore déployé, les rapports restent donc en file d’attente sur cet appareil."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "レポートはコレクターへ到達可能な場合のみ送信されます。エンドポイント未配備のため、現在はデバイス上のキューに保持されます。"
-          }
-        }
-      }
-    },
     "shell.diagnostics.save_local_snapshot": {
       "comment": "Shell-owned iOS chrome",
       "localizations": {
@@ -13944,52 +16132,6 @@
         }
       }
     },
-    "shell.director.a_lock_steers_rotation_only": {
-      "comment": "Shell-owned iOS chrome",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "A lock steers rotation only (D66.4). No name is ever shown for a lock target."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Un verrouillage oriente uniquement la rotation (D66.4). Aucun nom n’est jamais affiché pour une cible verrouillée."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ロックは回転のみを制御します（D66.4）。ロック対象の名前は表示されません。"
-          }
-        }
-      }
-    },
-    "shell.director.blank_focus_distance_follows_the": {
-      "comment": "Shell-owned iOS chrome",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Blank focus distance follows the lock target (D66.13); the format bars and rule-of-thirds overlay need the 3D view (follow-up)."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Une distance de mise au point vide suit la cible verrouillée (D66.13) ; les barres de format et la règle des tiers nécessitent la vue 3D (à venir)."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "焦点距離が空欄の場合はロック対象に追従します（D66.13）。フォーマットバーと三分割法オーバーレイには3Dビューが必要です。"
-          }
-        }
-      }
-    },
     "shell.director.capture": {
       "comment": "Shell-owned iOS chrome",
       "localizations": {
@@ -14032,29 +16174,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "キーフレームをキャプチャ"
-          }
-        }
-      }
-    },
-    "shell.director.captures_the_live_camera_position": {
-      "comment": "Shell-owned iOS chrome",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Captures the live camera — position, full rotation with roll, view angle — at the playhead time (D66.24). Positions are global (D66.1); the track never moves the avatar and is never sent to the grid."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Capture la caméra en direct — position, rotation complète avec roulis, angle de vue — à la position de lecture (D66.24). Les positions sont globales (D66.1) ; la piste ne déplace jamais l’avatar et n’est jamais envoyée à la grille."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "再生ヘッド時刻で現在のカメラ（位置、ロールを含む完全回転、視野角）を記録します（D66.24）。座標はグローバル（D66.1）で、トラックはアバターを動かさずグリッドにも送信されません。"
           }
         }
       }
@@ -14450,29 +16569,6 @@
         }
       }
     },
-    "shell.director.no_encoder_in_this_build": {
-      "comment": "Shell-owned iOS chrome",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No encoder in this build — recording captures through the platform capture session (ReplayKit, U-73); ffmpeg is user-supplied, never shipped (D66.6). This panel drives the playback clock only: the film keeps real time and a late frame is repeated, never skipped."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aucun encodeur dans cette version — l’enregistrement passe par ReplayKit (U-73) ; ffmpeg n’est jamais embarqué (D66.6). Ce panneau pilote uniquement l’horloge de lecture en temps réel."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "このビルドにエンコーダは含まれません。録画はReplayKit（U-73）経由で行います（D66.6）。このパネルはリアルタイム再生クロックのみを制御します。"
-          }
-        }
-      }
-    },
     "shell.director.no_keyframes_yet_capture_the": {
       "comment": "Shell-owned iOS chrome",
       "localizations": {
@@ -14634,29 +16730,6 @@
         }
       }
     },
-    "shell.director.recording_is_local_capture_only": {
-      "comment": "Shell-owned iOS chrome",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Recording is local capture only. The U-67 recording-consent flag governs whether others appear in your capture — see the Privacy sheet."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "L’enregistrement est uniquement local. Le réglage de consentement (U-67) détermine si les autres apparaissent dans votre capture — voir Confidentialité."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "録画はローカルキャプチャのみです。他者が映るかどうかはプライバシー画面の録画同意設定（U-67）に従います。"
-          }
-        }
-      }
-    },
     "shell.director.redo": {
       "comment": "Shell-owned iOS chrome",
       "localizations": {
@@ -14791,29 +16864,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "タイムライン上のキーフレームチップをタップして編集してください。"
-          }
-        }
-      }
-    },
-    "shell.director.the_first_keyframe_stays_at": {
-      "comment": "Shell-owned iOS chrome",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The first keyframe stays at 0 (D66.20)."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La première image clé reste à 0 (D66.20)."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "最初のキーフレームは 0 に固定されます（D66.20）。"
           }
         }
       }
@@ -15876,52 +17926,6 @@
         }
       }
     },
-    "shell.graphics.haptic_feedback_is_not_available": {
-      "comment": "Shell-owned iOS chrome",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Haptic feedback is not available — iOS has no haptics infra yet (O115.1). The preference is stored (default on) for when it lands; nothing here vibrates."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Le retour haptique n’est pas encore disponible — l’infrastructure haptique iOS n’est pas câblée (O115.1). Le réglage est enregistré pour sa future prise en charge."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "触覚フィードバックはまだ利用できません（iOSハプティクス基盤未接続、O115.1）。設定は将来の対応に向けて保存されます。"
-          }
-        }
-      }
-    },
-    "shell.graphics.matches_rendervolumelodfactor_0_5x_4": {
-      "comment": "Shell-owned iOS chrome",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Matches RenderVolumeLODFactor (0.5x–4.0x). Higher keeps distant mesh detail; lower boosts FPS. This is the trunk render-settings LOD (default 1.25x), not the LOD sheet's viewer default (1.0x) — the renderer leg reconciles the two (O116.1)."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Correspond à RenderVolumeLODFactor (0,5x–4,0x). Plus élevé conserve les détails lointains ; plus bas augmente les FPS. Par défaut 1,25x."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RenderVolumeLODFactor (0.5x〜4.0x) に対応します。高いほど遠距離のメッシュ詳細を保持し、低いほどFPSが向上します（デフォルト1.25x）。"
-          }
-        }
-      }
-    },
     "shell.graphics.max_rendered_objects": {
       "comment": "Shell-owned iOS chrome",
       "localizations": {
@@ -15964,52 +17968,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "メッシュとアバター"
-          }
-        }
-      }
-    },
-    "shell.graphics.mirror_cycle_181_android_c6c98df0": {
-      "comment": "Shell-owned iOS chrome",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mirror cycle 181 (Android c6c98df0). The Metal world view does not exist yet, so these settings persist and the renderer leg applies them (O116.5). Force Sky Aurora Preview lives in the PhotoTools drawer on Android, not here — it rides that drawer's iOS landing (O181-2)."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ces paramètres sont enregistrés et seront appliqués par le moteur de rendu Metal dès l’arrivée de la vue 3D (O116.5). L’aperçu forcé des aurores rejoindra le panneau PhotoTools sur iOS."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Metalワールドビューはまだ実装されていないため、これらの設定は保存されレンダラー実装時に適用されます（O116.5）。オーロラ強制プレビューはPhotoToolsドロワー実装時に追加されます。"
-          }
-        }
-      }
-    },
-    "shell.graphics.mirroring_linkpoint_pc_be19cf5b_slice": {
-      "comment": "Shell-owned iOS chrome",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mirroring linkpoint-pc be19cf5b slice 5. A step needs 6 low samples to drop (about 3 s at ~2 samples/sec), 20 high samples to restore, and a 10-sample cooldown after every change — a single busy frame never flaps the settings."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Un palier nécessite 6 échantillons bas pour descendre (~3 s), 20 échantillons hauts pour remonter et un délai de 10 échantillons après chaque changement — une seule image chargée ne fait jamais osciller les réglages."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1段階下げるのに低いサンプルが6回（約3秒）、戻すのに高いサンプルが20回必要で、変更後10サンプルのクールダウンがあるため、1フレームの負荷で設定がばたつくことはありません。"
           }
         }
       }
@@ -16290,29 +18248,6 @@
         }
       }
     },
-    "shell.graphics.shadow_detail_glow_vram_budget": {
-      "comment": "Shell-owned iOS chrome",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Shadow detail, glow, VRAM budget, avatar complexity, shadow scale, and dynamic sky live in their existing iOS stores or arrive with the renderer leg — they are not re-created here (O116.2)."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Le détail des ombres, la lueur, le budget VRAM, la complexité des avatars et le ciel dynamique résident dans leurs écrans dédiés ou arriveront avec le moteur de rendu (O116.2)."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "シャドウ詳細、グロー、VRAM予算、アバター複雑度、動的空は既存のiOSストアまたはレンダラー実装側で管理されます（O116.2）。"
-          }
-        }
-      }
-    },
     "shell.graphics.sky_aurora_intensity": {
       "comment": "Shell-owned iOS chrome",
       "localizations": {
@@ -16424,29 +18359,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "フルMetal（Filament PBR）と縮小Metalを切り替えます。Apple環境ではMetalのみを使用します。"
-          }
-        }
-      }
-    },
-    "shell.graphics.the_metal_world_view_does": {
-      "comment": "Shell-owned iOS chrome",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The Metal world view does not exist yet, so the choice persists and the renderer leg applies it (O116.5). Changing the engine tears the world view down and remounts it — no relog."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La vue 3D Metal n’existe pas encore ; le choix est enregistré et sera appliqué par le moteur de rendu (O116.5). Changer de moteur recharge la vue sans reconnexion."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Metalワールドビューは未実装のため選択を保存し、レンダラー実装時に適用します（O116.5）。エンジン変更時は再ログイン不要で再構築されます。"
           }
         }
       }
@@ -17463,6 +19375,50 @@
         }
       }
     },
+    "shell.language.apply": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apply"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appliquer"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "適用"
+          }
+        }
+      }
+    },
+    "shell.language.apply_a11y": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apply language settings"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appliquer les paramètres de langue"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "言語設定を適用"
+          }
+        }
+      }
+    },
     "shell.language.apply_accessibility": {
       "comment": "Shell-owned iOS chrome",
       "localizations": {
@@ -17578,6 +19534,28 @@
         }
       }
     },
+    "shell.language.purge_cache_notice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The language changed — the inventory-name cache will be purged on the next start so default item names retranslate. This device has no inventory-name cache yet, so the flag clears with nothing to purge."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La langue a changé — le cache des noms d'inventaire sera purgé au prochain démarrage afin de retraduire les noms par défaut. Cet appareil n'a pas encore de cache des noms d'inventaire, l'indicateur sera donc effacé sans rien purger."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "言語が変更されました。既定のアイテム名を再翻訳するため、次回起動時にインベントリ名キャッシュが消去されます。この端末にはまだインベントリ名キャッシュがないため、消去対象なしでフラグがクリアされます。"
+          }
+        }
+      }
+    },
     "shell.language.purge_pending": {
       "comment": "Shell-owned iOS chrome",
       "localizations": {
@@ -17597,6 +19575,138 @@
           "stringUnit": {
             "state": "translated",
             "value": "言語が変更されました。デフォルトのアイテム名を再翻訳するため、次回起動時にインベントリ名キャッシュが消去されます。このデバイスにはまだインベントリ名キャッシュがないため、消去なしでフラグが解除されます。"
+          }
+        }
+      }
+    },
+    "shell.language.push.failed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved for this account. The grid update failed — the viewer still uses the language you picked, and the stored value is sent again at the next login."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enregistré pour ce compte. La mise à jour sur la grille a échoué — le viewer utilise tout de même la langue choisie et la valeur enregistrée sera renvoyée à la prochaine connexion."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このアカウントに保存されました。グリッドの更新に失敗しましたが、ビューワーは選択した言語を使用し、保存された値は次回ログイン時に再送信されます。"
+          }
+        }
+      }
+    },
+    "shell.language.push.no_cap": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved for this account. This region does not offer the language update, so the grid keeps the last language — the viewer still uses the one you picked."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enregistré pour ce compte. Cette région ne propose pas la mise à jour de langue, la grille conserve donc la dernière langue — le viewer utilise tout de même celle que vous avez choisie."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このアカウントに保存されました。このリージョンは言語更新に対応していないためグリッドは前回の言語を保持しますが、ビューワーは選択した言語を使用します。"
+          }
+        }
+      }
+    },
+    "shell.language.push.no_session": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved for this account. There is no session right now — the stored value is pushed at the next login."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enregistré pour ce compte. Aucune session active pour le moment — la valeur enregistrée sera envoyée à la prochaine connexion."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このアカウントに保存されました。現在セッションがないため、保存された値は次回ログイン時に送信されます。"
+          }
+        }
+      }
+    },
+    "shell.language.push.pending_base": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved for this account. The core language call is not wired in this build yet — the stored value is sent at the next login once it is."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enregistré pour ce compte. L'appel de langue du noyau n'est pas encore relié dans cette version — la valeur enregistrée sera envoyée à la prochaine connexion dès qu'il le sera."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このアカウントに保存されました。コアの言語送信機能はこのビルドにまだ接続されていないため、対応後の次回ログイン時に送信されます。"
+          }
+        }
+      }
+    },
+    "shell.language.push.pushed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved for this account and sent to the grid as {code}."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enregistré pour ce compte et envoyé à la grille sous le code {code}."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このアカウントに保存され、{code} としてグリッドに送信されました。"
+          }
+        }
+      }
+    },
+    "shell.language.push.sending": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved for this account. Sending the language to the grid…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enregistré pour ce compte. Envoi de la langue à la grille…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このアカウントに保存されました。グリッドへ言語を送信中…"
           }
         }
       }
@@ -17762,6 +19872,28 @@
         }
       }
     },
+    "shell.language.saved_choice_explainer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The saved choice wins. \"System language\" follows this device; anything else is the language the viewer uses until you change it."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le choix enregistré prévaut. « Langue du système » suit cet appareil ; toute autre option est la langue utilisée par le viewer jusqu'à ce que vous la modifiiez."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存された設定が優先されます。「システム言語」はこの端末の設定に従い、それ以外は変更するまでビューワーで使用される言語になります。"
+          }
+        }
+      }
+    },
     "shell.language.saved_choice_hint": {
       "comment": "Shell-owned iOS chrome",
       "localizations": {
@@ -17831,6 +19963,94 @@
         }
       }
     },
+    "shell.language.status.refused": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That language is not available."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette langue n'est pas disponible."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "その言語は利用できません。"
+          }
+        }
+      }
+    },
+    "shell.language.status.save_failed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not save the language preference."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible d'enregistrer la préférence de langue."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "言語設定を保存できませんでした。"
+          }
+        }
+      }
+    },
+    "shell.language.status.saved_connected": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interface language saved for this account — {name} ({code}). The grid is told now."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Langue de l'interface enregistrée pour ce compte — {name} ({code}). La grille en est informée maintenant."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このアカウントのインターフェース言語を {name} ({code}) として保存しました。グリッドへ今すぐ通知します。"
+          }
+        }
+      }
+    },
+    "shell.language.status.saved_offline": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interface language saved for this account — {name} ({code}). The grid is told when you connect."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Langue de l'interface enregistrée pour ce compte — {name} ({code}). La grille en sera informée lors de votre connexion."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このアカウントのインターフェース言語を {name} ({code}) として保存しました。次回接続時にグリッドへ通知します。"
+          }
+        }
+      }
+    },
     "shell.language.system_default": {
       "comment": "Shell-owned (iOS picker label — no core key). fr/ja shell-owned first-pass.",
       "localizations": {
@@ -17896,6 +20116,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "使用中: {name} ({code})。"
+          }
+        }
+      }
+    },
+    "shell.language.using_resolved": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Using {name} ({code})."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Langue active : {name} ({code})."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{name} ({code}) を使用中です。"
           }
         }
       }
@@ -21971,29 +24213,6 @@
         }
       }
     },
-    "shell.payment.the_core_has_no_pay": {
-      "comment": "Shell-owned iOS chrome",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The core has no pay-price request verb yet — the object’s prices cannot be read. Nothing was sent."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Le noyau ne dispose pas encore de commande de lecture des prix — impossible de lire les montants de l’objet. Rien n’a été envoyé."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "コアに支払い金額取得コマンドがまだないため、オブジェクトの価格を読み取れません。何も送信されていません。"
-          }
-        }
-      }
-    },
     "shell.payment.this_object_has_hidden_all": {
       "comment": "Shell-owned iOS chrome",
       "localizations": {
@@ -22776,29 +24995,6 @@
         }
       }
     },
-    "shell.streaming.animations_live_textures_meshes_sculpts": {
-      "comment": "Shell-owned iOS chrome",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Animations — live. Textures, Meshes & sculpts, Sounds — not connected; their fetchers are unwired in the core. Streaming priority for these rows is the U-69 surface (spec §3); the rows themselves stay NOT CONNECTED until the fetchers are wired."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Animations — actif. Textures, Maillages et sculpts, Sons — non connectés ; leurs récupérateurs ne sont pas câblés dans le noyau. La priorité de streaming correspond à la surface U-69 (spéc. §3) ; ces lignes restent NON CONNECTÉES jusqu’au câblage."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "アニメーション — 有効。テクスチャ、メッシュとスカルプト、サウンド — 未接続（コアのフェッチャーが未接続です）。ストリーミング優先度はU-69仕様§3に準拠し、接続されるまで未接続のまま表示されます。"
-          }
-        }
-      }
-    },
     "shell.streaming.asset_fetching_off_text_mode": {
       "comment": "Shell-owned iOS chrome",
       "localizations": {
@@ -22933,29 +25129,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "M2では契約仕様のみです。インベントリからプリムへのテクスチャのドラッグ＆ドロップや3Dビューでのダブルクリックでオンデマンド取得を1回呼び出します（2スロット中1スロット上限）。3Dビュー未実装のため入口はまだありません。"
-          }
-        }
-      }
-    },
-    "shell.streaming.diagnostics_5020_card_net_03": {
-      "comment": "Shell-owned iOS chrome",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Diagnostics · 5020, card [NET-03-STRM], polled every second while connected — no event, the 1 s poll is the screen's own timer (D-U69-3). Counts are real; in M2 textures and sculpts read 0 because their fetchers are unwired in the core (K-U69-1), meshes and materials are live. \"—\" before the first poll is \"not measured yet\", never a zero. No rate, no ETA, no percentage anywhere — bytes this session only."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Diagnostics · 5020, carte [NET-03-STRM], interrogée chaque seconde en session (D-U69-3). Les compteurs sont réels ; les textures et sculpts affichent 0 tant que leurs récupérateurs ne sont pas câblés, tandis que maillages et matériaux sont actifs. « — » signifie « pas encore mesuré »."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Diagnostics · 5020、カード [NET-03-STRM]、接続中1秒ごとにポーリング（D-U69-3）。カウントは実測値で、テクスチャとスカルプトは未接続のため0ですが、メッシュとマテリアルは有効です。「—」は未計測を意味します。"
           }
         }
       }
@@ -23259,29 +25432,6 @@
         }
       }
     },
-    "shell.streaming.on_demand_is_textures_only": {
-      "comment": "Shell-owned iOS chrome",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "On-demand is textures only in M3 — mesh/material on-demand is a follow-up (O-U69-3)."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La récupération à la demande concerne uniquement les textures en M3 — maillages et matériaux suivront (O-U69-3)."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "M3のオンデマンド取得はテクスチャのみです。メッシュ/マテリアルは今後対応します（O-U69-3）。"
-          }
-        }
-      }
-    },
     "shell.streaming.priority_queue_live_reprioritization_on": {
       "comment": "Shell-owned iOS chrome",
       "localizations": {
@@ -23393,52 +25543,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "待機中テクスチャ"
-          }
-        }
-      }
-    },
-    "shell.streaming.the_8_c_abi_names": {
-      "comment": "Shell-owned iOS chrome",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The §8 C-ABI names (lp_streaming_json, lp_streaming_capabilities_json, lp_streaming_fetch_now, lp_streaming_tick) are proposals only — nothing frozen (freeze firm 152; proposed max 163). The header draft now carries the U-69 streaming section (sibling cycle-28 agent, linux-seed working tree) — the spec's \"0 stream hits\" pin is stale as of this cycle; the section adds seven pure-function declarations whose arithmetic agrees with this sheet's model."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Les noms C-ABI §8 (lp_streaming_json, lp_streaming_capabilities_json, lp_streaming_fetch_now, lp_streaming_tick) sont des propositions non figées dont le modèle correspond à cet écran."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "§8 C-ABI名（lp_streaming_json 等）は未確定の提案であり、その計算モデルはこの画面と一致しています。"
-          }
-        }
-      }
-    },
-    "shell.streaming.the_persistent_cache_store_landed": {
-      "comment": "Shell-owned iOS chrome",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The persistent cache store landed in mirror cycle 75 (StreamingCache.swift — DiskByteCache + AssetCacheManager, per-account Caches root, LRU eviction). The Cache sheet manages it — but fetchers still download fresh until they are wired to it, so a relogin still re-downloads today."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Le stockage de cache persistant est géré par l’écran Cache, mais les récupérateurs téléchargent encore à neuf jusqu’à leur câblage."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "永続キャッシュストアはキャッシュ画面で管理されますが、フェッチャーが接続されるまでは再ログイン時に再ダウンロードされます。"
           }
         }
       }
@@ -29103,6 +31207,380 @@
         }
       }
     },
+    "streaming.budget.unavailable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "— · Available once frame-paced streaming is active"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "— · Available once frame-paced streaming is active"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "— · Available once frame-paced streaming is active"
+          }
+        }
+      }
+    },
+    "streaming.cache.footer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manage local cache storage in the Cache screen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Manage local cache storage in the Cache screen."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Manage local cache storage in the Cache screen."
+          }
+        }
+      }
+    },
+    "streaming.cache.status_note": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Animations stream live. Textures, meshes, sculpts, and sounds are not yet connected to the streaming queue."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Animations stream live. Textures, meshes, sculpts, and sounds are not yet connected to the streaming queue."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Animations stream live. Textures, meshes, sculpts, and sounds are not yet connected to the streaming queue."
+          }
+        }
+      }
+    },
+    "streaming.cache.store_note": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local cache storage is managed in the Cache screen. Asset downloads are not yet served from disk across sessions."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Local cache storage is managed in the Cache screen. Asset downloads are not yet served from disk across sessions."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Local cache storage is managed in the Cache screen. Asset downloads are not yet served from disk across sessions."
+          }
+        }
+      }
+    },
+    "streaming.capabilities.footer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Capabilities are reported as active only when live in the running build."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Capabilities are reported as active only when live in the running build."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Capabilities are reported as active only when live in the running build."
+          }
+        }
+      }
+    },
+    "streaming.capabilities.summary": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Advanced streaming features—including priority queuing, live reprioritization, on-demand fetch, progressive refinement, persistent disk caching, and bandwidth adaptation—are not active in this build."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Advanced streaming features—including priority queuing, live reprioritization, on-demand fetch, progressive refinement, persistent disk caching, and bandwidth adaptation—are not active in this build."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Advanced streaming features—including priority queuing, live reprioritization, on-demand fetch, progressive refinement, persistent disk caching, and bandwidth adaptation—are not active in this build."
+          }
+        }
+      }
+    },
+    "streaming.capabilities.tick_detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frame-paced streaming updates will run alongside the 3D renderer once it is active."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Frame-paced streaming updates will run alongside the 3D renderer once it is active."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Frame-paced streaming updates will run alongside the 3D renderer once it is active."
+          }
+        }
+      }
+    },
+    "streaming.capabilities.tick_prefix": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tick state:"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Tick state:"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Tick state:"
+          }
+        }
+      }
+    },
+    "streaming.network.bandwidth_note": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maximum Bandwidth is currently disabled. Bandwidth limiting will be enabled in a future update."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Maximum Bandwidth is currently disabled. Bandwidth limiting will be enabled in a future update."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Maximum Bandwidth is currently disabled. Bandwidth limiting will be enabled in a future update."
+          }
+        }
+      }
+    },
+    "streaming.network.cache_budget_note": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Displayed budget only. Downloaded assets are currently tracked for this session and are re-downloaded after signing in again."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Displayed budget only. Downloaded assets are currently tracked for this session and are re-downloaded after signing in again."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Displayed budget only. Downloaded assets are currently tracked for this session and are re-downloaded after signing in again."
+          }
+        }
+      }
+    },
+    "streaming.network.footer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Network bandwidth controls will become available when bandwidth adaptation is enabled."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Network bandwidth controls will become available when bandwidth adaptation is enabled."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Network bandwidth controls will become available when bandwidth adaptation is enabled."
+          }
+        }
+      }
+    },
+    "streaming.ondemand.availability_note": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On-demand texture fetching is not available until the 3D world view is active. Once available, it reserves a slot while keeping the scene queue responsive."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "On-demand texture fetching is not available until the 3D world view is active. Once available, it reserves a slot while keeping the scene queue responsive."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "On-demand texture fetching is not available until the 3D world view is active. Once available, it reserves a slot while keeping the scene queue responsive."
+          }
+        }
+      }
+    },
+    "streaming.ondemand.footer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A streaming status indicator will appear in the 3D view once it is available."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "A streaming status indicator will appear in the 3D view once it is available."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "A streaming status indicator will appear in the 3D view once it is available."
+          }
+        }
+      }
+    },
+    "streaming.ondemand.limit_note": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On-demand fetch prioritizes an item in the queue; it cannot make the grid respond faster."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "On-demand fetch prioritizes an item in the queue; it cannot make the grid respond faster."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "On-demand fetch prioritizes an item in the queue; it cannot make the grid respond faster."
+          }
+        }
+      }
+    },
+    "streaming.ondemand.scope_note": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On-demand fetching will initially support textures, with meshes and materials planned for a later update."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "On-demand fetching will initially support textures, with meshes and materials planned for a later update."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "On-demand fetching will initially support textures, with meshes and materials planned for a later update."
+          }
+        }
+      }
+    },
+    "streaming.ondemand.unavailable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "— · Available once the 3D view is active"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "— · Available once the 3D view is active"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "— · Available once the 3D view is active"
+          }
+        }
+      }
+    },
+    "streaming.status.footer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Streaming counts refresh every second while connected. Meshes and materials update live; texture and sculpt counts are not yet tracked. A dash means no sample has been recorded yet."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Streaming counts refresh every second while connected. Meshes and materials update live; texture and sculpt counts are not yet tracked. A dash means no sample has been recorded yet."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Streaming counts refresh every second while connected. Meshes and materials update live; texture and sculpt counts are not yet tracked. A dash means no sample has been recorded yet."
+          }
+        }
+      }
+    },
     "tab_chat": {
       "localizations": {
         "en": {
@@ -30251,6 +32729,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "タップまたは右クリックで円形メニュー：{target}"
+          }
+        }
+      }
+    },
+    "world.placeholder.coming_soon": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The 3D world view is coming in a future update."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "The 3D world view is coming in a future update."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "The 3D world view is coming in a future update."
           }
         }
       }
@@ -31971,2090 +34471,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Up"
-          }
-        }
-      }
-    },
-    "common.done": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Done"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Terminé"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "完了"
-          }
-        }
-      }
-    },
-    "common.remove": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Remove"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Supprimer"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "削除"
-          }
-        }
-      }
-    },
-    "group.chat.empty_list": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No groups yet. Join a group or wait for the grid to send your group list."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aucun groupe pour l'instant. Rejoignez un groupe ou attendez que la grille envoie votre liste de groupes."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "まだグループがありません。グループに参加するか、グリッドからグループ一覧が届くまでお待ちください。"
-          }
-        }
-      }
-    },
-    "group.chat.live_badge": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Live"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "En direct"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ライブ"
-          }
-        }
-      }
-    },
-    "group.chat.live_badge_a11y": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Group session live"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Session de groupe en direct"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "グループセッション進行中"
-          }
-        }
-      }
-    },
-    "group.chat.name_snoozed": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "{name} [snoozed]"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "{name} [en veille]"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "{name} [スヌーズ中]"
-          }
-        }
-      }
-    },
-    "group.chat.notice_count": {
-      "localizations": {
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld notice"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld notices"
-                }
-              }
-            }
-          }
-        },
-        "fr": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld avis"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld avis"
-                }
-              }
-            }
-          }
-        },
-        "ja": {
-          "variations": {
-            "plural": {
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld件の通知"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "group.chat.notice_count_a11y": {
-      "localizations": {
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld group notice"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld group notices"
-                }
-              }
-            }
-          }
-        },
-        "fr": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld avis de groupe"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld avis de groupe"
-                }
-              }
-            }
-          }
-        },
-        "ja": {
-          "variations": {
-            "plural": {
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "グループ通知%lld件"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "group.chat.session_invitations": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Session invitations"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Invitations de session"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "セッション招待"
-          }
-        }
-      }
-    },
-    "login.authenticator_code": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Authenticator code"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Code d'authentification"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "認証コード"
-          }
-        }
-      }
-    },
-    "login.bug_report.send": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Send bug report"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Envoyer un rapport de bogue"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "バグ報告を送信"
-          }
-        }
-      }
-    },
-    "login.bug_report.send_with_count": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Send bug report ({count} saved)"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Envoyer un rapport de bogue ({count} enregistré(s))"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "バグ報告を送信（{count}件保存済み）"
-          }
-        }
-      }
-    },
-    "login.create_account": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "CREATE ACCOUNT"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "CRÉER UN COMPTE"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "アカウント作成"
-          }
-        }
-      }
-    },
-    "login.custom_profile": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "-- Custom profile --"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "-- Profil personnalisé --"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "-- カスタムプロフィール --"
-          }
-        }
-      }
-    },
-    "login.forgot_password": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "FORGOT PASSWORD?"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "MOT DE PASSE OUBLIÉ ?"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "パスワードをお忘れですか？"
-          }
-        }
-      }
-    },
-    "login.grid": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Grid"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Grille"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "グリッド"
-          }
-        }
-      }
-    },
-    "login.log_in": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Log in"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Se connecter"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ログイン"
-          }
-        }
-      }
-    },
-    "login.logging_in": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Logging in"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Connexion en cours"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ログイン中"
-          }
-        }
-      }
-    },
-    "login.password_notice": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Passwords are sent only to the grid's login service and are never stored."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Les mots de passe sont envoyés uniquement au service de connexion de la grille et ne sont jamais stockés."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "パスワードはグリッドのログインサービスにのみ送信され、保存されることはありません。"
-          }
-        }
-      }
-    },
-    "login.remember_name": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Remember my name on this device"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mémoriser mon nom sur cet appareil"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "この端末に名前を記憶する"
-          }
-        }
-      }
-    },
-    "login.saved_accounts": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Saved Accounts"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Comptes enregistrés"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "保存済みアカウント"
-          }
-        }
-      }
-    },
-    "login.start.custom": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Custom region or SLurl"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Région personnalisée ou SLurl"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "カスタムリージョンまたは SLurl"
-          }
-        }
-      }
-    },
-    "login.start.custom_ellipsis": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Custom region or SLurl…"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Région personnalisée ou SLurl…"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "カスタムリージョンまたは SLurl…"
-          }
-        }
-      }
-    },
-    "login.start.custom_placeholder": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Region, Region/x/y/z, or SLurl"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Région, Région/x/y/z ou SLurl"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "リージョン、リージョン/x/y/z、または SLurl"
-          }
-        }
-      }
-    },
-    "login.start.destination": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Destination: {destination}"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Destination : {destination}"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "目的地: {destination}"
-          }
-        }
-      }
-    },
-    "login.start.home": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Home"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Domicile"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ホーム"
-          }
-        }
-      }
-    },
-    "login.start.invalid": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Enter a valid region name, Region/x/y/z, or SLurl"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Saisissez un nom de région valide, Région/x/y/z ou un SLurl"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "有効なリージョン名、リージョン/x/y/z、または SLurl を入力してください"
-          }
-        }
-      }
-    },
-    "login.start.last_location": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Last location"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dernier emplacement"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "前回の場所"
-          }
-        }
-      }
-    },
-    "login.start.region": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Region: {name}"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Région : {name}"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "リージョン: {name}"
-          }
-        }
-      }
-    },
-    "login.start_at": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Start at"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Démarrer à"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "開始場所"
-          }
-        }
-      }
-    },
-    "login.tos.agree": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "I agree to the Terms of Service of the grid I'm logging into"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "J'accepte les conditions d'utilisation de la grille à laquelle je me connecte"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ログインするグリッドの利用規約に同意します"
-          }
-        }
-      }
-    },
-    "login.tos.read_link": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Read the {name} Terms of Service"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lire les conditions d'utilisation de {name}"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "{name} の利用規約を読む"
-          }
-        }
-      }
-    },
-    "login.tos.read_website": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Before logging in, read the Terms of Service published by {name} on its website."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Avant de vous connecter, lisez les conditions d'utilisation publiées par {name} sur son site web."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ログインする前に、{name} がウェブサイトで公開している利用規約をお読みください。"
-          }
-        }
-      }
-    },
-    "payment.balance.current": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Current Balance"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Solde actuel"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "現在の残高"
-          }
-        }
-      }
-    },
-    "payment.balance.no_payments": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No payments yet this session."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aucun paiement pour cette session."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "このセッションではまだ支払いがありません。"
-          }
-        }
-      }
-    },
-    "payment.balance.notices_header": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Session Payment Notices ({count})"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Avis de paiement de la session ({count})"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "セッションの支払い通知（{count}）"
-          }
-        }
-      }
-    },
-    "payment.balance.refresh": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Refresh"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Actualiser"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "更新"
-          }
-        }
-      }
-    },
-    "payment.balance.title": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "L$ Balance & Payments"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Solde L$ et paiements"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "L$ 残高と支払い"
-          }
-        }
-      }
-    },
-    "payment.notice.summary.status_balance": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "{status} · Bal: L$ {amount}"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "{status} · Solde : L$ {amount}"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "{status} · 残高: L$ {amount}"
-          }
-        }
-      }
-    },
-    "payment.notice.summary.status_only": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "{status}"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "{status}"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "{status}"
-          }
-        }
-      }
-    },
-    "payment.notice.summary.status_owner": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "{status} · Owner: {name}"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "{status} · Propriétaire : {name}"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "{status} · 所有者: {name}"
-          }
-        }
-      }
-    },
-    "payment.notice.summary.status_owner_balance": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "{status} · Owner: {name} · Bal: L$ {amount}"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "{status} · Propriétaire : {name} · Solde : L$ {amount}"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "{status} · 所有者: {name} · 残高: L$ {amount}"
-          }
-        }
-      }
-    },
-    "payment.status.confirmed": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Confirmed"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Confirmé"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "確認済み"
-          }
-        }
-      }
-    },
-    "payment.status.failed": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Failed"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Échoué"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "失敗"
-          }
-        }
-      }
-    },
-    "payment.status.received": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Received"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reçu"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "受取済み"
-          }
-        }
-      }
-    },
-    "payment.status.sent": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sent"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Envoyé"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "送信済み"
-          }
-        }
-      }
-    },
-    "shell.action.accessibility": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Accessibility"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Accessibilité"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "アクセシビリティ"
-          }
-        }
-      }
-    },
-    "shell.action.animation_overrider": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Animation overrider"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Remplacement d'animation"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "アニメーションオーバーライダー"
-          }
-        }
-      }
-    },
-    "shell.action.asset_streaming": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Asset streaming"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Streaming d'actifs"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "アセットストリーミング"
-          }
-        }
-      }
-    },
-    "shell.action.automation": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Automation (/lua)"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Automatisation (/lua)"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "オートメーション (/lua)"
-          }
-        }
-      }
-    },
-    "shell.action.bug_reports": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bug reports"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Rapports de bogues"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "バグ報告"
-          }
-        }
-      }
-    },
-    "shell.action.camera": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Camera"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Caméra"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "カメラ"
-          }
-        }
-      }
-    },
-    "shell.action.chat_logs": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chat logs"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Journaux de chat"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "チャットログ"
-          }
-        }
-      }
-    },
-    "shell.action.controls": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Controls"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Commandes"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "操作"
-          }
-        }
-      }
-    },
-    "shell.action.director": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Director"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Réalisateur"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ディレクター"
-          }
-        }
-      }
-    },
-    "shell.action.docked_layout": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Docked layout"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Disposition ancrée"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ドックレイアウト"
-          }
-        }
-      }
-    },
-    "shell.action.gestures": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gestures"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gestes"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ジェスチャー"
-          }
-        }
-      }
-    },
-    "shell.action.glow_bloom": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Glow / bloom"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lueur / bloom"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "グロー / ブルーム"
-          }
-        }
-      }
-    },
-    "shell.action.graphics": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Graphics"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Graphismes"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "グラフィック"
-          }
-        }
-      }
-    },
-    "shell.action.local_region": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Local Region"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Région locale"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ローカルリージョン"
-          }
-        }
-      }
-    },
-    "shell.action.lod": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "LOD"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "LOD"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "LOD"
-          }
-        }
-      }
-    },
-    "shell.action.log_out": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Log out"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Se déconnecter"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ログアウト"
-          }
-        }
-      }
-    },
-    "shell.action.message_rules": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Message rules"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Règles de messages"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "メッセージルール"
-          }
-        }
-      }
-    },
-    "shell.action.minimap": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Minimap"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Minicarte"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ミニマップ"
-          }
-        }
-      }
-    },
-    "shell.action.motion_smoothing": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Motion smoothing"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lissage du mouvement"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "モーション補間"
-          }
-        }
-      }
-    },
-    "shell.action.open_graphics_settings": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Open Graphics Settings"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ouvrir les paramètres graphiques"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "グラフィック設定を開く"
-          }
-        }
-      }
-    },
-    "shell.action.privacy": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Privacy"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Confidentialité"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "プライバシー"
-          }
-        }
-      }
-    },
-    "shell.action.quick_prefs": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Quick-Prefs"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Préférences rapides"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "クイック設定"
-          }
-        }
-      }
-    },
-    "shell.action.saved_accounts": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Saved accounts"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Comptes enregistrés"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "保存済みアカウント"
-          }
-        }
-      }
-    },
-    "shell.action.shadow_detail": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Shadow detail"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Détail des ombres"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "影の詳細"
-          }
-        }
-      }
-    },
-    "shell.action.text_mode": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Text mode"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mode texte"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "テキストモード"
-          }
-        }
-      }
-    },
-    "shell.action.updates": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Updates"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mises à jour"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "アップデート"
-          }
-        }
-      }
-    },
-    "shell.action.upload": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Upload"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Importer"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "アップロード"
-          }
-        }
-      }
-    },
-    "shell.action.voice_moderation": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Voice moderation"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Modération vocale"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ボイス管理"
-          }
-        }
-      }
-    },
-    "shell.appearance.title": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Appearance"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Apparence"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "外観"
-          }
-        }
-      }
-    },
-    "shell.balance.unknown": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "L$ Balance — L$ —"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Solde L$ — L$ —"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "L$ 残高 — L$ —"
-          }
-        }
-      }
-    },
-    "shell.balance.with_amount": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "L$ Balance — L$ {amount}"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Solde L$ — L$ {amount}"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "L$ 残高 — L$ {amount}"
-          }
-        }
-      }
-    },
-    "shell.language.apply": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Apply"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Appliquer"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "適用"
-          }
-        }
-      }
-    },
-    "shell.language.apply_a11y": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Apply language settings"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Appliquer les paramètres de langue"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "言語設定を適用"
-          }
-        }
-      }
-    },
-    "shell.language.purge_cache_notice": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The language changed — the inventory-name cache will be purged on the next start so default item names retranslate. This device has no inventory-name cache yet, so the flag clears with nothing to purge."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La langue a changé — le cache des noms d'inventaire sera purgé au prochain démarrage afin de retraduire les noms par défaut. Cet appareil n'a pas encore de cache des noms d'inventaire, l'indicateur sera donc effacé sans rien purger."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "言語が変更されました。既定のアイテム名を再翻訳するため、次回起動時にインベントリ名キャッシュが消去されます。この端末にはまだインベントリ名キャッシュがないため、消去対象なしでフラグがクリアされます。"
-          }
-        }
-      }
-    },
-    "shell.language.push.failed": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Saved for this account. The grid update failed — the viewer still uses the language you picked, and the stored value is sent again at the next login."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Enregistré pour ce compte. La mise à jour sur la grille a échoué — le viewer utilise tout de même la langue choisie et la valeur enregistrée sera renvoyée à la prochaine connexion."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "このアカウントに保存されました。グリッドの更新に失敗しましたが、ビューワーは選択した言語を使用し、保存された値は次回ログイン時に再送信されます。"
-          }
-        }
-      }
-    },
-    "shell.language.push.no_cap": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Saved for this account. This region does not offer the language update, so the grid keeps the last language — the viewer still uses the one you picked."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Enregistré pour ce compte. Cette région ne propose pas la mise à jour de langue, la grille conserve donc la dernière langue — le viewer utilise tout de même celle que vous avez choisie."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "このアカウントに保存されました。このリージョンは言語更新に対応していないためグリッドは前回の言語を保持しますが、ビューワーは選択した言語を使用します。"
-          }
-        }
-      }
-    },
-    "shell.language.push.no_session": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Saved for this account. There is no session right now — the stored value is pushed at the next login."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Enregistré pour ce compte. Aucune session active pour le moment — la valeur enregistrée sera envoyée à la prochaine connexion."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "このアカウントに保存されました。現在セッションがないため、保存された値は次回ログイン時に送信されます。"
-          }
-        }
-      }
-    },
-    "shell.language.push.pending_base": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Saved for this account. The core language call is not wired in this build yet — the stored value is sent at the next login once it is."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Enregistré pour ce compte. L'appel de langue du noyau n'est pas encore relié dans cette version — la valeur enregistrée sera envoyée à la prochaine connexion dès qu'il le sera."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "このアカウントに保存されました。コアの言語送信機能はこのビルドにまだ接続されていないため、対応後の次回ログイン時に送信されます。"
-          }
-        }
-      }
-    },
-    "shell.language.push.pushed": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Saved for this account and sent to the grid as {code}."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Enregistré pour ce compte et envoyé à la grille sous le code {code}."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "このアカウントに保存され、{code} としてグリッドに送信されました。"
-          }
-        }
-      }
-    },
-    "shell.language.push.sending": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Saved for this account. Sending the language to the grid…"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Enregistré pour ce compte. Envoi de la langue à la grille…"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "このアカウントに保存されました。グリッドへ言語を送信中…"
-          }
-        }
-      }
-    },
-    "shell.language.saved_choice_explainer": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The saved choice wins. \"System language\" follows this device; anything else is the language the viewer uses until you change it."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Le choix enregistré prévaut. « Langue du système » suit cet appareil ; toute autre option est la langue utilisée par le viewer jusqu'à ce que vous la modifiiez."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "保存された設定が優先されます。「システム言語」はこの端末の設定に従い、それ以外は変更するまでビューワーで使用される言語になります。"
-          }
-        }
-      }
-    },
-    "shell.language.status.refused": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "That language is not available."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cette langue n'est pas disponible."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "その言語は利用できません。"
-          }
-        }
-      }
-    },
-    "shell.language.status.save_failed": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Could not save the language preference."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Impossible d'enregistrer la préférence de langue."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "言語設定を保存できませんでした。"
-          }
-        }
-      }
-    },
-    "shell.language.status.saved_connected": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Interface language saved for this account — {name} ({code}). The grid is told now."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Langue de l'interface enregistrée pour ce compte — {name} ({code}). La grille en est informée maintenant."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "このアカウントのインターフェース言語を {name} ({code}) として保存しました。グリッドへ今すぐ通知します。"
-          }
-        }
-      }
-    },
-    "shell.language.status.saved_offline": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Interface language saved for this account — {name} ({code}). The grid is told when you connect."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Langue de l'interface enregistrée pour ce compte — {name} ({code}). La grille en sera informée lors de votre connexion."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "このアカウントのインターフェース言語を {name} ({code}) として保存しました。次回接続時にグリッドへ通知します。"
-          }
-        }
-      }
-    },
-    "shell.language.using_resolved": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Using {name} ({code})."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Langue active : {name} ({code})."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "{name} ({code}) を使用中です。"
           }
         }
       }

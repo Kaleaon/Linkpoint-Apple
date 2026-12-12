@@ -76,6 +76,7 @@ import SwiftUI
 struct AssetStreamingView: View {
     var embeddedInNavigationStack: Bool = false
     @Environment(SessionBridge.self) private var bridge
+    @Environment(\.locale) private var locale
 
     /// "—" before the first real arrival (spec §3.2): nil is
     /// "no snapshot yet", never a measured zero.
@@ -160,7 +161,9 @@ struct AssetStreamingView: View {
                     Text(L10n.Shell.Streaming.assetStreaming.key)
                         .accessibilityAddTraits(.isHeader)
                 } footer: {
-                    Text(L10n.Shell.Streaming.diagnostics5020CardNet03.key)
+                    // Diagnostics · 5020, card [NET-03-STRM], 1 s poll timer (D-U69-3);
+                    // in M2 textures and sculpts read 0 (K-U69-1), meshes and materials live.
+                    Text(LocalizedStringKey("streaming.status.footer"))
                 }
                 Section {
                     // Settings NETWORK pointer (spec §9): no new
@@ -170,38 +173,44 @@ struct AssetStreamingView: View {
                         Text(L10n.Shell.Common.disabled.key)
                             .foregroundStyle(.secondary)
                     }
-                    Text(L10n.Shell.Streaming.maximumBandwidthStaysDisabledThe.key)
+                    // Bandwidth-adaptation claim pending (spec §5.3).
+                    Text(LocalizedStringKey("streaming.network.bandwidth_note"))
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                     LabeledContent(L10n.Shell.Streaming.diskCacheCapacity.key) {
                         Text(L10n.Shell.Streaming.displayedBudget.key)
                             .foregroundStyle(.secondary)
                     }
-                    Text(L10n.Shell.Streaming.aDisplayedBudgetNotAn.key)
+                    Text(LocalizedStringKey("streaming.network.cache_budget_note"))
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 } header: {
                     Text(L10n.Shell.Streaming.network.key)
                         .accessibilityAddTraits(.isHeader)
                 } footer: {
-                    Text(L10n.Shell.Streaming.settings4030NetworkUnchangedIn.key)
+                    // Settings · 4030 NETWORK — unchanged in M2 until adaptation claim lands.
+                    Text(LocalizedStringKey("streaming.network.footer"))
                 }
                 Section {
                     // Cache screen pointer (spec §9): pointer
                     // only, no row change — the rows themselves
                     // stay NOT CONNECTED until their fetchers are
-                    // wired.
-                    Text(L10n.Shell.Streaming.animationsLiveTexturesMeshesSculpts.key)
+                    // wired (U-69 surface, spec §3).
+                    Text(LocalizedStringKey("streaming.cache.status_note"))
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
-                    Text(L10n.Shell.Streaming.thePersistentCacheStoreLanded.key)
+                    // Persistent cache store landed in mirror cycle 75
+                    // (StreamingCache.swift — DiskByteCache + AssetCacheManager,
+                    // per-account Caches root, LRU eviction); fetchers not wired yet.
+                    Text(LocalizedStringKey("streaming.cache.store_note"))
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 } header: {
                     Text("CACHE")
                         .accessibilityAddTraits(.isHeader)
                 } footer: {
-                    Text(L10n.Shell.Streaming.cache5010TheStoreIs.key)
+                    // Cache · 5010 — store is live; fetch paths are the next claim.
+                    Text(LocalizedStringKey("streaming.cache.footer"))
                 }
                 Section {
                     // On-demand (spec §4): contract-only in M2.
@@ -209,30 +218,34 @@ struct AssetStreamingView: View {
                     // entry points need the M3 3D view. The honest
                     // -limit sentence is carried verbatim, so the
                     // M3 drag hint and tooltip inherit it unchanged.
-                    Text(L10n.Shell.Streaming.onDemandFetchJumpsThe.key)
+                    Text(LocalizedStringKey("streaming.ondemand.limit_note"))
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
-                    Text(L10n.Shell.Streaming.contractOnlyInM2Drag.key)
+                    Text(LocalizedStringKey("streaming.ondemand.availability_note"))
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
-                    Text(L10n.Shell.Streaming.onDemandIsTexturesOnly.key)
+                    // Mesh/material on-demand is a follow-up (O-U69-3).
+                    Text(LocalizedStringKey("streaming.ondemand.scope_note"))
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 } header: {
                     Text(L10n.Shell.Streaming.onDemandFetch.key)
                         .accessibilityAddTraits(.isHeader)
                 } footer: {
-                    Text(L10n.Shell.Streaming.m3TheStreamingPillStreaming.key)
+                    // M3 streaming pill over 3D viewport bottom edge -> Diagnostics · 5020.
+                    Text(LocalizedStringKey("streaming.ondemand.footer"))
                 }
                 Section {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(L10n.Shell.Streaming.streamingCapabilities.key)
                             .linkpointFont(.headline)
                             .linkpointHeading(.h3)
-                        Text(L10n.Shell.Streaming.priorityQueueLiveReprioritizationOn.key)
+                        Text(LocalizedStringKey("streaming.capabilities.summary"))
                             .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
-                        Text("Tick state: \(bridge.streamingTickStateLabel). The per-frame pump shares one tick with U-68's motion extrapolation; the renderer calls it once per rendered frame beside lp_motion_tick() when both base halves land.")
+                        // Per-frame pump shares one tick with U-68 motion extrapolation
+                        // beside lp_motion_tick() once both base halves land.
+                        Text("\(L10n.Shell.Streaming.capabilitiesTickPrefix.localized(in: locale)) \(bridge.streamingTickStateLabel). \(L10n.Shell.Streaming.capabilitiesTickDetail.localized(in: locale))")
                             .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
@@ -240,7 +253,10 @@ struct AssetStreamingView: View {
                     Text(L10n.Shell.Streaming.capabilities.key)
                         .accessibilityAddTraits(.isHeader)
                 } footer: {
-                    Text(L10n.Shell.Streaming.the8CAbiNames.key)
+                    // §8 C-ABI proposals (lp_streaming_json, lp_streaming_capabilities_json,
+                    // lp_streaming_fetch_now, lp_streaming_tick; freeze firm 152, proposed max 163;
+                    // sibling cycle-28 agent linux-seed header draft).
+                    Text(LocalizedStringKey("streaming.capabilities.footer"))
                 }
             }
             .linkpointFormSurface()
@@ -276,7 +292,8 @@ struct AssetStreamingView: View {
     /// not hidden, once the pump exists.
     private var budgetText: String {
         guard let snapshot, let budget = snapshot.budgetMs else {
-            return "— · Frame-budget pump arrives with the priority queue (U-69 base claim)"
+            // Frame-budget pump arrives with the priority queue (U-69 base claim).
+            return L10n.Shell.Streaming.budgetUnavailable.localized(in: locale)
         }
         return "\(budget) ms · \(snapshot.budgetOverrunsSession) overruns"
     }
@@ -287,7 +304,8 @@ struct AssetStreamingView: View {
     private var onDemandText: String {
         guard let snapshot else { return "—" }
         guard snapshot.onDemandInFlight > 0 || snapshot.onDemandCap > 0 else {
-            return "— · On-demand fetch arrives with the M3 entry points"
+            // On-demand fetch arrives with the M3 entry points.
+            return L10n.Shell.Streaming.onDemandUnavailable.localized(in: locale)
         }
         return "\(snapshot.onDemandInFlight) / \(snapshot.onDemandCap)"
     }

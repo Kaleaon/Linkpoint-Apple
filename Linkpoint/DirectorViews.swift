@@ -56,6 +56,7 @@ struct DirectorView: View {
     @State private var selectedKeyframeId: String?
     /// The new-track name field.
     @State private var newTrackName = ""
+    @State private var pendingDestructiveAction: PendingDestructiveAction?
 
     private var isPlaybackActive: Bool {
         bridge.directorPlaybackState != .idle
@@ -85,6 +86,7 @@ struct DirectorView: View {
             bridge.directorStop()
         }
         .linkpointSheetChrome(title: L10n.Shell.Connected.director)
+        .destructiveConfirmation($pendingDestructiveAction)
     }
 
     // MARK: - Track
@@ -125,7 +127,15 @@ struct DirectorView: View {
                     Spacer()
                     Button(L10n.Shell.Common.delete.key, role: .destructive) {
                         if let name = bridge.directorTrack?.name {
-                            bridge.directorDeleteTrack(named: name)
+                            pendingDestructiveAction = PendingDestructiveAction(
+                                title: "Delete track \"\(name)\"?",
+                                message: "This permanently deletes the saved Director track \"\(name)\" and all of its keyframes.",
+                                confirmLabel: "Delete",
+                                confirmAccessibilityLabel: "Delete track \(name)",
+                                onConfirm: {
+                                    bridge.directorDeleteTrack(named: name)
+                                }
+                            )
                         }
                     }
                     .buttonStyle(.bordered)
@@ -293,7 +303,9 @@ struct DirectorView: View {
             .buttonStyle(.borderedProminent)
             .disabled(bridge.directorTrack == nil || bridge.cameraState == nil)
             .accessibilityLabel("Capture keyframe from the live camera")
-            Text(L10n.Shell.Director.capturesTheLiveCameraPosition.key)
+            // Captures position, rotation with roll, view angle at playhead (D66.24);
+            // positions are global (D66.1).
+            Text(LocalizedStringKey("director.capture.description"))
                 .linkpointFont(.caption)
                 .foregroundStyle(.secondary)
             if let track = bridge.directorTrack, let kf = track.keyframes.last {
@@ -322,7 +334,8 @@ struct DirectorView: View {
                     .linkpointFont(.headline)
                     .linkpointHeading(.h3)
                 if index == 0 {
-                    Text(L10n.Shell.Director.theFirstKeyframeStaysAt.key)
+                    // First keyframe stays at 0 (D66.20).
+                    Text(LocalizedStringKey("director.keyframe.first_locked"))
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                 } else {
@@ -381,11 +394,13 @@ struct DirectorView: View {
                         .buttonStyle(.bordered)
                     }
                     .linkpointFont(.caption)
-                    Text(L10n.Shell.Director.aLockSteersRotationOnly.key)
+                    // Lock steers rotation only (D66.4).
+                    Text(LocalizedStringKey("director.keyframe.lock_note"))
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                 } else {
-                    Text(L10n.Shell.Director.noLockSettingALock.key)
+                    // Setting a lock target needs the in-world picking surface (follow-up).
+                    Text(LocalizedStringKey("director.keyframe.no_lock_note"))
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -463,7 +478,8 @@ struct DirectorView: View {
                     .frame(width: 90)
                     .accessibilityLabel("Focus distance in metres, blank for lock target")
                 }
-                Text(L10n.Shell.Director.blankFocusDistanceFollowsThe.key)
+                // Blank focus distance follows lock target (D66.13); overlays need 3D view.
+                Text(LocalizedStringKey("director.track.focus_note"))
                     .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
                 HStack {
@@ -477,7 +493,8 @@ struct DirectorView: View {
                     .frame(width: 110)
                     .accessibilityLabel("Green-screen key color")
                 }
-                Text(L10n.Shell.Director.isolationIsStoredForRound.key)
+                // Isolation stored for round-trip; applying it is M3 renderer work.
+                Text(LocalizedStringKey("director.track.isolation_note"))
                     .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -514,10 +531,13 @@ struct DirectorView: View {
                         .accessibilityLabel(frame >= 0 ? "Recording frame \(frame)" : "Recording frame unknown")
                 }
             }
-            Text(L10n.Shell.Director.noEncoderInThisBuild.key)
+            // Captures via platform capture session (ReplayKit, U-73); ffmpeg is
+            // user-supplied, never shipped (D66.6).
+            Text(LocalizedStringKey("director.recorder.capture_note"))
                 .linkpointFont(.caption)
                 .foregroundStyle(.secondary)
-            Text(L10n.Shell.Director.recordingIsLocalCaptureOnly.key)
+            // U-67 recording-consent flag governs whether others appear in capture.
+            Text(LocalizedStringKey("director.recorder.privacy_note"))
                 .linkpointFont(.caption)
                 .foregroundStyle(.secondary)
         }

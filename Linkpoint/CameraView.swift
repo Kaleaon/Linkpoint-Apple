@@ -124,6 +124,7 @@ struct CameraView: View {
     @State private var showingReplaceConfirm = false
     /// True when the pending confirmed save should also apply.
     @State private var pendingSaveShouldApply = false
+    @State private var pendingDestructiveAction: PendingDestructiveAction?
 
     /// All presets the picker shows: the six built-ins first, then
     /// the user's customs in file order. A custom sharing a
@@ -218,6 +219,7 @@ struct CameraView: View {
                 Text(L10n.Shell.Camera.savingUnderABuiltIn.key)
             }
         }
+        .destructiveConfirmation($pendingDestructiveAction)
     }
 
     // MARK: - Presets
@@ -352,7 +354,9 @@ struct CameraView: View {
             // restores the saved values without leaving the sheet.
             // Selecting another preset also discards unsaved edits
             // — no silent save, no dirty-check dialog.
-            Text(L10n.Shell.Camera.slidersEditTheSelectedPreset.key)
+            // Zoom slider writes preset-file zoomFraction (not the 0.9 settings
+            // default); slider ranges live in CameraFloaterSliderRanges.
+            Text(LocalizedStringKey("camera.editor.footer"))
         }
     }
 
@@ -392,7 +396,9 @@ struct CameraView: View {
         } header: {
             Text(L10n.Shell.Camera.currentPose.key)
         } footer: {
-            Text(L10n.Shell.Camera.theLiveCameraStateOf.key)
+            // Shown as-is from avatar root; head-height refinement
+            // (mThirdPersonHeadOffset) is M3 work.
+            Text(LocalizedStringKey("camera.pose.footer"))
         }
     }
 
@@ -420,7 +426,7 @@ struct CameraView: View {
             // (Orbit), so the switcher stays disabled with the
             // honest line. ThirdPerson is the preset-resolvable
             // mode — the preset list above is its switcher.
-            Text(L10n.Shell.Camera.modeSwitchingNeedsThe3d.key)
+            Text(LocalizedStringKey("camera.mode.footer"))
         }
     }
 
@@ -458,7 +464,8 @@ struct CameraView: View {
         } header: {
             Text(L10n.Shell.Camera.saveACustomPreset.key)
         } footer: {
-            Text(L10n.Shell.Camera.offsetsAreInYourAvatar.key)
+            // Per-account file using `# linkpoint-camera-presets v1`.
+            Text(LocalizedStringKey("camera.presets.storage_footer"))
         }
     }
 
@@ -467,9 +474,17 @@ struct CameraView: View {
     private var resetSection: some View {
         Section {
             Button(L10n.Shell.Camera.resetToDefaults.key, role: .destructive) {
-                bridge.resetCameraPresets()
-                refresh()
-                status = "Presets reset — Rear View active, custom presets removed."
+                pendingDestructiveAction = PendingDestructiveAction(
+                    title: "Reset camera presets to defaults?",
+                    message: "This restores Rear View as the active preset and permanently deletes all custom camera presets.",
+                    confirmLabel: "Reset",
+                    confirmAccessibilityLabel: "Reset camera presets to defaults",
+                    onConfirm: {
+                        bridge.resetCameraPresets()
+                        refresh()
+                        status = "Presets reset — Rear View active, custom presets removed."
+                    }
+                )
             }
             .accessibilityLabel("Reset camera presets to defaults")
         } footer: {
@@ -505,7 +520,8 @@ struct CameraView: View {
         } header: {
             Text(L10n.Shell.Camera.cameraReadOutLeapGetcamera.key)
         } footer: {
-            Text(L10n.Shell.Camera.theOfficialViewerSLlagent.key)
+            // Mirrors LLAgent/getCamera reply; LEAP transport is not wired in this shell.
+            Text(LocalizedStringKey("camera.script_readout.footer"))
         }
     }
 
