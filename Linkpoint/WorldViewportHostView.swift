@@ -27,14 +27,39 @@ final class WorldViewportHostController: ObservableObject {
     private(set) var engine: (any WorldRenderEngine)?
     private(set) var focusController: WorldInputFocusController?
     private weak var boundRenderingStore: RenderingSettingsStore?
+    private weak var boundTeleportStore: TeleportStore?
+    private weak var boundLifecycleStore: SessionLifecycleStore?
+    private weak var boundCommerceStore: CommerceInventoryStore?
+    private var sceneSyncTimer: Timer?
 
-    func attachIfNeeded(renderingStore: RenderingSettingsStore, aoStore: ClientAoStore, aoAdapter: ClientAoSessionAdapter) {
+    func attachIfNeeded(
+        renderingStore: RenderingSettingsStore,
+        teleportStore: TeleportStore,
+        lifecycleStore: SessionLifecycleStore,
+        commerceStore: CommerceInventoryStore,
+        aoStore: ClientAoStore,
+        aoAdapter: ClientAoSessionAdapter
+    ) {
         if boundRenderingStore === renderingStore && (engine != nil || initErrorMessage != nil) {
-            syncFromStore(renderingStore: renderingStore, aoStore: aoStore, aoAdapter: aoAdapter)
+            boundTeleportStore = teleportStore
+            boundLifecycleStore = lifecycleStore
+            boundCommerceStore = commerceStore
+            engine?.textureFetchSource = commerceStore.textureFetchSource
+            engine?.meshSupply = renderingStore.waterPrimMeshSupply
+            syncFromStore(
+                renderingStore: renderingStore,
+                teleportStore: teleportStore,
+                lifecycleStore: lifecycleStore,
+                aoStore: aoStore,
+                aoAdapter: aoAdapter
+            )
             return
         }
         detach()
         boundRenderingStore = renderingStore
+        boundTeleportStore = teleportStore
+        boundLifecycleStore = lifecycleStore
+        boundCommerceStore = commerceStore
 
         let focus = WorldInputFocusController(input: renderingStore.worldInputController)
         focus.worldActive = true
@@ -90,6 +115,8 @@ final class WorldViewportHostController: ObservableObject {
         createdEngine.avatarYaw = renderingStore.movementBodyYaw
         createdEngine.hoverHeight = renderingStore.quickPrefsHoverHeight
         createdEngine.isFlying = renderingStore.quickPrefsIsFlying
+        createdEngine.textureFetchSource = commerceStore.textureFetchSource
+        createdEngine.meshSupply = renderingStore.waterPrimMeshSupply
         if let baseEngine = createdEngine as? BaseWorldRenderEngine {
             baseEngine.locomotionProvider = { [weak renderingStore] in
                 renderingStore?.movementLocomotion ?? .neutral
@@ -115,10 +142,18 @@ final class WorldViewportHostController: ObservableObject {
         }
         renderingStore.startMovementDispatch()
         createdEngine.start()
-        syncFromStore(renderingStore: renderingStore, aoStore: aoStore, aoAdapter: aoAdapter)
+        syncFromStore(
+            renderingStore: renderingStore,
+            teleportStore: teleportStore,
+            lifecycleStore: lifecycleStore,
+            aoStore: aoStore,
+            aoAdapter: aoAdapter
+        )
+        startSceneSyncTimer()
     }
 
     func detach() {
+        stopSceneSyncTimer()
         focusController?.worldActive = false
         focusController?.overlayOpen = false
         focusController = nil
@@ -128,6 +163,9 @@ final class WorldViewportHostController: ObservableObject {
             renderingStore.stopMovementDispatch()
         }
         boundRenderingStore = nil
+        boundTeleportStore = nil
+        boundLifecycleStore = nil
+        boundCommerceStore = nil
 
         engine?.tearDown()
         engine = nil
@@ -137,19 +175,33 @@ final class WorldViewportHostController: ObservableObject {
         switch phase {
         case .active:
             engine?.resumeFromBackground()
+            startSceneSyncTimer()
         case .inactive, .background:
+            stopSceneSyncTimer()
             engine?.pauseForBackground()
         @unknown default:
+            stopSceneSyncTimer()
             engine?.pauseForBackground()
         }
     }
 
-    func syncFromStore(renderingStore: RenderingSettingsStore, aoStore: ClientAoStore, aoAdapter: ClientAoSessionAdapter) {
+    func syncFromStore(
+        renderingStore: RenderingSettingsStore,
+        teleportStore: TeleportStore,
+        lifecycleStore: SessionLifecycleStore,
+        aoStore: ClientAoStore,
+        aoAdapter: ClientAoSessionAdapter
+    ) {
         bottomEnd.isFlying = renderingStore.quickPrefsIsFlying
         bottomEnd.localHoverHeight = renderingStore.quickPrefsHoverHeight
         if let engine {
             engine.isFlying = renderingStore.quickPrefsIsFlying
             engine.hoverHeight = renderingStore.quickPrefsHoverHeight
+            syncLiveScene(
+                renderingStore: renderingStore,
+                teleportStore: teleportStore,
+                lifecycleStore: lifecycleStore
+            )
             bottomEnd.wornHuds = engine.hudLayout.wornHuds
             bottomEnd.displayedHudId = engine.hudLayout.displayedHudId
             cockpit.cameraModeLabel = engine.cameraState.mode.label
@@ -157,7 +209,63 @@ final class WorldViewportHostController: ObservableObject {
         cockpit.isSeated = renderingStore.movementLocomotion.isSeated
         cockpit.aoEnabled = aoStore.profile.enabled
         cockpit.aoSlotShortLabel = aoAdapter.runtime.detectedSlot.shortLabel
+        cockpit.buildStudioAvailable = true
         focusController?.overlayOpen = cockpit.activeTool != .none || selectedPick != nil
+    }
+
+    func syncLiveScene(
+        renderingStore: RenderingSettingsStore,
+        teleportStore: TeleportStore,
+        lifecycleStore: SessionLifecycleStore
+    ) {
+        guard let engine else { return }
+        let heights = teleportStore.currentRegionTerrainHeights
+        if lifecycleStore.hasLiveSession {
+            let snapshot = renderingStore.fetchLiveSceneSnapshot(terrainHeights: heights)
+                ?? WorldLiveSceneSnapshot(
+                    isConnected: true,
+                    prims: [],
+                    wornHuds: [],
+                    terrainHeights: heights,
+                    waterState: WorldWaterSurfaceState(settings: renderingStore.currentWaterFogSettings)
+                )
+            engine.syncLiveScene(snapshot)
+        } else if engine.hasLiveSceneSnapshot {
+            engine.syncLiveScene(
+                WorldLiveSceneSnapshot(
+                    isConnected: false,
+                    prims: [],
+                    wornHuds: [],
+                    terrainHeights: heights,
+                    waterState: WorldWaterSurfaceState(settings: renderingStore.currentWaterFogSettings)
+                )
+            )
+        }
+        bottomEnd.wornHuds = engine.hudLayout.wornHuds
+        bottomEnd.displayedHudId = engine.hudLayout.displayedHudId
+    }
+
+    private func startSceneSyncTimer() {
+        stopSceneSyncTimer()
+        sceneSyncTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self,
+                      let renderingStore = self.boundRenderingStore,
+                      let teleportStore = self.boundTeleportStore,
+                      let lifecycleStore = self.boundLifecycleStore
+                else { return }
+                self.syncLiveScene(
+                    renderingStore: renderingStore,
+                    teleportStore: teleportStore,
+                    lifecycleStore: lifecycleStore
+                )
+            }
+        }
+    }
+
+    private func stopSceneSyncTimer() {
+        sceneSyncTimer?.invalidate()
+        sceneSyncTimer = nil
     }
 
     func handlePick(_ pick: WorldPickResult?) {
@@ -185,6 +293,7 @@ final class WorldViewportHostController: ObservableObject {
 /// recreates the engine.
 struct WorldViewportHostView: View {
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
+    @Environment(TeleportStore.self) private var teleportStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @EnvironmentObject private var clientAoStore: ClientAoStore
@@ -195,6 +304,7 @@ struct WorldViewportHostView: View {
     @State private var showingGesturesSheet = false
     @State private var showingCameraSheet = false
     @State private var showingDiagnosticsSheet = false
+    @State private var buildStudioTarget: BuildStudioTarget?
 
     var onOpenGraphicsSettings: () -> Void = {}
     var onOpenVoiceControls: (() -> Void)? = nil
@@ -212,6 +322,9 @@ struct WorldViewportHostView: View {
         .onAppear {
             controller.attachIfNeeded(
                 renderingStore: renderingSettingsStore,
+                teleportStore: teleportStore,
+                lifecycleStore: lifecycleStore,
+                commerceStore: commerceInventoryStore,
                 aoStore: clientAoStore,
                 aoAdapter: clientAoAdapter
             )
@@ -223,19 +336,40 @@ struct WorldViewportHostView: View {
             controller.handleScenePhase(phase)
         }
         .onChange(of: renderingSettingsStore.quickPrefsIsFlying) { _, _ in
-            controller.syncFromStore(renderingStore: renderingSettingsStore, aoStore: clientAoStore, aoAdapter: clientAoAdapter)
+            syncHostFromStores()
         }
         .onChange(of: renderingSettingsStore.quickPrefsHoverHeight) { _, _ in
-            controller.syncFromStore(renderingStore: renderingSettingsStore, aoStore: clientAoStore, aoAdapter: clientAoAdapter)
+            syncHostFromStores()
         }
         .onChange(of: renderingSettingsStore.movementLocomotion) { _, _ in
-            controller.syncFromStore(renderingStore: renderingSettingsStore, aoStore: clientAoStore, aoAdapter: clientAoAdapter)
+            syncHostFromStores()
+        }
+        .onChange(of: renderingSettingsStore.waterPrimDrawCount) { _, _ in
+            controller.syncLiveScene(
+                renderingStore: renderingSettingsStore,
+                teleportStore: teleportStore,
+                lifecycleStore: lifecycleStore
+            )
+        }
+        .onChange(of: teleportStore.currentRegionTerrainHeights) { _, _ in
+            controller.syncLiveScene(
+                renderingStore: renderingSettingsStore,
+                teleportStore: teleportStore,
+                lifecycleStore: lifecycleStore
+            )
+        }
+        .onChange(of: lifecycleStore.state) { _, _ in
+            controller.syncLiveScene(
+                renderingStore: renderingSettingsStore,
+                teleportStore: teleportStore,
+                lifecycleStore: lifecycleStore
+            )
         }
         .onChange(of: clientAoStore.profile.enabled) { _, _ in
-            controller.syncFromStore(renderingStore: renderingSettingsStore, aoStore: clientAoStore, aoAdapter: clientAoAdapter)
+            syncHostFromStores()
         }
         .onChange(of: clientAoAdapter.runtime.detectedSlot) { _, _ in
-            controller.syncFromStore(renderingStore: renderingSettingsStore, aoStore: clientAoStore, aoAdapter: clientAoAdapter)
+            syncHostFromStores()
         }
         .onChange(of: controller.cockpit.activeTool) { _, nextTool in
             if nextTool != .none {
@@ -255,6 +389,9 @@ struct WorldViewportHostView: View {
         .sheet(isPresented: $showingDiagnosticsSheet) {
             DiagnosticsSummaryView(regionName: activeRegionName)
         }
+        .sheet(item: $buildStudioTarget) { target in
+            BuildStudioSheetView(target: target)
+        }
     }
 
     private var activeRegionName: String {
@@ -262,6 +399,16 @@ struct WorldViewportHostView: View {
             return session.regionName ?? ""
         }
         return ""
+    }
+
+    private func syncHostFromStores() {
+        controller.syncFromStore(
+            renderingStore: renderingSettingsStore,
+            teleportStore: teleportStore,
+            lifecycleStore: lifecycleStore,
+            aoStore: clientAoStore,
+            aoAdapter: clientAoAdapter
+        )
     }
 
     @ViewBuilder
@@ -462,6 +609,20 @@ struct WorldViewportHostView: View {
             showingCameraSheet = true
         case .inspect3D:
             showingDiagnosticsSheet = true
+        case .buildStudio:
+            if let pick = controller.selectedPick {
+                buildStudioTarget = BuildStudioTarget(
+                    localId: pick.localId,
+                    label: pick.label,
+                    initialFaceIndex: pick.face
+                )
+            } else {
+                buildStudioTarget = BuildStudioTarget(
+                    localId: 0,
+                    label: "Selected Object",
+                    initialFaceIndex: -1
+                )
+            }
         case .photo, .search, .quickTouch, .rlva:
             break
         }
@@ -516,6 +677,20 @@ struct WorldViewportHostView: View {
             .buttonStyle(.borderedProminent)
             .frame(minHeight: 48)
             .accessibilityIdentifier("world_pick_touch_button")
+
+            Button {
+                buildStudioTarget = BuildStudioTarget(
+                    localId: pick.localId,
+                    label: pick.label,
+                    initialFaceIndex: pick.face
+                )
+            } label: {
+                Label("Build", systemImage: "hammer.fill")
+                    .frame(minHeight: 48)
+            }
+            .buttonStyle(.bordered)
+            .accessibilityLabel("Inspect in Build Studio")
+            .accessibilityIdentifier("world_pick_build_button")
 
             Button(action: { controller.dismissPick() }) {
                 Image(systemName: "xmark")

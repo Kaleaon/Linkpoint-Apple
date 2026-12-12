@@ -46,6 +46,19 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     @ObservationIgnored private var residentProjectorTextureWidths: [UUID: Int] = [:]
     @ObservationIgnored var projectionTextureWidthProvider: ((UUID) -> Int?)?
     @ObservationIgnored private var waterFogSettings: WaterFogSettings = .default
+    /// Read-only view of the region's current water fog & height settings for the Metal water pass.
+    var currentWaterFogSettings: WaterFogSettings { waterFogSettings }
+    /// Cached per-session mesh/sculpt geometry supply shared by `WaterPrimRenderer` and `MetalWorldRenderEngine`.
+    @ObservationIgnored let waterPrimMeshSupply = WaterPrimMeshSupply()
+    /// Marked water-prim surface renderer reconciled from live scene updates.
+    @ObservationIgnored let waterPrimRenderer = WaterPrimRenderer()
+    /// Provider wired by `SessionBridge` to capture a live `WorldLiveSceneSnapshot` from `session.scene.snapshot()`.
+    @ObservationIgnored var liveSceneSnapshotProvider: (([Float]) -> WorldLiveSceneSnapshot?)?
+
+    /// Fetch the latest live scene snapshot (objects, worn HUDs, terrain heights, water state, water prims, animesh).
+    func fetchLiveSceneSnapshot(terrainHeights: [Float]) -> WorldLiveSceneSnapshot? {
+        liveSceneSnapshotProvider?(terrainHeights)
+    }
 
     @ObservationIgnored private(set) var filamentLightCount: Int = 0
     private(set) var shadowDetail: Int = shadowDetailDefault
@@ -174,10 +187,9 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     var quickPrefsMaxAvatarComplexity: Int = QuickPrefsMath.complexityDefault
 
     var movementLocomotion = MovementLocomotionState()
-    var movementAutoPilotState = AutoPilotState.idle
-    /// Pure AutoPilot state machine backing `followAvatar` /
-    /// `stopFollowingAvatar` from the radar resident action sheet.
-    @ObservationIgnored private var radarAutoPilotEngine = AutoPilotEngine()
+    /// Provider reading the single authoritative `AutoPilotState` owned by
+    /// `NavigationCoordinator`.
+    @ObservationIgnored var autoPilotStateProvider: (() -> AutoPilotState)?
     var movementWireState = MovementWireState.pendingBaseGapB346_1
     private(set) var lastDispatchedMovement: MovementControlState?
     var movementControlStyle: MovementControlStyle = MovementPreferences.controlStyle()
@@ -921,7 +933,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     var movementIsFlying: Bool { quickPrefsIsFlying }
     var movementIsMouselook: Bool { false }
     var movementYaw: Float { movementBodyYaw }
-    var movementAutoPilotIsIdle: Bool { movementAutoPilotState == .idle }
+    var movementAutoPilotIsIdle: Bool { (autoPilotStateProvider?() ?? .idle) == .idle }
     var movementBatterySaverEnabled: Bool { graphicsRenderPreferences.batterySaverEnabled }
 
     /// Camera-orbit callback wired by the active `WorldViewportHostView`
@@ -946,8 +958,9 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     @ObservationIgnored var onVerifiedHeadingYaw: ((Float) -> Void)?
 
     func setMovement(_ state: MovementControlState) {
+        let activeAutoPilot = autoPilotStateProvider?() ?? .idle
         let currentMovementAutoPilot: MovementAutoPilotState
-        switch movementAutoPilotState {
+        switch activeAutoPilot {
         case .idle:
             currentMovementAutoPilot = .idle
         case .following:
@@ -961,10 +974,6 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
             currentAutoPilot: currentMovementAutoPilot,
             isSeated: movementLocomotion.isSeated
         )
-        if applied.autoPilot == .idle {
-            movementAutoPilotState = .idle
-            radarAutoPilotEngine.stop()
-        }
         movementLocomotion = applied.locomotion
         movementBodyYaw = applied.bodyYaw
         onVerifiedHeadingYaw?(applied.bodyYaw)
@@ -972,51 +981,6 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         if !state.fromAutoPilot && state.hasInput {
             onManualMovement?(state.forward, state.strafe, state.up, state.turn)
         }
-    }
-
-    /// Cancels any active radar AutoPilot follow session when a teleport starts.
-    func noteRadarTeleport() {
-        radarAutoPilotEngine.noteTeleport()
-        movementAutoPilotState = radarAutoPilotEngine.state
-    }
-
-    /// Start following a nearby resident via `AutoPilotEngine`.
-    @discardableResult
-    func followAvatar(
-        isConnected: Bool,
-        selfPosition: (x: Double, y: Double, z: Double)?,
-        targetId: UUID,
-        targetName: String?,
-        targetPosition: (x: Float, y: Float, z: Float)?
-    ) -> RadarActionDispatchResult {
-        guard isConnected else {
-            return .disabled(reason: "Not connected to a session.")
-        }
-        guard let selfPos = selfPosition else {
-            return .disabled(reason: "Current region position is not available yet.")
-        }
-        let started = radarAutoPilotEngine.startFollowing(
-            targetId: targetId,
-            targetName: targetName,
-            targetPosition: targetPosition,
-            from: (x: Float(selfPos.x), y: Float(selfPos.y), z: Float(selfPos.z))
-        )
-        movementAutoPilotState = radarAutoPilotEngine.state
-        guard started else {
-            let label = targetName?.trimmingCharacters(in: .whitespacesAndNewlines)
-            let resolved = (label?.isEmpty == false) ? label! : "Resident"
-            return .failed(reason: "\(resolved) is not nearby to follow.")
-        }
-        if case .following(let id, let resolvedName, _) = radarAutoPilotEngine.state {
-            return .startedFollow(targetId: id, targetName: resolvedName)
-        }
-        return .startedFollow(targetId: targetId, targetName: targetName ?? "Resident")
-    }
-
-    /// Stop any active AutoPilot / follow-avatar session.
-    func stopFollowingAvatar() {
-        radarAutoPilotEngine.stop()
-        movementAutoPilotState = .idle
     }
 
     func startMovementDispatch() {
@@ -1211,6 +1175,8 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         waterUnderwater = false
         waterPrimPlans = [:]
         waterPrimDrawCount = 0
+        waterPrimMeshSupply.clear()
+        waterPrimRenderer.destroy()
         textureStore.clear()
         textureCount = 0
         textureBytesUsed = 0
@@ -1231,8 +1197,6 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         streamingSnapshot = nil
         worldInputAccount = nil
         worldInputController.clearHeld()
-        radarAutoPilotEngine.stop()
-        movementAutoPilotState = .idle
         stopMovementDispatch()
         appearanceAccount = nil
         languageAccount = nil

@@ -206,7 +206,7 @@ enum CmdLineCommandValue: String, CaseIterable, Codable {
 /// one `word.<command-id>=<word>` per command. Parsing is tolerant:
 /// unknown keys are ignored, a missing word falls back to its
 /// Firestorm default, an empty word disables that command.
-struct CmdLinePreferences: Codable, Equatable {
+struct CmdLinePreferences: Codable, Equatable, AccountJSONPreferences {
     var enabled: Bool
     /// Words keyed by the command id (`TELEPORT_POSITION`, …).
     var words: [String: String]
@@ -265,37 +265,7 @@ struct CmdLinePreferences: Codable, Equatable {
 
     // MARK: - Per-account persistence (UserDefaults)
 
-    private static let prefsDomain = "cmdline"
-
-    /// One key per account: the grid key and the avatar name the
-    /// bridge logged in with. No password or token ever lives here.
-    static func prefsKey(gridKey: String, name: String) -> String {
-        AccountUserDefaults.key(domain: prefsDomain, gridKey: gridKey, name: name)
-    }
-
-    /// Load the stored preferences for an account, or the viewer
-    /// defaults when nothing was ever stored.
-    static func load(gridKey: String, name: String, defaults: UserDefaults = .standard) -> CmdLinePreferences {
-        AccountUserDefaults.loadJSON(
-            CmdLinePreferences.self,
-            domain: prefsDomain,
-            gridKey: gridKey,
-            name: name,
-            defaultValue: .default,
-            defaults: defaults
-        )
-    }
-
-    /// Store these preferences for an account.
-    func save(gridKey: String, name: String, defaults: UserDefaults = .standard) {
-        AccountUserDefaults.saveJSON(
-            self,
-            domain: Self.prefsDomain,
-            gridKey: gridKey,
-            name: name,
-            defaults: defaults
-        )
-    }
+    static let prefsDomain = "cmdline"
 }
 
 // MARK: - Pure parsing mirrors (core `CmdLine` object)
