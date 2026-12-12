@@ -670,7 +670,7 @@ struct MapDestinationGuideSectionView: View {
         if !isSupported || allDestinations.isEmpty {
             VStack(spacing: 12) {
                 Image(systemName: "sparkles")
-                    .font(.largeTitle)
+                    .linkpointFont(.largeTitle)
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
                 Text("Destination Guide Unavailable")
