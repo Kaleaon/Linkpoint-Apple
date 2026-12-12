@@ -352,26 +352,8 @@ final class FilamentFramePipelineCoordinator {
         let skyFingerprint = Self.skyFingerprint(for: skyConfig)
         let reflectionsRebuilt = reflectionsManager.update(
             fingerprint: skyFingerprint,
-            skyRadiance: { dx, dy, dz in
-                let upFrac = min(max(dz * 0.5 + 0.5, 0.0), 1.0)
-                let horizonWeight = pow(1.0 - abs(dz), 3.0)
-                let sunDot = max(
-                    dx * Double(skyConfig.sunDirection.x)
-                    + dy * Double(skyConfig.sunDirection.y)
-                    + dz * Double(skyConfig.sunDirection.z),
-                    0.0
-                )
-                let sunGlow = pow(sunDot, 24.0) * 0.45
-                let baseR = Double(skyConfig.groundColor.x) * (1.0 - upFrac)
-                    + Double(skyConfig.zenithColor.x) * upFrac
-                let baseG = Double(skyConfig.groundColor.y) * (1.0 - upFrac)
-                    + Double(skyConfig.zenithColor.y) * upFrac
-                let baseB = Double(skyConfig.groundColor.z) * (1.0 - upFrac)
-                    + Double(skyConfig.zenithColor.z) * upFrac
-                let r = min(max(baseR * (1.0 - horizonWeight) + Double(skyConfig.horizonColor.x) * horizonWeight + sunGlow * Double(skyConfig.sunColor.x), 0.0), 1.0)
-                let g = min(max(baseG * (1.0 - horizonWeight) + Double(skyConfig.horizonColor.y) * horizonWeight + sunGlow * Double(skyConfig.sunColor.y), 0.0), 1.0)
-                let b = min(max(baseB * (1.0 - horizonWeight) + Double(skyConfig.horizonColor.z) * horizonWeight + sunGlow * Double(skyConfig.sunColor.z), 0.0), 1.0)
-                return (r, g, b)
+            skyRadiance: { (dx: Double, dy: Double, dz: Double) -> (Double, Double, Double) in
+                Self.evaluateSkyRadiance(dx: dx, dy: dy, dz: dz, skyConfig: skyConfig)
             },
             size: DynamicCubemap.baseSize,
             formatSupported: reflectionsFormatSupported,
@@ -529,6 +511,45 @@ final class FilamentFramePipelineCoordinator {
         lastBoundEnvTexture = nil
         lastBoundRefractionTexture = nil
         cullIndex.clear()
+    }
+
+    private static func evaluateSkyRadiance(
+        dx: Double,
+        dy: Double,
+        dz: Double,
+        skyConfig: WorldSkyConfig
+    ) -> (Double, Double, Double) {
+        let upFrac: Double = min(max(dz * 0.5 + 0.5, 0.0), 1.0)
+        let oneMinusUp: Double = 1.0 - upFrac
+        let horizonWeight: Double = pow(1.0 - abs(dz), 3.0)
+        let oneMinusHorizon: Double = 1.0 - horizonWeight
+
+        let sunX: Double = Double(skyConfig.sunDirection.x)
+        let sunY: Double = Double(skyConfig.sunDirection.y)
+        let sunZ: Double = Double(skyConfig.sunDirection.z)
+        let sunDot: Double = max(dx * sunX + dy * sunY + dz * sunZ, 0.0)
+        let sunGlow: Double = pow(sunDot, 24.0) * 0.45
+
+        let baseR: Double = Double(skyConfig.groundColor.x) * oneMinusUp + Double(skyConfig.zenithColor.x) * upFrac
+        let baseG: Double = Double(skyConfig.groundColor.y) * oneMinusUp + Double(skyConfig.zenithColor.y) * upFrac
+        let baseB: Double = Double(skyConfig.groundColor.z) * oneMinusUp + Double(skyConfig.zenithColor.z) * upFrac
+
+        let horizonR: Double = Double(skyConfig.horizonColor.x) * horizonWeight
+        let horizonG: Double = Double(skyConfig.horizonColor.y) * horizonWeight
+        let horizonB: Double = Double(skyConfig.horizonColor.z) * horizonWeight
+
+        let glowR: Double = sunGlow * Double(skyConfig.sunColor.x)
+        let glowG: Double = sunGlow * Double(skyConfig.sunColor.y)
+        let glowB: Double = sunGlow * Double(skyConfig.sunColor.z)
+
+        let rawR: Double = baseR * oneMinusHorizon + horizonR + glowR
+        let rawG: Double = baseG * oneMinusHorizon + horizonG + glowG
+        let rawB: Double = baseB * oneMinusHorizon + horizonB + glowB
+
+        let r: Double = min(max(rawR, 0.0), 1.0)
+        let g: Double = min(max(rawG, 0.0), 1.0)
+        let b: Double = min(max(rawB, 0.0), 1.0)
+        return (r, g, b)
     }
 
     private static func skyFingerprint(for sky: WorldSkyConfig) -> Int64 {
