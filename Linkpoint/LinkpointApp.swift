@@ -84,6 +84,10 @@ struct LinkpointApp: App {
                 // leaves Dynamic Type alone; Large / Extra
                 // Large scale on top of it.
                 .environment(\.linkpointTextScale, bridge.accessibilitySettings.textScale.multiplier)
+                // Preference-gated haptics: flows the persisted
+                // Graphics & Quality haptic toggle to all SwiftUI
+                // controls and presented sheets.
+                .environment(\.hapticsEnabled, bridge.graphicsRenderPreferences.hapticFeedbackEnabled)
         }
         .onChange(of: scenePhase) { _, phase in
             bridge.scenePhaseChanged(phase)
@@ -92,33 +96,31 @@ struct LinkpointApp: App {
 }
 
 /// Root view: login screen until a session is connected, then the
-/// connected placeholder (the Filament world view lands in a later
-/// milestone; this cycle is the login milestone only).
+/// six-tab navigation shell (`SessionShellHost` wrapping
+/// `AppContentDispatcherView`).
 ///
 /// Docked layout (T125.4, O122.2 carried — the `Main.kt:2892`
 /// step): when the `layout.docked.enabled` flag is on, the
 /// connected session shows the docked session window
-/// (`DockedSessionHost`) instead of the tabbed `ConnectedView`.
+/// (`DockedSessionHost`) instead of `SessionShellHost`.
 /// The flag is read here, in `body` — SwiftUI re-evaluates this
 /// branch when the observed session state changes, i.e. at
 /// login/logout, so the read is a session-window-build-time read
 /// and the toggle takes effect at the next login, never
-/// mid-session (D-O2-1/D-O2-2). The tabbed window stays the
-/// fallback when the flag is off; nothing in it is removed.
+/// mid-session (D-O2-1/D-O2-2).
 struct ContentView: View {
     @EnvironmentObject private var bridge: SessionBridge
 
     var body: some View {
         Group {
-            switch bridge.state {
-            case .connected(let session):
-                if DockedLayoutFlag.isEnabled() {
-                    DockedSessionHost(
-                        layoutPackKey: bridge.appearanceLayoutKey)
-                } else {
-                    ConnectedView(session: session)
-                }
-            default:
+            if let activeSession = bridge.activeShellSession {
+                connectedShell(for: activeSession)
+                    .safeAreaInset(edge: .top, spacing: 0) {
+                        if case .disconnected(let disconnected) = bridge.state {
+                            ReconnectRecoveryBannerView(disconnected: disconnected)
+                        }
+                    }
+            } else {
                 LoginView()
             }
         }
@@ -126,6 +128,132 @@ struct ContentView: View {
         // launch check + the update alert, attached at the root so
         // it pops on the login screen as well as in session.
         .appUpdateGate(bridge.updates)
+    }
+
+    @ViewBuilder
+    private func connectedShell(for session: ConnectedSession) -> some View {
+        if DockedLayoutFlag.isEnabled() {
+            DockedSessionHost(
+                layoutPackKey: bridge.appearanceLayoutKey)
+        } else {
+            SessionShellHost(session: session)
+        }
+    }
+}
+
+/// Safe-area reconnect recovery banner displayed over the mounted
+/// connected shell when iOS suspends the process and drops the UDP
+/// circuit. Uses the existing `settings.reconnect_grid` and
+/// `offlinegrid.retry_reconnection` localization keys (en / fr / ja)
+/// and enforces touch-first >= 44 pt tap targets.
+private struct ReconnectRecoveryBannerView: View {
+    let disconnected: DisconnectedSession
+    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(\.linkpointTheme) private var theme
+    @State private var password = ""
+    @State private var mfaCode = ""
+
+    private var minTouchTarget: CGFloat {
+        CGFloat(BackgroundGraceReconnectPolicy.minTouchTargetPt)
+    }
+
+    private var canSubmitRetry: Bool {
+        if disconnected.isReconnecting { return false }
+        if disconnected.needsPassword && password.isEmpty { return false }
+        if disconnected.needsMfa && mfaCode.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return false
+        }
+        return true
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                if disconnected.isReconnecting {
+                    ProgressView()
+                        .controlSize(.small)
+                } else {
+                    Image(systemName: "wifi.exclamationmark")
+                        .foregroundStyle(.orange)
+                }
+                Text("settings.reconnect_grid")
+                    .font(.headline)
+                    .accessibilityIdentifier("reconnect_banner_title")
+            }
+
+            if let reasonKey = disconnected.reasonKey {
+                Text(LocalizedStringKey(reasonKey))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+
+            if let errorMessage = disconnected.errorMessage, !errorMessage.isEmpty {
+                Text(errorMessage)
+                    .font(.footnote)
+                    .foregroundStyle(.red)
+                    .accessibilityIdentifier("reconnect_banner_error")
+            }
+
+            if disconnected.needsPassword {
+                SecureField("Password", text: $password)
+                    .textContentType(.password)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(minHeight: minTouchTarget)
+                    .disabled(disconnected.isReconnecting)
+                    .accessibilityIdentifier("reconnect_password_field")
+            }
+
+            if disconnected.needsMfa {
+                TextField("Authenticator code", text: $mfaCode)
+                    .keyboardType(.numberPad)
+                    .textContentType(.oneTimeCode)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(minHeight: minTouchTarget)
+                    .disabled(disconnected.isReconnecting)
+                    .accessibilityIdentifier("reconnect_mfa_field")
+            }
+
+            HStack(spacing: 12) {
+                Button {
+                    let enteredPassword = password.isEmpty ? nil : password
+                    let enteredMfa = mfaCode.trimmingCharacters(in: .whitespacesAndNewlines)
+                    bridge.reconnectSession(password: enteredPassword, mfaToken: enteredMfa)
+                } label: {
+                    Text("offlinegrid.retry_reconnection")
+                        .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .disabled(!canSubmitRetry)
+                .accessibilityIdentifier("reconnect_retry_button")
+
+                Button(role: .destructive) {
+                    password = ""
+                    mfaCode = ""
+                    bridge.logout()
+                } label: {
+                    Text("Log out")
+                        .frame(minHeight: minTouchTarget)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
+                .accessibilityIdentifier("reconnect_logout_button")
+            }
+        }
+        .padding()
+        .background(theme.scheme.surface.color)
+        .overlay(alignment: .bottom) {
+            Divider()
+        }
+        .onChange(of: disconnected.needsPassword) { _, needsPassword in
+            if needsPassword {
+                password = ""
+            }
+        }
+        .onDisappear {
+            password = ""
+            mfaCode = ""
+        }
     }
 }
 
@@ -201,19 +329,19 @@ struct DockedSessionHost: View {
     /// the session bridge from the environment, which flows down
     /// from `LinkpointApp`'s `.environmentObject(bridge)`.
     ///
-    /// Wired (12): world_3d (honest not-landed placeholder — the
+    /// Wired (15): world_3d (honest not-landed placeholder — the
     /// 3D view has not landed on iOS yet, M5.1 carried), chat
-    /// (the in-session local-chat composer), map, offers, groups,
-    /// inventory, asset_upload, settings (the T125.1 toggle pane
-    /// itself), automation, text_mode, camera, voice.
+    /// (`LocalChatPanelView`: scrollable local transcript +
+    /// speech-range/channel composer), chat.im (`MessagesPanelView`:
+    /// 1-on-1 IM threads + `DetachedConversationSheet` host), radar,
+    /// map, offers, groups, inventory, outfits, asset_upload, settings
+    /// (the T125.1 toggle pane itself), automation, text_mode, camera,
+    /// voice.
     ///
-    /// Deliberately unwired: chat.im — iOS has no Messages view
-    /// yet, so the adapter shows its honest not-available label,
-    /// the trunk's Basic-mode shape (chat.im has no builder
-    /// there either). Every other unwired tab id has no iOS view
-    /// yet and rides the MORE · LEGACY list until its O4
-    /// migration; the adapter's guarded-builder placeholder
-    /// (D-O2-IOS-7) covers any panel raised before then.
+    /// Every other unwired tab id has no iOS view yet and rides the
+    /// MORE · LEGACY list until its O4 migration; the adapter's
+    /// guarded-builder placeholder (D-O2-IOS-7) covers any panel
+    /// raised before then.
     /// Poser / PhotoTools are NOT wired: their files are staged
     /// untracked pieces, not in the tree — referencing them
     /// would break the Xcode build.
@@ -224,11 +352,14 @@ struct DockedSessionHost: View {
                     Text("The 3D world view lands in a later milestone — this cycle is the login milestone.")
                         .accessibilityLabel("3D world view not available yet"))
             },
-            "chat": { AnyView(ChatComposerView()) },
+            "chat": { AnyView(LocalChatPanelView()) },
+            "chat.im": { AnyView(MessagesPanelView()) },
+            "radar": { AnyView(RadarScreenView()) },
             "map": { AnyView(MinimapView()) },
             "offers": { AnyView(PendingOffersBannerView()) },
             "groups": { AnyView(GroupChatView()) },
             "inventory": { AnyView(InventoryView()) },
+            "outfits": { AnyView(OutfitsView()) },
             "asset_upload": { AnyView(AssetUploadView()) },
             "settings": { AnyView(DockedLayoutSettingsView()) },
             "automation": { AnyView(MacroConsoleView()) },
@@ -254,6 +385,7 @@ struct ConnectedView: View {
     /// "Text mode" opening the gesture list as its own sheet,
     /// instead of buried in TextModeView's Gestures section.
     @State private var showingGestures = false
+    @State private var showingRadar = false
     @State private var showingMinimap = false
     @State private var showingCamera = false
     @State private var showingLodSettings = false
@@ -285,6 +417,7 @@ struct ConnectedView: View {
     @State private var showingUpdates = false
     @State private var showingBalance = false
     @State private var showingGroups = false
+    @State private var showingMessages = false
     /// The Saved Accounts sheet (mirror cycle 341, Android
     /// a60b1d1c): the Alt Switcher — switch/remove saved
     /// accounts from inside the session.
@@ -294,6 +427,7 @@ struct ConnectedView: View {
     /// "Groups" opening the searchable transcript history.
     @State private var showingChatLogs = false
     @State private var showingInventory = false
+    @State private var showingOutfits = false
     @State private var showingAssetUpload = false
     @State private var showingDockedLayout = false
 
@@ -315,14 +449,11 @@ struct ConnectedView: View {
         return false
     }
 
-    /// The L$ balance button's label (mirror cycle 77): the balance
-    /// when the core has reported one, "L$ —" until the first
-    /// MoneyBalanceReply — never a guessed number.
-    private var lindenBalanceLabel: String {
-        if let balance = bridge.lindenBalance {
-            return "L$ Balance — L$ \(balance)"
-        }
-        return "L$ Balance — L$ —"
+    /// Whether periodic teleport session polling should be active.
+    /// Flipping to `false` (on disconnect, cancel, or core auto-clear)
+    /// cancels the sheet's structured `.task(id:)` polling loop.
+    private var teleportPollActive: Bool {
+        isConnected && bridge.teleportSession != nil
     }
 
     var body: some View {
@@ -337,7 +468,30 @@ struct ConnectedView: View {
                 .padding()
             }
             .background(theme.scheme.background.color)
+            .background(
+                WorldKeyCommandHostView(focusController: bridge.worldInputFocusController)
+                    .frame(width: 0, height: 0)
+            )
             .navigationTitle(theme.header("Linkpoint"))
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        bridge.refreshLindenBalance()
+                        showingBalance = true
+                    } label: {
+                        Text(LindenPaymentModalDefaults.balancePillLabel(for: bridge.lindenBalance))
+                            .font(.subheadline.weight(.semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(theme.scheme.primary.color)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(theme.scheme.primaryContainer.color.opacity(0.55), in: Capsule())
+                            .overlay(Capsule().stroke(theme.scheme.primary.color.opacity(0.5), lineWidth: 1))
+                    }
+                    .accessibilityIdentifier("topbar_balance_pill")
+                    .accessibilityLabel("L$ Balance, \(LindenPaymentModalDefaults.balancePillLabel(for: bridge.lindenBalance))")
+                }
+            }
             .onAppear(perform: refreshSessionStateOnAppear)
             .onChange(of: bridge.groupTarget) { _, target in
                 if target != nil {
@@ -390,57 +544,7 @@ struct ConnectedView: View {
                 .linkpointFont(13)
                 .foregroundStyle(.secondary)
         }
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 12) {
-                if bridge.voiceSessionState.isActive {
-                    Button("Leave voice") {
-                        bridge.leaveVoice()
-                    }
-                    .buttonStyle(.bordered)
-                    .frame(minHeight: 44)
-                    .accessibilityIdentifier("voice_leave_button")
-                } else {
-                    Button("Join spatial voice") {
-                        bridge.joinSpatialVoice()
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(!bridge.voiceAvailability.permitsJoin)
-                    .frame(minHeight: 44)
-                    .accessibilityIdentifier("voice_join_button")
-                }
-                Button(bridge.microphoneMuted ? "Unmute mic" : "Mute mic") {
-                    bridge.toggleMicrophoneMute()
-                }
-                .buttonStyle(.bordered)
-                .frame(minHeight: 44)
-                .accessibilityIdentifier("voice_mute_button")
-            }
-            Text(bridge.isPushToTalkActive ? "Talking (release to mute)" : "Hold to talk")
-                .font(.callout.weight(.medium))
-                .padding(.horizontal, 16)
-                .frame(minWidth: 140, minHeight: 44)
-                .background(
-                    RoundedRectangle(cornerRadius: 10)
-                        .fill(bridge.isPushToTalkActive ? Color.accentColor : Color.secondary.opacity(0.18))
-                )
-                .foregroundStyle(bridge.isPushToTalkActive ? Color.white : Color.primary)
-                .contentShape(Rectangle())
-                .gesture(
-                    DragGesture(minimumDistance: 0)
-                        .onChanged { _ in
-                            if !bridge.isPushToTalkActive {
-                                bridge.setPushToTalk(true)
-                            }
-                        }
-                        .onEnded { _ in
-                            bridge.setPushToTalk(false)
-                        }
-                )
-                .accessibilityAddTraits(.isButton)
-                .accessibilityLabel("Push to talk")
-                .accessibilityValue(bridge.isPushToTalkActive ? "Active" : "Inactive")
-                .accessibilityIdentifier("voice_ptt_button")
-        }
+        voiceCallControlsSection
         // Mirror cycle 177: the world placeholder is keyed by the
         // selected render backend (the trunk's
         // `key(renderEngineBackend)` in Root.kt) — when the Metal
@@ -476,6 +580,74 @@ struct ConnectedView: View {
     }
 
     @ViewBuilder
+    private var voiceCallControlsSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if bridge.voiceListenOnly && bridge.voiceSessionState.isActive {
+                Text("Listen-only — microphone access denied.")
+                    .linkpointFont(12)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("voice_listen_only_text")
+            }
+            if bridge.voiceAudioInterrupted {
+                Text("Voice audio interrupted by system audio session.")
+                    .linkpointFont(12)
+                    .foregroundStyle(.secondary)
+            }
+            HStack(spacing: 12) {
+                if bridge.voiceSessionState.isActive {
+                    Button("Leave voice") {
+                        bridge.leaveVoice()
+                    }
+                    .buttonStyle(.bordered)
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("voice_leave_button")
+                } else {
+                    Button("Join spatial voice") {
+                        bridge.joinSpatialVoice()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!bridge.voiceAvailability.permitsJoin)
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("voice_join_button")
+                }
+                Button(bridge.microphoneMuted ? "Unmute mic" : "Mute mic") {
+                    bridge.toggleMicrophoneMute()
+                }
+                .buttonStyle(.bordered)
+                .disabled(bridge.voiceListenOnly)
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("voice_mute_button")
+            }
+            Text(bridge.isPushToTalkActive ? "Talking (release to mute)" : "Hold to talk")
+                .font(.callout.weight(.medium))
+                .padding(.horizontal, 16)
+                .frame(minWidth: 140, minHeight: 44)
+                .background(
+                    RoundedRectangle(cornerRadius: 10)
+                        .fill(bridge.isPushToTalkActive ? Color.accentColor : Color.secondary.opacity(0.18))
+                )
+                .foregroundStyle(bridge.isPushToTalkActive ? Color.white : Color.primary)
+                .opacity(bridge.voiceListenOnly ? 0.5 : 1.0)
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { _ in
+                            if !bridge.voiceListenOnly && !bridge.isPushToTalkActive {
+                                bridge.setPushToTalk(true)
+                            }
+                        }
+                        .onEnded { _ in
+                            bridge.setPushToTalk(false)
+                        }
+                )
+                .accessibilityAddTraits(.isButton)
+                .accessibilityLabel("Push to talk")
+                .accessibilityValue(bridge.isPushToTalkActive ? "Active" : "Inactive")
+                .accessibilityIdentifier("voice_ptt_button")
+        }
+    }
+
+    @ViewBuilder
     private var primaryFeatureButtons: some View {
         Button("Automation (/lua)") { showingMacroConsole = true }
             .buttonStyle(.bordered)
@@ -487,6 +659,10 @@ struct ConnectedView: View {
             .buttonStyle(.bordered)
             .controlSize(.large)
             .accessibilityIdentifier("session_gestures_button")
+        Button("Radar") { showingRadar = true }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
+            .accessibilityIdentifier("session_radar_button")
         Button("Minimap") { showingMinimap = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
@@ -569,16 +745,14 @@ struct ConnectedView: View {
         Button("Cache") { showingCache = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
-        Button(lindenBalanceLabel) {
-            bridge.refreshLindenBalance()
-            showingBalance = true
-        }
-        .buttonStyle(.bordered)
-        .controlSize(.large)
-        .accessibilityIdentifier("topbar_balance_pill")
         Button("Groups") { showingGroups = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
+        Button("Messages") { showingMessages = true }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
+            .frame(minHeight: 44)
+            .accessibilityIdentifier("session_messages_button")
         Button("Saved accounts") { showingSavedAccounts = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
@@ -588,11 +762,15 @@ struct ConnectedView: View {
         Button("Inventory") { showingInventory = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
+        Button("Outfits") { showingOutfits = true }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
+            .accessibilityIdentifier("more_item_outfits")
         Button("Upload") { showingAssetUpload = true }
             .buttonStyle(.bordered)
             .controlSize(.large)
         PendingOffersBannerView()
-        ChatComposerView()
+        LocalChatPanelView(transcriptHeight: 220)
         Spacer()
         Button("Log out", role: .destructive) {
             bridge.logout()
@@ -609,6 +787,7 @@ struct ConnectedView: View {
         bridge.refreshNearbyRecordingConsent()
         bridge.refreshScriptDialogs()
         bridge.refreshGroupChat()
+        bridge.refreshLindenBalance()
     }
 
     private func applyPrimarySheets<V: View>(to content: V) -> some View {
@@ -619,6 +798,19 @@ struct ConnectedView: View {
             .sheet(isPresented: $showingQuickPrefs) {
                 QuickPrefsView()
                     .environmentObject(bridge)
+            }
+            .sheet(isPresented: $showingRadar) {
+                NavigationStack {
+                    RadarScreenView()
+                        .navigationTitle("Radar")
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button("Done") { showingRadar = false }
+                            }
+                        }
+                }
+                .environmentObject(bridge)
             }
             .sheet(isPresented: $showingMinimap) {
                 MinimapView()
@@ -638,9 +830,15 @@ struct ConnectedView: View {
             .sheet(isPresented: $showingAccessibility) { AccessibilitySettingsView() }
             .sheet(isPresented: $showingControls) {
                 NavigationStack {
-                    WorldInputSettingsView(controller: bridge.worldInputController) { next in
-                        _ = bridge.applyWorldInputConfig(next)
-                    }
+                    WorldInputSettingsView(
+                        controller: bridge.worldInputController,
+                        onChange: { next in
+                            _ = bridge.applyWorldInputConfig(next)
+                        },
+                        onControlStyleChange: { next in
+                            bridge.setMovementControlStyle(next)
+                        }
+                    )
                 }
             }
             .sheet(isPresented: $showingClientAo) {
@@ -676,6 +874,20 @@ struct ConnectedView: View {
                 GroupChatView()
                     .environmentObject(bridge)
             }
+            .sheet(isPresented: $showingMessages) {
+                NavigationStack {
+                    MessagesPanelView()
+                        .environmentObject(bridge)
+                        .navigationTitle("Messages")
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button("Done") { showingMessages = false }
+                                    .frame(minHeight: 44)
+                            }
+                        }
+                }
+            }
             .sheet(isPresented: $showingSavedAccounts) {
                 SavedAccountsSheet()
                     .environmentObject(bridge)
@@ -686,6 +898,10 @@ struct ConnectedView: View {
             }
             .sheet(isPresented: $showingInventory) {
                 InventoryView()
+                    .environmentObject(bridge)
+            }
+            .sheet(isPresented: $showingOutfits) {
+                OutfitsView()
                     .environmentObject(bridge)
             }
             .sheet(isPresented: $showingAssetUpload) {
@@ -708,8 +924,20 @@ struct ConnectedView: View {
                         onCancel: { bridge.cancelTeleportSession() },
                         onDismiss: { bridge.cancelTeleportSession() }
                     )
-                    .onAppear {
+                    .task(id: teleportPollActive) {
+                        guard teleportPollActive else { return }
                         bridge.refreshTeleportSession()
+                        while !Task.isCancelled && isConnected && bridge.teleportSession != nil {
+                            do {
+                                try await Task.sleep(for: .milliseconds(250))
+                            } catch {
+                                break
+                            }
+                            guard !Task.isCancelled && isConnected && bridge.teleportSession != nil else {
+                                break
+                            }
+                            bridge.refreshTeleportSession()
+                        }
                     }
                 }
             }
@@ -758,5 +986,711 @@ struct ConnectedView: View {
         }
         parts.append("An external link requested an in-world teleport to this region and coordinates. Confirm to teleport now.")
         return parts.joined(separator: "\n")
+    }
+}
+
+// MARK: - Six-tab session shell host
+
+/// Sheets launched directly from `SessionShellHost` (header actions,
+/// More hub routes, render-fallback CTA, and unavailable notices).
+private enum SessionShellSheet: Identifiable {
+    case balance
+    case appearance
+    case presenceSettings
+    case savedAccounts
+    case inventory
+    case groups
+    case gestures
+    case assetUpload
+    case controls
+    case diagnostics
+    case sound
+    case settings
+    case graphicsSettings
+    case unavailable(UnavailableFeatureNotice)
+
+    var id: String {
+        switch self {
+        case .balance: return "balance"
+        case .appearance: return "appearance"
+        case .presenceSettings: return "presenceSettings"
+        case .savedAccounts: return "savedAccounts"
+        case .inventory: return "inventory"
+        case .groups: return "groups"
+        case .gestures: return "gestures"
+        case .assetUpload: return "assetUpload"
+        case .controls: return "controls"
+        case .diagnostics: return "diagnostics"
+        case .sound: return "sound"
+        case .settings: return "settings"
+        case .graphicsSettings: return "graphicsSettings"
+        case .unavailable(let notice): return "unavailable-\(notice.id)"
+        }
+    }
+}
+
+/// Default connected root for iOS: mounts `AppContentDispatcherView`
+/// with live `SessionBridge` inputs, hosts `PendingOffersBannerView`
+/// and the render-fallback notice, runs `refreshSessionStateOnAppear`,
+/// and attaches all session-level modal prompts (teleport progress,
+/// script dialogs, L$ payments, and external SLurl confirmation).
+struct SessionShellHost: View {
+    let session: ConnectedSession
+    @EnvironmentObject private var bridge: SessionBridge
+    @EnvironmentObject private var clientAoStore: ClientAoStore
+    @EnvironmentObject private var clientAoAdapter: ClientAoSessionAdapter
+    @Environment(\.linkpointTheme) private var theme
+
+    @State private var activeSheet: SessionShellSheet?
+
+    private var isConnected: Bool {
+        if case .connected = bridge.state { return true }
+        return false
+    }
+
+    private var teleportPollActive: Bool {
+        isConnected && bridge.teleportSession != nil
+    }
+
+    private var compactBalanceText: String {
+        if let balance = bridge.lindenBalance {
+            return "L$ \(balance)"
+        }
+        return "L$ —"
+    }
+
+    private var shellTitle: String {
+        if let region = session.regionName, !region.isEmpty {
+            return region
+        }
+        return "Linkpoint"
+    }
+
+    private var shellSubtitle: String {
+        if let region = session.regionName, !region.isEmpty {
+            return session.displayName
+        }
+        return "Session \(session.sessionId.prefix(8))…"
+    }
+
+    private var gridLabel: String {
+        SessionBridge.grid(forKey: bridge.lastGridKey).label
+    }
+
+    private var radarYawDegrees: CGFloat {
+        CGFloat(-Double(bridge.movementBodyYaw) * 180.0 / .pi)
+    }
+
+    private var shellInputs: AppContentShellInputs {
+        AppContentShellInputs(
+            title: shellTitle,
+            subtitle: shellSubtitle,
+            balance: compactBalanceText,
+            canGoBack: false,
+            canGoForward: false,
+            savedAccountCount: bridge.savedProfiles.count,
+            accountLabel: bridge.chatLogAccountLabel,
+            gridLabel: gridLabel,
+            isKeyboardVisible: false,
+            onOpenBalance: {
+                bridge.refreshLindenBalance()
+                activeSheet = .balance
+            },
+            onOpenMyProfile: {
+                activeSheet = .unavailable(.profile)
+            },
+            onOpenAppearance: {
+                activeSheet = .appearance
+            },
+            onLogout: {
+                bridge.logout()
+            },
+            onSelectPresence: { next in
+                bridge.setPresenceStatus(PresenceStatus(next))
+            },
+            onTeleportBack: {},
+            onTeleportForward: {},
+            onOpenAltSwitcher: {
+                activeSheet = .savedAccounts
+            },
+            onOpenPresenceSettings: {
+                activeSheet = .presenceSettings
+            }
+        )
+    }
+
+    private var moreInputs: MoreMountInputs {
+        MoreMountInputs(
+            accountLabel: bridge.chatLogAccountLabel,
+            presenceStatus: bridge.presenceConfig.status.morePresenceStatus,
+            onOpenProfile: {
+                activeSheet = .unavailable(.profile)
+            },
+            onOpenScreen: { screen in
+                handleMoreScreen(screen)
+            }
+        )
+    }
+
+    private var radarInputs: RadarMountInputs {
+        RadarMountInputs(
+            yawDegrees: radarYawDegrees,
+            selfPoint: CGPoint(x: 0.5, y: 0.5),
+            showMapBackdrop: false
+        )
+    }
+
+    var body: some View {
+        let content = VStack(spacing: 0) {
+            PendingOffersBannerView()
+            if bridge.renderBackendStatus.showFallbackBanner {
+                renderFallbackBanner
+            }
+            AppContentDispatcherView(
+                layout: bridge.appearanceTheme.layout,
+                radar: radarInputs,
+                more: moreInputs,
+                shell: shellInputs
+            )
+        }
+        .background(theme.scheme.background.color)
+        .onAppear(perform: refreshSessionStateOnAppear)
+        .onChange(of: bridge.groupTarget) { _, target in
+            if target != nil {
+                activeSheet = .groups
+            }
+        }
+        .sheet(item: $activeSheet) { sheet in
+            sheetContent(for: sheet)
+        }
+
+        return applySessionPrompts(to: content)
+    }
+
+    @ViewBuilder
+    private var renderFallbackBanner: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(bridge.renderBackendStatus.fallbackReason ?? "Running on Reduced Metal.")
+                .linkpointFont(13)
+                .foregroundStyle(.secondary)
+            HStack(spacing: 12) {
+                Button("Dismiss") { bridge.dismissRenderFallbackNotice() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("render_fallback_dismiss_button")
+                Button("Open Graphics Settings") {
+                    bridge.dismissRenderFallbackNotice()
+                    activeSheet = .graphicsSettings
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("render_fallback_settings_button")
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .background(theme.scheme.surfaceContainerHigh.color)
+        .accessibilityIdentifier("render_fallback_banner")
+        .id(bridge.renderBackend)
+    }
+
+    private func handleMoreScreen(_ screen: MoreScreen) {
+        switch screen.route {
+        case .inventory:
+            activeSheet = .inventory
+        case .groups:
+            activeSheet = .groups
+        case .gestures:
+            activeSheet = .gestures
+        case .assetUpload:
+            activeSheet = .assetUpload
+        case .controls:
+            activeSheet = .controls
+        case .diagnostics:
+            activeSheet = .diagnostics
+        case .sound:
+            activeSheet = .sound
+        case .settings:
+            activeSheet = .settings
+        case .unavailable(let unbuilt):
+            activeSheet = .unavailable(UnavailableFeatureNotice.forScreen(unbuilt))
+        }
+    }
+
+    @ViewBuilder
+    private func sheetContent(for sheet: SessionShellSheet) -> some View {
+        switch sheet {
+        case .balance:
+            BalanceAndPaymentsView()
+                .environmentObject(bridge)
+        case .appearance:
+            AppearanceView()
+                .environmentObject(bridge)
+        case .presenceSettings:
+            PresenceSettingsView(config: bridge.presenceConfig)
+                .environmentObject(bridge)
+        case .savedAccounts:
+            SavedAccountsSheet()
+                .environmentObject(bridge)
+        case .inventory:
+            InventoryView()
+                .environmentObject(bridge)
+        case .groups:
+            GroupChatView()
+                .environmentObject(bridge)
+        case .gestures:
+            GesturesView()
+                .environmentObject(bridge)
+        case .assetUpload:
+            AssetUploadView()
+                .environmentObject(bridge)
+        case .controls:
+            NavigationStack {
+                WorldInputSettingsView(controller: bridge.worldInputController) { next in
+                    _ = bridge.applyWorldInputConfig(next)
+                }
+            }
+        case .diagnostics:
+            DiagnosticsSummaryView(regionName: session.regionName ?? "")
+                .environmentObject(bridge)
+        case .sound:
+            VoiceModerationView()
+                .environmentObject(bridge)
+        case .settings:
+            SettingsHubView(session: session)
+                .environmentObject(bridge)
+                .environmentObject(clientAoStore)
+                .environmentObject(clientAoAdapter)
+        case .graphicsSettings:
+            GraphicsSettingsView()
+                .environmentObject(bridge)
+        case .unavailable(let notice):
+            UnavailableFeatureSheetView(notice: notice)
+        }
+    }
+
+    private func refreshSessionStateOnAppear() {
+        bridge.refreshVoiceAvailability()
+        bridge.refreshModerationContext()
+        bridge.refreshVoiceParticipants()
+        bridge.refreshNearbyRecordingConsent()
+        bridge.refreshScriptDialogs()
+        bridge.refreshGroupChat()
+    }
+
+    private func applySessionPrompts<V: View>(to content: V) -> some View {
+        content
+            .sheet(isPresented: Binding(
+                get: { bridge.teleportSession != nil },
+                set: { showing in if !showing { bridge.cancelTeleportSession() } }
+            )) {
+                if let teleportSession = bridge.teleportSession {
+                    TeleportProgressView(
+                        session: teleportSession,
+                        isConnected: isConnected,
+                        onRetry: { bridge.retryTeleport() },
+                        onCancel: { bridge.cancelTeleportSession() },
+                        onDismiss: { bridge.cancelTeleportSession() }
+                    )
+                    .task(id: teleportPollActive) {
+                        guard teleportPollActive else { return }
+                        bridge.refreshTeleportSession()
+                        while !Task.isCancelled && isConnected && bridge.teleportSession != nil {
+                            do {
+                                try await Task.sleep(for: .milliseconds(250))
+                            } catch {
+                                break
+                            }
+                            guard !Task.isCancelled && isConnected && bridge.teleportSession != nil else {
+                                break
+                            }
+                            bridge.refreshTeleportSession()
+                        }
+                    }
+                }
+            }
+            .sheet(isPresented: Binding(
+                get: { bridge.scriptDialogs.first != nil },
+                set: { showing in if !showing, let dialog = bridge.scriptDialogs.first { bridge.dismissScriptDialog(dialog) } }
+            )) {
+                if bridge.scriptDialogs.first != nil {
+                    ScriptDialogView()
+                }
+            }
+            .sheet(item: Binding(
+                get: { bridge.paymentTarget },
+                set: { target in if target == nil { bridge.dismissPaymentModal() } }
+            )) { target in
+                LindenPaymentView(target: target, onDismiss: { bridge.dismissPaymentModal() })
+            }
+            .alert(
+                "Teleport to SLurl?",
+                isPresented: Binding(
+                    get: { bridge.pendingTeleportPrompt != nil },
+                    set: { showing in if !showing { bridge.dismissPendingTeleport() } }
+                ),
+                presenting: bridge.pendingTeleportPrompt
+            ) { dest in
+                Button("Cancel", role: .cancel) {
+                    bridge.dismissPendingTeleport()
+                }
+                .accessibilityIdentifier("external_teleport_cancel")
+                Button("Teleport") {
+                    bridge.confirmPendingTeleport()
+                }
+                .accessibilityIdentifier("external_teleport_confirm")
+            } message: { dest in
+                Text(externalTeleportMessage(for: dest))
+            }
+    }
+
+    private func externalTeleportMessage(for dest: SlurlDestination) -> String {
+        var parts = [dest.toDisplayLabel()]
+        if let host = dest.gridHost, !host.isEmpty {
+            parts.append("Grid host: \(host)")
+        }
+        parts.append("An external link requested an in-world teleport to this region and coordinates. Confirm to teleport now.")
+        return parts.joined(separator: "\n")
+    }
+}
+
+// MARK: - Categorized Settings Hub
+
+private enum SettingsHubSheet: String, Identifiable {
+    case appearance
+    case language
+    case accessibility
+    case dockedLayout
+    case graphics
+    case shadowDetail
+    case glow
+    case lod
+    case motionSmoothing
+    case assetStreaming
+    case quickPrefs
+    case camera
+    case controls
+    case clientAo
+    case gestures
+    case minimap
+    case groups
+    case chatLogs
+    case omnifilter
+    case voiceModeration
+    case privacy
+    case macroConsole
+    case textMode
+    case director
+    case assetUpload
+    case balance
+    case inventory
+    case presenceSettings
+    case savedAccounts
+    case diagnostics
+    case bugReports
+    case localRegion
+    case cache
+    case updates
+
+    var id: String { rawValue }
+}
+
+/// Categorized Settings & Tools hub launched from `MoreScreen.settings`.
+/// Exposes every feature and settings sheet previously presented from
+/// `ConnectedView` so zero capabilities are hidden by the six-tab shell.
+struct SettingsHubView: View {
+    let session: ConnectedSession
+    @EnvironmentObject private var bridge: SessionBridge
+    @EnvironmentObject private var clientAoStore: ClientAoStore
+    @EnvironmentObject private var clientAoAdapter: ClientAoSessionAdapter
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.linkpointTheme) private var theme
+
+    @State private var activeSheet: SettingsHubSheet?
+
+    private var lindenBalanceRowTitle: String {
+        if let balance = bridge.lindenBalance {
+            return "L$ Balance — L$ \(balance)"
+        }
+        return "L$ Balance — L$ —"
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("Appearance & Interface") {
+                    row("Appearance", systemImage: "paintpalette.fill") { activeSheet = .appearance }
+                    row("Language", systemImage: "globe") { activeSheet = .language }
+                    row("Accessibility", systemImage: "figure.roll") { activeSheet = .accessibility }
+                    row("Docked layout", systemImage: "rectangle.split.2x2") { activeSheet = .dockedLayout }
+                }
+
+                Section("Graphics & Rendering") {
+                    row("Graphics", systemImage: "sparkles.tv") { activeSheet = .graphics }
+                    row("Shadow detail", systemImage: "shadow") { activeSheet = .shadowDetail }
+                    row("Glow / bloom", systemImage: "sun.max.fill") { activeSheet = .glow }
+                    row("LOD", systemImage: "slider.horizontal.3") { activeSheet = .lod }
+                    row("Motion smoothing", systemImage: "waveform.path") { activeSheet = .motionSmoothing }
+                    row("Asset streaming", systemImage: "arrow.down.circle") { activeSheet = .assetStreaming }
+                }
+
+                Section("World & Avatar") {
+                    row("Quick-Prefs", systemImage: "dial.medium", identifier: "world_quick_prefs_chip") {
+                        activeSheet = .quickPrefs
+                    }
+                    row("Camera", systemImage: "camera.fill") { activeSheet = .camera }
+                    row("Controls", systemImage: "gamecontroller.fill") { activeSheet = .controls }
+                    row("Animation overrider", systemImage: "figure.walk") { activeSheet = .clientAo }
+                    row("Gestures", systemImage: "mic.fill", identifier: "session_gestures_button") {
+                        activeSheet = .gestures
+                    }
+                    row("Minimap", systemImage: "map.fill") { activeSheet = .minimap }
+                }
+
+                Section("Communication & Privacy") {
+                    row("Groups", systemImage: "person.3.fill") { activeSheet = .groups }
+                    row("Chat logs", systemImage: "text.alignleft") { activeSheet = .chatLogs }
+                    row("Message rules", systemImage: "line.3.horizontal.decrease.circle") {
+                        activeSheet = .omnifilter
+                    }
+                    row("Voice moderation", systemImage: "speaker.wave.2.fill") {
+                        activeSheet = .voiceModeration
+                    }
+                    row("Privacy", systemImage: "hand.raised.fill") { activeSheet = .privacy }
+                }
+
+                Section("Tools & Automation") {
+                    row("Automation (/lua)", systemImage: "terminal.fill") { activeSheet = .macroConsole }
+                    row("Text mode", systemImage: "doc.plaintext") { activeSheet = .textMode }
+                    row("Director", systemImage: "film.fill") { activeSheet = .director }
+                    row("Upload", systemImage: "square.and.arrow.up") { activeSheet = .assetUpload }
+                }
+
+                Section("Account & Commerce") {
+                    row(lindenBalanceRowTitle, systemImage: "creditcard.fill") {
+                        bridge.refreshLindenBalance()
+                        activeSheet = .balance
+                    }
+                    row("Inventory", systemImage: "archivebox.fill") { activeSheet = .inventory }
+                    row("Presence & Auto-Reply", systemImage: "person.badge.clock") {
+                        activeSheet = .presenceSettings
+                    }
+                    row("Saved accounts", systemImage: "arrow.triangle.2.circlepath") {
+                        activeSheet = .savedAccounts
+                    }
+                    Button(role: .destructive) {
+                        dismiss()
+                        bridge.logout()
+                    } label: {
+                        Label("Log out", systemImage: "rectangle.portrait.and.arrow.right")
+                            .frame(minHeight: 44)
+                    }
+                }
+
+                Section("System & Diagnostics") {
+                    row("Diagnostics", systemImage: "waveform.path.ecg", identifier: "session_diagnostics_button") {
+                        activeSheet = .diagnostics
+                    }
+                    row("Bug reports", systemImage: "ladybug.fill") { activeSheet = .bugReports }
+                    row("Local Region", systemImage: "house.fill") { activeSheet = .localRegion }
+                    row("Cache", systemImage: "internaldrive") { activeSheet = .cache }
+                    row("Updates", systemImage: "arrow.triangle.2.circlepath.circle") { activeSheet = .updates }
+                }
+            }
+            .navigationTitle(theme.header("Settings & Tools"))
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                        .accessibilityIdentifier("settings_hub_done_button")
+                }
+            }
+            .sheet(item: $activeSheet) { sheet in
+                destinationView(for: sheet)
+            }
+        }
+        .accessibilityIdentifier("settings_hub_view")
+    }
+
+    private func row(
+        _ title: String,
+        systemImage: String,
+        identifier: String? = nil,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack {
+                Label(title, systemImage: systemImage)
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(identifier ?? "settings_hub_\(title.lowercased().replacingOccurrences(of: " ", with: "_"))")
+    }
+
+    @ViewBuilder
+    private func destinationView(for sheet: SettingsHubSheet) -> some View {
+        switch sheet {
+        case .appearance:
+            AppearanceView()
+                .environmentObject(bridge)
+        case .language:
+            LanguageSettingsView()
+                .environmentObject(bridge)
+        case .accessibility:
+            AccessibilitySettingsView()
+                .environmentObject(bridge)
+        case .dockedLayout:
+            NavigationStack { DockedLayoutSettingsView() }
+        case .graphics:
+            GraphicsSettingsView()
+                .environmentObject(bridge)
+        case .shadowDetail:
+            SpotShadowView()
+                .environmentObject(bridge)
+        case .glow:
+            GlowSettingsView()
+                .environmentObject(bridge)
+        case .lod:
+            LodSettingsView()
+                .environmentObject(bridge)
+        case .motionSmoothing:
+            MotionInterpolationView()
+                .environmentObject(bridge)
+        case .assetStreaming:
+            AssetStreamingView()
+                .environmentObject(bridge)
+        case .quickPrefs:
+            QuickPrefsView()
+                .environmentObject(bridge)
+        case .camera:
+            CameraView()
+                .environmentObject(bridge)
+        case .controls:
+            NavigationStack {
+                WorldInputSettingsView(controller: bridge.worldInputController) { next in
+                    _ = bridge.applyWorldInputConfig(next)
+                }
+            }
+        case .clientAo:
+            ClientAoSettingsView(store: clientAoStore, adapter: clientAoAdapter)
+        case .gestures:
+            GesturesView()
+                .environmentObject(bridge)
+        case .minimap:
+            MinimapView()
+                .environmentObject(bridge)
+        case .groups:
+            GroupChatView()
+                .environmentObject(bridge)
+        case .chatLogs:
+            ChatLogHistoryView()
+                .environmentObject(bridge)
+        case .omnifilter:
+            OmnifilterSettingsView()
+                .environmentObject(bridge)
+        case .voiceModeration:
+            VoiceModerationView()
+                .environmentObject(bridge)
+        case .privacy:
+            RecordingConsentView()
+                .environmentObject(bridge)
+        case .macroConsole:
+            MacroConsoleView()
+                .environmentObject(bridge)
+        case .textMode:
+            TextModeView()
+                .environmentObject(bridge)
+        case .director:
+            DirectorView()
+                .environmentObject(bridge)
+        case .assetUpload:
+            AssetUploadView()
+                .environmentObject(bridge)
+        case .balance:
+            BalanceAndPaymentsView()
+                .environmentObject(bridge)
+        case .inventory:
+            InventoryView()
+                .environmentObject(bridge)
+        case .presenceSettings:
+            PresenceSettingsView(config: bridge.presenceConfig)
+                .environmentObject(bridge)
+        case .savedAccounts:
+            SavedAccountsSheet()
+                .environmentObject(bridge)
+        case .diagnostics:
+            DiagnosticsSummaryView(regionName: session.regionName ?? "")
+                .environmentObject(bridge)
+        case .bugReports:
+            BugReportsView()
+                .environmentObject(bridge)
+        case .localRegion:
+            LocalRegionView()
+                .environmentObject(bridge)
+        case .cache:
+            CacheSettingsView()
+                .environmentObject(bridge)
+        case .updates:
+            UpdateSettingsView(controller: bridge.updates)
+        }
+    }
+}
+
+// MARK: - Unavailable destination notice sheet
+
+/// Explicit, accessible notice presented for unbuilt `MoreScreen`
+/// destinations and `onOpenProfile` so no tap ever fails silently.
+struct UnavailableFeatureSheetView: View {
+    let notice: UnavailableFeatureNotice
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.linkpointTheme) private var theme
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 16) {
+                Spacer()
+                Image(systemName: notice.sfSymbol)
+                    .font(.system(size: 44))
+                    .foregroundStyle(theme.scheme.primary.color)
+                    .accessibilityHidden(true)
+                Text(notice.title)
+                    .font(.title2.weight(.semibold))
+                    .multilineTextAlignment(.center)
+                if !notice.subtitle.isEmpty {
+                    Text(notice.subtitle)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+                Text(notice.message)
+                    .font(.body)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 24)
+                Spacer()
+                Button("Done") { dismiss() }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .padding(.horizontal, 24)
+                    .accessibilityIdentifier("unavailable_destination_dismiss_button")
+            }
+            .padding(.vertical, 24)
+            .navigationTitle("Not Available Yet")
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+        .accessibilityIdentifier("unavailable_destination_sheet")
     }
 }

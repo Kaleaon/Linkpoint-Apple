@@ -679,6 +679,12 @@ final class IosWebRtcEngineFactory {
         if let existing = factory {
             return existing
         }
+        // App owns AVAudioSession via AvAudioSessionCoordinator /
+        // IosVoiceAdapterAudioSession; disable automatic audio-session
+        // takeover in WebRTC's ADM.
+        let rtcAudio = RTCAudioSession.sharedInstance()
+        rtcAudio.useManualAudio = true
+        rtcAudio.isAudioEnabled = true
         let created = RTCPeerConnectionFactory()
         factory = created
         return created
@@ -720,6 +726,10 @@ final class IosWebRtcVoiceEngine: NSObject, VoiceEngineAdapter, VoiceEngineFacto
         self.factoryHolder = factoryHolder
         self.audioSessionProvider = audioSessionProvider
         super.init()
+    }
+
+    convenience init(audioSession: VoiceAdapterAudioSession) {
+        self.init(audioSessionProvider: { audioSession })
     }
 
     // MARK: - VoiceEngineAdapter / VoiceEngineFactoryAdapter
@@ -765,6 +775,7 @@ final class IosWebRtcVoiceEngine: NSObject, VoiceEngineAdapter, VoiceEngineFacto
 
     func release() {
         closeActivePeerConnections()
+        clearCachedIceServers()
         factoryHolder.release()
     }
 
