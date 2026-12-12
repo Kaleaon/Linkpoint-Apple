@@ -53,7 +53,8 @@ struct BugReportsView: View {
                         get: { bridge.diagnosticsAutoSend },
                         set: { bridge.setDiagnosticsAutoSend($0) }
                     ))
-                    Text("Default ON (Joe's order). Off means reports queue on this device until you send them from here.")
+                    // Default ON (Joe's order); turning off keeps reports queued locally.
+                    Text(LocalizedStringKey("diagnostics.reports.auto_send_note"))
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                     TextField("Endpoint override (empty = default)", text: Binding(

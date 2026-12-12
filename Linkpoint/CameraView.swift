@@ -352,7 +352,9 @@ struct CameraView: View {
             // restores the saved values without leaving the sheet.
             // Selecting another preset also discards unsaved edits
             // — no silent save, no dirty-check dialog.
-            Text("Sliders edit the selected preset in memory only — nothing is written until Save. Discard restores the saved values; swiping the sheet down discards them too. FoV is stored per preset in radians (the label shows degrees); the zoom slider writes the preset-file zoomFraction, never the 0.9 settings default. Slider ranges are a provisional bracket — see CameraFloaterSliderRanges.")
+            // Zoom slider writes preset-file zoomFraction (not the 0.9 settings
+            // default); slider ranges live in CameraFloaterSliderRanges.
+            Text(LocalizedStringKey("camera.editor.footer"))
         }
     }
 
@@ -392,7 +394,9 @@ struct CameraView: View {
         } header: {
             Text("Current pose")
         } footer: {
-            Text("The live camera state of record, read-only. Shown as-is from the avatar root — the viewer's head-height refinement (mThirdPersonHeadOffset) is M3 work, never faked here.")
+            // Shown as-is from avatar root; head-height refinement
+            // (mThirdPersonHeadOffset) is M3 work.
+            Text(LocalizedStringKey("camera.pose.footer"))
         }
     }
 
@@ -420,7 +424,7 @@ struct CameraView: View {
             // (Orbit), so the switcher stays disabled with the
             // honest line. ThirdPerson is the preset-resolvable
             // mode — the preset list above is its switcher.
-            Text("Mode switching needs the 3D view — Mouselook and Flycam have no render effect yet, and Orbit is U-66. The preset list above drives Third Person.")
+            Text(LocalizedStringKey("camera.mode.footer"))
         }
     }
 
@@ -458,7 +462,8 @@ struct CameraView: View {
         } header: {
             Text("Save a custom preset")
         } footer: {
-            Text("Offsets are in your avatar's frame: X is forward (negative is behind you), Y is side (positive is left), Z is up. Saving under a built-in's name replaces it — Reset restores it. The file is per account; the format is the core's `# linkpoint-camera-presets v1`.")
+            // Per-account file using `# linkpoint-camera-presets v1`.
+            Text(LocalizedStringKey("camera.presets.storage_footer"))
         }
     }
 
@@ -505,7 +510,8 @@ struct CameraView: View {
         } header: {
             Text("Camera read-out (LEAP getCamera)")
         } footer: {
-            Text("The official viewer's LLAgent/getCamera reply, read-only: position, rotation, field of view, and focus in agent coordinates. The LEAP transport itself does not exist in this shell — this is the read-out, not a live script channel.")
+            // Mirrors LLAgent/getCamera reply; LEAP transport is not wired in this shell.
+            Text(LocalizedStringKey("camera.script_readout.footer"))
         }
     }
 
