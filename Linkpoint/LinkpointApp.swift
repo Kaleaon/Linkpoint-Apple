@@ -1186,7 +1186,9 @@ struct SessionShellHost: View {
         case .groups:
             selectedTab = .people
         case .gridSearch:
-            presentedSheet = .tool(.minimap)
+            // Presented directly by AppContentDispatcherView when
+            // AppContentDispatcher.moreDestination(for: .gridSearch) == .gridSearch.
+            break
         case .gestures:
             presentedSheet = .tool(.gestures)
         case .assetUpload:

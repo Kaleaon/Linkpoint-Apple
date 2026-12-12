@@ -346,4 +346,248 @@ final class WorldMapGridSearchTeleportTests: XCTestCase {
         XCTAssertTrue(snap.statusLine(zoom: .medium, rotateWithHeading: true).contains("heading-up"))
         XCTAssertTrue(snap.statusLine(zoom: .medium, rotateWithHeading: false).contains("north-up"))
     }
+
+    // MARK: - More Hub Routing Consolidation
+
+    func testAppContentDispatcherMoreDestinationForGridSearchAndOutfits() {
+        XCTAssertEqual(AppContentDispatcher.moreDestination(for: .gridSearch), .gridSearch)
+        XCTAssertEqual(AppContentDispatcher.moreDestination(for: .outfits), .outfits)
+        XCTAssertEqual(AppContentDispatcher.moreDestination(for: .inventory), .hostHandled)
+        XCTAssertEqual(AppContentDispatcher.moreDestination(for: .settings), .hostHandled)
+        XCTAssertEqual(AppContentDispatcher.moreDestination(for: .groups), .hostHandled)
+    }
+
+    // MARK: - TeleportHistoryStore Direct Selection
+
+    func testTeleportHistorySelectByIndexAndIdWithoutTruncating() {
+        let store = TeleportHistoryStore(maxEntries: 10)
+        let ahern = TeleportHistoryRecord(regionName: "Ahern", regionHandle: 1001, x: 128, y: 128, z: 30)
+        let morris = TeleportHistoryRecord(regionName: "Morris", regionHandle: 1002, x: 64, y: 90, z: 25)
+        let sandbox = TeleportHistoryRecord(regionName: "Sandbox", regionHandle: 1003, x: 10, y: 20, z: 30)
+        store.record(ahern)
+        store.record(morris)
+        store.record(sandbox)
+
+        // Direct selection by index moves cursor without dropping entries
+        let selectedFirst = store.select(index: 0)
+        XCTAssertEqual(selectedFirst?.id, ahern.id)
+        XCTAssertEqual(store.entries.count, 3)
+        XCTAssertFalse(store.canGoBack)
+        XCTAssertTrue(store.canGoForward)
+
+        // Direct selection by UUID jumps to middle entry
+        let selectedMiddle = store.select(id: morris.id)
+        XCTAssertEqual(selectedMiddle?.regionName, "Morris")
+        XCTAssertTrue(store.canGoBack)
+        XCTAssertTrue(store.canGoForward)
+        XCTAssertEqual(store.entries.count, 3)
+
+        // Out-of-bounds index and unknown UUID return nil without altering cursor
+        XCTAssertNil(store.select(index: -1))
+        XCTAssertNil(store.select(index: 99))
+        XCTAssertNil(store.select(id: UUID()))
+        XCTAssertEqual(store.current?.id, morris.id)
+    }
+
+    // MARK: - GridSearchGroupResult -> SearchActionsPolicy.GroupModalProfile
+
+    func testGridSearchGroupResultConvertsToModalProfileAndPolicy() {
+        let groupId = UUID()
+        let founderId = UUID()
+        let insigniaId = UUID()
+        let group = GridSearchGroupResult(
+            id: groupId,
+            name: "Builders Guild",
+            charter: "Constructive collaboration",
+            memberCount: 88,
+            openEnrollment: true,
+            membershipFee: 250,
+            isMember: false,
+            roleCount: 4,
+            memberTitle: "Apprentice",
+            insigniaId: insigniaId,
+            founderId: founderId,
+            founderName: "Ada Builder"
+        )
+        let profile = group.toModalProfile()
+        XCTAssertEqual(profile.name, "Builders Guild")
+        XCTAssertEqual(profile.memberCount, 88)
+        XCTAssertEqual(profile.roleCount, 4)
+        XCTAssertEqual(profile.openEnrollment, true)
+        XCTAssertEqual(profile.membershipFee, 250)
+        XCTAssertEqual(profile.charter, "Constructive collaboration")
+        XCTAssertEqual(profile.memberTitle, "Apprentice")
+        XCTAssertEqual(profile.insigniaId, insigniaId)
+        XCTAssertEqual(profile.founderId, founderId)
+
+        XCTAssertTrue(SearchActionsPolicy.feeBannerVisible(profile, isMember: group.isMember))
+        XCTAssertTrue(SearchActionsPolicy.founderButtonVisible(profile, needsFeeConfirmation: false))
+        XCTAssertEqual(SearchActionsPolicy.joinLabel(profile), "Join Group (L$250)")
+        XCTAssertEqual(SearchActionsPolicy.confirmJoinLabel(profile), "Confirm Join (L$250)")
+    }
+
+    // MARK: - Grid-Aware Destination Guide Catalog
+
+    func testDestinationGuideCatalogIsStrictlyGridAware() {
+        XCTAssertTrue(DestinationGuideCatalog.isSupported(gridKey: "agni"))
+        XCTAssertTrue(DestinationGuideCatalog.isSupported(gridKey: "ADITI"))
+        let slDestinations = DestinationGuideCatalog.destinations(forGridKey: "agni")
+        XCTAssertFalse(slDestinations.isEmpty)
+        XCTAssertFalse(DestinationGuideCatalog.categories(forGridKey: "agni").isEmpty)
+        for item in slDestinations {
+            XCTAssertNotNil(item.parsedDestination, "Expected valid SLurl for \(item.name)")
+        }
+
+        // OpenSim, Local Region, custom, and empty grids must never show SL destinations
+        for nonSlGrid in ["osgrid", "kitely", "local", "custom-grid", "", "   "] {
+            XCTAssertFalse(DestinationGuideCatalog.isSupported(gridKey: nonSlGrid))
+            XCTAssertTrue(DestinationGuideCatalog.destinations(forGridKey: nonSlGrid).isEmpty)
+            XCTAssertTrue(DestinationGuideCatalog.categories(forGridKey: nonSlGrid).isEmpty)
+        }
+        XCTAssertFalse(DestinationGuideCatalog.isSupported(gridKey: nil))
+
+        // Explicit custom catalog works on custom grids without SL URLs
+        let custom = [
+            DestinationGuideItem(
+                id: "os-plaza",
+                name: "Wright Plaza",
+                category: "Welcome",
+                summary: "OSGrid central hub",
+                slurl: "Wright Plaza/128/128/25"
+            )
+        ]
+        XCTAssertTrue(DestinationGuideCatalog.isSupported(gridKey: "osgrid", customCatalog: custom))
+        XCTAssertEqual(DestinationGuideCatalog.destinations(forGridKey: "osgrid", customCatalog: custom), custom)
+    }
+
+    // MARK: - Live Directory Wire Codecs
+
+    func testDirectoryWireCodecParcelEventAndJoinGroupRoundTrips() {
+        XCTAssertEqual(DirectoryWireCodec.parcelInfoRequestLowId, 54)
+        XCTAssertEqual(DirectoryWireCodec.parcelInfoReplyLowId, 55)
+        XCTAssertEqual(DirectoryWireCodec.eventInfoRequestLowId, 179)
+        XCTAssertEqual(DirectoryWireCodec.eventInfoReplyLowId, 180)
+        XCTAssertEqual(DirectoryWireCodec.joinGroupRequestLowId, 343)
+        XCTAssertEqual(DirectoryWireCodec.joinGroupReplyLowId, 344)
+
+        let agentId = UUID()
+        let sessionId = UUID()
+        let parcelId = UUID()
+        let groupId = UUID()
+
+        // Request encoders produce expected payload byte lengths
+        XCTAssertEqual(
+            DirectoryWireCodec.encodeParcelInfoRequest(agentId: agentId, sessionId: sessionId, parcelId: parcelId).count,
+            48
+        )
+        XCTAssertEqual(
+            DirectoryWireCodec.encodeEventInfoRequest(agentId: agentId, sessionId: sessionId, eventId: 4242).count,
+            36
+        )
+        XCTAssertEqual(
+            DirectoryWireCodec.encodeJoinGroupRequest(agentId: agentId, sessionId: sessionId, groupId: groupId).count,
+            48
+        )
+
+        // JoinGroupReply (Low 344) round-trip
+        var joinReply = Data()
+        withUnsafeBytes(of: agentId.uuid) { joinReply.append(contentsOf: $0) }
+        withUnsafeBytes(of: groupId.uuid) { joinReply.append(contentsOf: $0) }
+        joinReply.append(1) // success = true
+        let decodedJoin = DirectoryWireCodec.decodeJoinGroupReply(joinReply)
+        XCTAssertEqual(decodedJoin?.agentId, agentId)
+        XCTAssertEqual(decodedJoin?.groupId, groupId)
+        XCTAssertEqual(decodedJoin?.success, true)
+        XCTAssertNil(DirectoryWireCodec.decodeJoinGroupReply(Data([0, 1, 2])))
+    }
+
+    // MARK: - TeleportStore Directory Search, Group Join & Host-Scoped Teleport
+
+    @MainActor
+    func testTeleportStoreDirectorySearchHandlerAndLocalCacheFallback() async {
+        let store = TeleportStore()
+        store.bindSession(gridKey: "agni", name: "Resident")
+        var capturedQuery: String?
+        let expectedPlace = GridSearchPlaceResult(
+            id: "p-1",
+            name: "Builders Plaza",
+            description: "Sandbox hub",
+            simName: "BuildersRegion",
+            globalX: 256_128,
+            globalY: 256_064,
+            globalZ: 24,
+            flags: 0x01,
+            dwell: 120,
+            area: 2048
+        )
+        store.directorySearchHandler = { _, query, completion in
+            capturedQuery = query
+            completion(.success(GridSearchResultsPage(places: [expectedPlace])))
+        }
+
+        store.performGridSearch(tab: .places, query: "Builders")
+        await Task.yield()
+        XCTAssertEqual(capturedQuery, "Builders")
+        XCTAssertFalse(store.gridSearchLoading)
+        XCTAssertNil(store.gridSearchStatusMessage)
+        XCTAssertEqual(store.gridSearchResults.places, [expectedPlace])
+
+        // Removing the live handler falls back cleanly to local session cache
+        store.directorySearchHandler = nil
+        store.performGridSearch(tab: .places, query: "anything")
+        XCTAssertFalse(store.gridSearchLoading)
+        XCTAssertNotNil(store.gridSearchStatusMessage)
+    }
+
+    @MainActor
+    func testTeleportStoreJoinGroupHandlerAndHostScopedInspectorTeleport() async {
+        let store = TeleportStore()
+        store.bindSession(gridKey: "agni", name: "Resident")
+        let groupId = UUID()
+        let group = GridSearchGroupResult(
+            id: groupId,
+            name: "Builders",
+            charter: "Build kindly.",
+            memberCount: 10,
+            openEnrollment: true,
+            membershipFee: 0,
+            isMember: false
+        )
+        store.directorySearchHandler = { _, _, completion in
+            completion(.success(GridSearchResultsPage(groups: [group])))
+        }
+        store.performGridSearch(tab: .groups, query: "Builders")
+        await Task.yield()
+        XCTAssertEqual(store.gridSearchResults.groups.count, 1)
+
+        var joinedId: UUID?
+        store.joinGroupHandler = { id, completion in
+            joinedId = id
+            completion(.success(true))
+        }
+
+        var callbackSuccess = false
+        store.joinDirectoryGroup(groupId: groupId, name: "Builders") { ok, _ in
+            callbackSuccess = ok
+        }
+        await Task.yield()
+        XCTAssertEqual(joinedId, groupId)
+        XCTAssertTrue(callbackSuccess)
+        XCTAssertEqual(store.gridSearchResults.groups.first?.isMember, true)
+
+        // Host-scoped inspector teleport routes via SearchActionsPolicy.dialogTeleportRoute
+        var dispatchedHandle: UInt64?
+        store.onDispatchRegionHandleTeleport = { handle, _, _, _, _ in
+            dispatchedHandle = handle
+        }
+        let coords = MapSearchTeleportPolicy.directoryCoords(
+            globalX: 256_128,
+            globalY: 256_064,
+            globalZ: 24,
+            flags: 0x01
+        )
+        store.teleportFromInspector(name: "Builders Plaza", simName: "BuildersRegion", coords: coords)
+        await Task.yield()
+        XCTAssertEqual(dispatchedHandle, coords.regionHandle)
+    }
 }

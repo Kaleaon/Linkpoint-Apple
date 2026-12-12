@@ -59,6 +59,7 @@ final class TeleportStore {
 
     /// Browser-style back/forward teleport history stack.
     let teleportHistoryStore = TeleportHistoryStore()
+    private(set) var teleportHistoryEntries: [TeleportHistoryRecord] = []
     private(set) var canTeleportBack: Bool = false
     private(set) var canTeleportForward: Bool = false
 
@@ -81,6 +82,14 @@ final class TeleportStore {
     @ObservationIgnored var mapBlocksRequestHandler: ((GridBounds) -> Void)?
     @ObservationIgnored var directorySearchHandler: ((GridSearchTab, String, @escaping (Result<GridSearchResultsPage, Error>) -> Void) -> Void)?
     @ObservationIgnored var joinGroupHandler: ((UUID, @escaping (Result<Bool, Error>) -> Void) -> Void)?
+    @ObservationIgnored var activateGroupTagHandler: ((UUID, @escaping (Result<Bool, Error>) -> Void) -> Void)?
+
+    /// Host-scoped task for inspector-launched teleports so dismissing `GridSearchView`
+    /// never cancels an in-flight teleport (`SearchActionsPolicy.teleportLaunchScope`).
+    @ObservationIgnored private var hostTeleportTask: Task<Void, Never>?
+    /// Request generation counter and 8-second timeout watchdog for directory queries.
+    @ObservationIgnored private var gridSearchRequestId: UInt64 = 0
+    @ObservationIgnored private var gridSearchTimeoutTask: Task<Void, Never>?
 
     /// Cross-store providers wired by `SessionBridge` so `TeleportStore`
     /// stays decoupled from `SocialChatStore` and `RenderingSettingsStore`.
@@ -292,9 +301,10 @@ final class TeleportStore {
         rebuildMinimapSnapshot()
     }
 
-    /// Synchronizes published `canTeleportBack` and `canTeleportForward` flags
-    /// from `teleportHistoryStore`.
+    /// Synchronizes published `teleportHistoryEntries`, `canTeleportBack`,
+    /// and `canTeleportForward` from `teleportHistoryStore`.
     private func syncTeleportHistoryFlags() {
+        teleportHistoryEntries = teleportHistoryStore.entries
         canTeleportBack = teleportHistoryStore.canGoBack
         canTeleportForward = teleportHistoryStore.canGoForward
     }
@@ -568,7 +578,9 @@ final class TeleportStore {
         )
     }
 
-    /// Dispatches a `MapSearchTeleportPolicy.InspectorTeleport` from GridSearchView.
+    /// Dispatches a `MapSearchTeleportPolicy.InspectorTeleport` from GridSearchView
+    /// on the host session scope so dismissing the search sheet never cancels the teleport
+    /// (`SearchActionsPolicy.teleportLaunchScope == .hostScopeSurvivesDialogClose`).
     /// Returns a user-facing failure message if the teleport cannot be started, or nil on launch.
     @discardableResult
     func teleportFromInspector(
@@ -583,10 +595,31 @@ final class TeleportStore {
         }
         switch target {
         case .byHandle(let handle, let x, let y, let z, let label):
-            teleportToRegionHandle(handle, x: x, y: y, z: z, label: label, regionName: fallbackName)
+            guard handle != 0 else {
+                return MapSearchTeleportPolicy.inspectorFailureMessage(
+                    name: fallbackName,
+                    reason: nil
+                )
+            }
+            hostTeleportTask?.cancel()
+            hostTeleportTask = Task { @MainActor [weak self] in
+                guard let self, !Task.isCancelled else { return }
+                self.teleportToRegionHandle(
+                    handle,
+                    x: x,
+                    y: y,
+                    z: z,
+                    label: label.isEmpty ? SearchActionsPolicy.defaultDestinationLabel : label,
+                    regionName: fallbackName
+                )
+            }
             return nil
         case .bySimName(let simName, let x, let y, let z):
-            teleportToRegion(name: simName, x: x, y: y, z: z)
+            hostTeleportTask?.cancel()
+            hostTeleportTask = Task { @MainActor [weak self] in
+                guard let self, !Task.isCancelled else { return }
+                self.teleportToRegion(name: simName, x: x, y: y, z: z)
+            }
             return nil
         case .unavailable:
             return MapSearchTeleportPolicy.inspectorFailureMessage(
@@ -594,6 +627,60 @@ final class TeleportStore {
                 reason: nil
             )
         }
+    }
+
+    /// Routes a Place/Event inspector teleport through `SearchActionsPolicy.dialogTeleportRoute`
+    /// and executes it on the host scope so closing `GridSearchView` never cancels it.
+    @discardableResult
+    func teleportFromInspector(
+        name: String,
+        simName: String,
+        coords: MapSearchTeleportPolicy.DirectoryCoords
+    ) -> String? {
+        let fallbackName = name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? simName : name
+        switch SearchActionsPolicy.dialogTeleportRoute(name: name, simName: simName, coords: coords) {
+        case .hostByRegionHandle(let handle, let x, let y, let z, let label):
+            return teleportFromInspector(
+                .byHandle(handle: handle, x: x, y: y, z: z, label: label),
+                fallbackName: fallbackName
+            )
+        case .hostBySimName(let sim, let x, let y, let z):
+            return teleportFromInspector(
+                .bySimName(name: sim, x: x, y: y, z: z),
+                fallbackName: fallbackName
+            )
+        case .none:
+            return teleportFromInspector(.unavailable, fallbackName: fallbackName)
+        }
+    }
+
+    /// Selects an entry from the browsable teleport history list and teleports to it
+    /// without truncating other entries in `teleportHistoryStore`.
+    @discardableResult
+    func teleportToHistoryEntry(_ record: TeleportHistoryRecord) -> Bool {
+        guard hasActiveSession else { return false }
+        let selected = teleportHistoryStore.select(id: record.id) ?? record
+        syncTeleportHistoryFlags()
+        if selected.regionHandle != 0 {
+            teleportToRegionHandle(
+                selected.regionHandle,
+                x: selected.x,
+                y: selected.y,
+                z: selected.z,
+                label: selected.displayLabel,
+                regionName: selected.regionName,
+                recordHistory: false
+            )
+        } else {
+            teleportToRegion(
+                name: selected.regionName,
+                x: selected.x,
+                y: selected.y,
+                z: selected.z,
+                recordHistory: false
+            )
+        }
+        return true
     }
 
     /// Navigates backward in `teleportHistoryStore` without truncating forward history.
@@ -752,33 +839,13 @@ final class TeleportStore {
     }
     #endif
 
-    /// Executes a Grid Search query across Places, People, Events, or Groups.
-    /// Uses `directorySearchHandler` when base directory codecs are wired; otherwise
-    /// searches known session regions, nearby residents/friends, and group memberships.
-    func performGridSearch(tab: GridSearchTab, query: String) {
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let handler = directorySearchHandler {
-            gridSearchLoading = true
-            gridSearchStatusMessage = nil
-            handler(tab, trimmed) { [weak self] result in
-                Task { @MainActor in
-                    guard let self else { return }
-                    self.gridSearchLoading = false
-                    switch result {
-                    case .success(let page):
-                        self.gridSearchResults = page
-                        self.gridSearchStatusMessage = page.statusNote
-                    case .failure(let error):
-                        self.gridSearchResults = .empty
-                        self.gridSearchStatusMessage = error.localizedDescription
-                    }
-                }
-            }
-            return
-        }
-
-        // Session-backed local matches while base directory codecs are pending.
-        let lower = trimmed.lowercased()
+    /// Builds a session-cached fallback page from known online map blocks,
+    /// nearby residents/friends, and group memberships.
+    func localSessionSearchResults(
+        query: String,
+        statusNote: String? = "Showing active session results — full grid directory queries activate when base directory codecs connect."
+    ) -> GridSearchResultsPage {
+        let lower = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let places: [GridSearchPlaceResult] = worldMapBlocks.values
             .filter { block in
                 MapSearchTeleportPolicy.isBlockOnline(block)
@@ -822,24 +889,76 @@ final class TeleportStore {
                     name: membership.name,
                     charter: "",
                     memberCount: 1,
+                    roleCount: 1,
                     openEnrollment: true,
                     membershipFee: 0,
-                    isMember: true
+                    isMember: true,
+                    memberTitle: membership.title,
+                    insigniaId: membership.inSigniaId
                 )
             }
 
-        gridSearchLoading = false
-        gridSearchResults = GridSearchResultsPage(
+        return GridSearchResultsPage(
             places: places,
             people: people,
             events: [],
             groups: groups,
-            statusNote: "Showing active session results — full grid directory queries activate when base directory codecs connect."
+            statusNote: statusNote
         )
-        gridSearchStatusMessage = gridSearchResults.statusNote
     }
 
-    /// Requests to join a group from the Grid Search group inspector.
+    /// Executes a Grid Search query across Places, People, Events, or Groups.
+    /// Uses `directorySearchHandler` when wired (enforcing the 8-second
+    /// `MapSearchTeleportPolicy.inspectorTimeoutSeconds` timeout); otherwise
+    /// falls back cleanly to local session caches.
+    func performGridSearch(tab: GridSearchTab, query: String) {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        gridSearchRequestId &+= 1
+        let requestId = gridSearchRequestId
+        gridSearchTimeoutTask?.cancel()
+        gridSearchTimeoutTask = nil
+
+        if let handler = directorySearchHandler {
+            gridSearchLoading = true
+            gridSearchStatusMessage = nil
+
+            let timeoutNs = UInt64(MapSearchTeleportPolicy.inspectorTimeoutSeconds * 1_000_000_000)
+            gridSearchTimeoutTask = Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: timeoutNs)
+                guard let self, !Task.isCancelled, self.gridSearchRequestId == requestId, self.gridSearchLoading else {
+                    return
+                }
+                self.gridSearchLoading = false
+                self.gridSearchStatusMessage = "Directory search timed out after \(Int(MapSearchTeleportPolicy.inspectorTimeoutSeconds)) seconds."
+            }
+
+            handler(tab, trimmed) { [weak self] result in
+                Task { @MainActor in
+                    guard let self, self.gridSearchRequestId == requestId else { return }
+                    self.gridSearchTimeoutTask?.cancel()
+                    self.gridSearchTimeoutTask = nil
+                    self.gridSearchLoading = false
+                    switch result {
+                    case .success(let page):
+                        self.gridSearchResults = page
+                        self.gridSearchStatusMessage = page.statusNote
+                    case .failure(let error):
+                        self.gridSearchResults = .empty
+                        self.gridSearchStatusMessage = error.localizedDescription
+                    }
+                }
+            }
+            return
+        }
+
+        let fallback = localSessionSearchResults(query: trimmed)
+        gridSearchLoading = false
+        gridSearchResults = fallback
+        gridSearchStatusMessage = fallback.statusNote
+    }
+
+    /// Requests to join a group from the Grid Search group inspector,
+    /// enforcing the 8-second `MapSearchTeleportPolicy.inspectorTimeoutSeconds` wait.
     func joinDirectoryGroup(
         groupId: UUID,
         name: String,
@@ -850,11 +969,28 @@ final class TeleportStore {
             return
         }
         if let handler = joinGroupHandler {
-            handler(groupId) { result in
+            var completed = false
+            let timeoutNs = UInt64(MapSearchTeleportPolicy.inspectorTimeoutSeconds * 1_000_000_000)
+            let timeoutTask = Task { @MainActor in
+                try? await Task.sleep(nanoseconds: timeoutNs)
+                guard !Task.isCancelled, !completed else { return }
+                completed = true
+                completion(false, "Group join request timed out after \(Int(MapSearchTeleportPolicy.inspectorTimeoutSeconds)) seconds.")
+            }
+
+            handler(groupId) { [weak self] result in
                 Task { @MainActor in
+                    guard !completed else { return }
+                    completed = true
+                    timeoutTask.cancel()
                     switch result {
                     case .success(let joined):
-                        completion(joined, joined ? "Joined \(name)" : "Could not join group")
+                        if joined, let self {
+                            if let idx = self.gridSearchResults.groups.firstIndex(where: { $0.id == groupId }) {
+                                self.gridSearchResults.groups[idx].isMember = true
+                            }
+                        }
+                        completion(joined, joined ? "Joined \(name)" : "Could not join \(name)")
                     case .failure(let error):
                         completion(false, error.localizedDescription)
                     }
@@ -863,6 +999,43 @@ final class TeleportStore {
             return
         }
         completion(false, "Could not join group — JoinGroup protocol codec is pending base wiring.")
+    }
+
+    /// Activates the resident's group title/tag for `groupId` from the group modal.
+    func activateGroupTag(
+        groupId: UUID,
+        name: String,
+        completion: @escaping (Bool, String) -> Void
+    ) {
+        guard hasActiveSession else {
+            completion(false, "Not connected to Second Life")
+            return
+        }
+        if let handler = activateGroupTagHandler {
+            var completed = false
+            let timeoutNs = UInt64(MapSearchTeleportPolicy.inspectorTimeoutSeconds * 1_000_000_000)
+            let timeoutTask = Task { @MainActor in
+                try? await Task.sleep(nanoseconds: timeoutNs)
+                guard !Task.isCancelled, !completed else { return }
+                completed = true
+                completion(false, "Activating group tag timed out.")
+            }
+            handler(groupId) { result in
+                Task { @MainActor in
+                    guard !completed else { return }
+                    completed = true
+                    timeoutTask.cancel()
+                    switch result {
+                    case .success(let ok):
+                        completion(ok, ok ? "Activated tag for \(name)" : "Could not activate tag for \(name)")
+                    case .failure(let error):
+                        completion(false, error.localizedDescription)
+                    }
+                }
+            }
+            return
+        }
+        completion(false, "Group tag activation is not supported on this grid yet.")
     }
 
     // MARK: - Radar Resident Actions
@@ -1169,6 +1342,10 @@ final class TeleportStore {
         worldMapBlocks = [:]
         clearTeleportHistory()
         lastTeleportTarget = nil
+        gridSearchTimeoutTask?.cancel()
+        gridSearchTimeoutTask = nil
+        hostTeleportTask?.cancel()
+        hostTeleportTask = nil
         gridSearchResults = .empty
         gridSearchLoading = false
         gridSearchStatusMessage = nil
