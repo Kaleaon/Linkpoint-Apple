@@ -748,8 +748,9 @@ public enum InventoryLinkResolution {
         case 10: return 10
         case 18:
             let code = resolved.flags & 0xFF
-            // WearableType.fromCode(code)?.isBodyPart && code != 0 -> 13
-            return (resolved.wearableIsBodyPart && code != 0) ? 13 : 5
+            // PR #144 (cycle 476): code 0 is Shape (body part)
+            // -> 13; codes 0...3 body, else clothing.
+            return (0...3).contains(code) ? 13 : 5
         case 19: return 20
         case 20: return 21
         case 22: return 49
@@ -758,18 +759,26 @@ public enum InventoryLinkResolution {
         default: return resolved.assetType
         }
     }
-    /// Wearable slot code: item's own, else link invType 18 flags&0xFF
-    /// when in 1...16.
+    /// Wearable slot code, PR #144 guarded form (cycle 476):
+    /// body-part asset non-body/invalid -> 0 (Shape); clothing
+    /// body/invalid (incl. flags 0) -> 4 (Shirt); unresolved
+    /// link invType 18 code 0...16.
     public static func resolveWearableCode(
         _ items: [InventoryLinkItem], _ item: InventoryLinkItem
     ) -> Int? {
         let resolved = resolveItem(items, item)
-        if let code = resolved.wearableCode { return code }
-        if resolved.assetType == 24 && resolved.invType == 18 {
-            let code = resolved.flags & 0xFF
-            if (1...16).contains(code) { return code }
+        let code = resolved.flags & 0xFF
+        switch resolved.assetType {
+        case 13:
+            return (0...3).contains(code) ? code : 0
+        case 5:
+            return (4...16).contains(code) ? code : 4
+        case 24:
+            guard resolved.invType == 18 else { return nil }
+            return (0...16).contains(code) ? code : nil
+        default:
+            return nil
         }
-        return nil
     }
 }
 
