@@ -126,31 +126,37 @@ struct MacroPreferences: Codable, Equatable {
 
     // MARK: - Per-account persistence (UserDefaults)
 
+    private static let prefsDomain = "macros"
+
     /// One key per account: the grid key and the avatar name the
     /// bridge logged in with. No password or token ever lives here.
     static func prefsKey(gridKey: String, name: String) -> String {
-        "linkpoint.macros.\(gridKey):\(name)"
+        AccountUserDefaults.key(domain: prefsDomain, gridKey: gridKey, name: name)
     }
 
     /// Load the stored preferences for an account, or the viewer
     /// defaults when nothing was ever stored. A stored value outside
     /// the budget range is clamped, never trusted as-is.
-    static func load(gridKey: String, name: String) -> MacroPreferences {
-        let key = prefsKey(gridKey: gridKey, name: name)
-        guard
-            let data = UserDefaults.standard.data(forKey: key),
-            let stored = try? JSONDecoder().decode(MacroPreferences.self, from: data)
-        else {
-            return .default
-        }
-        return stored.clamped()
+    static func load(gridKey: String, name: String, defaults: UserDefaults = .standard) -> MacroPreferences {
+        AccountUserDefaults.loadJSON(
+            MacroPreferences.self,
+            domain: prefsDomain,
+            gridKey: gridKey,
+            name: name,
+            defaultValue: .default,
+            defaults: defaults
+        ).clamped()
     }
 
     /// Store these preferences for an account.
-    func save(gridKey: String, name: String) {
-        let key = Self.prefsKey(gridKey: gridKey, name: name)
-        guard let data = try? JSONEncoder().encode(clamped()) else { return }
-        UserDefaults.standard.set(data, forKey: key)
+    func save(gridKey: String, name: String, defaults: UserDefaults = .standard) {
+        AccountUserDefaults.saveJSON(
+            clamped(),
+            domain: Self.prefsDomain,
+            gridKey: gridKey,
+            name: name,
+            defaults: defaults
+        )
     }
 }
 

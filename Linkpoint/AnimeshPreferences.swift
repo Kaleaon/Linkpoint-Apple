@@ -83,29 +83,35 @@ struct AnimeshPreferences: Codable, Equatable {
 
     // MARK: - Per-account persistence (UserDefaults)
 
+    private static let prefsDomain = "animesh"
+
     /// One key per account: the grid key and the avatar name the
     /// bridge logged in with. No password or token ever lives here.
     static func prefsKey(gridKey: String, name: String) -> String {
-        "linkpoint.animesh.\(gridKey):\(name)"
+        AccountUserDefaults.key(domain: prefsDomain, gridKey: gridKey, name: name)
     }
 
     /// Load the stored preferences for an account, or the viewer
     /// defaults when nothing was ever stored.
-    static func load(gridKey: String, name: String) -> AnimeshPreferences {
-        let key = prefsKey(gridKey: gridKey, name: name)
-        guard
-            let data = UserDefaults.standard.data(forKey: key),
-            let stored = try? JSONDecoder().decode(AnimeshPreferences.self, from: data)
-        else {
-            return .default
-        }
-        return stored
+    static func load(gridKey: String, name: String, defaults: UserDefaults = .standard) -> AnimeshPreferences {
+        AccountUserDefaults.loadJSON(
+            AnimeshPreferences.self,
+            domain: prefsDomain,
+            gridKey: gridKey,
+            name: name,
+            defaultValue: .default,
+            defaults: defaults
+        )
     }
 
     /// Store these preferences for an account.
-    func save(gridKey: String, name: String) {
-        let key = Self.prefsKey(gridKey: gridKey, name: name)
-        guard let data = try? JSONEncoder().encode(self) else { return }
-        UserDefaults.standard.set(data, forKey: key)
+    func save(gridKey: String, name: String, defaults: UserDefaults = .standard) {
+        AccountUserDefaults.saveJSON(
+            self,
+            domain: Self.prefsDomain,
+            gridKey: gridKey,
+            name: name,
+            defaults: defaults
+        )
     }
 }

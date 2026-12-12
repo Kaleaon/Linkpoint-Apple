@@ -25,9 +25,8 @@
 // - The trunk's live V-Sync preview (display Hz + power state)
 //   reads the real iOS snapshot (`DevicePowerState.current` +
 //   `UIScreen.maximumFramesPerSecond`) — no invented battery API.
-// - Haptics: the toggle is DISABLED with the honest line. The
-//   pref key is persisted (default on, trunk parity) but iOS has
-//   no haptics infra (O115.1) and nothing here performs haptics.
+// - Haptics: the toggle commits `hapticFeedbackEnabled` live and
+//   gates all app `.sensoryFeedback` triggers via `@Environment(\.hapticsEnabled)`.
 // - Every slider commits on edit end (the `LodSettingsView`
 //   pattern); toggles, pickers, and preset actions commit at once.
 //   Values are clamped by `GraphicsRenderPreferences.clamped()`
@@ -457,11 +456,17 @@ struct GraphicsSettingsView: View {
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
-                    Toggle("Haptic feedback", isOn: .constant(prefs.hapticFeedbackEnabled))
-                        .disabled(true)
-                        .accessibilityLabel("Haptic feedback, disabled")
-                    // iOS has no haptics infra yet (O115.1); preference stored (default on).
-                    Text(LocalizedStringKey("settings.graphics.haptics.unavailable"))
+                    Toggle("Haptic feedback", isOn: Binding(
+                        get: { prefs.hapticFeedbackEnabled },
+                        set: { next in
+                            var updated = prefs
+                            updated.hapticFeedbackEnabled = next
+                            commit(updated)
+                        }
+                    ))
+                    .accessibilityLabel("Haptic feedback")
+                    .accessibilityIdentifier("settings_haptic_feedback_toggle")
+                    Text("Controls tactile haptic feedback across Linkpoint controls, HUD chips, appearance pickers, and the virtual movement joystick.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                     Toggle("Progressive Avatar Load-In", isOn: Binding(
