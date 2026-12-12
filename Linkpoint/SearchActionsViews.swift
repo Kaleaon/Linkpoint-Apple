@@ -48,6 +48,8 @@ struct GridSearchGroupModalView: View {
                 actionRow
             }
             .padding(16)
+            .linkpointScreenSurface()
+            .linkpointFont(.body)
             .frame(maxHeight: SearchActionsPolicy
                 .groupModalScrollMaxHeightPt + 160)
             .navigationTitle(SearchActionsPolicy.groupTitle(profile))
