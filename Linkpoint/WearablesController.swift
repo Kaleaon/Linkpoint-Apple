@@ -1371,6 +1371,76 @@ final class WearablesController: ObservableObject {
         }
     }
 
+    // MARK: - SSA Shape Save-As COF link
+
+    /// Replaces the currently worn Shape entry (`slot == .shape`) and
+    /// links the newly created bodypart wearable into the Current Outfit
+    /// Folder via AIS3 (`InventoryAPIv3`) so `UpdateAvatarAppearance`
+    /// bakes the new shape even when legacy UDP wearable packets are
+    /// unavailable (`supportsLiveWearablePackets == false`).
+    func linkAndWearSavedShape(
+        itemId: UUID,
+        assetId: UUID,
+        name: String,
+        description: String
+    ) async {
+        let previous = wornBySlot[.shape]
+        var replacedIds = Set<UUID>()
+        if let prev = previous, prev.itemId != itemId {
+            replacedIds.insert(prev.itemId)
+        }
+
+        wornBySlot[.shape] = WearableResolutionPolicy.Worn(
+            slot: .shape,
+            itemId: itemId,
+            assetId: assetId,
+            name: name
+        )
+
+        guard let transport, transport.isConnected else { return }
+
+        if transport.supportsLiveWearablePackets && transport.hasCircuit {
+            await transmitCurrentWearables(transport: transport)
+        }
+
+        let snap = transport.currentInventorySnapshot
+        if let cofId = snap.currentOutfitFolderId() {
+            let cofItems = snap.items[cofId] ?? []
+            let policyInv = snap.toWearablePolicyInventory()
+            let newItem = WearableResolutionPolicy.Item(
+                id: itemId,
+                name: name,
+                assetType: SsaShapeSaveBakePolicy.newAssetTypeCode,
+                invType: SsaShapeSaveBakePolicy.newInventoryTypeCode,
+                description: description,
+                assetId: assetId,
+                flags: SsaShapeSaveBakePolicy.shapeTypeCode
+            )
+            _ = await cofCoordinator.syncCofAddItems(
+                cofFolderId: cofId,
+                existingCofItems: cofItems,
+                itemsToLink: [newItem],
+                replacedItemIds: replacedIds,
+                baseOutfitFolder: nil,
+                inventory: policyInv,
+                deleteItem: { [weak transport] id in
+                    await transport?.deleteInventoryItem(itemId: id) ?? false
+                },
+                createLink: { [weak transport] folderId, targetId, assetType, invType, linkName, linkDesc in
+                    await transport?.createInventoryLink(
+                        folderId: folderId,
+                        targetId: targetId,
+                        assetType: assetType,
+                        invType: invType,
+                        name: linkName,
+                        description: linkDesc
+                    ) ?? UUID()
+                }
+            )
+        }
+        _ = await transport.refreshInventorySnapshot()
+    }
+
     // MARK: - Private transmit & appearance helpers
 
     private func transmitCurrentWearables(transport: any WearablesTransport) async {
