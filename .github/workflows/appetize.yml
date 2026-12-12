@@ -16,6 +16,12 @@ name: Appetize package
 
 on:
   workflow_dispatch:
+    inputs:
+      linkpoint_base_ref:
+        description: "Optional Kaleaon/linkpoint-base commit SHA or ref override (defaults to linkpoint-base.rev)"
+        required: false
+        type: string
+        default: ""
   push:
     branches:
       - main
@@ -23,6 +29,7 @@ on:
       - "Linkpoint/**"
       - "LinkpointTests/**"
       - "Package.swift"
+      - "linkpoint-base.rev"
       - "scripts/**"
       - "materials/**"
       - ".github/workflows/appetize.yml"
@@ -31,6 +38,7 @@ on:
       - "Linkpoint/**"
       - "LinkpointTests/**"
       - "Package.swift"
+      - "linkpoint-base.rev"
       - "scripts/**"
       - "materials/**"
       - ".github/workflows/appetize.yml"
@@ -49,10 +57,48 @@ jobs:
         with:
           path: Linkpoint-Apple
 
+      - name: Resolve linkpoint-base pin
+        id: pin
+        shell: sh
+        env:
+          INPUT_REF: ${{ inputs.linkpoint_base_ref }}
+        run: |
+          set -eu
+          PIN_FILE="Linkpoint-Apple/linkpoint-base.rev"
+          if [ ! -f "$PIN_FILE" ]; then
+            echo "::error::Missing $PIN_FILE"
+            exit 1
+          fi
+          PINNED_SHA="$(tr -d '\r' < "$PIN_FILE")"
+          case "$PINNED_SHA" in
+            *[!0123456789abcdef]*|"")
+              echo "::error::Invalid SHA in $PIN_FILE: '$PINNED_SHA' (expected 40 lowercase hex characters)"
+              exit 1
+              ;;
+          esac
+          if [ "${#PINNED_SHA}" -ne 40 ]; then
+            echo "::error::Invalid SHA length in $PIN_FILE: '${#PINNED_SHA}' (expected 40 lowercase hex characters)"
+            exit 1
+          fi
+          if [ -n "${INPUT_REF:-}" ]; then
+            case "$INPUT_REF" in
+              *[!A-Za-z0-9._/-]*)
+                echo "::error::Invalid linkpoint_base_ref input: '$INPUT_REF'"
+                exit 1
+                ;;
+            esac
+            echo "Using workflow_dispatch linkpoint_base_ref override: $INPUT_REF (pinned: $PINNED_SHA)"
+            echo "sha=$INPUT_REF" >> "$GITHUB_OUTPUT"
+          else
+            echo "Using pinned linkpoint-base commit from linkpoint-base.rev: $PINNED_SHA"
+            echo "sha=$PINNED_SHA" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Check out linkpoint-base (sibling, for the XCFramework)
         uses: actions/checkout@v4
         with:
           repository: Kaleaon/linkpoint-base
+          ref: ${{ steps.pin.outputs.sha }}
           path: linkpoint-base
 
       - name: Set up JDK 17 (Kotlin/Native in linkpoint-base)
@@ -112,6 +158,8 @@ jobs:
 
       - name: Build linkpoint_base XCFramework (simulator arm64)
         working-directory: Linkpoint-Apple
+        env:
+          LINKPOINT_BASE_REF: ${{ steps.pin.outputs.sha }}
         # `sh` (not ./) — files landed via the GitHub API can lose their +x bit.
         run: sh scripts/build-linkpoint-base-xcframework.sh ../linkpoint-base
 
@@ -135,6 +183,8 @@ jobs:
 
       - name: Build and zip for Appetize
         working-directory: Linkpoint-Apple
+        env:
+          LINKPOINT_BASE_REF: ${{ steps.pin.outputs.sha }}
         run: |
           set -o pipefail
           if ! sh scripts/package-appetize.sh ../linkpoint-base 2>&1 | tee /tmp/appetize-build.log; then

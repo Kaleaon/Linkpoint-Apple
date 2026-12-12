@@ -74,7 +74,7 @@ final class InventoryParentBatchSortPolicyTests: XCTestCase {
         XCTAssertTrue(second!.event.folderIds.contains(folderB))
         XCTAssertNotEqual(
             state.items[folderB]!.first {
-                $0.id.uuidString.hasSuffix("000a") }!.crc32, 0)
+                $0.id == UUID(uuidString: moved)! }!.crc32, 0)
         XCTAssertEqual(state.parent(
             of: UUID(uuidString: moved)!), folderB)
 
