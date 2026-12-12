@@ -20,6 +20,14 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>CFBundleShortVersionString</key>
 	<string>$(MARKETING_VERSION)</string>
+	<!-- Diagnostics collector configuration: injected at build time
+	     (e.g. Cloudflare worker URL + bearer key) so secrets are
+	     never hardcoded in source. Unset build settings expand to
+	     empty strings, keeping reports queued locally. -->
+	<key>BUG_REPORT_ENDPOINT</key>
+	<string>$(BUG_REPORT_ENDPOINT)</string>
+	<key>BUG_REPORT_KEY</key>
+	<string>$(BUG_REPORT_KEY)</string>
 	<!-- SLurl deep links (mirror cycle 74): the custom URL
 	     schemes the app opens — secondlife://, sl://, hop:// —
 	     mirroring Android's intent-filters in
@@ -90,10 +98,10 @@
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Linkpoint uses the local network to connect to on-device and LAN-hosted regions.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Linkpoint uses the microphone for in-world voice chat.</string>
+	<string>Linkpoint uses the microphone for spatial WebRTC voice chat in Second Life and OpenSimulator regions.</string>
 	<!-- No UIBackgroundModes are declared in this milestone: the
 	     session is not kept alive in the background, and no
 	     background fetch / audio / VoIP mode is claimed. See
-	     docs/LOGIN-IOS.md. -->
+	     docs/LOGIN-IOS.md and VoiceEngineContract.backgroundAudioDecision. -->
 </dict>
 </plist>
