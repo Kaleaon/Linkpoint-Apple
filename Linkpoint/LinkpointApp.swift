@@ -812,6 +812,33 @@ struct DockedSessionHost: View {
             "voice": DockedPanelBuilder(ownsNavigationStack: true) {
                 AnyView(VoiceMixerView().linkpointScreenSurface())
             },
+            "parcel": DockedPanelBuilder(ownsNavigationStack: true) {
+                AnyView(ParcelInfoView().linkpointScreenSurface())
+            },
+            "objects": DockedPanelBuilder(
+                ownsNavigationStack: true,
+                hasCloseToolbarItem: true
+            ) {
+                AnyView(UnavailableFeatureSheetView(notice: .forDockedPanel("objects")).linkpointScreenSurface())
+            },
+            "mute_list": DockedPanelBuilder(
+                ownsNavigationStack: true,
+                hasCloseToolbarItem: true
+            ) {
+                AnyView(UnavailableFeatureSheetView(notice: .forDockedPanel("mute_list")).linkpointScreenSurface())
+            },
+            "area_search": DockedPanelBuilder(
+                ownsNavigationStack: true,
+                hasCloseToolbarItem: true
+            ) {
+                AnyView(UnavailableFeatureSheetView(notice: .forDockedPanel("area_search")).linkpointScreenSurface())
+            },
+            "blacklist": DockedPanelBuilder(
+                ownsNavigationStack: true,
+                hasCloseToolbarItem: true
+            ) {
+                AnyView(UnavailableFeatureSheetView(notice: .forDockedPanel("blacklist")).linkpointScreenSurface())
+            },
         ]
     }
 }
@@ -867,6 +894,10 @@ private enum SessionToolSheet: String, Identifiable {
     case assetUpload
     case presenceSettings
     case backgroundSession
+    case developerSettings
+    case calendarComposer
+    case contacts
+    case parcelInfo
 
     var id: String { rawValue }
 }
@@ -889,11 +920,13 @@ private enum SessionHubSheet: String, Identifiable {
 private enum SessionPresentedSheet: Identifiable {
     case tool(SessionToolSheet)
     case hub(SessionHubSheet)
+    case unavailable(UnavailableFeatureNotice)
 
     var id: String {
         switch self {
         case .tool(let tool): return "tool_\(tool.id)"
         case .hub(let hub): return "hub_\(hub.id)"
+        case .unavailable(let notice): return "unavailable_\(notice.id)"
         }
     }
 }
@@ -1176,7 +1209,7 @@ struct SessionShellHost: View {
     }
 
     private func handleMoreScreen(_ screen: MoreScreen) {
-        switch screen {
+        switch screen.route {
         case .inventory:
             presentedSheet = .tool(.inventory)
         case .outfits:
@@ -1186,29 +1219,30 @@ struct SessionShellHost: View {
         case .groups:
             selectedTab = .people
         case .gridSearch:
-            presentedSheet = .tool(.minimap)
+            // Presented directly by AppContentDispatcherView (`showingGridSearch`).
+            break
         case .gestures:
             presentedSheet = .tool(.gestures)
         case .assetUpload:
             presentedSheet = .tool(.assetUpload)
         case .controls:
             presentedSheet = .hub(.controls)
-        case .areaSearch, .objects:
-            presentedSheet = .tool(.textMode)
         case .parcel:
-            presentedSheet = .tool(.localRegion)
+            presentedSheet = .tool(.parcelInfo)
         case .sound:
             presentedSheet = .tool(.soundSettings)
         case .contacts:
-            presentedSheet = .hub(.accountsAndLogs)
-        case .blocked:
-            presentedSheet = .hub(.privacyAndRules)
+            presentedSheet = .tool(.contacts)
         case .calendar:
-            presentedSheet = .hub(.tools)
+            presentedSheet = .tool(.calendarComposer)
         case .settings:
             presentedSheet = .hub(.settings)
-        case .diagnostics, .developerSettings:
+        case .diagnostics:
             presentedSheet = .hub(.diagnostics)
+        case .developerSettings:
+            presentedSheet = .tool(.developerSettings)
+        case .unavailable(let unavailableScreen):
+            presentedSheet = .unavailable(.forScreen(unavailableScreen))
         }
     }
 
@@ -1222,6 +1256,8 @@ struct SessionShellHost: View {
                 hub: hub,
                 toolBuilder: { tool in AnyView(toolSheetView(for: tool)) }
             )
+        case .unavailable(let notice):
+            UnavailableFeatureSheetView(notice: notice)
         }
     }
 
@@ -1314,6 +1350,14 @@ struct SessionShellHost: View {
             PresenceSettingsView(config: socialChatStore.presenceConfig)
         case .backgroundSession:
             BackgroundSessionSettingsView()
+        case .developerSettings:
+            DeveloperSettingsView()
+        case .calendarComposer:
+            CalendarEventComposerView()
+        case .contacts:
+            ContactsView()
+        case .parcelInfo:
+            ParcelInfoView()
         }
     }
 }
