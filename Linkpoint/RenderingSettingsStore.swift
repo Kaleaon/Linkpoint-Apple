@@ -251,13 +251,20 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     @ObservationIgnored var onRememberedAccount: (() -> (gridKey: String, name: String)?)?
     @ObservationIgnored var onApplyQuickCameraPreset: ((QuickCameraPreset) -> Bool)?
     @ObservationIgnored var onSetCoreHoverHeight: ((Float) -> Void)?
+    @ObservationIgnored let hoverSyncCoordinator: HoverSyncCoordinator
 
     init(
         motionGateway: any MotionInterpolationGateway = PendingBaseMotionInterpolationGateway(),
-        streamingGateway: any AssetStreamingGateway = PendingBaseAssetStreamingGateway()
+        streamingGateway: any AssetStreamingGateway = PendingBaseAssetStreamingGateway(),
+        hoverSyncTransport: (any CapabilityHTTPTransport)? = nil,
+        hoverDebounceNanoseconds: UInt64 = HoverSyncCoordinator.defaultDebounceNanoseconds
     ) {
         self.motionGateway = motionGateway
         self.streamingGateway = streamingGateway
+        self.hoverSyncCoordinator = HoverSyncCoordinator(
+            transport: hoverSyncTransport,
+            debounceNanoseconds: hoverDebounceNanoseconds
+        )
         let storedComplexity = UserDefaults.standard.integer(forKey: "max_avatar_complexity")
         self.quickPrefsMaxAvatarComplexity = storedComplexity == 0
             ? QuickPrefsMath.complexityDefault
@@ -883,10 +890,30 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     }
 
     func setQuickPrefsHoverHeight(_ height: Float, syncImmediately: Bool) {
-        quickPrefsHoverHeight = min(max(height, QuickPrefsMath.hoverMin), QuickPrefsMath.hoverMax)
-        if syncImmediately {
-            onSetCoreHoverHeight?(quickPrefsHoverHeight)
+        let capUrl = sessionCapabilities[HoverHeightSyncPolicy.agentPreferencesCapName]
+        guard let applied = hoverSyncCoordinator.setHover(
+            height,
+            syncImmediately: syncImmediately,
+            connected: hasActiveSession,
+            capURL: capUrl,
+            connectedProvider: { [weak self] in
+                self?.hasActiveSession ?? false
+            },
+            capURLProvider: { [weak self] in
+                self?.sessionCapabilities[HoverHeightSyncPolicy.agentPreferencesCapName]
+            }
+        ) else {
+            return
         }
+        quickPrefsHoverHeight = applied
+        onSetCoreHoverHeight?(quickPrefsHoverHeight)
+    }
+
+    /// Cancels any pending hover debounce or in-flight `AgentPreferences`
+    /// POST on disconnect or app backgrounding while preserving the local
+    /// hover value for reconnect.
+    func handleHoverSyncDisconnectOrBackground() {
+        hoverSyncCoordinator.disconnectOrBackground()
     }
 
     func setQuickPrefsFlying(_ flying: Bool) {
@@ -1154,6 +1181,8 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     func resetForLogout() {
         hasActiveSession = false
         sessionCapabilities = [:]
+        hoverSyncCoordinator.teardown()
+        quickPrefsHoverHeight = 0
         animeshAccount = nil
         graphicsRenderAccount = nil
         glowBloomOptions = nil

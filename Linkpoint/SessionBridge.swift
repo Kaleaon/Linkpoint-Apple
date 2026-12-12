@@ -243,8 +243,16 @@ final class SessionBridge {
 
         wireStoreCallbacks()
         // Dispatch AVAudioSession interruption notifications to VoiceStore on MainActor.
-        self.audioSessionCoordinator.onInterruptionChanged = { [weak voiceStore] interrupted in
-            voiceStore?.applyVoiceAudioInterrupted(interrupted)
+        self.audioSessionCoordinator.onInterruptionChanged = { [weak self] interrupted in
+            guard let self else { return }
+            self.voiceStore.applyVoiceAudioInterrupted(interrupted)
+            if interrupted {
+                let muted = self.voiceCoordinator.onAudioInterruption(true)
+                self.voiceStore.applyPushToTalkActive(false)
+                self.voiceStore.applyVoiceMicrophoneMuted(muted)
+                self.session?.voice.setMicrophoneMuted(muted: muted)
+                self.voiceEngine?.setAllMicrophonesEnabled(VoiceParityPolicy.microphoneEnabled(muted: muted))
+            }
         }
         // Forward CallKit / AVAudioSession activation changes synchronously to WebRTC's RTCAudioSession.
         self.audioSessionCoordinator.onAudioSessionActivationChanged = { active, audioSession in
@@ -448,6 +456,9 @@ final class SessionBridge {
                 self.session?.voice.setMicrophoneMuted(muted: true)
                 self.voiceCallKitCoordinator.reportMuteState(updatedMuted)
             }
+        }
+        voiceStore.onApplySoundAudioSettings = { [weak self] settings in
+            self?.voiceEngine?.applySoundAudioSettings(settings)
         }
 
         // Camera & Director wiring
@@ -1226,12 +1237,15 @@ final class SessionBridge {
         self.stopVoiceSpatialTick()
         self.voiceEngine?.release()
         let engine = IosWebRtcVoiceEngine(audioSession: self.audioSessionCoordinator)
+        engine.applySoundAudioSettings(self.voiceStore.soundAudioSettings)
         engine.onListenOnlyFallback = { [weak self] in
             Task { @MainActor [weak self] in
                 guard let self else { return }
+                let muted = self.voiceCoordinator.applyListenOnlyMute()
                 self.voiceStore.applyVoiceListenOnly(true)
                 self.voiceStore.applyVoiceMicrophonePermissionDenied(!IosWebRtcVoiceEngine.hasMicrophonePermission)
-                self.voiceStore.applyVoiceMicrophoneMuted(true)
+                self.voiceStore.applyVoiceMicrophoneMuted(muted)
+                self.voiceStore.applyPushToTalkActive(false)
                 self.voiceStore.applyVoiceStatusMessage("Microphone access denied — joined in listen-only mode.")
             }
         }
@@ -1547,6 +1561,7 @@ final class SessionBridge {
                 session.voice.setMicrophoneMuted(muted: true)
                 self.voiceEngine?.setAllMicrophonesEnabled(false)
             } else {
+                _ = self.voiceCoordinator.setListenOnly(false)
                 session.voice.setMicrophoneMuted(muted: self.voiceStore.microphoneMuted)
                 self.voiceEngine?.setAllMicrophonesEnabled(
                     VoiceParityPolicy.microphoneEnabled(muted: self.voiceStore.microphoneMuted)
@@ -1586,6 +1601,7 @@ final class SessionBridge {
                 session.voice.setMicrophoneMuted(muted: true)
                 self.voiceEngine?.setAllMicrophonesEnabled(false)
             } else {
+                _ = self.voiceCoordinator.setListenOnly(false)
                 session.voice.setMicrophoneMuted(muted: self.voiceStore.microphoneMuted)
                 self.voiceEngine?.setAllMicrophonesEnabled(
                     VoiceParityPolicy.microphoneEnabled(muted: self.voiceStore.microphoneMuted)
@@ -1737,13 +1753,15 @@ final class SessionBridge {
     }
 
     private func setPushToTalk(_ active: Bool) {
-        guard !voiceStore.voiceListenOnly else {
+        guard !voiceStore.voiceListenOnly && !voiceStore.selfModeratorMuted else {
             voiceStore.applyPushToTalkActive(false)
             voiceStore.applyVoiceMicrophoneMuted(true)
+            session?.voice.setMicrophoneMuted(muted: true)
+            voiceEngine?.setAllMicrophonesEnabled(false)
             return
         }
         let muted = voiceCoordinator.setPushToTalk(active)
-        voiceStore.applyPushToTalkActive(active)
+        voiceStore.applyPushToTalkActive(voiceCoordinator.pushToTalkActive)
         voiceStore.applyVoiceMicrophoneMuted(muted)
         session?.voice.setMicrophoneMuted(muted: muted)
         voiceEngine?.setAllMicrophonesEnabled(VoiceParityPolicy.microphoneEnabled(muted: muted))
@@ -1977,12 +1995,18 @@ final class SessionBridge {
             // app switches. When no voice call is active, release audio and
             // fall back to the finite beginSessionBackgroundTask() grace window.
             stopVoiceSpatialTick()
-            voiceStore.applyPushToTalkActive(false)
+            if voiceCoordinator.pushToTalkActive {
+                setPushToTalk(false)
+            } else {
+                voiceStore.applyPushToTalkActive(false)
+            }
             let hasActiveVoiceCall =
                 voiceStore.voiceSessionState.isActive
                 || voiceCallKitCoordinator.hasActiveOrRingingCall
                 || voiceCoordinator.activeSpec != nil
             renderingSettingsStore.backgroundCacheEngine?.pause()
+            commerceInventoryStore.cancelAppearanceSyncForLifecycleBoundary()
+            renderingSettingsStore.handleHoverSyncDisconnectOrBackground()
             foregroundWatchdogTask?.cancel()
             foregroundWatchdogTask = nil
             lifecycleCoordinator.handleScenePhase(.background)
@@ -2310,6 +2334,8 @@ final class SessionBridge {
     ) {
         foregroundWatchdogTask?.cancel()
         foregroundWatchdogTask = nil
+        commerceInventoryStore.cancelAppearanceSyncForLifecycleBoundary()
+        renderingSettingsStore.handleHoverSyncDisconnectOrBackground()
         flowSubscriptions.cancelAll()
         clearCoreCaches()
         if let liveSession = session {

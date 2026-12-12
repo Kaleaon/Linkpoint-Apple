@@ -41,6 +41,54 @@ final class VoiceMixerAndAudioSettingsTests: XCTestCase {
         XCTAssertFalse(loaded.earsAtCamera)
     }
 
+    func testEffectiveVoiceOutputGainAndMuteCalculation() {
+        XCTAssertEqual(SoundAudioSettings.default.effectiveVoiceOutputGain, 1.0, accuracy: 1e-6)
+        XCTAssertTrue(SoundAudioSettings.default.remoteVoiceTracksEnabled)
+
+        let scaled = SoundAudioSettings(
+            masterMuted: false,
+            masterVolume: 0.5,
+            voiceVolume: 0.4,
+            parcelStreamVolume: 0.7,
+            earsAtCamera: true
+        )
+        XCTAssertEqual(scaled.effectiveVoiceOutputGain, 0.2, accuracy: 1e-6)
+        XCTAssertTrue(scaled.remoteVoiceTracksEnabled)
+
+        var muted = scaled
+        muted.masterMuted = true
+        XCTAssertEqual(muted.effectiveVoiceOutputGain, 0.0, accuracy: 1e-6)
+        XCTAssertFalse(muted.remoteVoiceTracksEnabled)
+
+        let outOfRange = SoundAudioSettings(
+            masterMuted: false,
+            masterVolume: 2.5,
+            voiceVolume: -0.3,
+            parcelStreamVolume: 0.7,
+            earsAtCamera: true
+        )
+        XCTAssertEqual(outOfRange.effectiveVoiceOutputGain, 0.0, accuracy: 1e-6)
+
+        let nonFinite = SoundAudioSettings(
+            masterMuted: false,
+            masterVolume: .nan,
+            voiceVolume: .infinity,
+            parcelStreamVolume: 0.7,
+            earsAtCamera: true
+        )
+        XCTAssertEqual(nonFinite.effectiveVoiceOutputGain, 1.0, accuracy: 1e-6)
+    }
+
+    func testRemoteOutputGainClamping() {
+        XCTAssertEqual(SoundAudioSettings.clampRemoteOutputGain(-1.0), 0.0, accuracy: 1e-6)
+        XCTAssertEqual(SoundAudioSettings.clampRemoteOutputGain(0.0), 0.0, accuracy: 1e-6)
+        XCTAssertEqual(SoundAudioSettings.clampRemoteOutputGain(0.65), 0.65, accuracy: 1e-6)
+        XCTAssertEqual(SoundAudioSettings.clampRemoteOutputGain(10.0), 10.0, accuracy: 1e-6)
+        XCTAssertEqual(SoundAudioSettings.clampRemoteOutputGain(15.0), 10.0, accuracy: 1e-6)
+        XCTAssertEqual(SoundAudioSettings.clampRemoteOutputGain(.nan), 1.0, accuracy: 1e-6)
+        XCTAssertEqual(SoundAudioSettings.clampRemoteOutputGain(.infinity), 1.0, accuracy: 1e-6)
+    }
+
     func testWebRtcContractMatchesVoiceParityRtcConfig() {
         XCTAssertEqual(
             WebRtcAdapterContract.requiredSdpSemantics,
