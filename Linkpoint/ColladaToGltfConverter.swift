@@ -41,13 +41,19 @@ struct ColladaToGltfOptions: CustomStringConvertible {
     }
 }
 
-struct ColladaMaterialInfo {
+struct ColladaMaterialInfo: Codable, Equatable {
     let id: String
     let name: String
     var baseColorFactor: [Float] = [1, 1, 1, 1]
     var metallicFactor: Float = 0
     var roughnessFactor: Float = 0.85
     var emissiveFactor: [Float] = [0, 0, 0]
+}
+
+struct VertexCornerKey: Hashable {
+    let positionIndex: Int
+    let normalIndex: Int
+    let uvIndex: Int
 }
 
 struct ColladaConversionResult {
@@ -235,41 +241,71 @@ enum ColladaToGltfConverter {
 
         func padBinTo4() {
             let rem = bin.count % 4
-            if rem != 0 { bin.append(Data(repeating: 0, count: 4 - rem)) }
+            if rem != 0 {
+                for _ in 0..<(4 - rem) { bin.append(0) }
+            }
         }
         func appendFloats(_ arr: [Float], target: Int) -> Int {
             padBinTo4()
             let offset = bin.count
-            var le = arr
-            let bytes = Data(bytes: &le, count: le.count * 4).withUnsafeBytes { Data($0) }
-            // Floats are native-endian on iOS (little-endian on ARM); write explicitly LE.
-            var out = Data(capacity: arr.count * 4)
-            for v in arr { var bits = v.bitPattern.littleEndian; out.append(Data(bytes: &bits, count: 4)) }
-            _ = bytes
-            bin.append(out)
-            bufferViews.append(BufferViewDef(byteOffset: offset, byteLength: arr.count * 4, target: target))
+            let byteLength = arr.count * 4
+            if byteLength > 0 {
+                #if _endian(little)
+                arr.withUnsafeBytes { bin.append(contentsOf: $0) }
+                #else
+                bin.count = offset + byteLength
+                bin.withUnsafeMutableBytes { rawBuf in
+                    var dst = offset
+                    for v in arr {
+                        let bits = v.bitPattern
+                        rawBuf[dst] = UInt8(bits & 0xFF)
+                        rawBuf[dst + 1] = UInt8((bits >> 8) & 0xFF)
+                        rawBuf[dst + 2] = UInt8((bits >> 16) & 0xFF)
+                        rawBuf[dst + 3] = UInt8((bits >> 24) & 0xFF)
+                        dst += 4
+                    }
+                }
+                #endif
+            }
+            bufferViews.append(BufferViewDef(byteOffset: offset, byteLength: byteLength, target: target))
             return bufferViews.count - 1
         }
         func appendIndices(_ indices: [Int], maxVert: Int) -> (Int, Int) {
             padBinTo4()
             let offset = bin.count
             if maxVert <= 65535 {
-                var out = Data(capacity: indices.count * 2)
-                for i in indices {
-                    var v = UInt16(clamping: i).littleEndian
-                    out.append(Data(bytes: &v, count: 2))
+                let byteLength = indices.count * 2
+                if byteLength > 0 {
+                    bin.count = offset + byteLength
+                    bin.withUnsafeMutableBytes { rawBuf in
+                        var dst = offset
+                        for i in indices {
+                            let v = UInt16(clamping: i)
+                            rawBuf[dst] = UInt8(v & 0xFF)
+                            rawBuf[dst + 1] = UInt8((v >> 8) & 0xFF)
+                            dst += 2
+                        }
+                    }
                 }
-                bin.append(out)
-                bufferViews.append(BufferViewDef(byteOffset: offset, byteLength: indices.count * 2, target: targetElementArrayBuffer))
+                bufferViews.append(BufferViewDef(byteOffset: offset, byteLength: byteLength, target: targetElementArrayBuffer))
                 return (bufferViews.count - 1, componentUnsignedShort)
             } else {
-                var out = Data(capacity: indices.count * 4)
-                for i in indices {
-                    var v = UInt32(max(0, i)).littleEndian
-                    out.append(Data(bytes: &v, count: 4))
+                let byteLength = indices.count * 4
+                if byteLength > 0 {
+                    bin.count = offset + byteLength
+                    bin.withUnsafeMutableBytes { rawBuf in
+                        var dst = offset
+                        for i in indices {
+                            let v = UInt32(max(0, i))
+                            rawBuf[dst] = UInt8(v & 0xFF)
+                            rawBuf[dst + 1] = UInt8((v >> 8) & 0xFF)
+                            rawBuf[dst + 2] = UInt8((v >> 16) & 0xFF)
+                            rawBuf[dst + 3] = UInt8((v >> 24) & 0xFF)
+                            dst += 4
+                        }
+                    }
                 }
-                bin.append(out)
-                bufferViews.append(BufferViewDef(byteOffset: offset, byteLength: indices.count * 4, target: targetElementArrayBuffer))
+                bufferViews.append(BufferViewDef(byteOffset: offset, byteLength: byteLength, target: targetElementArrayBuffer))
                 return (bufferViews.count - 1, componentUnsignedInt)
             }
         }
@@ -357,7 +393,10 @@ enum ColladaToGltfConverter {
         let totalLen = 12 + 8 + paddedJsonLen + 8 + binBytes.count
 
         var glb = Data(capacity: totalLen)
-        func putU32(_ v: UInt32) { var le = v.littleEndian; glb.append(Data(bytes: &le, count: 4)) }
+        func putU32(_ v: UInt32) {
+            var le = v.littleEndian
+            withUnsafeBytes(of: &le) { glb.append(contentsOf: $0) }
+        }
         putU32(glbMagic); putU32(glbVersion); putU32(UInt32(totalLen))
         putU32(UInt32(paddedJsonLen)); putU32(chunkJson)
         glb.append(compactJson)
@@ -589,7 +628,8 @@ enum ColladaMeshParser {
                 }
                 guard triCorners.count >= 3 else { continue }
 
-                var vertKeyMap: [String: Int] = [:]
+                var vertKeyMap: [VertexCornerKey: Int] = [:]
+                vertKeyMap.reserveCapacity(triCorners.count)
                 var outPos: [Float] = []
                 var outNorm: [Float] = []
                 var outUv: [Float] = []
@@ -600,7 +640,7 @@ enum ColladaMeshParser {
                     let pi = rawIndices[base + posOffset]
                     let ni = normOffset >= 0 ? rawIndices[base + normOffset] : -1
                     let ui = uvOffset >= 0 ? rawIndices[base + uvOffset] : -1
-                    let key = "\(pi)/\(ni)/\(ui)"
+                    let key = VertexCornerKey(positionIndex: pi, normalIndex: ni, uvIndex: ui)
                     if let mapped = vertKeyMap[key] {
                         outIdx[i] = mapped
                         continue
@@ -683,12 +723,18 @@ enum ColladaMeshParser {
     ) {
         if rotateZUp {
             // Right-handed Z-up -> Y-up (-90° around X): (x, y, z) -> (x, z, -y)
-            dst.append(contentsOf: [x, z, -y])
+            dst.append(x)
+            dst.append(z)
+            dst.append(-y)
         } else if rotateXUp {
             // Right-handed X-up -> Y-up (+90° around Z): (x, y, z) -> (-y, x, z)
-            dst.append(contentsOf: [-y, x, z])
+            dst.append(-y)
+            dst.append(x)
+            dst.append(z)
         } else {
-            dst.append(contentsOf: [x, y, z])
+            dst.append(x)
+            dst.append(y)
+            dst.append(z)
         }
     }
 }
@@ -719,11 +765,15 @@ final class XmlElement {
 
     func descendants(named tag: String) -> [XmlElement] {
         var out: [XmlElement] = []
+        collectDescendants(named: tag, into: &out)
+        return out
+    }
+
+    private func collectDescendants(named tag: String, into out: inout [XmlElement]) {
         for child in children {
             if child.name == tag { out.append(child) }
-            out.append(contentsOf: child.descendants(named: tag))
+            child.collectDescendants(named: tag, into: &out)
         }
-        return out
     }
 
     static func parse(_ data: Data) throws -> XmlElement {
