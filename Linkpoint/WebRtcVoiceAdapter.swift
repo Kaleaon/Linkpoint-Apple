@@ -232,7 +232,10 @@ protocol VoiceEngineFactoryAdapter: AnyObject {
     /// Idempotent — a second call is a no-op, exactly as the
     /// trunk's `release()` disposes a null factory safely.
     /// Never called while a peer connection is alive.
-    func release()
+    /// Named `releaseFactory`, not `release`: the conforming
+    /// engine is an `NSObject` subclass, and a bare `release()`
+    /// is ambiguous with `NSObject.release()` as the witness.
+    func releaseFactory()
 }
 
 // MARK: - Audio-session save/restore

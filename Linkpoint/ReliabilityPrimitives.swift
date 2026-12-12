@@ -165,7 +165,7 @@ struct ActionErrorBanner: View {
     var dismissAccessibilityIdentifier: String? = nil
 
     var body: some View {
-        let card = VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 8) {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .foregroundStyle(.red)
@@ -195,11 +195,7 @@ struct ActionErrorBanner: View {
             RoundedRectangle(cornerRadius: 10)
                 .stroke(Color.red.opacity(0.35), lineWidth: 1)
         )
-        #if canImport(UIKit)
-        card.linkpointAssertiveAlert(message)
-        #else
-        card
-        #endif
+        .linkpointAssertiveAlert(message)
     }
 
     @ViewBuilder
@@ -242,3 +238,27 @@ struct ActionErrorBanner: View {
         }
     }
 }
+
+#if canImport(SwiftUI) && !canImport(UIKit)
+// s1128: linkpointAssertiveAlert is defined in
+// AccessibleControls.swift inside
+// #if canImport(SwiftUI) && canImport(UIKit), so it does not
+// exist in the SwiftPM macOS build that also compiles this
+// file. Non-UIKit fallback with the same signature: one
+// combined accessibility element labelled with the
+// announcement (there is no UIAccessibility announcement
+// post off UIKit; the iOS build keeps the assertive live
+// region from AccessibleControls).
+extension View {
+    @ViewBuilder
+    func linkpointAssertiveAlert(_ announcement: String? = nil) -> some View {
+        if let announcement, !announcement.isEmpty {
+            self
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(announcement)
+        } else {
+            self
+        }
+    }
+}
+#endif
