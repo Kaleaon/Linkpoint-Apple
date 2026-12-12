@@ -505,6 +505,7 @@
 		A1B2C3D4E5F60F12 /* VoiceMixerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60F13 /* VoiceMixerView.swift */; };
 		A1B2C3D4E5F60F14 /* SoundSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60F15 /* SoundSettingsView.swift */; };
 		A1B2C3D4E5F60F16 /* VoiceMixerAndAudioSettingsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60F17 /* VoiceMixerAndAudioSettingsTests.swift */; };
+		A1B2C3D4E5F6F20C /* VoiceSharedComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F20D /* VoiceSharedComponents.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -1032,6 +1033,7 @@
 		A1B2C3D4E5F60F13 /* VoiceMixerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceMixerView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60F15 /* SoundSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundSettingsView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60F17 /* VoiceMixerAndAudioSettingsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceMixerAndAudioSettingsTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6F20D /* VoiceSharedComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceSharedComponents.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -1399,6 +1401,7 @@
 				A1B2C3D4E5F60F11 /* SoundAudioSettings.swift */,
 				A1B2C3D4E5F60F13 /* VoiceMixerView.swift */,
 				A1B2C3D4E5F60F15 /* SoundSettingsView.swift */,
+				A1B2C3D4E5F6F20D /* VoiceSharedComponents.swift */,
 			);
 			name = Linkpoint;
 			sourceTree = "<group>";
@@ -2018,6 +2021,7 @@
 				A1B2C3D4E5F60F10 /* SoundAudioSettings.swift in Sources */,
 				A1B2C3D4E5F60F12 /* VoiceMixerView.swift in Sources */,
 				A1B2C3D4E5F60F14 /* SoundSettingsView.swift in Sources */,
+				A1B2C3D4E5F6F20C /* VoiceSharedComponents.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
