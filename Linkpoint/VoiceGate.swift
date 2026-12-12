@@ -96,3 +96,40 @@ enum VoiceAvailability: Equatable {
         return true
     }
 }
+
+/// Live WebRTC voice call lifecycle state mirrored from
+/// `linkpoint_base.VoiceSessionState` for the session UI.
+enum VoiceCallState: Equatable {
+    case idle
+    case connecting
+    case connected
+    case closing
+    case closed
+    case failed(String)
+
+    var isActive: Bool {
+        switch self {
+        case .connecting, .connected, .closing:
+            return true
+        case .idle, .closed, .failed:
+            return false
+        }
+    }
+
+    var statusText: String {
+        switch self {
+        case .idle:
+            return "Voice call: not connected"
+        case .connecting:
+            return "Voice call: connecting…"
+        case .connected:
+            return "Voice call: connected"
+        case .closing:
+            return "Voice call: leaving…"
+        case .closed:
+            return "Voice call: disconnected"
+        case .failed(let message):
+            return "Voice call failed: \(message)"
+        }
+    }
+}
