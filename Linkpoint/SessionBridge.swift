@@ -10808,13 +10808,22 @@ extension SessionBridge: MovementDispatchFeed, MovementSessionSink {
     /// stays `.pendingBaseGapB346_1` until the base verb lands.
     /// When it lands, this is the one place that gains the send.
     func setMovement(_ state: MovementControlState) {
+        let currentMovementAutoPilot: MovementAutoPilotState
+        switch movementAutoPilotState {
+        case .idle:
+            currentMovementAutoPilot = .idle
+        case .following:
+            currentMovementAutoPilot = .following
+        case .walkingTo:
+            currentMovementAutoPilot = .walkingTo
+        }
         let applied = MovementSessionApply.apply(
             state,
             alwaysRun: quickPrefsAlwaysRun,
-            currentAutoPilot: movementAutoPilotState,
+            currentAutoPilot: currentMovementAutoPilot,
             isSeated: movementLocomotion.isSeated)
-        movementAutoPilotState = applied.autoPilot
         if applied.autoPilot == .idle {
+            movementAutoPilotState = .idle
             radarAutoPilotEngine.stop()
         }
         movementLocomotion = applied.locomotion
