@@ -107,7 +107,7 @@ private struct AlertToastCardView: View {
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: "bell.badge.fill")
-                .font(.system(size: 18, weight: .semibold))
+                .linkpointFont(18, weight: .semibold)
                 .foregroundStyle(theme.scheme.primary.color)
                 .padding(.top, 2)
                 .accessibilityHidden(true)
@@ -139,7 +139,7 @@ private struct AlertToastCardView: View {
 
             Button(action: onDismiss) {
                 Image(systemName: "xmark")
-                    .font(.system(size: 14, weight: .semibold))
+                    .linkpointFont(14, weight: .semibold)
                     .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                     .frame(minWidth: minTouchTarget, minHeight: minTouchTarget)
                     .contentShape(Rectangle())
@@ -191,7 +191,7 @@ struct SimulatorAlertModalView: View {
                     RoundedRectangle(cornerRadius: theme.layout.cornerSmall, style: .continuous)
                         .stroke(theme.scheme.primaryContainer.color.opacity(0.4), lineWidth: 1)
                     Image(systemName: "bell.badge.fill")
-                        .font(.system(size: 18, weight: .semibold))
+                        .linkpointFont(18, weight: .semibold)
                         .foregroundStyle(theme.scheme.primary.color)
                 }
                 .frame(width: 40, height: 40)
@@ -302,7 +302,7 @@ struct LoadUrlCautionModalView: View {
                     RoundedRectangle(cornerRadius: theme.layout.cornerSmall, style: .continuous)
                         .stroke(theme.scheme.primaryContainer.color.opacity(0.4), lineWidth: 1)
                     Image(systemName: "link")
-                        .font(.system(size: 18, weight: .semibold))
+                        .linkpointFont(18, weight: .semibold)
                         .foregroundStyle(theme.scheme.primary.color)
                 }
                 .frame(width: 40, height: 40)
