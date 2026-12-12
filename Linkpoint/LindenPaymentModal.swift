@@ -473,6 +473,20 @@ struct PaymentDraftEvaluation {
 /// Pure presentation & guardrail rules for `LindenPaymentView`,
 /// mirroring official viewer `llfloaterpay.cpp` / `llpayinfo.h`.
 enum LindenPaymentModalDefaults {
+    /// LindeX Buy L$ web portal — opened externally via `openURL`,
+    /// never inside an in-app WKWebView.
+    static let buyLindenUrl = URL(string: "https://secondlife.com/my/lindex/buy.php")!
+
+    /// Compact L$ balance pill label for the navigation toolbar and
+    /// balance sheet: "L$ <amount>" when reported, "L$ —" until the
+    /// first `MoneyBalanceReply` (never a guessed zero).
+    static func balancePillLabel(for balance: Int?) -> String {
+        if let balance {
+            return "L$ \(balance)"
+        }
+        return "L$ —"
+    }
+
     static func visiblePresetAmounts(isResident: Bool, payPrice: ObjectPayPrice?) -> [Int] {
         if isResident { return ObjectPayPrice.defaultButtons }
         return payPrice?.visiblePresetButtons ?? []
@@ -943,6 +957,7 @@ struct LindenPaymentView: View {
 struct BalanceAndPaymentsView: View {
     @EnvironmentObject private var bridge: SessionBridge
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
     @State private var noticeTarget: PaymentTarget?
 
     private static let timeFormatter: DateFormatter = {
@@ -956,24 +971,36 @@ struct BalanceAndPaymentsView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Current Balance")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            Text(bridge.lindenBalance.map { "L$ \($0)" } ?? "L$ —")
-                                .font(.title3)
-                                .bold()
-                                .accessibilityIdentifier("balance_dialog_amount")
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Current Balance")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                Text(LindenPaymentModalDefaults.balancePillLabel(for: bridge.lindenBalance))
+                                    .font(.title3)
+                                    .bold()
+                                    .accessibilityIdentifier("balance_dialog_amount")
+                            }
+                            Spacer()
+                            Button("Refresh") {
+                                bridge.refreshLindenBalance()
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.large)
+                            .frame(minHeight: 44)
+                            .accessibilityIdentifier("balance_dialog_refresh_button")
                         }
-                        Spacer()
-                        Button("Refresh") {
-                            bridge.refreshLindenBalance()
+                        Button {
+                            openURL(LindenPaymentModalDefaults.buyLindenUrl)
+                        } label: {
+                            Label("Buy L$", systemImage: "arrow.up.right.square")
+                                .frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.borderedProminent)
                         .controlSize(.large)
                         .frame(minHeight: 44)
-                        .accessibilityIdentifier("balance_dialog_refresh_button")
+                        .accessibilityIdentifier("balance_dialog_buy_linden_button")
                     }
                     .padding(12)
                     .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
