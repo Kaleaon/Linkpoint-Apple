@@ -86,11 +86,12 @@ struct BugReport: Codable, Identifiable, Equatable {
 /// Strips secrets from any text before it enters a bug report.
 /// Pre-compiled ICU `NSRegularExpression` rules cover key/value
 /// assignments (including multi-word quoted values), auth and
-/// cookie headers, Second Life capability URLs, bare Bearer
-/// tokens, URL-embedded credentials, and non-loopback IPv4
-/// addresses. All rules are synchronous, linear-time, and
-/// idempotent so capture and GitHub report building can both
-/// redact safely.
+/// cookie headers, Second Life / OpenSim capability URLs (`/cap/`
+/// and `/caps/`), bare Bearer tokens, URL-embedded credentials,
+/// email addresses, and non-loopback IPv4 addresses (preserving
+/// `127.x.x.x`, `0.0.0.0`, and version strings like `v2.0.0.106`).
+/// All rules are synchronous, linear-time, and idempotent so
+/// capture and GitHub report building can both redact safely.
 enum ReportRedactor {
     static let redacted = "REDACTED"
 
@@ -113,18 +114,21 @@ enum ReportRedactor {
     /// Cookie: sid=abc; … / Set-Cookie: session_id=…
     static let cookieHeaderPattern =
         #"(?i)\b((?:set-)?cookie[ \t]*:[ \t]*)([^\r\n]+)"#
-    /// Second Life capability URLs: /cap/<uuid-or-hex>
+    /// Second Life / OpenSim capability URLs: /cap/<token> or /caps/<token>
     static let capUrlPattern =
-        #"(?i)(/cap/)[0-9a-fA-F][0-9a-fA-F-]*"#
+        #"(?i)(/(?:cap|caps)/)([^\s"'<>?&#)\]/]+)"#
     /// Bare Bearer <token> strings outside Authorization headers.
     static let bearerTokenPattern =
         #"(?i)\b(bearer[ \t]+)([^\s"'&,\]]+)"#
     /// URL-embedded credentials: scheme://user:pass@host
     static let urlCredentialsPattern =
         #"\b([a-zA-Z][a-zA-Z0-9+.-]*+://)[^\s/@:]++:[^\s/@]++@"#
-    /// Non-loopback IPv4 addresses (preserves 127.0.0.1 and 0.0.0.0).
+    /// Email addresses: user@example.com (skipping REDACTED@ from urlCredentialsPattern).
+    static let emailPattern =
+        #"\b(?!REDACTED@)[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b"#
+    /// Non-loopback IPv4 addresses (preserves 127.x.x.x loopback, 0.0.0.0, and version strings like v2.0.0.106).
     static let ipv4Pattern =
-        #"(?<![0-9.])(?!(?:127\.0\.0\.1|0\.0\.0\.0)(?![0-9.]))(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}(?![0-9.])"#
+        #"(?<![A-Za-z0-9.])(?!127\.|0\.0\.0\.0(?![0-9.]))(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}(?![0-9.])"#
 
     /// Compiled once. `try!` is deliberate: these are fixed
     /// literal patterns (ICU syntax); a compile failure must
@@ -138,6 +142,7 @@ enum ReportRedactor {
     static let capUrl = try! NSRegularExpression(pattern: capUrlPattern)
     static let bearerToken = try! NSRegularExpression(pattern: bearerTokenPattern)
     static let urlCredentials = try! NSRegularExpression(pattern: urlCredentialsPattern)
+    static let email = try! NSRegularExpression(pattern: emailPattern)
     static let ipv4 = try! NSRegularExpression(pattern: ipv4Pattern)
 
     private static let rules: [(regex: NSRegularExpression, template: String)] = [
@@ -149,6 +154,7 @@ enum ReportRedactor {
         (singleQuotedAssignment, "$1$2" + redacted),
         (assignment, "$1$2" + redacted),
         (bearerToken, "$1" + redacted),
+        (email, redacted),
         (ipv4, redacted),
     ]
 
@@ -178,11 +184,19 @@ enum ReportRedactor {
     /// Context KEY rule: a key containing any of these secret
     /// tokens redacts the entire value.
     static func isSecretKey(_ key: String) -> Bool {
-        let k = key.lowercased()
-        return k.contains("password") || k.contains("token") || k.contains("secret") ||
-            k.contains("session") || k.contains("api_key") || k.contains("apikey") ||
-            k.contains("mfa") || k.contains("cookie") || k.contains("circuit") ||
-            k.contains("bearer") || k.contains("cap")
+        let normalized = key.lowercased()
+            .replacingOccurrences(of: "-", with: "")
+            .replacingOccurrences(of: "_", with: "")
+        return normalized.contains("password")
+            || normalized.contains("token")
+            || normalized.contains("secret")
+            || normalized.contains("session")
+            || normalized.contains("apikey")
+            || normalized.contains("mfa")
+            || normalized.contains("cookie")
+            || normalized.contains("circuit")
+            || normalized.contains("bearer")
+            || normalized.contains("cap")
     }
 }
 
@@ -262,9 +276,23 @@ enum DiagnosticsLog {
 enum DiagnosticsSettings {
     static let autoSendKey = "linkpoint.diagnostics.autoSend"
     static let endpointOverrideKey = "linkpoint.diagnostics.endpointOverride"
+    static let defaultEndpointInfoKey = "BUG_REPORT_ENDPOINT"
+    static let authKeyInfoKey = "BUG_REPORT_KEY"
     static let autoSendDefault = true
     static let toggleLabel = "Send bug reports to Tinker automatically"
-    static let defaultEndpoint = "https://linkpoint-reports.vercel.app/report"
+
+    /// Build-configured collector endpoint from Info.plist
+    /// (`BUG_REPORT_ENDPOINT`, e.g. Cloudflare worker URL). Empty
+    /// when not configured in the build.
+    static var defaultEndpoint: String {
+        infoPlistString(forKey: defaultEndpointInfoKey)
+    }
+
+    /// Build-configured collector bearer auth key from Info.plist
+    /// (`BUG_REPORT_KEY`). Empty when not configured in the build.
+    static var authKey: String {
+        infoPlistString(forKey: authKeyInfoKey)
+    }
 
     static var autoSend: Bool {
         get { (UserDefaults.standard.object(forKey: autoSendKey) as? Bool) ?? autoSendDefault }
@@ -276,12 +304,41 @@ enum DiagnosticsSettings {
         set { UserDefaults.standard.set(newValue, forKey: endpointOverrideKey) }
     }
 
-    /// The override when set, else the Vercel default. An empty
-    /// override means the default — there is no way to store
-    /// "send nowhere" by accident.
+    /// The override when set, else the build-configured Info.plist
+    /// endpoint. Empty when neither is configured.
     static var effectiveEndpoint: String {
         let override = endpointOverride.trimmingCharacters(in: .whitespacesAndNewlines)
         return override.isEmpty ? defaultEndpoint : override
+    }
+
+    /// Non-empty `https://` or loopback `http://` endpoint.
+    static func isValidEndpoint(_ raw: String) -> Bool {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty { return false }
+        return trimmed.hasPrefix("https://")
+            || trimmed.hasPrefix("http://127.0.0.1")
+            || trimmed.hasPrefix("http://localhost")
+    }
+
+    /// True when both a valid collector endpoint and a non-empty
+    /// bearer auth key are configured.
+    static func isCollectorConfigured(
+        endpoint: String = DiagnosticsSettings.effectiveEndpoint,
+        authKey: String = DiagnosticsSettings.authKey
+    ) -> Bool {
+        isValidEndpoint(endpoint)
+            && !authKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private static func infoPlistString(forKey key: String) -> String {
+        guard let raw = Bundle.main.object(forInfoDictionaryKey: key) as? String else {
+            return ""
+        }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty || (trimmed.hasPrefix("$(") && trimmed.hasSuffix(")")) {
+            return ""
+        }
+        return trimmed
     }
 }
 
@@ -333,6 +390,7 @@ enum DiagnosticsStore {
                 at: directory, withIntermediateDirectories: true)
             if !forceSync {
                 try json.write(to: url, atomically: true, encoding: .utf8)
+                prune(maxCount: AutoBugReporter.maxStoredReports)
                 return true
             }
             let tmp = url.appendingPathExtension("tmp")
@@ -344,10 +402,37 @@ enum DiagnosticsStore {
             try handle.synchronize()
             try? FileManager.default.removeItem(at: url)
             try FileManager.default.moveItem(at: tmp, to: url)
+            prune(maxCount: AutoBugReporter.maxStoredReports)
             return true
         } catch {
             return false
         }
+    }
+
+    /// Enforce the stored-report cap by sorting `.json` files
+    /// oldest-first and deleting excess entries beyond `maxCount`.
+    /// Non-`.json` files such as `unacknowledged-crash-id.txt` are
+    /// always preserved. Returns the number of deleted files.
+    @discardableResult
+    static func prune(maxCount: Int, in directory: URL? = nil) -> Int {
+        guard let targetDir = directory ?? bugReportsDirectory(),
+              let names = try? FileManager.default.contentsOfDirectory(atPath: targetDir.path) else {
+            return 0
+        }
+        let jsonFiles = names
+            .filter { $0.hasSuffix(".json") }
+            .sorted { $0.compare($1, options: .numeric) == .orderedAscending }
+        let limit = max(0, maxCount)
+        guard jsonFiles.count > limit else { return 0 }
+        let excess = jsonFiles.count - limit
+        var deleted = 0
+        for name in jsonFiles.prefix(excess) {
+            let url = targetDir.appendingPathComponent(name, isDirectory: false)
+            if (try? FileManager.default.removeItem(at: url)) != nil {
+                deleted += 1
+            }
+        }
+        return deleted
     }
 
     /// The unacknowledged-crash id file — the iOS form of
@@ -636,6 +721,16 @@ final class DiagnosticsReporter {
         }
         var sent = 0
         let endpoint = DiagnosticsSettings.effectiveEndpoint
+        let authKey = DiagnosticsSettings.authKey
+        guard DiagnosticsSettings.isCollectorConfigured(endpoint: endpoint, authKey: authKey) else {
+            let remaining = pendingCount
+            if remaining == 0 {
+                setLastFlushDescription("Nothing to send")
+            } else {
+                setLastFlushDescription("Collector not configured — \(remaining) report(s) queued locally")
+            }
+            return 0
+        }
         for (id, json) in DiagnosticsStore.loadAll() {
             guard let url = URL(string: endpoint),
                   let body = json.data(using: .utf8) else {
@@ -644,6 +739,7 @@ final class DiagnosticsReporter {
             var request = URLRequest(url: url)
             request.httpMethod = "POST"
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.setValue("Bearer \(authKey)", forHTTPHeaderField: "Authorization")
             request.httpBody = body
             request.timeoutInterval = Self.flushTimeoutSeconds
             do {
