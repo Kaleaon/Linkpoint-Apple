@@ -32,7 +32,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     @ObservationIgnored private var waterFogSettings: WaterFogSettings = .default
 
     @ObservationIgnored private(set) var filamentLightCount: Int = 0
-    private(set) var shadowDetail: Int = SpotShadow.defaultShadowDetail
+    private(set) var shadowDetail: Int = shadowDetailDefault
     private(set) var glowOn: Bool = GlowPreferences.default.enabled
     private(set) var glowBloomOptions: GlowBloomOptions?
     private(set) var glowPostProcessingEnabled: Bool = false
@@ -235,7 +235,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
             ? QuickPrefsMath.complexityDefault
             : min(max(storedComplexity, QuickPrefsMath.complexityMin), QuickPrefsMath.complexityMax)
         if UserDefaults.standard.object(forKey: SessionLifecycleStore.Prefs.shadowDetail) != nil {
-            self.shadowDetail = SpotShadow.clampShadowDetail(
+            self.shadowDetail = shadowDetailClamped(
                 UserDefaults.standard.integer(forKey: SessionLifecycleStore.Prefs.shadowDetail)
             )
         }
@@ -407,7 +407,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     }
 
     func setShadowDetail(_ level: Int) {
-        let clamped = SpotShadow.clampShadowDetail(level)
+        let clamped = shadowDetailClamped(level)
         shadowDetail = clamped
         UserDefaults.standard.set(clamped, forKey: SessionLifecycleStore.Prefs.shadowDetail)
     }
