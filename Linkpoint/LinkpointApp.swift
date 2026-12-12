@@ -409,6 +409,10 @@ struct SessionShellHost: View {
             selectedTab: $selectedTab,
             worldContent: { AnyView(worldTabView) }
         )
+        .background(
+            WorldKeyCommandHostView(focusController: bridge.worldInputFocusController)
+                .frame(width: 0, height: 0)
+        )
         .onAppear(perform: refreshSessionStateOnAppear)
         .onChange(of: bridge.groupTarget) { _, target in
             if target != nil {
@@ -447,9 +451,7 @@ struct SessionShellHost: View {
                         .linkpointFont(13)
                         .foregroundStyle(.secondary)
                 }
-                Text("Voice calls are not wired yet — this line reports the region's voice availability only.")
-                    .linkpointFont(13)
-                    .foregroundStyle(.secondary)
+                voiceCallControlsSection
 
                 // Mirror cycle 177: the world placeholder is keyed by the
                 // selected render backend (`key(renderEngineBackend)` in
@@ -499,6 +501,55 @@ struct SessionShellHost: View {
             .padding()
         }
         .background(theme.scheme.background.color)
+    }
+
+    @ViewBuilder
+    private var voiceCallControlsSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(voiceCallStatusLine)
+                .linkpointFont(13)
+                .foregroundStyle(.secondary)
+                .accessibilityIdentifier("voice_call_status_text")
+            if bridge.voiceAudioInterrupted {
+                Text("Voice audio interrupted by system audio session.")
+                    .linkpointFont(12)
+                    .foregroundStyle(.secondary)
+            }
+            HStack(spacing: 12) {
+                if bridge.voiceCallState.isActive {
+                    Button("Leave voice") {
+                        bridge.leaveVoice()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .accessibilityIdentifier("voice_leave_button")
+
+                    Button(bridge.voiceMicrophoneMuted ? "Unmute mic" : "Mute mic") {
+                        bridge.toggleVoiceMicrophoneMute()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(bridge.voiceListenOnly)
+                    .accessibilityIdentifier("voice_mute_button")
+                } else {
+                    Button("Join voice") {
+                        bridge.joinLocalVoice()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(bridge.voiceAvailability != .webRTC || bridge.voiceCallState == .connecting)
+                    .accessibilityIdentifier("voice_join_button")
+                }
+            }
+        }
+    }
+
+    private var voiceCallStatusLine: String {
+        let base = bridge.voiceCallState.statusText
+        if bridge.voiceListenOnly && bridge.voiceCallState.isActive {
+            return "\(base) (Listen-only — microphone access denied)"
+        }
+        return base
     }
 
     private func handleMoreScreen(_ screen: MoreScreen) {
@@ -645,6 +696,7 @@ struct SessionShellHost: View {
         bridge.refreshNearbyRecordingConsent()
         bridge.refreshScriptDialogs()
         bridge.refreshGroupChat()
+        bridge.refreshLindenBalance()
     }
 
     private func applySessionPrompts<V: View>(to content: V) -> some View {
