@@ -38,7 +38,7 @@ import Foundation
 
 /// The shell's mesh LOD preferences: the three persisted prefs of the
 /// Settings LOD section, in Swift types.
-struct LodPreferences: Codable, Equatable {
+struct LodPreferences: Codable, Equatable, AccountJSONPreferences {
     /// `RenderVolumeLODFactor` — the multiplier on
     /// `(lodFactor * radius) / distance`. Viewer default 1.0.
     var lodFactor: Float
@@ -113,38 +113,9 @@ struct LodPreferences: Codable, Equatable {
 
     // MARK: - Per-account persistence (UserDefaults)
 
-    private static let prefsDomain = "lod"
+    static let prefsDomain = "lod"
 
-    /// One key per account: the grid key and the avatar name the
-    /// bridge logged in with. No password or token ever lives here.
-    /// The per-account shape is the shell's existing settings store,
-    /// NOT a decision of the open scope question (O-LOD-UI-4).
-    static func prefsKey(gridKey: String, name: String) -> String {
-        AccountUserDefaults.key(domain: prefsDomain, gridKey: gridKey, name: name)
-    }
-
-    /// Load the stored preferences for an account, or the viewer
-    /// defaults when nothing was ever stored. A stored value outside
-    /// its range is clamped, never trusted as-is.
-    static func load(gridKey: String, name: String, defaults: UserDefaults = .standard) -> LodPreferences {
-        AccountUserDefaults.loadJSON(
-            LodPreferences.self,
-            domain: prefsDomain,
-            gridKey: gridKey,
-            name: name,
-            defaultValue: .default,
-            defaults: defaults
-        ).clamped()
-    }
-
-    /// Store these preferences for an account.
-    func save(gridKey: String, name: String, defaults: UserDefaults = .standard) {
-        AccountUserDefaults.saveJSON(
-            self,
-            domain: Self.prefsDomain,
-            gridKey: gridKey,
-            name: name,
-            defaults: defaults
-        )
+    func normalizedForPersistence() -> LodPreferences {
+        clamped()
     }
 }
