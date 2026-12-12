@@ -820,8 +820,10 @@ final class SessionBridge: ObservableObject {
     /// Viewport focus + pointer capture controller driving `worldInputController`.
     /// `viewportFocused` defaults `false` per D-WF-IOS-1.
     lazy var worldInputFocusController = WorldInputFocusController(input: worldInputController)
-    /// Live `GCController` observer and input binder for `worldInputController`.
-    private lazy var gameControllerBridge = GameControllerInputBridge(controller: worldInputController)
+    /// Live GameController adapter (O-U74-IOS-3) feeding
+    /// `worldInputController` with connected gamepads, live visual-mapper
+    /// state, press-to-rebind capture, and in-world stick/button inputs.
+    lazy var hardwareInputAdapter = WorldHardwareInputAdapter(controller: worldInputController)
     /// Shared `AVAudioSession` coordinator owned by the app shell.
     private let audioSessionCoordinator = AvAudioSessionCoordinator()
     /// Active iOS WebRTC voice engine installed on `session.voice.engine`.
@@ -1275,8 +1277,6 @@ final class SessionBridge: ObservableObject {
         )
         self.glowPreferences = GlowPreferences.load()
         self.glowOn = self.glowPreferences.enabled
-        // Start observing physical Bluetooth / MFi game controllers on launch.
-        self.gameControllerBridge.start()
         // Dispatch AVAudioSession interruption notifications to @Published state on MainActor.
         self.audioSessionCoordinator.onInterruptionChanged = { [weak self] interrupted in
             self?.voiceAudioInterrupted = interrupted
@@ -1328,6 +1328,10 @@ final class SessionBridge: ObservableObject {
         if AutoBugReporter.shouldAutoUpload() {
             flushBugReports()
         }
+        // Start observing GameController connect/disconnect so
+        // `connectedGamepads`, `gamepadLive`, and press-to-rebind
+        // capture work immediately when Settings or World opens.
+        hardwareInputAdapter.start()
     }
 
     deinit {

@@ -84,6 +84,10 @@ struct LinkpointApp: App {
                 // leaves Dynamic Type alone; Large / Extra
                 // Large scale on top of it.
                 .environment(\.linkpointTextScale, bridge.accessibilitySettings.textScale.multiplier)
+                // Preference-gated haptics: flows the persisted
+                // Graphics & Quality haptic toggle to all SwiftUI
+                // controls and presented sheets.
+                .environment(\.hapticsEnabled, bridge.graphicsRenderPreferences.hapticFeedbackEnabled)
         }
         .onChange(of: scenePhase) { _, phase in
             bridge.scenePhaseChanged(phase)
@@ -797,9 +801,15 @@ struct ConnectedView: View {
             .sheet(isPresented: $showingAccessibility) { AccessibilitySettingsView() }
             .sheet(isPresented: $showingControls) {
                 NavigationStack {
-                    WorldInputSettingsView(controller: bridge.worldInputController) { next in
-                        _ = bridge.applyWorldInputConfig(next)
-                    }
+                    WorldInputSettingsView(
+                        controller: bridge.worldInputController,
+                        onChange: { next in
+                            _ = bridge.applyWorldInputConfig(next)
+                        },
+                        onControlStyleChange: { next in
+                            bridge.setMovementControlStyle(next)
+                        }
+                    )
                 }
             }
             .sheet(isPresented: $showingClientAo) {
