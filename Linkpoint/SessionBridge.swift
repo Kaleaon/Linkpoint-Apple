@@ -537,6 +537,9 @@ final class SessionBridge {
     /// root gate alert and the Updates sheet read the same state.
     /// iOS has no in-app installer — see docs/SELF-UPDATE-IOS.md.
     let updates = AppUpdateController()
+    /// Serializes root App Store update alerts and LoginView post-crash
+    /// sheets so only one launch modal displays at a time.
+    let launchModals = LaunchModalCoordinator()
     /// Single-source wearables & COF coordinator shared by
     /// `OutfitsView` and `InventoryView`. Holds `self` weakly via
     /// `WearablesTransport` so there is no retain cycle.

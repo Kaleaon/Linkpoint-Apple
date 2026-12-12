@@ -41,6 +41,7 @@ struct LinkpointApp: App {
         WindowGroup {
             ContentView()
                 .environment(bridge)
+                .environmentObject(bridge.launchModals)
                 .environmentObject(navigationCoordinator)
                 .environmentObject(clientAoStore)
                 .environmentObject(clientAoAdapter)
@@ -160,8 +161,9 @@ struct ContentView: View {
         }
         // App Store update gate (mirror cycle 76): the throttled
         // launch check + the update alert, attached at the root so
-        // it pops on the login screen as well as in session.
-        .appUpdateGate(bridge.updates)
+        // it pops on the login screen as well as in session,
+        // coordinated with LoginView's post-crash sheet.
+        .appUpdateGate(bridge.updates, coordinator: bridge.launchModals)
         // Non-conflicting root teleport overlay: surfaces teleport
         // progress across connected screens without fighting sheets.
         .teleportProgressOverlay()

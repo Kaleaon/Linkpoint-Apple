@@ -411,6 +411,9 @@
 		A1B2C3D4E5F60400 /* SessionPromptAndGraphicsReconciliationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60401 /* SessionPromptAndGraphicsReconciliationTests.swift */; };
 		A1B2C3D4E5F60406 /* AccountFileStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60407 /* AccountFileStore.swift */; };
 		A1B2C3D4E5F60408 /* AccountFileStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60409 /* AccountFileStoreTests.swift */; };
+		A1B2C3D4E5F60420 /* LoginValidation.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60421 /* LoginValidation.swift */; };
+		A1B2C3D4E5F60422 /* LaunchModalCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60423 /* LaunchModalCoordinator.swift */; };
+		A1B2C3D4E5F60424 /* LaunchModalAndLoginValidationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60425 /* LaunchModalAndLoginValidationTests.swift */; };
 		A1B2C3D4E5F60F00 /* Outfits.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60F01 /* Outfits.swift */; };
 		A1B2C3D4E5F60F04 /* ViewerAssetTextureFetchSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60F05 /* ViewerAssetTextureFetchSource.swift */; };
 		A1B2C3D4E5F60F06 /* OutfitsPresentationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60F07 /* OutfitsPresentationTests.swift */; };
@@ -848,6 +851,9 @@
 		A1B2C3D4E5F60401 /* SessionPromptAndGraphicsReconciliationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionPromptAndGraphicsReconciliationTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60407 /* AccountFileStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountFileStore.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60409 /* AccountFileStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountFileStoreTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60421 /* LoginValidation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginValidation.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60423 /* LaunchModalCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchModalCoordinator.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60425 /* LaunchModalAndLoginValidationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchModalAndLoginValidationTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60F01 /* Outfits.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Outfits.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60F05 /* ViewerAssetTextureFetchSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewerAssetTextureFetchSource.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60F07 /* OutfitsPresentationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutfitsPresentationTests.swift; sourceTree = "<group>"; };
@@ -1101,6 +1107,8 @@
 				A1B2C3D4E5F60178 /* WaterMaterialScroll.swift */,
 				A1B2C3D4E5F60180 /* WaterTurbulence.swift */,
 				A1B2C3D4E5F60253 /* AnimSlerp.swift */,
+				A1B2C3D4E5F60421 /* LoginValidation.swift */,
+				A1B2C3D4E5F60423 /* LaunchModalCoordinator.swift */,
 				A1B2C3D4E5F60266 /* AdaptiveQuality.swift */,
 				A1B2C3D4E5F60268 /* UiFontScale.swift */,
 				A1B2C3D4E5F6026A /* GesturesSheet.swift */,
@@ -1299,6 +1307,7 @@
 				A1B2C3D4E5F60411 /* WrappingFlowLayoutTests.swift */,
 				A1B2C3D4E5F603FB /* LocalChatAndMessagesTests.swift */,
 				A1B2C3D4E5F60409 /* AccountFileStoreTests.swift */,
+				A1B2C3D4E5F60425 /* LaunchModalAndLoginValidationTests.swift */,
 				A1B2C3D4E5F60F07 /* OutfitsPresentationTests.swift */,
 				A1B2C3D4E5F60F09 /* ViewerAssetTextureFetchSourceTests.swift */,
 			);
@@ -1634,6 +1643,8 @@
 				A1B2C3D4E5F60177 /* WaterMaterialScroll.swift in Sources */,
 				A1B2C3D4E5F60179 /* WaterTurbulence.swift in Sources */,
 				A1B2C3D4E5F60254 /* AnimSlerp.swift in Sources */,
+				A1B2C3D4E5F60420 /* LoginValidation.swift in Sources */,
+				A1B2C3D4E5F60422 /* LaunchModalCoordinator.swift in Sources */,
 				A1B2C3D4E5F60265 /* AdaptiveQuality.swift in Sources */,
 				A1B2C3D4E5F60267 /* UiFontScale.swift in Sources */,
 				A1B2C3D4E5F60269 /* GesturesSheet.swift in Sources */,
@@ -1819,6 +1830,7 @@
 				A1B2C3D4E5F60410 /* WrappingFlowLayoutTests.swift in Sources */,
 				A1B2C3D4E5F603FA /* LocalChatAndMessagesTests.swift in Sources */,
 				A1B2C3D4E5F60408 /* AccountFileStoreTests.swift in Sources */,
+				A1B2C3D4E5F60424 /* LaunchModalAndLoginValidationTests.swift in Sources */,
 				A1B2C3D4E5F60F06 /* OutfitsPresentationTests.swift in Sources */,
 				A1B2C3D4E5F60F08 /* ViewerAssetTextureFetchSourceTests.swift in Sources */,
 			);
