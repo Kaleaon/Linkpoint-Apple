@@ -129,6 +129,7 @@ let package = Package(
                 "WorldInputFocus.swift",
                 "WorldInputSettings.swift",
                 "WorldKeyCommandAdapter.swift",
+                "WorldMapView.swift",
                 "Materials",
             ]
         ),
