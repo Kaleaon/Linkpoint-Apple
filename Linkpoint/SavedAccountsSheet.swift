@@ -34,7 +34,8 @@ import SwiftUI
 /// The in-world saved-accounts sheet: the Alt Switcher.
 /// Presented from the connected view's "Saved accounts" button.
 struct SavedAccountsSheet: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    var embeddedInNavigationStack: Bool = false
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.dismiss) private var dismiss
 
     /// The Presence settings sheet (mirror cycle 343, Android
@@ -44,7 +45,16 @@ struct SavedAccountsSheet: View {
     @State private var showingPresenceSettings = false
 
     var body: some View {
-        NavigationStack {
+        if embeddedInNavigationStack {
+            content
+        } else {
+            NavigationStack {
+                content
+            }
+        }
+    }
+
+    private var content: some View {
             // Mirror cycle 343: the presence half of Android's
             // AltAccountSwitcherDialog sits above the saved
             // accounts list — status quick-picker + Auto-Reply
@@ -58,10 +68,10 @@ struct SavedAccountsSheet: View {
                 if bridge.savedProfiles.isEmpty {
                     VStack(alignment: .leading, spacing: 12) {
                         Text("Sign in with Remember checked to add accounts here for quick switching.")
-                            .font(.body)
+                            .linkpointFont(.body)
                             .foregroundStyle(.secondary)
                         Text("Switching opens the login form pre-filled for that account — iOS stores no password, so sign-in always asks for it.")
-                            .font(.callout)
+                            .linkpointFont(.callout)
                             .foregroundStyle(.secondary)
                     }
                     .padding()
@@ -89,15 +99,16 @@ struct SavedAccountsSheet: View {
             .navigationTitle("Presence & Saved Accounts")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
+                if !embeddedInNavigationStack {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Close") { dismiss() }
+                    }
                 }
             }
             .sheet(isPresented: $showingPresenceSettings) {
                 PresenceSettingsView(config: bridge.presenceConfig)
-                    .environmentObject(bridge)
+                    .environment(bridge)
             }
-        }
     }
 
     /// Android's `isActive` rule (PresenceAndLogsUi.kt): the
@@ -125,10 +136,10 @@ private struct SavedAccountRow: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("\(profile.name) · \(gridLabel)")
-                    .font(.body)
+                    .linkpointFont(.body)
                 if isActive {
                     Text("Active")
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                 }
             }

@@ -58,11 +58,21 @@ import SwiftUI
 /// moderation menu + self-mute banner + voice-processing settings.
 /// Presented from ConnectedView ("Voice moderation").
 struct VoiceModerationView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    var embeddedInNavigationStack: Bool = false
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        NavigationStack {
+        if embeddedInNavigationStack {
+            content
+        } else {
+            NavigationStack {
+                content
+            }
+        }
+    }
+
+    private var content: some View {
             List {
                 // Self-mute banner (VoiceEvent.SelfModeratorMuted):
                 // a moderator muted / unmuted the LOCAL user. The
@@ -73,8 +83,7 @@ struct VoiceModerationView: View {
                 if let notice = bridge.selfModeratorMutedNotice {
                     Section {
                         HStack(alignment: .top) {
-                            Text(notice)
-                                .font(.callout)
+                            AccessibleStatusBanner(notice, role: .warning, font: .callout)
                             Spacer()
                             Button("Dismiss") {
                                 bridge.dismissSelfModeratorMuteNotice()
@@ -88,10 +97,10 @@ struct VoiceModerationView: View {
                 Section("Nearby voice") {
                     if bridge.voiceParticipants.isEmpty {
                         Text("No one is in voice range.")
-                            .font(.body)
+                            .linkpointFont(.body)
                             .foregroundStyle(.secondary)
                         Text("Join spatial voice to see nearby participants in this region.")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     } else {
                         ForEach(bridge.voiceParticipants) { row in
@@ -129,7 +138,7 @@ struct VoiceModerationView: View {
                         in: VoiceProcessingSettingsValue.nsNone...VoiceProcessingSettingsValue.nsVeryHigh
                     )
                     Text("Viewer defaults: on, on, Very High. The audio processing itself is the voice engine's (Apple VoiceProcessingIO) — these settings are stored per account and applied when voice joins and when they change.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
 
@@ -137,16 +146,17 @@ struct VoiceModerationView: View {
                 // action's report — success or failure reason.
                 if let status = bridge.voiceModerationStatus {
                     Section {
-                        Text(status)
-                            .font(.callout)
+                        AccessibleStatusBanner(status, role: .status, font: .callout)
                     }
                 }
             }
             .linkpointPoliteStatus(bridge.voiceModerationStatus)
             .navigationTitle("Voice moderation")
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                if !embeddedInNavigationStack {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { dismiss() }
+                    }
                 }
             }
             .onAppear {
@@ -157,7 +167,6 @@ struct VoiceModerationView: View {
                 bridge.refreshModerationContext()
                 bridge.refreshVoiceParticipants()
             }
-        }
     }
 }
 
@@ -166,7 +175,7 @@ struct VoiceModerationView: View {
 /// personal-mute button (separate affordance, D-VMM-5), and the
 /// moderation context menu (hidden when not a moderator, D-VMM-3).
 private struct VoiceParticipantRowView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     let row: VoiceParticipantRow
 
     /// The row's trust rank for the menu header — display-only.
@@ -199,19 +208,19 @@ private struct VoiceParticipantRowView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(row.displayName)
-                        .font(.body)
+                        .linkpointFont(.body)
                     HStack(spacing: 8) {
                         if let speaking = row.speakingText {
                             Text(speaking)
-                                .font(.caption)
+                                .linkpointFont(.caption)
                                 .foregroundStyle(.secondary)
                         }
                         Text("Level \(row.levelPercent)%")
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                         if let muted = row.mutedTag {
                             Text(muted)
-                                .font(.caption)
+                                .linkpointFont(.caption)
                                 .foregroundStyle(.secondary)
                         }
                     }

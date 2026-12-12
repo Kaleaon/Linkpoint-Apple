@@ -30,11 +30,21 @@ import SwiftUI
 /// Reached from the connected view's Privacy button (post-login —
 /// the per-account file needs the logged-in account binding).
 struct RecordingConsentView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    var embeddedInNavigationStack: Bool = false
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        NavigationStack {
+        if embeddedInNavigationStack {
+            content
+        } else {
+            NavigationStack {
+                content
+            }
+        }
+    }
+
+    private var content: some View {
             Form {
                 Section("Privacy") {
                     Toggle(
@@ -46,23 +56,24 @@ struct RecordingConsentView: View {
                     )
                     .accessibilityLabel("Don't include me in other people's recordings")
                     Text(RecordingConsent.scopeLine)
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
 
                 Section {
                     Text(pushStateText)
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
             }
             .navigationTitle("Privacy")
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                if !embeddedInNavigationStack {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { dismiss() }
+                    }
                 }
             }
-        }
     }
 
     /// The push-state line: what happened to the stored value.
@@ -105,13 +116,13 @@ struct RecorderPrivacyRow: View {
     var body: some View {
         HStack {
             Text(RecordingConsent.countLabel(optedOutCount: optedOutCount))
-                .font(.callout)
+                .linkpointFont(.callout)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 4)
                 .background(Color.secondary.opacity(0.2))
                 .clipShape(Capsule())
             Text(RecordingConsent.honestLimitSentence)
-                .font(.footnote)
+                .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
         }
         .accessibilityLabel("\(RecordingConsent.countLabel(optedOutCount: optedOutCount)). \(RecordingConsent.honestLimitSentence)")
