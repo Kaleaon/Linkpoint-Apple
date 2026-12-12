@@ -5,7 +5,11 @@
 // this staged chunk; see LANDING-NOTE) — everything else mirrors.
 
 import XCTest
+#if canImport(LinkpointCore)
+@testable import LinkpointCore
+#else
 @testable import Linkpoint
+#endif
 
 final class CameraRigCouplingPolicyTests: XCTestCase {
 
