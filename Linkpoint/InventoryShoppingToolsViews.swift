@@ -55,6 +55,7 @@ enum TexturePreviewLoadError: LocalizedError {
 /// zoom, transparency toggle, UUID copy — Android's dialog in
 /// iOS parameters.
 struct InventoryTexturePreviewView: View {
+    @Environment(\.linkpointTheme) private var theme
     let item: InventoryItemInfo
     /// Loads one decoded preview frame for an asset id. D342.3:
     /// no live implementation exists yet; the caller supplies a
@@ -99,8 +100,8 @@ struct InventoryTexturePreviewView: View {
                                     context.fill(
                                         Path(rect),
                                         with: .color((r + c) % 2 == 0
-                                            ? Color(.systemBackground)
-                                            : Color(.secondarySystemBackground)))
+                                            ? theme.scheme.background.color
+                                            : theme.scheme.surface.color))
                                 }
                             }
                         }
@@ -127,7 +128,7 @@ struct InventoryTexturePreviewView: View {
                 }
                 .frame(maxWidth: .infinity)
                 .frame(height: 260)
-                .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+                .linkpointCardSurface(cornerRadius: 12)
                 .clipShape(RoundedRectangle(cornerRadius: 12))
                 .gesture(
                     MagnificationGesture()
@@ -360,6 +361,7 @@ struct NotecardEditorView: View {
 /// tab while unpacking a boxed object. Hidden while idle —
 /// Android's banner in iOS parameters (44pt dismiss target).
 struct InventoryUnpackStatusBanner: View {
+    @Environment(\.linkpointTheme) private var theme
     let state: UnpackProgressState
     let onDismiss: () -> Void
     /// Cycle 463 (#117B): manual cleanup for an unconfirmed
@@ -433,7 +435,7 @@ struct InventoryUnpackStatusBanner: View {
 
     private var bannerBackground: Color {
         switch state {
-        case .working: return Color(.secondarySystemBackground)
+        case .working: return theme.scheme.surface.color
         case .done: return Color.green.opacity(0.15)
         case .unconfirmed: return Color.orange.opacity(0.15)
         case .error: return Color.red.opacity(0.15)

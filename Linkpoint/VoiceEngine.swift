@@ -124,10 +124,30 @@ protocol VoicePeerConnectionAdapter: AnyObject {
     /// Enable/disable microphone capture (mute).
     func setMicrophoneEnabled(_ enabled: Bool)
 
+    /// Apply updated ICE/TURN servers to a live peer connection before remote answer SDP.
+    /// Returns false when the peer connection is closed or the server list is empty.
+    func updateIceServers(_ servers: [VoiceParityPolicy.IceServer]) -> Bool
+
+    /// Swap the live microphone capture track mid-session with updated voice-processing
+    /// constraints while preserving the current mic-enabled state.
+    func swapMicrophoneTrack(settings: VoiceProcessingSettingsValue) -> Bool
+
     /// Release all native resources; idempotent. The core calls it
     /// exactly once per session, but a defensive engine tolerates
     /// repeats.
     func close()
+}
+
+extension VoicePeerConnectionAdapter {
+    func updateIceServers(_ servers: [VoiceParityPolicy.IceServer]) -> Bool {
+        _ = servers
+        return false
+    }
+
+    func swapMicrophoneTrack(settings: VoiceProcessingSettingsValue) -> Bool {
+        _ = settings
+        return false
+    }
 }
 
 /// Engine -> core notifications. May be called from any engine
@@ -215,57 +235,41 @@ enum VoiceEngineContract {
     static let frameworkDefaultRtcpMuxPolicy = "require"
     static let frameworkDefaultSdpSemantics = "unifiedPlan"
 
-    // MARK: Factory / ADM / APM — construction shape (TODO pins)
+    // MARK: Factory / ADM / APM — construction shape (pinned to stasel/WebRTC 159.0.0)
 
-    /// Factory — TODO(first-engine-build): the exact factory-init
-    /// call for the chosen iOS SDK version (the ObjC factory's
-    /// initialization entry point + its options), pinned from the
-    /// vendored XCFramework, not from memory. Shape pinned from
-    /// the trunk (session 272): initialize once, before any
-    /// factory exists and never while one is alive; one factory
-    /// per app lifetime; the peer-connection factory is built from
-    /// it with the ADM and the APM hook attached.
-    static let factoryInitTodo = "first-engine-build"
+    /// Factory — pinned to `stasel/WebRTC` 159.0.0: `RTCInitializeSSL()`
+    /// once per process lifetime, followed by a single lazily-created
+    /// `RTCPeerConnectionFactory()` shared across voice sessions and
+    /// released idempotently when the engine tears down.
+    static let factoryInitTodo = "stasel/WebRTC 159.0.0: RTCInitializeSSL() + RTCPeerConnectionFactory()"
 
-    /// Audio device module — TODO(first-engine-build): where the
-    /// ADM is chosen on iOS (the iOS SDK's audio-session route —
-    /// `RTCAudioSession` — versus a custom audio device module),
-    /// pinned from the vendored XCFramework. Shape pinned from
-    /// the viewer + trunk: the viewer disables built-in
-    /// (hardware) NS/AGC/AEC entirely and runs software APM only,
-    /// with a custom capture post-processor — the iOS adapter
-    /// follows that line; it never enables the hardware effects.
-    /// The app owns the `AVAudioSession` category/mode around the
-    /// engine (voice-chat category while joined); the ADM never
-    /// sets it by itself.
-    static let audioDeviceModuleTodo = "first-engine-build"
+    /// Audio device module — pinned to `stasel/WebRTC` 159.0.0: the
+    /// framework's built-in iOS ADM (`RTCAudioSession` / CoreAudio
+    /// VoiceProcessingIO) runs behind `IosVoiceAdapterAudioSession`,
+    /// which owns saving and restoring `AVAudioSession` around the
+    /// `.playAndRecord` / `.voiceChat` join/close pair.
+    static let audioDeviceModuleTodo = "stasel/WebRTC 159.0.0: built-in iOS ADM + AVAudioSession (.playAndRecord/.voiceChat)"
 
-    /// APM hook — TODO(first-engine-build): how the resolved
-    /// `VoiceApmConfig` plan reaches the native
-    /// `webrtc::AudioProcessing::Config` on iOS. There is NO ObjC
-    /// `AudioProcessingFactory` equivalent to Android's
-    /// `Builder.setAudioProcessingFactory` — the adapter's hook is
-    /// pinned from the vendored XCFramework at the first engine
-    /// build. The plan itself is framework-neutral
-    /// (`VoiceApmConfig`), so the hook is the only unknown.
-    static let apmHookTodo = "first-engine-build"
+    /// APM hook — pinned to `stasel/WebRTC` 159.0.0: prebuilt ObjC
+    /// WebRTC binaries expose no C++ `webrtc::AudioProcessing::Config`
+    /// factory hook, so `VoiceProcessingSettingsValue` maps to
+    /// `RTCMediaConstraints` (`googEchoCancellation`,
+    /// `googAutoGainControl`, `googNoiseSuppression`,
+    /// `googHighpassFilter`) on `RTCAudioSource` plus iOS
+    /// `VoiceProcessingIO`, with mid-session track swaps on updates.
+    static let apmHookTodo = "stasel/WebRTC 159.0.0: RTCMediaConstraints on RTCAudioSource + VoiceProcessingIO"
 
-    /// Per-participant volume — TODO(first-engine-build): the iOS
-    /// equivalent of Java `AudioTrack.setVolume(double)` (range
-    /// 0–10, per-AudioTrack) for the spatial-falloff half. The
-    /// trunk's rule transfers unchanged: per-participant gain
-    /// works ONLY when the engine holds one peer connection /
-    /// audio track per participant (the viewer model); mixed
-    /// tracks cannot be separated locally — per-participant gain
-    /// stays server-side (mixer `"ug"` gain maps, U-10).
-    static let perParticipantVolumeTodo = "first-engine-build"
+    /// Per-participant volume — pinned to `stasel/WebRTC` 159.0.0:
+    /// Second Life spatial voice uses a server-mixed audio stream, so
+    /// per-participant gain stays server-side via SLData `"ug"` gain
+    /// maps (U-10); local `RTCAudioSource.volume` applies only to
+    /// dedicated per-participant tracks when present.
+    static let perParticipantVolumeTodo = "stasel/WebRTC 159.0.0: server-side SLData ug gain maps (mixed stream)"
 
-    /// Background audio — UNDECIDED (Joe's call, first engine
-    /// build): the engine must NOT assume background audio. iOS
-    /// background voice needs the `audio` UIBackgroundMode plus
-    /// the entitlement decision, and the strict app-lifecycle +
-    /// background limits apply (a suspended app's peer connection
-    /// dies with it). No entitlement is added by this chunk — no
-    /// engine binary exists yet to entitle.
-    static let backgroundAudioDecision = "undecided"
+    /// Background audio — foreground-only: no `UIBackgroundModes`
+    /// `audio` entitlement is declared. On background suspension the
+    /// shell pauses the 10 Hz spatial tick and cleanly closes the
+    /// active peer connection while preserving spatial rejoin intent
+    /// for return to the foreground.
+    static let backgroundAudioDecision = "foreground-only"
 }

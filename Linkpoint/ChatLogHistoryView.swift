@@ -247,8 +247,7 @@ struct ChatLogHistoryView: View {
             }
         }
         .padding(8)
-        .background(Color(.secondarySystemBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .linkpointCardSurface(cornerRadius: 10)
     }
 
     private var channelChips: some View {

@@ -448,6 +448,7 @@ struct AssetUploadView: View {
 // MARK: - Pipeline card
 
 struct ColladaToGltfPipelineCard: View {
+    @Environment(\.linkpointTheme) private var theme
     let mesh: AssetInspection.Mesh
     let stage: MeshConversionStage
     @Binding var convertToYUp: Bool
@@ -510,8 +511,7 @@ struct ColladaToGltfPipelineCard: View {
                 .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
         }
         .padding(12)
-        .background(Color(.secondarySystemBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .linkpointCardSurface()
     }
 
     private func stepPill(_ n: Int, label: String, active: Bool) -> some View {
@@ -519,7 +519,8 @@ struct ColladaToGltfPipelineCard: View {
             .linkpointFont(.caption)
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
-            .background(active ? Color.accentColor.opacity(0.2) : Color(.tertiarySystemBackground))
+            .background(active ? theme.scheme.primaryContainer.color : theme.scheme.surfaceVariant.color)
+            .foregroundStyle(active ? theme.scheme.onPrimaryContainer.color : theme.scheme.onSurface.color)
             .clipShape(Capsule())
             .accessibilityLabel("Step \(n), \(label)")
             .accessibilityValue(active ? "Ready" : "Pending")
@@ -601,8 +602,7 @@ struct NonMeshAssetInspectionCard: View {
             }
         }
         .padding(12)
-        .background(Color(.secondarySystemBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .linkpointCardSurface()
     }
 
     private func warningText(_ warning: String) -> some View {
@@ -643,8 +643,7 @@ struct UploadReceiptsCard: View {
                 }
             }
             .padding(12)
-            .background(Color(.secondarySystemBackground))
-            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .linkpointCardSurface()
         }
     }
 }

@@ -116,6 +116,8 @@ struct LodSettingsView: View {
                     }
                 }
             }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
             .onAppear {
                 // Load the live values into the draft — the bridge
                 // owns the persisted prefs; the draft is display state
