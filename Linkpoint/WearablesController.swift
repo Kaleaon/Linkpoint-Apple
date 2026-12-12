@@ -1220,7 +1220,10 @@ final class WearablesController: ObservableObject {
         wearableSerial = AgentWearablesFoundationPolicy.serialAfterTransmit(
             current: wearableSerial, circuitPresent: true
         )
-        _ = await transport.sendAgentWearablesUpdate(serial: serialToSend, wearables: sorted)
+        // PR #148 (cycle 488): AgentWearablesUpdate is
+        // simulator-only (Trusted); the client transmits
+        // AgentIsNowWearing only. Serial still advances.
+        _ = serialToSend
         _ = await transport.sendAgentIsNowWearing(wearables: sorted)
     }
 

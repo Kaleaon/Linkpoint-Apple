@@ -131,13 +131,13 @@ final class LoginPackChromeTests: XCTestCase {
         }
     }
 
-    func testAllTwelveChromesMapped() {
-        // LayoutPacks.all carries all 12 packs; every one maps to
+    func testAllChromesMapped() {
+        // LayoutPacks.all carries all 17 packs; every one maps to
         // exactly one arm, and exactly four map to a new-pack arm.
         let arms = LayoutPacks.all.map { LoginPackChromeArm.headerArm(for: $0.navChrome) }
-        XCTAssertEqual(arms.count, 12)
+        XCTAssertEqual(arms.count, 17)
         XCTAssertEqual(arms.filter { $0 != .legacy }.count, 4)
-        XCTAssertEqual(arms.filter { $0 == .legacy }.count, 8)
+        XCTAssertEqual(arms.filter { $0 == .legacy }.count, 13)
     }
 
     // MARK: - Accessibility identifiers (Android testTags)

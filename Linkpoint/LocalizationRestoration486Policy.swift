@@ -472,10 +472,11 @@ enum LocalizationRestoration486 {
         let trimmed = arg.trimmingCharacters(
             in: .whitespaces
         )
-        if index == 0 {
-            return stringLiteralBody(trimmed)
+        if index == 0, let body = stringLiteralBody(trimmed) {
+            return body
         }
-        // Named form `title: "..."` / `label: "..."`.
+        // Named form `title: "..."` / `label: "..."` — also at
+        // index 0 (`Label(title:systemImage:)`).
         for name in ["title", "label", "message",
                      "actionLabel", "summary"] {
             let prefix = "\(name):"
