@@ -39,6 +39,7 @@ import SwiftUI
 struct AppearanceView: View {
     @EnvironmentObject private var bridge: SessionBridge
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.dismiss) private var dismiss
     @State private var family: PaletteFamily = .all
 
     /// Which preset groups are expanded — empty at first, so all
@@ -105,6 +106,7 @@ struct AppearanceView: View {
                         .font(.headline)
                         .fontWeight(.semibold)
                         .foregroundStyle(theme.scheme.primary.color)
+                        .accessibilityAddTraits(.isHeader)
                     Text("Structural geometry and navigation chrome — pairs independently with any colour pack.")
                         .font(.caption)
                         .foregroundStyle(theme.scheme.onSurfaceVariant.color)
@@ -136,6 +138,7 @@ struct AppearanceView: View {
                             .font(.headline)
                             .fontWeight(.semibold)
                             .foregroundStyle(theme.scheme.primary.color)
+                            .accessibilityAddTraits(.isHeader)
                         Spacer()
                         Button(allVisibleExpanded ? "Minimize all" : "Expand all") {
                             expandAllHapticCount += 1
@@ -147,7 +150,7 @@ struct AppearanceView: View {
                         }
                         .font(.subheadline)
                         .foregroundStyle(theme.scheme.primary.color)
-                        .frame(minHeight: 44)
+                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                         .accessibilityIdentifier("colour_presets_expand_all_toggle")
                         .gatedSensoryFeedback(.impact(weight: .light), trigger: expandAllHapticCount)
                     }
@@ -159,13 +162,13 @@ struct AppearanceView: View {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
                             ForEach(PaletteFamily.allCases, id: \.self) { fam in
-                                Button(fam.label) {
+                                AccessibleFilterChip(
+                                    label: fam.label,
+                                    isSelected: family == fam,
+                                    tint: theme.scheme.primary.color
+                                ) {
                                     family = fam
                                 }
-                                .buttonStyle(.bordered)
-                                .tint(family == fam
-                                      ? theme.scheme.primary.color
-                                      : theme.scheme.onSurfaceVariant.color)
                             }
                         }
                     }
@@ -198,6 +201,11 @@ struct AppearanceView: View {
                 .padding()
             }
             .navigationTitle(theme.header("Theme & Layout"))
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { dismiss() }
+                }
+            }
             .background(theme.scheme.background.color)
         }
     }
@@ -219,6 +227,7 @@ private struct LayoutPackTile: View {
                         selected: selected
                     )
                     .frame(width: 48, height: 32)
+                    .accessibilityHidden(true)
                     Spacer()
                     if selected {
                         Image(systemName: "checkmark")
@@ -227,6 +236,7 @@ private struct LayoutPackTile: View {
                             .foregroundStyle(theme.scheme.onPrimary.color)
                             .padding(4)
                             .background(theme.scheme.primary.color, in: Circle())
+                            .accessibilityHidden(true)
                     }
                 }
                 Text(pack.name)
@@ -251,6 +261,9 @@ private struct LayoutPackTile: View {
             )
         }
         .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(pack.name), \(pack.subtitle)")
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityIdentifier("layout_pack_\(pack.key)")
     }
 }
@@ -505,6 +518,7 @@ struct LayoutWireframePreview: View {
                 }
             }
         }
+        .accessibilityHidden(true)
     }
 }
 
@@ -533,6 +547,7 @@ private struct ActivePresetSummaryCard: View {
                                 .stroke(theme.scheme.outlineVariant.color, lineWidth: 0.75))
                 }
             }
+            .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Active: \(palette.name)")
                     .font(.subheadline)
@@ -553,6 +568,7 @@ private struct ActivePresetSummaryCard: View {
         .overlay(
             RoundedRectangle(cornerRadius: theme.layout.cornerSmall)
                 .stroke(theme.scheme.outlineVariant.color.opacity(0.7), lineWidth: 1))
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -703,6 +719,7 @@ private struct PresetGroupHeaderStrip: View {
     var body: some View {
         HStack(spacing: 8) {
             headerMarkView
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(theme.header(group.label))
@@ -736,6 +753,7 @@ private struct PresetGroupHeaderStrip: View {
                         }
                     }
                     .padding(.top, 2)
+                    .accessibilityHidden(true)
                 }
             }
             Spacer()
@@ -769,6 +787,7 @@ private struct PaletteRow: View {
                 Image(systemName: selected ? "checkmark.circle.fill" : "circle")
                     .foregroundStyle(
                         selected ? theme.scheme.primary.color : theme.scheme.onSurfaceVariant.color)
+                    .accessibilityHidden(true)
                 HStack(spacing: 3) {
                     ForEach(Self.swatchTokens, id: \.self) { token in
                         RoundedRectangle(cornerRadius: 3)
@@ -779,6 +798,7 @@ private struct PaletteRow: View {
                                     .stroke(theme.scheme.outlineVariant.color, lineWidth: 0.75))
                     }
                 }
+                .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
                         Text(palette.name)
@@ -789,6 +809,7 @@ private struct PaletteRow: View {
                         Image(systemName: palette.light ? "sun.max.fill" : "moon.fill")
                             .font(.caption2)
                             .foregroundStyle(theme.scheme.onSurfaceVariant.color)
+                            .accessibilityLabel(palette.light ? "Light theme" : "Dark theme")
                     }
                     Text(palette.note)
                         .font(.caption)
@@ -813,6 +834,9 @@ private struct PaletteRow: View {
             )
         }
         .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(palette.name), \(palette.light ? "Light theme" : "Dark theme"), \(palette.note)")
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityIdentifier("palette_\(palette.key)")
         .gatedSensoryFeedback(.selection, trigger: selectHapticCount)
     }
