@@ -140,6 +140,7 @@ struct UpdateSettingsView: View {
     @ObservedObject var controller: AppUpdateController
     var embeddedInNavigationStack: Bool = false
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         if embeddedInNavigationStack {
@@ -147,11 +148,17 @@ struct UpdateSettingsView: View {
         } else {
             NavigationStack {
                 content
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Close") { dismiss() }
+                        }
+                    }
             }
         }
     }
 
     private var content: some View {
+        ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 Text("Version \(installedAppVersion()) (build \(installedBuildNumber()))")
                     .font(.footnote)
@@ -162,62 +169,71 @@ struct UpdateSettingsView: View {
                 Text(TpvDisclosure.text)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 // The App Store is the only update channel on iOS:
                 // there is no in-app download, so there is no
                 // progress UI and no install-permission step here.
                 switch controller.state {
                 case .available(let release, let current):
                     Text("Linkpoint \(release.version) is ready on the App Store — you're on \(current).")
-                        .font(.body)
-                    if let name = release.name, name != release.version {
-                        Text(name)
                             .font(.body)
-                            .foregroundStyle(.secondary)
-                    }
-                    Button("Open App Store") {
-                        controller.openAppStore()
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-                    .accessibilityIdentifier("update_now_button")
-                    Button("Skip this version") {
-                        controller.skip(release: release)
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.large)
-                    .accessibilityIdentifier("update_skip_button")
-                case .failed(let message, _):
-                    Text(message)
-                        .font(.body)
-                        .foregroundStyle(.red)
-                    Button("Retry") {
-                        controller.retry()
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.large)
-                    .accessibilityIdentifier("update_retry_button")
-                default:
-                    Button("Check for updates") {
-                        controller.checkManual()
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.large)
-                    .disabled(controller.state == .checking)
-                    .accessibilityIdentifier("settings_check_updates")
-                    if controller.state == .checking {
-                        Text("Checking for updates…")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    } else if case .upToDate(let version) = controller.state {
-                        Text("You're on the latest version — \(version)")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                            .accessibilityIdentifier("settings_up_to_date")
+                            .fixedSize(horizontal: false, vertical: true)
+                            .linkpointPoliteStatus("Linkpoint \(release.version) is ready on the App Store")
+                        if let name = release.name, name != release.version {
+                            Text(name)
+                                .font(.body)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Button("Open App Store") {
+                            controller.openAppStore()
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                        .accessibilityIdentifier("update_now_button")
+                        Button("Skip this version") {
+                            controller.skip(release: release)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.large)
+                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                        .accessibilityIdentifier("update_skip_button")
+                    case .failed(let message, _):
+                        AccessibleErrorBanner(message: message)
+                        Button("Retry") {
+                            controller.retry()
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.large)
+                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                        .accessibilityIdentifier("update_retry_button")
+                    default:
+                        Button("Check for updates") {
+                            controller.checkManual()
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.large)
+                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                        .disabled(controller.state == .checking)
+                        .accessibilityIdentifier("settings_check_updates")
+                        if controller.state == .checking {
+                            Text("Checking for updates…")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                                .linkpointLoadingStatus("Checking for updates")
+                        } else if case .upToDate(let version) = controller.state {
+                            Text("You're on the latest version — \(version)")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                                .linkpointPoliteStatus("You're on the latest version, \(version)")
+                                .accessibilityIdentifier("settings_up_to_date")
+                        }
                     }
                 }
-                Spacer()
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding()
             }
-            .padding()
             .background(theme.scheme.background.color)
             .navigationTitle(theme.header("Updates"))
     }
