@@ -24,7 +24,7 @@
 //   arrived, did it fail. The actual download/decode lives in the base.
 // - The store does not care whether the faces came from an LlMesh
 //   decode or a sculpt-map grid (`Sculpt.build`): both arrive as one
-//   `WaterPrimMesh` keyed by the prim's sculpt asset id, and both are
+//   `PrimMesh` keyed by the prim's sculpt asset id, and both are
 //   triangulated on read — one LlMesh submesh face, and a sculpt map's
 //   single grid face even more so, spans the whole shape, so the
 //   per-face surface test only means something per triangle.
@@ -40,10 +40,10 @@
 // - A failed id stays failed until `clear()`: the trunk's fetchers
 //   request each asset once, and a retry is a new session's job, not
 //   a per-sync retry — a failed sculpt never blocks the sync loop.
-// - Skin data is dropped upstream: `triangulated()` keeps positions
-//   + normals only (the iOS `WaterPrimMeshFace` carries no uvs, no
-//   skin — the decision needs positions and normals only), and the
-//   plan is computed on the bind pose; rigged water is out of scope.
+// - Skin data is dropped upstream: `PrimMesh.triangulated()` keeps
+//   positions, normals, and optional UVs (dropping skin joints and
+//   weights on `MeshFace`), and the plan is computed on the bind
+//   pose; rigged water is out of scope.
 //
 // Unverified until a device/CI run proves it: no Filament entity
 // exists for a water prim yet, so nothing on screen changes from
@@ -72,7 +72,7 @@ final class WaterPrimMeshSupply {
     private var requested: Set<UUID> = []
     /// Decoded faces per sculpt asset id (LlMesh faces or a
     /// sculpt-map grid face).
-    private var supplied: [UUID: WaterPrimMesh] = [:]
+    private var supplied: [UUID: PrimMesh] = [:]
     /// Asset ids whose fetch or decode failed.
     private var failed: Set<UUID> = []
 
@@ -91,7 +91,7 @@ final class WaterPrimMeshSupply {
     /// Record the decoded faces for an asset id (the feed point calls
     /// this with the base's LlMesh decode / Sculpt.build result).
     /// Clears any recorded failure for that id.
-    func noteSupplied(assetId: UUID, mesh: WaterPrimMesh) {
+    func noteSupplied(assetId: UUID, mesh: PrimMesh) {
         supplied[assetId] = mesh
         failed.remove(assetId)
     }
@@ -105,7 +105,7 @@ final class WaterPrimMeshSupply {
 
     /// The decoded faces for an asset id if they have arrived, nil
     /// while pending, failed or unavailable.
-    func peek(assetId: UUID) -> WaterPrimMesh? {
+    func peek(assetId: UUID) -> PrimMesh? {
         if failed.contains(assetId) { return nil }
         return supplied[assetId]
     }
@@ -114,7 +114,7 @@ final class WaterPrimMeshSupply {
     /// arrived, nil while pending, failed or unavailable — the form
     /// `planFor` takes for a mesh/sculpt prim (one face per triangle,
     /// fresh sequential triangle ids, not SL face numbers).
-    func peekTriangulated(assetId: UUID) -> WaterPrimMesh? {
+    func peekTriangulated(assetId: UUID) -> PrimMesh? {
         peek(assetId: assetId)?.triangulated()
     }
 
