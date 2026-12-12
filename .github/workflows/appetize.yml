@@ -77,6 +77,10 @@ jobs:
           xcodebuild -version
           swift --version
 
+      - name: Audit accessible form control wrappers
+        working-directory: Linkpoint-Apple
+        run: sh scripts/check-accessible-controls.sh .
+
       # Cycle 466 (Android PR #120): structural material freshness
       # gate — every canonical materials/*.mat has a Metal bundle
       # in Linkpoint/Materials, no orphan bundles, no duplicate

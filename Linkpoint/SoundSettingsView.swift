@@ -61,62 +61,41 @@ struct SoundSettingsView: View {
                         set: { bridge.setMasterMuted($0) }
                     ))
 
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Text("Master volume")
-                            Spacer()
-                            Text("\(Int((bridge.soundAudioSettings.masterVolume * 100).rounded()))%")
-                                .linkpointFont(.caption, monospacedDigit: true)
-                                .foregroundStyle(.secondary)
-                        }
-                        Slider(
-                            value: Binding(
-                                get: { bridge.soundAudioSettings.masterVolume },
-                                set: { bridge.setMasterVolume($0) }
-                            ),
-                            in: 0.0...1.0,
-                            step: 0.05
-                        )
-                        .disabled(bridge.soundAudioSettings.masterMuted)
-                    }
+                    AccessibleLabeledSlider(
+                        label: "Master volume",
+                        value: Binding(
+                            get: { bridge.soundAudioSettings.masterVolume },
+                            set: { bridge.setMasterVolume($0) }
+                        ),
+                        range: 0.0...1.0,
+                        step: 0.05,
+                        unit: .percent,
+                        enabled: !bridge.soundAudioSettings.masterMuted
+                    )
 
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Text("Voice volume")
-                            Spacer()
-                            Text("\(Int((bridge.soundAudioSettings.voiceVolume * 100).rounded()))%")
-                                .linkpointFont(.caption, monospacedDigit: true)
-                                .foregroundStyle(.secondary)
-                        }
-                        Slider(
-                            value: Binding(
-                                get: { bridge.soundAudioSettings.voiceVolume },
-                                set: { bridge.setVoiceVolume($0) }
-                            ),
-                            in: 0.0...1.0,
-                            step: 0.05
-                        )
-                        .disabled(bridge.soundAudioSettings.masterMuted)
-                    }
+                    AccessibleLabeledSlider(
+                        label: "Voice volume",
+                        value: Binding(
+                            get: { bridge.soundAudioSettings.voiceVolume },
+                            set: { bridge.setVoiceVolume($0) }
+                        ),
+                        range: 0.0...1.0,
+                        step: 0.05,
+                        unit: .percent,
+                        enabled: !bridge.soundAudioSettings.masterMuted
+                    )
 
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Text("Parcel media stream")
-                            Spacer()
-                            Text("\(Int((bridge.soundAudioSettings.parcelStreamVolume * 100).rounded()))%")
-                                .linkpointFont(.caption, monospacedDigit: true)
-                                .foregroundStyle(.secondary)
-                        }
-                        Slider(
-                            value: Binding(
-                                get: { bridge.soundAudioSettings.parcelStreamVolume },
-                                set: { bridge.setParcelStreamVolume($0) }
-                            ),
-                            in: 0.0...1.0,
-                            step: 0.05
-                        )
-                        .disabled(bridge.soundAudioSettings.masterMuted)
-                    }
+                    AccessibleLabeledSlider(
+                        label: "Parcel media stream",
+                        value: Binding(
+                            get: { bridge.soundAudioSettings.parcelStreamVolume },
+                            set: { bridge.setParcelStreamVolume($0) }
+                        ),
+                        range: 0.0...1.0,
+                        step: 0.05,
+                        unit: .percent,
+                        enabled: !bridge.soundAudioSettings.masterMuted
+                    )
 
                     AccessibleSwitchRow(title: "Spatial ears at camera", isOn: Binding(
                         get: { bridge.soundAudioSettings.earsAtCamera },

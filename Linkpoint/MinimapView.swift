@@ -239,25 +239,26 @@ struct MinimapView: View {
             }
             .pickerStyle(.segmented)
             .accessibilityLabel("Minimap zoom: close 64 metres, medium 128 metres, far 256 metres")
-            Toggle("Rotate", isOn: $rotateMap)
-                .disabled(!hasHeading)
-                .frame(minHeight: 44)
-                .accessibilityLabel(
-                    hasHeading
-                        ? "Rotate minimap — align top of map with camera heading"
-                        : "Rotate minimap — unavailable while camera heading is unknown"
-                )
-            if !hasHeading {
-                Text("Waiting for camera heading — showing north-up.")
-                    .linkpointFont(.footnote)
-                    .foregroundStyle(.secondary)
-            }
+            AccessibleSwitchRow(
+                title: "Rotate",
+                isOn: $rotateMap,
+                summary: hasHeading ? nil : "Waiting for camera heading — showing north-up.",
+                enabled: hasHeading,
+                accessibilityLabelOverride: hasHeading
+                    ? "Rotate minimap — align top of map with camera heading"
+                    : "Rotate minimap — unavailable while camera heading is unknown"
+            )
             // RINGS (mirror cycle 141, pc pass 2): the
             // Whisper/Chat/Shout rings, on by default like the pc's
-            // `showRangeRings` (its `JToggleButton("RINGS")`).
-            Toggle("Range rings", isOn: $showRangeRings)
-                .frame(minHeight: 44)
-                .accessibilityLabel("Range rings — whisper, chat and shout ranges around your position")
+            // `showRangeRings` (its `JToggleButton("RINGS")`). A
+            // plain Toggle — the iOS shape for it; a phone has no
+            // room for the pc's toggle-button row beside the zoom
+            // picker. 44 pt minimum touch target (the U-74 floor).
+            AccessibleSwitchRow(
+                title: "Range rings",
+                isOn: $showRangeRings,
+                accessibilityLabelOverride: "Range rings — whisper, chat and shout ranges around your position"
+            )
         }
     }
 

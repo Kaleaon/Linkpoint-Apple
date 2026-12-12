@@ -599,15 +599,16 @@ struct LoginView: View {
                 // checkbox has NO iOS host — iOS stores no
                 // password (see applyJoinPrefill) — and neither
                 // does its "Clear saved" button (D90.9).
-                Toggle(LocalizedStringKey("shell.login.remember_name"), isOn: $remember)
-                    .disabled(working)
-                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                    .accessibilityLabel(String(localized: "shell.login.remember_name", locale: locale))
-                    .accessibilityValue(
-                        remember
-                            ? String(localized: "shell.login.toggle_on", locale: locale)
-                            : String(localized: "shell.login.toggle_off", locale: locale)
-                    )
+                AccessibleSwitchRow(
+                    title: String(localized: "shell.login.remember_name", locale: locale),
+                    isOn: $remember,
+                    enabled: !working
+                )
+                .accessibilityValue(
+                    remember
+                        ? String(localized: "shell.login.toggle_on", locale: locale)
+                        : String(localized: "shell.login.toggle_off", locale: locale)
+                )
 
                 // Terms of Service presentation + explicit
                 // acceptance (TPV compliance, mirror cycle 110,
@@ -642,20 +643,22 @@ struct LoginView: View {
                             .linkpointFont(13)
                             .foregroundStyle(.secondary)
                     }
-                    Toggle(LocalizedStringKey("shell.login.tos_agree"), isOn: Binding(
-                        get: { tosAccepted },
-                        set: { accepted in
-                            tosAccepted = accepted
-                            TosAcceptance.setAccepted(accepted, gridKey: grid.key)
-                            tosStatusAnnouncement = LoginGatingPolicy.tosAnnouncement(
-                                accepted: accepted,
-                                gridLabel: grid.label
-                            )
-                        }
-                    ))
-                    .disabled(working)
-                    .frame(minHeight: 44)
-                    .accessibilityIdentifier("login_tos_checkbox")
+                    AccessibleSwitchRow(
+                        title: String(localized: "shell.login.tos_agree", locale: locale),
+                        isOn: Binding(
+                            get: { tosAccepted },
+                            set: { accepted in
+                                tosAccepted = accepted
+                                TosAcceptance.setAccepted(accepted, gridKey: grid.key)
+                                tosStatusAnnouncement = LoginGatingPolicy.tosAnnouncement(
+                                    accepted: accepted,
+                                    gridLabel: grid.label
+                                )
+                            }
+                        ),
+                        enabled: !working,
+                        accessibilityIdentifier: "login_tos_checkbox"
+                    )
                 }
                 .linkpointPoliteStatus(tosStatusAnnouncement)
 

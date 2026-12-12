@@ -130,20 +130,21 @@ struct AccessibilitySettingsView: View {
                 }
 
                 Section("High contrast") {
-                    Toggle("High contrast", isOn: .constant(false))
-                        .disabled(true)
-                        .accessibilityLabel("High contrast (unavailable)")
-                    Text("High-contrast theme arrives with the Ktheme mint.")
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(.secondary)
+                    AccessibleSwitchRow(
+                        title: "High contrast",
+                        isOn: .constant(false),
+                        summary: "High-contrast theme arrives with the Ktheme mint.",
+                        enabled: false,
+                        accessibilityLabelOverride: "High contrast (unavailable)"
+                    )
                 }
 
                 Section("Reduce motion") {
-                    Toggle("Reduce motion", isOn: $stagedReduceMotion)
-                        .accessibilityLabel("Reduce motion")
-                    Text("On: UI transitions become crossfades — no parallax, no camera bob. Interaction feedback still shows. The 0.2 s light fade is a light, not UI motion, and is unchanged.")
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(.secondary)
+                    AccessibleSwitchRow(
+                        title: "Reduce motion",
+                        isOn: $stagedReduceMotion,
+                        summary: "On: UI transitions become crossfades — no parallax, no camera bob. Interaction feedback still shows. The 0.2 s light fade is a light, not UI motion, and is unchanged."
+                    )
                 }
 
                 Section("Input remapping") {
@@ -160,12 +161,13 @@ struct AccessibilitySettingsView: View {
                     Text("Active preset “\(bridge.cameraPresetSettings.activePreset().name)” — field of view \(String(format: "%.1f", activeFovDegrees))°.")
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
-                    Toggle("Reset to Standard (60°) on Apply", isOn: $stagedResetFovToStandard)
-                        .disabled(fovAlreadyStandard)
-                        .accessibilityLabel("Reset field of view to Standard on Apply")
-                    Text("Standard is the official 60° field of view. Narrow is not offered until the camera-preset range pins its value.")
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(.secondary)
+                    AccessibleSwitchRow(
+                        title: "Reset to Standard (60°) on Apply",
+                        isOn: $stagedResetFovToStandard,
+                        summary: "Standard is the official 60° field of view. Narrow is not offered until the camera-preset range pins its value.",
+                        enabled: !fovAlreadyStandard,
+                        accessibilityLabelOverride: "Reset field of view to Standard on Apply"
+                    )
                 }
 
                 Section("Live captions") {

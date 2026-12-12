@@ -66,8 +66,10 @@
 // No live VoiceOver leg — Joe-gated.
 
 import Foundation
-#if canImport(SwiftUI) && canImport(UIKit)
+#if canImport(SwiftUI)
 import SwiftUI
+#endif
+#if canImport(UIKit)
 import UIKit
 #endif
 
@@ -231,6 +233,39 @@ enum AccessibleControlsDefaults {
         case .integer: return formatInteger(value)
         case .seconds: return formatSeconds(value)
         }
+    }
+
+    /// "1.5 s" (en-US, one decimal) for duration/delay sliders.
+    static func formatSeconds(_ seconds: Double) -> String {
+        String(format: "%.1f s", locale: Locale(identifier: "en_US"), seconds)
+    }
+
+    /// Fixed-decimal en-US formatter (e.g. "0.500" for 3-decimal zoom).
+    static func formatDecimal(_ value: Double, places: Int = 3) -> String {
+        let clampedPlaces = max(0, places)
+        return String(format: "%.\(clampedPlaces)f", locale: Locale(identifier: "en_US"), value)
+    }
+
+    /// "60.0°" (en-US, one decimal) for fractional degree sliders.
+    static func formatDegreesDecimal(_ degrees: Double) -> String {
+        String(format: "%.1f°", locale: Locale(identifier: "en_US"), degrees)
+    }
+
+    /// "128 m" — whole rounded metres for draw distance sliders.
+    static func formatWholeMeters(_ meters: Double) -> String {
+        "\(Int(meters.rounded())) m"
+    }
+
+    /// "+0.25 m" / "-0.10 m" (en-US, two decimals, signed) for hover height.
+    static func formatSignedMeters(_ meters: Double) -> String {
+        String(format: "%+.2f m", locale: Locale(identifier: "en_US"), meters)
+    }
+
+    /// Combines a control row's title and optional summary into a single
+    /// VoiceOver label string.
+    static func combineRowLabel(title: String, summary: String?) -> String {
+        guard let summary, !summary.isEmpty else { return title }
+        return "\(title), \(summary)"
     }
 
     /// Context-aware accessibility label for a copy button (WCAG 4.1.2).
@@ -1091,14 +1126,37 @@ struct AccessibleLoadingRow: View {
     }
 }
 
+#endif
+
+#if canImport(SwiftUI)
+
 // MARK: - Accessible rows (D90.1, D90.7)
+
+private extension View {
+    @ViewBuilder
+    func optionalAccessibilityHint(_ hint: String?) -> some View {
+        if let hint, !hint.isEmpty {
+            self.accessibilityHint(hint)
+        } else {
+            self
+        }
+    }
+
+    @ViewBuilder
+    func optionalAccessibilityIdentifier(_ identifier: String?) -> some View {
+        if let identifier, !identifier.isEmpty {
+            self.accessibilityIdentifier(identifier)
+        } else {
+            self
+        }
+    }
+}
 
 /// The combined label for a control row: title, plus the
 /// summary after a comma when one exists — one VoiceOver stop
 /// for the whole row, like the trunk's merged rows.
 private func accessibleRowLabel(title: String, summary: String?) -> String {
-    guard let summary, !summary.isEmpty else { return title }
-    return "\(title), \(summary)"
+    AccessibleControlsDefaults.combineRowLabel(title: title, summary: summary)
 }
 
 private struct AccessibleRowCustomActionsModifier: ViewModifier {
@@ -1351,15 +1409,36 @@ struct AccessibleSwitchRow: View {
     let summary: String?
     @Binding var isOn: Bool
     var enabled: Bool = true
+    let accessibilityLabelOverride: String?
+    let accessibilityHintText: String?
+    let accessibilityIdentifierText: String?
 
     init(
-        title: String, isOn: Binding<Bool>,
-        summary: String? = nil, enabled: Bool = true
+        title: String,
+        isOn: Binding<Bool>,
+        summary: String? = nil,
+        enabled: Bool = true,
+        accessibilityLabelOverride: String? = nil,
+        accessibilityHint: String? = nil,
+        accessibilityIdentifier: String? = nil
     ) {
         self.title = title
         self.summary = summary
         self._isOn = isOn
         self.enabled = enabled
+        self.accessibilityLabelOverride = accessibilityLabelOverride
+        self.accessibilityHintText = accessibilityHint
+        self.accessibilityIdentifierText = accessibilityIdentifier
+    }
+
+    private var resolvedAccessibilityLabel: String {
+        let base: String
+        if let override = accessibilityLabelOverride, !override.isEmpty {
+            base = override
+        } else {
+            base = title
+        }
+        return accessibleRowLabel(title: base, summary: summary)
     }
 
     var body: some View {
@@ -1378,8 +1457,67 @@ struct AccessibleSwitchRow: View {
         .disabled(!enabled)
         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(accessibleRowLabel(title: title, summary: summary))
+        .accessibilityLabel(resolvedAccessibilityLabel)
         .accessibilityValue(isOn ? "On" : "Off")
+        .optionalAccessibilityHint(accessibilityHintText)
+        .optionalAccessibilityIdentifier(accessibilityIdentifierText)
+    }
+}
+
+/// Accessible >= 44pt inline toggle for multi-control rows (e.g.,
+/// rows that pair a toggle with sibling edit/delete/clear buttons).
+/// Enforces the 44pt minimum hit target and requires an explicit
+/// accessibility label without swallowing adjacent sibling buttons
+/// into the same VoiceOver focus stop.
+struct AccessibleInlineToggle: View {
+    let title: String?
+    @Binding var isOn: Bool
+    let accessibilityLabelText: String
+    var enabled: Bool = true
+    let accessibilityHintText: String?
+    let accessibilityIdentifierText: String?
+
+    init(
+        title: String? = nil,
+        isOn: Binding<Bool>,
+        accessibilityLabel: String,
+        enabled: Bool = true,
+        accessibilityHint: String? = nil,
+        accessibilityIdentifier: String? = nil
+    ) {
+        precondition(!accessibilityLabel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                     "AccessibleInlineToggle requires a non-empty accessibilityLabel")
+        self.title = title
+        self._isOn = isOn
+        self.accessibilityLabelText = accessibilityLabel
+        self.enabled = enabled
+        self.accessibilityHintText = accessibilityHint
+        self.accessibilityIdentifierText = accessibilityIdentifier
+    }
+
+    @ViewBuilder
+    private var toggleControl: some View {
+        if let title, !title.isEmpty {
+            Toggle(title, isOn: $isOn)
+                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+        } else {
+            Toggle("", isOn: $isOn)
+                .labelsHidden()
+                .fixedSize()
+                .frame(
+                    minWidth: AccessibleControlsDefaults.minControlRowHeight,
+                    minHeight: AccessibleControlsDefaults.minControlRowHeight
+                )
+        }
+    }
+
+    var body: some View {
+        toggleControl
+            .disabled(!enabled)
+            .accessibilityLabel(accessibilityLabelText)
+            .accessibilityValue(isOn ? "On" : "Off")
+            .optionalAccessibilityHint(accessibilityHintText)
+            .optionalAccessibilityIdentifier(accessibilityIdentifierText)
     }
 }
 
@@ -1491,40 +1629,118 @@ struct AccessibleRadioRow: View {
 }
 
 /// Accessible labeled slider exposing the label and a
-/// domain-formatted value (`%`, `°`, `MB`, `mm`, `m`, `x`) so
-/// VoiceOver announces both the control's name and a
-/// real-world value instead of a raw normalized float — the
+/// domain-formatted value (`%`, `°`, `MB`, `mm`, `m`, `x`, or a
+/// custom formatter) so VoiceOver announces both the control's
+/// name and a real-world value instead of a raw float — the
 /// trunk's ThemedLabeledSlider, in iOS parameters (WCAG 2.2
-/// SC 4.1.2). The header's value text is hidden from
-/// VoiceOver (it duplicates the slider's value); the slider
-/// itself carries label + formatted value.
-struct AccessibleLabeledSlider: View {
+/// SC 4.1.2). Decorative header and summary Text views are hidden
+/// from VoiceOver so each slider creates one semantic focus stop
+/// carrying `.accessibilityLabel`, `.accessibilityValue`, and
+/// optional `.accessibilityHint`.
+struct AccessibleLabeledSlider<V: BinaryFloatingPoint>: View where V.Stride: BinaryFloatingPoint {
     let label: String
-    @Binding var value: Float
-    let range: ClosedRange<Float>
-    let step: Float?
-    let unit: SliderValueUnit
-    var summary: String? = nil
+    @Binding var value: V
+    let range: ClosedRange<V>
+    let step: V.Stride?
+    let summary: String?
     var enabled: Bool = true
+    let accessibilityLabelOverride: String?
+    let accessibilityHintText: String?
+    let accessibilityIdentifierText: String?
+    let onEditingChanged: ((Bool) -> Void)?
+    let valueFormatter: (V) -> String
 
     init(
-        label: String, value: Binding<Float>,
-        range: ClosedRange<Float> = 0...1,
-        step: Float? = nil,
+        label: String,
+        value: Binding<V>,
+        range: ClosedRange<V> = 0...1,
+        step: V.Stride? = nil,
         unit: SliderValueUnit = .percent,
-        summary: String? = nil, enabled: Bool = true
+        summary: String? = nil,
+        enabled: Bool = true,
+        accessibilityLabelOverride: String? = nil,
+        accessibilityHint: String? = nil,
+        accessibilityIdentifier: String? = nil,
+        onEditingChanged: ((Bool) -> Void)? = nil
     ) {
         self.label = label
         self._value = value
         self.range = range
         self.step = step
-        self.unit = unit
         self.summary = summary
         self.enabled = enabled
+        self.accessibilityLabelOverride = accessibilityLabelOverride
+        self.accessibilityHintText = accessibilityHint
+        self.accessibilityIdentifierText = accessibilityIdentifier
+        self.onEditingChanged = onEditingChanged
+        self.valueFormatter = { v in
+            AccessibleControlsDefaults.formatSliderValue(Float(v), unit: unit)
+        }
+    }
+
+    init(
+        label: String,
+        value: Binding<V>,
+        range: ClosedRange<V> = 0...1,
+        step: V.Stride? = nil,
+        summary: String? = nil,
+        enabled: Bool = true,
+        accessibilityLabelOverride: String? = nil,
+        accessibilityHint: String? = nil,
+        accessibilityIdentifier: String? = nil,
+        onEditingChanged: ((Bool) -> Void)? = nil,
+        formatValue: @escaping (V) -> String
+    ) {
+        self.label = label
+        self._value = value
+        self.range = range
+        self.step = step
+        self.summary = summary
+        self.enabled = enabled
+        self.accessibilityLabelOverride = accessibilityLabelOverride
+        self.accessibilityHintText = accessibilityHint
+        self.accessibilityIdentifierText = accessibilityIdentifier
+        self.onEditingChanged = onEditingChanged
+        self.valueFormatter = formatValue
     }
 
     private var formattedValue: String {
-        AccessibleControlsDefaults.formatSliderValue(value, unit: unit)
+        valueFormatter(value)
+    }
+
+    private var resolvedAccessibilityLabel: String {
+        if let override = accessibilityLabelOverride, !override.isEmpty {
+            return override
+        }
+        return label
+    }
+
+    private var resolvedAccessibilityHint: String? {
+        if let hint = accessibilityHintText, !hint.isEmpty {
+            return hint
+        }
+        if let summary, !summary.isEmpty {
+            return summary
+        }
+        return nil
+    }
+
+    @ViewBuilder
+    private var sliderControl: some View {
+        if let step {
+            Slider(
+                value: $value,
+                in: range,
+                step: step,
+                onEditingChanged: { editing in onEditingChanged?(editing) }
+            )
+        } else {
+            Slider(
+                value: $value,
+                in: range,
+                onEditingChanged: { editing in onEditingChanged?(editing) }
+            )
+        }
     }
 
     var body: some View {
@@ -1532,30 +1748,27 @@ struct AccessibleLabeledSlider: View {
             HStack {
                 Text(label)
                     .linkpointFont(.subheadline)
+                    .accessibilityHidden(true)
                 Spacer()
                 Text(formattedValue)
                     .linkpointFont(.subheadline)
                     .foregroundStyle(.secondary)
+                    .monospacedDigit()
                     .accessibilityHidden(true)
             }
             if let summary {
                 Text(summary)
                     .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
             }
-            if let step {
-                Slider(value: $value, in: range, step: step)
-                    .disabled(!enabled)
-                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                    .accessibilityLabel(label)
-                    .accessibilityValue(formattedValue)
-            } else {
-                Slider(value: $value, in: range)
-                    .disabled(!enabled)
-                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                    .accessibilityLabel(label)
-                    .accessibilityValue(formattedValue)
-            }
+            sliderControl
+                .disabled(!enabled)
+                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                .accessibilityLabel(resolvedAccessibilityLabel)
+                .accessibilityValue(formattedValue)
+                .optionalAccessibilityHint(resolvedAccessibilityHint)
+                .optionalAccessibilityIdentifier(accessibilityIdentifierText)
         }
     }
 }
@@ -1595,6 +1808,10 @@ struct AccessiblePanelTrigger<Content: View>: View {
         .accessibilityAddTraits(.isButton)
     }
 }
+
+#endif
+
+#if canImport(SwiftUI) && canImport(UIKit)
 
 /// Accessible >= 44pt filter / preset chip conveying selection via
 /// non-color cues (checkmark icon, bold text, heavier border) plus

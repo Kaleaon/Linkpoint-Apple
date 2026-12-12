@@ -108,22 +108,22 @@ struct TextModeView: View {
     /// section says so rather than hiding it.
     private var settingsSection: some View {
         Section {
-            Toggle("Skip scene-asset downloads", isOn: Binding(
-                get: { bridge.textModePreferences.noAssetFetch },
-                set: { newValue in
-                    bridge.updateTextModePreferences(
-                        TextModePreferences(noAssetFetch: newValue)
-                    )
-                    status = newValue
-                        ? "Text mode on: no textures, meshes, materials, animations, sounds or gestures will download. Nearby objects, chat and landmarks keep working."
-                        : "Text mode off: scene assets download normally."
-                }
-            ))
-            .accessibilityLabel("Skip scene-asset downloads")
-            .accessibilityHint("When on, the viewer downloads no textures, meshes, materials, animations, sounds or gestures. Nearby objects and chat keep working.")
-            Text("Takes effect at once — no restart, no reconnect. Applies to this account only, and survives logout.")
-                .linkpointFont(.footnote)
-                .foregroundStyle(.secondary)
+            AccessibleSwitchRow(
+                title: "Skip scene-asset downloads",
+                isOn: Binding(
+                    get: { bridge.textModePreferences.noAssetFetch },
+                    set: { newValue in
+                        bridge.updateTextModePreferences(
+                            TextModePreferences(noAssetFetch: newValue)
+                        )
+                        status = newValue
+                            ? "Text mode on: no textures, meshes, materials, animations, sounds or gestures will download. Nearby objects, chat and landmarks keep working."
+                            : "Text mode off: scene assets download normally."
+                    }
+                ),
+                summary: "Takes effect at once — no restart, no reconnect. Applies to this account only, and survives logout.",
+                accessibilityHint: "When on, the viewer downloads no textures, meshes, materials, animations, sounds or gestures. Nearby objects and chat keep working."
+            )
         } header: {
             Text("Text mode")
         } footer: {

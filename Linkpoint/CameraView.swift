@@ -295,36 +295,28 @@ struct CameraView: View {
                     .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             }
-            VStack(alignment: .leading) {
-                Text("Zoom \(draftZoomFraction, specifier: "%.3f")")
-                    .linkpointFont(.body)
-                Slider(
-                    value: $draftZoomFraction,
-                    in: CameraFloaterSliderRanges.zoomFraction,
-                    step: 0.001
-                ) {
-                    Text("Zoom")
-                } onEditingChanged: { _ in
+            AccessibleLabeledSlider(
+                label: "Zoom",
+                value: $draftZoomFraction,
+                range: CameraFloaterSliderRanges.zoomFraction,
+                step: 0.001,
+                accessibilityHint: "Edits the selected preset's zoom fraction. Save persists it.",
+                onEditingChanged: { _ in
                     hasUnsavedEdits = true
-                }
-                .accessibilityLabel("Zoom, \(draftZoomFraction, specifier: "%.3f")")
-                .accessibilityHint("Edits the selected preset's zoom fraction. Save persists it.")
-            }
-            VStack(alignment: .leading) {
-                Text("Field of view \(draftFovDegrees, specifier: "%.1f")°")
-                    .linkpointFont(.body)
-                Slider(
-                    value: $draftFovDegrees,
-                    in: CameraFloaterSliderRanges.fovDegrees,
-                    step: 0.1
-                ) {
-                    Text("Field of view")
-                } onEditingChanged: { _ in
+                },
+                formatValue: { AccessibleControlsDefaults.formatDecimal(Double($0), places: 3) }
+            )
+            AccessibleLabeledSlider(
+                label: "Field of view",
+                value: $draftFovDegrees,
+                range: CameraFloaterSliderRanges.fovDegrees,
+                step: 0.1,
+                accessibilityHint: "Edits the selected preset's field of view. Save persists it.",
+                onEditingChanged: { _ in
                     hasUnsavedEdits = true
-                }
-                .accessibilityLabel("Field of view, \(draftFovDegrees, specifier: "%.1f") degrees")
-                .accessibilityHint("Edits the selected preset's field of view. Save persists it.")
-            }
+                },
+                formatValue: { AccessibleControlsDefaults.formatDegreesDecimal(Double($0)) }
+            )
             Button("Save") {
                 saveDraft(applyAfter: false)
             }

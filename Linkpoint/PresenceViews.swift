@@ -316,15 +316,12 @@ struct PresenceSettingsView: View {
                         .accessibilityLabel("Busy auto-reply")
                 }
                 Section {
-                    Toggle(isOn: $autoDeclineTp) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Auto-decline teleports when Busy")
-                            Text("Automatically refuses incoming teleport offers while Busy")
-                                .linkpointFont(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    .accessibilityIdentifier("presence_busy_decline_tp_switch")
+                    AccessibleSwitchRow(
+                        title: "Auto-decline teleports when Busy",
+                        isOn: $autoDeclineTp,
+                        summary: "Automatically refuses incoming teleport offers while Busy",
+                        accessibilityIdentifier: "presence_busy_decline_tp_switch"
+                    )
                 }
             }
             .navigationTitle("Presence & Auto-Response")

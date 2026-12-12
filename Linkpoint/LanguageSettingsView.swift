@@ -180,14 +180,11 @@ struct LanguageSettingsView: View {
                     Text(AppLocalization.string(.shellLanguageSavedChoiceExplainer, locale: locale))
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
-                    Toggle(
-                        AppLocalization.string(.shellLanguageShareWithScripts, locale: locale),
-                        isOn: $stagedIsPublic
+                    AccessibleSwitchRow(
+                        title: AppLocalization.string(.shellLanguageShareWithScripts, locale: locale),
+                        isOn: $stagedIsPublic,
+                        summary: AppLocalization.string(.shellLanguageShareExplainer, locale: locale)
                     )
-                    .accessibilityLabel(AppLocalization.string(.shellLanguageShareWithScripts, locale: locale))
-                    Text(AppLocalization.string(.shellLanguageShareExplainer, locale: locale))
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(.secondary)
                     // APPLY (D-LANG-3): the section's own button,
                     // never piggybacked on any SAVE CHANGES. The
                     // picker + toggle above are staged until here.

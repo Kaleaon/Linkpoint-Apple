@@ -39,41 +39,29 @@ struct BackgroundSessionSettingsView: View {
         Form {
             Section {
                 ForEach(BackgroundSessionPolicy.toggleRows, id: \.key) { row in
-                    Toggle(isOn: binding(for: row.key)) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(row.title)
-                            Text(isOn(for: row.key) ? row.summaryOn : row.summaryOff)
-                                .linkpointFont(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        .padding(.vertical, 4)
-                    }
-                    .frame(minHeight: BackgroundSessionPolicy.minTouchTargetPt)
-                    .accessibilityIdentifier(row.testTag)
+                    AccessibleSwitchRow(
+                        title: row.title,
+                        isOn: binding(for: row.key),
+                        summary: isOn(for: row.key) ? row.summaryOn : row.summaryOff,
+                        accessibilityIdentifier: row.testTag
+                    )
                 }
             } header: {
                 Text("Reconnect & Message Alerts")
             }
 
             Section {
-                Toggle(isOn: Binding(
-                    get: { bridge.backgroundSessionSettings.keepConnection },
-                    set: { bridge.setKeepConnection($0) }
-                )) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Request Brief Background Grace Time")
-                        Text(
-                            bridge.backgroundSessionSettings.keepConnection
-                                ? "Active — asks iOS for a short system-limited grace window during brief app switches before iOS suspends the app"
-                                : "Off — lets iOS suspend immediately when you leave Linkpoint"
-                        )
-                        .linkpointFont(.caption)
-                        .foregroundStyle(.secondary)
-                    }
-                    .padding(.vertical, 4)
-                }
-                .frame(minHeight: BackgroundSessionPolicy.minTouchTargetPt)
-                .accessibilityIdentifier("settings_keep_connection_toggle")
+                AccessibleSwitchRow(
+                    title: "Request Brief Background Grace Time",
+                    isOn: Binding(
+                        get: { bridge.backgroundSessionSettings.keepConnection },
+                        set: { bridge.setKeepConnection($0) }
+                    ),
+                    summary: bridge.backgroundSessionSettings.keepConnection
+                        ? "Active — asks iOS for a short system-limited grace window during brief app switches before iOS suspends the app"
+                        : "Off — lets iOS suspend immediately when you leave Linkpoint",
+                    accessibilityIdentifier: "settings_keep_connection_toggle"
+                )
             } header: {
                 Text("iOS Background Limits")
             } footer: {

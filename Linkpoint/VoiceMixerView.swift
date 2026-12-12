@@ -274,9 +274,6 @@ private struct VoiceMixerParticipantRow: View {
                     }
                 }
                 Spacer()
-                Text("\(VoiceSpeakerGain.percent(for: bridge.peerGain(for: row.id)))%")
-                    .linkpointFont(.caption, monospacedDigit: true)
-                    .foregroundStyle(.secondary)
             }
 
             // Speaking level meter
@@ -284,20 +281,14 @@ private struct VoiceMixerParticipantRow: View {
                 .tint(row.speaking ? .green : .secondary)
 
             // Per-speaker volume slider (server-side gain map, 0%–200%)
-            HStack(spacing: 8) {
-                Image(systemName: "speaker.fill")
-                    .linkpointFont(.caption)
-                    .foregroundStyle(.secondary)
-                Slider(
-                    value: gainBinding,
-                    in: VoiceSpeakerGain.minGain...VoiceSpeakerGain.maxGain,
-                    step: 0.05
-                )
-                .accessibilityLabel("Volume for \(row.displayName)")
-                Image(systemName: "speaker.wave.3.fill")
-                    .linkpointFont(.caption)
-                    .foregroundStyle(.secondary)
-            }
+            AccessibleLabeledSlider(
+                label: "Volume",
+                value: gainBinding,
+                range: VoiceSpeakerGain.minGain...VoiceSpeakerGain.maxGain,
+                step: 0.05,
+                accessibilityLabelOverride: "Volume for \(row.displayName)",
+                formatValue: { "\(VoiceSpeakerGain.percent(for: $0))%" }
+            )
 
             // Personal mute buttons (D-VMM-5): strictly separate from moderator
             // actions; plain buttons (D-VMM-4 no-toggle rule).

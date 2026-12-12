@@ -247,20 +247,32 @@ struct AssetUploadView: View {
     private var permissionsRow: some View {
         VStack(alignment: .leading, spacing: 6) {
             AccessibleSectionHeader("Next-owner permissions")
-            AccessibleSwitchRow(title: "Modify", isOn: $permModify)
-                .accessibilityIdentifier("upload_perm_modify")
-            AccessibleSwitchRow(title: "Copy", isOn: $permCopy)
-                .accessibilityIdentifier("upload_perm_copy")
-            AccessibleSwitchRow(title: "Transfer", isOn: $permTransfer)
-                .accessibilityIdentifier("upload_perm_transfer")
+            AccessibleSwitchRow(
+                title: "Modify",
+                isOn: $permModify,
+                accessibilityIdentifier: "upload_perm_modify"
+            )
+            AccessibleSwitchRow(
+                title: "Copy",
+                isOn: $permCopy,
+                accessibilityIdentifier: "upload_perm_copy"
+            )
+            AccessibleSwitchRow(
+                title: "Transfer",
+                isOn: $permTransfer,
+                accessibilityIdentifier: "upload_perm_transfer"
+            )
         }
     }
 
     private var folderRow: some View {
         VStack(alignment: .leading, spacing: 6) {
             AccessibleSectionHeader("Destination folder")
-            AccessibleSwitchRow(title: "Use current folder", isOn: $useCurrentFolder)
-                .accessibilityIdentifier("upload_folder_current")
+            AccessibleSwitchRow(
+                title: "Use current folder",
+                isOn: $useCurrentFolder,
+                accessibilityIdentifier: "upload_folder_current"
+            )
             if !useCurrentFolder {
                 Text("Default: \(kind.defaultFolderLabel) (type \(kind.defaultFolderType))")
                     .linkpointFont(.callout)

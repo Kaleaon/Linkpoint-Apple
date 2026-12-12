@@ -216,9 +216,11 @@ struct RadarScreenView: View {
                 }
 
                 radarScope(snapshot: snapshot, residents: residents)
-                Toggle("Map backdrop", isOn: $navigation.showRadarMapBackdrop)
-                    .frame(minHeight: 44)
-                    .accessibilityLabel("Show map tile backdrop under radar scope")
+                AccessibleSwitchRow(
+                    title: "Map backdrop",
+                    isOn: $navigation.showRadarMapBackdrop,
+                    accessibilityLabelOverride: "Show map tile backdrop under radar scope"
+                )
                 residentList(snapshot: snapshot, residents: residents)
             }
             .padding()
