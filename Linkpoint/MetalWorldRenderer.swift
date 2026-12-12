@@ -1249,7 +1249,7 @@ final class MetalWorldRenderEngine: BaseWorldRenderEngine {
                 rotation: prim.rotation,
                 scale: prim.scale
             )
-            let priorityTier = distSq < 400.0 ? TexturePriorityTier.nearWorld : TexturePriorityTier.distantWorld
+            let priorityTier = distSq < 400.0 ? TexturePriorityTier.worldNear : TexturePriorityTier.worldDistant
             for sub in submeshes {
                 let appearance = prim.appearance(forFace: sub.faceIndex)
                 let tex = resolveGpuTexture(
