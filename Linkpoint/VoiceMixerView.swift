@@ -25,6 +25,35 @@ struct VoiceMixerView: View {
     var body: some View {
         NavigationStack {
             List {
+                selfModeratorSection
+                voiceChannelSection
+                groupVoiceSection
+                nearbySpeakersSection
+                moderationSection
+                voiceProcessingSection
+            }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
+            .navigationTitle("Voice Mixer")
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+            .sheet(isPresented: $showingSoundSettings) {
+                SoundSettingsView()
+                    .linkpointScreenSurface()
+            }
+            .onAppear {
+                // D-VMM-6: refresh moderation eligibility fresh every time the
+                // mixer opens (availability and participants stream reactively).
+                voiceStore.refreshModerationContext()
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var selfModeratorSection: some View {
                 // Self-moderator-mute banner (VoiceEvent.SelfModeratorMuted):
                 // carries NO moderator name (O-B8.12-7) and never re-enables mic.
                 if let notice = voiceStore.selfModeratorMutedNotice {
@@ -41,7 +70,10 @@ struct VoiceMixerView: View {
                         }
                     }
                 }
+    }
 
+    @ViewBuilder
+    private var voiceChannelSection: some View {
                 // Voice channel connection & reactive mute controls.
                 Section("Voice channel") {
                     VStack(alignment: .leading, spacing: 6) {
@@ -134,7 +166,10 @@ struct VoiceMixerView: View {
                         }
                     }
                 }
+    }
 
+    @ViewBuilder
+    private var groupVoiceSection: some View {
                 // Group voice join (multi-agent channels)
                 if !socialChatStore.groupMemberships.isEmpty {
                     Section("Group voice") {
@@ -153,7 +188,10 @@ struct VoiceMixerView: View {
                         }
                     }
                 }
+    }
 
+    @ViewBuilder
+    private var nearbySpeakersSection: some View {
                 // Nearby speakers with speaking meters, per-speaker gain sliders,
                 // personal mute buttons, and separated moderator context menu.
                 Section("Nearby speakers") {
@@ -171,7 +209,10 @@ struct VoiceMixerView: View {
                         }
                     }
                 }
+    }
 
+    @ViewBuilder
+    private var moderationSection: some View {
                 // Embedded moderation status line (D-VMM-7)
                 if let moderationStatus = voiceStore.voiceModerationStatus {
                     Section("Moderation") {
@@ -179,7 +220,10 @@ struct VoiceMixerView: View {
                             .linkpointFont(.callout)
                     }
                 }
+    }
 
+    @ViewBuilder
+    private var voiceProcessingSection: some View {
                 // Quick voice-processing settings + SoundSettingsView entry
                 Section("Voice processing") {
                     AccessibleSwitchRow(title: "Echo cancellation", isOn: Binding(
@@ -205,25 +249,6 @@ struct VoiceMixerView: View {
                     }
                     .accessibilityIdentifier("voice_mixer_open_sound_settings")
                 }
-            }
-            .linkpointFormSurface()
-            .linkpointFont(.body)
-            .navigationTitle("Voice Mixer")
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                }
-            }
-            .sheet(isPresented: $showingSoundSettings) {
-                SoundSettingsView()
-                    .linkpointScreenSurface()
-            }
-            .onAppear {
-                // D-VMM-6: refresh moderation eligibility fresh every time the
-                // mixer opens (availability and participants stream reactively).
-                voiceStore.refreshModerationContext()
-            }
-        }
     }
 }
 
@@ -251,7 +276,7 @@ private struct VoiceMixerParticipantRow: View {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
                         Image(systemName: row.speaking ? "waveform" : "person.fill")
-                            .foregroundStyle(row.speaking ? .green : .secondary)
+                            .foregroundStyle(row.speaking ? Color.green : Color.secondary)
                         Text(row.displayName)
                             .linkpointFont(.body, weight: .medium)
                     }
