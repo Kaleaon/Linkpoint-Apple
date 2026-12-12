@@ -92,8 +92,12 @@ struct DiagnosticsSummaryView: View {
                     ForEach(lines, id: \.self) { line in
                         Text(line)
                     }
+                } header: {
+                    Text("Session Diagnostics")
+                        .accessibilityAddTraits(.isHeader)
                 }
             }
+            .linkpointPoliteStatus("Diagnostics summary loaded, \(lines.count) items")
             .onAppear {
                 bridge.refreshDiagnosticsState()
             }

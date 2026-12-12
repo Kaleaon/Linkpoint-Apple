@@ -60,17 +60,21 @@ struct ScriptDialogView: View {
                         }
                         if !dialog.message.isEmpty {
                             Text(dialog.message)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                         if dialog.isTextBox {
                             TextField("Your reply", text: $text)
                                 .textFieldStyle(.roundedBorder)
                                 .autocorrectionDisabled()
                                 .textInputAutocapitalization(.never)
+                                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                                .accessibilityLabel("Your reply")
                             Button("Submit") {
                                 submitText(dialog: dialog)
                             }
                             .buttonStyle(.borderedProminent)
                             .controlSize(.large)
+                            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                             .disabled(text.isEmpty)
                         } else {
                             // Buttons in wire order, three to a row like
@@ -86,7 +90,8 @@ struct ScriptDialogView: View {
                                         }
                                         .buttonStyle(.bordered)
                                         .controlSize(.large)
-                                        .frame(maxWidth: .infinity)
+                                        .frame(maxWidth: .infinity, minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                                        .accessibilityLabel(pair.1.isEmpty ? "Blank option \(pair.0 + 1)" : pair.1)
                                     }
                                 }
                             }
@@ -95,6 +100,8 @@ struct ScriptDialogView: View {
                             Text(notice)
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .linkpointPoliteStatus(notice)
                         }
                     }
                     .padding()
@@ -108,7 +115,7 @@ struct ScriptDialogView: View {
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.large)
-                        .frame(maxWidth: .infinity)
+                        .frame(maxWidth: .infinity, minHeight: AccessibleControlsDefaults.minControlRowHeight)
                         .padding()
                     }
                     .background(.bar)
@@ -116,8 +123,17 @@ struct ScriptDialogView: View {
                 .navigationTitle(dialog.displayObjectName)
                 .navigationBarTitleDisplayMode(.inline)
             }
+            .linkpointPoliteStatus(dialogAnnouncement(for: dialog))
             .onChange(of: dialog.id) { _, _ in reset() }
         }
+    }
+
+    private func dialogAnnouncement(for dialog: ScriptDialog) -> String {
+        let sender = dialog.displayObjectName == "—" ? "unknown object" : dialog.displayObjectName
+        if dialog.message.isEmpty {
+            return "Script dialog from \(sender)"
+        }
+        return "Script dialog from \(sender): \(dialog.message)"
     }
 
     /// Wire-order (index, label) pairs, three to a row.

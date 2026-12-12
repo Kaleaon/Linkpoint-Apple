@@ -64,23 +64,19 @@ struct GlowSettingsView: View {
     var body: some View {
         Form {
                 Section {
-                    Toggle(isOn: Binding(
-                        get: { bridge.glowOn },
-                        set: { bridge.setGlowOn($0) }
-                    )) {
-                        VStack(alignment: .leading) {
-                            Text("Glow / bloom")
-                            Text(
-                                bridge.glowOn
-                                    ? "Glowing faces bloom — bright faces soften into the scene"
-                                    : "Off — no bloom post-processing"
-                            )
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        }
-                    }
+                    AccessibleSwitchRow(
+                        title: "Glow / bloom",
+                        isOn: Binding(
+                            get: { bridge.glowOn },
+                            set: { bridge.setGlowOn($0) }
+                        ),
+                        summary: bridge.glowOn
+                            ? "Glowing faces bloom — bright faces soften into the scene"
+                            : "Off — no bloom post-processing"
+                    )
                 } header: {
                     Text("Graphics")
+                        .accessibilityAddTraits(.isHeader)
                 } footer: {
                     // The honest mismatch, in the user's face, not
                     // in a doc: the bloom threshold fires on any
