@@ -17,7 +17,7 @@ import SwiftUI
 import UIKit
 
 struct VoiceMixerView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.dismiss) private var dismiss
     @State private var showingSoundSettings = false
 
@@ -213,7 +213,7 @@ struct VoiceMixerView: View {
             }
             .sheet(isPresented: $showingSoundSettings) {
                 SoundSettingsView()
-                    .environmentObject(bridge)
+                    .environment(bridge)
             }
             .onAppear {
                 // D-VMM-6: refresh moderation eligibility and participants fresh
@@ -230,7 +230,7 @@ struct VoiceMixerView: View {
 /// per-speaker gain slider (server-side `"ug"` gain map), separate personal
 /// mute buttons (D-VMM-5), and moderator-only context menu (D-VMM-3/D-VMM-4).
 private struct VoiceMixerParticipantRow: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     let row: VoiceParticipantRow
 
     private var rankLabel: String {

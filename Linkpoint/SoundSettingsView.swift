@@ -9,7 +9,7 @@ import SwiftUI
 
 struct SoundSettingsView: View {
     var embeddedInNavigationStack: Bool = false
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.dismiss) private var dismiss
     @State private var showingVoiceMixer = false
 
@@ -150,7 +150,7 @@ struct SoundSettingsView: View {
             .navigationTitle(MoreScreen.sound.label)
             .sheet(isPresented: $showingVoiceMixer) {
                 VoiceMixerView()
-                    .environmentObject(bridge)
+                    .environment(bridge)
             }
     }
 }
