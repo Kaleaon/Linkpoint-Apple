@@ -101,6 +101,12 @@ struct ScriptDialogView: View {
                         if let notice {
                             AccessibleStatusBanner(notice, role: noticeIsError ? .error : .status)
                         }
+                    }
+                    .padding()
+                }
+                .safeAreaInset(edge: .bottom) {
+                    VStack(spacing: 0) {
+                        Divider()
                         Button("Ignore", role: .cancel) {
                             bridge.dismissScriptDialog(dialog)
                             reset()
@@ -108,9 +114,9 @@ struct ScriptDialogView: View {
                         .buttonStyle(.bordered)
                         .controlSize(.large)
                         .frame(maxWidth: .infinity, minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                        .padding(.top, 8)
+                        .padding()
                     }
-                    .padding()
+                    .background(.bar)
                 }
                 .linkpointScreenSurface()
                 .linkpointFont(.body)

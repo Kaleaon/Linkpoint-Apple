@@ -399,6 +399,44 @@ enum MinimapGeometry {
         )
     }
 
+    /// Heading-up mapping: rotates `(offsetDx, offsetDy)` clockwise by
+    /// the camera bearing (derived from `yawRadians`, where forward2d is
+    /// `(-sin yaw, cos yaw)` and bearing is `-yaw`) so the facing
+    /// direction points straight up on the minimap canvas.
+    static func rotatedOffset(
+        offsetDx: Double, offsetDy: Double,
+        cameraYawRadians: Float
+    ) -> (dx: Double, dy: Double) {
+        let bearingRad = -Double(cameraYawRadians)
+        let c = cos(bearingRad)
+        let s = sin(bearingRad)
+        // Rotate vector by +bearingRad around Z so bearing points to +Y (north/up).
+        return (
+            dx: offsetDx * c - offsetDy * s,
+            dy: offsetDx * s + offsetDy * c
+        )
+    }
+
+    /// Derive `cameraYawRadians` (compatible with `cameraBearingDegrees`)
+    /// from camera `position` and `focus` in region-local coordinates.
+    /// Returns nil when horizontal look vector is degenerate.
+    static func cameraYawFromFocus(
+        position: (x: Float, y: Float, z: Float),
+        focus: (x: Float, y: Float, z: Float)
+    ) -> Float? {
+        let dx = Double(focus.x - position.x)
+        let dy = Double(focus.y - position.y)
+        guard hypot(dx, dy) > 1e-4 else { return nil }
+        // Bearing clockwise from north (+Y) is atan2(dx, dy); cameraYawRadians = -bearing.
+        return Float(-atan2(dx, dy))
+    }
+
+    /// Derive `cameraYawRadians` from SL body yaw (0 = east +X, pi/2 = north +Y).
+    static func cameraYawFromBodyYaw(_ bodyYawRadians: Float) -> Float {
+        let bearing = (Double.pi / 2.0) - Double(bodyYawRadians)
+        return Float(-bearing)
+    }
+
     /// Bearing is `atan2(dx, dy)` from north, clockwise, in
     /// degrees [0, 360) (survey T4: (128,128)→(200,200) =
     /// 101.82 m, 45° NE; due-west = 270°).
@@ -658,11 +696,14 @@ struct MinimapSnapshot {
     /// span 128 m · north-up` (or `rotated` when map rotation is
     /// active) when live; `vector grid — no map tiles on this grid`
     /// on OpenSim; never a mock count.
-    func statusLine(zoom: MinimapZoom, rotated: Bool = false) -> String {
+    func statusLine(zoom: MinimapZoom, rotated: Bool = false, hasTiles: Bool = false) -> String {
         let span = Int(zoom.spanMetres)
         let orientation = rotated ? "rotated" : "north-up"
         if isVectorGrid {
             return "live minimap · span \(span) m · \(orientation) · vector grid — no map tiles on this grid"
+        }
+        if hasTiles {
+            return "live minimap · span \(span) m · \(orientation)"
         }
         return "live minimap · span \(span) m · \(orientation) · tile image not fetched yet"
     }

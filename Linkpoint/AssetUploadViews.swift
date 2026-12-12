@@ -32,7 +32,6 @@ import UniformTypeIdentifiers
 
 struct AssetUploadView: View {
     @EnvironmentObject private var bridge: SessionBridge
-    @Environment(\.dismiss) private var dismiss
 
     @State private var kind: UploadAssetKind = .mesh
     @State private var fileName: String?
@@ -113,13 +112,11 @@ struct AssetUploadView: View {
                 .frame(maxWidth: .infinity)
             }
         }
-        .navigationTitle("Local Asset Upload Studio")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button("Close") { dismiss() }
-            }
-        }
+        .linkpointSheetChrome(
+            title: "Local Asset Upload Studio",
+            dismissLabel: "Close",
+            dismissPlacement: .cancellationAction
+        )
         .accessibilityIdentifier("asset_upload_screen")
         .sheet(isPresented: $showPhotoPicker) {
             PhotoPickerView { data, fileName in

@@ -51,8 +51,7 @@ struct GesturesView: View {
     @State private var status: String?
 
     var body: some View {
-        NavigationStack {
-            List {
+        List {
                 if bridge.textModePreferences.noAssetFetch {
                     Text("Gesture play needs the asset fetch — turn “Skip scene-asset downloads” off to play a gesture.")
                         .linkpointFont(.footnote)
@@ -86,12 +85,13 @@ struct GesturesView: View {
             }
             .linkpointFormSurface()
             .linkpointFont(.body)
-            .navigationTitle("Gestures")
             .toolbar {
-                Button("Refresh") { gestures = bridge.gestures() }
-                    .accessibilityLabel("Refresh gestures")
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Refresh") { gestures = bridge.gestures() }
+                        .accessibilityLabel("Refresh gestures")
+                }
             }
             .onAppear { gestures = bridge.gestures() }
-        }
+            .linkpointSheetChrome(title: "Gestures")
     }
 }

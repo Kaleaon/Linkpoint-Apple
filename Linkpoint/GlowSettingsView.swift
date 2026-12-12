@@ -60,11 +60,9 @@ import SwiftUI
 /// into the scene". Off: "Off — no bloom post-processing".
 struct GlowSettingsView: View {
     @EnvironmentObject private var bridge: SessionBridge
-    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        NavigationStack {
-            Form {
+        Form {
                 Section {
                     AccessibleSwitchRow(
                         title: "Glow / bloom",
@@ -91,13 +89,6 @@ struct GlowSettingsView: View {
             }
             .linkpointFormSurface()
             .linkpointFont(.body)
-            .navigationTitle("Glow / bloom")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
-                }
-            }
-        }
+            .linkpointSheetChrome(title: "Glow / bloom")
     }
 }

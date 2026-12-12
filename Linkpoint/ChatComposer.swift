@@ -132,6 +132,7 @@ enum ChatComposer {
 /// this view owns only the input state and submit gesture.
 struct ChatComposerView: View {
     @EnvironmentObject private var bridge: SessionBridge
+    @EnvironmentObject private var navigation: NavigationCoordinator
     @State private var text = ""
     @State private var speechRange: LocalChatSpeechRange = .say
     @State private var channelInput = "0"
@@ -284,6 +285,26 @@ struct ChatComposerView: View {
         let line = text
         let range = speechRange
         let channel = selectedChannel
+        if channel == 0 {
+            switch navigation.handleChatLine(line) {
+            case .empty:
+                return
+            case .handled(let notice):
+                text = ""
+                fieldFocused = false
+                onMessageSent?()
+                lastOutcome = notice ?? "Command ran."
+                return
+            case .notice(let message):
+                text = ""
+                fieldFocused = false
+                onMessageSent?()
+                lastOutcome = message
+                return
+            case .forwardToMacro, .sendChat:
+                break
+            }
+        }
         bridge.sendChatLine(line, speechRange: range, channel: channel) { outcome in
             switch outcome {
             case .sent:

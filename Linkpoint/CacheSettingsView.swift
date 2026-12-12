@@ -101,17 +101,7 @@ struct CacheSettingsView: View {
     private var isEnabled: Bool { bridge.cachePreferences.isEnabled }
 
     var body: some View {
-        if embeddedInNavigationStack {
-            content
-        } else {
-            NavigationStack {
-                content
-            }
-        }
-    }
-
-    private var content: some View {
-            Form {
+        Form {
                 Section {
                     // Budget — used / limit + free space, the
                     // trunk's "Cache Budget & Location" panel
@@ -235,9 +225,8 @@ struct CacheSettingsView: View {
             }
             .linkpointFormSurface()
             .linkpointFont(.body)
-            .navigationTitle("Cache")
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
+                ToolbarItem(placement: embeddedInNavigationStack ? .confirmationAction : .topBarLeading) {
                     Button("Refresh") { bridge.refreshCacheOverview() }
                         .accessibilityIdentifier("settings_cache_refresh")
                         .disabled(!bridge.cacheReady)
@@ -258,6 +247,10 @@ struct CacheSettingsView: View {
             .onChange(of: totalLimitMb) { _, newValue in
                 sliderMb = newValue
             }
+            .linkpointSheetChrome(
+                title: "Cache",
+                embeddedInNavigationStack: embeddedInNavigationStack
+            )
     }
 
     private var usedText: String {

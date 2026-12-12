@@ -60,29 +60,26 @@ struct DirectorView: View {
     @State private var tickTimer = Timer.publish(every: 1.0 / 30.0, on: .main, in: .common).autoconnect()
 
     var body: some View {
-        NavigationStack {
-            List {
-                trackSection
-                timelineSection
-                playbackSection
-                captureSection
-                keyframeSection
-                trackSettingsSection
-                recorderSection
-            }
-            .linkpointFormSurface()
-            .linkpointFont(.body)
-            .navigationTitle("Director")
-            .navigationBarTitleDisplayMode(.inline)
-            .onReceive(tickTimer) { _ in
-                if bridge.directorPlaybackState != .idle {
-                    bridge.directorTick()
-                }
-            }
-            .onDisappear {
-                bridge.directorStop()
+        List {
+            trackSection
+            timelineSection
+            playbackSection
+            captureSection
+            keyframeSection
+            trackSettingsSection
+            recorderSection
+        }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .onReceive(tickTimer) { _ in
+            if bridge.directorPlaybackState != .idle {
+                bridge.directorTick()
             }
         }
+        .onDisappear {
+            bridge.directorStop()
+        }
+        .linkpointSheetChrome(title: "Director")
     }
 
     // MARK: - Track
@@ -232,7 +229,7 @@ struct DirectorView: View {
                 }
                 .buttonStyle(.bordered)
             }
-            HStack {
+            WrappingFlowLayout(horizontalSpacing: 8, verticalSpacing: 8) {
                 Button("Play") {
                     bridge.directorPlay(loop: false)
                 }

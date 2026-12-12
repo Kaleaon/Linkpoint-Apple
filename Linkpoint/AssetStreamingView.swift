@@ -76,7 +76,6 @@ import SwiftUI
 struct AssetStreamingView: View {
     var embeddedInNavigationStack: Bool = false
     @EnvironmentObject private var bridge: SessionBridge
-    @Environment(\.dismiss) private var dismiss
 
     /// "—" before the first real arrival (spec §3.2): nil is
     /// "no snapshot yet", never a measured zero.
@@ -103,22 +102,7 @@ struct AssetStreamingView: View {
     }
 
     var body: some View {
-        if embeddedInNavigationStack {
-            content
-        } else {
-            NavigationStack {
-                content
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button("Close") { dismiss() }
-                        }
-                    }
-            }
-        }
-    }
-
-    private var content: some View {
-            Form {
+        Form {
                 Section {
                     // The U-60 gate line (spec §3.2): the header
                     // reads the gate state from the snapshot, never
@@ -261,7 +245,10 @@ struct AssetStreamingView: View {
             }
             .linkpointFormSurface()
             .linkpointFont(.body)
-            .navigationTitle("Asset Streaming")
+            .linkpointSheetChrome(
+                title: "Asset Streaming",
+                embeddedInNavigationStack: embeddedInNavigationStack
+            )
     }
 
     /// Pending counts while the U-60 gate is on: nil ("—") —
