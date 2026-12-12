@@ -24,9 +24,194 @@ struct WorldEngineCameraPose: Equatable {
     var fovDegrees: Float
 }
 
-/// One renderable 3D prim or avatar proxy in the world scene.
+/// Per-face appearance parameters for a renderable prim face.
+struct WorldPrimFaceAppearance: Equatable {
+    var faceIndex: Int
+    var textureId: UUID?
+    var color: SIMD4<Float>
+    var repeatU: Float
+    var repeatV: Float
+    var offsetU: Float
+    var offsetV: Float
+    var rotation: Float
+    var fullbright: Bool
+
+    init(
+        faceIndex: Int = 0,
+        textureId: UUID? = nil,
+        color: SIMD4<Float> = SIMD4<Float>(1, 1, 1, 1),
+        repeatU: Float = 1,
+        repeatV: Float = 1,
+        offsetU: Float = 0,
+        offsetV: Float = 0,
+        rotation: Float = 0,
+        fullbright: Bool = false
+    ) {
+        self.faceIndex = faceIndex
+        self.textureId = textureId
+        self.color = color
+        self.repeatU = repeatU
+        self.repeatV = repeatV
+        self.offsetU = offsetU
+        self.offsetV = offsetV
+        self.rotation = rotation
+        self.fullbright = fullbright
+    }
+}
+
+/// Region water surface configuration derived from `WaterFogSettings`.
+struct WorldWaterSurfaceState: Equatable {
+    var waterHeight: Float
+    var fogColor: SIMD3<Float>
+    var fogDensity: Float
+    var blurMultiplier: Float
+    var waveDir1: SIMD2<Float>
+    var waveDir2: SIMD2<Float>
+
+    init(
+        waterHeight: Float = Float(WaterFog.defaultWaterHeight),
+        fogColor: SIMD3<Float> = SIMD3<Float>(0.12, 0.34, 0.48),
+        fogDensity: Float = 0.08,
+        blurMultiplier: Float = 0.04,
+        waveDir1: SIMD2<Float> = SIMD2<Float>(1.05, -0.42),
+        waveDir2: SIMD2<Float> = SIMD2<Float>(1.10, -0.74)
+    ) {
+        self.waterHeight = waterHeight
+        self.fogColor = fogColor
+        self.fogDensity = fogDensity
+        self.blurMultiplier = blurMultiplier
+        self.waveDir1 = waveDir1
+        self.waveDir2 = waveDir2
+    }
+
+    init(settings: WaterFogSettings) {
+        let r = settings.fogColor.count > 0 ? Float(settings.fogColor[0]) : 0.12
+        let g = settings.fogColor.count > 1 ? Float(settings.fogColor[1]) : 0.34
+        let b = settings.fogColor.count > 2 ? Float(settings.fogColor[2]) : 0.48
+        self.init(
+            waterHeight: Float(settings.waterHeight),
+            fogColor: SIMD3<Float>(r, g, b),
+            fogDensity: Float(settings.fogDensity),
+            blurMultiplier: Float(settings.blurMultiplier)
+        )
+    }
+
+    static let `default` = WorldWaterSurfaceState()
+}
+
+/// One marked water prim surface (plus optional finite-box side walls) ready for the Metal water pass.
+struct WorldWaterPrimSurface: Equatable, Identifiable {
+    var localId: Int64
+    var fullId: UUID
+    var waterHeight: Float
+    /// Flat world-space XY(Z) surface vertices (3 floats per vertex).
+    var positions: [Float]
+    var indices: [UInt32]
+    /// Optional finite-box side wall vertices (3 floats per vertex).
+    var wallPositions: [Float]
+    var wallIndices: [UInt32]
+    var tintColor: SIMD4<Float>
+    var fresnelScale: Float
+    var fresnelOffset: Float
+
+    var id: UUID { fullId }
+
+    init(
+        localId: Int64,
+        fullId: UUID,
+        waterHeight: Float,
+        positions: [Float],
+        indices: [UInt32],
+        wallPositions: [Float] = [],
+        wallIndices: [UInt32] = [],
+        tintColor: SIMD4<Float> = SIMD4<Float>(0.14, 0.42, 0.56, 0.78),
+        fresnelScale: Float = 0.5,
+        fresnelOffset: Float = 0.4
+    ) {
+        self.localId = localId
+        self.fullId = fullId
+        self.waterHeight = waterHeight
+        self.positions = positions
+        self.indices = indices
+        self.wallPositions = wallPositions
+        self.wallIndices = wallIndices
+        self.tintColor = tintColor
+        self.fresnelScale = fresnelScale
+        self.fresnelOffset = fresnelOffset
+    }
+}
+
+/// Live animesh root record forwarded from `SessionBridge`.
+struct WorldAnimeshRecord: Equatable, Identifiable {
+    var objectId: String
+    var rootLocalId: Int64
+    var rigResolved: Bool
+    var sculptKind: PoseRiggedUnifyPolicy.SculptKind
+    var jointCount: Int
+
+    var id: String { objectId }
+
+    init(
+        objectId: String,
+        rootLocalId: Int64,
+        rigResolved: Bool = false,
+        sculptKind: PoseRiggedUnifyPolicy.SculptKind = .mesh,
+        jointCount: Int = 26
+    ) {
+        self.objectId = objectId
+        self.rootLocalId = rootLocalId
+        self.rigResolved = rigResolved
+        self.sculptKind = sculptKind
+        self.jointCount = jointCount
+    }
+}
+
+/// Complete live scene snapshot synchronized from `SessionBridge` into `WorldRenderEngine`.
+struct WorldLiveSceneSnapshot: Equatable {
+    var sceneVersion: Int64
+    var isConnected: Bool
+    var prims: [WorldRenderPrim]
+    var wornHuds: [WorldHudRef]
+    var hudTextureIds: [Int64: UUID]
+    var terrainHeights: [Float]
+    var waterState: WorldWaterSurfaceState
+    var waterPrims: [WorldWaterPrimSurface]
+    var animeshRecords: [WorldAnimeshRecord]
+    var selfAvatarPosition: SIMD3<Float>?
+    var selfAvatarLocalId: Int64?
+
+    init(
+        sceneVersion: Int64 = 0,
+        isConnected: Bool = true,
+        prims: [WorldRenderPrim] = [],
+        wornHuds: [WorldHudRef] = [],
+        hudTextureIds: [Int64: UUID] = [:],
+        terrainHeights: [Float] = [],
+        waterState: WorldWaterSurfaceState = .default,
+        waterPrims: [WorldWaterPrimSurface] = [],
+        animeshRecords: [WorldAnimeshRecord] = [],
+        selfAvatarPosition: SIMD3<Float>? = nil,
+        selfAvatarLocalId: Int64? = nil
+    ) {
+        self.sceneVersion = sceneVersion
+        self.isConnected = isConnected
+        self.prims = prims
+        self.wornHuds = wornHuds
+        self.hudTextureIds = hudTextureIds
+        self.terrainHeights = terrainHeights
+        self.waterState = waterState
+        self.waterPrims = waterPrims
+        self.animeshRecords = animeshRecords
+        self.selfAvatarPosition = selfAvatarPosition
+        self.selfAvatarLocalId = selfAvatarLocalId
+    }
+}
+
+/// One renderable 3D prim, avatar, or animesh object in the world scene.
 struct WorldRenderPrim: Equatable, Identifiable {
     var localId: Int64
+    var fullId: UUID?
+    var parentId: Int64
     var name: String
     var hoverText: String?
     var position: SIMD3<Float>
@@ -35,6 +220,16 @@ struct WorldRenderPrim: Equatable, Identifiable {
     var color: SIMD4<Float>
     var isAvatar: Bool
     var isScripted: Bool
+    var primParams: PrimParams
+    var sculptAssetId: UUID?
+    var sculptKind: PoseRiggedUnifyPolicy.SculptKind
+    var defaultTextureId: UUID?
+    var faceAppearances: [Int: WorldPrimFaceAppearance]
+    var isAnimesh: Bool
+    var isSelfAvatar: Bool
+    var isWaterPrim: Bool
+    var attachmentPoint: Int
+    var hasSkin: Bool
 
     var id: Int64 { localId }
 
@@ -47,9 +242,23 @@ struct WorldRenderPrim: Equatable, Identifiable {
         scale: SIMD3<Float> = SIMD3<Float>(1, 1, 1),
         color: SIMD4<Float> = SIMD4<Float>(0.78, 0.76, 0.72, 1.0),
         isAvatar: Bool = false,
-        isScripted: Bool = false
+        isScripted: Bool = false,
+        fullId: UUID? = nil,
+        parentId: Int64 = 0,
+        primParams: PrimParams = PrimParams(),
+        sculptAssetId: UUID? = nil,
+        sculptKind: PoseRiggedUnifyPolicy.SculptKind = .none,
+        defaultTextureId: UUID? = nil,
+        faceAppearances: [Int: WorldPrimFaceAppearance] = [:],
+        isAnimesh: Bool = false,
+        isSelfAvatar: Bool = false,
+        isWaterPrim: Bool = false,
+        attachmentPoint: Int = 0,
+        hasSkin: Bool = false
     ) {
         self.localId = localId
+        self.fullId = fullId
+        self.parentId = parentId
         self.name = name
         self.hoverText = hoverText
         self.position = position
@@ -58,6 +267,28 @@ struct WorldRenderPrim: Equatable, Identifiable {
         self.color = color
         self.isAvatar = isAvatar
         self.isScripted = isScripted
+        self.primParams = primParams
+        self.sculptAssetId = sculptAssetId
+        self.sculptKind = sculptKind
+        self.defaultTextureId = defaultTextureId
+        self.faceAppearances = faceAppearances
+        self.isAnimesh = isAnimesh
+        self.isSelfAvatar = isSelfAvatar
+        self.isWaterPrim = isWaterPrim
+        self.attachmentPoint = attachmentPoint
+        self.hasSkin = hasSkin
+    }
+
+    /// Resolve texture appearance for a specific face index.
+    func appearance(forFace faceIndex: Int) -> WorldPrimFaceAppearance {
+        if let explicit = faceAppearances[faceIndex] {
+            return explicit
+        }
+        return WorldPrimFaceAppearance(
+            faceIndex: faceIndex,
+            textureId: defaultTextureId,
+            color: color
+        )
     }
 }
 
@@ -174,6 +405,12 @@ protocol WorldRenderEngine: AnyObject {
     var hudLayout: WorldHudLayoutState { get }
     var skyConfig: WorldSkyConfig { get set }
     var scenePrims: [WorldRenderPrim] { get }
+    var hasLiveSceneSnapshot: Bool { get }
+    var terrainHeights: [Float] { get }
+    var waterState: WorldWaterSurfaceState { get }
+    var waterPrims: [WorldWaterPrimSurface] { get }
+    var animeshRecords: [WorldAnimeshRecord] { get }
+    var hudTextureIds: [Int64: UUID] { get }
     var cameraPose: WorldEngineCameraPose { get }
     var diagnosticsSnapshot: SceneDiagnosticsSnapshot { get }
 
@@ -212,6 +449,8 @@ protocol WorldRenderEngine: AnyObject {
     func updateMovementStep(locomotion: MovementLocomotionState, dt: Float)
     /// Synchronize live scene prims and worn HUDs from the session.
     func syncScene(prims: [WorldRenderPrim], wornHuds: [WorldHudRef])
+    /// Synchronize a full live session snapshot (prims, HUDs, terrain, water, animesh).
+    func syncLiveScene(_ snapshot: WorldLiveSceneSnapshot)
     /// Ray-pick at a viewport point (top-left origin, points).
     func pickObject(at point: SIMD2<Float>, viewportSize: SIMD2<Float>) -> WorldPickResult?
 }
@@ -343,6 +582,26 @@ struct WorldLitVertex: Equatable {
     var position: SIMD3<Float>
     var normal: SIMD3<Float>
     var color: SIMD4<Float>
+    var uv: SIMD2<Float>
+
+    init(
+        position: SIMD3<Float>,
+        normal: SIMD3<Float>,
+        color: SIMD4<Float>,
+        uv: SIMD2<Float> = .zero
+    ) {
+        self.position = position
+        self.normal = normal
+        self.color = color
+        self.uv = uv
+    }
+}
+
+/// One built renderable submesh for a single SL face.
+struct WorldBuiltSubmesh: Equatable {
+    var faceIndex: Int
+    var vertices: [WorldLitVertex]
+    var indices: [UInt32]
 }
 
 enum WorldProceduralGeometry {
@@ -407,7 +666,8 @@ enum WorldProceduralGeometry {
                 vertices.append(WorldLitVertex(
                     position: SIMD3<Float>(x, y, z),
                     normal: normal,
-                    color: color
+                    color: color,
+                    uv: SIMD2<Float>(Float(ix) / Float(n), Float(iy) / Float(n))
                 ))
             }
         }
@@ -429,9 +689,132 @@ enum WorldProceduralGeometry {
         return (vertices, indices)
     }
 
-    /// Generate a unit cube ([-0.5, 0.5]^3) with outward face normals for instanced/per-prim rendering.
+    /// Bilinearly sample a square region heightfield (`side x side`) at region `(x, y)` metres.
+    static func sampleHeightfield(
+        heights: [Float],
+        x: Float,
+        y: Float,
+        regionSizeMeters: Float = 256.0
+    ) -> Float? {
+        guard !heights.isEmpty else { return nil }
+        let side = Int(Double(heights.count).squareRoot())
+        guard side >= 2, side * side <= heights.count else {
+            return heights.first
+        }
+        let maxCoord = Float(side - 1)
+        let fx = min(max(x / max(regionSizeMeters, 1.0), 0.0), 1.0) * maxCoord
+        let fy = min(max(y / max(regionSizeMeters, 1.0), 0.0), 1.0) * maxCoord
+        let x0 = Int(floor(fx))
+        let y0 = Int(floor(fy))
+        let x1 = min(x0 + 1, side - 1)
+        let y1 = min(y0 + 1, side - 1)
+        let tx = fx - Float(x0)
+        let ty = fy - Float(y0)
+
+        let h00 = heights[y0 * side + x0]
+        let h10 = heights[y0 * side + x1]
+        let h01 = heights[y1 * side + x0]
+        let h11 = heights[y1 * side + x1]
+        let h0 = h00 + (h10 - h00) * tx
+        let h1 = h01 + (h11 - h01) * tx
+        return h0 + (h1 - h0) * ty
+    }
+
+    /// Build a dynamic terrain heightfield mesh from `currentRegionTerrainHeights`.
+    /// Downsamples dense 256x256 heightfields cleanly to `maxCellsPerSide` to stay
+    /// within mobile GPU vertex budgets while preserving exact region elevation.
+    static func buildHeightfieldTerrainMesh(
+        heights: [Float],
+        regionSizeMeters: Float = 256.0,
+        waterHeight: Float = Float(WaterFog.defaultWaterHeight),
+        maxCellsPerSide: Int = 96
+    ) -> (vertices: [WorldLitVertex], indices: [UInt32])? {
+        guard !heights.isEmpty else { return nil }
+        let side = Int(Double(heights.count).squareRoot())
+        guard side >= 2, side * side <= heights.count else { return nil }
+
+        let cells = min(max(side - 1, 2), max(maxCellsPerSide, 2))
+        let vertsPerSide = cells + 1
+        let stepMeters = regionSizeMeters / Float(cells)
+
+        func heightAt(_ gx: Int, _ gy: Int) -> Float {
+            let sx = min(max(gx, 0), cells)
+            let sy = min(max(gy, 0), cells)
+            let rx = Float(sx) * stepMeters
+            let ry = Float(sy) * stepMeters
+            return sampleHeightfield(
+                heights: heights,
+                x: rx,
+                y: ry,
+                regionSizeMeters: regionSizeMeters
+            ) ?? waterHeight
+        }
+
+        var vertices: [WorldLitVertex] = []
+        vertices.reserveCapacity(vertsPerSide * vertsPerSide)
+
+        for iy in 0..<vertsPerSide {
+            for ix in 0..<vertsPerSide {
+                let x = Float(ix) * stepMeters
+                let y = Float(iy) * stepMeters
+                let z = heightAt(ix, iy)
+
+                let hL = heightAt(ix - 1, iy)
+                let hR = heightAt(ix + 1, iy)
+                let hD = heightAt(ix, iy - 1)
+                let hU = heightAt(ix, iy + 1)
+                let dxSpan = stepMeters * (ix == 0 || ix == cells ? 1.0 : 2.0)
+                let dySpan = stepMeters * (iy == 0 || iy == cells ? 1.0 : 2.0)
+                let normal = simd_normalize(SIMD3<Float>(
+                    -(hR - hL) / max(dxSpan, 1e-3),
+                    -(hU - hD) / max(dySpan, 1e-3),
+                    1.0
+                ))
+
+                let color: SIMD4<Float>
+                if z < waterHeight - 0.5 {
+                    color = SIMD4<Float>(0.52, 0.50, 0.40, 1.0) // Seabed
+                } else if z < waterHeight + 1.5 {
+                    color = SIMD4<Float>(0.74, 0.68, 0.52, 1.0) // Shore sand
+                } else if z < waterHeight + 16.0 {
+                    color = SIMD4<Float>(0.30, 0.53, 0.29, 1.0) // Grass
+                } else {
+                    color = SIMD4<Float>(0.50, 0.48, 0.46, 1.0) // Highland rock
+                }
+
+                vertices.append(WorldLitVertex(
+                    position: SIMD3<Float>(x, y, z),
+                    normal: normal,
+                    color: color,
+                    uv: SIMD2<Float>(Float(ix) / Float(cells), Float(iy) / Float(cells))
+                ))
+            }
+        }
+
+        var indices: [UInt32] = []
+        indices.reserveCapacity(cells * cells * 6)
+        for iy in 0..<cells {
+            for ix in 0..<cells {
+                let row0 = UInt32(iy * vertsPerSide + ix)
+                let row1 = UInt32((iy + 1) * vertsPerSide + ix)
+                indices.append(row0)
+                indices.append(row0 + 1)
+                indices.append(row1 + 1)
+                indices.append(row0)
+                indices.append(row1 + 1)
+                indices.append(row1)
+            }
+        }
+        return (vertices, indices)
+    }
+
+    /// Generate a unit cube ([-0.5, 0.5]^3) with outward face normals and UVs.
     static func buildUnitCube() -> (vertices: [WorldLitVertex], indices: [UInt32]) {
         let white = SIMD4<Float>(1, 1, 1, 1)
+        let faceUvs: [SIMD2<Float>] = [
+            SIMD2<Float>(0, 0), SIMD2<Float>(1, 0),
+            SIMD2<Float>(1, 1), SIMD2<Float>(0, 1),
+        ]
         let faces: [(normal: SIMD3<Float>, corners: [SIMD3<Float>])] = [
             // +Z top
             (SIMD3<Float>(0, 0, 1), [
@@ -469,8 +852,13 @@ enum WorldProceduralGeometry {
         var indices: [UInt32] = []
         for (faceIdx, face) in faces.enumerated() {
             let base = UInt32(faceIdx * 4)
-            for corner in face.corners {
-                vertices.append(WorldLitVertex(position: corner, normal: face.normal, color: white))
+            for (cornerIdx, corner) in face.corners.enumerated() {
+                vertices.append(WorldLitVertex(
+                    position: corner,
+                    normal: face.normal,
+                    color: white,
+                    uv: faceUvs[cornerIdx]
+                ))
             }
             indices.append(contentsOf: [base, base + 1, base + 2, base, base + 2, base + 3])
         }
@@ -524,10 +912,338 @@ enum WorldProceduralGeometry {
     }
 }
 
+// MARK: - Per-Prim Geometry Builder (PrimVolume + cached mesh/sculpt)
+
+enum WorldPrimGeometryBuilder {
+    /// Convert a `PrimMesh` (from `PrimVolume.build` or cached mesh/sculpt supply)
+    /// into per-face `WorldBuiltSubmesh` batches ready for Metal buffer upload.
+    static func submeshes(from primMesh: PrimMesh) -> [WorldBuiltSubmesh] {
+        let white = SIMD4<Float>(1, 1, 1, 1)
+        var out: [WorldBuiltSubmesh] = []
+        out.reserveCapacity(primMesh.faces.count)
+
+        for face in primMesh.faces {
+            let vCount = face.vertexCount
+            guard vCount > 0 else { continue }
+            var vertices: [WorldLitVertex] = []
+            vertices.reserveCapacity(vCount)
+            for i in 0..<vCount {
+                let px = face.positions[i * 3]
+                let py = face.positions[i * 3 + 1]
+                let pz = face.positions[i * 3 + 2]
+                let nx = (i * 3 + 2 < face.normals.count) ? face.normals[i * 3] : 0
+                let ny = (i * 3 + 2 < face.normals.count) ? face.normals[i * 3 + 1] : 0
+                let nz = (i * 3 + 2 < face.normals.count) ? face.normals[i * 3 + 2] : 1
+                let u = (i * 2 + 1 < face.uvs.count) ? face.uvs[i * 2] : 0
+                let v = (i * 2 + 1 < face.uvs.count) ? face.uvs[i * 2 + 1] : 0
+                vertices.append(WorldLitVertex(
+                    position: SIMD3<Float>(px, py, pz),
+                    normal: SIMD3<Float>(nx, ny, nz),
+                    color: white,
+                    uv: SIMD2<Float>(u, v)
+                ))
+            }
+
+            let indices: [UInt32]
+            if face.indices.isEmpty {
+                indices = (0..<vCount).map { UInt32($0) }
+            } else {
+                indices = face.indices.compactMap { idx in
+                    (idx >= 0 && idx < vCount) ? UInt32(idx) : nil
+                }
+            }
+            guard indices.count >= 3 else { continue }
+            out.append(WorldBuiltSubmesh(
+                faceIndex: face.faceIndex,
+                vertices: vertices,
+                indices: indices
+            ))
+        }
+        return out
+    }
+
+    /// Build per-face submeshes for `prim`: prefers cached decoded mesh/sculpt
+    /// geometry from `meshSupply` when `prim.sculptAssetId` is supplied, and
+    /// falls back to parametric `PrimVolume.build(prim.primParams)`.
+    static func buildSubmeshes(
+        for prim: WorldRenderPrim,
+        meshSupply: WaterPrimMeshSupply? = nil
+    ) -> [WorldBuiltSubmesh] {
+        if let assetId = prim.sculptAssetId,
+           let cachedMesh = meshSupply?.peek(assetId: assetId) {
+            let built = submeshes(from: cachedMesh)
+            if !built.isEmpty {
+                return built
+            }
+        }
+        let parametric = PrimVolume.build(params: prim.primParams)
+        let built = submeshes(from: parametric)
+        if !built.isEmpty {
+            return built
+        }
+        let cube = WorldProceduralGeometry.buildUnitCube()
+        return [WorldBuiltSubmesh(faceIndex: 0, vertices: cube.vertices, indices: cube.indices)]
+    }
+}
+
+// MARK: - Avatar & Animesh Rig Builder (MeshSkinner + PoseRiggedUnifyPolicy)
+
+/// Pure-Swift articulated & skinned avatar/animesh geometry builder driven by
+/// `MeshSkinner` and `PoseRiggedUnifyPolicy`.
+enum WorldAvatarRigBuilder {
+    /// Articulated humanoid limb segment in local avatar space (feet at z = 0, head top at z ≈ 1.8).
+    private struct BodyPartSpec {
+        let name: String
+        let offset: SIMD3<Float>
+        let scale: SIMD3<Float>
+        let color: SIMD4<Float>
+        let params: PrimParams
+    }
+
+    /// CPU-skin a `MeshFace` using `MeshSkinner` palette matrices (with the PR #21
+    /// `unknownJointPaletteMatrix` rule for unknown joints).
+    static func skinFace(
+        _ face: MeshFace,
+        skin: MeshSkin,
+        pelvisMatrix: [Float],
+        jointMatrices: [Int: [Float]] = [:]
+    ) -> WorldBuiltSubmesh? {
+        let vCount = face.vertexCount
+        guard vCount > 0, !skin.inverseBind.isEmpty else { return nil }
+
+        let jointCount = skin.inverseBind.count
+        var palette: [[Float]] = []
+        palette.reserveCapacity(jointCount)
+        for j in 0..<jointCount {
+            if let known = jointMatrices[j], known.count >= 16 {
+                palette.append(MeshSkinner.mul4(known, MeshSkinner.mul4(skin.inverseBind[j], skin.bindShape)))
+            } else {
+                palette.append(MeshSkinner.unknownJointPaletteMatrix(
+                    skin: skin,
+                    pelvisMatrix: pelvisMatrix,
+                    jointIndex: j
+                ))
+            }
+        }
+
+        let weights = face.skinWeights
+        let joints = face.skinJoints
+        var vertices: [WorldLitVertex] = []
+        vertices.reserveCapacity(vCount)
+        let white = SIMD4<Float>(1, 1, 1, 1)
+
+        for i in 0..<vCount {
+            let px = face.positions[i * 3]
+            let py = face.positions[i * 3 + 1]
+            let pz = face.positions[i * 3 + 2]
+            let nx = (i * 3 + 2 < face.normals.count) ? face.normals[i * 3] : 0
+            let ny = (i * 3 + 2 < face.normals.count) ? face.normals[i * 3 + 1] : 0
+            let nz = (i * 3 + 2 < face.normals.count) ? face.normals[i * 3 + 2] : 1
+            let u = (i * 2 + 1 < face.uvs.count) ? face.uvs[i * 2] : 0
+            let v = (i * 2 + 1 < face.uvs.count) ? face.uvs[i * 2 + 1] : 0
+
+            var outPos = SIMD3<Float>(0, 0, 0)
+            var outNorm = SIMD3<Float>(0, 0, 0)
+            var totalWeight: Float = 0
+
+            if let weights, let joints, i * 4 + 3 < weights.count, i * 4 + 3 < joints.count {
+                for inf in 0..<4 {
+                    let w = weights[i * 4 + inf]
+                    guard w > 1e-5 else { continue }
+                    let jIdx = min(max(joints[i * 4 + inf], 0), jointCount - 1)
+                    let m = palette[jIdx]
+                    outPos += transformPoint(m, px, py, pz) * w
+                    outNorm += transformVector(m, nx, ny, nz) * w
+                    totalWeight += w
+                }
+            }
+
+            if totalWeight <= 1e-5 {
+                let m = palette[0]
+                outPos = transformPoint(m, px, py, pz)
+                outNorm = transformVector(m, nx, ny, nz)
+            }
+            let nLen = simd_length(outNorm)
+            let finalNorm = nLen > 1e-5 ? (outNorm / nLen) : SIMD3<Float>(0, 0, 1)
+            vertices.append(WorldLitVertex(
+                position: outPos,
+                normal: finalNorm,
+                color: white,
+                uv: SIMD2<Float>(u, v)
+            ))
+        }
+
+        let indices: [UInt32] = face.indices.isEmpty
+            ? (0..<vCount).map { UInt32($0) }
+            : face.indices.compactMap { ($0 >= 0 && $0 < vCount) ? UInt32($0) : nil }
+        guard indices.count >= 3 else { return nil }
+        return WorldBuiltSubmesh(faceIndex: face.faceIndex, vertices: vertices, indices: indices)
+    }
+
+    /// Build an articulated multi-part humanoid rig (pelvis, torso, chest, head,
+    /// arms, legs) composed via `MeshSkinner.mul4` and `MeshSkinner.translation`
+    /// and governed by `PoseRiggedUnifyPolicy.fallbackPoseScaleZ`.
+    static func buildArticulatedAvatarRig(
+        heightMeters: Float = 1.8,
+        isAnimesh: Bool = false,
+        isFlying: Bool = false,
+        accentColor: SIMD4<Float> = SIMD4<Float>(0.24, 0.54, 0.84, 1.0)
+    ) -> (vertices: [WorldLitVertex], indices: [UInt32]) {
+        let resolvedHeight = PoseRiggedUnifyPolicy.fallbackPoseScaleZ(
+            isAnimesh: isAnimesh,
+            scaleZ: max(heightMeters, 0.5)
+        )
+        let s = resolvedHeight / 1.8
+        let pelvisMatrix = MeshSkinner.translation(0, 0, 0.94 * s)
+
+        let skinTone = SIMD4<Float>(0.88, 0.74, 0.64, 1.0)
+        let pantsColor = SIMD4<Float>(0.20, 0.24, 0.34, 1.0)
+        let bootColor = SIMD4<Float>(0.16, 0.16, 0.18, 1.0)
+        let shirtColor = accentColor
+
+        var cylinderParams = PrimParams()
+        cylinderParams.pathCurve = 0x10
+        cylinderParams.profileCurve = 0 // circle
+
+        var sphereParams = PrimParams()
+        sphereParams.pathCurve = 0x20
+        sphereParams.profileCurve = 5 // half-circle (sphere)
+
+        let armZOffset: Float = isFlying ? 0.28 * s : 0.22 * s
+        let legZOffset: Float = isFlying ? -0.34 * s : -0.44 * s
+
+        let parts: [BodyPartSpec] = [
+            // Pelvis
+            BodyPartSpec(name: "mPelvis", offset: SIMD3<Float>(0, 0, 0), scale: SIMD3<Float>(0.26 * s, 0.34 * s, 0.20 * s), color: pantsColor, params: cylinderParams),
+            // Torso / Chest
+            BodyPartSpec(name: "mChest", offset: SIMD3<Float>(0, 0, 0.28 * s), scale: SIMD3<Float>(0.28 * s, 0.42 * s, 0.42 * s), color: shirtColor, params: cylinderParams),
+            // Neck + Head
+            BodyPartSpec(name: "mHead", offset: SIMD3<Float>(0, 0, 0.64 * s), scale: SIMD3<Float>(0.24 * s, 0.22 * s, 0.26 * s), color: skinTone, params: sphereParams),
+            // Left & Right Arms
+            BodyPartSpec(name: "mShoulderLeft", offset: SIMD3<Float>(0, 0.27 * s, armZOffset), scale: SIMD3<Float>(0.11 * s, 0.11 * s, 0.56 * s), color: shirtColor, params: cylinderParams),
+            BodyPartSpec(name: "mShoulderRight", offset: SIMD3<Float>(0, -0.27 * s, armZOffset), scale: SIMD3<Float>(0.11 * s, 0.11 * s, 0.56 * s), color: shirtColor, params: cylinderParams),
+            // Left & Right Legs
+            BodyPartSpec(name: "mHipLeft", offset: SIMD3<Float>(0, 0.10 * s, legZOffset), scale: SIMD3<Float>(0.14 * s, 0.14 * s, 0.72 * s), color: pantsColor, params: cylinderParams),
+            BodyPartSpec(name: "mHipRight", offset: SIMD3<Float>(0, -0.10 * s, legZOffset), scale: SIMD3<Float>(0.14 * s, 0.14 * s, 0.72 * s), color: pantsColor, params: cylinderParams),
+            // Left & Right Boots
+            BodyPartSpec(name: "mFootLeft", offset: SIMD3<Float>(0.04 * s, 0.10 * s, -0.84 * s), scale: SIMD3<Float>(0.24 * s, 0.13 * s, 0.14 * s), color: bootColor, params: PrimParams()),
+            BodyPartSpec(name: "mFootRight", offset: SIMD3<Float>(0.04 * s, -0.10 * s, -0.84 * s), scale: SIMD3<Float>(0.24 * s, 0.13 * s, 0.14 * s), color: bootColor, params: PrimParams()),
+        ]
+
+        var allVertices: [WorldLitVertex] = []
+        var allIndices: [UInt32] = []
+
+        for part in parts {
+            let jointLocal = MeshSkinner.translation(part.offset.x, part.offset.y, part.offset.z)
+            let jointWorld = MeshSkinner.mul4(pelvisMatrix, jointLocal)
+            let partMesh = PrimVolume.build(params: part.params)
+            for face in partMesh.faces {
+                let baseVertex = UInt32(allVertices.count)
+                let vCount = face.vertexCount
+                for i in 0..<vCount {
+                    let lx = face.positions[i * 3] * part.scale.x
+                    let ly = face.positions[i * 3 + 1] * part.scale.y
+                    let lz = face.positions[i * 3 + 2] * part.scale.z
+                    let pos = transformPoint(jointWorld, lx, ly, lz)
+                    let nx = (i * 3 + 2 < face.normals.count) ? face.normals[i * 3] : 0
+                    let ny = (i * 3 + 2 < face.normals.count) ? face.normals[i * 3 + 1] : 0
+                    let nz = (i * 3 + 2 < face.normals.count) ? face.normals[i * 3 + 2] : 1
+                    let u = (i * 2 + 1 < face.uvs.count) ? face.uvs[i * 2] : 0
+                    let v = (i * 2 + 1 < face.uvs.count) ? face.uvs[i * 2 + 1] : 0
+                    allVertices.append(WorldLitVertex(
+                        position: pos,
+                        normal: SIMD3<Float>(nx, ny, nz),
+                        color: part.color,
+                        uv: SIMD2<Float>(u, v)
+                    ))
+                }
+                if face.indices.isEmpty {
+                    for i in 0..<vCount {
+                        allIndices.append(baseVertex + UInt32(i))
+                    }
+                } else {
+                    for idx in face.indices where idx >= 0 && idx < vCount {
+                        allIndices.append(baseVertex + UInt32(idx))
+                    }
+                }
+            }
+        }
+        return (allVertices, allIndices)
+    }
+
+    /// Evaluate whether an avatar or animesh object should be rendered via the
+    /// unified rigged/articulated pipeline using `PoseRiggedUnifyPolicy`.
+    static func riggedDecision(
+        for prim: WorldRenderPrim,
+        selfLocalId: Int64?,
+        cameraPosition: SIMD3<Float>,
+        useGpu: Bool = false,
+        jointCount: Int = 26
+    ) -> PoseRiggedUnifyPolicy.RiggedBuild? {
+        if prim.isAnimesh {
+            guard PoseRiggedUnifyPolicy.tracksAnimesh(sculpt: prim.sculptKind) else {
+                return nil
+            }
+            let dist = simd_length(prim.position - cameraPosition)
+            return PoseRiggedUnifyPolicy.riggedBuild(
+                objectLocalId: prim.localId,
+                objectScaleZ: prim.scale.z,
+                ownerAvatarLocalId: nil,
+                ownerScaleZ: nil,
+                selfLocalId: selfLocalId,
+                isSelfAttachment: false,
+                attachmentPointName: nil,
+                useGpu: useGpu,
+                jointCount: jointCount,
+                progressiveStreaming: true,
+                distance: dist
+            )
+        }
+        guard prim.isAvatar else { return nil }
+        let dist = simd_length(prim.position - cameraPosition)
+        return PoseRiggedUnifyPolicy.riggedBuild(
+            objectLocalId: prim.localId,
+            objectScaleZ: prim.scale.z,
+            ownerAvatarLocalId: prim.localId,
+            ownerScaleZ: prim.scale.z,
+            selfLocalId: selfLocalId,
+            isSelfAttachment: prim.isSelfAvatar,
+            attachmentPointName: nil,
+            useGpu: useGpu,
+            jointCount: jointCount,
+            progressiveStreaming: true,
+            distance: dist
+        )
+    }
+
+    private static func transformPoint(_ m: [Float], _ x: Float, _ y: Float, _ z: Float) -> SIMD3<Float> {
+        SIMD3<Float>(
+            m[0] * x + m[4] * y + m[8] * z + m[12],
+            m[1] * x + m[5] * y + m[9] * z + m[13],
+            m[2] * x + m[6] * y + m[10] * z + m[14]
+        )
+    }
+
+    private static func transformVector(_ m: [Float], _ x: Float, _ y: Float, _ z: Float) -> SIMD3<Float> {
+        SIMD3<Float>(
+            m[0] * x + m[4] * y + m[8] * z,
+            m[1] * x + m[5] * y + m[9] * z,
+            m[2] * x + m[6] * y + m[10] * z
+        )
+    }
+}
+
 // MARK: - Ray Picking (pure Swift)
 
 enum WorldSceneRayPicker {
-    /// Cast a ray from a viewport point (top-left origin, points) against scene prim AABBs.
+    private struct BoxHit {
+        var t: Float
+        var face: Int
+        var uv: SIMD2<Float>
+    }
+
+    /// Cast a ray from a viewport point (top-left origin, points) against scene prim OBBs,
+    /// returning exact hit face index (SL box convention 0..5) and local UV/ST coordinates.
     static func pickPrim(
         at point: SIMD2<Float>,
         viewportSize: SIMD2<Float>,
@@ -549,7 +1265,7 @@ enum WorldSceneRayPicker {
             fwd + right * (ndcX * aspect * tanHalf) + camUp * (ndcY * tanHalf)
         )
 
-        var bestHit: (prim: WorldRenderPrim, t: Float)?
+        var bestHit: (prim: WorldRenderPrim, hit: BoxHit)?
         for prim in prims {
             let half = SIMD3<Float>(
                 max(prim.scale.x * 0.5, 0.2),
@@ -560,25 +1276,25 @@ enum WorldSceneRayPicker {
             let localOrigin = invRot.act(pose.eye - prim.position)
             let localDir = invRot.act(rayDir)
 
-            if let t = intersectAABB(origin: localOrigin, dir: localDir, halfExtents: half),
-               t >= WorldCameraMath.nearPlaneMeters {
-                if bestHit == nil || t < bestHit!.t {
-                    bestHit = (prim, t)
+            if let boxHit = intersectAABB(origin: localOrigin, dir: localDir, halfExtents: half),
+               boxHit.t >= WorldCameraMath.nearPlaneMeters {
+                if bestHit == nil || boxHit.t < bestHit!.hit.t {
+                    bestHit = (prim, boxHit)
                 }
             }
         }
 
-        guard let hit = bestHit else { return nil }
+        guard let best = bestHit else { return nil }
         return WorldPickResult(
-            localId: hit.prim.localId,
-            label: hit.prim.name,
+            localId: best.prim.localId,
+            label: best.prim.name,
             isHudPrim: false,
-            isAvatar: hit.prim.isAvatar,
-            face: 0,
-            uv: SIMD2<Float>(0.5, 0.5),
-            st: SIMD2<Float>(0.5, 0.5),
-            worldPosition: pose.eye + rayDir * hit.t,
-            distanceMeters: hit.t
+            isAvatar: best.prim.isAvatar,
+            face: best.hit.face,
+            uv: best.hit.uv,
+            st: best.hit.uv,
+            worldPosition: pose.eye + rayDir * best.hit.t,
+            distanceMeters: best.hit.t
         )
     }
 
@@ -586,9 +1302,12 @@ enum WorldSceneRayPicker {
         origin: SIMD3<Float>,
         dir: SIMD3<Float>,
         halfExtents: SIMD3<Float>
-    ) -> Float? {
+    ) -> BoxHit? {
         var tMin: Float = 0.0
         var tMax: Float = WorldCameraMath.farPlaneMeters
+        var hitAxis = 2
+        var hitSign: Float = 1.0
+
         for axis in 0..<3 {
             let o = origin[axis]
             let d = dir[axis]
@@ -598,13 +1317,44 @@ enum WorldSceneRayPicker {
             } else {
                 var t1 = (-h - o) / d
                 var t2 = (h - o) / d
-                if t1 > t2 { swap(&t1, &t2) }
-                tMin = max(tMin, t1)
+                var sign: Float = -1.0
+                if t1 > t2 {
+                    swap(&t1, &t2)
+                    sign = 1.0
+                }
+                if t1 > tMin {
+                    tMin = t1
+                    hitAxis = axis
+                    hitSign = sign
+                }
                 tMax = min(tMax, t2)
                 if tMin > tMax { return nil }
             }
         }
-        return tMin
+
+        let localHit = origin + dir * tMin
+        let nx = min(max((localHit.x / max(halfExtents.x, 1e-4)) * 0.5 + 0.5, 0), 1)
+        let ny = min(max((localHit.y / max(halfExtents.y, 1e-4)) * 0.5 + 0.5, 0), 1)
+        let nz = min(max((localHit.z / max(halfExtents.z, 1e-4)) * 0.5 + 0.5, 0), 1)
+
+        // SL box face convention: 0 = +Z top, 1 = +Y north, 2 = +X east, 3 = -Y south, 4 = -X west, 5 = -Z bottom
+        let face: Int
+        let uv: SIMD2<Float>
+        switch (hitAxis, hitSign > 0) {
+        case (2, true):
+            face = 0; uv = SIMD2<Float>(nx, ny)
+        case (1, true):
+            face = 1; uv = SIMD2<Float>(1.0 - nx, nz)
+        case (0, true):
+            face = 2; uv = SIMD2<Float>(ny, nz)
+        case (1, false):
+            face = 3; uv = SIMD2<Float>(nx, nz)
+        case (0, false):
+            face = 4; uv = SIMD2<Float>(1.0 - ny, nz)
+        default:
+            face = 5; uv = SIMD2<Float>(nx, 1.0 - ny)
+        }
+        return BoxHit(t: tMin, face: face, uv: uv)
     }
 }
 
@@ -629,6 +1379,14 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     private(set) var hudLayout = WorldHudLayoutState()
     var skyConfig = WorldSkyConfig()
     private(set) var scenePrims: [WorldRenderPrim] = WorldProceduralGeometry.starterRegionPrims()
+    private(set) var hasLiveSceneSnapshot: Bool = false
+    private(set) var terrainHeights: [Float] = []
+    private(set) var waterState: WorldWaterSurfaceState = .default
+    private(set) var waterPrims: [WorldWaterPrimSurface] = []
+    private(set) var animeshRecords: [WorldAnimeshRecord] = []
+    private(set) var hudTextureIds: [Int64: UUID] = [:]
+    private(set) var selfAvatarLocalId: Int64? = nil
+    private(set) var lastSyncedSceneVersion: Int64 = -1
 
     /// Measured FPS supplied by the concrete renderer subclass.
     var measuredFps: Int = 0
@@ -654,13 +1412,25 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     }
 
     var diagnosticsSnapshot: SceneDiagnosticsSnapshot {
-        let records = scenePrims.map { prim in
-            DiagnosticDrawnRecord(
+        let records = scenePrims.map { prim -> DiagnosticDrawnRecord in
+            let kind: String
+            let skinning: String
+            if prim.isAvatar {
+                kind = "avatar"
+                skinning = "cpu"
+            } else if prim.isAnimesh && PoseRiggedUnifyPolicy.tracksAnimesh(sculpt: prim.sculptKind) {
+                kind = "animesh"
+                skinning = "cpu"
+            } else {
+                kind = prim.sculptAssetId != nil ? "mesh" : "prim"
+                skinning = "rigid"
+            }
+            return DiagnosticDrawnRecord(
                 localId: prim.localId,
-                geometryKind: prim.isAvatar ? "avatar" : "prim",
+                geometryKind: kind,
                 meshLod: nil,
-                skinningMode: "rigid",
-                faceCount: 6
+                skinningMode: skinning,
+                faceCount: max(prim.faceAppearances.count, 1)
             )
         }
         let avatarCount = scenePrims.filter(\.isAvatar).count
@@ -787,7 +1557,11 @@ class BaseWorldRenderEngine: WorldRenderEngine {
             }
         }
 
-        let groundZ = WorldProceduralGeometry.terrainHeight(x: avatarPosition.x, y: avatarPosition.y)
+        let groundZ = WorldProceduralGeometry.sampleHeightfield(
+            heights: terrainHeights,
+            x: avatarPosition.x,
+            y: avatarPosition.y
+        ) ?? WorldProceduralGeometry.terrainHeight(x: avatarPosition.x, y: avatarPosition.y)
         if isFlying || locomotion.isFlying {
             if locomotion.up != 0 {
                 avatarPosition.z = min(max(avatarPosition.z + Float(locomotion.up) * 4.0 * safeDt, groundZ), 4096.0)
@@ -800,13 +1574,40 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     }
 
     func syncScene(prims: [WorldRenderPrim], wornHuds: [WorldHudRef]) {
-        if !prims.isEmpty {
+        if hasLiveSceneSnapshot || !prims.isEmpty {
             scenePrims = prims
         }
         hudLayout.wornHuds = wornHuds
         if let displayed = hudLayout.displayedHudId,
            !wornHuds.contains(where: { $0.localId == displayed }) {
             hudLayout.selectHud(localId: nil)
+        }
+        onVirtualNodesInvalidated?()
+    }
+
+    func syncLiveScene(_ snapshot: WorldLiveSceneSnapshot) {
+        if snapshot.isConnected {
+            hasLiveSceneSnapshot = true
+            scenePrims = snapshot.prims
+        } else if !snapshot.prims.isEmpty {
+            scenePrims = snapshot.prims
+        }
+        lastSyncedSceneVersion = snapshot.sceneVersion
+        hudLayout.wornHuds = snapshot.wornHuds
+        hudTextureIds = snapshot.hudTextureIds
+        if let displayed = hudLayout.displayedHudId,
+           !snapshot.wornHuds.contains(where: { $0.localId == displayed }) {
+            hudLayout.selectHud(localId: nil)
+        }
+        if !snapshot.terrainHeights.isEmpty {
+            terrainHeights = snapshot.terrainHeights
+        }
+        waterState = snapshot.waterState
+        waterPrims = snapshot.waterPrims
+        animeshRecords = snapshot.animeshRecords
+        selfAvatarLocalId = snapshot.selfAvatarLocalId
+        if let selfPos = snapshot.selfAvatarPosition {
+            avatarPosition = selfPos
         }
         onVirtualNodesInvalidated?()
     }
@@ -847,9 +1648,10 @@ class BaseWorldRenderEngine: WorldRenderEngine {
 // MARK: - Backend Selection Helper
 
 /// Resolves the effective backend + `RenderBackendStatus` when constructing a
-/// native MetalKit engine. Because Filament C++ is not yet linked on iOS, a
-/// request for `.metal` records a clear fallback status to `.metalReduced` when
-/// using the native MetalKit renderer so Settings and the fallback banner stay honest.
+/// native MetalKit engine. Metal 3 devices requesting `.metal` run at full
+/// 60 FPS native resolution without fallback; pre-Metal-3 or Metal-unavailable
+/// devices downgrade to `.metalReduced` with `fallbackOccurred = true` and a
+/// populated `fallbackReason` so `renderFallbackBanner` displays accurately.
 enum WorldRenderBackendResolver {
     static func resolveForMetalKit(
         requested: RenderBackend,
@@ -863,15 +1665,7 @@ enum WorldRenderBackendResolver {
             return (preFlight.activeBackend, preFlight)
         }
         if requested == .metal {
-            let status = RenderBackendStatus(
-                requestedBackend: .metal,
-                activeBackend: .metalReduced,
-                capability: capability,
-                fallbackOccurred: false,
-                fallbackReason: nil,
-                noticeDismissed: false
-            )
-            return (.metalReduced, status)
+            return (.metal, preFlight)
         }
         return (.metalReduced, preFlight)
     }

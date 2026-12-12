@@ -265,7 +265,7 @@ enum WaterFog {
         fragPos: [Double], eyePos: [Double], waterHeight: Double,
         density: Double, ks: Double, fogColor: [Double]
     ) -> Fog {
-        let view = normalized([
+        let view = SceneMath.normalized([
             fragPos[0] - eyePos[0],
             fragPos[1] - eyePos[1],
             fragPos[2] - eyePos[2],
@@ -322,12 +322,6 @@ enum WaterFog {
             color[1] * fog.alpha + fog.rgb[1],
             color[2] * fog.alpha + fog.rgb[2],
         ]
-    }
-
-    private static func normalized(_ v: [Double]) -> [Double] {
-        let n = sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])
-        guard n > 1e-12 else { return [0, 0, 1] }
-        return [v[0] / n, v[1] / n, v[2] / n]
     }
 
     private static func length(_ v: [Double]) -> Double {

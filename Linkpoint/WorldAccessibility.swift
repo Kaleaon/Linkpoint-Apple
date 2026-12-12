@@ -564,9 +564,9 @@ enum WorldSceneNodeBuilder {
         let viewWidth = viewSize.width
         let viewHeight = viewSize.height
         guard viewWidth > 0 && viewHeight > 0 else { return [] }
-        let fwd = normalize(pose.center - pose.eye)
-        let right = normalize(cross(fwd, pose.up))
-        let camUp = normalize(cross(right, fwd))
+        let fwd = SceneMath.normalized(pose.center - pose.eye)
+        let right = SceneMath.normalized(simd_cross(fwd, pose.up))
+        let camUp = SceneMath.normalized(simd_cross(right, fwd))
         let halfFov = (pose.fovDegrees * 0.5).clamped(to: 5...85)
         let tanHalfFov = tan(halfFov * .pi / 180)
         let safeAspect = max(Float(viewWidth / viewHeight), 0.2)
@@ -578,7 +578,7 @@ enum WorldSceneNodeBuilder {
 
         for target in targets {
             let relCenter = target.worldPos - pose.eye
-            let centerDepth = dot(relCenter, fwd)
+            let centerDepth = simd_dot(relCenter, fwd)
             if centerDepth <= cameraNear { continue }
 
             let half: SIMD3<Float>
@@ -604,11 +604,11 @@ enum WorldSceneNodeBuilder {
                         let worldCorner = target.worldPos
                             + target.worldRot.act(SIMD3<Float>(sx * half.x, sy * half.y, sz * half.z))
                         let v = worldCorner - pose.eye
-                        let zCam = dot(v, fwd)
+                        let zCam = simd_dot(v, fwd)
                         if zCam <= cameraNear { continue }
                         anyInFront = true
-                        let ndcX = dot(v, right) / (zCam * safeAspect * tanHalfFov)
-                        let ndcY = dot(v, camUp) / (zCam * tanHalfFov)
+                        let ndcX = simd_dot(v, right) / (zCam * safeAspect * tanHalfFov)
+                        let ndcY = simd_dot(v, camUp) / (zCam * tanHalfFov)
                         let px = CGFloat((ndcX + 1) * 0.5) * viewWidth
                         let py = CGFloat((1 - ndcY) * 0.5) * viewHeight
                         minPx = min(minPx, px)
@@ -623,8 +623,8 @@ enum WorldSceneNodeBuilder {
                 continue
             }
 
-            let centerNdcX = dot(relCenter, right) / (centerDepth * safeAspect * tanHalfFov)
-            let centerNdcY = dot(relCenter, camUp) / (centerDepth * tanHalfFov)
+            let centerNdcX = simd_dot(relCenter, right) / (centerDepth * safeAspect * tanHalfFov)
+            let centerNdcY = simd_dot(relCenter, camUp) / (centerDepth * tanHalfFov)
             if abs(centerNdcX) > 1.15 || abs(centerNdcY) > 1.15 { continue }
 
             let cx = CGFloat((centerNdcX + 1) * 0.5) * viewWidth
@@ -659,25 +659,6 @@ enum WorldSceneNodeBuilder {
                 hitPriority: -target.distMeters))
         }
         return out
-    }
-
-    // MARK: Vector helpers (WorldRenderer.kt:999-1017)
-
-    private static func dot(_ a: SIMD3<Float>, _ b: SIMD3<Float>) -> Float {
-        a.x * b.x + a.y * b.y + a.z * b.z
-    }
-
-    private static func cross(_ a: SIMD3<Float>, _ b: SIMD3<Float>) -> SIMD3<Float> {
-        SIMD3<Float>(
-            a.y * b.z - a.z * b.y,
-            a.z * b.x - a.x * b.z,
-            a.x * b.y - a.y * b.x)
-    }
-
-    private static func normalize(_ v: SIMD3<Float>) -> SIMD3<Float> {
-        let len = (v.x * v.x + v.y * v.y + v.z * v.z).squareRoot()
-        guard len > 1e-6 else { return SIMD3<Float>(1, 0, 0) }
-        return v / len
     }
 }
 

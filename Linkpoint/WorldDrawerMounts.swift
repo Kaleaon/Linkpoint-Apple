@@ -105,6 +105,9 @@ struct WorldDrawerMount: View {
     var onCycleCameraMode: () -> Void = {}
     /// Quick-Touch chip tapped. Host callback.
     var onToggleQuickTouch: () -> Void = {}
+    /// Optional dedicated Build Studio callback; when nil, `.buildStudio`
+    /// taps fall through to `onSelectToolItem`.
+    var onOpenBuildStudio: (() -> Void)? = nil
 
     var body: some View {
         Group {
@@ -121,7 +124,14 @@ struct WorldDrawerMount: View {
                 case .toolsMenu:
                     WorldToolsMenu(
                         cockpit: cockpit,
-                        onSelectItem: onSelectToolItem,
+                        onSelectItem: { item in
+                            if item == .buildStudio, let onOpenBuildStudio {
+                                cockpit.closeTool()
+                                onOpenBuildStudio()
+                            } else {
+                                onSelectToolItem(item)
+                            }
+                        },
                         onCycleCameraMode: onCycleCameraMode,
                         onToggleQuickTouch: onToggleQuickTouch,
                         onClose: { cockpit.closeTool() }
