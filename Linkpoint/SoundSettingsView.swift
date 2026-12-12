@@ -8,12 +8,27 @@
 import SwiftUI
 
 struct SoundSettingsView: View {
+    var embeddedInNavigationStack: Bool = false
     @EnvironmentObject private var bridge: SessionBridge
     @Environment(\.dismiss) private var dismiss
     @State private var showingVoiceMixer = false
 
     var body: some View {
-        NavigationStack {
+        if embeddedInNavigationStack {
+            settingsList
+        } else {
+            NavigationStack {
+                settingsList
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { dismiss() }
+                        }
+                    }
+            }
+        }
+    }
+
+    private var settingsList: some View {
             List {
                 // Direct entry to VoiceMixerView
                 Section("Voice") {
@@ -133,15 +148,9 @@ struct SoundSettingsView: View {
                 }
             }
             .navigationTitle(MoreScreen.sound.label)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                }
-            }
             .sheet(isPresented: $showingVoiceMixer) {
                 VoiceMixerView()
                     .environmentObject(bridge)
             }
-        }
     }
 }

@@ -556,6 +556,11 @@ struct WaterPrimRendererEntry {
     /// prim's surface to the underwater variant while this is
     /// true, unless the description sets `U0`.
     var underwater: Bool
+    /// Optional monotonic generation counter for `geometry` and `walls`.
+    /// When non-nil and matching the previously synced generation for this
+    /// prim, `WaterPrimRenderer.sync` skips O(V) position/wall array
+    /// comparisons.
+    var geometryGeneration: UInt64? = nil
 }
 
 /// What the world view supplies per marked object on the
@@ -583,6 +588,182 @@ struct WaterPrimDrawSupply {
     /// the linkset chain).
     var worldPosition: CameraVec3
     var worldRotation: CameraQuat
+    /// Optional monotonic mesh revision (e.g. from `WaterPrimMeshSupply.revision(for:)`)
+    /// so `WaterPrimSyncCache` can detect asset replacement in O(1) time.
+    var meshRevision: UInt64? = nil
+}
+
+/// Input fingerprint for `WaterPrimSyncCache`: covers every input that
+/// affects a marked prim's plan, surface footprint, side walls, or
+/// displacer cut geometry.
+struct WaterPrimSyncFingerprint: Equatable {
+    var objectId: UUID?
+    var inputPosition: CameraVec3
+    var inputRotation: CameraQuat
+    var worldPosition: CameraVec3
+    var worldRotation: CameraQuat
+    var scale: CameraVec3
+    var params: PrimParams
+    var hasSculpt: Bool
+    var isFlexible: Bool
+    var face0Color: [Float]?
+    var settings: WaterPrimSettings
+    var eep: WaterPrimEepWater
+    var meshRevision: UInt64?
+}
+
+/// Cached plan and static geometry for one marked water/displacer prim.
+struct WaterPrimCachedSync {
+    var fingerprint: WaterPrimSyncFingerprint
+    var mesh: PrimMesh
+    var plan: WaterPrimPlan
+    var geometry: WaterPrimRender.WaterPrimSurfaceGeometry
+    var walls: WaterPrimRender.WaterPrimWallGeometry
+    var displacerCut: WaterPrimRender.WaterPrimDisplacerCutGeometry?
+    var localBounds: [Float]?
+    var geometryGeneration: UInt64
+}
+
+/// Per-session, per-object cache for `SessionBridge.syncWaterPrimDraws`.
+/// Reuses the computed `WaterPrimPlan`, `WaterPrimSurfaceGeometry`,
+/// `WaterPrimWallGeometry`, `WaterPrimDisplacerCutGeometry?`, local bounds,
+/// and geometry generation counter whenever a prim's inputs are unchanged.
+final class WaterPrimSyncCache {
+    private var entries: [UUID: WaterPrimCachedSync] = [:]
+    private var nextGeneration: UInt64 = 1
+
+    /// Number of cache misses that rebuilt plan + geometry since `clear()`.
+    private(set) var rebuildCount: Int = 0
+    /// Number of steady-state cache hits since `clear()`.
+    private(set) var cacheHitCount: Int = 0
+
+    /// Number of prims currently cached.
+    var count: Int { entries.count }
+
+    /// Return the cached plan and geometry for `objectId` when all inputs
+    /// match, or rebuild and store a fresh entry with a bumped
+    /// `geometryGeneration`.
+    func resolve(
+        objectId: UUID,
+        supply: WaterPrimDrawSupply,
+        settings: WaterPrimSettings,
+        eep: WaterPrimEepWater
+    ) -> WaterPrimCachedSync {
+        let fingerprint = WaterPrimSyncFingerprint(
+            objectId: supply.input.objectId,
+            inputPosition: supply.input.position,
+            inputRotation: supply.input.rotation,
+            worldPosition: supply.worldPosition,
+            worldRotation: supply.worldRotation,
+            scale: supply.input.scale,
+            params: supply.input.params,
+            hasSculpt: supply.input.hasSculpt,
+            isFlexible: supply.input.isFlexible,
+            face0Color: supply.input.face0Color,
+            settings: settings,
+            eep: eep,
+            meshRevision: supply.meshRevision
+        )
+        if let cached = entries[objectId],
+           cached.fingerprint == fingerprint,
+           Self.meshMatches(cached: cached, incoming: supply.mesh, revision: supply.meshRevision) {
+            cacheHitCount += 1
+            return cached
+        }
+
+        let plan = WaterPrimRender.planFor(
+            supply.input, settings: settings, mesh: supply.mesh, eep: eep)
+        let geometry: WaterPrimRender.WaterPrimSurfaceGeometry
+        let walls: WaterPrimRender.WaterPrimWallGeometry
+        let displacerCut: WaterPrimRender.WaterPrimDisplacerCutGeometry?
+        let localBounds: [Float]?
+
+        switch plan {
+        case .displacer:
+            geometry = WaterPrimRender.WaterPrimSurfaceGeometry(positions: [], indexCount: 0)
+            walls = .empty
+            displacerCut = WaterPrimRender.displacerCut(
+                input: supply.input, settings: settings, mesh: supply.mesh,
+                worldPosition: supply.worldPosition,
+                worldRotation: supply.worldRotation)
+            localBounds = nil
+        case .water:
+            geometry = WaterPrimRender.surfaceFootprint(
+                plan: plan, mesh: supply.mesh,
+                worldPosition: supply.worldPosition,
+                worldRotation: supply.worldRotation,
+                scale: supply.input.scale)
+            if geometry.indexCount == 0 || geometry.indexCount > WaterPrimRenderer.maxIndexCount {
+                walls = .empty
+                localBounds = nil
+            } else {
+                walls = WaterPrimRender.wallGeometry(
+                    plan: plan, mesh: supply.mesh,
+                    worldPosition: supply.worldPosition,
+                    worldRotation: supply.worldRotation,
+                    scale: supply.input.scale)
+                localBounds = supply.mesh.bounds()
+            }
+            displacerCut = nil
+        case .notWater:
+            geometry = WaterPrimRender.WaterPrimSurfaceGeometry(positions: [], indexCount: 0)
+            walls = .empty
+            displacerCut = nil
+            localBounds = nil
+        }
+
+        let generation = nextGeneration
+        nextGeneration &+= 1
+        rebuildCount += 1
+        let cached = WaterPrimCachedSync(
+            fingerprint: fingerprint,
+            mesh: supply.mesh,
+            plan: plan,
+            geometry: geometry,
+            walls: walls,
+            displacerCut: displacerCut,
+            localBounds: localBounds,
+            geometryGeneration: generation
+        )
+        entries[objectId] = cached
+        return cached
+    }
+
+    func remove(objectId: UUID) {
+        entries.removeValue(forKey: objectId)
+    }
+
+    func prune(keeping liveIds: Set<UUID>) {
+        for key in entries.keys where !liveIds.contains(key) {
+            entries.removeValue(forKey: key)
+        }
+    }
+
+    func clear() {
+        entries.removeAll()
+        rebuildCount = 0
+        cacheHitCount = 0
+    }
+
+    private static func meshMatches(
+        cached: WaterPrimCachedSync,
+        incoming: PrimMesh,
+        revision: UInt64?
+    ) -> Bool {
+        if revision != nil {
+            return true
+        }
+        if cached.mesh === incoming {
+            return true
+        }
+        let sameStorage = cached.mesh.faces.withUnsafeBufferPointer { lhs in
+            incoming.faces.withUnsafeBufferPointer { rhs in
+                lhs.count == rhs.count && (lhs.count == 0 || lhs.baseAddress == rhs.baseAddress)
+            }
+        }
+        if sameStorage { return true }
+        return cached.mesh == incoming
+    }
 }
 
 /// One draw command for the Filament-on-Metal view: the footprint
@@ -682,6 +863,7 @@ final class WaterPrimRenderer {
         var wallUniforms: WaterPrimWallUniforms?
         var underwaterUniforms: WaterPrimUnderwaterUniforms
         var underwater: Bool
+        var geometryGeneration: UInt64? = nil
     }
 
     /// The USHORT index-buffer limit (the trunk skips footprints
@@ -703,6 +885,11 @@ final class WaterPrimRenderer {
     static let waveNormalScale: Float = WaterTurbulence.analyticNormalScale
 
     private(set) var prims: [UUID: DrawnPrim] = [:]
+
+    /// Number of times `sync` skipped O(V) position/wall array comparisons
+    /// because `entry.geometryGeneration` matched the previously synced
+    /// generation.
+    private(set) var geometryComparisonSkipCount: Int = 0
 
     /// Marked water prims currently drawn (the trunk's
     /// `WorldStats.waterPrims`).
@@ -866,7 +1053,11 @@ final class WaterPrimRenderer {
             keep.insert(id)
             let available = normalMapAvailable(entry.planNormalMapId)
             if var drawn = prims[id] {
-                if entry.geometry.positions != drawn.positions {
+                let sameGeneration = entry.geometryGeneration != nil
+                    && entry.geometryGeneration == drawn.geometryGeneration
+                if sameGeneration {
+                    geometryComparisonSkipCount += 1
+                } else if entry.geometry.positions != drawn.positions {
                     drawn.positions = entry.geometry.positions
                 }
                 drawn.uniforms = Self.resolveUniforms(
@@ -878,8 +1069,10 @@ final class WaterPrimRenderer {
                     useRefraction: refractionMapBound)
                 drawn.normalMapEnabled = available
                 drawn.appliedNormalMap = available ? entry.planNormalMapId : nil
-                Self.syncWall(&drawn, entry: entry, light: light, camera: camera)
+                Self.syncWall(&drawn, entry: entry, light: light, camera: camera,
+                              sameGeneration: sameGeneration)
                 Self.syncUnderwater(&drawn, entry: entry, light: light, camera: camera)
+                drawn.geometryGeneration = entry.geometryGeneration
                 prims[id] = drawn
             } else {
                 let uniforms = Self.resolveUniforms(
@@ -899,8 +1092,10 @@ final class WaterPrimRenderer {
                     wallUniforms: nil,
                     underwaterUniforms: Self.resolveUnderwaterUniforms(
                         entry: entry, light: light, camera: camera),
-                    underwater: Self.isUnderwaterEffect(entry: entry))
-                Self.syncWall(&drawn, entry: entry, light: light, camera: camera)
+                    underwater: Self.isUnderwaterEffect(entry: entry),
+                    geometryGeneration: entry.geometryGeneration)
+                Self.syncWall(&drawn, entry: entry, light: light, camera: camera,
+                              sameGeneration: false)
                 prims[id] = drawn
             }
         }
@@ -959,7 +1154,8 @@ final class WaterPrimRenderer {
         _ drawn: inout DrawnPrim,
         entry: WaterPrimRendererEntry,
         light: EnvironmentLight,
-        camera: [Float]
+        camera: [Float],
+        sameGeneration: Bool = false
     ) {
         let walls = entry.walls
         if walls.indexCount == 0 || walls.indexCount > Self.maxIndexCount {
@@ -967,7 +1163,7 @@ final class WaterPrimRenderer {
             drawn.wallUniforms = nil
             return
         }
-        if walls != drawn.walls {
+        if !sameGeneration && walls != drawn.walls {
             drawn.walls = walls
         }
         drawn.wallUniforms = Self.resolveWallUniforms(
@@ -1245,6 +1441,7 @@ final class WaterPrimRenderer {
         // the same way (cycle 118): the next world starts
         // analytic until the pass produces its first target.
         appliedRefractionMap = nil
+        geometryComparisonSkipCount = 0
     }
 }
 
