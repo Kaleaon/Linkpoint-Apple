@@ -4940,7 +4940,9 @@ final class SessionBridge: ObservableObject {
         // The core's own stamp (if any) replaces this mirror once
         // its `teleportSession` flow is observed (TODO(first-Xcode-build)).
         let name = landmarks().first { $0.id == id }?.name ?? id
-        teleportSession = teleportSessionStore.startTeleportSession(destination: name)
+        teleportSession = teleportSessionStore.startTeleportSession(
+            target: .landmark(id: id, name: name)
+        )
         session.teleportToLandmark(landmarkId: landmarkId)
     }
 
@@ -5039,7 +5041,7 @@ final class SessionBridge: ObservableObject {
         // Mirror cycle 15: stamp the shell-side session before the
         // core verb runs, as the base does (`ViewerSession.kt:1039`
         // — `startTeleportSession("Home")` before the request).
-        teleportSession = teleportSessionStore.startTeleportSession(destination: "Home")
+        teleportSession = teleportSessionStore.startTeleportSession(target: .home)
         session.teleportHome()
     }
 
@@ -5500,19 +5502,21 @@ final class SessionBridge: ObservableObject {
     }
 
     /// Teleport to a SLurl destination: stamps the shell-side
-    /// teleport session (destination = the SLurl display label),
-    /// mirroring `ViewerHost.confirmPendingTeleport`'s
-    /// `session.teleport(region, x, y, z)` call shape.
+    /// teleport session with the typed SLurl target and invokes the
+    /// core's region-coordinate `teleport(regionName:x:y:z:)` verb,
+    /// mirroring `ViewerHost.confirmPendingTeleport`.
     ///
-    /// TODO(first-Xcode-build): the live call — the core's
-    /// direct-handle `teleport(regionName:x:y:z:)` — has no pinned
-    /// Swift export yet (the direct-handle teleport verb; the same
-    /// gap `retryTeleport`'s named-region branch already records).
-    /// The freshly-started INITIATING session is left in place for
-    /// the live leg to drive, exactly as `retryTeleport` does.
+    /// TODO(first-Xcode-build): confirm the Kotlin/Native export
+    /// spelling of `teleport(regionName:x:y:z:)` against the built
+    /// framework header (see docs/TELEPORT-UI-IOS.md).
     func teleportToSlurlDestination(_ dest: SlurlDestination) {
-        teleportSession = teleportSessionStore.startTeleportSession(
-            destination: dest.toDisplayLabel()
+        guard case .connected = state, let session else { return }
+        teleportSession = teleportSessionStore.startTeleportSession(target: .slurl(dest))
+        session.teleport(
+            regionName: dest.region,
+            x: Float(dest.x),
+            y: Float(dest.y),
+            z: Float(dest.z)
         )
     }
 
@@ -5521,23 +5525,38 @@ final class SessionBridge: ObservableObject {
     /// connected to Second Life" and no async work is launched, so
     /// the post-call state is deterministic (the s203 flake fix).
     /// On the connected path a fresh session is started and the
-    /// matching verb re-invoked where one exists ("Home" →
-    /// `teleportHome()`); a named-region / landmark retry has no
-    /// Swift-side launch yet — no core `teleport(regionName:)` call
-    /// from Swift until the export is confirmed at first Xcode
-    /// build — so the freshly-started INITIATING session is left in
-    /// place for the live leg to drive. No-op when no teleport
-    /// session exists. See docs/TELEPORT-SESSION-IOS.md.
+    /// matching core verb re-invoked from the stored typed target
+    /// (home, landmark UUID, or SLurl region/coordinates). No-op
+    /// when no teleport session exists. See docs/TELEPORT-SESSION-IOS.md.
     func retryTeleport() {
         let connected: Bool
         if case .connected = state { connected = true } else { connected = false }
-        teleportSessionStore.retryTeleport(isConnected: connected) { [weak self] destination, _ in
-            guard let self else { return }
-            if destination.lowercased() == "home" {
-                self.session?.teleportHome()
-            }
+        teleportSessionStore.retryTeleport(isConnected: connected) { [weak self] target, _ in
+            guard let self, let target else { return }
+            self.dispatchCoreTeleport(for: target)
         }
         teleportSession = teleportSessionStore.session
+    }
+
+    /// Dispatch a typed teleport target to its matching core verb.
+    /// No-op when disconnected or if a stored landmark UUID cannot
+    /// be parsed.
+    private func dispatchCoreTeleport(for target: TeleportTarget) {
+        guard let session else { return }
+        switch target {
+        case .home:
+            session.teleportHome()
+        case .landmark(let id, _):
+            guard let landmarkId = Uuid.companion.parse(text: id) else { return }
+            session.teleportToLandmark(landmarkId: landmarkId)
+        case .slurl(let dest):
+            session.teleport(
+                regionName: dest.region,
+                x: Float(dest.x),
+                y: Float(dest.y),
+                z: Float(dest.z)
+            )
+        }
     }
 
     /// Clear the shell-side teleport session mirror and the core
@@ -5579,15 +5598,19 @@ final class SessionBridge: ObservableObject {
     /// header.
     func refreshTeleportSession() {
         guard let session else {
+            teleportSessionStore.clearSession()
             teleportSession = nil
             return
         }
         guard let core = session.teleportSession.value_ as? linkpoint_base.TeleportSessionState else {
+            teleportSessionStore.clearSession()
             teleportSession = nil
             return
         }
         let previousPhase = teleportSession?.phase
-        teleportSession = teleportSessionState(from: core)
+        let preservedTarget = teleportSession?.target ?? teleportSessionStore.session?.target
+        let mapped = teleportSessionState(from: core, target: preservedTarget)
+        teleportSession = teleportSessionStore.syncFromCore(mapped)
         // U-66 (D66.1): a completed teleport ends Director playback
         // (the camera returns to its pre-play view) — the track
         // never follows the avatar across regions.
@@ -5600,14 +5623,20 @@ final class SessionBridge: ObservableObject {
     /// one-to-one; millis become `Date(timeIntervalSince1970:
     /// millis / 1000)`. The core state carries no `attemptId` (the
     /// s236 epoch guard is not in the core yet), so the mirror is
-    /// stamped 0 — unstamped legacy, never a fabricated id. An
-    /// unrecognised core phase is a compile-time exhaustive-switch
-    /// failure, not a runtime guess: no phase is ever fabricated
-    /// from an unknown value.
-    private func teleportSessionState(from core: linkpoint_base.TeleportSessionState) -> TeleportSessionState {
+    /// stamped 0 — unstamped legacy, never a fabricated id. The
+    /// shell-side typed `target` is carried forward so retries keep
+    /// landmark UUIDs and SLurl coordinates. An unrecognised core
+    /// phase is a compile-time exhaustive-switch failure, not a
+    /// runtime guess: no phase is ever fabricated from an unknown
+    /// value.
+    private func teleportSessionState(
+        from core: linkpoint_base.TeleportSessionState,
+        target: TeleportTarget? = nil
+    ) -> TeleportSessionState {
         TeleportSessionState(
             active: core.active,
             destination: core.destination,
+            target: target,
             regionName: core.regionName,
             phase: teleportPhaseValue(from: core.phase),
             stepPercent: Int(core.stepPercent),

@@ -320,6 +320,13 @@ struct ConnectedView: View {
         return false
     }
 
+    /// Whether periodic teleport session polling should be active.
+    /// Flipping to `false` (on disconnect, cancel, or core auto-clear)
+    /// cancels the sheet's structured `.task(id:)` polling loop.
+    private var teleportPollActive: Bool {
+        isConnected && bridge.teleportSession != nil
+    }
+
     var body: some View {
         let baseStack = NavigationStack {
             ScrollView {
@@ -753,8 +760,20 @@ struct ConnectedView: View {
                         onCancel: { bridge.cancelTeleportSession() },
                         onDismiss: { bridge.cancelTeleportSession() }
                     )
-                    .onAppear {
+                    .task(id: teleportPollActive) {
+                        guard teleportPollActive else { return }
                         bridge.refreshTeleportSession()
+                        while !Task.isCancelled && isConnected && bridge.teleportSession != nil {
+                            do {
+                                try await Task.sleep(for: .milliseconds(250))
+                            } catch {
+                                break
+                            }
+                            guard !Task.isCancelled && isConnected && bridge.teleportSession != nil else {
+                                break
+                            }
+                            bridge.refreshTeleportSession()
+                        }
                     }
                 }
             }
@@ -863,6 +882,10 @@ struct SessionShellHost: View {
     private var isConnected: Bool {
         if case .connected = bridge.state { return true }
         return false
+    }
+
+    private var teleportPollActive: Bool {
+        isConnected && bridge.teleportSession != nil
     }
 
     private var compactBalanceText: String {
@@ -1108,8 +1131,20 @@ struct SessionShellHost: View {
                         onCancel: { bridge.cancelTeleportSession() },
                         onDismiss: { bridge.cancelTeleportSession() }
                     )
-                    .onAppear {
+                    .task(id: teleportPollActive) {
+                        guard teleportPollActive else { return }
                         bridge.refreshTeleportSession()
+                        while !Task.isCancelled && isConnected && bridge.teleportSession != nil {
+                            do {
+                                try await Task.sleep(for: .milliseconds(250))
+                            } catch {
+                                break
+                            }
+                            guard !Task.isCancelled && isConnected && bridge.teleportSession != nil else {
+                                break
+                            }
+                            bridge.refreshTeleportSession()
+                        }
                     }
                 }
             }
