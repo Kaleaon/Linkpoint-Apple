@@ -9,13 +9,13 @@
 import SwiftUI
 
 struct ViewerNoticeBannerView: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(\.linkpointTheme) private var theme
 
     var body: some View {
-        if !bridge.viewerNotices.isEmpty {
+        if !lifecycleStore.viewerNotices.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
-                ForEach(bridge.viewerNotices) { notice in
+                ForEach(lifecycleStore.viewerNotices) { notice in
                     HStack(alignment: .top, spacing: 12) {
                         Image(systemName: notice.isDisconnect
                               ? "wifi.slash"
@@ -36,7 +36,7 @@ struct ViewerNoticeBannerView: View {
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         Button(LocalizedStringKey("common.dismiss")) {
-                            bridge.dismissViewerNotice(id: notice.id)
+                            lifecycleStore.dismissViewerNotice(id: notice.id)
                         }
                         .buttonStyle(.bordered)
                         .frame(minHeight: 44)

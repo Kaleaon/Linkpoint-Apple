@@ -1,0 +1,526 @@
+// VoiceStore.swift — @MainActor @Observable domain store for voice gate
+// availability, spatial voice participants, moderator actions, real-time
+// replay=0 VoiceController.events self-mute notices, voice-processing
+// settings, and U-67 recording consent via RecordingConsentGateway.
+
+import Foundation
+import Observation
+
+@MainActor
+@Observable
+final class VoiceStore {
+    // MARK: - Voice Gate & Moderation State
+
+    private(set) var voiceAvailability: VoiceAvailability = .unknown
+    private(set) var voiceCallState: VoiceCallState = .idle
+    /// Computed alias for `microphoneMuted` (single source of truth).
+    var voiceMicrophoneMuted: Bool { microphoneMuted }
+    /// Single source of truth for local microphone mute state
+    /// (`VoiceParityPolicy.initialMicrophoneMuted`). Observed by all voice
+    /// controls — never duplicated in per-view `@State`.
+    private(set) var microphoneMuted: Bool = VoiceParityPolicy.initialMicrophoneMuted
+    private(set) var voiceSessionState: VoiceSessionStateValue = .idle
+    private(set) var voiceFailureMessage: String?
+    private(set) var isPushToTalkActive: Bool = false
+    private(set) var voiceListenOnly: Bool = false
+    private(set) var voiceAudioInterrupted: Bool = false
+    var voiceConnected: Bool { voiceSessionState == .connected }
+    var voiceConnecting: Bool { voiceSessionState == .connecting }
+    private(set) var voiceMicrophonePermissionDenied: Bool = false
+    private(set) var voiceActiveSpec: VoiceParityPolicy.Spec?
+    private(set) var voiceChannelLabel: String = "Not connected"
+    private(set) var voiceStatusMessage: String?
+    private(set) var voicePeerGains: [String: Float] = [:]
+    private(set) var soundAudioSettings: SoundAudioSettings = SoundAudioSettingsStore.load()
+    private(set) var isVoiceModerator: Bool = false
+    private(set) var voiceParticipants: [VoiceParticipantRow] = []
+    private(set) var voiceProcessingSettings: VoiceProcessingSettingsValue = .default
+    private(set) var selfModeratorMuted: Bool = false
+    private(set) var selfModeratorMutedNotice: String?
+    private(set) var voiceModerationStatus: String?
+
+    // MARK: - Recording Consent (U-67) via Typed Capability Gateway
+
+    @ObservationIgnored let recordingConsentGateway: any RecordingConsentGateway
+    private(set) var recordingConsent: Bool = RecordingConsent.defaultConsent
+    private(set) var nearbyRecordingConsent: [NearbyAvatarConsent] = []
+    private(set) var recordingConsentPush: RecordingConsentPushResult = .noSession
+
+    /// Single polarity mapping for the Privacy sheet toggle: ON <=> consent false.
+    var recordingConsentOptOut: Bool {
+        RecordingConsent.optOutToggleIsOn(forConsent: recordingConsent)
+    }
+
+    var optedOutNearbyCount: Int {
+        optedOutCount(nearby: nearbyRecordingConsent)
+    }
+
+    var recordingConsentCapabilityStatus: CapabilityAvailability {
+        recordingConsentGateway.capabilityStatus
+    }
+
+    var currentVoiceProcessingSettings: VoiceProcessingSettingsValue {
+        voiceProcessingSettings
+    }
+
+    // Account bindings & session state
+    @ObservationIgnored private var voiceProcessingAccount: (gridKey: String, name: String)?
+    @ObservationIgnored private var recordingConsentAccount: (gridKey: String, name: String)?
+    @ObservationIgnored private var hasActiveSession: Bool = false
+
+    // Session action callbacks (wired by SessionBridge)
+    @ObservationIgnored var onRefreshModerationContext: (() -> Bool)?
+    @ObservationIgnored var onTrustRankLabel: ((String) -> String)?
+    @ObservationIgnored var onModerateMute: ((String, @escaping (Bool) -> Void) -> Void)?
+    @ObservationIgnored var onModerateUnmute: ((String, @escaping (Bool) -> Void) -> Void)?
+    @ObservationIgnored var onModerateMuteAll: ((@escaping (Bool) -> Void) -> Void)?
+    @ObservationIgnored var onModerateUnmuteAll: ((@escaping (Bool) -> Void) -> Void)?
+    @ObservationIgnored var onSetPeerMuted: ((String, Bool) -> Void)?
+    @ObservationIgnored var onSetPeerGain: ((String, Float) -> Void)?
+    @ObservationIgnored var onLoadCoreVoiceProcessing: ((String?) -> Void)?
+    @ObservationIgnored var onApplyCoreVoiceProcessing: ((VoiceProcessingSettingsValue) -> Void)?
+    @ObservationIgnored var onJoinSpatialVoice: ((Int?, Bool) -> Void)?
+    @ObservationIgnored var onJoinGroupVoice: ((String, String, Bool) -> Void)?
+    @ObservationIgnored var onLeaveVoice: ((Bool, Bool) -> Void)?
+    @ObservationIgnored var onSetMicrophoneMuted: ((Bool) -> Void)?
+    @ObservationIgnored var onToggleMicrophoneMute: (() -> Void)?
+    @ObservationIgnored var onSetPushToTalk: ((Bool) -> Void)?
+    @ObservationIgnored var onSelfModeratorMuted: ((Bool) -> Void)?
+
+    init(recordingConsentGateway: any RecordingConsentGateway = PendingBaseRecordingConsentGateway()) {
+        self.recordingConsentGateway = recordingConsentGateway
+    }
+
+    // MARK: - Session Binding
+
+    func bindSession(gridKey: String, name: String) {
+        hasActiveSession = true
+        voiceProcessingAccount = (gridKey: gridKey, name: name)
+        loadVoiceProcessingSettings()
+        recordingConsentAccount = (gridKey: gridKey, name: name)
+        loadRecordingConsent()
+    }
+
+    // MARK: - Reactive Flow Intake (StateFlow + replay=0 SharedFlow)
+
+    func applyVoiceAvailability(_ availability: VoiceAvailability) {
+        voiceAvailability = availability
+    }
+
+    func updateVoiceSessionState(_ state: VoiceSessionStateValue, failure: String? = nil) {
+        voiceSessionState = state
+        if let failure {
+            voiceFailureMessage = failure
+            voiceStatusMessage = failure
+        } else if state != .failed {
+            voiceFailureMessage = nil
+        }
+        switch state {
+        case .idle:
+            voiceCallState = .idle
+        case .connecting:
+            voiceCallState = .connecting
+        case .connected:
+            voiceCallState = .connected
+        case .closing:
+            voiceCallState = .closing
+        case .closed:
+            voiceCallState = .closed
+        case .failed:
+            voiceCallState = .failed(voiceFailureMessage ?? "Voice connection failed")
+        }
+    }
+
+    func applyVoiceCallState(_ state: VoiceCallState) {
+        voiceCallState = state
+    }
+
+    func applyVoiceFailure(_ message: String?) {
+        voiceFailureMessage = message
+        if let message, !message.isEmpty {
+            voiceStatusMessage = message
+        }
+    }
+
+    func applyVoiceMicrophoneMuted(_ muted: Bool) {
+        microphoneMuted = muted
+    }
+
+    func applyVoiceMicrophonePermissionDenied(_ denied: Bool) {
+        voiceMicrophonePermissionDenied = denied
+    }
+
+    func applyVoiceListenOnly(_ listenOnly: Bool) {
+        voiceListenOnly = listenOnly
+    }
+
+    func applyVoiceAudioInterrupted(_ interrupted: Bool) {
+        voiceAudioInterrupted = interrupted
+    }
+
+    func applyPushToTalkActive(_ active: Bool) {
+        isPushToTalkActive = active
+    }
+
+    func applyVoiceActiveSpec(_ spec: VoiceParityPolicy.Spec?) {
+        voiceActiveSpec = spec
+    }
+
+    func applyVoiceChannelLabel(_ label: String) {
+        voiceChannelLabel = label
+    }
+
+    func applyVoiceStatusMessage(_ message: String?) {
+        voiceStatusMessage = message
+    }
+
+    func joinLocalVoice() {
+        joinSpatialVoice(parcelLocalId: nil, isIceRetry: false)
+    }
+
+    func joinSpatialVoice(parcelLocalId: Int? = nil, isIceRetry: Bool = false) {
+        guard hasActiveSession else {
+            voiceStatusMessage = "Connect to a region before joining voice."
+            return
+        }
+        if let handler = onJoinSpatialVoice {
+            handler(parcelLocalId, isIceRetry)
+        } else {
+            updateVoiceSessionState(.connecting)
+        }
+    }
+
+    func joinGroupVoice(groupId: String, groupName: String, isIceRetry: Bool = false) {
+        guard hasActiveSession else {
+            voiceStatusMessage = "Connect to a region before joining voice."
+            return
+        }
+        onJoinGroupVoice?(groupId, groupName, isIceRetry)
+    }
+
+    func leaveVoice(userInitiated: Bool = true, isDisconnect: Bool = false) {
+        if let handler = onLeaveVoice {
+            handler(userInitiated, isDisconnect)
+            return
+        }
+        isPushToTalkActive = false
+        voiceListenOnly = false
+        voiceActiveSpec = nil
+        voiceChannelLabel = "Not connected"
+        voiceFailureMessage = nil
+        if userInitiated {
+            voiceStatusMessage = "Left voice channel."
+        }
+        guard hasActiveSession else {
+            updateVoiceSessionState(.idle)
+            voiceParticipants = []
+            return
+        }
+        updateVoiceSessionState(.closing)
+    }
+
+    func setVoiceMicrophoneMuted(_ muted: Bool) {
+        setMicrophoneMuted(muted)
+    }
+
+    func toggleVoiceMicrophoneMute() {
+        toggleMicrophoneMute()
+    }
+
+    func setMicrophoneMuted(_ muted: Bool) {
+        if let handler = onSetMicrophoneMuted {
+            handler(muted)
+            return
+        }
+        guard !voiceListenOnly else {
+            microphoneMuted = true
+            isPushToTalkActive = false
+            return
+        }
+        microphoneMuted = muted
+        isPushToTalkActive = false
+    }
+
+    func toggleMicrophoneMute() {
+        if let handler = onToggleMicrophoneMute {
+            handler()
+            return
+        }
+        setMicrophoneMuted(!microphoneMuted)
+    }
+
+    func setPushToTalk(_ active: Bool) {
+        if let handler = onSetPushToTalk {
+            handler(active)
+            return
+        }
+        guard !voiceListenOnly else {
+            isPushToTalkActive = false
+            microphoneMuted = true
+            return
+        }
+        isPushToTalkActive = active
+        microphoneMuted = !active
+    }
+
+    func applyVoiceParticipants(_ participants: [VoiceParticipantRow]) {
+        voiceParticipants = participants.sorted { $0.displayName < $1.displayName }
+    }
+
+    /// Feed point for `VoiceEvent.SelfModeratorMuted` (`VoiceController.events`,
+    /// `replay = 0`). Subscribed before `session.connect` so moderator mute
+    /// banners display immediately without missed emissions.
+    func noteSelfModeratorMuted(_ muted: Bool) {
+        selfModeratorMuted = muted
+        selfModeratorMutedNotice = SelfModeratorMuteBanner.line(muted: muted)
+        if muted {
+            microphoneMuted = true
+            isPushToTalkActive = false
+        }
+        onSelfModeratorMuted?(muted)
+    }
+
+    func dismissSelfModeratorMuteNotice() {
+        selfModeratorMutedNotice = nil
+    }
+
+    // MARK: - Moderation Actions
+
+    func refreshModerationContext() {
+        guard hasActiveSession else {
+            isVoiceModerator = false
+            return
+        }
+        isVoiceModerator = onRefreshModerationContext?() ?? false
+    }
+
+    func trustRankLabel(for agentId: String) -> String {
+        guard hasActiveSession else { return TrustRankValue.visitor.label }
+        return onTrustRankLabel?(agentId) ?? TrustRankValue.visitor.label
+    }
+
+    func moderateMute(agentId: String, displayName: String) {
+        guard hasActiveSession, let handler = onModerateMute else {
+            voiceModerationStatus = VoiceModerationStatus.unavailable
+            return
+        }
+        handler(agentId) { [weak self] success in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.voiceModerationStatus = success
+                    ? VoiceModerationStatus.success(operand: .mute, displayName: displayName)
+                    : VoiceModerationStatus.unavailable
+                self.refreshModerationContext()
+            }
+        }
+    }
+
+    func moderateUnmute(agentId: String, displayName: String) {
+        guard hasActiveSession, let handler = onModerateUnmute else {
+            voiceModerationStatus = VoiceModerationStatus.unavailable
+            return
+        }
+        handler(agentId) { [weak self] success in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.voiceModerationStatus = success
+                    ? VoiceModerationStatus.success(operand: .unmute, displayName: displayName)
+                    : VoiceModerationStatus.unavailable
+                self.refreshModerationContext()
+            }
+        }
+    }
+
+    func moderateMuteAll() {
+        guard hasActiveSession, let handler = onModerateMuteAll else {
+            voiceModerationStatus = VoiceModerationStatus.unavailable
+            return
+        }
+        handler { [weak self] success in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.voiceModerationStatus = success
+                    ? VoiceModerationStatus.success(operand: .muteAll, displayName: "")
+                    : VoiceModerationStatus.unavailable
+                self.refreshModerationContext()
+            }
+        }
+    }
+
+    func moderateUnmuteAll() {
+        guard hasActiveSession, let handler = onModerateUnmuteAll else {
+            voiceModerationStatus = VoiceModerationStatus.unavailable
+            return
+        }
+        handler { [weak self] success in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.voiceModerationStatus = success
+                    ? VoiceModerationStatus.success(operand: .unmuteAll, displayName: "")
+                    : VoiceModerationStatus.unavailable
+                self.refreshModerationContext()
+            }
+        }
+    }
+
+    func setPeerMuted(agentId: String, muted: Bool) {
+        guard hasActiveSession else { return }
+        onSetPeerMuted?(agentId, muted)
+    }
+
+    /// Returns the stored per-speaker gain override (0.0...2.0, default 1.0).
+    func peerGain(for agentId: String) -> Float {
+        voicePeerGains[agentId] ?? VoiceSpeakerGain.defaultGain
+    }
+
+    /// Adjusts one speaker's volume via the server-side mixer `"ug"` gain map
+    /// without muting other residents.
+    func setPeerGain(agentId: String, gain: Float) {
+        let clamped = VoiceSpeakerGain.clamp(gain)
+        voicePeerGains[agentId] = clamped
+        guard hasActiveSession else { return }
+        onSetPeerGain?(agentId, clamped)
+    }
+
+    // MARK: - Master Audio Settings (SoundSettingsView)
+
+    func updateSoundAudioSettings(_ next: SoundAudioSettings) {
+        let clamped = next.clamped()
+        soundAudioSettings = clamped
+        SoundAudioSettingsStore.save(clamped)
+    }
+
+    func setMasterMuted(_ muted: Bool) {
+        var next = soundAudioSettings
+        next.masterMuted = muted
+        updateSoundAudioSettings(next)
+    }
+
+    func setMasterVolume(_ volume: Float) {
+        var next = soundAudioSettings
+        next.masterVolume = volume
+        updateSoundAudioSettings(next)
+    }
+
+    func setVoiceVolume(_ volume: Float) {
+        var next = soundAudioSettings
+        next.voiceVolume = volume
+        updateSoundAudioSettings(next)
+    }
+
+    func setParcelStreamVolume(_ volume: Float) {
+        var next = soundAudioSettings
+        next.parcelStreamVolume = volume
+        updateSoundAudioSettings(next)
+    }
+
+    func setEarsAtCamera(_ enabled: Bool) {
+        var next = soundAudioSettings
+        next.earsAtCamera = enabled
+        updateSoundAudioSettings(next)
+    }
+
+    // MARK: - Voice Processing Settings (U-62)
+
+    func applyVoiceProcessingSettings() {
+        guard hasActiveSession else { return }
+        onApplyCoreVoiceProcessing?(voiceProcessingSettings)
+    }
+
+    func loadVoiceProcessingSettings() {
+        guard let account = voiceProcessingAccount else { return }
+        let text = VoiceProcessingSettingsStore.load(gridKey: account.gridKey, name: account.name)
+        voiceProcessingSettings = VoiceProcessingSettingsValue.parse(text ?? "")
+        guard hasActiveSession else { return }
+        onLoadCoreVoiceProcessing?(text)
+        applyVoiceProcessingSettings()
+    }
+
+    func updateVoiceProcessingSettings(_ settings: VoiceProcessingSettingsValue) {
+        let clamped = settings.clamped()
+        voiceProcessingSettings = clamped
+        if let account = voiceProcessingAccount {
+            VoiceProcessingSettingsStore.save(clamped.serialize(), gridKey: account.gridKey, name: account.name)
+        }
+        applyVoiceProcessingSettings()
+    }
+
+    func setEchoCancellation(_ enabled: Bool) {
+        updateVoiceProcessingSettings(VoiceProcessingSettingsValue(
+            echoCancellation: enabled,
+            automaticGainControl: voiceProcessingSettings.automaticGainControl,
+            noiseSuppressionLevel: voiceProcessingSettings.noiseSuppressionLevel
+        ))
+    }
+
+    func setAutomaticGainControl(_ enabled: Bool) {
+        updateVoiceProcessingSettings(VoiceProcessingSettingsValue(
+            echoCancellation: voiceProcessingSettings.echoCancellation,
+            automaticGainControl: enabled,
+            noiseSuppressionLevel: voiceProcessingSettings.noiseSuppressionLevel
+        ))
+    }
+
+    func setNoiseSuppressionLevel(_ level: Int) {
+        updateVoiceProcessingSettings(VoiceProcessingSettingsValue(
+            echoCancellation: voiceProcessingSettings.echoCancellation,
+            automaticGainControl: voiceProcessingSettings.automaticGainControl,
+            noiseSuppressionLevel: level
+        ))
+    }
+
+    // MARK: - Recording Consent (U-67)
+
+    func loadRecordingConsent() {
+        guard let account = recordingConsentAccount else { return }
+        recordingConsent = RecordingConsentStore.load(
+            gridKey: account.gridKey, name: account.name
+        ) ?? RecordingConsent.defaultConsent
+        recordingConsentPush = pushRecordingConsent()
+    }
+
+    func setRecordingConsentOptOut(_ isOn: Bool) {
+        let consent = RecordingConsent.consent(forOptOutToggle: isOn)
+        recordingConsent = consent
+        if let account = recordingConsentAccount {
+            RecordingConsentStore.save(consent, gridKey: account.gridKey, name: account.name)
+        }
+        recordingConsentPush = pushRecordingConsent()
+    }
+
+    func pushRecordingConsent() -> RecordingConsentPushResult {
+        recordingConsentGateway.pushRecordingConsent(recordingConsent, hasSession: hasActiveSession)
+    }
+
+    func refreshNearbyRecordingConsent() {
+        nearbyRecordingConsent = recordingConsentGateway.nearbyRecordingConsent(hasSession: hasActiveSession)
+    }
+
+    // MARK: - Logout Reset
+
+    func resetForLogout() {
+        hasActiveSession = false
+        voiceAvailability = .unknown
+        updateVoiceSessionState(.idle)
+        microphoneMuted = VoiceParityPolicy.initialMicrophoneMuted
+        voiceFailureMessage = nil
+        isPushToTalkActive = false
+        voiceListenOnly = false
+        voiceAudioInterrupted = false
+        voiceMicrophonePermissionDenied = false
+        voiceActiveSpec = nil
+        voiceChannelLabel = "Not connected"
+        voiceStatusMessage = nil
+        voicePeerGains = [:]
+        voiceProcessingAccount = nil
+        isVoiceModerator = false
+        voiceParticipants = []
+        selfModeratorMuted = false
+        selfModeratorMutedNotice = nil
+        voiceModerationStatus = nil
+        recordingConsentAccount = nil
+        recordingConsent = RecordingConsent.defaultConsent
+        nearbyRecordingConsent = []
+        recordingConsentPush = .noSession
+    }
+}
