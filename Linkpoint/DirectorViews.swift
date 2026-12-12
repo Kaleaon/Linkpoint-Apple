@@ -56,6 +56,7 @@ struct DirectorView: View {
     @State private var selectedKeyframeId: String?
     /// The new-track name field.
     @State private var newTrackName = ""
+    @State private var pendingDestructiveAction: PendingDestructiveAction?
 
     private var isPlaybackActive: Bool {
         bridge.directorPlaybackState != .idle
@@ -85,6 +86,7 @@ struct DirectorView: View {
             bridge.directorStop()
         }
         .linkpointSheetChrome(title: "Director")
+        .destructiveConfirmation($pendingDestructiveAction)
     }
 
     // MARK: - Track
@@ -125,7 +127,15 @@ struct DirectorView: View {
                     Spacer()
                     Button("Delete", role: .destructive) {
                         if let name = bridge.directorTrack?.name {
-                            bridge.directorDeleteTrack(named: name)
+                            pendingDestructiveAction = PendingDestructiveAction(
+                                title: "Delete track \"\(name)\"?",
+                                message: "This permanently deletes the saved Director track \"\(name)\" and all of its keyframes.",
+                                confirmLabel: "Delete",
+                                confirmAccessibilityLabel: "Delete track \(name)",
+                                onConfirm: {
+                                    bridge.directorDeleteTrack(named: name)
+                                }
+                            )
                         }
                     }
                     .buttonStyle(.bordered)
