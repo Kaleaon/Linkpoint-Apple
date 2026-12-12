@@ -23,6 +23,7 @@ on:
       - "Linkpoint/**"
       - "LinkpointTests/**"
       - "Package.swift"
+      - "linkpoint-base.pin"
       - "scripts/**"
       - "materials/**"
       - ".github/workflows/appetize.yml"
@@ -31,6 +32,7 @@ on:
       - "Linkpoint/**"
       - "LinkpointTests/**"
       - "Package.swift"
+      - "linkpoint-base.pin"
       - "scripts/**"
       - "materials/**"
       - ".github/workflows/appetize.yml"
@@ -49,10 +51,18 @@ jobs:
         with:
           path: Linkpoint-Apple
 
-      - name: Check out linkpoint-base (sibling, for the XCFramework)
+      - name: Read and validate linkpoint-base pin
+        id: base-pin
+        run: |
+          PIN_SHA="$(sh Linkpoint-Apple/scripts/read-linkpoint-base-pin.sh Linkpoint-Apple/linkpoint-base.pin)"
+          echo "Pinned linkpoint-base SHA: $PIN_SHA"
+          echo "sha=$PIN_SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Check out linkpoint-base (pinned SHA, sibling for the XCFramework)
         uses: actions/checkout@v4
         with:
           repository: Kaleaon/linkpoint-base
+          ref: ${{ steps.base-pin.outputs.sha }}
           path: linkpoint-base
 
       - name: Set up JDK 17 (Kotlin/Native in linkpoint-base)
@@ -218,3 +228,98 @@ jobs:
           curl --fail-with-body --location --request POST "$URL" \
             --form "file=@build-appetize/Linkpoint.appetize.zip" \
             --form "platform=ios"
+
+  device-release:
+    name: Build unsigned iphoneos Release & verify ios-arm64
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - name: Check out Linkpoint-Apple
+        uses: actions/checkout@v4
+        with:
+          path: Linkpoint-Apple
+
+      - name: Read and validate linkpoint-base pin
+        id: base-pin
+        run: |
+          PIN_SHA="$(sh Linkpoint-Apple/scripts/read-linkpoint-base-pin.sh Linkpoint-Apple/linkpoint-base.pin)"
+          echo "Pinned linkpoint-base SHA: $PIN_SHA"
+          echo "sha=$PIN_SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Check out linkpoint-base (pinned SHA, sibling for dual-slice XCFramework)
+        uses: actions/checkout@v4
+        with:
+          repository: Kaleaon/linkpoint-base
+          ref: ${{ steps.base-pin.outputs.sha }}
+          path: linkpoint-base
+
+      - name: Set up JDK 17 (Kotlin/Native in linkpoint-base)
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Cache Gradle & Kotlin/Native toolchain
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.konan
+          key: ${{ runner.os }}-konan-gradle-device-${{ hashFiles('linkpoint-base/gradle/**', 'linkpoint-base/*.gradle.kts') }}
+          restore-keys: |
+            ${{ runner.os }}-konan-gradle-device-
+            ${{ runner.os }}-konan-gradle-
+
+      - name: Show Xcode and Swift versions
+        run: |
+          xcodebuild -version
+          swift --version
+
+      - name: Build dual-slice linkpoint_base XCFramework (ios-arm64 + ios-arm64-simulator)
+        working-directory: Linkpoint-Apple
+        run: sh scripts/build-linkpoint-base-xcframework.sh --with-device ../linkpoint-base
+
+      - name: Build Linkpoint (Release, iphoneos, unsigned)
+        working-directory: Linkpoint-Apple
+        run: |
+          set -o pipefail
+          if ! xcodebuild build \
+            -project Linkpoint/Linkpoint.xcodeproj \
+            -scheme Linkpoint \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build-device/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" 2>&1 | tee /tmp/xcodebuild-device-release.log; then
+            grep -E "error:|FAIL:|fatal error:" /tmp/xcodebuild-device-release.log | head -40 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit 1
+          fi
+
+      - name: Verify Release-iphoneos Linkpoint.app (platform 2 + arm64)
+        working-directory: Linkpoint-Apple
+        run: sh scripts/verify-device-app.sh build-device/DerivedData/Build/Products/Release-iphoneos/Linkpoint.app app.linkpoint.viewer
+
+      - name: Verify LinkpointTests links against ios-arm64 (iphoneos build-for-testing)
+        working-directory: Linkpoint-Apple
+        run: |
+          set -o pipefail
+          if ! xcodebuild build-for-testing \
+            -project Linkpoint/Linkpoint.xcodeproj \
+            -scheme Linkpoint \
+            -configuration Debug \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build-device-tests/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" 2>&1 | tee /tmp/xcodebuild-device-tests.log; then
+            grep -E "error:|FAIL:|fatal error:" /tmp/xcodebuild-device-tests.log | head -40 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit 1
+          fi
