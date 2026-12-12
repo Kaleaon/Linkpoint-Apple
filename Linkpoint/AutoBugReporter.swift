@@ -37,18 +37,15 @@
 //   (severity, fingerprint, occurrenceCount, reviewed) live in
 //   this class as IN-MEMORY state only (dedup map + prompt),
 //   never as persisted schema fields.
-// - D73.2 REDACTION: Android's `BugReportSanitizer` is BROADER
-//   than the staged base `ReportRedactor` (and the iOS mirror
-//   of it): it adds `mfa_?hash` / `mfa_?token` / `bearer` /
-//   `cookie` / `session_?id` / `circuit_?code` keys, a bare
-//   `Bearer …` pattern, an email pattern, a URL-credentials
-//   pattern, and an IPv4 pattern (loopback exempt). The iOS
-//   `ReportRedactor` still mirrors the staged base exactly
-//   (assignment + `Authorization:` header) — it is NOT widened
-//   here. Widening is the base package's call when it lands:
-//   if the base absorbs the sanitizer's extra patterns, the iOS
-//   mirror follows the base; until then the two redactors
-//   differ and the difference is this note, not a silent drift.
+// - D73.2 REDACTION: `ReportRedactor` in `Diagnostics.swift`
+//   covers `mfa_?hash` / `mfa_?token` / `bearer` / `cookie` /
+//   `session_?id` / `circuit_?code` keys, multi-word quoted
+//   secret values, Second Life / OpenSim `/cap/` and `/caps/`
+//   capability URLs, bare `Bearer …` tokens, `Cookie:` /
+//   `Set-Cookie:` headers, URL-embedded credentials, email
+//   addresses, and non-loopback IPv4 addresses (preserving
+//   `127.x.x.x` and `0.0.0.0`), matching the redaction claims
+//   in `CrashDetectedDialog` and `GitHubBugReportBuilder`.
 // - D73.3 PREVIOUS-RUN EXITS: Android inspects
 //   `ActivityManager.getHistoricalProcessExitReasons` on startup
 //   (API 30+) to capture native crashes and ANRs from the

@@ -5627,7 +5627,7 @@ final class SessionBridge: ObservableObject {
         }
         let separator = cap.contains("?") ? "&" : "?"
         guard let url = URL(string: "\(cap)\(separator)notecard_id=\(assetId.uuidString)") else {
-            completion(nil, InventoryBridgeError.badCapUrl(cap))
+            completion(nil, InventoryBridgeError.badCapUrl)
             return
         }
         let request = NotecardFetchSession.makeRequest(url: url)
@@ -9975,7 +9975,7 @@ enum InventoryBridgeError: LocalizedError {
     case noSession
     case noTrashFolder
     case noViewerAssetCap
-    case badCapUrl(String)
+    case badCapUrl
     case notecardFetchFailed(Int)
     case invalidCreatedFolderId
     /// D342.4: notecard create/save needs the base
@@ -9990,8 +9990,8 @@ enum InventoryBridgeError: LocalizedError {
             return "This grid has no Trash folder."
         case .noViewerAssetCap:
             return "This region does not offer the ViewerAsset capability."
-        case .badCapUrl(let cap):
-            return "The ViewerAsset capability URL is not usable: \(cap)"
+        case .badCapUrl:
+            return "The ViewerAsset capability URL is not usable."
         case .notecardFetchFailed(let status):
             return "Could not download notecard (HTTP \(status))."
         case .invalidCreatedFolderId:

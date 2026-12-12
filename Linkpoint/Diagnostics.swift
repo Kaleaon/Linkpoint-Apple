@@ -84,71 +84,88 @@ struct BugReport: Codable, Identifiable, Equatable, Sendable {
 }
 
 /// Strips secrets from any text before it enters a bug report.
-/// Covers credential assignments, Authorization headers, bare
-/// Bearer tokens, email addresses, URL credentials, capability
-/// URLs, and non-loopback IPv4 addresses (preserving 127.x.x.x
-/// for local OpenSim debug URLs).
+/// Pre-compiled ICU `NSRegularExpression` rules cover key/value
+/// assignments (including multi-word quoted values), auth and
+/// cookie headers, Second Life / OpenSim capability URLs (`/cap/`
+/// and `/caps/`), bare Bearer tokens, URL-embedded credentials,
+/// email addresses, and non-loopback IPv4 addresses (preserving
+/// `127.x.x.x`, `0.0.0.0`, and version strings like `v2.0.0.106`).
+/// All rules are synchronous, linear-time, and idempotent so
+/// capture and GitHub report building can both redact safely.
 enum ReportRedactor {
     static let redacted = "REDACTED"
 
-    /// password=hunter2 / token: abc / session-id = xyz / api_key "…" /
-    /// mfa_hash=… / mfa_token=… / bearer=… / cookie=… / circuit_code=…
+    /// Secret key names shared across quoted and unquoted assignment rules.
+    static let secretKeyNamesPattern =
+        #"password|passwd|pwd|token|secret|api[-_ ]?key|session[-_ ]?id|secure[-_ ]?session[-_ ]?id|mfa[-_ ]?hash|mfa[-_ ]?token|circuit[-_ ]?code|cookie|bearer"#
+
+    /// Double-quoted secret values (including spaces) up to the closing `"`.
+    static let doubleQuotedAssignmentPattern =
+        "(?i)(\(secretKeyNamesPattern))" + #"([ \t]*["']?[ \t]*[:=][ \t]*"|[ \t]+")([^"\r\n]++)(?=")"#
+    /// Single-quoted secret values (including spaces) up to the closing `'`.
+    static let singleQuotedAssignmentPattern =
+        "(?i)(\(secretKeyNamesPattern))" + #"([ \t]*["']?[ \t]*[:=][ \t]*'|[ \t]+')([^'\r\n]++)(?=')"#
+    /// Unquoted fallback: password=hunter2 / token: abc / mfa_hash=xyz / circuit_code: 123
     static let assignmentPattern =
-        #"(?i)(password|passwd|pwd|token|secret|api[-_ ]?key|session[-_ ]?id|secure[-_ ]?session[-_ ]?id|mfa[-_ ]?hash|mfa[-_ ]?token|bearer|cookie|circuit[-_ ]?code)(\s*["']?\s*[:=]\s*["']?|\s+["'])([^\s"'&,\]]+)"#
+        "(?i)(\(secretKeyNamesPattern))" + #"([ \t]*["']?[ \t]*[:=][ \t]*["']?|[ \t]+["'])([^\s"'&,\]]+)"#
     /// Authorization: Bearer abc.def / Authorization: Basic …
     static let authHeaderPattern =
-        #"(?i)(authorization\s*:\s*)(\S+(\s+\S+)?)"#
-    /// Bare Bearer tokens without an Authorization header.
-    static let bearerPattern =
-        #"(?i)\b(bearer\s+)(?!REDACTED\b)([A-Za-z0-9._~+/=-]{4,})"#
-    /// URL embedded credentials: https://user:pass@host
+        #"(?i)(authorization[ \t]*:[ \t]*)(\S+([ \t]+\S+)?)"#
+    /// Cookie: sid=abc; … / Set-Cookie: session_id=…
+    static let cookieHeaderPattern =
+        #"(?i)\b((?:set-)?cookie[ \t]*:[ \t]*)([^\r\n]+)"#
+    /// Second Life / OpenSim capability URLs: /cap/<token> or /caps/<token>
+    static let capUrlPattern =
+        #"(?i)(/(?:cap|caps)/)([^\s"'<>?&#)\]/]+)"#
+    /// Bare Bearer <token> strings outside Authorization headers.
+    static let bearerTokenPattern =
+        #"(?i)\b(bearer[ \t]+)([^\s"'&,\]]+)"#
+    /// URL-embedded credentials: scheme://user:pass@host
     static let urlCredentialsPattern =
-        #"(?i)([a-z][a-z0-9+.-]*://)([^/\s@:]+:[^/\s@]+)(@)"#
-    /// Second Life / OpenSim capability URLs: https://host/cap/<token> or /caps/<token>
-    static let capabilityUrlPattern =
-        #"(?i)(https?://[^\s"'<>]+/(?:cap|caps)/)([^\s"'<>?&#)\]]+)"#
+        #"\b([a-zA-Z][a-zA-Z0-9+.-]*+://)[^\s/@:]++:[^\s/@]++@"#
     /// Email addresses: user@example.com (skipping REDACTED@ from urlCredentialsPattern).
     static let emailPattern =
         #"\b(?!REDACTED@)[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b"#
-    /// Non-loopback IPv4 addresses (127.x.x.x is preserved for local OpenSim debug URLs).
+    /// Non-loopback IPv4 addresses (preserves 127.x.x.x loopback, 0.0.0.0, and version strings like v2.0.0.106).
     static let ipv4Pattern =
-        #"(?<![A-Za-z0-9.])(?!127\.)(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}(?![0-9.])"#
+        #"(?<![A-Za-z0-9.])(?!127\.|0\.0\.0\.0(?![0-9.]))(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}(?![0-9.])"#
 
     /// Compiled once. `try!` is deliberate: these are fixed
-    /// literal patterns (ICU syntax); a compile failure must crash
-    /// loudly at first use, never silently pass secrets through
-    /// unredacted.
+    /// literal patterns (ICU syntax); a compile failure must
+    /// crash loudly at first use, never silently pass secrets
+    /// through unredacted.
+    static let doubleQuotedAssignment = try! NSRegularExpression(pattern: doubleQuotedAssignmentPattern)
+    static let singleQuotedAssignment = try! NSRegularExpression(pattern: singleQuotedAssignmentPattern)
     static let assignment = try! NSRegularExpression(pattern: assignmentPattern)
     static let authHeader = try! NSRegularExpression(pattern: authHeaderPattern)
-    static let bearer = try! NSRegularExpression(pattern: bearerPattern)
+    static let cookieHeader = try! NSRegularExpression(pattern: cookieHeaderPattern)
+    static let capUrl = try! NSRegularExpression(pattern: capUrlPattern)
+    static let bearerToken = try! NSRegularExpression(pattern: bearerTokenPattern)
     static let urlCredentials = try! NSRegularExpression(pattern: urlCredentialsPattern)
-    static let capabilityUrl = try! NSRegularExpression(pattern: capabilityUrlPattern)
     static let email = try! NSRegularExpression(pattern: emailPattern)
     static let ipv4 = try! NSRegularExpression(pattern: ipv4Pattern)
 
+    private static let rules: [(regex: NSRegularExpression, template: String)] = [
+        (urlCredentials, "$1" + redacted + "@"),
+        (capUrl, "$1" + redacted),
+        (authHeader, "$1" + redacted),
+        (cookieHeader, "$1" + redacted),
+        (doubleQuotedAssignment, "$1$2" + redacted),
+        (singleQuotedAssignment, "$1$2" + redacted),
+        (assignment, "$1$2" + redacted),
+        (bearerToken, "$1" + redacted),
+        (email, redacted),
+        (ipv4, redacted),
+    ]
+
     static func redact(_ text: String) -> String {
+        guard !text.isEmpty else { return text }
         var out = text
-        out = urlCredentials.stringByReplacingMatches(
-            in: out, options: [], range: NSRange(out.startIndex..., in: out),
-            withTemplate: "$1" + redacted + "$3")
-        out = capabilityUrl.stringByReplacingMatches(
-            in: out, options: [], range: NSRange(out.startIndex..., in: out),
-            withTemplate: "$1" + redacted)
-        out = assignment.stringByReplacingMatches(
-            in: out, options: [], range: NSRange(out.startIndex..., in: out),
-            withTemplate: "$1$2" + redacted)
-        out = authHeader.stringByReplacingMatches(
-            in: out, options: [], range: NSRange(out.startIndex..., in: out),
-            withTemplate: "$1" + redacted)
-        out = bearer.stringByReplacingMatches(
-            in: out, options: [], range: NSRange(out.startIndex..., in: out),
-            withTemplate: "$1" + redacted)
-        out = email.stringByReplacingMatches(
-            in: out, options: [], range: NSRange(out.startIndex..., in: out),
-            withTemplate: redacted)
-        out = ipv4.stringByReplacingMatches(
-            in: out, options: [], range: NSRange(out.startIndex..., in: out),
-            withTemplate: redacted)
+        for rule in rules {
+            let range = NSRange(out.startIndex..., in: out)
+            out = rule.regex.stringByReplacingMatches(
+                in: out, options: [], range: range, withTemplate: rule.template)
+        }
         return out
     }
 
@@ -164,8 +181,8 @@ enum ReportRedactor {
         return out
     }
 
-    /// Secret-key rule: a context KEY containing one of these
-    /// secret identifiers redacts the whole value.
+    /// Context KEY rule: a key containing any of these secret
+    /// tokens redacts the entire value.
     static func isSecretKey(_ key: String) -> Bool {
         let normalized = key.lowercased()
             .replacingOccurrences(of: "-", with: "")
@@ -175,11 +192,11 @@ enum ReportRedactor {
             || normalized.contains("secret")
             || normalized.contains("session")
             || normalized.contains("apikey")
-            || normalized.contains("mfahash")
-            || normalized.contains("mfatoken")
-            || normalized.contains("bearer")
+            || normalized.contains("mfa")
             || normalized.contains("cookie")
-            || normalized.contains("circuitcode")
+            || normalized.contains("circuit")
+            || normalized.contains("bearer")
+            || normalized.contains("cap")
     }
 }
 
