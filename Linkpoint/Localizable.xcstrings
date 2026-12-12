@@ -14453,6 +14453,29 @@
         }
       }
     },
+    "shell.connected.animation_overrider": {
+      "comment": "Shell-owned (iOS primary view label — no core key). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Animation overrider"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remplacement d'animation"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アニメーションオーバーライダー"
+          }
+        }
+      }
+    },
     "shell.connected.appearance": {
       "comment": "Shell-owned iOS chrome",
       "localizations": {
@@ -14495,6 +14518,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "アセットストリーミング"
+          }
+        }
+      }
+    },
+    "shell.connected.automation": {
+      "comment": "Shell-owned (iOS primary view label — no core key). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automation (/lua)"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatisation (/lua)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "オートメーション (/lua)"
           }
         }
       }
@@ -14706,6 +14752,52 @@
         }
       }
     },
+    "shell.connected.glow_bloom": {
+      "comment": "Shell-owned (iOS primary view label — no core key). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Glow / bloom"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lueur / bloom"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "グロー / ブルーム"
+          }
+        }
+      }
+    },
+    "shell.connected.graphics": {
+      "comment": "Shell-owned (iOS primary view label — no core key). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Graphics"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Graphismes"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "グラフィック"
+          }
+        }
+      }
+    },
     "shell.connected.grid_host_value": {
       "comment": "Shell-owned iOS chrome",
       "localizations": {
@@ -14794,6 +14886,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "ローカルリージョン"
+          }
+        }
+      }
+    },
+    "shell.connected.lod": {
+      "comment": "Shell-owned (iOS primary view label — no core key). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LOD"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LOD"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LOD"
           }
         }
       }
@@ -15005,6 +15120,29 @@
         }
       }
     },
+    "shell.connected.region": {
+      "comment": "Shell-owned (iOS primary view label — no core key). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Region: {region}"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Région : {region}"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リージョン：{region}"
+          }
+        }
+      }
+    },
     "shell.connected.region_value": {
       "comment": "Shell-owned iOS chrome",
       "localizations": {
@@ -15051,6 +15189,29 @@
         }
       }
     },
+    "shell.connected.session_id": {
+      "comment": "Shell-owned (iOS primary view label — no core key). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Session {id}…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Session {id}…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "セッション {id}…"
+          }
+        }
+      }
+    },
     "shell.connected.session_value": {
       "comment": "Shell-owned iOS chrome",
       "localizations": {
@@ -15093,6 +15254,75 @@
           "stringUnit": {
             "state": "translated",
             "value": "シャドウ詳細"
+          }
+        }
+      }
+    },
+    "shell.connected.slurl_alert_body": {
+      "comment": "Shell-owned (iOS primary view label — no core key). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An external link requested an in-world teleport to this region and coordinates. Confirm to teleport now."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un lien externe a demandé une téléportation en monde vers cette région et ces coordonnées. Confirmez pour vous téléporter maintenant."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "外部リンクがこのリージョンと座標へのインワールドテレポートを要求しました。今すぐテレポートするには確認してください。"
+          }
+        }
+      }
+    },
+    "shell.connected.slurl_alert_title": {
+      "comment": "Shell-owned (iOS primary view label — no core key). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teleport to SLurl?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se téléporter vers ce SLurl ?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SLurlへテレポートしますか？"
+          }
+        }
+      }
+    },
+    "shell.connected.slurl_grid_host": {
+      "comment": "Shell-owned (iOS primary view label — no core key). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grid host: {host}"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hôte de la grille : {host}"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "グリッドホスト：{host}"
           }
         }
       }
@@ -15166,6 +15396,29 @@
         }
       }
     },
+    "shell.connected.upload": {
+      "comment": "Shell-owned (iOS primary view label — no core key). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Upload"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Téléverser"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アップロード"
+          }
+        }
+      }
+    },
     "shell.connected.voice_calls_are_not_wired": {
       "comment": "Shell-owned iOS chrome",
       "localizations": {
@@ -15185,6 +15438,190 @@
           "stringUnit": {
             "state": "translated",
             "value": "音声通話はまだ接続されていません。この行はリージョンの音声利用可否のみを表示しています。"
+          }
+        }
+      }
+    },
+    "shell.connected.voice_connected_summary": {
+      "comment": "Shell-owned connected voice channel and microphone status summary with {channel} and {status} placeholders",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voice: {channel} · {status}"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voix : {channel} · {status}"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音声: {channel} · {status}"
+          }
+        }
+      }
+    },
+    "shell.connected.voice_interrupted": {
+      "comment": "Shell-owned voice call audio interruption notice",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voice audio interrupted by system audio session."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’audio vocal a été interrompu par la session audio du système."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "システムオーディオセッションにより音声が中断されました。"
+          }
+        }
+      }
+    },
+    "shell.connected.voice_join": {
+      "comment": "Shell-owned join voice button label",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Join voice"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rejoindre la voix"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ボイスに参加"
+          }
+        }
+      }
+    },
+    "shell.connected.voice_leave": {
+      "comment": "Shell-owned leave voice button label",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leave voice"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitter la voix"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ボイスから退出"
+          }
+        }
+      }
+    },
+    "shell.connected.voice_listen_only": {
+      "comment": "Shell-owned listen-only voice notice when microphone access is denied",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listen-only — microphone access denied."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Écoute seule — accès au micro refusé."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "聴取のみ — マイクへのアクセスが拒否されました。"
+          }
+        }
+      }
+    },
+    "shell.connected.voice_listen_only_suffix": {
+      "comment": "Shell-owned voice call listen-only status line with {status} placeholder",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{status} (Listen-only — microphone access denied)"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{status} (Écoute seule — accès au micro refusé)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{status}（聴取のみ — マイクへのアクセスが拒否されました）"
+          }
+        }
+      }
+    },
+    "shell.connected.voice_mic_live": {
+      "comment": "Shell-owned live microphone status token",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mic live"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Micro actif"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "マイク有効"
+          }
+        }
+      }
+    },
+    "shell.connected.voice_mic_muted": {
+      "comment": "Shell-owned muted microphone status token",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muted"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Micro coupé"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ミュート中"
           }
         }
       }
@@ -15212,6 +15649,75 @@
         }
       }
     },
+    "shell.connected.voice_mute_mic": {
+      "comment": "Shell-owned mute microphone button label",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mute mic"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couper le micro"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "マイクをミュート"
+          }
+        }
+      }
+    },
+    "shell.connected.voice_note": {
+      "comment": "Shell-owned (iOS primary view label — no core key). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voice calls are not wired yet — this line reports the region's voice availability only."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les appels vocaux ne sont pas encore câblés — cette ligne indique uniquement la disponibilité vocale de la région."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音声通話はまだ接続されていません。この行はリージョンのボイス利用可否のみを表示します。"
+          }
+        }
+      }
+    },
+    "shell.connected.voice_unmute_mic": {
+      "comment": "Shell-owned unmute microphone button label",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unmute mic"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réactiver le micro"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ミュート解除"
+          }
+        }
+      }
+    },
     "shell.connected.world_placeholder_a11y": {
       "comment": "Shell-owned iOS chrome",
       "localizations": {
@@ -15231,6 +15737,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "3Dワールドビューはまだ利用できません"
+          }
+        }
+      }
+    },
+    "shell.connected.world_tools": {
+      "comment": "Shell-owned connected world tools section header",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "World Tools"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Outils du monde"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ワールドツール"
           }
         }
       }
@@ -19465,6 +19994,29 @@
         }
       }
     },
+    "shell.language.done": {
+      "comment": "Shell-owned (iOS primary view label — no core key). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terminé"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完了"
+          }
+        }
+      }
+    },
     "shell.language.grid_told_now": {
       "comment": "Shell-owned iOS chrome",
       "localizations": {
@@ -19511,6 +20063,29 @@
         }
       }
     },
+    "shell.language.helper": {
+      "comment": "Shell-owned (iOS primary view label — no core key). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The saved choice wins. \"System language\" follows this device; anything else is the language the viewer uses until you change it."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le choix enregistré prévaut. « Langue du système » suit cet appareil ; tout autre choix reste la langue utilisée par le visualiseur jusqu'à modification."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存された選択が優先されます。「システム言語」はこのデバイスに従い、それ以外は変更するまでビューアーが使用する言語になります。"
+          }
+        }
+      }
+    },
     "shell.language.not_available": {
       "comment": "Shell-owned iOS chrome",
       "localizations": {
@@ -19552,6 +20127,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "言語が変更されました。既定のアイテム名を再翻訳するため、次回起動時にインベントリ名キャッシュが消去されます。この端末にはまだインベントリ名キャッシュがないため、消去対象なしでフラグがクリアされます。"
+          }
+        }
+      }
+    },
+    "shell.language.purge_notice": {
+      "comment": "Shell-owned (iOS primary view label — no core key). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The language changed — the inventory-name cache will be purged on the next start so default item names retranslate. This device has no inventory-name cache yet, so the flag clears with nothing to purge."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La langue a changé — le cache des noms d'inventaire sera purgé au prochain démarrage afin que les noms par défaut soient retraduits. Cet appareil ne dispose pas encore de cache d'inventaire ; l'indicateur sera donc effacé sans rien purger."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "言語が変更されました。既定のアイテム名を再翻訳するため、次回起動時にインベントリ名キャッシュが消去されます。このデバイスにはまだインベントリ名キャッシュがないため、消去対象なしでフラグがクリアされます。"
           }
         }
       }
@@ -19963,6 +20561,52 @@
         }
       }
     },
+    "shell.language.status.grid_later": {
+      "comment": "Shell-owned (iOS primary view label — no core key). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The grid is told when you connect."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La grille sera informée lors de votre connexion."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "接続時にグリッドへ通知されます。"
+          }
+        }
+      }
+    },
+    "shell.language.status.grid_now": {
+      "comment": "Shell-owned (iOS primary view label — no core key). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The grid is told now."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La grille est informée maintenant."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "グリッドへ今すぐ通知されます。"
+          }
+        }
+      }
+    },
     "shell.language.status.refused": {
       "localizations": {
         "en": {
@@ -20003,6 +20647,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "言語設定を保存できませんでした。"
+          }
+        }
+      }
+    },
+    "shell.language.status.saved": {
+      "comment": "Shell-owned (iOS primary view label — no core key). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interface language saved for this account — {name} ({code}). {grid}"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Langue d'interface enregistrée pour ce compte — {name} ({code}). {grid}"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このアカウントのインターフェース言語を保存しました — {name}（{code}）。{grid}"
           }
         }
       }
@@ -20093,6 +20760,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "言語"
+          }
+        }
+      }
+    },
+    "shell.language.using": {
+      "comment": "Shell-owned (iOS primary view label — no core key). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Using {name} ({code})."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utilisation de {name} ({code})."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{name}（{code}）を使用中。"
           }
         }
       }
@@ -22787,6 +23477,75 @@
         }
       }
     },
+    "shell.notice.banner_title": {
+      "comment": "Shell-owned (iOS primary view label — no core key). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Session Notice"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Avis de session"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "セッション通知"
+          }
+        }
+      }
+    },
+    "shell.notice.disconnected_title": {
+      "comment": "Shell-owned (iOS primary view label — no core key). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disconnected"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Déconnecté"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切断されました"
+          }
+        }
+      }
+    },
+    "shell.notice.error_title": {
+      "comment": "Shell-owned (iOS primary view label — no core key). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notice"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Avis"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "お知らせ"
+          }
+        }
+      }
+    },
     "shell.omnifilter.a_chat_replace_has_no": {
       "comment": "Shell-owned iOS chrome",
       "localizations": {
@@ -24738,6 +25497,75 @@
           "stringUnit": {
             "state": "translated",
             "value": "このプリセットは記録されました。カメラリグ実装後に適用されます。"
+          }
+        }
+      }
+    },
+    "shell.reconnecting.attempt": {
+      "comment": "Shell-owned (iOS background relogin progress). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Attempt {attempt} of {maxAttempts} — returning to your last location"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tentative {attempt} sur {maxAttempts} — retour à votre dernier emplacement"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "試行 {attempt}/{maxAttempts} — 前回の場所に戻っています"
+          }
+        }
+      }
+    },
+    "shell.reconnecting.cancel": {
+      "comment": "Shell-owned (iOS background relogin cancel action). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel and sign in manually"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Annuler et se connecter manuellement"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "キャンセルして手動でログイン"
+          }
+        }
+      }
+    },
+    "shell.reconnecting.restoring": {
+      "comment": "Shell-owned (iOS background relogin progress). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restoring your session at your last location"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restauration de votre session à votre dernier emplacement"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前回の場所でセッションを復元しています"
           }
         }
       }

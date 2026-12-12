@@ -27,6 +27,10 @@ final class SocialChatStore {
     // MARK: - Chat Modernisation (mirror cycle 139)
 
     private(set) var localChatEntries: [LocalChatEntry] = []
+    private(set) var friendsList: [FriendRow] = []
+    private(set) var nearbyResidents: [NearbyResidentRow] = []
+    private(set) var imTarget: ImTarget?
+    private(set) var profileTarget: ResidentProfileTarget?
     private(set) var detachedImPartners: Set<UUID> = []
     private(set) var mentionCandidateNames: [String] = []
 
@@ -151,6 +155,7 @@ final class SocialChatStore {
 
     func applyLocalChatEntries(_ rows: [LocalChatEntry]) {
         localChatEntries = rows
+        rebuildMentionCandidates()
     }
 
     func applyGroupChatEntries(_ rows: [GroupChatEntry], logRecords: [ChatLogRecord] = []) {
@@ -171,12 +176,46 @@ final class SocialChatStore {
         rebuildMentionCandidates()
     }
 
+    func applyFriends(_ rows: [FriendRow]) {
+        let sorted = FriendsDirectory.sortFriends(rows)
+        friendsList = sorted
+        let friendIds = Set(sorted.map(\.id))
+        if !nearbyResidents.isEmpty {
+            let updatedNearby = nearbyResidents.map { resident in
+                NearbyResidentRow(
+                    id: resident.id,
+                    name: resident.name,
+                    distanceMetres: resident.distanceMetres,
+                    isFriend: friendIds.contains(resident.id)
+                )
+            }
+            nearbyResidents = FriendsDirectory.sortNearby(updatedNearby)
+        }
+    }
+
+    func applyNearbyResidents(_ rows: [NearbyResidentRow]) {
+        let friendIds = Set(friendsList.map(\.id))
+        let tagged = rows.map { resident in
+            NearbyResidentRow(
+                id: resident.id,
+                name: resident.name,
+                distanceMetres: resident.distanceMetres,
+                isFriend: resident.isFriend || friendIds.contains(resident.id)
+            )
+        }
+        nearbyResidents = FriendsDirectory.sortNearby(tagged)
+    }
+
 #if canImport(UIKit)
     func applyImChatEntries(_ rows: [ImChatEntry]) {
         imChatEntries = rows
+        var livePartners = Set(rows.map(\.partnerId))
+        if let targetId = imTarget?.partnerId {
+            livePartners.insert(targetId)
+        }
         detachedImPartners = TornOffConversations.prune(
             detachedImPartners,
-            livePartners: Set(rows.map(\.partnerId))
+            livePartners: livePartners
         )
     }
 
@@ -194,7 +233,12 @@ final class SocialChatStore {
         for n in nearbyAvatarNames where !n.isEmpty { names.insert(n) }
         for n in friendNames where !n.isEmpty { names.insert(n) }
         for entry in groupChatEntries where !entry.fromName.isEmpty { names.insert(entry.fromName) }
-        mentionCandidateNames = names.sorted()
+        for entry in localChatEntries where entry.kind != .system && !entry.fromName.isEmpty {
+            names.insert(entry.fromName)
+        }
+        mentionCandidateNames = names.sorted {
+            $0.localizedCaseInsensitiveCompare($1) == .orderedAscending
+        }
     }
 
     // MARK: - Presence (mirror cycle 343)
@@ -235,6 +279,10 @@ final class SocialChatStore {
         groupChatEntries = []
         groupTarget = nil
         localChatEntries = []
+        friendsList = []
+        nearbyResidents = []
+        imTarget = nil
+        profileTarget = nil
         detachedImPartners = []
         nearbyAvatarNames = []
         friendNames = []
@@ -320,6 +368,70 @@ final class SocialChatStore {
     @discardableResult
     func sendInstantMessage(partnerId: UUID, text: String) -> Bool {
         onSendInstantMessage?(partnerId, text) ?? false
+    }
+
+    /// Select a 1:1 IM partner to open in `MessagesView` (e.g. from
+    /// `FriendsView` or `ResidentProfileSheet`).
+    func openIm(partnerId: UUID, partnerName: String) {
+        imTarget = ImTarget(partnerId: partnerId, partnerName: partnerName)
+    }
+
+    /// Clear `imTarget` once `MessagesView` has opened the thread.
+    func consumeImTarget() {
+        imTarget = nil
+    }
+
+    /// Present `ResidentProfileSheet` for the given resident.
+    func openProfile(id: UUID, name: String) {
+        profileTarget = ResidentProfileTarget(id: id, name: name)
+    }
+
+    /// Present `ResidentProfileSheet` for the currently signed-in resident.
+    func openMyProfile(id: UUID?, name: String?) {
+        guard let id else { return }
+        profileTarget = ResidentProfileTarget(
+            id: id,
+            name: (name?.isEmpty == false ? name : nil) ?? "Resident"
+        )
+    }
+
+    /// Dismiss `ResidentProfileSheet`.
+    func dismissProfile() {
+        profileTarget = nil
+    }
+
+    /// Resolve a resident UUID from known social feeds when a chat
+    /// row carries a name without a `fromId`.
+    func resolveResidentId(
+        name: String,
+        selfId: UUID? = nil,
+        signedInDisplayName: String? = nil
+    ) -> UUID? {
+        let lower = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !lower.isEmpty else { return nil }
+        if let signedIn = signedInDisplayName?.lowercased(), signedIn == lower {
+            return selfId
+        }
+        if let friend = friendsList.first(where: { $0.name.lowercased() == lower }) {
+            return friend.id
+        }
+        if let nearby = nearbyResidents.first(where: { $0.name.lowercased() == lower }) {
+            return nearby.id
+        }
+#if canImport(UIKit)
+        if let im = imChatEntries.last(where: { !$0.outgoing && $0.fromName.lowercased() == lower }) {
+            return im.fromId ?? im.partnerId
+        }
+#endif
+        if let group = groupChatEntries.last(where: { $0.fromName.lowercased() == lower }),
+           let fromId = group.fromId {
+            return fromId
+        }
+        if let local = localChatEntries.last(where: { $0.fromName.lowercased() == lower }),
+           let fromId = local.fromId {
+            return fromId
+        }
+        return nil
     }
 
     // MARK: - Chat Logs (mirror cycle 340)

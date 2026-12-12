@@ -169,6 +169,7 @@ struct LanguageSettingsView: View {
                         applyStaged()
                     }
                     .buttonStyle(.borderedProminent)
+                    .frame(minHeight: 44)
                     .disabled(!hasStagedChange)
                     .accessibilityLabel(L10n.Shell.Language.applyAccessibility.key)
                 }

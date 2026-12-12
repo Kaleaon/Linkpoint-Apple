@@ -40,6 +40,15 @@ public struct L10nKey: RawRepresentable, Hashable, Sendable {
     ) -> String {
         LocalizedStrings.format(self, locale: locale, values: values, bundle: bundle)
     }
+
+    /// Resolves this key in `locale` and substitutes `{var}` placeholders in a single pass.
+    public func formatted(
+        in locale: Locale,
+        values: [String: String],
+        bundle: Bundle = .main
+    ) -> String {
+        LocalizedStrings.format(self, locale: locale, values: values, bundle: bundle)
+    }
 }
 
 /// Shorthand alias for `LocalizedStrings`.
