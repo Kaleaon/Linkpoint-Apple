@@ -26,10 +26,9 @@ import UIKit
 ///   hosting starts (the engine picks the private Wi-Fi
 ///   address then).
 struct LocalRegionView: View {
+    @Environment(\.dismiss) private var dismiss
     @StateObject private var runtime = LocalRegionRuntime()
     @State private var shareable: Bool
-    @State private var copiedLoginURL = false
-    @State private var copiedInviteCode = false
 
     init() {
         _shareable = State(initialValue: LocalRegionSettings().shareable)
@@ -58,8 +57,8 @@ struct LocalRegionView: View {
                     // reports Hosting with no socket behind it
                     // would be a fake.
                     AccessibleSwitchRow(
-                        label: "Run local region",
-                        checked: .constant(false),
+                        title: "Run local region",
+                        isOn: .constant(false),
                         enabled: false
                     )
                     .accessibilityIdentifier("settings_local_region_toggle")
@@ -77,6 +76,8 @@ struct LocalRegionView: View {
                         Text("Share on Wi-Fi/LAN").tag(true)
                     }
                     .pickerStyle(.segmented)
+                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                    .accessibilityLabel("Local region access mode")
                     .accessibilityIdentifier("settings_local_region_access")
                     .onChange(of: shareable) { _, newValue in
                         runtime.settings.shareable = newValue
@@ -97,11 +98,10 @@ struct LocalRegionView: View {
                             .linkpointFont(.footnote)
                             .textSelection(.enabled)
                         Spacer()
-                        Button(copiedLoginURL ? "Copied" : "Copy") {
-                            UIPasteboard.general.string = runtime.pendingLoginURL
-                            copiedLoginURL = true
-                        }
-                        .accessibilityLabel(copiedLoginURL ? "Login URL copied" : "Copy login URL")
+                        AccessibleCopyButton(
+                            subject: "login URL",
+                            valueToCopy: runtime.pendingLoginURL
+                        )
                         .accessibilityIdentifier("settings_local_region_copy_url")
                     }
                     if shareable {
@@ -110,11 +110,10 @@ struct LocalRegionView: View {
                                 .linkpointFont(.footnote)
                                 .textSelection(.enabled)
                             Spacer()
-                            Button(copiedInviteCode ? "Copied" : "Copy") {
-                                UIPasteboard.general.string = runtime.settings.inviteCode
-                                copiedInviteCode = true
-                            }
-                            .accessibilityLabel(copiedInviteCode ? "Invite code copied" : "Copy invite code")
+                            AccessibleCopyButton(
+                                subject: "invite code",
+                                valueToCopy: runtime.settings.inviteCode
+                            )
                             .accessibilityIdentifier("settings_local_region_copy_code")
                         }
                         Text("Add this login URL as a custom grid on the visiting Linkpoint, then use the invite code as its password. Anyone with the shared code can choose a resident name. Use trusted Wi-Fi only; traffic is not encrypted.")
@@ -132,6 +131,11 @@ struct LocalRegionView: View {
             }
             .navigationTitle("Local Region")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { dismiss() }
+                }
+            }
         }
     }
 }

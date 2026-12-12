@@ -55,3 +55,8 @@ before landing. Disk 66 GB. No Xcode: UNVERIFIED-ON-APPLE.
   tests (latest seen 48900215127 on 576b78a7) —
   coordinator/Apple-loop diagnosis, not raced; verdict
   on this landing still owed.
+
+Landed: remote 451914755c23632b7563e21a7d5b07349dd8a5c4
+(parent 4e013373, tree fded9e2b verified equal to local,
+4 files +419/-0), PATCH ref 200, fresh commit readback
+verified.

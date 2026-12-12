@@ -75,11 +75,17 @@ import SwiftUI
 /// writes, simulates, or smooths.
 struct AssetStreamingView: View {
     @EnvironmentObject private var bridge: SessionBridge
+    @Environment(\.dismiss) private var dismiss
 
     /// "—" before the first real arrival (spec §3.2): nil is
     /// "no snapshot yet", never a measured zero.
     private func countText(_ value: Int?) -> String {
         guard let value else { return "—" }
+        return "\(value)"
+    }
+
+    private func spokenCount(_ value: Int?) -> String {
+        guard let value else { return "Not measured yet" }
         return "\(value)"
     }
 
@@ -108,7 +114,7 @@ struct AssetStreamingView: View {
                         Text("Asset fetching off (text mode — U-60)")
                             .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
-                            .linkpointPoliteStatus("Asset fetching off (text mode — U-60)")
+                            .linkpointPoliteStatus("Asset fetching off, text mode")
                     }
                     if let staleLine {
                         Text(staleLine)
@@ -122,27 +128,34 @@ struct AssetStreamingView: View {
                     // and keeps its value.
                     LabeledContent("Textures pending") {
                         Text(countText(gateSuppressed(snapshot?.texturesPending)))
+                            .accessibilityLabel(spokenCount(gateSuppressed(snapshot?.texturesPending)))
                     }
                     LabeledContent("Meshes pending") {
                         Text(countText(gateSuppressed(snapshot?.meshesPending)))
+                            .accessibilityLabel(spokenCount(gateSuppressed(snapshot?.meshesPending)))
                     }
                     LabeledContent("Materials pending") {
                         Text(countText(gateSuppressed(snapshot?.materialsPending)))
+                            .accessibilityLabel(spokenCount(gateSuppressed(snapshot?.materialsPending)))
                     }
                     LabeledContent("Sculpts pending") {
                         Text(countText(gateSuppressed(snapshot?.sculptsPending)))
+                            .accessibilityLabel(spokenCount(gateSuppressed(snapshot?.sculptsPending)))
                     }
                     LabeledContent("Bytes downloaded this session") {
                         Text(countText(snapshot?.bytesDownloadedSession))
+                            .accessibilityLabel(spokenCount(snapshot?.bytesDownloadedSession))
                     }
                     LabeledContent("Highest-priority waiting") {
                         Text(topWaitingText)
+                            .accessibilityLabel(topWaitingText == "—" ? "None" : topWaitingText)
                     }
                     LabeledContent("Frame budget") {
                         Text(budgetText)
                     }
                     LabeledContent("On-demand in flight") {
                         Text(onDemandText)
+                            .accessibilityLabel(onDemandText == "—" ? "Not measured yet" : onDemandText)
                     }
                 } header: {
                     Text("ASSET STREAMING")
@@ -237,6 +250,11 @@ struct AssetStreamingView: View {
                 }
             }
             .navigationTitle("Asset Streaming")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { dismiss() }
+                }
+            }
         }
     }
 

@@ -25,9 +25,8 @@
 // - The trunk's live V-Sync preview (display Hz + power state)
 //   reads the real iOS snapshot (`DevicePowerState.current` +
 //   `UIScreen.maximumFramesPerSecond`) — no invented battery API.
-// - Haptics: the toggle is DISABLED with the honest line. The
-//   pref key is persisted (default on, trunk parity) but iOS has
-//   no haptics infra (O115.1) and nothing here performs haptics.
+// - Haptics: the toggle commits `hapticFeedbackEnabled` live and
+//   gates all app `.sensoryFeedback` triggers via `@Environment(\.hapticsEnabled)`.
 // - Every slider commits on edit end (the `LodSettingsView`
 //   pattern); toggles, pickers, and preset actions commit at once.
 //   Values are clamped by `GraphicsRenderPreferences.clamped()`
@@ -440,10 +439,17 @@ struct GraphicsSettingsView: View {
                     .accessibilityIdentifier("settings_lod_factor_slider")
                     AccessibleSwitchRow(
                         title: "Haptic feedback",
-                        isOn: .constant(prefs.hapticFeedbackEnabled),
-                        summary: "Haptic feedback is not available — iOS has no haptics infra yet (O115.1). The preference is stored (default on) for when it lands; nothing here vibrates.",
-                        enabled: false
+                        isOn: Binding(
+                            get: { prefs.hapticFeedbackEnabled },
+                            set: { next in
+                                var updated = prefs
+                                updated.hapticFeedbackEnabled = next
+                                commit(updated)
+                            }
+                        ),
+                        summary: "Controls tactile haptic feedback across Linkpoint controls, HUD chips, appearance pickers, and the virtual movement joystick."
                     )
+                    .accessibilityIdentifier("settings_haptic_feedback_toggle")
                     AccessibleSwitchRow(
                         title: "Progressive Avatar Load-In",
                         isOn: Binding(

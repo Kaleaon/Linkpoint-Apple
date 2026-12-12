@@ -60,6 +60,7 @@ import SwiftUI
 /// into the scene". Off: "Off — no bloom post-processing".
 struct GlowSettingsView: View {
     @EnvironmentObject private var bridge: SessionBridge
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
@@ -91,6 +92,11 @@ struct GlowSettingsView: View {
             }
             .navigationTitle("Glow / bloom")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { dismiss() }
+                }
+            }
         }
     }
 }

@@ -340,7 +340,7 @@ struct AccessibilityRemapView: View {
                 }
 
                 Section {
-                    Text("Rebinding a key needs the keyboard/controller input path — GameController + UIKeyCommand wiring is a follow-up. Hold/toggle choices below save now.")
+                    Text("Live hardware keyboard and game controller rebinding is available in Settings → Controls. This legacy Accessibility remap table still saves hold/toggle choices per account.")
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                     ForEach(AccessibilityRemapAction.avatarActions, id: \.label) { action in
