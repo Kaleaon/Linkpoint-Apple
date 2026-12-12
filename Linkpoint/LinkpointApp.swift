@@ -52,9 +52,22 @@ struct LinkpointApp: App {
                 .environmentObject(clientAoStore)
                 .environmentObject(clientAoAdapter)
                 .onAppear {
-                    navigationCoordinator.attach(driver: SessionBridgeNavigationDriver(bridge: bridge))
+                    navigationCoordinator.attach(driver: SessionBridgeNavigationDriver(bridge: bridge, coordinator: navigationCoordinator))
+                    bridge.renderingSettingsStore.autoPilotStateProvider = { [weak navigationCoordinator] in
+                        navigationCoordinator?.autoPilotState ?? .idle
+                    }
                     bridge.renderingSettingsStore.onManualMovement = { [weak navigationCoordinator] forward, strafe, up, turn in
                         navigationCoordinator?.noteManualMovement(forward: forward, strafe: strafe, up: up, turn: turn)
+                    }
+                    bridge.commerceInventoryStore.onTeleportToLandmark = { [weak navigationCoordinator] id, name in
+                        guard let navigationCoordinator else { return false }
+                        navigationCoordinator.teleportToLandmark(id: id, name: name)
+                        return true
+                    }
+                    bridge.commerceInventoryStore.onTeleportHome = { [weak navigationCoordinator] in
+                        guard let navigationCoordinator else { return false }
+                        navigationCoordinator.teleportHome()
+                        return true
                     }
                     navigationCoordinator.setForegroundActive(scenePhase == .active)
                 }
@@ -74,16 +87,13 @@ struct LinkpointApp: App {
                     if case .connected = state {
                         clientAoStore.setAccount(bridge.lifecycleStore.signedInDisplayName)
                         clientAoAdapter.attach(store: bridge.commerceInventoryStore)
-                        navigationCoordinator.attach(driver: SessionBridgeNavigationDriver(bridge: bridge))
+                        navigationCoordinator.attach(driver: SessionBridgeNavigationDriver(bridge: bridge, coordinator: navigationCoordinator))
                         navigationCoordinator.syncFromDriver()
                     } else {
                         clientAoAdapter.detach()
                         clientAoStore.setAccount(nil)
                         navigationCoordinator.resetForDisconnect()
                     }
-                }
-                .onChange(of: bridge.teleportStore.teleportSession) { _, session in
-                    navigationCoordinator.observeTeleportUpdate(session)
                 }
                 // U-63 live switch (D-LANG-4, mirror cycle 27):
                 // the app renders catalogue strings
@@ -383,6 +393,7 @@ struct SessionShellContainer<Content: View>: View {
     @Environment(VoiceStore.self) private var voiceStore
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    @EnvironmentObject private var navigationCoordinator: NavigationCoordinator
     @Environment(\.linkpointTheme) private var theme
     let onOpenGroupTarget: () -> Void
     @ViewBuilder let content: () -> Content
@@ -477,7 +488,9 @@ struct SessionShellContainer<Content: View>: View {
                 }
                 .accessibilityIdentifier("external_teleport_cancel")
                 Button("Teleport") {
-                    teleportStore.confirmPendingTeleport()
+                    if let confirmed = teleportStore.consumePendingTeleportPrompt() {
+                        navigationCoordinator.teleportToSlurl(confirmed)
+                    }
                 }
                 .accessibilityIdentifier("external_teleport_confirm")
             } message: { dest in
@@ -771,7 +784,7 @@ struct DockedSessionHost: View {
     /// (D-O2-9 carried). Each builder reads its scoped `@Observable`
     /// domain stores (or `@EnvironmentObject` stores) from the
     /// SwiftUI environment injected by `LinkpointApp`.
-    private static func panelBuilders(session: ConnectedSession) -> [String: DockedPanelBuilder] {
+    static func panelBuilders(session: ConnectedSession) -> [String: DockedPanelBuilder] {
         [
             "world_3d": DockedPanelBuilder(ownsNavigationStack: false) {
                 AnyView(KeyedWorldViewportHost().linkpointScreenSurface())
@@ -1719,58 +1732,5 @@ struct SettingsHubView: View {
         case .updates:
             UpdateSettingsView(controller: lifecycleStore.updates)
         }
-    }
-}
-
-// MARK: - Unavailable destination notice sheet
-
-/// Explicit, accessible notice presented for unbuilt `MoreScreen`
-/// destinations and `onOpenProfile` so no tap ever fails silently.
-struct UnavailableFeatureSheetView: View {
-    let notice: UnavailableFeatureNotice
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.linkpointTheme) private var theme
-
-    var body: some View {
-        NavigationStack {
-            VStack(spacing: 16) {
-                Spacer()
-                Image(systemName: notice.sfSymbol)
-                    .linkpointFont(44)
-                    .foregroundStyle(theme.scheme.primary.color)
-                    .accessibilityHidden(true)
-                Text(notice.title)
-                    .linkpointFont(.title2)
-                    .fontWeight(.semibold)
-                    .multilineTextAlignment(.center)
-                if !notice.subtitle.isEmpty {
-                    Text(notice.subtitle)
-                        .linkpointFont(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                }
-                Text(notice.message)
-                    .linkpointFont(.body)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 24)
-                Spacer()
-                Button("Done") { dismiss() }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .padding(.horizontal, 24)
-                    .accessibilityIdentifier("unavailable_destination_dismiss_button")
-            }
-            .padding(.vertical, 24)
-            .linkpointScreenSurface()
-            .navigationTitle("Not Available Yet")
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                }
-            }
-        }
-        .accessibilityIdentifier("unavailable_destination_sheet")
     }
 }

@@ -156,21 +156,22 @@ struct DockedTeleportPanelHost: View {
     let session: ConnectedSession
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @EnvironmentObject private var navigationCoordinator: NavigationCoordinator
     @State private var statusMessage: String?
 
     var body: some View {
-        if let activeTeleport = teleportStore.teleportSession {
+        if let activeTeleport = navigationCoordinator.teleportSession {
             TeleportProgressView(
                 session: activeTeleport,
                 isConnected: lifecycleStore.hasLiveSession,
                 onRetry: {
-                    teleportStore.retryTeleport(isConnected: lifecycleStore.hasLiveSession)
+                    navigationCoordinator.retryTeleport()
                 },
                 onCancel: {
-                    teleportStore.cancelTeleportSession()
+                    navigationCoordinator.cancelTeleport()
                 },
                 onDismiss: {
-                    teleportStore.cancelTeleportSession()
+                    navigationCoordinator.cancelTeleport()
                 }
             )
         } else {
@@ -186,8 +187,8 @@ struct DockedTeleportPanelHost: View {
 
                     Section {
                         Button("Teleport Home") {
-                            let started = teleportStore.teleportHome()
-                            statusMessage = started
+                            navigationCoordinator.teleportHome()
+                            statusMessage = lifecycleStore.hasLiveSession
                                 ? "Teleporting to your Home location…"
                                 : "Teleport Home requires an active grid session."
                         }
@@ -197,18 +198,18 @@ struct DockedTeleportPanelHost: View {
 
                         HStack(spacing: 12) {
                             Button("Back") {
-                                teleportStore.teleportBack()
+                                navigationCoordinator.teleportBack()
                             }
                             .buttonStyle(.bordered)
                             .frame(maxWidth: .infinity, minHeight: 44)
-                            .disabled(!teleportStore.canTeleportBack || !lifecycleStore.hasLiveSession)
+                            .disabled(!navigationCoordinator.canGoBack || !lifecycleStore.hasLiveSession)
 
                             Button("Forward") {
-                                teleportStore.teleportForward()
+                                navigationCoordinator.teleportForward()
                             }
                             .buttonStyle(.bordered)
                             .frame(maxWidth: .infinity, minHeight: 44)
-                            .disabled(!teleportStore.canTeleportForward || !lifecycleStore.hasLiveSession)
+                            .disabled(!navigationCoordinator.canGoForward || !lifecycleStore.hasLiveSession)
                         }
                     } header: {
                         Text("Quick Actions")
