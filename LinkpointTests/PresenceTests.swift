@@ -85,8 +85,9 @@ final class PresenceTests: XCTestCase {
     // MARK: - PresenceStore
 
     func testStoreRoundTripIsolatedSuite() {
-        let defaults = UserDefaults(suiteName: "linkpoint.test.presence.\(UUID().uuidString)")!
-        defer { defaults.removePersistentDomain(forName: defaults.suiteName!) }
+        let suiteName = "linkpoint.test.presence.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
         let config = PresenceConfig(
             status: .busy, awayMessage: "a", busyMessage: "b", busyAutoDeclineTp: false
         )
@@ -95,15 +96,17 @@ final class PresenceTests: XCTestCase {
     }
 
     func testStoreCorruptBlobLoadsDefaults() {
-        let defaults = UserDefaults(suiteName: "linkpoint.test.presence.\(UUID().uuidString)")!
-        defer { defaults.removePersistentDomain(forName: defaults.suiteName!) }
+        let suiteName = "linkpoint.test.presence.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
         defaults.set(Data("not json".utf8), forKey: PresenceStore.defaultsKey)
         XCTAssertEqual(PresenceStore.load(from: defaults), PresenceConfig())
     }
 
     func testStorePartialBlobUsesDefaultsForMissingKeys() {
-        let defaults = UserDefaults(suiteName: "linkpoint.test.presence.\(UUID().uuidString)")!
-        defer { defaults.removePersistentDomain(forName: defaults.suiteName!) }
+        let suiteName = "linkpoint.test.presence.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
         // Old blob with only a status — the messages + flag
         // fall back to the struct defaults (synthesized Codable
         // uses default values for missing keys).
