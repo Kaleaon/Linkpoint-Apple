@@ -11,10 +11,11 @@ final class GpuSkinningPolicyTests: XCTestCase {
     typealias P = GpuSkinningPolicy
 
     private func variant(
-        fullbright: Bool = false, alpha: Float = 1,
-        invisible: Bool = false, bom: Bool = false,
+        fullbright: Bool = false, bom: Bool = false,
+        mode: P.AlphaMode? = nil, alpha: Float = 1,
+        invisible: Bool = false,
         texAlpha: Bool = false, fullyTransparent: Bool = false,
-        mode: P.AlphaMode? = nil, glow: Float = 0
+        glow: Float = 0
     ) -> P.Variant {
         P.requiredVariant(
             fullbright: fullbright, alpha: alpha,

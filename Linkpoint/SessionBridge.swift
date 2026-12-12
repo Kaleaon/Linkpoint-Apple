@@ -537,6 +537,9 @@ final class SessionBridge {
     /// root gate alert and the Updates sheet read the same state.
     /// iOS has no in-app installer — see docs/SELF-UPDATE-IOS.md.
     let updates = AppUpdateController()
+    /// Serializes root App Store update alerts and LoginView post-crash
+    /// sheets so only one launch modal displays at a time.
+    let launchModals = LaunchModalCoordinator()
     /// Single-source wearables & COF coordinator shared by
     /// `OutfitsView` and `InventoryView`. Holds `self` weakly via
     /// `WearablesTransport` so there is no retain cycle.
@@ -1502,7 +1505,15 @@ final class SessionBridge {
     /// the request, run LoginClient.login, then start the session
     /// with the result. The MFA branch re-presents the login screen
     /// with the authenticator-code field (see LoginView).
-    func login(grid: linkpoint_base.Grid, name: String, password: String, start: String, mfaToken: String, rememberName: Bool) {
+    func login(
+        grid: linkpoint_base.Grid,
+        name: String,
+        password: String,
+        start: String,
+        mfaToken: String,
+        rememberName: Bool,
+        allowInsecureHTTP: Bool = false
+    ) {
         let phase = state.attemptPhase
         guard canAttemptLogin(phase: phase, hasActiveSession: session != nil) else { return }
         // TPV compliance (mirror cycle 110, Android
@@ -1513,6 +1524,18 @@ final class SessionBridge {
         // collects it, this gate is the backstop.
         guard TosAcceptance.isAccepted(gridKey: grid.key) else {
             state = .failed(message: "Please read and accept \(grid.label)'s Terms of Service on the login screen before logging in.")
+            return
+        }
+        // Transport security: require HTTPS for all non-loopback
+        // remote login endpoints unless explicitly confirmed by
+        // the user; allow HTTP only for loopback hosts and
+        // paired private-LAN LocalRegion endpoints.
+        if let failureMessage = LoginTransportSecurity.validateLoginURL(
+            grid.loginUrl,
+            gridKey: grid.key,
+            allowInsecureHTTP: allowInsecureHTTP
+        ).failureMessage {
+            state = .failed(message: failureMessage)
             return
         }
         let resolvedMfaToken = effectiveLoginMfaToken(phase: phase, mfaToken: mfaToken)
