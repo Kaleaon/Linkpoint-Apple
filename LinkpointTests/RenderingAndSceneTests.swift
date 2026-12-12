@@ -1535,9 +1535,12 @@ final class RenderingAndSceneTests: XCTestCase {
             ambiance: 0
         )
         let faded: [FadedNearbyLight] = (1...256).map { i in
-            FadedNearbyLight(
+            let x = 128.0 + Double(i % 16) * 2.0
+            let y = 128.0 + Double(i / 16) * 2.0
+            let position: [Double] = [x, y, 25.0]
+            return FadedNearbyLight(
                 localId: Int64(i),
-                position: [128.0 + Double(i % 16) * 2.0, 128.0 + Double(i / 16) * 2.0, 25.0],
+                position: position,
                 params: .default,
                 image: spotImage,
                 rotation: .identity,

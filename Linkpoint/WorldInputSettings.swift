@@ -377,6 +377,8 @@ struct WorldInputSettingsView: View {
                     .foregroundStyle(.secondary)
             }
         }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
         .navigationTitle("Controls")
         .onAppear {
             controlStyle = MovementPreferences.controlStyle()
@@ -506,6 +508,8 @@ struct WorldInputSettingsView: View {
                     .foregroundStyle(.secondary)
             }
             .padding()
+            .linkpointFormSurface()
+            .linkpointFont(.body)
             .background(
                 WorldHardwareKeyCaptureView(controller: controller, captureOnly: true)
                     .frame(width: 0, height: 0)

@@ -475,6 +475,7 @@ struct FilamentMetalViewportRepresentable: UIViewRepresentable {
 /// switches tear down the old Filament swapchain/engine and mount the requested tier.
 struct FilamentWorldViewportView: View {
     @Environment(SessionBridge.self) private var bridge
+    @Environment(\.locale) private var locale
     var onOpenGraphicsSettings: (() -> Void)?
 
     var body: some View {
@@ -503,12 +504,12 @@ struct FilamentWorldViewportView: View {
                             .linkpointFont(13)
                             .foregroundStyle(.primary)
                         HStack(spacing: 12) {
-                            Button("Dismiss") { bridge.dismissRenderFallbackNotice() }
+                            Button(AppLocalization.string(.commonDismiss, locale: locale)) { bridge.dismissRenderFallbackNotice() }
                                 .buttonStyle(.bordered)
                                 .controlSize(.small)
                                 .accessibilityIdentifier("render_fallback_dismiss_button")
                             if let openSettings = onOpenGraphicsSettings {
-                                Button("Open Graphics Settings") {
+                                Button(AppLocalization.string(.shellActionOpenGraphicsSettings, locale: locale)) {
                                     bridge.dismissRenderFallbackNotice()
                                     openSettings()
                                 }

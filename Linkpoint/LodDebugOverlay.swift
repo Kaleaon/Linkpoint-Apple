@@ -179,6 +179,8 @@ struct LodDebugOverlayView: View {
                 .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
         }
+        .padding(12)
+        .linkpointCardSurface()
         .onAppear {
             // 1 Hz poll (spec §4.3): poll the getter on a 1 s timer,
             // never per-frame. The poll cost is unmeasured (G-LOD-11)
