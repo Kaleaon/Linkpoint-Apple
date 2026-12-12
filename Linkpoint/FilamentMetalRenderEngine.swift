@@ -20,9 +20,9 @@ import Foundation
 import QuartzCore
 import UIKit
 
-/// Live Filament 1.81.0 on Metal implementation of `WorldRenderEngine`.
+/// Live Filament 1.81.0 on Metal implementation of `FilamentWorldRenderEngine`.
 @MainActor
-final class FilamentMetalRenderEngine: WorldRenderEngine {
+final class FilamentMetalRenderEngine: FilamentWorldRenderEngine {
     let backend: RenderBackend
     private(set) var isRunning: Bool = false
 

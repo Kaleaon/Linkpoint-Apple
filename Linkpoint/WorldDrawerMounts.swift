@@ -85,6 +85,11 @@ enum WorldDrawerGeometry {
 struct WorldDrawerMount: View {
     @Binding var cockpit: WorldCockpitState
 
+    /// The app-level D261 client-side AO store + session adapter
+    /// (wired from `LinkpointApp`'s `@StateObject` instances).
+    var aoStore: ClientAoStore
+    var aoAdapter: ClientAoSessionAdapter
+
     /// An object pick is open (Android `pick != null`): drawers
     /// stay hidden while picking.
     var isPickOpen: Bool = false
@@ -110,7 +115,7 @@ struct WorldDrawerMount: View {
                         .linkpointScreenSurface()
                         .frame(maxWidth: WorldDrawerGeometry.drawerMaxWidth)
                 case .ao:
-                    ClientAoSettingsView()
+                    ClientAoSettingsView(store: aoStore, adapter: aoAdapter)
                         .linkpointScreenSurface()
                         .frame(maxWidth: WorldDrawerGeometry.drawerMaxWidth)
                 case .toolsMenu:

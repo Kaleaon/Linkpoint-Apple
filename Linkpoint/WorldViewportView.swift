@@ -259,6 +259,7 @@ struct WorldMetalSurfaceRepresentable: UIViewRepresentable {
 /// `WorldMovementPad`, and the auto-fallback banner.
 struct WorldViewportView: View {
     @Environment(SessionBridge.self) private var bridge
+    @EnvironmentObject private var clientAoStore: ClientAoStore
     @EnvironmentObject private var clientAoAdapter: ClientAoSessionAdapter
     @Environment(\.scenePhase) private var scenePhase
 
@@ -370,6 +371,8 @@ struct WorldViewportView: View {
                     HStack {
                         WorldDrawerMount(
                             cockpit: $cockpit,
+                            aoStore: clientAoStore,
+                            aoAdapter: clientAoAdapter,
                             isPickOpen: false,
                             bottomClearance: WorldDrawerGeometry.bottomClearanceWithoutChatBar,
                             onSelectToolItem: onSelectToolItem,

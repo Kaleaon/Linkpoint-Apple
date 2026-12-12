@@ -107,6 +107,10 @@ struct LinkpointApp: App {
                 .linkpointFont(.body)
                 .environment(\.linkpointTextScale, bridge.accessibilitySettings.textScale.multiplier)
                 .tint(bridge.appearanceTheme.scheme.primary.color)
+                // System chrome polarity (status bar, sheets, alerts,
+                // navigation toolbars): follows resolved `effectiveLight`
+                // so void-background layout packs override light palettes
+                // to dark chrome.
                 .preferredColorScheme(bridge.appearanceTheme.extra.isLight ? .light : .dark)
                 // Accessibility reduce motion (U-74): the saved
                 // in-app reduce-motion toggle, published for UI
@@ -711,7 +715,7 @@ struct DockedSessionHost: View {
     private static func panelBuilders(session: ConnectedSession) -> [String: DockedPanelBuilder] {
         [
             "world_3d": DockedPanelBuilder(ownsNavigationStack: false) {
-                AnyView(WorldViewportView())
+                AnyView(KeyedWorldViewportHost().linkpointScreenSurface())
             },
             "chat": DockedPanelBuilder(ownsNavigationStack: false) {
                 AnyView(LocalChatPanelView().linkpointScreenSurface())
@@ -724,6 +728,9 @@ struct DockedSessionHost: View {
             },
             "map": DockedPanelBuilder(ownsNavigationStack: true) {
                 AnyView(MapTabView().linkpointScreenSurface())
+            },
+            "search": DockedPanelBuilder(ownsNavigationStack: true) {
+                AnyView(GridSearchView().linkpointScreenSurface())
             },
             "offers": DockedPanelBuilder(ownsNavigationStack: false) {
                 AnyView(PendingOffersBannerView().linkpointScreenSurface())
@@ -774,6 +781,16 @@ struct DockedSessionHost: View {
     }
 }
 
+/// Wrapper that keys `WorldViewportView` by `bridge.renderBackend`
+/// inside static panel-builder closures (`DockedSessionHost`).
+private struct KeyedWorldViewportHost: View {
+    @Environment(SessionBridge.self) private var bridge
+
+    var body: some View {
+        WorldViewportView()
+            .id(bridge.renderBackend)
+    }
+}
 
 /// Every modal tool sheet reachable from `SessionShellHost`
 /// (top header, World banner, or `MoreHubView` / grouped hubs).
@@ -1460,6 +1477,7 @@ enum ConnectedTab: Hashable {
 enum ActiveToolSheet: String, Identifiable, Hashable {
     case radar
     case minimap
+    case gridSearch
     case camera
     case director
     case textMode
@@ -1825,6 +1843,9 @@ struct ConnectedView: View {
                         Button("Radar", systemImage: "dot.radiowaves.left.and.right") {
                             activeToolSheet = .radar
                         }
+                        Button("Grid Search", systemImage: "magnifyingglass") {
+                            activeToolSheet = .gridSearch
+                        }
                         Button("Outfits", systemImage: "tshirt") {
                             activeToolSheet = .outfits
                         }
@@ -1868,6 +1889,9 @@ struct ConnectedView: View {
                         .controlSize(.small)
                         .accessibilityIdentifier("session_radar_button")
                     Button(AppLocalization.string(.shellActionMinimap, locale: locale)) { activeToolSheet = .minimap }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    Button("Grid Search") { activeToolSheet = .gridSearch }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
                     Button(AppLocalization.string(.shellActionCamera, locale: locale)) { activeToolSheet = .camera }
@@ -2030,8 +2054,8 @@ struct ConnectedView: View {
                 selectedTab = .settings
             }
         )
-        .frame(minHeight: 340)
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .frame(minHeight: 420)
+        .clipShape(RoundedRectangle(cornerRadius: 14))
         .id(bridge.renderBackend)
     }
 
@@ -2125,6 +2149,9 @@ struct ConnectedView: View {
             MapTabView()
                 .environment(bridge)
                 .environmentObject(navigationCoordinator)
+        case .gridSearch:
+            GridSearchView()
+                .environment(bridge)
         case .camera:
             CameraView()
         case .director:

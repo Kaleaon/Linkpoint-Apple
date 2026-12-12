@@ -85,6 +85,7 @@ struct GlowSettingsView: View {
                     // so in practice this blooms glowing faces —
                     // on-device tuning is still owed.
                     Text("Bloom fires on any pixel brighter than 1.0 — in practice, glowing faces. The viewer's own glow pass is alpha-driven; Filament has no equivalent, so the threshold is the selection mechanism.")
+                        .linkpointFont(.footnote)
                 }
             }
             .linkpointFormSurface()

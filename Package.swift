@@ -94,6 +94,7 @@ let package = Package(
                 "GesturesSheet.swift",
                 "GlowSettingsView.swift",
                 "GraphicsSettingsView.swift",
+                "GridSearchView.swift",
                 "GroupChatView.swift",
                 "InventoryShoppingToolsViews.swift",
                 "ShoppingSheetsViews.swift",

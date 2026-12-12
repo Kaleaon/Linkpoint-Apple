@@ -157,6 +157,9 @@ struct AppearanceView: View {
                         .foregroundStyle(theme.scheme.primary.color)
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                         .accessibilityIdentifier("colour_presets_expand_all_toggle")
+                        .accessibilityHint(allVisibleExpanded
+                            ? "Collapses all visible colour preset groups"
+                            : "Expands all visible colour preset groups")
                         .gatedSensoryFeedback(.impact(weight: .light), trigger: expandAllHapticCount)
                     }
                     ActivePresetSummaryCard(
@@ -174,6 +177,7 @@ struct AppearanceView: View {
                                 ) {
                                     family = fam
                                 }
+                                .accessibilityHint("Filters colour presets to \(fam.label)")
                             }
                         }
                     }
@@ -245,11 +249,11 @@ private struct LayoutPackTile: View {
                     .linkpointFont(.subheadline)
                     .fontWeight(.semibold)
                     .foregroundStyle(theme.scheme.onSurface.color)
-                    .lineLimit(1)
+                    .lineLimit(2)
                 Text(pack.subtitle)
                     .linkpointFont(.caption)
                     .foregroundStyle(theme.scheme.onSurfaceVariant.color)
-                    .lineLimit(2)
+                    .lineLimit(3)
             }
             .padding(10)
             .frame(minHeight: 96, alignment: .topLeading)
@@ -266,6 +270,7 @@ private struct LayoutPackTile: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(pack.name), \(pack.subtitle)")
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityHint("Applies the \(pack.name) layout pack")
         .accessibilityIdentifier("layout_pack_\(pack.key)")
     }
 }
@@ -566,11 +571,11 @@ private struct ActivePresetSummaryCard: View {
                     .linkpointFont(.subheadline)
                     .fontWeight(.medium)
                     .foregroundStyle(theme.scheme.onSurface.color)
-                    .lineLimit(1)
+                    .lineLimit(2)
                 Text("\(group.label) · Tap any preset group below to expand")
                     .linkpointFont(.caption)
                     .foregroundStyle(theme.scheme.onSurfaceVariant.color)
-                    .lineLimit(1)
+                    .lineLimit(2)
             }
             Spacer()
         }
@@ -582,6 +587,8 @@ private struct ActivePresetSummaryCard: View {
             RoundedRectangle(cornerRadius: theme.layout.cornerSmall)
                 .stroke(theme.scheme.outlineVariant.color, lineWidth: 1))
         .accessibilityElement(children: .combine)
+        .accessibilityLabel("Active colour preset: \(palette.name), \(group.label) group")
+        .accessibilityHint("Tap any preset group below to expand")
     }
 }
 
@@ -743,7 +750,7 @@ private struct PresetGroupHeaderStrip: View {
                         .linkpointFont(.subheadline)
                         .fontWeight(.semibold)
                         .foregroundStyle(groupAccent)
-                        .lineLimit(1)
+                        .lineLimit(2)
                         .linkpointHeading(.h3)
                     if let name = activePresetName {
                         Text(name)
@@ -762,7 +769,7 @@ private struct PresetGroupHeaderStrip: View {
                 Text(group.tagline)
                     .linkpointFont(.caption)
                     .foregroundStyle(theme.scheme.onSurfaceVariant.color)
-                    .lineLimit(2)
+                    .lineLimit(3)
                 if !isExpanded && !previewColors.isEmpty {
                     HStack(spacing: 4) {
                         ForEach(Array(previewColors.prefix(6).enumerated()), id: \.offset) { _, swatch in
@@ -791,6 +798,17 @@ private struct PresetGroupHeaderStrip: View {
                 .padding(.vertical, 4)
                 .background(groupAccent.opacity(0.15), in: Capsule())
         }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(accessibilitySummary)
+        .accessibilityHint(isExpanded ? "Double-tap to collapse preset group" : "Double-tap to expand preset group")
+    }
+
+    private var accessibilitySummary: String {
+        var parts = ["\(group.label), \(count) presets", group.tagline]
+        if let name = activePresetName {
+            parts.append("active preset \(name)")
+        }
+        return parts.joined(separator: ", ")
     }
 }
 
@@ -831,7 +849,7 @@ private struct PaletteRow: View {
                             .linkpointFont(.body)
                             .fontWeight(selected ? .bold : .medium)
                             .foregroundStyle(theme.scheme.onSurface.color)
-                            .lineLimit(1)
+                            .lineLimit(2)
                         Image(systemName: palette.light ? "sun.max.fill" : "moon.fill")
                             .linkpointFont(.caption2)
                             .foregroundStyle(theme.scheme.onSurfaceVariant.color)
@@ -840,7 +858,7 @@ private struct PaletteRow: View {
                     Text(palette.note)
                         .linkpointFont(.caption)
                         .foregroundStyle(theme.scheme.onSurfaceVariant.color)
-                        .lineLimit(1)
+                        .lineLimit(2)
                 }
                 Spacer()
             }
@@ -863,6 +881,7 @@ private struct PaletteRow: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(palette.name), \(palette.light ? "Light theme" : "Dark theme"), \(palette.note)")
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityHint("Applies the \(palette.name) colour palette")
         .accessibilityIdentifier("palette_\(palette.key)")
         .gatedSensoryFeedback(.selection, trigger: selectHapticCount)
     }
