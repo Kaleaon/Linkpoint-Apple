@@ -283,10 +283,24 @@ private struct LinkpointTextScaleKey: EnvironmentKey {
     static let defaultValue: CGFloat = 1.0
 }
 
+/// The in-app reduce-motion preference, carried through the
+/// view hierarchy so UI animation gates combine it with the
+/// iOS system `\.accessibilityReduceMotion` setting.
+/// LinkpointApp publishes it at the root from the saved
+/// accessibility settings next to `\.linkpointTextScale`.
+private struct LinkpointReduceMotionKey: EnvironmentKey {
+    static let defaultValue: Bool = false
+}
+
 extension EnvironmentValues {
     var linkpointTextScale: CGFloat {
         get { self[LinkpointTextScaleKey.self] }
         set { self[LinkpointTextScaleKey.self] = newValue }
+    }
+
+    var linkpointReduceMotion: Bool {
+        get { self[LinkpointReduceMotionKey.self] }
+        set { self[LinkpointReduceMotionKey.self] = newValue }
     }
 }
 
@@ -296,6 +310,13 @@ extension EnvironmentValues {
 /// not motion). The E-3 0.2 s light fade is renderer-side
 /// and is NOT gated here — it is a light, not UI motion.
 enum AccessibilityMotion {
+    /// Shared UI motion gate: returns true when either the
+    /// in-app reduce-motion toggle or the iOS system Reduce
+    /// Motion setting is enabled.
+    static func shouldReduceMotion(inApp: Bool, system: Bool) -> Bool {
+        inApp || system
+    }
+
     /// The transition a sheet uses for its own content
     /// changes: crossfade when reduce motion is on, the
     /// standard slide otherwise.

@@ -367,29 +367,8 @@ enum TornOffConversations {
     }
 }
 
-/// One line of a 1-to-1 IM conversation, built from a base
-/// `ChatEntry` whose sessionId is the partner id (the group
-/// transcript's `GroupChatEntry` is the same shape for groups).
-/// The id is the base chat row's id (a chat-row sequence number,
-/// NOT a UUID — the trunk's GroupChatEntry.id is a Long for the
-/// same reason).
-struct ImChatEntry: Identifiable, Equatable {
-    let id: Int64
-    let partnerId: UUID
-    let fromId: UUID?
-    let fromName: String
-    let text: String
-    let outgoing: Bool
-    let timestampMs: Int64
-    /// True when the grid held the message for offline delivery.
-    let offline: Bool
-    /// True when this line is a row of the chat service's stored
-    /// history (base ChatEntry.history, U-54) — never a mention.
-    let history: Bool
-    /// True when this live incoming line mentions the signed-in
-    /// resident (mirror cycle 139) — the sheet highlights it.
-    let isMention: Bool
-}
+// `ImChatEntry` lives in `LocalChatModel.swift` so both `LinkpointCore`
+// (SwiftPM tests) and the `Linkpoint` app target share a single definition.
 
 // MARK: - Detached conversation sheet
 
