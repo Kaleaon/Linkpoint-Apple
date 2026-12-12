@@ -33,7 +33,7 @@
 import SwiftUI
 
 struct TextModeView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.dismiss) private var dismiss
 
     @State private var objects: [TextModeObject] = []
@@ -93,6 +93,7 @@ struct TextModeView: View {
                 LindenPaymentView(target: target, onDismiss: { paymentTarget = nil })
             }
         }
+        .teleportProgressOverlay()
     }
 
     // MARK: - Settings
@@ -159,7 +160,7 @@ struct TextModeView: View {
                         .accessibilityElement(children: .combine)
                         .accessibilityLabel(accessibilityLabel(object))
 
-                        HStack(spacing: 12) {
+                        WrappingFlowLayout(horizontalSpacing: 8, verticalSpacing: 8) {
                             Button("Touch") {
                                 touchObject(object)
                             }

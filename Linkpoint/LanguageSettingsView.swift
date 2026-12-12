@@ -93,7 +93,7 @@ import SwiftUI
 /// account, or the value is held pending for the next login).
 struct LanguageSettingsView: View {
     var embeddedInNavigationStack: Bool = false
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.dismiss) private var dismiss
 
     /// The staged picker code — what Apply will save. Seeded

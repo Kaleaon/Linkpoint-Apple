@@ -73,6 +73,7 @@ let package = Package(
                 "AssetStreamingView.swift",
                 "AssetUploadViews.swift",
                 "AvAudioSessionCoordinator.swift",
+                "BackgroundSessionSettingsView.swift",
                 "CameraView.swift",
                 "ChatComposer.swift",
                 "ChatLogHistoryView.swift",
@@ -126,6 +127,7 @@ let package = Package(
                 "WorldInputFocus.swift",
                 "WorldInputSettings.swift",
                 "WorldKeyCommandAdapter.swift",
+                "WorldMapView.swift",
                 "Materials",
             ]
         ),

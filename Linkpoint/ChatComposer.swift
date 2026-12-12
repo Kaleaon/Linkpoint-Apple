@@ -131,7 +131,8 @@ enum ChatComposer {
 /// and Send button. The bridge owns the send (`SessionBridge.sendChatLine`);
 /// this view owns only the input state and submit gesture.
 struct ChatComposerView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
+    @EnvironmentObject private var navigation: NavigationCoordinator
     @State private var text = ""
     @State private var speechRange: LocalChatSpeechRange = .say
     @State private var channelInput = "0"
@@ -247,7 +248,7 @@ struct ChatComposerView: View {
         }
         .sheet(isPresented: $showingPresenceSettings) {
             PresenceSettingsView(config: bridge.presenceConfig)
-                .environmentObject(bridge)
+                .environment(bridge)
         }
     }
 
@@ -280,6 +281,26 @@ struct ChatComposerView: View {
         let line = text
         let range = speechRange
         let channel = selectedChannel
+        if channel == 0 {
+            switch navigation.handleChatLine(line) {
+            case .empty:
+                return
+            case .handled(let notice):
+                text = ""
+                fieldFocused = false
+                onMessageSent?()
+                lastOutcome = notice ?? "Command ran."
+                return
+            case .notice(let message):
+                text = ""
+                fieldFocused = false
+                onMessageSent?()
+                lastOutcome = message
+                return
+            case .forwardToMacro, .sendChat:
+                break
+            }
+        }
         bridge.sendChatLine(line, speechRange: range, channel: channel) { outcome in
             switch outcome {
             case .sent:

@@ -52,7 +52,7 @@ struct ChatLogTextDocument: FileDocument {
 
 /// Searchable, per-account app-private chat & IM log history.
 struct ChatLogHistoryView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.dismiss) private var dismiss
 
     @State private var allRecords: [ChatLogRecord] = []
@@ -199,6 +199,7 @@ struct ChatLogHistoryView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Chat & IM Logs")
                     .linkpointFont(.headline)
+                    .linkpointHeading(.h2)
                 Text("\(bridge.chatLogAccountLabel) · \(allRecords.count) stored lines")
                     .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
