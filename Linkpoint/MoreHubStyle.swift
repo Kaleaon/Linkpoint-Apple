@@ -287,10 +287,12 @@ enum MoreScreen: String, CaseIterable {
         allCases.filter { $0.isQuickTile }
     }
 
-    /// Every entry the hub lists: the sectioned entries
-    /// (16); `developerSettings` is excluded.
+    /// Every entry the hub lists: quick tiles plus the
+    /// sectioned entries (16); `developerSettings` is
+    /// excluded. (Quick tiles carry `section == nil`, so
+    /// filtering on section alone undercounts.)
     static var listedScreens: [MoreScreen] {
-        allCases.filter { $0.section != nil }
+        allCases.filter { $0 != .developerSettings }
     }
 
     /// Android testTag `more_item_<name.lowercase()>` —

@@ -31,11 +31,13 @@
 
 import Foundation
 
-/// The login screen's canonical title (O3 spec §3, LCARS study):
-/// the screen names itself — LOGIN · 4010. On iOS the logo
-/// lockup stays the visual title (PR #7); this code sits under
-/// the version line so the screen still carries its own code.
+#if DEBUG
+/// The login screen's internal reference code (O3 spec §3, LCARS
+/// study): scoped to DEBUG builds only and not rendered in
+/// production UI (the logo lockup and version line stay the
+/// user-visible header in `LoginView`).
 let loginScreenTitle = "LOGIN · 4010"
+#endif
 
 /// The login form's centred-column cap in points (O3 spec §7):
 /// at any viewport width the form column never stretches past
