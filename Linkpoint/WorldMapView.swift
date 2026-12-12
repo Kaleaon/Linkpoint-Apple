@@ -156,7 +156,7 @@ struct WorldMapView: View {
                 .accessibilityLabel("Center map on current region")
 
                 Button {
-                    navigation.worldMapViewport = navigation.worldMapViewport.zoomOut()
+                    navigation.worldMapViewport = navigation.worldMapViewport.zoomBy(factor: 0.8)
                 } label: {
                     Image(systemName: "minus.magnifyingglass")
                         .frame(minWidth: 44, minHeight: 44)
@@ -165,7 +165,7 @@ struct WorldMapView: View {
                 .accessibilityLabel("Zoom out world map")
 
                 Button {
-                    navigation.worldMapViewport = navigation.worldMapViewport.zoomIn()
+                    navigation.worldMapViewport = navigation.worldMapViewport.zoomBy(factor: 1.25)
                 } label: {
                     Image(systemName: "plus.magnifyingglass")
                         .frame(minWidth: 44, minHeight: 44)
@@ -199,91 +199,9 @@ struct WorldMapView: View {
 
             ZStack {
                 Self.waterColor
-
-                // Grid-aware tiles & region cells
-                ForEach(render.minX ... render.maxX, id: \.self) { gx in
-                    ForEach(render.minY ... render.maxY, id: \.self) { gy in
-                        let origin = viewport.gridToScreen(
-                            gridX: Float(gx),
-                            gridY: Float(gy + 1),
-                            width: width,
-                            height: height
-                        )
-                        let key = "\(gx),\(gy)"
-                        let block = navigation.mapBlocks[key]
-
-                        ZStack(alignment: .bottomLeading) {
-                            #if canImport(UIKit)
-                                if let server = navigation.mapServerURL,
-                                   let uiImage = navigation.tileLoader.cachedImage(
-                                       x: gx, y: gy, mapServerURL: server, zoomLevel: 1
-                                   ) {
-                                    Image(uiImage: uiImage)
-                                        .resizable()
-                                        .interpolation(.medium)
-                                        .frame(width: tileSize, height: tileSize)
-                                } else if block != nil {
-                                    Color.teal.opacity(0.35)
-                                } else {
-                                    Self.waterColor
-                                }
-                            #else
-                                Self.waterColor
-                            #endif
-
-                            if let block, !block.name.isEmpty {
-                                Text(block.name)
-                                    .linkpointFont(.caption2)
-                                    .lineLimit(1)
-                                    .foregroundStyle(.white)
-                                    .padding(.horizontal, 4)
-                                    .padding(.vertical, 2)
-                                    .background(Color.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 4))
-                                    .padding(3)
-                            }
-                        }
-                        .frame(width: tileSize, height: tileSize)
-                        .overlay(Rectangle().stroke(Color.white.opacity(0.14), lineWidth: 0.5))
-                        .position(
-                            x: CGFloat(origin.x) + tileSize / 2,
-                            y: CGFloat(origin.y) + tileSize / 2
-                        )
-                    }
-                }
-
-                // Current self position pin
-                if let snapshot = bridge.minimapSnapshot,
-                   snapshot.regionHandle != 0,
-                   let selfPos = snapshot.selfPosition {
-                    let grid = MinimapGeometry.regionGridXY(handle: snapshot.regionHandle)
-                    let pos = viewport.gridToScreen(
-                        gridX: Float(grid.x) + Float(selfPos.x / 256.0),
-                        gridY: Float(grid.y) + Float(selfPos.y / 256.0),
-                        width: width,
-                        height: height
-                    )
-                    Circle()
-                        .fill(Color.yellow)
-                        .frame(width: 12, height: 12)
-                        .overlay(Circle().stroke(Color.white, lineWidth: 2))
-                        .position(x: CGFloat(pos.x), y: CGFloat(pos.y))
-                        .accessibilityHidden(true)
-                }
-
-                // Selected tap indicator
-                if let tap = navigation.selectedMapTap {
-                    let pos = viewport.gridToScreen(
-                        gridX: Float(tap.gridX) + Float(tap.localX) / 256.0,
-                        gridY: Float(tap.gridY) + Float(tap.localY) / 256.0,
-                        width: width,
-                        height: height
-                    )
-                    Circle()
-                        .stroke(Color.red, lineWidth: 2.5)
-                        .frame(width: 18, height: 18)
-                        .position(x: CGFloat(pos.x), y: CGFloat(pos.y))
-                        .accessibilityHidden(true)
-                }
+                tileGrid(viewport: viewport, render: render, tileSize: tileSize, width: width, height: height)
+                selfPin(viewport: viewport, width: width, height: height)
+                tapPin(viewport: viewport, width: width, height: height)
             }
             .clipped()
             .contentShape(Rectangle())
@@ -292,9 +210,9 @@ struct WorldMapView: View {
                     .onChanged { value in
                         let base = dragStartViewport ?? navigation.worldMapViewport
                         if dragStartViewport == nil { dragStartViewport = base }
-                        navigation.worldMapViewport = base.panned(
-                            deltaX: Float(value.translation.width),
-                            deltaY: Float(value.translation.height)
+                        navigation.worldMapViewport = base.panByPoints(
+                            panX: Float(value.translation.width),
+                            panY: Float(value.translation.height)
                         )
                     }
                     .onEnded { _ in
@@ -339,21 +257,149 @@ struct WorldMapView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
+    @ViewBuilder
+    private func tileGrid(viewport: WorldMapViewport, render: GridBounds,
+                          tileSize: CGFloat, width: Float, height: Float) -> some View {
+        ForEach(render.minX ... render.maxX, id: \.self) { gx in
+            ForEach(render.minY ... render.maxY, id: \.self) { gy in
+                tileCell(gx: gx, gy: gy, viewport: viewport,
+                         tileSize: tileSize, width: width, height: height)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func tileCell(gx: Int, gy: Int, viewport: WorldMapViewport,
+                          tileSize: CGFloat, width: Float, height: Float) -> some View {
+        let origin = viewport.gridToScreen(
+            worldX: Float(gx), worldY: Float(gy + 1), width: width, height: height
+        )
+        let block = navigation.mapBlocks["\(gx),\(gy)"]
+        ZStack(alignment: .bottomLeading) {
+            #if canImport(UIKit)
+                if let server = navigation.mapServerURL,
+                   let uiImage = navigation.tileLoader.cachedImage(
+                       x: gx, y: gy, mapServerURL: server, zoomLevel: 1
+                   ) {
+                    Image(uiImage: uiImage)
+                        .resizable()
+                        .interpolation(.medium)
+                        .frame(width: tileSize, height: tileSize)
+                } else if block != nil {
+                    Color.teal.opacity(0.35)
+                } else {
+                    Self.waterColor
+                }
+            #else
+                Self.waterColor
+            #endif
+
+            if let block, !block.name.isEmpty {
+                Text(block.name)
+                    .linkpointFont(.caption2)
+                    .lineLimit(1)
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 2)
+                    .background(Color.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 4))
+                    .padding(3)
+            }
+        }
+        .frame(width: tileSize, height: tileSize)
+        .overlay(Rectangle().stroke(Color.white.opacity(0.14), lineWidth: 0.5))
+        .position(
+            x: CGFloat(origin.0) + tileSize / 2,
+            y: CGFloat(origin.1) + tileSize / 2
+        )
+    }
+
+    @ViewBuilder
+    private func selfPin(viewport: WorldMapViewport, width: Float, height: Float) -> some View {
+        if let snapshot = bridge.minimapSnapshot,
+           snapshot.regionHandle != 0,
+           let selfPos = snapshot.selfPosition {
+            let grid = MinimapGeometry.regionGridXY(handle: snapshot.regionHandle)
+            let pos = viewport.gridToScreen(
+                worldX: Float(grid.x) + Float(selfPos.x / 256.0),
+                worldY: Float(grid.y) + Float(selfPos.y / 256.0),
+                width: width, height: height
+            )
+            Circle()
+                .fill(Color.yellow)
+                .frame(width: 12, height: 12)
+                .overlay(Circle().stroke(Color.white, lineWidth: 2))
+                .position(x: CGFloat(pos.0), y: CGFloat(pos.1))
+                .accessibilityHidden(true)
+        }
+    }
+
+    private func tapWorldPoint(_ tap: MapTapResult) -> (Float, Float) {
+        switch tap {
+        case .onlineRegion(let gx, let gy, let localX, let localY, _, _, _):
+            return (Float(gx) + localX / 256.0, Float(gy) + localY / 256.0)
+        case .offlineWater(let gx, let gy):
+            return (Float(gx) + 0.5, Float(gy) + 0.5)
+        }
+    }
+
+    @ViewBuilder
+    private func tapPin(viewport: WorldMapViewport, width: Float, height: Float) -> some View {
+        if let tap = navigation.selectedMapTap {
+            let point = tapWorldPoint(tap)
+            let pos = viewport.gridToScreen(
+                worldX: point.0, worldY: point.1, width: width, height: height
+            )
+            Circle()
+                .stroke(Color.red, lineWidth: 2.5)
+                .frame(width: 18, height: 18)
+                .position(x: CGFloat(pos.0), y: CGFloat(pos.1))
+                .accessibilityHidden(true)
+        }
+    }
+
     private var worldMapAccessibilitySummary: String {
         var parts = ["World map"]
         if let region = bridge.minimapSnapshot?.regionName {
             parts.append("current region \(region)")
         }
         if let tap = navigation.selectedMapTap {
-            let name = tap.block?.name ?? "grid \(tap.gridX), \(tap.gridY)"
-            parts.append("selected \(name) at \(tap.localX), \(tap.localY)")
+            switch tap {
+            case .onlineRegion(_, _, let localX, let localY, let name, _, _):
+                parts.append("selected \(name) at \(Int(localX)), \(Int(localY))")
+            case .offlineWater(let gx, let gy):
+                parts.append("selected offline water at grid \(gx), \(gy)")
+            }
         }
         return parts.joined(separator: ". ")
     }
 
     private func selectedRegionCard(_ tap: MapTapResult) -> some View {
-        let regionName = tap.block?.name ?? "Grid (\(tap.gridX), \(tap.gridY))"
-        let rating = tap.block.map { MapSearchTeleportPolicy.ratingName(access: $0.access) }
+        let regionName: String
+        let coordsText: String
+        let rating: String?
+        let agents: Int?
+        let teleportTarget: TeleportTarget?
+        switch tap {
+        case .onlineRegion(let gx, let gy, let localX, let localY, let name, let access, let handle):
+            regionName = name
+            coordsText = "(\(Int(localX)), \(Int(localY)), 25)"
+            rating = MapSearchTeleportPolicy.ratingName(access: access)
+            agents = navigation.mapBlocks["\(gx),\(gy)"]?.agents
+            teleportTarget = name.isEmpty
+                ? TeleportTarget.regionHandle(
+                    handle: handle, x: localX, y: localY, z: 25,
+                    label: "Grid (\(gx), \(gy))"
+                )
+                : TeleportTarget.namedRegion(
+                    regionName: name, x: localX, y: localY, z: 25, gridHost: nil
+                )
+        case .offlineWater(let gx, let gy):
+            regionName = "Grid (\(gx), \(gy))"
+            coordsText = "Offline / water"
+            rating = nil
+            agents = nil
+            teleportTarget = nil
+        }
         return VStack(alignment: .leading, spacing: 8) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
@@ -361,7 +407,7 @@ struct WorldMapView: View {
                         .linkpointFont(.headline)
                         .linkpointHeading(.h2)
                     HStack(spacing: 8) {
-                        Text("(\(tap.localX), \(tap.localY), 25)")
+                        Text(coordsText)
                             .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                         if let rating {
@@ -371,7 +417,7 @@ struct WorldMapView: View {
                                 .padding(.vertical, 2)
                                 .background(.quaternary, in: Capsule())
                         }
-                        if let agents = tap.block?.agents, agents > 0 {
+                        if let agents, agents > 0 {
                             Text("\(agents) online")
                                 .linkpointFont(.caption)
                                 .foregroundStyle(.secondary)
@@ -380,28 +426,14 @@ struct WorldMapView: View {
                 }
                 Spacer()
                 Button("Teleport") {
-                    if let name = tap.block?.name, !name.isEmpty {
-                        navigation.teleport(to: .namedRegion(
-                            regionName: name,
-                            x: Float(tap.localX),
-                            y: Float(tap.localY),
-                            z: 25,
-                            gridHost: nil
-                        ))
-                    } else {
-                        let handle = MapSearchTeleportPolicy.regionHandle(gridX: tap.gridX, gridY: tap.gridY)
-                        navigation.teleport(to: .regionHandle(
-                            handle: handle,
-                            x: Float(tap.localX),
-                            y: Float(tap.localY),
-                            z: 25,
-                            label: regionName
-                        ))
+                    if let teleportTarget {
+                        navigation.teleport(to: teleportTarget)
                     }
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.regular)
                 .frame(minHeight: 44)
+                .disabled(teleportTarget == nil)
                 .accessibilityLabel("Teleport to \(regionName)")
             }
             if let notice = navigation.lastNavigationNotice, !notice.isEmpty {
@@ -554,7 +586,7 @@ struct DirectorySearchSheet: View {
                             Text(place.simName.isEmpty ? "Unknown region" : place.simName)
                                 .linkpointFont(.caption)
                                 .foregroundStyle(.secondary)
-                            Text(MapSearchTeleportPolicy.ratingName(access: place.coords.access))
+                            Text(place.coords.maturityLabel)
                                 .linkpointFont(.caption2)
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)
@@ -563,7 +595,7 @@ struct DirectorySearchSheet: View {
                     }
                     .frame(minHeight: 44, alignment: .leading)
                 }
-                .accessibilityLabel("\(place.name), \(place.simName), \(MapSearchTeleportPolicy.ratingName(access: place.coords.access))")
+                .accessibilityLabel("\(place.name), \(place.simName), \(place.coords.maturityLabel)")
             }
         }
     }
@@ -634,7 +666,7 @@ struct PlaceInspectorSheet: View {
                         Text(place.description).linkpointFont(.body)
                     }
                     LabeledContent("Region", value: place.simName.isEmpty ? "Unknown" : place.simName)
-                    LabeledContent("Maturity", value: MapSearchTeleportPolicy.ratingName(access: coords.access))
+                    LabeledContent("Maturity", value: coords.maturityLabel)
                     if coords.hasGlobalCoords {
                         LabeledContent("Coordinates", value: "\(Int(coords.localX)), \(Int(coords.localY)), \(Int(coords.localZ))")
                     }
@@ -698,7 +730,7 @@ struct EventInspectorSheet: View {
                     LabeledContent("Duration", value: "\(event.durationMinutes) min")
                     LabeledContent("Cover", value: event.coverCharge > 0 ? "L$ \(event.coverCharge)" : "Free")
                     LabeledContent("Region", value: event.simName.isEmpty ? "Unknown" : event.simName)
-                    LabeledContent("Maturity", value: MapSearchTeleportPolicy.ratingName(access: coords.access))
+                    LabeledContent("Maturity", value: coords.maturityLabel)
                 }
                 if let err = navigation.inspectorError {
                     Section {

@@ -272,11 +272,12 @@ struct InventoryFetchCoordinator: Equatable {
         failure: AisFetchFailure,
         now: Double
     ) -> [UdpInventoryFetchBatch]? {
-        guard inFlightGenerations[ticket.key] == ticket.generation,
-              aisInFlight.contains(ticket.key) else { return nil }
+        guard inFlightGenerations[ticket.key] == ticket.generation
+        else { return nil }
         if fallbackIssued.contains(ticket.key) {
             return InventoryFetchFallbackPolicy.udpBatches(request)
         }
+        guard aisInFlight.contains(ticket.key) else { return nil }
         guard InventoryFetchFallbackPolicy.shouldFallback(failure)
         else { return nil }
         if InventoryFetchFallbackPolicy.countsTowardBreaker(failure) {
