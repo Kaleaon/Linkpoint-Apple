@@ -88,13 +88,24 @@ struct EepEditorDrawerView: View {
 
     // MARK: - Header Peek / Collapse Toggle
 
+    private var headerForegroundColor: Color {
+        ThemedToolChromeGeometry.panelHeaderColors(
+            navChrome: theme.layout.navChrome,
+            accent: theme.accentRGB(for: .primary),
+            accentSlot: .primary,
+            scheme: theme.scheme,
+            extra: theme.extra
+        ).foreground.color
+    }
+
     private var peekToggleButton: some View {
         Button {
+            clearAssetFocus()
             sessionState.togglePeek()
         } label: {
             Image(systemName: sessionState.isCollapsed ? "eye.slash" : "eye")
                 .linkpointFont(17)
-                .foregroundStyle(theme.scheme.onSurfaceVariant.color)
+                .foregroundStyle(headerForegroundColor)
         }
         .frame(minWidth: 48, minHeight: 48)
         .accessibilityLabel(
@@ -117,6 +128,7 @@ struct EepEditorDrawerView: View {
                     selected: sessionState.activeTab == tab,
                     accessibilityId: tab.accessibilityIdentifier,
                     onTap: {
+                        clearAssetFocus()
                         sessionState.activeTab = tab
                     }
                 )

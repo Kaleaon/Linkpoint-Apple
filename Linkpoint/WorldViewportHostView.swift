@@ -127,7 +127,11 @@ final class WorldViewportHostController: ObservableObject {
         cockpit.isSeated = renderingStore.movementLocomotion.isSeated
         cockpit.aoEnabled = aoStore.profile.enabled
         cockpit.aoSlotShortLabel = aoAdapter.runtime.detectedSlot.shortLabel
-        focusController?.overlayOpen = cockpit.activeTool != .none || selectedPick != nil
+        focusController?.overlayOpen = isBlockingOverlayOpen
+    }
+
+    var isBlockingOverlayOpen: Bool {
+        (cockpit.activeTool != .none && cockpit.activeTool != .eepEditor) || selectedPick != nil
     }
 
     func handlePick(_ pick: WorldPickResult?) {
@@ -135,13 +139,14 @@ final class WorldViewportHostController: ObservableObject {
         if pick != nil {
             cockpit.closeTool()
         }
-        focusController?.overlayOpen = cockpit.activeTool != .none || selectedPick != nil
+        focusController?.overlayOpen = isBlockingOverlayOpen
     }
 
     func dismissPick() {
         selectedPick = nil
-        focusController?.overlayOpen = cockpit.activeTool != .none
-        if cockpit.activeTool == .none {
+        let blocking = isBlockingOverlayOpen
+        focusController?.overlayOpen = blocking
+        if !blocking {
             focusController?.noteOverlayClosed()
         }
     }
@@ -215,8 +220,9 @@ struct WorldViewportHostView: View {
             if nextTool != .none {
                 controller.selectedPick = nil
             }
-            controller.focusController?.overlayOpen = nextTool != .none || controller.selectedPick != nil
-            if nextTool == .none && controller.selectedPick == nil {
+            let blocking = (nextTool != .none && nextTool != .eepEditor) || controller.selectedPick != nil
+            controller.focusController?.overlayOpen = blocking
+            if !blocking {
                 controller.focusController?.noteOverlayClosed()
             }
         }
@@ -365,19 +371,11 @@ struct WorldViewportHostView: View {
                                 renderingSettingsStore.clearEepLocalPreview()
                                 controller.eepSession.revert(to: currentRegionEnvironmentSnapshot)
                             },
-                            onApplyToGrid: { scope, draftSnapshot in
-                                let updated = EepEnvironmentSnapshot(
-                                    sky: draftSnapshot.buildSky(),
-                                    water: draftSnapshot.buildWater(),
-                                    dayLengthSeconds: draftSnapshot.dayLengthSeconds,
-                                    regionName: controller.eepSession.regionName,
-                                    parcelLocalId: controller.eepSession.parcelLocalId,
-                                    parcelName: controller.eepSession.parcelName
-                                )
-                                renderingSettingsStore.clearEepLocalPreview()
-                                controller.eepSession.completeGridApply(
+                            onApplyToGrid: { scope, _ in
+                                let scopeLabel = (scope == .parcel) ? "Parcel" : "Region"
+                                controller.eepSession.failGridApply(
                                     scope: scope,
-                                    updatedRegionEnvironment: updated
+                                    message: "\(scopeLabel) grid write is not yet connected in the session bridge; your local preview remains active."
                                 )
                             },
                             onSaveAsset: { draftSnapshot in
@@ -491,11 +489,11 @@ struct WorldViewportHostView: View {
     }
 
     private var currentRegionEnvironmentSnapshot: EepEnvironmentSnapshot {
-        EepEnvironmentSnapshot(
-            regionName: activeRegionName.isEmpty ? nil : activeRegionName,
-            parcelLocalId: controller.eepSession.parcelLocalId,
-            parcelName: controller.eepSession.parcelName
-        )
+        var snapshot = controller.eepSession.draft.baseline
+        snapshot.regionName = activeRegionName.isEmpty ? nil : activeRegionName
+        snapshot.parcelLocalId = controller.eepSession.parcelLocalId
+        snapshot.parcelName = controller.eepSession.parcelName
+        return snapshot
     }
 
     private func syncEepConnectionState() {

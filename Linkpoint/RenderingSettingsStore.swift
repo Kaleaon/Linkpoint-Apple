@@ -46,6 +46,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     @ObservationIgnored private var residentProjectorTextureWidths: [UUID: Int] = [:]
     @ObservationIgnored var projectionTextureWidthProvider: ((UUID) -> Int?)?
     @ObservationIgnored private var waterFogSettings: WaterFogSettings = .default
+    @ObservationIgnored private var preEepPreviewWaterFogSettings: WaterFogSettings? = nil
 
     @ObservationIgnored private(set) var filamentLightCount: Int = 0
     private(set) var shadowDetail: Int = shadowDetailDefault
@@ -887,6 +888,9 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     }
 
     func applyEepLocalPreview(_ payload: EepLocalPreviewPayload) {
+        if preEepPreviewWaterFogSettings == nil {
+            preEepPreviewWaterFogSettings = waterFogSettings
+        }
         eepLocalPreview = payload
         let water = payload.water
         waterFogSettings = WaterFogSettings(
@@ -900,7 +904,10 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
 
     func clearEepLocalPreview() {
         eepLocalPreview = nil
-        waterFogSettings = .default
+        if let saved = preEepPreviewWaterFogSettings {
+            waterFogSettings = saved
+            preEepPreviewWaterFogSettings = nil
+        }
     }
 
     @discardableResult
@@ -1230,6 +1237,8 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         waterPrimPlans = [:]
         waterPrimDrawCount = 0
         clearEepLocalPreview()
+        preEepPreviewWaterFogSettings = nil
+        waterFogSettings = .default
         textureStore.clear()
         textureCount = 0
         textureBytesUsed = 0
