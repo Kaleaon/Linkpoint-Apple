@@ -338,7 +338,7 @@ enum DiagnosticsSettings {
         case "https":
             return components.url
         case "http":
-            guard host == "127.0.0.1" || host == "localhost" || host == "::1" else {
+            guard host == "127.0.0.1" || host == "localhost" || host == "::1" || host == "[::1]" else {
                 return nil
             }
             return components.url

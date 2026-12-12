@@ -128,6 +128,6 @@ final class AgentPositionPolicyTests: XCTestCase {
             surfaceVisible: true, appForeground: true
         ))
         XCTAssertEqual(P.liveSubscribers.count, 2)
-        XCTAssertEqual(P.onDemandReaders.count, 7)
+        XCTAssertEqual(P.onDemandReaders.count, 8)
     }
 }
