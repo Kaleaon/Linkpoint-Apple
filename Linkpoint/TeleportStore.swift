@@ -892,9 +892,7 @@ final class TeleportStore {
                     roleCount: 1,
                     openEnrollment: true,
                     membershipFee: 0,
-                    isMember: true,
-                    memberTitle: membership.title,
-                    insigniaId: membership.inSigniaId
+                    isMember: true
                 )
             }
 
