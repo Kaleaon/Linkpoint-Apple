@@ -73,8 +73,22 @@ final class WaterPrimMeshSupply {
     /// Decoded faces per sculpt asset id (LlMesh faces or a
     /// sculpt-map grid face).
     private var supplied: [UUID: PrimMesh] = [:]
+    /// Cached triangulated meshes per sculpt asset id, populated lazily on
+    /// first `peekTriangulated` read and invalidated on supply/fail/clear.
+    private var triangulatedCache: [UUID: PrimMesh] = [:]
+    /// Precomputed local AABB bounds per sculpt asset id (`nil` value means
+    /// an empty mesh was cached).
+    private var boundsCache: [UUID: [Float]?] = [:]
+    /// Monotonic revision per supplied asset id so downstream sync caches
+    /// can detect asset replacement in O(1) time.
+    private var revisions: [UUID: UInt64] = [:]
+    private var nextRevision: UInt64 = 1
     /// Asset ids whose fetch or decode failed.
     private var failed: Set<UUID> = []
+
+    /// Number of times `PrimMesh.triangulated()` was executed for cache
+    /// misses since the last `clear()`.
+    private(set) var triangulationBuildCount: Int = 0
 
     /// Start (or join) the fetch for a sculpt asset id. Returns true
     /// when a fetch must start now — the world view calls this every
@@ -90,17 +104,25 @@ final class WaterPrimMeshSupply {
 
     /// Record the decoded faces for an asset id (the feed point calls
     /// this with the base's LlMesh decode / Sculpt.build result).
-    /// Clears any recorded failure for that id.
+    /// Clears any recorded failure and invalidates any cached triangulated
+    /// mesh and local bounds for that id.
     func noteSupplied(assetId: UUID, mesh: PrimMesh) {
         supplied[assetId] = mesh
+        triangulatedCache.removeValue(forKey: assetId)
+        boundsCache.removeValue(forKey: assetId)
         failed.remove(assetId)
+        revisions[assetId] = nextRevision
+        nextRevision &+= 1
     }
 
     /// Record a fetch or decode failure for an asset id. The id stays
     /// failed until `clear()` — a later `request` returns false and
     /// `peek` stays nil, so a failed sculpt never blocks the sync loop.
+    /// Invalidates any cached triangulated mesh and bounds for that id.
     func noteFailed(assetId: UUID) {
         failed.insert(assetId)
+        triangulatedCache.removeValue(forKey: assetId)
+        boundsCache.removeValue(forKey: assetId)
     }
 
     /// The decoded faces for an asset id if they have arrived, nil
@@ -114,8 +136,35 @@ final class WaterPrimMeshSupply {
     /// arrived, nil while pending, failed or unavailable — the form
     /// `planFor` takes for a mesh/sculpt prim (one face per triangle,
     /// fresh sequential triangle ids, not SL face numbers).
+    /// Memoized per asset id so repeated steady-state reads are O(1).
     func peekTriangulated(assetId: UUID) -> PrimMesh? {
-        peek(assetId: assetId)?.triangulated()
+        if failed.contains(assetId) { return nil }
+        if let cached = triangulatedCache[assetId] { return cached }
+        guard let raw = supplied[assetId] else { return nil }
+        let tri = raw.triangulated()
+        triangulationBuildCount += 1
+        triangulatedCache[assetId] = tri
+        boundsCache[assetId] = tri.bounds()
+        return tri
+    }
+
+    /// Precomputed local-space AABB `[minX, minY, minZ, maxX, maxY, maxZ]`
+    /// for a supplied asset id, or nil while pending, failed, or empty.
+    func peekLocalBounds(assetId: UUID) -> [Float]? {
+        if failed.contains(assetId) { return nil }
+        if let cached = boundsCache[assetId] { return cached }
+        guard let tri = peekTriangulated(assetId: assetId) else { return nil }
+        if let cached = boundsCache[assetId] { return cached }
+        let bounds = tri.bounds()
+        boundsCache[assetId] = bounds
+        return bounds
+    }
+
+    /// Current monotonic revision for a supplied asset id, or nil while
+    /// pending, failed, or unavailable.
+    func revision(for assetId: UUID) -> UInt64? {
+        if failed.contains(assetId) { return nil }
+        return revisions[assetId]
     }
 
     /// True when the fetch for an asset id has started (requested,
@@ -143,6 +192,10 @@ final class WaterPrimMeshSupply {
     func clear() {
         requested.removeAll()
         supplied.removeAll()
+        triangulatedCache.removeAll()
+        boundsCache.removeAll()
+        revisions.removeAll()
         failed.removeAll()
+        triangulationBuildCount = 0
     }
 }
