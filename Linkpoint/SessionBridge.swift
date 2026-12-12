@@ -580,14 +580,14 @@ final class SessionBridge {
             completion(nil)
         }
         commerceInventoryStore.onTrashInventoryFolder = { [weak self] folderId, completion in
-            guard let self, let trashId = self.commerceInventoryStore.inventorySnapshot.trashFolderId else {
+            guard let self, let trashId = self.commerceInventoryStore.inventorySnapshot.trashFolderId() else {
                 completion(InventoryBridgeError.noTrashFolder)
                 return
             }
             self.commerceInventoryStore.moveInventoryFolder(folderId: folderId, newParentId: trashId, completion: completion)
         }
         commerceInventoryStore.onTrashInventoryItem = { [weak self] itemId, completion in
-            guard let self, let trashId = self.commerceInventoryStore.inventorySnapshot.trashFolderId else {
+            guard let self, let trashId = self.commerceInventoryStore.inventorySnapshot.trashFolderId() else {
                 completion(InventoryBridgeError.noTrashFolder)
                 return
             }
@@ -783,7 +783,7 @@ final class SessionBridge {
                     localId: Int64(obj.localId),
                     fullId: obj.fullId?.description,
                     isAvatar: obj.isAvatar,
-                    isAnimeshRoot: obj.isAnimesh
+                    isAnimeshRoot: obj.isAnimeshRoot
                 )
             }
         }
@@ -806,7 +806,7 @@ final class SessionBridge {
             return false
         }
         commerceInventoryStore.onReleaseGrab = { [weak self] localId in
-            self?.session?.releaseGrab(localId: Int32(localId))
+            self?.session?.releaseGrab(localId: Int64(localId), surface: nil)
         }
         commerceInventoryStore.onSitOnGround = { [weak self] in
             self?.session?.sitOnGround()
@@ -831,7 +831,7 @@ final class SessionBridge {
         }
         socialChatStore.onSendGroupChat = { [weak self] groupId, text in
             guard let session = self?.session, let id = Uuid.companion.parse(text: groupId.uuidString) else { return false }
-            session.sendGroupChat(groupId: id, message: text)
+            session.sendGroupChat(groupId: id, text: text)
             return true
         }
         socialChatStore.onLeaveGroupChat = { [weak self] groupId in
@@ -840,7 +840,7 @@ final class SessionBridge {
         }
         socialChatStore.onAnswerGroupNoticeAttachment = { [weak self] notice, accept in
             guard let self, let session = self.session, let base = self.latestCoreNoticesById[notice.id] else { return }
-            session.answerGroupNoticeAttachment(notice: base, accept: accept)
+            session.respondToGroupNoticeAttachment(notice: base, accept: accept)
         }
         socialChatStore.onAcceptPendingOffer = { [weak self] offer in
             guard let self, let session = self.session, let base = self.latestCoreOffersById[offer.id.uuidString] else { return }
@@ -860,7 +860,7 @@ final class SessionBridge {
         }
         socialChatStore.onSendInstantMessage = { [weak self] partnerId, text in
             guard let session = self?.session, let id = Uuid.companion.parse(text: partnerId.uuidString) else { return false }
-            session.sendInstantMessage(to: id, message: text)
+            session.sendInstantMessage(toId: id, text: text)
             return true
         }
         socialChatStore.onApplyOmnifilterSettings = { [weak self] prefs in
@@ -873,24 +873,20 @@ final class SessionBridge {
             self?.session?.clearFilterLog()
         }
         socialChatStore.onExportOmnifilterRuleSet = { [weak self] name in
-            guard let settings = self?.latestCoreOmnifilterSettings else { return nil }
-            return linkpoint_base.OmnifilterNotecardKt.exportOmnifilterRuleSet(settings: settings, name: name)
+            self?.session?.exportOmnifilterRuleSet(name: name)
         }
         socialChatStore.onImportOmnifilterRuleSet = { [weak self] name, body, completion in
             guard let session = self?.session else {
                 completion(.rejected(reason: "Not connected"))
                 return
             }
-            session.importOmnifilterRuleSet(name: name, body: body) { result, error in
-                Task { @MainActor in
-                    if let error {
-                        completion(.rejected(reason: error.localizedDescription))
-                    } else if result != nil {
-                        completion(.imported)
-                    } else {
-                        completion(.rejected(reason: "Import returned no result"))
-                    }
-                }
+            switch session.importOmnifilterRuleSet(name: name, body: body) {
+            case is OmnifilterImportResultImported:
+                completion(.imported)
+            case let rejected as OmnifilterImportResultRejected:
+                completion(.rejected(reason: rejected.reason))
+            default:
+                completion(.rejected(reason: "Import returned no result"))
             }
         }
         socialChatStore.onSendChatLine = { [weak self] line, speechRange, channel, completion in
@@ -946,7 +942,7 @@ final class SessionBridge {
                 completion(MacroRunSummary(outcomeText: "failed", stepsUsed: 0, logLines: [], errorText: "Not connected"))
                 return
             }
-            session.runMacro(script: text, source: .localFile) { result, error in
+            session.runMacro(text: text, source: .localFile) { result, error in
                 Task { @MainActor in
                     if let error {
                         completion(MacroRunSummary(outcomeText: "failed", stepsUsed: 0, logLines: [], errorText: error.localizedDescription))
@@ -1025,14 +1021,17 @@ final class SessionBridge {
             self?.session?.resolvedLanguage()
         }
         renderingSettingsStore.onApplyCoreLanguagePreference = { [weak self] pref in
-            self?.session?.updateLanguagePreference(pref: pref.toBase())
+            self?.session?.updateLanguagePreference(preference: pref.toBase())
         }
         renderingSettingsStore.onPushCoreAgentLanguage = { [weak self] pref, completion in
             guard let session = self?.session else {
                 completion(.noSession)
                 return
             }
-            session.pushAgentLanguage(pref: pref.toBase()) { ok, _ in
+            // Base has no pushAgentLanguage(pref:): apply the
+            // preference, then POST via updateAgentLanguage().
+            session.updateLanguagePreference(preference: pref.toBase())
+            session.updateAgentLanguage { ok, _ in
                 completion(ok?.boolValue == true ? .sent : .noCap)
             }
         }
@@ -2890,14 +2889,9 @@ final class SessionBridge {
             )
         }
 
-        FlowBridge.collectStateFlow(
-            session.activeGestureIds,
-            as: Set<AnyHashable>.self,
-            in: flowSubscriptions
-        ) { [weak commerceInventoryStore] rawGestures in
-            let parsed = Set((rawGestures ?? []).compactMap { UUID(uuidString: "\($0)") })
-            commerceInventoryStore?.applyActiveGestureIds(parsed)
-        }
+        // Base ViewerSession exposes no activeGestureIds flow
+        // (GesturePlayer is private) — active-gesture state is
+        // owed a base surface (U-67); do not invent one here.
 
         FlowBridge.collectStateFlow(
             session.capabilities,
