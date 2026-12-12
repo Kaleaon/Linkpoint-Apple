@@ -914,7 +914,8 @@ struct InventoryView: View {
                 }
             }
             mutationBusy = false
-            bridge.refreshInventorySnapshot()
+            let refreshSnapshot: () -> Void = bridge.refreshInventorySnapshot
+            refreshSnapshot()
             bulkSelection.clear()
             isSelecting = false
             if !failures.isEmpty {
@@ -969,7 +970,8 @@ struct InventoryView: View {
                         if err != nil {
                             deepSearchErrors += 1
                         }
-                        bridge.refreshInventorySnapshot()
+                        let refreshSnapshot: () -> Void = bridge.refreshInventorySnapshot
+                        refreshSnapshot()
                     }
                 }
             }
