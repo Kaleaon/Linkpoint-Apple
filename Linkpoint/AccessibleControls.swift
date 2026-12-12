@@ -71,6 +71,23 @@ import SwiftUI
 import UIKit
 #endif
 
+/// The announcement priority a call site expresses.
+/// `.polite` queues behind ongoing VoiceOver speech
+/// (`NSAttributedString.Key.accessibilitySpeechQueueAnnouncement = true`);
+/// `.assertive` interrupts ongoing speech immediately (`false`).
+enum LinkpointAnnouncementPriority: Equatable {
+    case polite
+    case assertive
+}
+
+/// Pure-Swift announcement payload describing a normalized VoiceOver
+/// announcement and whether it should queue behind ongoing speech.
+struct AccessibilityAnnouncementPayload: Equatable {
+    let text: String
+    let priority: LinkpointAnnouncementPriority
+    let queueBehindSpeech: Bool
+}
+
 /// The domain value units a labeled slider announces, mirroring
 /// the trunk's SliderValueUnit one-to-one (same order, same
 /// formats — D90.3).
@@ -343,6 +360,42 @@ enum AccessibleControlsDefaults {
         }
         return "\(entries.count) new messages. Latest from \(sender): \(latestBody)"
     }
+
+    /// Normalizes a VoiceOver announcement string by trimming surrounding
+    /// whitespace and newlines, suppressing blank strings (`nil`), and
+    /// mapping `priority` to `queueBehindSpeech` (`true` for `.polite`,
+    /// `false` for `.assertive`).
+    static func announcementPayload(
+        _ text: String?,
+        priority: LinkpointAnnouncementPriority
+    ) -> AccessibilityAnnouncementPayload? {
+        guard let raw = text else { return nil }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        return AccessibilityAnnouncementPayload(
+            text: trimmed,
+            priority: priority,
+            queueBehindSpeech: priority == .polite
+        )
+    }
+
+    /// Pure deduplication helper for `LinkpointLiveRegionModifier`:
+    /// suppresses consecutive identical trimmed announcements when SwiftUI
+    /// re-renders an unchanged status string, and resets `nextLastAnnounced`
+    /// to `nil` when the status clears so a later recurrence speaks again.
+    static func resolveLiveRegionAnnouncement(
+        _ text: String?,
+        priority: LinkpointAnnouncementPriority,
+        lastAnnounced: String?
+    ) -> (payload: AccessibilityAnnouncementPayload?, nextLastAnnounced: String?) {
+        guard let payload = announcementPayload(text, priority: priority) else {
+            return (nil, nil)
+        }
+        if payload.text == lastAnnounced {
+            return (nil, lastAnnounced)
+        }
+        return (payload, payload.text)
+    }
 }
 
 // MARK: - Teleport milestones (the trunk's TELEPORT_MILESTONES)
@@ -506,28 +559,31 @@ extension AccessibleControlsDefaults {
 
 // MARK: - Live-region announcements (D90.2)
 
-/// The announcement priority a call site expresses. iOS has no
-/// LiveRegionMode: both priorities post a VoiceOver
-/// `.announcement`; assertive posts immediately on the state
-/// change, polite posts through the same path — the distinction
-/// is the call-site convention, and the ordering (assertive
-/// first, polite queued behind it) is what the coalescer and
-/// the views preserve. TODO(first-VoiceOver-leg): verify
-/// VoiceOver speaks the assertive-first ordering on device.
-enum LinkpointAnnouncementPriority {
-    case polite
-    case assertive
-}
-
-/// Posts VoiceOver announcements. A blank string posts nothing
-/// — a cleared status never speaks.
+/// Posts VoiceOver announcements with explicit speech queuing priority.
+/// `.polite` sets `.accessibilitySpeechQueueAnnouncement = true` so
+/// notices wait for ongoing speech; `.assertive` sets it to `false` so
+/// critical errors and conflicts interrupt immediately. Blank or
+/// whitespace-only strings never post a notification.
 enum LinkpointAccessibilityAnnouncer {
+    static func attributedAnnouncement(
+        for payload: AccessibilityAnnouncementPayload
+    ) -> NSAttributedString {
+        NSAttributedString(
+            string: payload.text,
+            attributes: [
+                .accessibilitySpeechQueueAnnouncement: payload.queueBehindSpeech
+            ]
+        )
+    }
+
     static func announce(
         _ text: String, priority: LinkpointAnnouncementPriority
     ) {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        UIAccessibility.post(notification: .announcement, argument: trimmed)
+        guard let payload = AccessibleControlsDefaults.announcementPayload(
+            text, priority: priority
+        ) else { return }
+        let attributed = attributedAnnouncement(for: payload)
+        UIAccessibility.post(notification: .announcement, argument: attributed)
     }
 
     static func announcePolite(_ text: String) {
@@ -541,29 +597,33 @@ enum LinkpointAccessibilityAnnouncer {
 
 /// The live-region view modifier: when `announcement` becomes a
 /// non-empty string (on appear or on change), posts it to
-/// VoiceOver at `priority`. It does NOT touch the accessibility
-/// tree — the view keeps whatever label its own content gives
-/// it; the modifier only speaks the status. This is the iOS
-/// translation of the trunk's linkpointPoliteStatus /
-/// linkpointAssertiveAlert (which set liveRegion + content
-/// description on the semantics node — iOS has no such node).
+/// VoiceOver at `priority` without moving VoiceOver focus, while
+/// suppressing duplicate consecutive announcements on SwiftUI re-renders.
 private struct LinkpointLiveRegionModifier: ViewModifier {
     let announcement: String?
     let priority: LinkpointAnnouncementPriority
+    @State private var lastAnnounced: String?
+
+    private func emitIfNeeded(_ raw: String?) {
+        let resolution = AccessibleControlsDefaults.resolveLiveRegionAnnouncement(
+            raw,
+            priority: priority,
+            lastAnnounced: lastAnnounced
+        )
+        lastAnnounced = resolution.nextLastAnnounced
+        if let payload = resolution.payload {
+            LinkpointAccessibilityAnnouncer.announce(
+                payload.text, priority: payload.priority)
+        }
+    }
 
     func body(content: Content) -> some View {
         content
             .onAppear {
-                if let announcement, !announcement.isEmpty {
-                    LinkpointAccessibilityAnnouncer.announce(
-                        announcement, priority: priority)
-                }
+                emitIfNeeded(announcement)
             }
             .onChange(of: announcement ?? "") { _, newValue in
-                if !newValue.isEmpty {
-                    LinkpointAccessibilityAnnouncer.announce(
-                        newValue, priority: priority)
-                }
+                emitIfNeeded(newValue)
             }
     }
 }
@@ -599,6 +659,115 @@ extension View {
             .accessibilityValue("Loading")
             .accessibilityAddTraits(.updatesFrequently)
             .linkpointPoliteStatus(description)
+    }
+}
+
+// MARK: - Shared status banners & loading rows (WCAG 2.2 SC 4.1.3 / 3.3.1)
+
+/// Semantic tone for `AccessibleStatusBanner`, pairing non-colour iconography
+/// with polite or assertive VoiceOver live-region routing.
+enum AccessibleStatusBannerRole {
+    /// Non-urgent status, confirmation, or informational notice (`.polite`).
+    case status
+    /// Conflict or warning requiring immediate attention (`.assertive`).
+    case warning
+    /// Failure or validation error requiring immediate attention (`.assertive`).
+    case error
+
+    var priority: LinkpointAnnouncementPriority {
+        switch self {
+        case .status: return .polite
+        case .warning, .error: return .assertive
+        }
+    }
+
+    var iconName: String {
+        switch self {
+        case .status: return "info.circle.fill"
+        case .warning: return "exclamationmark.triangle.fill"
+        case .error: return "exclamationmark.octagon.fill"
+        }
+    }
+}
+
+/// Compact inline status, conflict, or error banner bound to
+/// `.linkpointPoliteStatus` or `.linkpointAssertiveAlert`. Designed to
+/// replace bare inline status `Text` elements in forms, lists, and sheets
+/// without visual layout regressions or VoiceOver focus jumps.
+struct AccessibleStatusBanner: View {
+    let message: String
+    let role: AccessibleStatusBannerRole
+    let font: Font
+    let announcement: String?
+
+    init(
+        _ message: String,
+        role: AccessibleStatusBannerRole = .status,
+        font: Font = .footnote,
+        announcement: String? = nil
+    ) {
+        self.message = message
+        self.role = role
+        self.font = font
+        self.announcement = announcement
+    }
+
+    private var foregroundColor: Color {
+        switch role {
+        case .status: return .secondary
+        case .warning: return .orange
+        case .error: return .red
+        }
+    }
+
+    private var spokenText: String {
+        announcement ?? message
+    }
+
+    @ViewBuilder
+    var body: some View {
+        let row = HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Image(systemName: role.iconName)
+                .font(font)
+                .foregroundStyle(foregroundColor)
+                .accessibilityHidden(true)
+            Text(message)
+                .font(font)
+                .foregroundStyle(foregroundColor)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
+
+        switch role.priority {
+        case .polite:
+            row.linkpointPoliteStatus(spokenText)
+        case .assertive:
+            row.linkpointAssertiveAlert(spokenText)
+        }
+    }
+}
+
+/// Compact indeterminate loading row bound to `.linkpointLoadingStatus(_:)`,
+/// politely announcing progress to VoiceOver without moving focus.
+struct AccessibleLoadingRow: View {
+    let message: String
+    let font: Font
+
+    init(_ message: String, font: Font = .body) {
+        self.message = message
+        self.font = font
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ProgressView()
+                .accessibilityHidden(true)
+            Text(message)
+                .font(font)
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .linkpointLoadingStatus(message)
     }
 }
 

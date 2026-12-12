@@ -461,9 +461,7 @@ struct InventoryView: View {
             filterTabRow
             if let error {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(error)
-                        .font(.caption)
-                        .foregroundStyle(.red)
+                    AccessibleStatusBanner(error, role: .error, font: .caption)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     if canRetryInventoryLoad {
                         Button("Retry") { inventoryLoadAttempt += 1 }
@@ -504,7 +502,7 @@ struct InventoryView: View {
             if loading || mutationBusy {
                 ProgressView()
                     .padding(.trailing, 8)
-                    .accessibilityLabel("Loading inventory")
+                    .linkpointLoadingStatus(mutationBusy ? "Updating inventory" : "Loading inventory")
             }
             Spacer()
             if isTrash && bridge.supportsPurgeInventoryFolder, let folder = currentFolder {
@@ -1626,13 +1624,10 @@ private struct InventoryNotecardReaderView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     if loading {
-                        ProgressView("Loading notecard…")
-                            .frame(maxWidth: .infinity, alignment: .center)
+                        AccessibleLoadingRow("Loading notecard…")
                             .padding(.vertical, 24)
                     } else if let error {
-                        Text(error)
-                            .font(.body)
-                            .foregroundStyle(.red)
+                        AccessibleStatusBanner(error, role: .error, font: .body)
                         Button("Retry") { onRetry() }
                             .buttonStyle(.bordered)
                             .controlSize(.large)
