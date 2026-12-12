@@ -90,7 +90,7 @@ struct VoiceModerationView: View {
                         Text(L10n.Shell.Voice.noOneIsInVoice.key)
                             .font(.body)
                             .foregroundStyle(.secondary)
-                        Text(L10n.Shell.Voice.voiceCallsAreNotWired.key)
+                        Text("Join spatial voice to see nearby participants in this region.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     } else {

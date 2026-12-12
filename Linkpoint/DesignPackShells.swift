@@ -703,17 +703,20 @@ struct DesignPackHeaderActions: View {
         HStack(spacing: 4) {
             // Anchor 1: compact L$ balance pill — primaryContainer
             // @ 0.55, 1 pt border primary @ 0.5, row padding
-            // h10 / v5, labelLarge semibold primary.
+            // h10 / v5, labelLarge semibold primary, 44 pt min touch target.
             Button(action: onOpenBalance) {
                 Text(balance)
                     .font(.system(size: 14, weight: .semibold, design: theme.layout.bodyDesign))
                     .foregroundStyle(scheme.primary.color)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
+                    .background(scheme.primaryContainer.color.opacity(0.55))
+                    .clipShape(Capsule())
+                    .overlay(Capsule().stroke(scheme.primary.color.opacity(0.5), lineWidth: 1))
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
             }
-            .background(scheme.primaryContainer.color.opacity(0.55))
-            .clipShape(Capsule())
-            .overlay(Capsule().stroke(scheme.primary.color.opacity(0.5), lineWidth: 1))
+            .buttonStyle(.plain)
             .accessibilityIdentifier("topbar_balance_pill")
             .accessibilityLabel("Refresh L$ balance and view payments")
 
@@ -1745,13 +1748,191 @@ struct M3ExpressiveShellView<Content: View>: View {
     }
 }
 
+// MARK: - §9b. Adaptive fallback shell
+
+/// Pure, testable geometry and mode constants for
+/// `AdaptiveFallbackShellView` — frames the 13 `NavChrome` styles
+/// whose bespoke shells have not been ported to iOS yet so no
+/// layout pack ever renders an unframed bare screen.
+enum AdaptiveFallbackShellStyle {
+    enum NavigationChromeMode: Equatable {
+        case bottomDock
+        case sideRail
+    }
+
+    static let rootIdentifier = "shell_adaptive_fallback_root"
+    static let headerIdentifier = "shell_adaptive_fallback_header"
+    static let railIdentifier = "shell_adaptive_fallback_rail"
+    static let dockIdentifier = "shell_adaptive_fallback_dock"
+
+    static let railWidth: CGFloat = 84
+    /// Minimum touch target height/width across dock, rail, and header controls.
+    static let tabMinTouchTarget: CGFloat = 44
+    static let tabIconSize: CGFloat = 19
+    static let tabLabelFontSize: CGFloat = 11
+    static let headerTitleFontSize: CGFloat = 18
+    static let headerSubtitleFontSize: CGFloat = 12
+
+    static func navigationMode(isWide: Bool) -> NavigationChromeMode {
+        isWide ? .sideRail : .bottomDock
+    }
+
+    static func showsBottomDock(isWide: Bool, isKeyboardVisible: Bool) -> Bool {
+        !isWide && !isKeyboardVisible
+    }
+
+    static func usesFallbackShell(for chrome: NavChrome) -> Bool {
+        DesignPackShellDispatch.shellKind(for: chrome) == nil
+    }
+}
+
+/// Universal themed navigation shell for all `NavChrome` values
+/// where `DesignPackShellDispatch.shellKind(for:)` returns `nil`.
+/// Renders `DesignPackHeaderActions` in a top bar, a bottom dock
+/// below 680 pt, and a side rail at or above 680 pt using
+/// `theme.layout` and `theme.scheme` tokens with 44 pt minimum
+/// touch targets and full safe-area compliance.
+struct AdaptiveFallbackShellView<Content: View>: View {
+    @Environment(\.linkpointTheme) private var theme
+
+    let context: DesignPackShellContext
+    @ViewBuilder let content: () -> Content
+
+    private func tabButton(_ tab: DesignPackTab, isRail: Bool) -> some View {
+        let scheme = theme.scheme
+        let layout = theme.layout
+        let active = context.selectedTab == tab
+        let cornerRadius = max(layout.cornerSmall, 6)
+        return Button(action: { context.onSelectTab(tab) }) {
+            VStack(spacing: 3) {
+                Image(systemName: tab.systemImage)
+                    .font(.system(size: AdaptiveFallbackShellStyle.tabIconSize))
+                Text(theme.header(tab.label))
+                    .font(.system(
+                        size: AdaptiveFallbackShellStyle.tabLabelFontSize,
+                        weight: active ? .semibold : .medium,
+                        design: layout.bodyDesign))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .foregroundStyle(active ? scheme.onPrimaryContainer.color : scheme.onSurfaceVariant.color)
+            .frame(
+                maxWidth: .infinity,
+                minHeight: AdaptiveFallbackShellStyle.tabMinTouchTarget)
+            .padding(.vertical, isRail ? 6 : 4)
+            .padding(.horizontal, isRail ? 6 : 2)
+            .background(active ? scheme.primaryContainer.color : .clear)
+            .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
+            .overlay(
+                RoundedRectangle(cornerRadius: cornerRadius)
+                    .stroke(
+                        active ? scheme.primary.color.opacity(0.45) : .clear,
+                        lineWidth: max(layout.borderWidth, 1)))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(tab.identifier)
+        .accessibilityLabel(tab.label)
+        .accessibilityAddTraits(active ? .isSelected : [])
+    }
+
+    var body: some View {
+        let scheme = theme.scheme
+        let layout = theme.layout
+        let strokeWidth = max(layout.borderWidth, 0.5)
+        HStack(spacing: 0) {
+            if AdaptiveFallbackShellStyle.navigationMode(isWide: context.isWide) == .sideRail {
+                VStack(spacing: 6) {
+                    ForEach(DesignPackTab.allCases, id: \.self) { tab in
+                        tabButton(tab, isRail: true)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 6)
+                .padding(.vertical, 8)
+                .frame(width: AdaptiveFallbackShellStyle.railWidth)
+                .background(scheme.surfaceContainer.color)
+                .overlay(alignment: .trailing) {
+                    Rectangle()
+                        .fill(scheme.outlineVariant.color.opacity(0.6))
+                        .frame(width: strokeWidth)
+                }
+                .accessibilityIdentifier(AdaptiveFallbackShellStyle.railIdentifier)
+            }
+
+            VStack(spacing: 0) {
+                // Top header bar.
+                HStack(alignment: .center, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(theme.header(context.title))
+                            .font(.system(
+                                size: AdaptiveFallbackShellStyle.headerTitleFontSize,
+                                weight: layout.headlineWeight,
+                                design: layout.displayDesign))
+                            .tracking(layout.headerLetterSpacing)
+                            .foregroundStyle(scheme.onSurface.color)
+                            .lineLimit(1)
+                        if !context.subtitle.isEmpty {
+                            Text(context.subtitle)
+                                .font(.system(
+                                    size: AdaptiveFallbackShellStyle.headerSubtitleFontSize,
+                                    weight: .regular,
+                                    design: layout.bodyDesign))
+                                .foregroundStyle(scheme.onSurfaceVariant.color)
+                                .lineLimit(1)
+                        }
+                    }
+                    Spacer(minLength: 4)
+                    DesignPackHeaderActions(context: context)
+                }
+                .padding(.horizontal, max(layout.spacingUnit, 12))
+                .padding(.vertical, 6)
+                .background(scheme.surfaceContainerLow.color)
+                .overlay(alignment: .bottom) {
+                    Rectangle()
+                        .fill(scheme.outlineVariant.color.opacity(0.6))
+                        .frame(height: strokeWidth)
+                }
+                .accessibilityIdentifier(AdaptiveFallbackShellStyle.headerIdentifier)
+
+                // Active tab content.
+                content()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(scheme.background.color)
+
+                // Bottom navigation dock (narrow screens when keyboard is hidden).
+                if AdaptiveFallbackShellStyle.showsBottomDock(
+                    isWide: context.isWide,
+                    isKeyboardVisible: context.isKeyboardVisible
+                ) {
+                    HStack(spacing: 4) {
+                        ForEach(DesignPackTab.allCases, id: \.self) { tab in
+                            tabButton(tab, isRail: false)
+                        }
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 6)
+                    .background(scheme.surfaceContainerHigh.color)
+                    .overlay(alignment: .top) {
+                        Rectangle()
+                            .fill(scheme.outlineVariant.color.opacity(0.6))
+                            .frame(height: strokeWidth)
+                    }
+                    .accessibilityIdentifier(AdaptiveFallbackShellStyle.dockIdentifier)
+                }
+            }
+        }
+        .background(scheme.background.color)
+        .accessibilityIdentifier(AdaptiveFallbackShellStyle.rootIdentifier)
+    }
+}
+
 // MARK: - §10. Root dispatch
 
 /// Which R5 shell a navigation chrome routes to — Android
 /// `Main()`'s `when (layout.navChrome)` (Root.kt:308-~510).
-/// The four new chromes route to their shells; the eight old
-/// chromes return nil — their shells are pre-existing trunk code,
-/// NOT part of R5 (same rule as R4's sub-screens).
+/// The four new chromes route to their shells; the remaining
+/// chromes return nil and render through `AdaptiveFallbackShellView`.
 enum DesignPackShellKind: String, CaseIterable {
     case pipBoy
     case stargateCommand
@@ -1777,12 +1958,10 @@ enum DesignPackShellDispatch {
 
 /// The Root-dispatch equivalent in iOS parameters: renders the
 /// shell for the given layout pack around the host's content.
-/// UNMOUNTED — iOS has no Main() host yet (LinkpointApp →
-/// ContentView → DockedSessionHost; D353-3). The host measures its
-/// width, sets `context.isWide = width >=
+/// The host measures its width, sets `context.isWide = width >=
 /// DesignPackShellDispatch.wideWidthThreshold`, supplies the
-/// session facts in the context, and renders this view; legacy
-/// chromes render the content bare until their shells are ported.
+/// session facts in the context, and renders this view; chromes
+/// without a bespoke shell render through `AdaptiveFallbackShellView`.
 struct DesignPackShellHost<Content: View>: View {
     let layout: LayoutPack
     let context: DesignPackShellContext
@@ -1799,7 +1978,7 @@ struct DesignPackShellHost<Content: View>: View {
         case .m3Expressive:
             M3ExpressiveShellView(context: context, content: content)
         case nil:
-            content()
+            AdaptiveFallbackShellView(context: context, content: content)
         }
     }
 }

@@ -145,7 +145,7 @@ struct GamepadMappingDiagramView: View {
             }
 
             Section {
-                Text(L10n.Shell.Gamepad.theDiagramEditsTheSame.key)
+                Text("The diagram edits the same bindings the Controls pane owns — they persist per account. Press buttons or move sticks on a connected controller to highlight them live, or tap any button to rebind it.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -449,12 +449,19 @@ struct GamepadMappingDiagramView: View {
     /// applies `withGamepadButtonMapped` — reassign clears the
     /// button's previous owner; Unbound clears the button.
     private func rebindSheet(button: WorldGamepadButton) -> some View {
-        NavigationStack {
+        let currentAction = config.actionForGamepadButton(button)
+        return NavigationStack {
             List {
                 Section {
-                    Text(L10n.Shell.Gamepad.liveCapturePressAPad.key)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    if let currentAction {
+                        Text("Press any physical gamepad button now to bind it to \(currentAction.label), or pick an action below.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text("Press a physical gamepad button to select it, or pick an action below to bind \(GamepadButtonCatalog.spec(for: button)?.fullName ?? button.displayLabel).")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 Section(L10n.Shell.Gamepad.unbind.key) {
                     Button(L10n.Shell.Gamepad.unbound.key) {
@@ -483,6 +490,20 @@ struct GamepadMappingDiagramView: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(L10n.Common.cancel.key) { rebindButton = nil }
                 }
+            }
+            .onAppear {
+                controller.captureListener = { captured in
+                    guard case .gamepad(let physicalButton) = captured else { return }
+                    if let targetAction = config.actionForGamepadButton(button) {
+                        applyConfig(config.withGamepadButtonMapped(physicalButton, newAction: targetAction))
+                        rebindButton = nil
+                    } else {
+                        rebindButton = physicalButton
+                    }
+                }
+            }
+            .onDisappear {
+                controller.captureListener = nil
             }
         }
     }

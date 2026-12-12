@@ -26,10 +26,10 @@ import UIKit
 ///   hosting starts (the engine picks the private Wi-Fi
 ///   address then).
 struct LocalRegionView: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
     @StateObject private var runtime = LocalRegionRuntime()
     @State private var shareable: Bool
-    @State private var copiedLoginURL = false
-    @State private var copiedInviteCode = false
 
     init() {
         _shareable = State(initialValue: LocalRegionSettings().shareable)
@@ -44,31 +44,40 @@ struct LocalRegionView: View {
                         .foregroundStyle(.secondary)
                 } header: {
                     Text(L10n.Shell.LocalRegion.yourLocalRegion.key)
+                        .accessibilityAddTraits(.isHeader)
                 } footer: {
                     if runtime.status == .stopped {
                         Text(L10n.Shell.LocalRegion.onDeviceHostingArrivesIn.key)
                     }
                 }
 
-                Section(L10n.Shell.LocalRegion.hosting.key) {
+                Section {
                     // Disabled until BF-180-2 (the embedded
                     // server engine) lands: a Run switch that
                     // reports Hosting with no socket behind it
                     // would be a fake.
-                    Toggle(L10n.Shell.LocalRegion.runLocalRegion.key, isOn: .constant(false))
-                        .disabled(true)
-                        .accessibilityIdentifier("settings_local_region_toggle")
+                    AccessibleSwitchRow(
+                        title: L10n.Shell.LocalRegion.runLocalRegion.localized(in: locale),
+                        isOn: .constant(false),
+                        enabled: false
+                    )
+                    .accessibilityIdentifier("settings_local_region_toggle")
                     Text(L10n.Shell.LocalRegion.hostingRunsOnlyWhileThe.key)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
+                } header: {
+                    Text(L10n.Shell.LocalRegion.hosting.key)
+                        .accessibilityAddTraits(.isHeader)
                 }
 
-                Section(L10n.Shell.LocalRegion.access.key) {
+                Section {
                     Picker(L10n.Shell.LocalRegion.access.key, selection: $shareable) {
                         Text(L10n.Shell.LocalRegion.deviceOnly.key).tag(false)
                         Text(L10n.Shell.LocalRegion.shareOnWiFiLan.key).tag(true)
                     }
                     .pickerStyle(.segmented)
+                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                    .accessibilityLabel("Local region access mode")
                     .accessibilityIdentifier("settings_local_region_access")
                     .onChange(of: shareable) { _, newValue in
                         runtime.settings.shareable = newValue
@@ -78,18 +87,21 @@ struct LocalRegionView: View {
                          : "Only this app on this device can connect.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
+                } header: {
+                    Text(L10n.Shell.LocalRegion.access.key)
+                        .accessibilityAddTraits(.isHeader)
                 }
 
-                Section(L10n.Shell.Groups.join.key) {
+                Section {
                     HStack {
                         Text(runtime.pendingLoginURL)
                             .font(.footnote)
                             .textSelection(.enabled)
                         Spacer()
-                        Button(copiedLoginURL ? "Copied" : "Copy") {
-                            UIPasteboard.general.string = runtime.pendingLoginURL
-                            copiedLoginURL = true
-                        }
+                        AccessibleCopyButton(
+                            subject: "login URL",
+                            valueToCopy: runtime.pendingLoginURL
+                        )
                         .accessibilityIdentifier("settings_local_region_copy_url")
                     }
                     if shareable {
@@ -98,10 +110,10 @@ struct LocalRegionView: View {
                                 .font(.footnote)
                                 .textSelection(.enabled)
                             Spacer()
-                            Button(copiedInviteCode ? "Copied" : "Copy") {
-                                UIPasteboard.general.string = runtime.settings.inviteCode
-                                copiedInviteCode = true
-                            }
+                            AccessibleCopyButton(
+                                subject: "invite code",
+                                valueToCopy: runtime.settings.inviteCode
+                            )
                             .accessibilityIdentifier("settings_local_region_copy_code")
                         }
                         Text(L10n.Shell.LocalRegion.addThisLoginUrlAs.key)
@@ -112,10 +124,18 @@ struct LocalRegionView: View {
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
+                } header: {
+                    Text("Join")
+                        .accessibilityAddTraits(.isHeader)
                 }
             }
             .navigationTitle(L10n.Shell.Connected.localRegion.key)
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { dismiss() }
+                }
+            }
         }
     }
 }

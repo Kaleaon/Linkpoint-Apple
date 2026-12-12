@@ -38,6 +38,7 @@ import SwiftUI
 struct OmnifilterSettingsView: View {
     @EnvironmentObject private var bridge: SessionBridge
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
 
     @State private var tab: Tab = .rules
     @State private var draft: OmnifilterPreferences?
@@ -76,6 +77,8 @@ struct OmnifilterSettingsView: View {
                     ForEach(Tab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
                 .pickerStyle(.segmented)
+                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                .accessibilityLabel("Message rules section")
                 .padding()
                 switch tab {
                 case .rules: rulesTab
@@ -111,9 +114,7 @@ struct OmnifilterSettingsView: View {
             importExportSection
             if let errorText {
                 Section {
-                    Text(errorText)
-                        .font(.footnote)
-                        .foregroundStyle(.red)
+                    AccessibleErrorBanner(message: errorText)
                 }
             }
         }
@@ -122,34 +123,32 @@ struct OmnifilterSettingsView: View {
     private var masterToggleSection: some View {
         Section {
             if let draft {
-                Toggle(L10n.Shell.Omnifilter.messageRulesOmnifilter.key, isOn: Binding(
-                    get: { draft.enabled },
-                    set: { newValue in
-                        var copy = draft
-                        copy.enabled = newValue
-                        self.draft = copy
-                        bridge.updateOmnifilterPreferences(copy)
-                    }
-                ))
-                if draft.enabled {
-                    Text(L10n.Shell.Omnifilter.rulesRunOnIncomingChat.key)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                } else {
-                    Text(L10n.Shell.Omnifilter.offEveryMessageIsDelivered.key)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
+                AccessibleSwitchRow(
+                    title: L10n.Shell.Omnifilter.messageRulesOmnifilter.localized(in: locale),
+                    isOn: Binding(
+                        get: { draft.enabled },
+                        set: { newValue in
+                            var copy = draft
+                            copy.enabled = newValue
+                            self.draft = copy
+                            bridge.updateOmnifilterPreferences(copy)
+                        }
+                    ),
+                    summary: draft.enabled
+                        ? L10n.Shell.Omnifilter.rulesRunOnIncomingChat.localized(in: locale)
+                        : L10n.Shell.Omnifilter.offEveryMessageIsDelivered.localized(in: locale)
+                )
             }
         } header: {
             Text(L10n.Shell.Omnifilter.omnifilter.key)
+                .accessibilityAddTraits(.isHeader)
         } footer: {
             Text(L10n.Shell.Omnifilter.rulesShipOffAnAuto.key)
         }
     }
 
     private var ruleSetSection: some View {
-        Section(L10n.Shell.Omnifilter.ruleSet.key) {
+        Section {
             if let draft {
                 Picker(L10n.Shell.Omnifilter.ruleSet.key, selection: Binding(
                     get: { draft.selectedRuleSet },
@@ -168,6 +167,8 @@ struct OmnifilterSettingsView: View {
                 }
                 HStack {
                     TextField(L10n.Shell.Ao.newSetName.key, text: $newSetName)
+                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                        .accessibilityLabel("New rule set name")
                     Button(L10n.Shell.Omnifilter.addSet.key) {
                         let name = newSetName.trimmingCharacters(in: .whitespaces)
                         guard !name.isEmpty else {
@@ -186,6 +187,7 @@ struct OmnifilterSettingsView: View {
                         errorText = nil
                         bridge.updateOmnifilterPreferences(copy)
                     }
+                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                     .disabled(newSetName.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
                 if draft.selectedRuleSet != OmnifilterPreferences.defaultSetName {
@@ -197,12 +199,16 @@ struct OmnifilterSettingsView: View {
                         ruleDraft = nil
                         bridge.updateOmnifilterPreferences(copy)
                     }
+                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                 } else {
                     Text(L10n.Shell.Omnifilter.defaultAlwaysExistsAndCannot.key)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
             }
+        } header: {
+            Text("Rule set")
+                .accessibilityAddTraits(.isHeader)
         }
     }
 
@@ -227,6 +233,8 @@ struct OmnifilterSettingsView: View {
                             }
                         ))
                         .labelsHidden()
+                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                        .accessibilityLabel("Enable rule \(rule.displayName)")
                         Button {
                             selectedRuleName = rule.name
                             ruleDraft = rule
@@ -242,18 +250,25 @@ struct OmnifilterSettingsView: View {
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
+                            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                         }
                         .buttonStyle(.plain)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityAddTraits(selectedRuleName == rule.name ? [.isButton, .isSelected] : .isButton)
                         Spacer()
                         if rule.order > 0 {
                             Button(L10n.Shell.Common.up.key) { moveRule(rule, by: -1) }
                                 .buttonStyle(.bordered)
                                 .controlSize(.small)
+                                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                                .accessibilityLabel("Move rule \(rule.displayName) up")
                         }
                         if rule.order < rules.count - 1 {
                             Button(L10n.Shell.Common.down.key) { moveRule(rule, by: 1) }
                                 .buttonStyle(.bordered)
                                 .controlSize(.small)
+                                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                                .accessibilityLabel("Move rule \(rule.displayName) down")
                         }
                     }
                 }
@@ -265,6 +280,7 @@ struct OmnifilterSettingsView: View {
                     ruleAction = .chatReplace
                     delaySeconds = 0
                 }
+                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                 if let selected = selectedRuleName, !selected.isEmpty {
                     Button("Delete rule '\(selected)'", role: .destructive) {
                         var draft = draft
@@ -276,10 +292,12 @@ struct OmnifilterSettingsView: View {
                         ruleDraft = nil
                         bridge.updateOmnifilterPreferences(draft)
                     }
+                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                 }
             }
         } header: {
             Text(L10n.Shell.Omnifilter.rules.key)
+                .accessibilityAddTraits(.isHeader)
         } footer: {
             Text(L10n.Shell.Omnifilter.theListIsThePriority.key)
         }
@@ -338,15 +356,20 @@ struct OmnifilterSettingsView: View {
     // MARK: - Rule editor pane (one rule)
 
     private func ruleEditorSection() -> some View {
-        Section(L10n.Shell.Omnifilter.editRule.key) {
+        Section {
             TextField(L10n.Shell.Common.name.key, text: Binding(
                 get: { ruleDraft?.name ?? "" },
                 set: { ruleDraft?.name = $0 }
             ))
-            Toggle(L10n.Shell.Common.enabled.key, isOn: Binding(
-                get: { ruleDraft?.enabled ?? false },
-                set: { ruleDraft?.enabled = $0 }
-            ))
+            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+            .accessibilityLabel("Rule name")
+            AccessibleSwitchRow(
+                title: L10n.Shell.Common.enabled.localized(in: locale),
+                isOn: Binding(
+                    get: { ruleDraft?.enabled ?? false },
+                    set: { ruleDraft?.enabled = $0 }
+                )
+            )
             // Sender — the "Aa" checkbox means CASE SENSITIVE when
             // checked (K-U65-3): the stored flag is case_insensitive,
             // so the checkbox is its negation. Sender regex is a FULL
@@ -355,16 +378,22 @@ struct OmnifilterSettingsView: View {
                 get: { ruleDraft?.sender ?? "" },
                 set: { ruleDraft?.sender = $0 }
             ))
+            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+            .accessibilityLabel("Sender pattern")
             Picker(L10n.Shell.Omnifilter.senderMatch.key, selection: Binding(
                 get: { ruleDraft?.senderMatch ?? .substring },
                 set: { ruleDraft?.senderMatch = $0 }
             )) {
                 ForEach(OmnifilterMatchKind.allCases, id: \.self) { Text($0.displayName).tag($0) }
             }
-            Toggle(L10n.Shell.Omnifilter.aaCaseSensitive.key, isOn: Binding(
-                get: { !(ruleDraft?.senderCaseInsensitive ?? true) },
-                set: { ruleDraft?.senderCaseInsensitive = !$0 }
-            ))
+            AccessibleSwitchRow(
+                title: L10n.Shell.Omnifilter.aaCaseSensitive.localized(in: locale),
+                isOn: Binding(
+                    get: { !(ruleDraft?.senderCaseInsensitive ?? true) },
+                    set: { ruleDraft?.senderCaseInsensitive = !$0 }
+                ),
+                summary: "Sender match case sensitivity"
+            )
             Text(L10n.Shell.Omnifilter.regexMatchesTheWholeSender.key)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
@@ -373,16 +402,22 @@ struct OmnifilterSettingsView: View {
                 get: { ruleDraft?.content ?? "" },
                 set: { ruleDraft?.content = $0 }
             ))
+            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+            .accessibilityLabel("Content pattern")
             Picker(L10n.Shell.Omnifilter.contentMatch.key, selection: Binding(
                 get: { ruleDraft?.contentMatch ?? .substring },
                 set: { ruleDraft?.contentMatch = $0 }
             )) {
                 ForEach(OmnifilterMatchKind.allCases, id: \.self) { Text($0.displayName).tag($0) }
             }
-            Toggle(L10n.Shell.Omnifilter.aaCaseSensitive.key, isOn: Binding(
-                get: { !(ruleDraft?.contentCaseInsensitive ?? true) },
-                set: { ruleDraft?.contentCaseInsensitive = !$0 }
-            ))
+            AccessibleSwitchRow(
+                title: L10n.Shell.Omnifilter.aaCaseSensitive.localized(in: locale),
+                isOn: Binding(
+                    get: { !(ruleDraft?.contentCaseInsensitive ?? true) },
+                    set: { ruleDraft?.contentCaseInsensitive = !$0 }
+                ),
+                summary: "Content match case sensitivity"
+            )
             Text(L10n.Shell.Omnifilter.regexMatchesAnywhereInThe.key)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
@@ -390,16 +425,18 @@ struct OmnifilterSettingsView: View {
                 get: { ruleDraft?.region ?? "" },
                 set: { ruleDraft?.region = $0 }
             ))
+            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+            .accessibilityLabel("Region name, exact, empty matches any")
             TextField(L10n.Shell.Omnifilter.ownerUuidEmptyAny.key, text: Binding(
                 get: { ruleDraft?.ownerId ?? "" },
                 set: { ruleDraft?.ownerId = $0 }
             ))
             .autocorrectionDisabled()
             .textInputAutocapitalization(.never)
+            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+            .accessibilityLabel("Owner UUID, empty matches any")
             if !(ruleDraft?.isOwnerValid ?? true) {
-                Text(L10n.Shell.Omnifilter.ownerMustBeAUuid.key)
-                    .font(.footnote)
-                    .foregroundStyle(.red)
+                AccessibleErrorBanner(message: L10n.Shell.Omnifilter.ownerMustBeAUuid.localized(in: locale))
             }
             Text(L10n.Shell.Omnifilter.theOwnerNeedleMatchesThe.key)
                 .font(.footnote)
@@ -408,18 +445,21 @@ struct OmnifilterSettingsView: View {
             // Error is NOT rendered: ScriptError has an enum value +
             // UI toggle in Firestorm but NO hook assigns it (D65.2).
             ForEach(OmnifilterSourceType.allCases, id: \.self) { type in
-                Toggle(type.displayName, isOn: Binding(
-                    get: { ruleDraft?.types.contains(type) ?? false },
-                    set: { newValue in
-                        guard var draft = ruleDraft else { return }
-                        if newValue {
-                            if !draft.types.contains(type) { draft.types.append(type) }
-                        } else {
-                            draft.types.removeAll { $0 == type }
+                AccessibleSwitchRow(
+                    title: type.displayName,
+                    isOn: Binding(
+                        get: { ruleDraft?.types.contains(type) ?? false },
+                        set: { newValue in
+                            guard var draft = ruleDraft else { return }
+                            if newValue {
+                                if !draft.types.contains(type) { draft.types.append(type) }
+                            } else {
+                                draft.types.removeAll { $0 == type }
+                            }
+                            ruleDraft = draft
                         }
-                        ruleDraft = draft
-                    }
-                ))
+                    )
+                )
             }
             Text(L10n.Shell.Omnifilter.noTypeCheckedMeansAny.key)
                 .font(.footnote)
@@ -433,6 +473,8 @@ struct OmnifilterSettingsView: View {
                     get: { ruleDraft?.chatReplace ?? "" },
                     set: { ruleDraft?.chatReplace = $0 }
                 ))
+                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                .accessibilityLabel("Replacement text, empty drops the message")
                 Text(L10n.Shell.Omnifilter.emptyReplacementDropsTheMessage.key)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
@@ -441,6 +483,8 @@ struct OmnifilterSettingsView: View {
                     get: { ruleDraft?.buttonReply ?? "" },
                     set: { ruleDraft?.buttonReply = $0 }
                 ))
+                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                .accessibilityLabel("Dialog button label to answer")
                 Text(L10n.Shell.Omnifilter.answersTheDialogButtonWith.key)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
@@ -449,37 +493,42 @@ struct OmnifilterSettingsView: View {
                     get: { ruleDraft?.textBoxReply ?? "" },
                     set: { ruleDraft?.textBoxReply = $0 }
                 ), axis: .vertical)
+                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                .accessibilityLabel("Text box reply text, empty submits blank")
                 Text(L10n.Shell.Omnifilter.emptySubmitsBlankNotIgnore.key)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
             if ruleAction != .chatReplace {
-                HStack {
-                    Text(L10n.Shell.Omnifilter.replyDelay.key)
-                    Slider(value: $delaySeconds, in: 0...3, step: 0.1)
-                    Text(String(format: "%.1f s", delaySeconds))
-                        .font(.footnote)
-                        .monospacedDigit()
-                }
+                AccessibleLabeledSlider(
+                    label: L10n.Shell.Omnifilter.replyDelay.localized(in: locale),
+                    value: Binding(
+                        get: { Float(delaySeconds) },
+                        set: { delaySeconds = Double($0) }
+                    ),
+                    range: 0...3,
+                    step: 0.1,
+                    unit: .seconds
+                )
                 Text(L10n.Shell.Omnifilter.aChatReplaceHasNo.key)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
             if let draft = ruleDraft, draft.matchesEverything {
-                Text(L10n.Shell.Omnifilter.thisRuleMatchesEverything.key)
-                    .font(.footnote)
-                    .foregroundStyle(.red)
+                AccessibleErrorBanner(message: L10n.Shell.Omnifilter.thisRuleMatchesEverything.localized(in: locale))
             }
             if let draft = ruleDraft,
                draft.types.contains(.tpLure) && ruleAction == .buttonReply {
-                Text(L10n.Shell.Omnifilter.thisRuleCanTeleportYou.key)
-                    .font(.footnote)
-                    .foregroundStyle(.red)
+                AccessibleErrorBanner(message: L10n.Shell.Omnifilter.thisRuleCanTeleportYou.localized(in: locale))
             }
             Button(L10n.Shell.Omnifilter.saveRule.key) {
                 saveRuleDraft()
             }
+            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
             .disabled(!(ruleDraft?.isOwnerValid ?? false))
+        } header: {
+            Text("Edit rule")
+                .accessibilityAddTraits(.isHeader)
         }
     }
 
@@ -526,7 +575,7 @@ struct OmnifilterSettingsView: View {
     // MARK: - Import / export (notecards)
 
     private var importExportSection: some View {
-        Section(L10n.Shell.Omnifilter.importExport.key) {
+        Section {
             Text(L10n.Shell.Omnifilter.ruleSetsTravelAsInventory.key)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
@@ -537,21 +586,27 @@ struct OmnifilterSettingsView: View {
                         errorText = "No rule set named '\(draft.selectedRuleSet)'."
                     }
                 }
+                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                 if let exportBody {
                     TextEditor(text: .constant(exportBody))
                         .frame(minHeight: 120)
                         .font(.caption)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
+                        .accessibilityLabel("Exported notecard text")
                     ShareLink("Share notecard text", item: exportBody)
+                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                 }
             }
             TextField(L10n.Shell.Omnifilter.importAsRuleSetNamed.key, text: $importName)
+                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                .accessibilityLabel("Import as rule set name")
             TextEditor(text: $importBody)
                 .frame(minHeight: 120)
                 .font(.caption)
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
+                .accessibilityLabel("Notecard text to import")
             Button(L10n.Shell.Omnifilter.importNotecard.key) {
                 let name = importName.trimmingCharacters(in: .whitespaces)
                 guard !name.isEmpty else {
@@ -570,7 +625,11 @@ struct OmnifilterSettingsView: View {
                     }
                 }
             }
+            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
             .disabled(importName.trimmingCharacters(in: .whitespaces).isEmpty || importBody.isEmpty)
+        } header: {
+            Text("Import / export")
+                .accessibilityAddTraits(.isHeader)
         }
     }
 
@@ -583,9 +642,12 @@ struct OmnifilterSettingsView: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                 Button(L10n.Shell.Common.refresh.key) { bridge.refreshFilterLog() }
+                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                    .accessibilityLabel("Refresh filter log")
                 Button(L10n.Shell.Omnifilter.clearLog.key, role: .destructive) { bridge.clearFilterLog() }
+                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
             }
-            Section(L10n.Shell.Omnifilter.entriesNewestLast200Max.key) {
+            Section {
                 if bridge.filterLogEntries.isEmpty {
                     Text(L10n.Shell.Omnifilter.noFilterActionsYetThis.key)
                         .font(.footnote)
@@ -601,7 +663,11 @@ struct OmnifilterSettingsView: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
+                    .accessibilityElement(children: .combine)
                 }
+            } header: {
+                Text("Entries (newest last, 200 max)")
+                    .accessibilityAddTraits(.isHeader)
             }
         }
     }
@@ -612,31 +678,29 @@ struct OmnifilterSettingsView: View {
         Form {
             Section {
                 if let cmdLineDraft {
-                    Toggle(L10n.Shell.Omnifilter.chatCommandsCmdline.key, isOn: Binding(
-                        get: { cmdLineDraft.enabled },
-                        set: { newValue in
-                            var copy = cmdLineDraft
-                            copy.enabled = newValue
-                            self.cmdLineDraft = copy
-                            bridge.updateCmdLinePreferences(copy)
-                        }
-                    ))
-                    if cmdLineDraft.enabled {
-                        Text(L10n.Shell.Omnifilter.theChatBarIsA.key)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        Text(L10n.Shell.Omnifilter.offTheComposerSkipsThe.key)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
+                    AccessibleSwitchRow(
+                        title: L10n.Shell.Omnifilter.chatCommandsCmdline.localized(in: locale),
+                        isOn: Binding(
+                            get: { cmdLineDraft.enabled },
+                            set: { newValue in
+                                var copy = cmdLineDraft
+                                copy.enabled = newValue
+                                self.cmdLineDraft = copy
+                                bridge.updateCmdLinePreferences(copy)
+                            }
+                        ),
+                        summary: cmdLineDraft.enabled
+                            ? L10n.Shell.Omnifilter.theChatBarIsA.localized(in: locale)
+                            : L10n.Shell.Omnifilter.offTheComposerSkipsThe.localized(in: locale)
+                    )
                 }
             } header: {
                 Text(L10n.Shell.Omnifilter.cmdline.key)
+                    .accessibilityAddTraits(.isHeader)
             } footer: {
                 Text(L10n.Shell.Omnifilter.shipsOnInM2This.key)
             }
-            Section(L10n.Shell.Omnifilter.wordsShippedDefaultsFirestorm7.key) {
+            Section {
                 ForEach(CmdLineCommandValue.allCases, id: \.self) { command in
                     if let cmdLineDraft {
                         HStack {
@@ -649,16 +713,23 @@ struct OmnifilterSettingsView: View {
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
+                        .accessibilityElement(children: .combine)
                     }
                 }
                 Text(L10n.Shell.Omnifilter.renamingAWordIsA.key)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
+            } header: {
+                Text("Words (shipped defaults — Firestorm 7.2.5)")
+                    .accessibilityAddTraits(.isHeader)
             }
-            Section(L10n.Shell.Omnifilter.notInV1.key) {
+            Section {
                 Text(L10n.Shell.Omnifilter.rezplatMediaMusicZoffsetTrkpos.key)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
+            } header: {
+                Text("Not in v1")
+                    .accessibilityAddTraits(.isHeader)
             }
         }
     }

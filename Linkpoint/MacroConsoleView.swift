@@ -42,6 +42,7 @@ import UIKit
 struct MacroConsoleView: View {
     @EnvironmentObject private var bridge: SessionBridge
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
 
     @State private var scriptText: String = ""
     @State private var commandLine: String = ""
@@ -55,21 +56,24 @@ struct MacroConsoleView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section(L10n.Shell.Macro.automationScript.key) {
+                Section {
                     TextEditor(text: $scriptText)
                         .font(.system(.body, design: .monospaced))
                         .frame(minHeight: 180)
                         .autocapitalization(.none)
                         .disableAutocorrection(true)
+                        .accessibilityLabel("Automation script editor")
                     HStack {
                         Button(L10n.Shell.Macro.saveScript.key) {
                             saveScript()
                         }
                         .buttonStyle(.bordered)
+                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                         Spacer()
                         Text(saveNote)
                             .font(.caption)
                             .foregroundStyle(.secondary)
+                            .linkpointPoliteStatus(saveNote)
                     }
                     Button {
                         runScript()
@@ -79,29 +83,40 @@ struct MacroConsoleView: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
+                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                     .disabled(isRunning || scriptText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     Text(L10n.Shell.Macro.runsOnceAsTheAutomation.key)
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                } header: {
+                    Text("Automation script")
+                        .accessibilityAddTraits(.isHeader)
                 }
 
-                Section(L10n.Shell.Macro.oneCommand.key) {
+                Section {
                     HStack {
                         TextField("/lua say \"Hello\"", text: $commandLine)
                             .autocapitalization(.none)
                             .disableAutocorrection(true)
+                            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                            .accessibilityLabel("Single macro command")
                         Button(L10n.Shell.Macro.run.key) {
                             runCommandLine()
                         }
                         .buttonStyle(.bordered)
+                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                        .accessibilityLabel("Run single command")
                         .disabled(isRunning || commandLine.trimmingCharacters(in: .whitespaces).isEmpty)
                     }
                     Text("One `/lua …` line — the core strips the \(settings.commandPrefix) prefix when present. One command, or one `on` registration.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                } header: {
+                    Text("One command")
+                        .accessibilityAddTraits(.isHeader)
                 }
 
-                Section(L10n.Shell.Macro.output.key) {
+                Section {
                     if outputLines.isEmpty {
                         Text(L10n.Shell.Macro.nothingRunYetPrintLines.key)
                             .font(.caption)
@@ -117,10 +132,15 @@ struct MacroConsoleView: View {
                         Button(L10n.Shell.Macro.clearOutput.key, role: .destructive) {
                             outputLines = []
                         }
+                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                     }
+                } header: {
+                    Text("Output")
+                        .accessibilityAddTraits(.isHeader)
                 }
+                .linkpointPoliteStatus(outputLines.last)
 
-                Section(L10n.Shell.Macro.callbacks.key) {
+                Section {
                     if callbacks.isEmpty {
                         Text(L10n.Shell.Macro.noOnChatOnIm.key)
                             .font(.caption)
@@ -134,40 +154,51 @@ struct MacroConsoleView: View {
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
+                            .accessibilityElement(children: .combine)
                         }
                     }
                     Button(L10n.Shell.Common.refresh.key) {
                         refreshCallbacks()
                     }
                     .buttonStyle(.bordered)
+                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                    .accessibilityLabel("Refresh callbacks")
+                } header: {
+                    Text("Callbacks")
+                        .accessibilityAddTraits(.isHeader)
                 }
 
-                Section(L10n.Screen.settings.key) {
+                Section {
                     TextField(L10n.Shell.Macro.commandPrefix.key, text: $settings.commandPrefix)
                         .autocapitalization(.none)
                         .disableAutocorrection(true)
+                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                        .accessibilityLabel(L10n.Shell.Macro.commandPrefix.key)
                     TextField(L10n.Shell.Macro.scriptFileName.key, text: $settings.automationScriptName)
                         .autocapitalization(.none)
                         .disableAutocorrection(true)
+                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                        .accessibilityLabel("Script file name")
                     Stepper("Max steps per run: \(settings.maxStepsPerRun)", value: $settings.maxStepsPerRun, in: MacroPreferences.maxStepsRange)
-                    Toggle("Allow in-world objects to run \(settings.lslCommandPrefix) commands (LSL)", isOn: $settings.acceptLslCommands)
-                    if settings.acceptLslCommands {
-                        Text("ON: an object that says \(settings.lslCommandPrefix) … to you can drive this viewer. Keep the LSL prefix private — it is the password. Turn this off when you do not need it.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        Text(L10n.Shell.Macro.offIsTheSafeDefault.key)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
+                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                    AccessibleSwitchRow(
+                        title: "Allow in-world objects to run \(settings.lslCommandPrefix) commands (LSL)",
+                        isOn: $settings.acceptLslCommands,
+                        summary: settings.acceptLslCommands
+                            ? "ON: an object that says \(settings.lslCommandPrefix) … to you can drive this viewer. Keep the LSL prefix private — it is the password. Turn this off when you do not need it."
+                            : L10n.Shell.Macro.offIsTheSafeDefault.localized(in: locale)
+                    )
                     TextField(L10n.Shell.Macro.lslPrefix.key, text: $settings.lslCommandPrefix)
                         .autocapitalization(.none)
                         .disableAutocorrection(true)
+                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                        .accessibilityLabel("LSL command prefix")
                     Button(L10n.Shell.Macro.saveSettings.key) {
                         bridge.updateMacroPreferences(settings.clamped())
                         settings = bridge.macroPreferences
                     }
                     .buttonStyle(.bordered)
+                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                     Text(L10n.Shell.Macro.enforcementNoRlvaGateExists.key)
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -175,6 +206,9 @@ struct MacroConsoleView: View {
                         .font(.system(.caption, design: .monospaced))
                         .foregroundStyle(.secondary)
                         .textSelection(.enabled)
+                } header: {
+                    Text("Settings")
+                        .accessibilityAddTraits(.isHeader)
                 }
             }
             .navigationTitle("/lua console")

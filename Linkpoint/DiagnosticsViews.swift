@@ -34,11 +34,7 @@ struct BugReportsView: View {
                     Text("\(bridge.diagnosticsPendingCount) report(s) queued on this device")
                     Text(bridge.diagnosticsLastFlush)
                         .foregroundStyle(.secondary)
-                    // Transport honesty: the Vercel endpoint is not
-                    // deployed yet, so sends fail and reports stay
-                    // queued on this device — nothing has been sent
-                    // yet. This line stays until the deploy lands.
-                    Text(L10n.Shell.Diagnostics.reportsAreSentToTinker.key)
+                    Text(collectorStatusText)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                     if let githubNotice {
@@ -195,6 +191,22 @@ struct BugReportsView: View {
         } else {
             sharePayload = payload
             githubNotice = "Couldn't open GitHub — the full report is on your clipboard. Use Share to send it another way."
+        }
+    }
+
+    private var collectorStatusText: String {
+        let override = bridge.diagnosticsEndpointOverride.trimmingCharacters(in: .whitespacesAndNewlines)
+        let endpoint = override.isEmpty ? DiagnosticsSettings.defaultEndpoint : override
+        let hasEndpoint = DiagnosticsSettings.isValidEndpoint(endpoint)
+        let hasKey = !DiagnosticsSettings.authKey.isEmpty
+        if hasEndpoint && hasKey {
+            return "Automatic uploads are configured and reports will be sent when the collector is reachable."
+        } else if !hasEndpoint && !hasKey {
+            return "Collector endpoint and auth key are not configured in this build. Reports stay queued locally (up to \(AutoBugReporter.maxStoredReports)) and can be shared or sent via GitHub."
+        } else if !hasEndpoint {
+            return "Collector endpoint is not configured or invalid. Reports stay queued locally (up to \(AutoBugReporter.maxStoredReports)) and can be shared or sent via GitHub."
+        } else {
+            return "Collector auth key is not configured in this build. Reports stay queued locally (up to \(AutoBugReporter.maxStoredReports)) and can be shared or sent via GitHub."
         }
     }
 

@@ -60,28 +60,26 @@ import SwiftUI
 /// into the scene". Off: "Off — no bloom post-processing".
 struct GlowSettingsView: View {
     @EnvironmentObject private var bridge: SessionBridge
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    Toggle(isOn: Binding(
-                        get: { bridge.glowOn },
-                        set: { bridge.setGlowOn($0) }
-                    )) {
-                        VStack(alignment: .leading) {
-                            Text(L10n.Shell.Glow.glowBloom.key)
-                            Text(
-                                bridge.glowOn
-                                    ? "Glowing faces bloom — bright faces soften into the scene"
-                                    : "Off — no bloom post-processing"
-                            )
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        }
-                    }
+                    AccessibleSwitchRow(
+                        title: L10n.Shell.Glow.glowBloom.localized(in: locale),
+                        isOn: Binding(
+                            get: { bridge.glowOn },
+                            set: { bridge.setGlowOn($0) }
+                        ),
+                        summary: bridge.glowOn
+                            ? "Glowing faces bloom — bright faces soften into the scene"
+                            : "Off — no bloom post-processing"
+                    )
                 } header: {
                     Text(L10n.Shell.Glow.graphics.key)
+                        .accessibilityAddTraits(.isHeader)
                 } footer: {
                     // The honest mismatch, in the user's face, not
                     // in a doc: the bloom threshold fires on any
@@ -94,6 +92,11 @@ struct GlowSettingsView: View {
             }
             .navigationTitle(L10n.Shell.Glow.glowBloom.key)
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { dismiss() }
+                }
+            }
         }
     }
 }
