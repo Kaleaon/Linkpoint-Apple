@@ -89,7 +89,7 @@ struct GamepadMappingDiagramView: View {
     var onChange: (WorldInputConfig) -> Void = { _ in }
 
     @State private var rebindButton: WorldGamepadButton?
-    @State private var showingRestoreConfirm = false
+    @State private var pendingDestructiveAction: PendingDestructiveAction?
 
     private var config: WorldInputConfig { controller.config }
     private var live: GamepadLiveState { controller.gamepadLive }
@@ -104,13 +104,29 @@ struct GamepadMappingDiagramView: View {
                     .foregroundStyle(.secondary)
                 HStack(spacing: 12) {
                     Button("Restore SL Standard") {
-                        showingRestoreConfirm = true
+                        pendingDestructiveAction = PendingDestructiveAction(
+                            title: "Restore SL Standard?",
+                            message: "This replaces the current controller mapping with SL Standard (A Jump, B Crouch, X Interact, Y Fly, LT/RT Zoom, D-Pad Move).",
+                            confirmLabel: "Restore",
+                            confirmAccessibilityLabel: "Restore SL Standard controller mapping",
+                            onConfirm: {
+                                applyConfig(config.withGamepadPreset(.slStandard))
+                            }
+                        )
                     }
                     .buttonStyle(.bordered)
                     .frame(minHeight: 48)
                     .accessibilityHint("Restores the SL Standard preset: A Jump, B Crouch, X Interact, Y Fly, LT/RT Zoom, D-Pad Move.")
-                    Button("Clear Pad") {
-                        clearAllGamepad()
+                    Button("Clear Pad", role: .destructive) {
+                        pendingDestructiveAction = PendingDestructiveAction(
+                            title: "Clear all controller bindings?",
+                            message: "This unbinds all 16 controller buttons. You can rebind them individually or restore SL Standard later.",
+                            confirmLabel: "Clear Pad",
+                            confirmAccessibilityLabel: "Clear all controller bindings",
+                            onConfirm: {
+                                clearAllGamepad()
+                            }
+                        )
                     }
                     .buttonStyle(.bordered)
                     .frame(minHeight: 48)
@@ -162,14 +178,7 @@ struct GamepadMappingDiagramView: View {
         .sheet(item: $rebindButton) { button in
             rebindSheet(button: button)
         }
-        .alert("Restore SL Standard?", isPresented: $showingRestoreConfirm) {
-            Button("Restore", role: .destructive) {
-                applyConfig(config.withGamepadPreset(.slStandard))
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("This replaces the current controller mapping with SL Standard (A Jump, B Crouch, X Interact, Y Fly, LT/RT Zoom, D-Pad Move).")
-        }
+        .destructiveConfirmation($pendingDestructiveAction)
     }
 
     // MARK: - Preset picker (D-GP-IOS-2)
