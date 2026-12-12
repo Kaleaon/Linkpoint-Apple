@@ -74,12 +74,10 @@ struct LoginView: View {
     @State private var customStartInput = ""
     @State private var selectedDest: SlurlDestination?
     @State private var remember: Bool
-    @State private var gridMenuOpen = false
     @State private var addingCustomGrid = false
     @State private var customGridName = ""
     @State private var customGridUri = ""
     @State private var logoAnimationEnabled = true
-    @State private var startMenuOpen = false
     @State private var joinSheetOpen = false
     @State private var languageSheetOpen = false
     @State private var appearanceSheetOpen = false
