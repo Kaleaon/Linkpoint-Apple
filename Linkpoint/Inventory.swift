@@ -263,6 +263,14 @@ struct InventorySnapshot: Equatable {
         return folder.isProtectedDefault
     }
 
+    /// True when [folderId] is eligible for folder purge (Empty Trash /
+    /// Lost and Found): only Trash (`typeDefault == 14`) and Lost and
+    /// Found (`typeDefault == 16`) allow purging their descendants.
+    func canPurgeFolder(_ folderId: UUID) -> Bool {
+        guard let folder = folders[folderId] else { return false }
+        return folder.typeDefault == 14 || folder.typeDefault == 16
+    }
+
     /// Cycle-safe check returning true when [folderOrAncestorId]
     /// equals [ancestorId] or lies inside [ancestorId]'s subtree.
     func isInSubtree(_ folderOrAncestorId: UUID, _ ancestorId: UUID) -> Bool {
@@ -490,6 +498,9 @@ struct InventoryActionCapabilities: Equatable {
     let canMoveToTrash: Bool
     let canDeletePermanentlyWithConfirm: Bool
     let canEmptyTrashWithConfirm: Bool
+    let canWearOrAttach: Bool
+    let canRezInWorld: Bool
+    let canToggleGestureActive: Bool
 }
 
 struct InventoryVisibleEntries: Equatable {
@@ -591,9 +602,17 @@ enum InventoryActionLogic {
                 canMove: !protectedFolder,
                 canMoveToTrash: !protectedFolder && trashId != nil && !inTrash && !isTrashRoot,
                 canDeletePermanentlyWithConfirm: !protectedFolder && (inTrash || trashId == nil),
-                canEmptyTrashWithConfirm: isTrashRoot)
+                canEmptyTrashWithConfirm: isTrashRoot,
+                canWearOrAttach: false,
+                canRezInWorld: false,
+                canToggleGestureActive: false)
         case .item(let item):
             let inTrash = state.isItemInTrash(item)
+            let canWearOrAttach = item.assetType == assetClothing
+                || item.assetType == assetBodyPart
+                || item.assetType == assetObject
+            let canRezInWorld = item.assetType == assetObject
+            let canToggleGestureActive = item.assetType == assetGesture
             return InventoryActionCapabilities(
                 isProtectedSystemFolder: false,
                 isTrashRootFolder: false,
@@ -602,8 +621,184 @@ enum InventoryActionLogic {
                 canMove: true,
                 canMoveToTrash: trashId != nil && !inTrash,
                 canDeletePermanentlyWithConfirm: inTrash || trashId == nil,
-                canEmptyTrashWithConfirm: false)
+                canEmptyTrashWithConfirm: false,
+                canWearOrAttach: canWearOrAttach,
+                canRezInWorld: canRezInWorld,
+                canToggleGestureActive: canToggleGestureActive)
         }
+    }
+}
+
+// MARK: - Multi-select bulk organisation & deep search logic
+
+/// Pure, testable selection state for bulk inventory actions (Move to
+/// Folder, Move to Trash, Delete Permanently). Protected system folders
+/// (`typeDefault != -1` or `rootId`) are never selectable.
+struct InventoryBulkSelection: Equatable {
+    var selectedFolderIds: Set<UUID> = []
+    var selectedItemIds: Set<UUID> = []
+
+    var count: Int { selectedFolderIds.count + selectedItemIds.count }
+    var isEmpty: Bool { count == 0 }
+
+    func contains(folderId: UUID) -> Bool {
+        selectedFolderIds.contains(folderId)
+    }
+
+    func contains(itemId: UUID) -> Bool {
+        selectedItemIds.contains(itemId)
+    }
+
+    /// Protected system folders (root or `typeDefault != -1`) cannot be
+    /// selected for bulk move, trash, or permanent delete.
+    func canSelectFolder(_ folderId: UUID, in snapshot: InventorySnapshot) -> Bool {
+        !snapshot.isProtectedFolder(folderId)
+    }
+
+    /// Toggles selection of [folderId]. Returns false and leaves
+    /// selection unchanged when [folderId] is a protected system folder.
+    @discardableResult
+    mutating func toggleFolder(_ folderId: UUID, in snapshot: InventorySnapshot) -> Bool {
+        if selectedFolderIds.contains(folderId) {
+            selectedFolderIds.remove(folderId)
+            return true
+        }
+        guard canSelectFolder(folderId, in: snapshot) else { return false }
+        selectedFolderIds.insert(folderId)
+        return true
+    }
+
+    mutating func toggleItem(_ itemId: UUID) {
+        if selectedItemIds.contains(itemId) {
+            selectedItemIds.remove(itemId)
+        } else {
+            selectedItemIds.insert(itemId)
+        }
+    }
+
+    mutating func clear() {
+        selectedFolderIds.removeAll()
+        selectedItemIds.removeAll()
+    }
+
+    /// Drops any selected folder or item that no longer exists in
+    /// [snapshot] or became protected.
+    mutating func prune(against snapshot: InventorySnapshot) {
+        selectedFolderIds = selectedFolderIds.filter { id in
+            snapshot.folders[id] != nil && !snapshot.isProtectedFolder(id)
+        }
+        var knownItems = Set<UUID>()
+        for list in snapshot.items.values {
+            for item in list { knownItems.insert(item.id) }
+        }
+        selectedItemIds = selectedItemIds.filter { knownItems.contains($0) }
+    }
+
+    /// Eligible destination folders for bulk move: excludes Trash,
+    /// Trash descendants, and every selected folder's own subtree
+    /// (cycle guard).
+    func eligibleMoveTargets(in snapshot: InventorySnapshot) -> [InventoryFolderInfo] {
+        snapshot.eligibleMoveTargets(movingFolderId: nil).filter { candidate in
+            !selectedFolderIds.contains { movingId in
+                snapshot.isInSubtree(candidate.id, movingId)
+            }
+        }
+    }
+
+    /// Resolves selected folders and items into non-redundant targets:
+    /// skips protected folders and skips any entry whose ancestor folder
+    /// is already selected so bulk operations never double-process a subtree.
+    func resolvedTargets(in snapshot: InventorySnapshot) -> [InventoryTarget] {
+        let validFolders = selectedFolderIds.compactMap { id -> InventoryFolderInfo? in
+            guard let folder = snapshot.folders[id], !snapshot.isProtectedFolder(id) else { return nil }
+            return folder
+        }
+        let validFolderSet = Set(validFolders.map(\.id))
+        let topLevelFolders = validFolders.filter { folder in
+            guard let parentId = folder.parentId else { return true }
+            return !validFolderSet.contains { ancestor in
+                ancestor != folder.id && snapshot.isInSubtree(parentId, ancestor)
+            }
+        }.sorted(by: inventoryNameOrder)
+
+        var seenItems = Set<UUID>()
+        var matchedItems: [InventoryItemInfo] = []
+        for list in snapshot.items.values {
+            for item in list where selectedItemIds.contains(item.id) && seenItems.insert(item.id).inserted {
+                let underSelectedFolder = validFolderSet.contains { folderId in
+                    snapshot.isInSubtree(item.parentId, folderId)
+                }
+                if !underSelectedFolder {
+                    matchedItems.append(item)
+                }
+            }
+        }
+        matchedItems.sort(by: inventoryNameOrder)
+
+        return topLevelFolders.map(InventoryTarget.folder) + matchedItems.map(InventoryTarget.item)
+    }
+
+    /// True when the grid has a Trash folder and at least one selected
+    /// target is not already in Trash.
+    func canMoveToTrash(in snapshot: InventorySnapshot) -> Bool {
+        guard snapshot.trashFolderId() != nil else { return false }
+        return resolvedTargets(in: snapshot).contains { target in
+            switch target {
+            case .folder(let folder):
+                return !snapshot.isFolderInTrash(folder.id) && folder.typeDefault != 14
+            case .item(let item):
+                return !snapshot.isItemInTrash(item)
+            }
+        }
+    }
+
+    /// True when at least one non-protected folder or item is selected.
+    func canDeletePermanently(in snapshot: InventorySnapshot) -> Bool {
+        !resolvedTargets(in: snapshot).isEmpty
+    }
+}
+
+/// Pure helpers for throttled, cancellable deep search across unloaded
+/// inventory folders.
+enum InventoryDeepSearchLogic {
+    /// Maximum number of concurrent `fetchInventoryFolder` calls during
+    /// deep search so large inventories do not stall the session.
+    static let maxConcurrentFetches = 3
+
+    /// Returns known folder UUIDs that have not yet been fetched,
+    /// excluding any in [excluded]. Ordered breadth-first from `rootId`
+    /// (with deterministic name order per level) so shallow folders load
+    /// first.
+    static func unloadedFolderIds(
+        in snapshot: InventorySnapshot,
+        excluding excluded: Set<UUID> = []
+    ) -> [UUID] {
+        var visited = Set<UUID>()
+        var result: [UUID] = []
+
+        if let rootId = snapshot.rootId, snapshot.folders[rootId] != nil {
+            var queue: [UUID] = [rootId]
+            visited.insert(rootId)
+            while !queue.isEmpty {
+                let current = queue.removeFirst()
+                if !snapshot.loaded.contains(current) && !excluded.contains(current) {
+                    result.append(current)
+                }
+                for child in snapshot.children(of: current) where visited.insert(child.id).inserted {
+                    queue.append(child.id)
+                }
+            }
+        }
+
+        let orphans = snapshot.folders.values
+            .filter { !visited.contains($0.id) }
+            .sorted(by: inventoryNameOrder)
+        for folder in orphans {
+            if !snapshot.loaded.contains(folder.id) && !excluded.contains(folder.id) {
+                result.append(folder.id)
+            }
+        }
+        return result
     }
 }
 
