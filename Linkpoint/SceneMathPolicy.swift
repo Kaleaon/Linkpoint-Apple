@@ -60,6 +60,7 @@
 //   missing components from fallback).
 
 import Foundation
+import simd
 
 public enum SceneMath {
     public struct Vec3: Equatable {
@@ -121,6 +122,29 @@ public enum SceneMath {
         public static func aroundZ(_ angle: Float) -> Quat {
             Quat(0, 0, sin(angle / 2), cos(angle / 2))
         }
+    }
+
+    /// Normalize a `SIMD3<Float>`, returning `fallback` when
+    /// `simd_length(v) <= eps`.
+    public static func normalized(
+        _ v: SIMD3<Float>,
+        eps: Float = 1e-6,
+        fallback: SIMD3<Float> = SIMD3<Float>(1, 0, 0)
+    ) -> SIMD3<Float> {
+        let len = simd_length(v)
+        return len > eps ? v / len : fallback
+    }
+
+    /// Normalize a 3-element `[Double]` vector, returning `fallback`
+    /// when length `<= eps` (or `v.count < 3`).
+    public static func normalized(
+        _ v: [Double],
+        eps: Double = 1e-12,
+        fallback: [Double] = [0, 0, 1]
+    ) -> [Double] {
+        guard v.count >= 3 else { return fallback }
+        let len = sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])
+        return len > eps ? [v[0] / len, v[1] / len, v[2] / len] : fallback
     }
 
     /// Smooth Hermite interpolation 0...1 across

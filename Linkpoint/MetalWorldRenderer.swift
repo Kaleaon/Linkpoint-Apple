@@ -482,9 +482,10 @@ final class MetalWorldRenderEngine: BaseWorldRenderEngine {
         view.isPaused = true
         view.enableSetNeedsDisplay = false
         // Reduced Metal tier uses a slightly lower drawable scale when requested for thermals/GPU budget.
+        let scale = Self.displayScale(for: view)
         view.contentScaleFactor = backend == .metalReduced
-            ? min(UIScreen.main.scale, 2.0)
-            : UIScreen.main.scale
+            ? min(scale, 2.0)
+            : scale
         view.delegate = viewportProxy
         self.mtkView = view
 
@@ -495,6 +496,24 @@ final class MetalWorldRenderEngine: BaseWorldRenderEngine {
         if started && !destroyed {
             startDisplayLink()
         }
+    }
+
+    private static func displayScale(for view: MTKView) -> CGFloat {
+        if let windowScale = view.window?.windowScene?.screen.scale, windowScale > 0 {
+            return windowScale
+        }
+        let traitScale = view.traitCollection.displayScale
+        if traitScale > 0 {
+            return traitScale
+        }
+        let windowScenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let activeScene = windowScenes.first { $0.activationState == .foregroundActive }
+            ?? windowScenes.first { $0.activationState == .foregroundInactive }
+            ?? windowScenes.first
+        if let sceneScale = activeScene?.screen.scale, sceneScale > 0 {
+            return sceneScale
+        }
+        return 2.0
     }
 
     func detachSurface() {
