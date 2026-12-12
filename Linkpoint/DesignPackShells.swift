@@ -1168,7 +1168,7 @@ struct PipBoyConsoleShellView<Content: View>: View {
                         // Notched top tab bar (narrow) or hairline (wide).
                         if !context.isWide {
                             ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 2, alignment: .bottom) {
+                                HStack(alignment: .bottom, spacing: 2) {
                                     ForEach(DesignPackTab.allCases, id: \.self) { tab in
                                         let active = context.selectedTab == tab
                                         Button(action: { context.onSelectTab(tab) }) {
