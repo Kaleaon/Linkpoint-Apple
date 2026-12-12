@@ -608,23 +608,68 @@ enum WaterPrimRender {
         waterLevel: Float,
         worldPosition: CameraVec3,
         worldRotation: CameraQuat,
-        scale: CameraVec3
+        scale: CameraVec3,
+        localBounds: [Float]? = nil
     ) -> Bool {
         if eye.z >= waterLevel { return false }
-        let dir = CameraVec3(x: 1, y: 0.317, z: 0.113).normalized()
+        if abs(scale.x) < 1e-6 || abs(scale.y) < 1e-6 || abs(scale.z) < 1e-6 { return false }
+
+        // Transform eye and ray direction into the prim's local space once.
+        // Keep `localDir` unnormalized so the ray parameter `t` stays in world
+        // meters and `t > 1e-4` remains mathematically identical to world space.
+        let invScale = CameraVec3(x: 1 / scale.x, y: 1 / scale.y, z: 1 / scale.z)
+        let relEye = worldRotation.unrotate(eye - worldPosition)
+        let localEye = CameraVec3(
+            x: relEye.x * invScale.x,
+            y: relEye.y * invScale.y,
+            z: relEye.z * invScale.z
+        )
+
+        guard let b = localBounds ?? mesh.bounds(), b.count >= 6 else { return false }
+        if localEye.x < b[0] || localEye.x > b[3]
+            || localEye.y < b[1] || localEye.y > b[4]
+            || localEye.z < b[2] || localEye.z > b[5] {
+            return false
+        }
+
+        let worldDir = CameraVec3(x: 1, y: 0.317, z: 0.113).normalized()
+        let rotDir = worldRotation.unrotate(worldDir)
+        let localDir = CameraVec3(
+            x: rotDir.x * invScale.x,
+            y: rotDir.y * invScale.y,
+            z: rotDir.z * invScale.z
+        )
+
         var crossings = 0
         for face in mesh.faces {
-            let idx = face.indices.isEmpty ? Array(0..<face.vertexCount) : face.indices
-            var i = 0
-            while i + 2 < idx.count {
-                let a = worldVertex(face: face, vi: idx[i], scale: scale,
-                                    worldPosition: worldPosition, worldRotation: worldRotation)
-                let b = worldVertex(face: face, vi: idx[i + 1], scale: scale,
-                                    worldPosition: worldPosition, worldRotation: worldRotation)
-                let c = worldVertex(face: face, vi: idx[i + 2], scale: scale,
-                                    worldPosition: worldPosition, worldRotation: worldRotation)
-                if rayHitsTriangle(origin: eye, dir: dir, a: a, b: b, c: c) { crossings += 1 }
-                i += 3
+            let positions = face.positions
+            let vCount = face.vertexCount
+            if face.indices.isEmpty {
+                var i = 0
+                while i + 2 < vCount {
+                    let a = CameraVec3(x: positions[i * 3], y: positions[i * 3 + 1], z: positions[i * 3 + 2])
+                    let bIdx = i + 1
+                    let b = CameraVec3(x: positions[bIdx * 3], y: positions[bIdx * 3 + 1], z: positions[bIdx * 3 + 2])
+                    let cIdx = i + 2
+                    let c = CameraVec3(x: positions[cIdx * 3], y: positions[cIdx * 3 + 1], z: positions[cIdx * 3 + 2])
+                    if rayHitsTriangle(origin: localEye, dir: localDir, a: a, b: b, c: c) { crossings += 1 }
+                    i += 3
+                }
+            } else {
+                let idx = face.indices
+                var i = 0
+                while i + 2 < idx.count {
+                    let ai = idx[i]
+                    let bi = idx[i + 1]
+                    let ci = idx[i + 2]
+                    if ai >= 0 && ai < vCount && bi >= 0 && bi < vCount && ci >= 0 && ci < vCount {
+                        let a = CameraVec3(x: positions[ai * 3], y: positions[ai * 3 + 1], z: positions[ai * 3 + 2])
+                        let b = CameraVec3(x: positions[bi * 3], y: positions[bi * 3 + 1], z: positions[bi * 3 + 2])
+                        let c = CameraVec3(x: positions[ci * 3], y: positions[ci * 3 + 1], z: positions[ci * 3 + 2])
+                        if rayHitsTriangle(origin: localEye, dir: localDir, a: a, b: b, c: c) { crossings += 1 }
+                    }
+                    i += 3
+                }
             }
         }
         return crossings % 2 == 1
