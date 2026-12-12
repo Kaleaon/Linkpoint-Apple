@@ -96,14 +96,26 @@ enum MovementDispatchConstants {
 
 // MARK: - AutoPilot state (trunk `core/model/AutoPilotState`, B346-2)
 
-/// Shell mirror of the trunk's `AutoPilotState` (Idle / Following /
-/// WalkingTo). Base has no AutoPilot file at all (`f251ca87`), so the
-/// bridge holds this locally until the base exposes it (B346-2).
-/// Only `.idle` gates the no-input yaw dispatch (W1).
-enum AutoPilotState: Equatable {
-    case idle
-    case following
-    case walkingTo
+/// Convenience active-state defaults on `AutoPilotState` (defined in
+/// `RadarParity.swift`) for callers and tests that only distinguish
+/// active states from `.idle` (W1).
+extension AutoPilotState {
+    private static let placeholderTargetId =
+        UUID(uuidString: "00000000-0000-0000-0000-000000000000")!
+
+    static let following: AutoPilotState = .following(
+        targetId: placeholderTargetId,
+        targetName: "",
+        distanceMetres: 0
+    )
+
+    static let walkingTo: AutoPilotState = .walkingTo(
+        label: "",
+        targetX: 0,
+        targetY: 0,
+        targetZ: 0,
+        distanceMetres: 0
+    )
 }
 
 // MARK: - Locomotion snapshot (trunk `AoLocomotionState`, B346-3)

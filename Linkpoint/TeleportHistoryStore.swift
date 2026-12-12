@@ -8,7 +8,7 @@
 import Foundation
 
 /// A visited region recorded in the session's teleport history.
-public struct TeleportHistoryEntry: Equatable, Identifiable, Codable {
+public struct TeleportHistoryRecord: Equatable, Identifiable, Codable {
     public var id: UUID
     public var regionName: String
     public var regionHandle: UInt64
@@ -43,7 +43,7 @@ public struct TeleportHistoryEntry: Equatable, Identifiable, Codable {
     }
 
     /// Matches two entries representing the same region (by non-zero handle or case-insensitive name).
-    public func isSameRegion(as other: TeleportHistoryEntry) -> Bool {
+    public func isSameRegion(as other: TeleportHistoryRecord) -> Bool {
         if regionHandle != 0 && other.regionHandle != 0 {
             return regionHandle == other.regionHandle
         }
@@ -55,14 +55,14 @@ public struct TeleportHistoryEntry: Equatable, Identifiable, Codable {
 /// Bounded browser-style back/forward history of visited regions.
 public final class TeleportHistoryStore {
     public let maxEntries: Int
-    public private(set) var entries: [TeleportHistoryEntry] = []
+    public private(set) var entries: [TeleportHistoryRecord] = []
     public private(set) var currentIndex: Int = -1
 
     public init(maxEntries: Int = 50) {
         self.maxEntries = max(1, maxEntries)
     }
 
-    public var current: TeleportHistoryEntry? {
+    public var current: TeleportHistoryRecord? {
         guard currentIndex >= 0 && currentIndex < entries.count else { return nil }
         return entries[currentIndex]
     }
@@ -78,12 +78,12 @@ public final class TeleportHistoryStore {
     /// Records a newly visited region. Truncates any forward history beyond `currentIndex`.
     /// If the new entry is in the same region as `current`, updates the coordinates in place
     /// instead of pushing a duplicate consecutive entry.
-    public func record(_ entry: TeleportHistoryEntry) {
+    public func record(_ entry: TeleportHistoryRecord) {
         let trimmed = entry.regionName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty || entry.regionHandle != 0 else { return }
 
         if let current, current.isSameRegion(as: entry) {
-            entries[currentIndex] = TeleportHistoryEntry(
+            entries[currentIndex] = TeleportHistoryRecord(
                 id: current.id,
                 regionName: trimmed.isEmpty ? current.regionName : trimmed,
                 regionHandle: entry.regionHandle != 0 ? entry.regionHandle : current.regionHandle,
@@ -109,7 +109,7 @@ public final class TeleportHistoryStore {
 
     /// Steps backward one entry and returns it, or nil if at the beginning.
     @discardableResult
-    public func goBack() -> TeleportHistoryEntry? {
+    public func goBack() -> TeleportHistoryRecord? {
         guard canGoBack else { return nil }
         currentIndex -= 1
         return entries[currentIndex]
@@ -117,7 +117,7 @@ public final class TeleportHistoryStore {
 
     /// Steps forward one entry and returns it, or nil if at the latest entry.
     @discardableResult
-    public func goForward() -> TeleportHistoryEntry? {
+    public func goForward() -> TeleportHistoryRecord? {
         guard canGoForward else { return nil }
         currentIndex += 1
         return entries[currentIndex]

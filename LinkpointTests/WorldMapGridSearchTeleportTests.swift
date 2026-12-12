@@ -19,18 +19,18 @@ final class WorldMapGridSearchTeleportTests: XCTestCase {
         XCTAssertFalse(store.canGoForward)
         XCTAssertNil(store.current)
 
-        store.record(TeleportHistoryEntry(regionName: "Ahern", regionHandle: 1001, x: 128, y: 128, z: 30))
+        store.record(TeleportHistoryRecord(regionName: "Ahern", regionHandle: 1001, x: 128, y: 128, z: 30))
         XCTAssertEqual(store.current?.regionName, "Ahern")
         XCTAssertFalse(store.canGoBack)
         XCTAssertFalse(store.canGoForward)
 
         // Consecutive same-region update does not duplicate history
-        store.record(TeleportHistoryEntry(regionName: "Ahern", regionHandle: 1001, x: 200, y: 150, z: 42))
+        store.record(TeleportHistoryRecord(regionName: "Ahern", regionHandle: 1001, x: 200, y: 150, z: 42))
         XCTAssertEqual(store.entries.count, 1)
         XCTAssertEqual(store.current?.x, 200)
 
-        store.record(TeleportHistoryEntry(regionName: "Morris", regionHandle: 1002, x: 64, y: 90, z: 25))
-        store.record(TeleportHistoryEntry(regionName: "Sandbox", regionHandle: 1003, x: 10, y: 20, z: 30))
+        store.record(TeleportHistoryRecord(regionName: "Morris", regionHandle: 1002, x: 64, y: 90, z: 25))
+        store.record(TeleportHistoryRecord(regionName: "Sandbox", regionHandle: 1003, x: 10, y: 20, z: 30))
         XCTAssertEqual(store.entries.count, 3)
         XCTAssertTrue(store.canGoBack)
         XCTAssertFalse(store.canGoForward)
@@ -46,7 +46,7 @@ final class WorldMapGridSearchTeleportTests: XCTestCase {
 
         // Go back and branch to a new region -> truncates forward stack
         _ = store.goBack()
-        store.record(TeleportHistoryEntry(regionName: "Help Island", regionHandle: 1004, x: 128, y: 128, z: 25))
+        store.record(TeleportHistoryRecord(regionName: "Help Island", regionHandle: 1004, x: 128, y: 128, z: 25))
         XCTAssertEqual(store.entries.map(\.regionName), ["Ahern", "Morris", "Help Island"])
         XCTAssertFalse(store.canGoForward)
         XCTAssertTrue(store.canGoBack)
@@ -61,7 +61,7 @@ final class WorldMapGridSearchTeleportTests: XCTestCase {
     func testTeleportHistoryEnforcesMaxEntriesAndClampsCoordinates() {
         let store = TeleportHistoryStore(maxEntries: 3)
         for i in 1...5 {
-            store.record(TeleportHistoryEntry(
+            store.record(TeleportHistoryRecord(
                 regionName: "Region\(i)",
                 regionHandle: UInt64(i),
                 x: -10,
@@ -205,7 +205,7 @@ final class WorldMapGridSearchTeleportTests: XCTestCase {
             localY: 64,
             regionName: "Ahern",
             access: 13,
-            agents: 4
+            regionHandle: MapSearchTeleportPolicy.regionHandle(gridX: 1000, gridY: 1000)
         )
         let summary = WorldMapAccessibility.canvasSummary(
             currentRegionName: "Ahern",
@@ -224,7 +224,7 @@ final class WorldMapGridSearchTeleportTests: XCTestCase {
     // MARK: - GridSearchModels & Inspector Policy
 
     func testGridSearchPlaceAndEventInspectorTeleportAndCoords() {
-        // Place with valid global coords -> directHandle (never parcel title as region)
+        // Place with valid global coords -> byHandle (never parcel title as region)
         let place = GridSearchPlaceResult(
             id: "parcel-1",
             name: "Cozy Cafe",
@@ -242,14 +242,14 @@ final class WorldMapGridSearchTeleportTests: XCTestCase {
         XCTAssertEqual(place.directoryCoords.localX, 128)
         XCTAssertEqual(place.directoryCoords.localY, 64)
         XCTAssertEqual(place.directoryCoords.maturityLabel, "Moderate")
-        if case .directHandle(let handle, let x, let y, let z, let label) = place.inspectorTeleport {
+        if case .byHandle(let handle, let x, let y, let z, let label) = place.inspectorTeleport {
             XCTAssertEqual(handle, MapSearchTeleportPolicy.regionHandle(gridX: 1000, gridY: 1000))
             XCTAssertEqual(x, 128)
             XCTAssertEqual(y, 64)
             XCTAssertEqual(z, 30)
-            XCTAssertEqual(label, "Cozy Cafe")
+            XCTAssertEqual(label, "Cozy Cafe (128, 64, 30)")
         } else {
-            XCTFail("Expected directHandle teleport for place with global coordinates")
+            XCTFail("Expected byHandle teleport for place with global coordinates")
         }
 
         // Event with zero globals -> falls back to simName (not event title)
@@ -265,7 +265,7 @@ final class WorldMapGridSearchTeleportTests: XCTestCase {
             flags: 0x02
         )
         XCTAssertEqual(event.directoryCoords.maturityLabel, "Adult")
-        XCTAssertEqual(event.inspectorTeleport, .regionName(simName: "Morris", x: 1, y: 1, z: 25))
+        XCTAssertEqual(event.inspectorTeleport, .bySimName(name: "Morris", x: 1, y: 1, z: 25))
 
         // Accessibility labels are descriptive
         let placeA11y = GridSearchAccessibility.placeLabel(place)

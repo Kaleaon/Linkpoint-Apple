@@ -5907,7 +5907,7 @@ final class SessionBridge: ObservableObject {
                         self.teleportSessionStore.completeTeleportSession(regionName: finalName)
                         self.teleportSession = self.teleportSessionStore.session
                         if recordHistory {
-                            self.teleportHistoryStore.record(TeleportHistoryEntry(
+                            self.teleportHistoryStore.record(TeleportHistoryRecord(
                                 regionName: finalName,
                                 regionHandle: handle,
                                 x: clampedX,
@@ -5931,7 +5931,7 @@ final class SessionBridge: ObservableObject {
 
         if recordHistory {
             let entryName = regionName ?? label
-            teleportHistoryStore.record(TeleportHistoryEntry(
+            teleportHistoryStore.record(TeleportHistoryRecord(
                 regionName: entryName,
                 regionHandle: handle,
                 x: clampedX,
@@ -5988,7 +5988,7 @@ final class SessionBridge: ObservableObject {
                         self.teleportSessionStore.completeTeleportSession(regionName: finalName)
                         self.teleportSession = self.teleportSessionStore.session
                         if recordHistory {
-                            self.teleportHistoryStore.record(TeleportHistoryEntry(
+                            self.teleportHistoryStore.record(TeleportHistoryRecord(
                                 regionName: finalName,
                                 regionHandle: 0,
                                 x: clampedX,
@@ -6020,7 +6020,7 @@ final class SessionBridge: ObservableObject {
         }
 
         if recordHistory {
-            teleportHistoryStore.record(TeleportHistoryEntry(
+            teleportHistoryStore.record(TeleportHistoryRecord(
                 regionName: trimmed,
                 regionHandle: 0,
                 x: clampedX,
@@ -6062,7 +6062,7 @@ final class SessionBridge: ObservableObject {
             y: Float(dest.y),
             z: Float(dest.z)
         )
-        teleportHistoryStore.record(TeleportHistoryEntry(
+        teleportHistoryStore.record(TeleportHistoryRecord(
             regionName: dest.region,
             regionHandle: 0,
             x: Float(dest.x),
@@ -7872,7 +7872,7 @@ final class SessionBridge: ObservableObject {
                 worldMapBlocks[key] = seeded
             }
             if let regionName, !regionName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                teleportHistoryStore.record(TeleportHistoryEntry(
+                teleportHistoryStore.record(TeleportHistoryRecord(
                     regionName: regionName,
                     regionHandle: UInt64(bitPattern: regionHandle),
                     x: Float(selfPosition?.x ?? 128),
