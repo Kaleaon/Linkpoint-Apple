@@ -229,7 +229,7 @@ struct LoginView: View {
                     // the screen carries its own code — LOGIN ·
                     // 4010 — under the version line; the logo
                     // lockup above stays the visual title.
-                    Text(loginScreenTitle)
+                    Text(verbatim: "\(L10n.Screen.login.localized(in: locale).uppercased(with: locale)) · 4010")
                         .linkpointFont(12)
                         .foregroundStyle(.secondary)
                 }
@@ -325,6 +325,8 @@ struct LoginView: View {
                         } label: {
                             HStack {
                                 Text(selectedProfile?.label ?? L10n.Shell.Login.customProfile.localized(in: locale))
+                                    .lineLimit(1)
+                                    .truncationMode(.tail)
                                 Spacer()
                                 Image(systemName: "chevron.up.chevron.down")
                                     .foregroundStyle(.secondary)
@@ -333,14 +335,23 @@ struct LoginView: View {
                             .frame(minHeight: 44)
                             .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
                         }
+                        .layoutPriority(1)
                         .disabled(working)
                         .accessibilityIdentifier("login_profile_picker")
-                        Button(L10n.Common.save.key) { saveProfileFromForm() }
+                        Button { saveProfileFromForm() } label: {
+                            Text(L10n.Common.save.key)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
+                        }
                             .buttonStyle(.bordered)
                             .controlSize(.large)
                             .disabled(working || name.trimmingCharacters(in: .whitespaces).isEmpty)
                             .accessibilityIdentifier("login_save_profile")
-                        Button(L10n.Shell.Common.remove.key) { removeSelectedProfile() }
+                        Button { removeSelectedProfile() } label: {
+                            Text(L10n.Login.removeProfile.key)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
+                        }
                             .buttonStyle(.bordered)
                             .controlSize(.large)
                             .disabled(working || selectedProfile == nil)
@@ -503,7 +514,7 @@ struct LoginView: View {
                                 }
                             }
                         if customStartInput.isEmpty {
-                            Text("Ahern/128/128/30 or secondlife://…")
+                            Text(LocalizedStringKey("shell_login_ahern_128_128_30_or"))
                                 .linkpointFont(13)
                                 .foregroundStyle(.secondary)
                         } else if let dest = selectedDest {

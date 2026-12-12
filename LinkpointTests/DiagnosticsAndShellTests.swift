@@ -1,5 +1,8 @@
 import Foundation
 import XCTest
+#if canImport(SwiftUI) && canImport(UIKit)
+import SwiftUI
+#endif
 #if canImport(LinkpointCore)
 @testable import LinkpointCore
 #else
@@ -41,6 +44,89 @@ final class DiagnosticsAndShellTests: XCTestCase {
         XCTAssertEqual(redactedContext["avatar"], "Test Resident")
         XCTAssertEqual(redactedContext["sessionId"], "REDACTED")
         XCTAssertEqual(redactedContext["note"], "password=REDACTED")
+    }
+
+    func testReportRedactorScrubsCapabilityUrlsMfaCookiesCircuitBearerUrlCredsIpsAndQuotedSecrets() {
+        let dirty = """
+        cap=https://sim.example.invalid:12043/cap/00000000-0000-0000-0000-000000000001?notecard_id=1
+        bare /cap/abcdef01-2345-6789-abcd-ef0123456789
+        mfa_hash=inert_marker_123 mfa-token: inert_mfa_tok_456
+        circuit_code=987654321 circuit code: 11223344
+        Cookie: sid=inert_cookie_val; theme=dark
+        Set-Cookie: session_id=inert_set_cookie; Path=/; HttpOnly
+        token header: Bearer inert_bare_bearer_789
+        connect https://inert_user:inert_pass@sim.example.invalid:12043/login
+        peer=203.0.113.42 relay=198.51.100.7
+        {"password": "inert_first inert_second_leaked", "avatar": "Test Resident"}
+        {'secret': 'inert_single_one inert_single_two'}
+        config api_key "inert_spaced_one inert_spaced_two"
+        fallback password="inert_unclosed_secret
+        """
+        let clean = ReportRedactor.redact(dirty)
+
+        XCTAssertFalse(clean.contains("00000000-0000-0000-0000-000000000001"))
+        XCTAssertFalse(clean.contains("abcdef01-2345-6789-abcd-ef0123456789"))
+        XCTAssertTrue(clean.contains("https://sim.example.invalid:12043/cap/REDACTED?notecard_id=1"))
+        XCTAssertTrue(clean.contains("bare /cap/REDACTED"))
+
+        XCTAssertFalse(clean.contains("inert_marker_123"))
+        XCTAssertFalse(clean.contains("inert_mfa_tok_456"))
+        XCTAssertFalse(clean.contains("987654321"))
+        XCTAssertFalse(clean.contains("11223344"))
+        XCTAssertFalse(clean.contains("inert_cookie_val"))
+        XCTAssertFalse(clean.contains("inert_set_cookie"))
+        XCTAssertFalse(clean.contains("inert_bare_bearer_789"))
+        XCTAssertFalse(clean.contains("inert_user"))
+        XCTAssertFalse(clean.contains("inert_pass"))
+        XCTAssertTrue(clean.contains("https://REDACTED@sim.example.invalid:12043/login"))
+        XCTAssertFalse(clean.contains("203.0.113.42"))
+        XCTAssertFalse(clean.contains("198.51.100.7"))
+
+        XCTAssertFalse(clean.contains("inert_first"))
+        XCTAssertFalse(clean.contains("inert_second_leaked"))
+        XCTAssertTrue(clean.contains(#"{"password": "REDACTED", "avatar": "Test Resident"}"#))
+        XCTAssertFalse(clean.contains("inert_single_one"))
+        XCTAssertFalse(clean.contains("inert_single_two"))
+        XCTAssertTrue(clean.contains("{'secret': 'REDACTED'}"))
+        XCTAssertFalse(clean.contains("inert_spaced_one"))
+        XCTAssertFalse(clean.contains("inert_spaced_two"))
+        XCTAssertTrue(clean.contains(#"config api_key "REDACTED""#))
+        XCTAssertFalse(clean.contains("inert_unclosed_secret"))
+
+        // Idempotent double-redaction.
+        XCTAssertEqual(ReportRedactor.redact(clean), clean)
+    }
+
+    func testReportRedactorPreservesNonSecretsAndRedactsExpandedMapKeys() {
+        let safe = """
+        grid=agni avatar=Test Resident
+        local=127.0.0.1:8080 bind=0.0.0.0
+        status=https://sim.example.invalid:12043/status
+        version=1.0.0 dotted=1.2.3.4.5
+        """
+        let clean = ReportRedactor.redact(safe)
+        XCTAssertEqual(clean, safe)
+
+        let redactedMap = ReportRedactor.redactMap([
+            "grid": "agni",
+            "avatar": "Test Resident",
+            "region": "Sandbox Cordova",
+            "mfaHash": "inert_mfa_hash",
+            "sessionCookie": "inert_cookie",
+            "circuitCode": "123456",
+            "bearerAuth": "inert_bearer",
+            "viewerAssetCap": "https://sim.example.invalid:12043/cap/00000000-0000-0000-0000-000000000001",
+            "userNotes": "connected to 203.0.113.42 with Bearer inert_tok"
+        ])
+        XCTAssertEqual(redactedMap["grid"], "agni")
+        XCTAssertEqual(redactedMap["avatar"], "Test Resident")
+        XCTAssertEqual(redactedMap["region"], "Sandbox Cordova")
+        XCTAssertEqual(redactedMap["mfaHash"], "REDACTED")
+        XCTAssertEqual(redactedMap["sessionCookie"], "REDACTED")
+        XCTAssertEqual(redactedMap["circuitCode"], "REDACTED")
+        XCTAssertEqual(redactedMap["bearerAuth"], "REDACTED")
+        XCTAssertEqual(redactedMap["viewerAssetCap"], "REDACTED")
+        XCTAssertEqual(redactedMap["userNotes"], "connected to REDACTED with Bearer REDACTED")
     }
 
     // MARK: - MacroScriptStore.sanitize (mirror cycle 151, Android b5d51ec9)
@@ -325,10 +411,32 @@ final class DiagnosticsAndShellTests: XCTestCase {
 
     func testAutoBugReporterEndpointValidationFingerprintsAndBreadcrumbs() {
         XCTAssertTrue(AutoBugReporter.isValidEndpoint("https://linkpoint-reports.vercel.app/report"))
+        XCTAssertTrue(AutoBugReporter.isValidEndpoint("HTTPS://linkpoint-reports.vercel.app/report"))
         XCTAssertTrue(AutoBugReporter.isValidEndpoint("http://127.0.0.1:8787/report"))
         XCTAssertTrue(AutoBugReporter.isValidEndpoint("http://localhost:8787/report"))
-        XCTAssertFalse(AutoBugReporter.isValidEndpoint("http://example.com/report"))
-        XCTAssertFalse(AutoBugReporter.isValidEndpoint(""))
+        XCTAssertTrue(AutoBugReporter.isValidEndpoint("HTTP://LOCALHOST:8787/report"))
+        XCTAssertTrue(AutoBugReporter.isValidEndpoint("http://[::1]:8787/report"))
+        XCTAssertNotNil(DiagnosticsSettings.validatedEndpointURL(from: "https://linkpoint-reports.vercel.app/report"))
+        XCTAssertNotNil(DiagnosticsSettings.validatedEndpointURL(from: "http://127.0.0.1:8787/report"))
+        XCTAssertNotNil(DiagnosticsSettings.validatedEndpointURL(from: "http://localhost:8787/report"))
+        XCTAssertNotNil(DiagnosticsSettings.validatedEndpointURL(from: "http://[::1]:8787/report"))
+
+        let invalidEndpoints = [
+            "http://example.com/report",
+            "",
+            "   ",
+            "http://localhost.example.invalid/report",
+            "http://127.0.0.1.example.invalid/report",
+            "http://localhost@192.168.1.1/report",
+            "https://user:pass@linkpoint-reports.vercel.app/report",
+            "http://192.168.1.1/report",
+            "file:///tmp/report",
+            "https:///report",
+        ]
+        for invalid in invalidEndpoints {
+            XCTAssertFalse(AutoBugReporter.isValidEndpoint(invalid), "Expected invalid endpoint to be rejected: \(invalid)")
+            XCTAssertNil(DiagnosticsSettings.validatedEndpointURL(from: invalid), "Expected validatedEndpointURL to reject: \(invalid)")
+        }
 
         // Verify SHA-256 first-12-bytes (24 hex chars) matches reference SHA-256("ERROR|NSError|Socket closed").
         let fp = AutoBugReporter.fingerprint(
@@ -362,6 +470,40 @@ final class DiagnosticsAndShellTests: XCTestCase {
         reporter.uploadReportNow(reportId: "non-existent-report-id")
         reporter.dismissCrashPrompt("non-existent-report-id")
         XCTAssertTrue(reporter.reviewedReportIds.contains("non-existent-report-id"))
+    }
+
+    func testDiagnosticsReporterFlushRejectsInvalidEndpoints() async {
+        let savedOverride = DiagnosticsSettings.endpointOverride
+        defer { DiagnosticsSettings.endpointOverride = savedOverride }
+
+        let reportId = DiagnosticsReporter.shared.capture(
+            kind: .manual,
+            title: "Invalid endpoint flush test",
+            detail: "Report must remain queued when endpoint validation fails"
+        )
+        defer { _ = DiagnosticsStore.delete(id: reportId) }
+
+        let invalidEndpoints = [
+            "http://localhost.example.invalid/report",
+            "http://127.0.0.1.example.invalid/report",
+            "http://localhost@192.168.1.1/report",
+            "http://192.168.1.1/report",
+            "file:///tmp/report",
+            "https:///report",
+        ]
+        for invalid in invalidEndpoints {
+            DiagnosticsSettings.endpointOverride = invalid
+            let sent = await DiagnosticsReporter.shared.flush()
+            XCTAssertEqual(sent, 0, "Expected flush to send 0 reports for invalid endpoint: \(invalid)")
+            XCTAssertTrue(
+                DiagnosticsReporter.shared.lastFlushDescription.localizedCaseInsensitiveContains("invalid endpoint"),
+                "Expected rejection message in lastFlushDescription for \(invalid), got: \(DiagnosticsReporter.shared.lastFlushDescription)"
+            )
+            XCTAssertTrue(
+                DiagnosticsReporter.shared.pendingReports().contains { $0.id == reportId },
+                "Expected report to stay queued for invalid endpoint: \(invalid)"
+            )
+        }
     }
 
     func testNoAppContextNeverAutoUploads() {
@@ -538,6 +680,75 @@ final class DiagnosticsAndShellTests: XCTestCase {
         store.retryTeleport(isConnected: false) { _, _ in launched = true }
         XCTAssertFalse(launched)
         XCTAssertEqual(store.session?.phase, .failed)
+    }
+
+    func testTeleportSessionTypedTargetsRetryAndCoreSync() {
+        let store = TeleportSessionStore()
+
+        // 1. Landmark target is preserved across progress, core sync, failure, and retry.
+        let landmarkTarget = TeleportTarget.landmark(
+            id: "11111111-2222-3333-4444-555555555555",
+            name: "Sandbox Plaza"
+        )
+        let started = store.startTeleportSession(target: landmarkTarget)
+        XCTAssertEqual(started.destination, "Sandbox Plaza")
+        XCTAssertEqual(started.target, landmarkTarget)
+
+        // Core refresh with no target retains the stored landmark UUID.
+        let coreFailure = TeleportSessionState(
+            active: true,
+            destination: "Sandbox Plaza",
+            regionName: "Sandbox",
+            phase: .failed,
+            stepPercent: 40,
+            statusText: "Teleport failed: Region busy",
+            error: "Region busy",
+            attemptId: 0
+        )
+        let synced = store.syncFromCore(coreFailure)
+        XCTAssertEqual(synced?.phase, .failed)
+        XCTAssertEqual(synced?.error, "Region busy")
+        XCTAssertEqual(synced?.regionName, "Sandbox")
+        XCTAssertEqual(synced?.target, landmarkTarget)
+
+        // Disconnected retry fails synchronously with deterministic message and keeps target.
+        var disconnectedLaunched = false
+        store.retryTeleport(isConnected: false) { _, _ in disconnectedLaunched = true }
+        XCTAssertFalse(disconnectedLaunched)
+        XCTAssertEqual(store.session?.phase, .failed)
+        XCTAssertEqual(store.session?.error, "Not connected to Second Life")
+        XCTAssertEqual(store.session?.target, landmarkTarget)
+
+        // Connected retry dispatches the exact landmark target with a fresh attempt id.
+        var retriedTarget: TeleportTarget?
+        var retriedAttempt: Int64 = 0
+        store.retryTeleport(isConnected: true) { target, attempt in
+            retriedTarget = target
+            retriedAttempt = attempt
+        }
+        XCTAssertEqual(retriedTarget, landmarkTarget)
+        XCTAssertGreaterThan(retriedAttempt, started.attemptId)
+        XCTAssertEqual(store.session?.phase, .initiating)
+        XCTAssertEqual(store.session?.target, landmarkTarget)
+
+        // 2. SLurl target dispatches region and coordinates on retry.
+        let slurl = SlurlDestination(region: "Ahern", x: 128, y: 64, z: 30)
+        let slurlTarget = TeleportTarget.slurl(slurl)
+        _ = store.startTeleportSession(target: slurlTarget)
+        store.failTeleportSession(reason: "Timeout")
+        retriedTarget = nil
+        store.retryTeleport(isConnected: true) { target, _ in retriedTarget = target }
+        XCTAssertEqual(retriedTarget, slurlTarget)
+        XCTAssertEqual(store.session?.destination, "Ahern (128, 64, 30)")
+
+        // 3. Home target dispatches .home on retry and clears on nil core sync.
+        _ = store.startTeleportSession(target: .home)
+        store.failTeleportSession(reason: "Offline")
+        retriedTarget = nil
+        store.retryTeleport(isConnected: true) { target, _ in retriedTarget = target }
+        XCTAssertEqual(retriedTarget, .home)
+        XCTAssertNil(store.syncFromCore(nil))
+        XCTAssertNil(store.session)
     }
 
     func testAccessibilityRemapConflictDetection() {
@@ -885,6 +1096,32 @@ final class DiagnosticsAndShellTests: XCTestCase {
         XCTAssertEqual(coalescer.flush(nowMs: 3_500), "Incoming from Alice: (shouts) watch out")
     }
 
+    func testAccessibleRowActionNormalizationAndMinimapZoomClamp() {
+        var invoked: [String] = []
+        let normalized = AccessibleControlsDefaults.normalizedRowActions([
+            AccessibleRowAction(name: "  Touch  ") { invoked.append("touch") },
+            AccessibleRowAction(name: "   ") { invoked.append("blank") },
+            AccessibleRowAction(id: "item-actions", name: "Item actions") { invoked.append("actions") },
+        ])
+        XCTAssertEqual(normalized.map(\.name), ["Touch", "Item actions"])
+        XCTAssertEqual(normalized.map(\.id), ["Touch", "item-actions"])
+        normalized.forEach { $0.handler() }
+        XCTAssertEqual(invoked, ["touch", "actions"])
+
+        // Zoom-aware edge-clamping: a marker 50 m away clamps at 64 m span
+        // (radius 32 m) and stays inside at 128 m span (radius 64 m).
+        XCTAssertTrue(
+            MinimapGeometry.clampedPoint(
+                offsetDx: 50, offsetDy: 0, spanMetres: 64, canvasSize: 200
+            ).clamped
+        )
+        XCTAssertFalse(
+            MinimapGeometry.clampedPoint(
+                offsetDx: 50, offsetDy: 0, spanMetres: 128, canvasSize: 200
+            ).clamped
+        )
+    }
+
     // MARK: - Simulator App-Host Integration Tests (Xcode Linkpoint.app Host)
 
     #if !canImport(LinkpointCore) && canImport(UIKit)
@@ -946,6 +1183,36 @@ final class DiagnosticsAndShellTests: XCTestCase {
 
         // Non-SLurl links are ignored cleanly.
         XCTAssertFalse(bridge.handleExternalSlurl("https://example.com/not-a-slurl"))
+    }
+
+    @MainActor
+    func testAccessibleActionRowContainerAndCustomActions() {
+        var triggered: [String] = []
+        let row = AccessibleActionRow(
+            customActions: [
+                AccessibleRowAction(name: "Touch") { triggered.append("touch") },
+                AccessibleRowAction(name: "   ") { triggered.append("ignored") },
+                AccessibleRowAction(name: "Folder actions") { triggered.append("folder") },
+            ],
+            minHeight: 20
+        ) {
+            HStack {
+                Text("Object 42")
+                Button("Touch") { triggered.append("button") }
+            }
+        }
+        XCTAssertEqual(row.minHeight, AccessibleControlsDefaults.minControlRowHeight)
+        XCTAssertEqual(row.customActions.map(\.name), ["Touch", "Folder actions"])
+        row.customActions.forEach { $0.handler() }
+        XCTAssertEqual(triggered, ["touch", "folder"])
+        _ = row.body
+
+        let plainRow = AccessibleActionRow {
+            Text("Plain action row")
+        }
+        XCTAssertTrue(plainRow.customActions.isEmpty)
+        XCTAssertEqual(plainRow.minHeight, AccessibleControlsDefaults.minControlRowHeight)
+        _ = plainRow.body
     }
 
     @MainActor

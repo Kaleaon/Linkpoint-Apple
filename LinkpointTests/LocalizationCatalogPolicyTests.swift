@@ -2,8 +2,13 @@
 // LocalizationCatalogPolicy. No Xcode here: Apple proof
 // pending, UNVERIFIED-ON-APPLE. Python mirror:
 // LocalizationCatalogVectors.py.
+import Foundation
 import XCTest
+#if canImport(LinkpointCore)
+@testable import LinkpointCore
+#else
 @testable import Linkpoint
+#endif
 
 final class LocalizationCatalogPolicyTests: XCTestCase {
     typealias P = LocalizationCatalogPolicy
@@ -117,5 +122,179 @@ final class LocalizationCatalogPolicyTests: XCTestCase {
             "render_fallback_filament_init_failed")
         XCTAssertEqual(P.androidPseudoLocale, "en-rXA")
         XCTAssertEqual(P.minimumCoverage, 0.95, accuracy: 1e-9)
+    }
+
+    func testLoginViewLocalizationCoverage() throws {
+        let repoRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let loginViewURL = repoRoot.appendingPathComponent("Linkpoint/LoginView.swift")
+        let loginPackChromeURL = repoRoot.appendingPathComponent("Linkpoint/LoginPackChrome.swift")
+
+        let loginViewSource = try String(contentsOf: loginViewURL, encoding: .utf8)
+        let loginResult = P.coverage(sources: [(name: "LoginView.swift", text: loginViewSource)])
+        XCTAssertEqual(loginResult.hardcoded, 0, "Unexpected hardcoded Text literals in LoginView.swift: \(loginResult.offenders)")
+        XCTAssertTrue(loginResult.offenders.isEmpty, "Unexpected offenders in LoginView.swift: \(loginResult.offenders)")
+        XCTAssertGreaterThan(loginResult.localized, 0)
+        XCTAssertTrue(loginResult.passes)
+
+        let packChromeSource = try String(contentsOf: loginPackChromeURL, encoding: .utf8)
+        let packResult = P.coverage(sources: [(name: "LoginPackChrome.swift", text: packChromeSource)])
+        XCTAssertEqual(packResult.hardcoded, 0, "Unexpected hardcoded Text literals in LoginPackChrome.swift: \(packResult.offenders)")
+        XCTAssertTrue(packResult.offenders.isEmpty, "Unexpected offenders in LoginPackChrome.swift: \(packResult.offenders)")
+        XCTAssertGreaterThanOrEqual(packResult.localized, 4)
+        XCTAssertTrue(packResult.passes)
+    }
+
+    func testLoginViewCatalogKeysHaveEnFrJaTranslations() throws {
+        let repoRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let loginViewSource = try String(
+            contentsOf: repoRoot.appendingPathComponent("Linkpoint/LoginView.swift"),
+            encoding: .utf8
+        )
+        let packChromeSource = try String(
+            contentsOf: repoRoot.appendingPathComponent("Linkpoint/LoginPackChrome.swift"),
+            encoding: .utf8
+        )
+
+        let localizedStringsSource = try String(
+            contentsOf: repoRoot.appendingPathComponent("Linkpoint/LocalizedStrings.swift"),
+            encoding: .utf8
+        )
+        let typedKeyMap = Self.extractTypedKeyMap(from: localizedStringsSource)
+
+        let loginKeys = Self.extractLocalizationKeys(from: loginViewSource, typedKeyMap: typedKeyMap)
+        let packKeys = Self.extractLocalizationKeys(from: packChromeSource, typedKeyMap: typedKeyMap)
+        XCTAssertGreaterThanOrEqual(loginKeys.count, 25, "Expected LoginView.swift to reference login catalog keys")
+        XCTAssertEqual(packKeys.count, 4, "Expected LoginPackChrome.swift to reference all 4 pack header keys")
+
+        let catalogData = try Data(contentsOf: repoRoot.appendingPathComponent("Linkpoint/Localizable.xcstrings"))
+        let root = try XCTUnwrap(JSONSerialization.jsonObject(with: catalogData) as? [String: Any])
+        let strings = try XCTUnwrap(root["strings"] as? [String: Any])
+
+        let requiredLocales = ["en", "fr", "ja"]
+        for key in loginKeys.union(packKeys).sorted() {
+            let entry = try XCTUnwrap(strings[key] as? [String: Any], "Missing key '\(key)' in Localizable.xcstrings")
+            let localizations = try XCTUnwrap(entry["localizations"] as? [String: Any], "Missing localizations for '\(key)'")
+            for locale in requiredLocales {
+                let localeObj = try XCTUnwrap(localizations[locale] as? [String: Any], "Missing '\(locale)' localization for '\(key)'")
+                let stringUnit = try XCTUnwrap(localeObj["stringUnit"] as? [String: Any], "Missing stringUnit for '\(key)' (\(locale))")
+                let value = try XCTUnwrap(stringUnit["value"] as? String, "Missing value for '\(key)' (\(locale))")
+                XCTAssertFalse(
+                    value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                    "Empty '\(locale)' value for '\(key)' in Localizable.xcstrings"
+                )
+            }
+        }
+    }
+
+    private static func extractTypedKeyMap(from source: String) -> [String: String] {
+        var map: [String: String] = [:]
+        var stack: [String] = []
+        var enumDepths: [Int] = []
+        var depth = 0
+        for rawLine in source.split(separator: "\n", omittingEmptySubsequences: false) {
+            let line = String(rawLine)
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            let opens = line.filter { $0 == "{" }.count
+            let closes = line.filter { $0 == "}" }.count
+            if let enumRange = trimmed.range(of: "enum "),
+               trimmed.contains("{"),
+               (trimmed.hasPrefix("enum ") || trimmed.hasPrefix("public enum ")) {
+                let after = trimmed[enumRange.upperBound...]
+                let name = String(after.prefix { $0.isLetter || $0.isNumber || $0 == "_" })
+                depth += opens - closes
+                if !name.isEmpty {
+                    stack.append(name)
+                    enumDepths.append(depth)
+                }
+                continue
+            }
+            if let letRange = trimmed.range(of: "public static let "),
+               let rawRange = trimmed.range(of: "L10nKey(rawValue: \""),
+               stack.first == "LocalizedStrings" {
+                let propAfter = trimmed[letRange.upperBound...]
+                let propName = String(propAfter.prefix { $0.isLetter || $0.isNumber || $0 == "_" })
+                let valAfter = trimmed[rawRange.upperBound...]
+                if let endQuote = valAfter.firstIndex(of: "\"") {
+                    let rawKey = String(valAfter[..<endQuote])
+                    if !propName.isEmpty && !rawKey.isEmpty {
+                        let path = (stack.dropFirst() + [propName]).joined(separator: ".")
+                        map[path] = rawKey
+                    }
+                }
+            }
+            depth += opens - closes
+            while let top = enumDepths.last, depth < top {
+                enumDepths.removeLast()
+                stack.removeLast()
+            }
+        }
+        return map
+    }
+
+    private static func extractLocalizationKeys(
+        from source: String,
+        typedKeyMap: [String: String] = [:]
+    ) -> Set<String> {
+        var keys: Set<String> = []
+        let patterns = ["LocalizedStringKey(\"", "String(localized: \""]
+        let chars = Array(source)
+        for pattern in patterns {
+            let marker = Array(pattern)
+            var i = 0
+            while i + marker.count <= chars.count {
+                if Array(chars[i..<(i + marker.count)]) == marker {
+                    var j = i + marker.count
+                    var key = ""
+                    while j < chars.count, chars[j] != "\"" {
+                        if chars[j] == "\\", j + 1 < chars.count {
+                            key.append(chars[j + 1])
+                            j += 2
+                        } else {
+                            key.append(chars[j])
+                            j += 1
+                        }
+                    }
+                    if !key.isEmpty {
+                        keys.insert(key)
+                    }
+                    i = j + 1
+                } else {
+                    i += 1
+                }
+            }
+        }
+        for prefix in ["L10n.", "LocalizedStrings."] {
+            let marker = Array(prefix)
+            var i = 0
+            while i + marker.count <= chars.count {
+                if Array(chars[i..<(i + marker.count)]) == marker {
+                    var j = i + marker.count
+                    var path = ""
+                    while j < chars.count,
+                          chars[j].isLetter || chars[j].isNumber || chars[j] == "_" || chars[j] == "." {
+                        path.append(chars[j])
+                        j += 1
+                    }
+                    let segments = path.split(separator: ".").map(String.init)
+                    if segments.count >= 2 {
+                        for count in stride(from: segments.count, through: 2, by: -1) {
+                            let candidate = segments.prefix(count).joined(separator: ".")
+                            if let rawKey = typedKeyMap[candidate] {
+                                keys.insert(rawKey)
+                                break
+                            }
+                        }
+                    }
+                    i = j
+                } else {
+                    i += 1
+                }
+            }
+        }
+        return keys
     }
 }

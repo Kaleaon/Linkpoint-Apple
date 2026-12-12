@@ -238,6 +238,10 @@ final class WorldRebindCapture: ObservableObject {
 struct WorldInputSettingsView: View {
     @ObservedObject var controller: WorldInputController
     var onChange: (WorldInputConfig) -> Void = { _ in }
+    /// Routes movement control style changes through
+    /// `SessionBridge.setMovementControlStyle(_:)` so the virtual joystick
+    /// resets to neutral on every style switch.
+    var onControlStyleChange: ((MovementControlStyle) -> Void)? = nil
 
     @StateObject private var capture = WorldRebindCapture()
     @State private var showingCapture = false
@@ -395,8 +399,12 @@ struct WorldInputSettingsView: View {
             }
         }
         .navigationTitle(L10n.Shell.Connected.controls.key)
+        .onAppear {
+            controlStyle = MovementPreferences.controlStyle()
+            horizontalMode = MovementPreferences.horizontalMode()
+        }
         .onChange(of: controlStyle) { _, next in
-            MovementPreferences.setControlStyle(next)
+            applyControlStyleChange(next)
         }
         .onChange(of: horizontalMode) { _, next in
             MovementPreferences.setHorizontalMode(next)
@@ -518,6 +526,11 @@ struct WorldInputSettingsView: View {
                     .foregroundStyle(.secondary)
             }
             .padding()
+            .background(
+                WorldHardwareKeyCaptureView(controller: controller, captureOnly: true)
+                    .frame(width: 0, height: 0)
+                    .accessibilityHidden(true)
+            )
             .navigationTitle("Rebind key")
             .navigationBarTitleDisplayMode(.inline)
             .onAppear {
@@ -545,6 +558,18 @@ struct WorldInputSettingsView: View {
             .onChange(of: capture.cancelled) { _, cancelled in
                 if cancelled { showingCapture = false }
             }
+        }
+    }
+
+    /// Applies a movement control style switch, delegating to the bridge
+    /// choke point when provided and always resetting the touch joystick
+    /// to neutral so a stale stick cannot keep driving movement.
+    func applyControlStyleChange(_ next: MovementControlStyle) {
+        if let onControlStyleChange {
+            onControlStyleChange(next)
+        } else {
+            MovementPreferences.setControlStyle(next)
+            controller.setTouchJoystick(.neutral)
         }
     }
 
