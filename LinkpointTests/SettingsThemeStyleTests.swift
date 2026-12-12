@@ -150,23 +150,23 @@ final class SettingsThemeStyleTests: XCTestCase {
 
     func testHeaderMarkFourNewPacks() {
         XCTAssertEqual(
-            SettingsThemeStyle.headerMark(for: .pipBoy), .text("[::]"))
+            SettingsThemeStyle.headerMark(for: LayoutPacks.pipBoy), .text("[::]"))
         XCTAssertEqual(
-            SettingsThemeStyle.headerMark(for: .stargate),
+            SettingsThemeStyle.headerMark(for: LayoutPacks.stargate),
             .roundedBar(width: 14, height: 6, cornerRadius: 2))
         XCTAssertEqual(
-            SettingsThemeStyle.headerMark(for: .liquidGlass),
+            SettingsThemeStyle.headerMark(for: LayoutPacks.liquidGlass),
             .shapedSquare(size: 10, shape: .pill))
         XCTAssertEqual(
-            SettingsThemeStyle.headerMark(for: .m3Expressive),
+            SettingsThemeStyle.headerMark(for: LayoutPacks.m3Expressive),
             .shapedSquare(size: 10, shape: .pill))
     }
 
     func testHeaderMarkPipBoyDiffersFromTerminal() {
         // The one-character trap: PIP_BOY is "[::]", TERMINAL is "::".
         XCTAssertNotEqual(
-            SettingsThemeStyle.headerMark(for: .pipBoy),
-            SettingsThemeStyle.headerMark(for: .terminal))
+            SettingsThemeStyle.headerMark(for: LayoutPacks.pipBoy),
+            SettingsThemeStyle.headerMark(for: LayoutPacks.terminal))
     }
 
     func testHeaderMarkElseArmUsesBadgeShape() {
@@ -190,7 +190,7 @@ final class SettingsThemeStyleTests: XCTestCase {
 
     func testHeaderMarkStargateBarIsNotTheLcarsPill() {
         XCTAssertNotEqual(
-            SettingsThemeStyle.headerMark(for: .stargate),
-            SettingsThemeStyle.headerMark(for: .lcars))
+            SettingsThemeStyle.headerMark(for: LayoutPacks.stargate),
+            SettingsThemeStyle.headerMark(for: LayoutPacks.lcars))
     }
 }
