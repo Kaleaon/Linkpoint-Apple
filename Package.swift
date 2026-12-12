@@ -39,6 +39,13 @@
 // types ARE referenced by included files/tests were guarded in-source
 // with #if canImport(UIKit) instead of excluded: ClientAoSessionAdapter,
 // PresenceViews, QuickPrefsViews, WorldDrawerMounts, WorldMovementPad.
+//
+// NOTE (Build Studio & Inventory Asset Picker): BuildStudioTextureLogic.swift
+// stays INCLUDED in LinkpointCore for `swift test`, while BuildStudioSheetView.swift
+// and InventoryAssetPickerSheetView.swift are excluded because they use
+// `#if canImport(UIKit)`-gated accessibility modifiers from AccessibleControls.swift
+// (`.linkpointPoliteStatus`, `.linkpointHeading`). Both SwiftUI view files remain
+// registered in `Linkpoint/Linkpoint.xcodeproj/project.pbxproj` for the iOS app target.
 
 import PackageDescription
 
@@ -74,6 +81,7 @@ let package = Package(
                 "AssetUploadViews.swift",
                 "AvAudioSessionCoordinator.swift",
                 "BackgroundSessionSettingsView.swift",
+                "BuildStudioSheetView.swift",
                 "CameraView.swift",
                 "ChatComposer.swift",
                 "ChatLogHistoryView.swift",
@@ -93,6 +101,7 @@ let package = Package(
                 "GraphicsSettingsView.swift",
                 "GridSearchView.swift",
                 "GroupChatView.swift",
+                "InventoryAssetPickerSheetView.swift",
                 "InventoryShoppingToolsViews.swift",
                 "ShoppingSheetsViews.swift",
                 "SearchActionsViews.swift",

@@ -133,6 +133,8 @@ final class CommerceInventoryStore {
     @ObservationIgnored var onQueueTeleportPrompt: ((SlurlDestination) -> Void)?
     @ObservationIgnored var onTeleportToLandmark: ((String, String) -> Bool)?
     @ObservationIgnored var onTeleportHome: (() -> Bool)?
+    @ObservationIgnored var onApplyLegacyObjectTexture: ((Int64, Int, TextureEntry) -> Bool)?
+    @ObservationIgnored var onCommitPbrMaterialBatch: ((UUID?, [Int], BuildStudioPbrEditorState) async throws -> Bool)?
 
     // MARK: - Session Binding
 
@@ -390,6 +392,31 @@ final class CommerceInventoryStore {
             return
         }
         handler(id, completion)
+    }
+
+    /// Dispatches a validated legacy TextureEntry update for an inspected object.
+    @discardableResult
+    func applyLegacyObjectTexture(
+        localId: Int64,
+        faceIndex: Int,
+        textureEntry: TextureEntry
+    ) -> Bool {
+        guard hasActiveSession, let handler = onApplyLegacyObjectTexture else {
+            return false
+        }
+        return handler(localId, faceIndex, textureEntry)
+    }
+
+    /// Executes a single batched multi-face PBR material commit via the wired session bridge.
+    func commitPbrMaterialBatch(
+        objectId: UUID?,
+        sides: [Int],
+        nextState: BuildStudioPbrEditorState
+    ) async throws -> Bool {
+        guard hasActiveSession, let handler = onCommitPbrMaterialBatch else {
+            return false
+        }
+        return try await handler(objectId, sides, nextState)
     }
 
     func dismissUnpackProgress() {

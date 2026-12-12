@@ -37,6 +37,7 @@ import SwiftUI
 struct InventoryView: View {
     var embeddedInNavigationStack: Bool = false
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    @EnvironmentObject private var navigation: NavigationCoordinator
     @State private var path: [UUID] = []
     @State private var filterQuery = ""
     // Mirror cycle 140: the active filter tab — in-memory view
@@ -396,7 +397,7 @@ struct InventoryView: View {
             Button("Teleport") {
                 guard let landmark = confirmLandmarkTeleport else { return }
                 confirmLandmarkTeleport = nil
-                commerceInventoryStore.teleportToLandmark(id: landmark.id.uuidString)
+                navigation.teleportToLandmark(id: landmark.id.uuidString, name: landmark.name)
             }
             .disabled(confirmLandmarkTeleport?.assetId == nil)
             Button("Cancel", role: .cancel) { confirmLandmarkTeleport = nil }
