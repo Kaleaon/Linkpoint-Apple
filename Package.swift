@@ -130,6 +130,7 @@ let package = Package(
                 "ViewerNoticeBannerView.swift",
                 "VoiceMixerView.swift",
                 "VoiceModerationView.swift",
+                "VoiceSharedComponents.swift",
                 "WorldAccessibility.swift",
                 "WorldInputFocus.swift",
                 "WorldInputSettings.swift",
