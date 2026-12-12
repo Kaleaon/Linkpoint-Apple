@@ -177,7 +177,7 @@ final class FilamentWorldRenderEngine: BaseWorldRenderEngine {
                 return self.bridge.flushAndWait(withTimeoutNs: UInt64(max(timeoutNs, 0)))
             },
             destroySwapChain: { [weak self] chain in
-                self?.bridge.destroySwapChain(chain)
+                self?.bridge.destroy(chain)
             },
             scheduleDeferredDrain: { [weak self] delayMs in
                 self?.scheduleDeferredSwapChainDrain(delayMs: delayMs)
@@ -235,7 +235,7 @@ final class FilamentWorldRenderEngine: BaseWorldRenderEngine {
                 compiledMaterials[name] = mat
             } catch {
                 for loaded in compiledMaterials.values {
-                    createdBridge.destroyMaterial(loaded)
+                    createdBridge.destroy(loaded)
                 }
                 createdBridge.destroyEngine()
                 throw InitError.materialLoadFailed("\(name): \(error.localizedDescription)")
@@ -246,16 +246,16 @@ final class FilamentWorldRenderEngine: BaseWorldRenderEngine {
         // 3. Create Scene, Main View, Camera, and Sun Light
         guard let createdScene = createdBridge.createScene(),
               let createdMainView = createdBridge.createView() else {
-            for loaded in compiledMaterials.values { createdBridge.destroyMaterial(loaded) }
+            for loaded in compiledMaterials.values { createdBridge.destroy(loaded) }
             createdBridge.destroyEngine()
             throw InitError.sceneCreationFailed
         }
         let camEntity = createdBridge.createEntity()
         guard let createdCamera = createdBridge.createCamera(for: camEntity) else {
-            createdBridge.destroyView(createdMainView)
-            createdBridge.destroyScene(createdScene)
-            createdBridge.destroyEntity(camEntity)
-            for loaded in compiledMaterials.values { createdBridge.destroyMaterial(loaded) }
+            createdBridge.destroy(createdMainView)
+            createdBridge.destroy(createdScene)
+            createdBridge.destroy(camEntity)
+            for loaded in compiledMaterials.values { createdBridge.destroy(loaded) }
             createdBridge.destroyEngine()
             throw InitError.sceneCreationFailed
         }
@@ -291,10 +291,10 @@ final class FilamentWorldRenderEngine: BaseWorldRenderEngine {
         guard let tex2D = createdBridge.create2DRGBA8Texture(withWidth: 1, height: 1, pixels: whitePixel, generateMipmaps: false),
               let cubeWhite = createdBridge.createSolidWhiteCubemap() else {
             createdBridge.destroyCamera(for: camEntity)
-            createdBridge.destroyEntity(camEntity)
-            createdBridge.destroyView(createdMainView)
-            createdBridge.destroyScene(createdScene)
-            for loaded in compiledMaterials.values { createdBridge.destroyMaterial(loaded) }
+            createdBridge.destroy(camEntity)
+            createdBridge.destroy(createdMainView)
+            createdBridge.destroy(createdScene)
+            for loaded in compiledMaterials.values { createdBridge.destroy(loaded) }
             createdBridge.destroyEngine()
             throw InitError.sceneCreationFailed
         }
@@ -317,13 +317,13 @@ final class FilamentWorldRenderEngine: BaseWorldRenderEngine {
               let wIB = Self.uploadIndices(waterMesh.indices, bridge: createdBridge),
               let pVB = Self.uploadRigidVertices(weatherMesh.vertices, bridge: createdBridge),
               let pIB = Self.uploadIndices(weatherMesh.indices, bridge: createdBridge) else {
-            createdBridge.destroyTexture(tex2D)
-            createdBridge.destroyTexture(cubeWhite)
+            createdBridge.destroy(tex2D)
+            createdBridge.destroy(cubeWhite)
             createdBridge.destroyCamera(for: camEntity)
-            createdBridge.destroyEntity(camEntity)
-            createdBridge.destroyView(createdMainView)
-            createdBridge.destroyScene(createdScene)
-            for loaded in compiledMaterials.values { createdBridge.destroyMaterial(loaded) }
+            createdBridge.destroy(camEntity)
+            createdBridge.destroy(createdMainView)
+            createdBridge.destroy(createdScene)
+            for loaded in compiledMaterials.values { createdBridge.destroy(loaded) }
             createdBridge.destroyEngine()
             throw InitError.sceneCreationFailed
         }
@@ -457,7 +457,7 @@ final class FilamentWorldRenderEngine: BaseWorldRenderEngine {
         bridge.setSkybox(nil, on: scene)
         bridge.setIndirectLight(nil, on: scene)
         if let ibl = activeIndirectLight {
-            bridge.destroyIndirectLight(ibl)
+            bridge.destroy(ibl)
             activeIndirectLight = nil
         }
 
@@ -465,58 +465,58 @@ final class FilamentWorldRenderEngine: BaseWorldRenderEngine {
 
         // Remove and destroy dynamic prim & light entities
         for record in primEntities.values {
-            bridge.removeEntity(record.entity, from: scene)
+            bridge.remove(record.entity, from: scene)
             bridge.destroyRenderableComponent(on: record.entity)
-            bridge.destroyEntity(record.entity)
-            bridge.destroyMaterialInstance(record.materialInstance)
+            bridge.destroy(record.entity)
+            bridge.destroy(record.materialInstance)
         }
         primEntities.removeAll()
 
         for entity in punctualLightEntities.values {
-            bridge.removeEntity(entity, from: scene)
+            bridge.remove(entity, from: scene)
             bridge.destroyLightComponent(on: entity)
-            bridge.destroyEntity(entity)
+            bridge.destroy(entity)
         }
         punctualLightEntities.removeAll()
 
         for entity in [terrainEntity, waterEntity, weatherEntity] {
-            bridge.removeEntity(entity, from: scene)
+            bridge.remove(entity, from: scene)
             bridge.destroyRenderableComponent(on: entity)
-            bridge.destroyEntity(entity)
+            bridge.destroy(entity)
         }
-        bridge.removeEntity(sunEntity, from: scene)
+        bridge.remove(sunEntity, from: scene)
         bridge.destroyLightComponent(on: sunEntity)
-        bridge.destroyEntity(sunEntity)
+        bridge.destroy(sunEntity)
 
         // Destroy material instances in WaterMaterialDriverPolicy.destroyOrder (water then underwater)
         for key in ["water", "underwater"] {
             if let mi = sharedInstances.removeValue(forKey: key) {
-                bridge.destroyMaterialInstance(mi)
+                bridge.destroy(mi)
             }
         }
         for mi in sharedInstances.values {
-            bridge.destroyMaterialInstance(mi)
+            bridge.destroy(mi)
         }
         sharedInstances.removeAll()
 
         for vb in [terrainVertexBuffer, cubeVertexBuffer, avatarVertexBuffer, waterVertexBuffer, weatherVertexBuffer] {
-            bridge.destroyVertexBuffer(vb)
+            bridge.destroy(vb)
         }
         for ib in [terrainIndexBuffer, cubeIndexBuffer, avatarIndexBuffer, waterIndexBuffer, weatherIndexBuffer] {
-            bridge.destroyIndexBuffer(ib)
+            bridge.destroy(ib)
         }
-        bridge.destroyTexture(whiteTexture2D)
-        bridge.destroyTexture(whiteCubemap)
+        bridge.destroy(whiteTexture2D)
+        bridge.destroy(whiteCubemap)
 
         for mat in loadedMaterials.values {
-            bridge.destroyMaterial(mat)
+            bridge.destroy(mat)
         }
         loadedMaterials.removeAll()
 
         bridge.destroyCamera(for: cameraEntity)
-        bridge.destroyEntity(cameraEntity)
-        bridge.destroyView(mainView)
-        bridge.destroyScene(scene)
+        bridge.destroy(cameraEntity)
+        bridge.destroy(mainView)
+        bridge.destroy(scene)
 
         _ = bridge.flushAndWait(withTimeoutNs: UInt64(SwapChainLifecycle.surfaceDestroyFlushTimeoutNs))
         swapChainPolicy.destroyAll()
@@ -583,8 +583,8 @@ final class FilamentWorldRenderEngine: BaseWorldRenderEngine {
             far: Double(WorldCameraMath.farPlaneMeters),
             on: camera
         )
-        bridge.lookAtEye(
-            simd_double3(Double(pose.eye.x), Double(pose.eye.y), Double(pose.eye.z)),
+        bridge.look(
+            atEye: simd_double3(Double(pose.eye.x), Double(pose.eye.y), Double(pose.eye.z)),
             center: simd_double3(Double(pose.center.x), Double(pose.center.y), Double(pose.center.z)),
             up: simd_double3(Double(pose.up.x), Double(pose.up.y), Double(pose.up.z)),
             on: camera
@@ -665,7 +665,7 @@ final class FilamentWorldRenderEngine: BaseWorldRenderEngine {
                 receiveShadows: true,
                 boneCount: 0
             )
-            bridge.addEntity(terrainEntity, to: scene)
+            bridge.add(terrainEntity, to: scene)
         }
 
         // Region Water (water.filamat + underwater.filamat on water layer bit 1)
@@ -704,7 +704,7 @@ final class FilamentWorldRenderEngine: BaseWorldRenderEngine {
                 receiveShadows: false,
                 boneCount: 0
             )
-            bridge.addEntity(waterEntity, to: scene)
+            bridge.add(waterEntity, to: scene)
         }
 
         // Weather precipitation volume (weather_precip.filamat)
@@ -725,7 +725,7 @@ final class FilamentWorldRenderEngine: BaseWorldRenderEngine {
                 receiveShadows: false,
                 boneCount: 0
             )
-            bridge.addEntity(weatherEntity, to: scene)
+            bridge.add(weatherEntity, to: scene)
         }
 
         // Sun light with 4-split CSM
@@ -741,16 +741,16 @@ final class FilamentWorldRenderEngine: BaseWorldRenderEngine {
             split1: 0.25,
             split2: 0.50
         )
-        bridge.addEntity(sunEntity, to: scene)
+        bridge.add(sunEntity, to: scene)
     }
 
     private func rebuildPrimEntities(from prims: [WorldRenderPrim]) {
         let incomingIds = Set(prims.map(\.localId))
         for (existingId, record) in primEntities where !incomingIds.contains(existingId) {
-            bridge.removeEntity(record.entity, from: scene)
+            bridge.remove(record.entity, from: scene)
             bridge.destroyRenderableComponent(on: record.entity)
-            bridge.destroyEntity(record.entity)
-            bridge.destroyMaterialInstance(record.materialInstance)
+            bridge.destroy(record.entity)
+            bridge.destroy(record.materialInstance)
             primEntities.removeValue(forKey: existingId)
         }
 
@@ -783,7 +783,7 @@ final class FilamentWorldRenderEngine: BaseWorldRenderEngine {
                 boneCount: prim.isAvatar ? 4 : 0
             )
             bridge.setTransformMatrix(modelMatrix(for: prim), on: entity)
-            bridge.addEntity(entity, to: scene)
+            bridge.add(entity, to: scene)
             primEntities[prim.localId] = (entity: entity, materialInstance: mi, isAvatar: prim.isAvatar)
         }
     }
@@ -845,9 +845,9 @@ final class FilamentWorldRenderEngine: BaseWorldRenderEngine {
 
         let activeIds = Set(punctualLights.map(\.localId))
         for (id, entity) in punctualLightEntities where !activeIds.contains(id) {
-            bridge.removeEntity(entity, from: scene)
+            bridge.remove(entity, from: scene)
             bridge.destroyLightComponent(on: entity)
-            bridge.destroyEntity(entity)
+            bridge.destroy(entity)
             punctualLightEntities.removeValue(forKey: id)
         }
 
@@ -862,13 +862,13 @@ final class FilamentWorldRenderEngine: BaseWorldRenderEngine {
                     position: SIMD3<Float>(Float(spec.position[0]), Float(spec.position[1]), Float(spec.position[2])),
                     direction: SIMD3<Float>(Float(dir[0]), Float(dir[1]), Float(dir[2])),
                     color: SIMD3<Float>(Float(spec.colorR), Float(spec.colorG), Float(spec.colorB)),
-                    intensity: Float(spec.intensity),
-                    falloff: Float(max(spec.radius, 0.5)),
-                    innerCone: Float(spec.innerCone),
-                    outerCone: Float(spec.outerCone),
+                    intensity: Float(spec.intensityCandela),
+                    falloff: Float(max(spec.falloff, 0.5)),
+                    innerCone: Float(spec.spotInner),
+                    outerCone: Float(spec.spotOuter),
                     castShadows: castsShadow
                 )
-                bridge.addEntity(entity, to: scene)
+                bridge.add(entity, to: scene)
                 punctualLightEntities[spec.localId] = entity
             }
         }
@@ -901,7 +901,7 @@ final class FilamentWorldRenderEngine: BaseWorldRenderEngine {
         }
         bridge.setIndirectLight(newIbl, on: scene)
         if let old = activeIndirectLight {
-            bridge.destroyIndirectLight(old)
+            bridge.destroy(old)
         }
         activeIndirectLight = newIbl
     }
@@ -930,7 +930,7 @@ final class FilamentWorldRenderEngine: BaseWorldRenderEngine {
 
     private func makeReflectionsEngine() -> ReflectionsEngine {
         ReflectionsEngine(
-            buildTexture: { [weak self] cubemap in
+            buildTexture: { [weak self] cubemap -> AnyObject? in
                 guard let self, !self.isDestroyed else { return nil }
                 guard let tex = self.bridge.createCubemapR11G11B10F(
                     withSize: UInt32(cubemap.size),
@@ -953,29 +953,29 @@ final class FilamentWorldRenderEngine: BaseWorldRenderEngine {
                 }
                 return tex
             },
-            buildSkybox: { [weak self] textureObj in
+            buildSkybox: { [weak self] textureObj -> AnyObject? in
                 guard let self, !self.isDestroyed,
                       let tex = textureObj as? LPFilamentTexture else { return nil }
                 return self.bridge.createCubemapSkybox(with: tex, showSun: false)
             },
-            buildFlatSkybox: { [weak self] rgb in
+            buildFlatSkybox: { [weak self] rgb -> AnyObject? in
                 guard let self, !self.isDestroyed, rgb.count >= 3 else { return nil }
                 return self.bridge.createFlatColorSkyboxR(Float(rgb[0]), g: Float(rgb[1]), b: Float(rgb[2]), a: 1.0)
             },
             destroyTexture: { [weak self] textureObj in
                 guard let self, let tex = textureObj as? LPFilamentTexture else { return }
-                self.bridge.destroyTexture(tex)
+                self.bridge.destroy(tex)
             },
             destroySkybox: { [weak self] skyboxObj in
                 guard let self, let skybox = skyboxObj as? LPFilamentSkybox else { return }
-                self.bridge.destroySkybox(skybox)
+                self.bridge.destroy(skybox)
             }
         )
     }
 
     private func makeRefractionPassEngine() -> RefractionPassEngine {
         RefractionPassEngine(
-            createView: { [weak self] sceneObj, cameraObj in
+            createView: { [weak self] sceneObj, cameraObj -> AnyObject? in
                 guard let self, !self.isDestroyed,
                       let sc = sceneObj as? LPFilamentScene,
                       let cam = cameraObj as? LPFilamentCamera,
@@ -993,7 +993,7 @@ final class FilamentWorldRenderEngine: BaseWorldRenderEngine {
                 guard let self, !self.isDestroyed, let view = viewObj as? LPFilamentView else { return }
                 self.bridge.setPostProcessingEnabled(enabled, on: view)
             },
-            createTarget: { [weak self] viewObj, width, height in
+            createTarget: { [weak self] viewObj, width, height -> (AnyObject, AnyObject)? in
                 guard let self, !self.isDestroyed,
                       let view = viewObj as? LPFilamentView,
                       let rt = self.bridge.createOffscreenRenderTarget(withWidth: UInt32(width), height: UInt32(height)) else {
@@ -1009,11 +1009,11 @@ final class FilamentWorldRenderEngine: BaseWorldRenderEngine {
             },
             destroyTarget: { [weak self] targetObj in
                 guard let self, let rt = targetObj as? LPFilamentRenderTarget else { return }
-                self.bridge.destroyRenderTarget(rt)
+                self.bridge.destroy(rt)
             },
             destroyView: { [weak self] viewObj in
                 guard let self, let view = viewObj as? LPFilamentView else { return }
-                self.bridge.destroyView(view)
+                self.bridge.destroy(view)
             }
         )
     }
@@ -1063,7 +1063,7 @@ final class FilamentWorldRenderEngine: BaseWorldRenderEngine {
     }
 
     private static func uploadRigidVertices(
-        _ vertices: [WorldVertex],
+        _ vertices: [WorldLitVertex],
         bridge: LPFilamentMetalBridge
     ) -> LPFilamentVertexBuffer? {
         var bytes = Data()
@@ -1078,7 +1078,7 @@ final class FilamentWorldRenderEngine: BaseWorldRenderEngine {
     }
 
     private static func uploadSkinnedVertices(
-        _ vertices: [WorldVertex],
+        _ vertices: [WorldLitVertex],
         bridge: LPFilamentMetalBridge
     ) -> LPFilamentVertexBuffer? {
         var bytes = Data()
@@ -1102,26 +1102,34 @@ final class FilamentWorldRenderEngine: BaseWorldRenderEngine {
         return bridge.createIndexBuffer(withUInt16Data: data, indexCount: UInt32(indices.count))
     }
 
-    private static func buildWaterPlaneMesh(waterZ: Float) -> (vertices: [WorldVertex], indices: [UInt16]) {
+    private static func uploadIndices(
+        _ indices: [UInt32],
+        bridge: LPFilamentMetalBridge
+    ) -> LPFilamentIndexBuffer? {
+        let u16 = indices.map { UInt16(clamping: $0) }
+        return uploadIndices(u16, bridge: bridge)
+    }
+
+    private static func buildWaterPlaneMesh(waterZ: Float) -> (vertices: [WorldLitVertex], indices: [UInt16]) {
         let n = SIMD3<Float>(0, 0, 1)
         let c = SIMD4<Float>(0.10, 0.36, 0.52, 0.85)
         let verts = [
-            WorldVertex(position: SIMD3<Float>(0, 0, waterZ), normal: n, color: c),
-            WorldVertex(position: SIMD3<Float>(256, 0, waterZ), normal: n, color: c),
-            WorldVertex(position: SIMD3<Float>(256, 256, waterZ), normal: n, color: c),
-            WorldVertex(position: SIMD3<Float>(0, 256, waterZ), normal: n, color: c),
+            WorldLitVertex(position: SIMD3<Float>(0, 0, waterZ), normal: n, color: c),
+            WorldLitVertex(position: SIMD3<Float>(256, 0, waterZ), normal: n, color: c),
+            WorldLitVertex(position: SIMD3<Float>(256, 256, waterZ), normal: n, color: c),
+            WorldLitVertex(position: SIMD3<Float>(0, 256, waterZ), normal: n, color: c),
         ]
         return (verts, [0, 1, 2, 0, 2, 3])
     }
 
-    private static func buildWeatherQuadMesh() -> (vertices: [WorldVertex], indices: [UInt16]) {
+    private static func buildWeatherQuadMesh() -> (vertices: [WorldLitVertex], indices: [UInt16]) {
         let n = SIMD3<Float>(0, 0, 1)
         let c = SIMD4<Float>(1, 1, 1, 1)
         let verts = [
-            WorldVertex(position: SIMD3<Float>(-0.5, -0.5, 0), normal: n, color: c),
-            WorldVertex(position: SIMD3<Float>(0.5, -0.5, 0), normal: n, color: c),
-            WorldVertex(position: SIMD3<Float>(0.5, 0.5, 0), normal: n, color: c),
-            WorldVertex(position: SIMD3<Float>(-0.5, 0.5, 0), normal: n, color: c),
+            WorldLitVertex(position: SIMD3<Float>(-0.5, -0.5, 0), normal: n, color: c),
+            WorldLitVertex(position: SIMD3<Float>(0.5, -0.5, 0), normal: n, color: c),
+            WorldLitVertex(position: SIMD3<Float>(0.5, 0.5, 0), normal: n, color: c),
+            WorldLitVertex(position: SIMD3<Float>(-0.5, 0.5, 0), normal: n, color: c),
         ]
         return (verts, [0, 1, 2, 0, 2, 3])
     }
