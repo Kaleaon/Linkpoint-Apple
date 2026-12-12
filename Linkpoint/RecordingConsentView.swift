@@ -31,7 +31,7 @@ import SwiftUI
 /// the per-account file needs the logged-in account binding).
 struct RecordingConsentView: View {
     var embeddedInNavigationStack: Bool = false
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(VoiceStore.self) private var voiceStore
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -50,8 +50,8 @@ struct RecordingConsentView: View {
                     Toggle(
                         "Don't include me in other people's recordings",
                         isOn: Binding(
-                            get: { bridge.recordingConsentOptOut },
-                            set: { bridge.setRecordingConsentOptOut($0) }
+                            get: { voiceStore.recordingConsentOptOut },
+                            set: { voiceStore.setRecordingConsentOptOut($0) }
                         )
                     )
                     .accessibilityLabel("Don't include me in other people's recordings")
@@ -82,7 +82,7 @@ struct RecordingConsentView: View {
     /// Honest about the seam — the core call lands with B8.17,
     /// and until then the line says the flag is stored, not live.
     private var pushStateText: String {
-        switch bridge.recordingConsentPush {
+        switch voiceStore.recordingConsentPush {
         case .pushed:
             return "Saved for this account and sent to the session."
         case .pendingBase:

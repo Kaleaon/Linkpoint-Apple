@@ -385,7 +385,7 @@ enum TornOffConversations {
 /// The sheet, the registry and the verbs are the landable
 /// shell-side piece; the host lands with the Messages view.
 struct DetachedConversationSheet: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.dismiss) private var dismiss
 
     let partnerId: UUID
@@ -394,7 +394,7 @@ struct DetachedConversationSheet: View {
     @State private var text = ""
 
     private var lines: [ImChatEntry] {
-        bridge.imChatEntries.filter { $0.partnerId == partnerId }
+        socialChatStore.imChatEntries.filter { $0.partnerId == partnerId }
     }
 
     var body: some View {
@@ -458,7 +458,7 @@ struct DetachedConversationSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Reattach") {
-                        bridge.reattachImConversation(partnerId: partnerId)
+                        socialChatStore.reattachImConversation(partnerId: partnerId)
                         dismiss()
                     }
                     .frame(minHeight: 44)
@@ -470,7 +470,7 @@ struct DetachedConversationSheet: View {
     }
 
     private func send() {
-        if bridge.sendInstantMessage(partnerId: partnerId, text: text) {
+        if socialChatStore.sendInstantMessage(partnerId: partnerId, text: text) {
             text = ""
         }
     }

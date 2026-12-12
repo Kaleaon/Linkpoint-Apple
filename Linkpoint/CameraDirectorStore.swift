@@ -1,0 +1,529 @@
+// CameraDirectorStore.swift — @MainActor @Observable domain store for
+// U-61 camera presets, live camera state, LEAP getCamera read-out, and
+// U-66 Director track editing, playback, and undo/redo.
+
+import Foundation
+import Observation
+
+@MainActor
+@Observable
+final class CameraDirectorStore {
+    // MARK: - Camera Presets & Live Camera State (U-61)
+
+    private(set) var cameraPresetSettings: CameraPresetSettingsValue = .default
+    private(set) var cameraState: CameraStateValue?
+    private(set) var leapCameraReply: LeapCameraReply?
+
+    // MARK: - Director Track & Playback State (U-66)
+
+    private(set) var directorTrack: DirectorTrackValue?
+    private(set) var directorTrackNames: [String] = []
+    private(set) var directorPlaybackState: DirectorPlaybackStateValue = .idle
+    private(set) var directorPlayheadSeconds: Double = 0.0
+    private(set) var directorDenial: String?
+    private(set) var directorValidationErrors: [String] = []
+    private(set) var directorIsRecording: Bool = false
+    private(set) var directorRecordFps: Int = 30
+    private(set) var directorCanUndo: Bool = false
+    private(set) var directorCanRedo: Bool = false
+
+    @ObservationIgnored private var cameraAccount: (gridKey: String, name: String)?
+    @ObservationIgnored private var directorAccount: (gridKey: String, name: String)?
+    @ObservationIgnored private let directorPlayer = DirectorPlayer()
+    @ObservationIgnored private var directorUndoStack: [DirectorTrackValue] = []
+    @ObservationIgnored private var directorRedoStack: [DirectorTrackValue] = []
+    @ObservationIgnored private var hasActiveSession: Bool = false
+
+    // Session action callbacks (wired by SessionBridge)
+    @ObservationIgnored var onApplyCameraPresetSettings: ((CameraPresetSettingsValue) -> Void)?
+    @ObservationIgnored var onApplyCoreCameraPreset: ((String) -> Bool)?
+    @ObservationIgnored var onSaveCoreCameraPreset: ((CameraPresetValue) -> Bool)?
+    @ObservationIgnored var onDeleteCoreCameraPreset: ((String) -> Bool)?
+    @ObservationIgnored var onResetCoreCameraPresets: (() -> Void)?
+    @ObservationIgnored var onDriveCoreCamera: ((CameraStateValue) -> Void)?
+
+    // MARK: - Session Binding
+
+    func bindSession(gridKey: String, name: String) {
+        hasActiveSession = true
+        cameraAccount = (gridKey: gridKey, name: name)
+        cameraPresetSettings = CameraPresetSettingsValue.parse(
+            CameraPresetStore.load(gridKey: gridKey, name: name) ?? ""
+        )
+        applyCameraPresetSettings()
+
+        directorAccount = (gridKey: gridKey, name: name)
+        directorRefreshTrackNames()
+    }
+
+    // MARK: - Reactive StateFlow Intake
+
+    func applyCoreCameraPresetSettings(_ settings: CameraPresetSettingsValue) {
+        cameraPresetSettings = settings
+        persistCameraPresetFile()
+    }
+
+    func applyCoreCameraState(_ state: CameraStateValue?) {
+        if cameraState != state {
+            cameraState = state
+        }
+        let nextReply = state.map { LeapCameraReply.getCameraReply(state: $0) }
+        if leapCameraReply != nextReply {
+            leapCameraReply = nextReply
+        }
+    }
+
+    // MARK: - Camera Preset Actions (U-61)
+
+    func applyCameraPresetSettings() {
+        guard hasActiveSession else { return }
+        onApplyCameraPresetSettings?(cameraPresetSettings)
+    }
+
+    @discardableResult
+    func applyCameraPreset(_ name: String) -> Bool {
+        guard hasActiveSession else { return false }
+        guard onApplyCoreCameraPreset?(name) == true else { return false }
+        persistCameraPresetFile()
+        return true
+    }
+
+    @discardableResult
+    func saveCameraPreset(_ preset: CameraPresetValue) -> Bool {
+        guard hasActiveSession else { return false }
+        guard onSaveCoreCameraPreset?(preset) == true else { return false }
+        persistCameraPresetFile()
+        return true
+    }
+
+    @discardableResult
+    func saveAndApplyCameraPreset(_ preset: CameraPresetValue) -> Bool {
+        guard saveCameraPreset(preset) else { return false }
+        return applyCameraPreset(preset.name)
+    }
+
+    @discardableResult
+    func deleteCameraPreset(_ name: String) -> Bool {
+        guard hasActiveSession else { return false }
+        guard onDeleteCoreCameraPreset?(name) == true else { return false }
+        persistCameraPresetFile()
+        return true
+    }
+
+    func resetCameraPresets() {
+        guard hasActiveSession else { return }
+        onResetCoreCameraPresets?()
+        cameraPresetSettings = .default
+        persistCameraPresetFile()
+    }
+
+    /// Re-derives `leapCameraReply` from the latest reactive `cameraState`
+    /// (no `.value_` polling).
+    func refreshCameraState() {
+        guard hasActiveSession else {
+            if cameraState != nil { cameraState = nil }
+            if leapCameraReply != nil { leapCameraReply = nil }
+            return
+        }
+        if let state = cameraState {
+            let reply = LeapCameraReply.getCameraReply(state: state)
+            if leapCameraReply != reply {
+                leapCameraReply = reply
+            }
+        }
+    }
+
+    func driveCamera(to state: CameraStateValue) {
+        if cameraState != state {
+            cameraState = state
+        }
+        let reply = LeapCameraReply.getCameraReply(state: state)
+        if leapCameraReply != reply {
+            leapCameraReply = reply
+        }
+        guard hasActiveSession else { return }
+        onDriveCoreCamera?(state)
+    }
+
+#if canImport(UIKit)
+    /// Comfort FoV shortcut (U-74 AccessibilitySettingsView): resets the
+    /// active camera preset's FoV to `CameraPresetValue.defaultFovRadians`.
+    @discardableResult
+    func applyComfortFovStandard() -> ComfortFovOutcome {
+        let activeName = cameraPresetSettings.activePresetName
+        let active = cameraPresetSettings.preset(named: activeName) ?? CameraPresetValue.rearView
+        var reset = active
+        reset.fovRadians = CameraPresetValue.defaultFovRadians
+        if hasActiveSession {
+            return saveAndApplyCameraPreset(reset) ? .applied : .failed
+        }
+        return .noSession
+    }
+#endif
+
+    private func persistCameraPresetFile() {
+        guard let account = cameraAccount else { return }
+        CameraPresetStore.save(
+            cameraPresetSettings.serialize(),
+            gridKey: account.gridKey,
+            name: account.name
+        )
+    }
+
+    // MARK: - Director (U-66)
+
+    func directorRefreshTrackNames() {
+        guard let account = directorAccount else {
+            directorTrackNames = []
+            return
+        }
+        directorTrackNames = DirectorStore.trackNames(gridKey: account.gridKey, name: account.name)
+    }
+
+    @discardableResult
+    func directorLoadTrack(named name: String) -> Bool {
+        guard let account = directorAccount,
+              let loaded = DirectorStore.load(trackName: name, gridKey: account.gridKey, name: account.name) else {
+            directorValidationErrors = ["Could not load track \"\(name)\" — the file is missing or not a Director track."]
+            return false
+        }
+        directorReplaceTrack(loaded)
+        return true
+    }
+
+    @discardableResult
+    func directorNewTrack(name: String) -> Bool {
+        let trimmed = name.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else { return false }
+        directorReplaceTrack(DirectorTrackValue(name: trimmed))
+        return true
+    }
+
+    @discardableResult
+    func directorSaveTrack() -> Bool {
+        guard let track = directorTrack else { return false }
+        let errors = track.validate()
+        directorValidationErrors = errors
+        guard errors.isEmpty else { return false }
+        guard let account = directorAccount else { return false }
+        guard DirectorStore.save(track, gridKey: account.gridKey, name: account.name) else { return false }
+        directorRefreshTrackNames()
+        return true
+    }
+
+    @discardableResult
+    func directorDeleteTrack(named name: String) -> Bool {
+        guard let account = directorAccount else { return false }
+        guard DirectorStore.delete(trackName: name, gridKey: account.gridKey, name: account.name) else { return false }
+        if directorTrack?.name == name {
+            directorPlayer.reset()
+            directorTrack = nil
+            directorPlaybackState = .idle
+            directorPlayheadSeconds = 0.0
+            directorValidationErrors = []
+        }
+        directorRefreshTrackNames()
+        return true
+    }
+
+    @discardableResult
+    func directorCaptureKeyframe() -> Bool {
+        guard directorTrack != nil, let camera = cameraState else { return false }
+        let kf = DirectorKeyframeValue.fromCameraState(camera, timeSeconds: directorPlayheadSeconds)
+        directorEdit { $0.addKeyframe(kf) }
+        return true
+    }
+
+    @discardableResult
+    func directorPlay(loop: Bool) -> Bool {
+        guard let track = directorTrack, let camera = cameraState else { return false }
+        if directorPlayer.track != track {
+            _ = directorPlayer.setTrack(track)
+        }
+        guard directorPlayer.play(view: camera, loop: loop) else {
+            directorDenial = directorPlayer.lastDenial
+                ?? "The track could not be played (empty, unnamed or invalid)."
+            directorPublishPlayback()
+            return false
+        }
+        directorDenial = nil
+        directorPublishPlayback()
+        return true
+    }
+
+    func directorStop() {
+        guard directorPlayer.isActive else { return }
+        if let ret = directorPlayer.stop() {
+            driveCamera(to: ret)
+        }
+        directorIsRecording = false
+        directorPublishPlayback()
+    }
+
+    /// Ends Director playback automatically when `TeleportStore` observes
+    /// a completed teleport (D66.1).
+    func directorEndForTeleport() {
+        directorStop()
+    }
+
+    @discardableResult
+    func directorResume() -> Bool {
+        guard directorPlayer.resume() else {
+            if let denial = directorPlayer.lastDenial {
+                directorDenial = denial
+            }
+            directorPublishPlayback()
+            return false
+        }
+        directorPublishPlayback()
+        return true
+    }
+
+    func directorScrub(to timeSeconds: Double) {
+        guard let camera = cameraState ?? directorFallbackCamera() else { return }
+        guard let view = directorPlayer.scrubTo(timeSeconds, currentCamera: camera) else {
+            if let denial = directorPlayer.lastDenial {
+                directorDenial = denial
+            }
+            return
+        }
+        driveCamera(to: view)
+        directorPublishPlayback()
+    }
+
+    func directorGoToStart() {
+        directorScrub(to: 0.0)
+    }
+
+    func directorTick() {
+        guard directorPlayer.isActive else { return }
+        guard let camera = cameraState else {
+            directorStop()
+            return
+        }
+        if let view = directorPlayer.tick(currentCamera: camera) {
+            driveCamera(to: view)
+        }
+        if !directorPlayer.isActive && directorIsRecording {
+            directorIsRecording = false
+        }
+        directorPublishPlayback()
+    }
+
+    func directorClearDenial() {
+        directorDenial = nil
+    }
+
+    func directorSetRecording(_ recording: Bool) {
+        guard recording == false || directorPlayer.isActive else { return }
+        directorIsRecording = recording
+    }
+
+    func directorSetRecordFps(_ fps: Int) {
+        guard fps == 24 || fps == 30 || fps == 60 else { return }
+        directorRecordFps = fps
+    }
+
+    func directorFrameIndex() -> Int64 {
+        directorPlayer.frameIndexAt(nowMs: SystemDirectorClock().nowMs(), fps: directorRecordFps)
+    }
+
+    @discardableResult
+    func directorUndo() -> Bool {
+        guard let current = directorTrack, let prev = directorUndoStack.popLast() else { return false }
+        directorRedoStack.append(current)
+        if directorRedoStack.count > 100 { directorRedoStack.removeFirst() }
+        directorApplyRestoredTrack(prev)
+        return true
+    }
+
+    @discardableResult
+    func directorRedo() -> Bool {
+        guard let current = directorTrack, let next = directorRedoStack.popLast() else { return false }
+        directorUndoStack.append(current)
+        if directorUndoStack.count > 100 { directorUndoStack.removeFirst() }
+        directorApplyRestoredTrack(next)
+        return true
+    }
+
+    // MARK: - Director Track Edits
+
+    func directorMoveKeyframe(id: String, to seconds: Double) {
+        directorEdit { track in
+            guard let idx = track.keyframes.firstIndex(where: { $0.id == id }) else { return track }
+            return track.withKeyframeTime(idx, seconds: seconds)
+        }
+    }
+
+    func directorSetSegmentDuration(index: Int, seconds: Double) {
+        directorEdit { $0.withSegmentDuration(index, seconds: seconds) }
+    }
+
+    func directorSetKeyframeStop(id: String, stop: Bool) {
+        directorEdit { track in
+            guard let idx = track.keyframes.firstIndex(where: { $0.id == id }) else { return track }
+            var kfs = track.keyframes
+            var kf = kfs[idx]
+            kf.stop = stop
+            kfs[idx] = kf
+            var out = track
+            out.keyframes = kfs
+            return out
+        }
+    }
+
+    func directorSetKeyframeFov(id: String, degrees: Double) {
+        directorEdit { track in
+            guard let idx = track.keyframes.firstIndex(where: { $0.id == id }) else { return track }
+            var kfs = track.keyframes
+            var kf = kfs[idx]
+            kf.fovRadians = Float(degrees * Double.pi / 180.0)
+            kfs[idx] = kf
+            var out = track
+            out.keyframes = kfs
+            return out
+        }
+    }
+
+    func directorClearKeyframeLock(id: String) {
+        directorEdit { track in
+            guard let idx = track.keyframes.firstIndex(where: { $0.id == id }) else { return track }
+            var kfs = track.keyframes
+            var kf = kfs[idx]
+            kf.lock = nil
+            kfs[idx] = kf
+            var out = track
+            out.keyframes = kfs
+            return out
+        }
+    }
+
+    func directorDeleteKeyframe(id: String) {
+        directorEdit { $0.removeKeyframe(id: id) }
+    }
+
+    func directorSetCurve(_ curve: DirectorCurveValue) {
+        directorEdit { track in
+            var out = track
+            out.curve = curve
+            return out
+        }
+    }
+
+    func directorSetFormat(_ format: DirectorFormatValue) {
+        directorEdit { track in
+            var out = track
+            out.format = format
+            return out
+        }
+    }
+
+    func directorSetEvenSpeed(_ enabled: Bool) {
+        directorEdit { $0.withEvenSpeed(enabled) }
+    }
+
+    func directorSetSmoothStartEnd(_ enabled: Bool) {
+        directorEdit { track in
+            var out = track
+            out.smoothStartEnd = enabled
+            return out
+        }
+    }
+
+    func directorSetTotalDuration(_ seconds: Double) {
+        directorEdit { $0.scaledToTotalDuration(seconds) }
+    }
+
+    func directorSetFocusDistance(_ metres: Float?) {
+        directorEdit { track in
+            var out = track
+            out.lens.focusDistance = metres
+            return out
+        }
+    }
+
+    func directorSetKeyColor(_ color: String) {
+        directorEdit { track in
+            var out = track
+            out.isolation.keyColor = color
+            return out
+        }
+    }
+
+    // MARK: - Director Internals
+
+    private func directorFallbackCamera() -> CameraStateValue? {
+        guard hasActiveSession else { return nil }
+        return CameraPresetValue.rearView.resolve(
+            avatarPosition: CameraVec3(x: 0, y: 0, z: 0),
+            avatarYawRadians: 0
+        )
+    }
+
+    private func directorReplaceTrack(_ track: DirectorTrackValue) {
+        directorPlayer.reset()
+        _ = directorPlayer.setTrack(track)
+        directorTrack = track
+        directorValidationErrors = track.validate()
+        directorUndoStack = []
+        directorRedoStack = []
+        directorCanUndo = false
+        directorCanRedo = false
+        directorIsRecording = false
+        directorDenial = nil
+        directorPublishPlayback()
+    }
+
+    private func directorEdit(_ transform: (DirectorTrackValue) -> DirectorTrackValue) {
+        guard let current = directorTrack else { return }
+        let next = transform(current)
+        guard next != current else { return }
+        directorUndoStack.append(current)
+        if directorUndoStack.count > 100 { directorUndoStack.removeFirst() }
+        directorRedoStack = []
+        directorApplyRestoredTrack(next)
+    }
+
+    private func directorApplyRestoredTrack(_ track: DirectorTrackValue) {
+        directorTrack = track
+        _ = directorPlayer.setTrack(track)
+        directorValidationErrors = track.validate()
+        directorCanUndo = !directorUndoStack.isEmpty
+        directorCanRedo = !directorRedoStack.isEmpty
+        directorPublishPlayback()
+    }
+
+    private func directorPublishPlayback() {
+        let nextState = directorPlayer.state
+        if directorPlaybackState != nextState {
+            directorPlaybackState = nextState
+        }
+        let nextPlayhead = directorPlayer.playheadSeconds
+        if directorPlayheadSeconds != nextPlayhead {
+            directorPlayheadSeconds = nextPlayhead
+        }
+    }
+
+    // MARK: - Logout Reset
+
+    func resetForLogout() {
+        hasActiveSession = false
+        cameraAccount = nil
+        cameraState = nil
+        leapCameraReply = nil
+
+        directorAccount = nil
+        directorPlayer.reset()
+        directorTrack = nil
+        directorTrackNames = []
+        directorPlaybackState = .idle
+        directorPlayheadSeconds = 0.0
+        directorDenial = nil
+        directorValidationErrors = []
+        directorIsRecording = false
+        directorUndoStack = []
+        directorRedoStack = []
+        directorCanUndo = false
+        directorCanRedo = false
+    }
+}

@@ -54,7 +54,7 @@ import SwiftUI
 /// leg lands) applied to the renderer — no relog, no rebuild.
 struct GraphicsSettingsView: View {
     var embeddedInNavigationStack: Bool = false
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @State private var prefs: GraphicsRenderPreferences = .default
     @State private var showSavePresetDialog = false
     @State private var newPresetName = ""
@@ -76,7 +76,7 @@ struct GraphicsSettingsView: View {
     @State private var bloomStrengthDraft: Double = Double(GraphicsRenderPreferences.default.auroraBloomStrength)
 
     private var snapshot: GraphicsQualitySnapshot {
-        prefs.snapshot(shadowDetail: bridge.shadowDetail, glowOn: bridge.glowOn)
+        prefs.snapshot(shadowDetail: renderingSettingsStore.shadowDetail, glowOn: renderingSettingsStore.glowOn)
     }
 
     private var exactPreset: GraphicsPreset? {
@@ -135,7 +135,7 @@ struct GraphicsSettingsView: View {
         fogDensityDraft = Double(prefs.auroraFogDensityMultiplier)
         bloomStrengthDraft = Double(prefs.auroraBloomStrength)
         qualityLevelDraft = Double(WorldRenderOptimization.nearestPresetLevel(snapshot))
-        bridge.updateGraphicsRenderPreferences(prefs)
+        renderingSettingsStore.updateGraphicsRenderPreferences(prefs)
     }
 
     var body: some View {
@@ -150,7 +150,7 @@ struct GraphicsSettingsView: View {
                             var updated = prefs
                             updated.renderBackendKey = next.key
                             prefs = updated.clamped()
-                            bridge.setRenderBackend(next)
+                            renderingSettingsStore.setRenderBackend(next)
                         }
                     )) {
                         ForEach(RenderBackend.allCases, id: \.self) { backend in
@@ -161,12 +161,12 @@ struct GraphicsSettingsView: View {
                     }
                     .pickerStyle(.inline)
                     .accessibilityLabel("3D render engine")
-                    Text(bridge.renderBackendStatus.statusLine)
+                    Text(renderingSettingsStore.renderBackendStatus.statusLine)
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                         .accessibilityIdentifier("settings_render_engine_status")
-                    if bridge.renderBackendStatus.fallbackOccurred,
-                       let reason = bridge.renderBackendStatus.fallbackReason {
+                    if renderingSettingsStore.renderBackendStatus.fallbackOccurred,
+                       let reason = renderingSettingsStore.renderBackendStatus.fallbackReason {
                         Text(reason)
                             .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
@@ -242,7 +242,7 @@ struct GraphicsSettingsView: View {
                                     // A hand-picked preset re-pins the
                                     // adaptive-quality ceiling (mirror
                                     // cycle 142).
-                                    bridge.noteUserPreset(picked)
+                                    renderingSettingsStore.noteUserPreset(picked)
                                     qualityLevelDraft = Double(sliderLevel)
                                 }
                             }
@@ -262,7 +262,7 @@ struct GraphicsSettingsView: View {
                                     // adaptive-quality ceiling (mirror
                                     // cycle 142 — the PC's
                                     // `applyGraphicsPresetFromUi`).
-                                    bridge.noteUserPreset(preset)
+                                    renderingSettingsStore.noteUserPreset(preset)
                                 }
                                 .buttonStyle(.bordered)
                                 .controlSize(.small)
@@ -288,7 +288,7 @@ struct GraphicsSettingsView: View {
                     ))
                     .accessibilityIdentifier("settings_adaptive_quality_toggle")
                     Text(prefs.adaptiveQualityEnabled
-                        ? "\(bridge.adaptiveQualityStatus). Steps the quality preset down on sustained low FPS (below 24) and back up on sustained headroom (above 55) — never above the preset you chose. The Metal world view does not exist yet, so no frame-rate samples arrive and the level stays at your preset until the renderer leg wires the feed."
+                        ? "\(renderingSettingsStore.adaptiveQualityStatus). Steps the quality preset down on sustained low FPS (below 24) and back up on sustained headroom (above 55) — never above the preset you chose. The Metal world view does not exist yet, so no frame-rate samples arrive and the level stays at your preset until the renderer leg wires the feed."
                         : "Off — your quality preset is never changed automatically. Turn it on to let the viewer step the preset down on sustained low FPS (below 24) and back up on sustained headroom (above 55), never above the preset you chose.")
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
@@ -503,8 +503,8 @@ struct GraphicsSettingsView: View {
 
                 Section {
                     Picker("Shadow detail", selection: Binding(
-                        get: { bridge.shadowDetail },
-                        set: { bridge.setShadowDetail($0) }
+                        get: { renderingSettingsStore.shadowDetail },
+                        set: { renderingSettingsStore.setShadowDetail($0) }
                     )) {
                         ForEach(shadowDetailLevels, id: \.value) { level in
                             VStack(alignment: .leading, spacing: 2) {
@@ -523,7 +523,7 @@ struct GraphicsSettingsView: View {
                         Text("Spot shadow maps in use")
                             .linkpointFont(.headline)
                             .linkpointHeading(.h3)
-                        Text("\(bridge.spotShadowWinners.count) of \(maxSpotShadows) — the ≤ 2 winning spots by projected pixel area, gated on shadow detail ≥ 2. The count is the sync's winner set; no Filament shadow map exists yet, because there is no 3D view to apply the castShadows the sync issues — spot shadows arrive with the 3D view (M3).")
+                        Text("\(renderingSettingsStore.spotShadowWinners.count) of \(maxSpotShadows) — the ≤ 2 winning spots by projected pixel area, gated on shadow detail ≥ 2. The count is the sync's winner set; no Filament shadow map exists yet, because there is no 3D view to apply the castShadows the sync issues — spot shadows arrive with the 3D view (M3).")
                             .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                         Text("Slot changes snap — the viewer's PROJECTOR_SHADOW_FADE cross-fade has no Filament analogue. LightFade still fades the light's intensity; only the shadow appears or disappears with the slot.")
@@ -533,8 +533,8 @@ struct GraphicsSettingsView: View {
                 } header: {
                     Text("Lighting & Shadows")
                 } footer: {
-                    if let options = bridge.sunShadowOptions {
-                        Text("The viewer's RenderShadowDetail — 0 None, 1 Sun/Moon, 2 Sun/Moon + Projectors. Sun shadows \(bridge.sunShadowsActive ? "on" : "off") — 4-split map \(options.mapSize)×\(options.mapSize), fractions \(options.splitFractions.map { String(format: "%.3f", $0) }.joined(separator: ", ")). The environment dome (sky / water / clouds / stars) never casts or receives.")
+                    if let options = renderingSettingsStore.sunShadowOptions {
+                        Text("The viewer's RenderShadowDetail — 0 None, 1 Sun/Moon, 2 Sun/Moon + Projectors. Sun shadows \(renderingSettingsStore.sunShadowsActive ? "on" : "off") — 4-split map \(options.mapSize)×\(options.mapSize), fractions \(options.splitFractions.map { String(format: "%.3f", $0) }.joined(separator: ", ")). The environment dome (sky / water / clouds / stars) never casts or receives.")
                     } else {
                         Text("The viewer's RenderShadowDetail — 0 None, 1 Sun/Moon, 2 Sun/Moon + Projectors. Sun shadows apply at the next environment sync — the 4-split map is resolved there. The environment dome (sky / water / clouds / stars) never casts or receives.")
                     }
@@ -640,13 +640,13 @@ struct GraphicsSettingsView: View {
                     }
                     VStack(alignment: .leading, spacing: 4) {
                         Toggle(isOn: Binding(
-                            get: { bridge.glowOn },
-                            set: { bridge.setGlowOn($0) }
+                            get: { renderingSettingsStore.glowOn },
+                            set: { renderingSettingsStore.setGlowOn($0) }
                         )) {
                             VStack(alignment: .leading) {
                                 Text("Glow / Bloom")
                                 Text(
-                                    bridge.glowOn
+                                    renderingSettingsStore.glowOn
                                         ? "Glowing faces bloom — bright faces soften into the scene"
                                         : "Off — no bloom post-processing"
                                 )
@@ -678,10 +678,10 @@ struct GraphicsSettingsView: View {
                                 }
                             }
                         )
-                        .disabled(!bridge.glowOn)
+                        .disabled(!renderingSettingsStore.glowOn)
                         .accessibilityLabel("Bloom glow strength")
                         .accessibilityIdentifier("settings_bloom_strength_slider")
-                        Text(bridge.glowOn
+                        Text(renderingSettingsStore.glowOn
                             ? "Adjusts bloom intensity in Filament on Metal."
                             : "Enable Glow / Bloom above to apply bloom strength.")
                             .linkpointFont(.footnote)
@@ -696,15 +696,15 @@ struct GraphicsSettingsView: View {
                 Section {
                     DisclosureGroup("LOD Debug Overlay", isExpanded: $showLodDebugDisclosure) {
                         Toggle("Show LOD debug", isOn: Binding(
-                            get: { bridge.showLodDebug },
-                            set: { bridge.setShowLodDebug($0) }
+                            get: { renderingSettingsStore.showLodDebug },
+                            set: { renderingSettingsStore.setShowLodDebug($0) }
                         ))
                         .accessibilityLabel("Show L O D debug overlay")
                         .accessibilityIdentifier("settings_lod_debug_toggle")
                         Text("A debug overlay, not a default HUD element. Telemetry verbosity does not toggle it — the two are independent.")
                             .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
-                        if bridge.showLodDebug {
+                        if renderingSettingsStore.showLodDebug {
                             LodDebugOverlayView()
                             Text("The overlay is shown here until the Filament world view lands — it is not attached to a live 3D view yet.")
                                 .linkpointFont(.footnote)
@@ -725,16 +725,16 @@ struct GraphicsSettingsView: View {
                     commit(prefs.resetToRecommended())
                     // A hand-picked preset re-pins the
                     // adaptive-quality ceiling (mirror cycle 142).
-                    bridge.noteUserPreset(.recommended)
+                    renderingSettingsStore.noteUserPreset(.recommended)
                 }
                 .accessibilityIdentifier("settings_graphics_reset_button")
             }
             .linkpointFormSurface()
             .linkpointFont(.body)
             .onAppear {
-                prefs = bridge.graphicsRenderPreferences
+                prefs = renderingSettingsStore.graphicsRenderPreferences
                 qualityLevelDraft = Double(WorldRenderOptimization.nearestPresetLevel(
-                    prefs.snapshot(shadowDetail: bridge.shadowDetail, glowOn: bridge.glowOn)))
+                    prefs.snapshot(shadowDetail: renderingSettingsStore.shadowDetail, glowOn: renderingSettingsStore.glowOn)))
                 drawDistanceDraft = Double(prefs.drawDistanceMeters)
                 maxObjectsDraft = Double(prefs.maxDrawnObjects)
                 lodFactorDraft = Double(prefs.lodFactor)
@@ -743,10 +743,10 @@ struct GraphicsSettingsView: View {
                 fogDensityDraft = Double(prefs.auroraFogDensityMultiplier)
                 bloomStrengthDraft = Double(prefs.auroraBloomStrength)
             }
-            .onChange(of: bridge.shadowDetail) { _, _ in
+            .onChange(of: renderingSettingsStore.shadowDetail) { _, _ in
                 qualityLevelDraft = Double(sliderLevel)
             }
-            .onChange(of: bridge.glowOn) { _, _ in
+            .onChange(of: renderingSettingsStore.glowOn) { _, _ in
                 qualityLevelDraft = Double(sliderLevel)
             }
             .alert("Save Graphics Preset", isPresented: $showSavePresetDialog) {
@@ -854,10 +854,10 @@ struct GraphicsSettingsView: View {
                 .foregroundStyle(.secondary)
         }
         VStack(alignment: .leading, spacing: 4) {
-            Text("\(MotionInterpolation.m2HonestLine) The five rows show the shipped defaults as display values only — nothing here is saved, and no settings file is written. Capability `\(MotionInterpolation.capabilityKey)`: \(bridge.motionInterpolationAvailable ? "available" : "not available").")
+            Text("\(MotionInterpolation.m2HonestLine) The five rows show the shipped defaults as display values only — nothing here is saved, and no settings file is written. Capability `\(MotionInterpolation.capabilityKey)`: \(renderingSettingsStore.motionInterpolationAvailable ? "available" : "not available").")
                 .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
-            Text("Tick state: \(bridge.motionTickStateLabel)")
+            Text("Tick state: \(renderingSettingsStore.motionTickStateLabel)")
                 .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
             Text("Own avatar is never predicted — it moves only on the simulator's echo. Forward extrapolation only, no snapshot buffer, no render delay.")

@@ -35,7 +35,7 @@ import SwiftUI
 import linkpoint_base
 
 struct LoginView: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @EnvironmentObject private var launchModals: LaunchModalCoordinator
     /// External-browser opener for FORGOT PASSWORD? (U-64 core:
     /// the official viewer opens it via LLWeb::loadURLExternal —
@@ -133,7 +133,7 @@ struct LoginView: View {
     }
 
     private var working: Bool {
-        if case .working = bridge.state { return true }
+        if case .working = lifecycleStore.state { return true }
         return false
     }
 
@@ -169,12 +169,12 @@ struct LoginView: View {
     }
 
     private var failureMessage: String? {
-        if case .failed(let message) = bridge.state { return message }
+        if case .failed(let message) = lifecycleStore.state { return message }
         return nil
     }
 
     private var mfaMessage: String? {
-        if case .needsMfa(let message) = bridge.state { return message }
+        if case .needsMfa(let message) = lifecycleStore.state { return message }
         return nil
     }
 
@@ -222,7 +222,7 @@ struct LoginView: View {
         customStartMode = true
         customStartInput = dest.toCoordinatePath()
         start = dest.toStartLocationUri()
-        bridge.consumePendingLoginDestination()
+        lifecycleStore.consumePendingLoginDestination()
     }
 
     var body: some View {
@@ -756,11 +756,11 @@ struct LoginView: View {
                         bugReportsSheetOpen = true
                     } label: {
                         Label(
-                            bridge.diagnosticsCrashCount > 0
+                            lifecycleStore.diagnosticsCrashCount > 0
                                 ? String(
                                     format: String(localized: "shell.login.send_bug_report_count", locale: locale),
                                     locale: locale,
-                                    Int64(bridge.diagnosticsCrashCount)
+                                    Int64(lifecycleStore.diagnosticsCrashCount)
                                 )
                                 : String(localized: "shell.login.send_bug_report", locale: locale),
                             systemImage: "ladybug"
@@ -770,8 +770,8 @@ struct LoginView: View {
                 } label: {
                     HStack(spacing: 4) {
                         Image(systemName: "ellipsis.circle")
-                        if bridge.diagnosticsCrashCount > 0 {
-                            Text(verbatim: "\(bridge.diagnosticsCrashCount)")
+                        if lifecycleStore.diagnosticsCrashCount > 0 {
+                            Text(verbatim: "\(lifecycleStore.diagnosticsCrashCount)")
                                 .linkpointFont(.caption2)
                                 .fontWeight(.bold)
                                 .padding(.horizontal, 5)
@@ -787,8 +787,8 @@ struct LoginView: View {
                 }
                 .disabled(working)
                 .accessibilityLabel(
-                    bridge.diagnosticsCrashCount > 0
-                        ? "Options, \(bridge.diagnosticsCrashCount) crash reports saved"
+                    lifecycleStore.diagnosticsCrashCount > 0
+                        ? "Options, \(lifecycleStore.diagnosticsCrashCount) crash reports saved"
                         : "Options"
                 )
                 .accessibilityIdentifier("login_options_menu")
@@ -807,7 +807,7 @@ struct LoginView: View {
         // External SLurl while disconnected (mirror cycle 74):
         // a pending login destination from the bridge applies
         // here and is consumed — the grid + start switch to it.
-        .onChange(of: bridge.pendingLoginDestination) { _, dest in
+        .onChange(of: lifecycleStore.pendingLoginDestination) { _, dest in
             if let dest { applyPendingLoginDestination(dest) }
         }
         // TPV compliance (mirror cycle 110): switching grids
@@ -824,11 +824,11 @@ struct LoginView: View {
         // here), and the Remember toggle flows into the bridge
         // so the login-time record + MFA-hash save gate on the
         // user's choice (O-341-1).
-        .onChange(of: bridge.savedProfiles) { _, next in
+        .onChange(of: lifecycleStore.savedProfiles) { _, next in
             profiles = next
         }
         .onChange(of: remember) { _, next in
-            bridge.setRememberName(next)
+            lifecycleStore.setRememberName(next)
         }
         // Layout packs + theme (mirror cycle 35): the login screen
         // wears the current theme — background from the scheme,
@@ -867,10 +867,10 @@ struct LoginView: View {
                 .linkpointScreenSurface()
         }
         .onAppear {
-            bridge.refreshDiagnosticsState()
+            lifecycleStore.refreshDiagnosticsState()
             refreshCrashDialog()
         }
-        .onChange(of: bridge.diagnosticsPendingCrashPrompt) { _, _ in
+        .onChange(of: lifecycleStore.diagnosticsPendingCrashPrompt) { _, _ in
             refreshCrashDialog()
         }
         .onChange(of: launchModals.activeModal) { _, _ in
@@ -892,7 +892,7 @@ struct LoginView: View {
     /// prompt never tears down a nested share sheet mid-share.
     private func refreshCrashDialog() {
         guard crashDialogReport == nil else { return }
-        guard let prompt = bridge.diagnosticsPendingCrashPrompt else { return }
+        guard let prompt = lifecycleStore.diagnosticsPendingCrashPrompt else { return }
         guard LoginCrashPromptLogic.shouldShowPostCrashPopup(
             pendingCrash: prompt,
             isLoginWorking: working,
@@ -922,7 +922,7 @@ struct LoginView: View {
         let dismissedId = presentedCrashReportId
         presentedCrashReportId = nil
         if let dismissedId {
-            bridge.dismissCrashPrompt(reportId: dismissedId)
+            lifecycleStore.dismissCrashPrompt(reportId: dismissedId)
             launchModals.cancelAll { modal in
                 if case .crashReport(let report) = modal {
                     return report.id == dismissedId
@@ -1019,7 +1019,7 @@ struct LoginView: View {
         if mfaMessage == nil {
             mfaCode = ""
         }
-        bridge.login(
+        lifecycleStore.login(
             grid: grid,
             name: name,
             password: password,

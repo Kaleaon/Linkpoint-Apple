@@ -131,7 +131,8 @@ enum ChatComposer {
 /// and Send button. The bridge owns the send (`SessionBridge.sendChatLine`);
 /// this view owns only the input state and submit gesture.
 struct ChatComposerView: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(SocialChatStore.self) private var socialChatStore
     @EnvironmentObject private var navigation: NavigationCoordinator
     @State private var text = ""
     @State private var speechRange: LocalChatSpeechRange = .say
@@ -173,8 +174,8 @@ struct ChatComposerView: View {
             return []
         }
         return MentionCompletion.candidates(
-            prefix: prefix, names: bridge.mentionCandidateNames,
-            excluding: bridge.signedInDisplayName)
+            prefix: prefix, names: socialChatStore.mentionCandidateNames,
+            excluding: lifecycleStore.signedInDisplayName)
     }
 
     var body: some View {
@@ -250,8 +251,7 @@ struct ChatComposerView: View {
         .linkpointCardSurface()
         .linkpointFont(.body)
         .sheet(isPresented: $showingPresenceSettings) {
-            PresenceSettingsView(config: bridge.presenceConfig)
-                .environment(bridge)
+            PresenceSettingsView(config: socialChatStore.presenceConfig)
                 .linkpointScreenSurface()
         }
     }
@@ -305,7 +305,7 @@ struct ChatComposerView: View {
                 break
             }
         }
-        bridge.sendChatLine(line, speechRange: range, channel: channel) { outcome in
+        socialChatStore.sendChatLine(line, speechRange: range, channel: channel) { outcome in
             switch outcome {
             case .sent:
                 text = ""

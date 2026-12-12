@@ -395,18 +395,19 @@ struct TeleportProgressView: View {
 /// directory inspector sheets) surface immediately without dismissing
 /// the presenter.
 struct TeleportProgressOverlayModifier: ViewModifier {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(TeleportStore.self) private var teleportStore
     @EnvironmentObject private var navigation: NavigationCoordinator
 
     private var isConnected: Bool {
-        if case .connected = bridge.state { return true }
+        if case .connected = lifecycleStore.state { return true }
         return false
     }
 
     func body(content: Content) -> some View {
         ZStack {
             content
-            if let teleportSession = bridge.teleportSession {
+            if let teleportSession = teleportStore.teleportSession {
                 Color.black.opacity(0.45)
                     .ignoresSafeArea()
                     .accessibilityHidden(true)
@@ -424,12 +425,11 @@ struct TeleportProgressOverlayModifier: ViewModifier {
                 .transition(.opacity.combined(with: .scale(scale: 0.96)))
                 .zIndex(100)
                 .onAppear {
-                    bridge.refreshTeleportSession()
                     navigation.observeTeleportUpdate(teleportSession)
                 }
             }
         }
-        .animation(.easeInOut(duration: 0.2), value: bridge.teleportSession != nil)
+        .animation(.easeInOut(duration: 0.2), value: teleportStore.teleportSession != nil)
     }
 }
 

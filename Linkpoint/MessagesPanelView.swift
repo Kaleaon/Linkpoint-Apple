@@ -20,9 +20,9 @@
 import SwiftUI
 import UIKit
 
-/// Live 1-on-1 instant messaging panel over `bridge.imChatEntries`.
+/// Live 1-on-1 instant messaging panel over `socialChatStore.imChatEntries`.
 struct MessagesPanelView: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(SocialChatStore.self) private var socialChatStore
 
     @State private var selectedPartnerId: UUID?
     @State private var selectedPartnerName: String = ""
@@ -31,8 +31,8 @@ struct MessagesPanelView: View {
 
     private var threads: [ImPartnerThread] {
         ImThreadBuilder.threads(
-            from: bridge.imChatEntries,
-            detachedPartners: bridge.detachedImPartners
+            from: socialChatStore.imChatEntries,
+            detachedPartners: socialChatStore.detachedImPartners
         )
     }
 
@@ -57,7 +57,7 @@ struct MessagesPanelView: View {
                     threads: threads,
                     onOpen: { thread in
                         if thread.isDetached {
-                            bridge.reattachImConversation(partnerId: thread.partnerId)
+                            socialChatStore.reattachImConversation(partnerId: thread.partnerId)
                         }
                         selectedPartnerId = thread.partnerId
                         selectedPartnerName = thread.partnerName
@@ -66,7 +66,7 @@ struct MessagesPanelView: View {
                         detachPartner(partnerId: thread.partnerId, partnerName: thread.partnerName)
                     },
                     onReattach: { thread in
-                        bridge.reattachImConversation(partnerId: thread.partnerId)
+                        socialChatStore.reattachImConversation(partnerId: thread.partnerId)
                         if detachedThread?.partnerId == thread.partnerId {
                             detachedThread = nil
                         }
@@ -80,13 +80,13 @@ struct MessagesPanelView: View {
         .linkpointFont(.body)
         .accessibilityIdentifier("messages_panel_view")
         .onAppear {
-            bridge.refreshGroupChat()
+            socialChatStore.refreshGroupChat()
         }
         .task {
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
                 guard !Task.isCancelled else { break }
-                bridge.refreshGroupChat()
+                socialChatStore.refreshGroupChat()
             }
         }
         // Single-sheet detached IM host: at most one DetachedConversationSheet
@@ -96,8 +96,8 @@ struct MessagesPanelView: View {
             item: $detachedThread,
             onDismiss: {
                 if let partnerId = lastDetachedPartnerId {
-                    if bridge.detachedImPartners.contains(partnerId) {
-                        bridge.reattachImConversation(partnerId: partnerId)
+                    if socialChatStore.detachedImPartners.contains(partnerId) {
+                        socialChatStore.reattachImConversation(partnerId: partnerId)
                     }
                     selectedPartnerId = partnerId
                     if let name = threads.first(where: { $0.partnerId == partnerId })?.partnerName {
@@ -111,13 +111,12 @@ struct MessagesPanelView: View {
                 partnerId: thread.partnerId,
                 partnerName: thread.partnerName
             )
-            .environment(bridge)
             .linkpointScreenSurface()
         }
     }
 
     private func detachPartner(partnerId: UUID, partnerName: String) {
-        bridge.detachImConversation(partnerId: partnerId)
+        socialChatStore.detachImConversation(partnerId: partnerId)
         lastDetachedPartnerId = partnerId
         if let existing = threads.first(where: { $0.partnerId == partnerId }) {
             detachedThread = existing
@@ -149,7 +148,7 @@ struct MessagesPanelView: View {
 
 /// Active 1-on-1 partner threads list.
 private struct MessagesThreadListView: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(SocialChatStore.self) private var socialChatStore
     let threads: [ImPartnerThread]
     let onOpen: (ImPartnerThread) -> Void
     let onDetach: (ImPartnerThread) -> Void
@@ -226,14 +225,14 @@ private struct MessagesThreadListView: View {
         .linkpointFormSurface()
         .accessibilityIdentifier("messages_thread_list")
         .refreshable {
-            bridge.refreshGroupChat()
+            socialChatStore.refreshGroupChat()
         }
     }
 }
 
 /// Inline 1-on-1 conversation view with transcript, Detach action, and reply composer.
 private struct MessagesInlineThreadView: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(SocialChatStore.self) private var socialChatStore
     let partnerId: UUID
     let partnerName: String
     let onBack: () -> Void
@@ -243,7 +242,7 @@ private struct MessagesInlineThreadView: View {
     @State private var sendError: String?
 
     private var lines: [ImChatEntry] {
-        bridge.imChatEntries.filter { $0.partnerId == partnerId }
+        socialChatStore.imChatEntries.filter { $0.partnerId == partnerId }
     }
 
     var body: some View {
@@ -367,7 +366,7 @@ private struct MessagesInlineThreadView: View {
 
     private func send() {
         // Transport failures keep unsent text in the composer field for retry.
-        if bridge.sendInstantMessage(partnerId: partnerId, text: replyText) {
+        if socialChatStore.sendInstantMessage(partnerId: partnerId, text: replyText) {
             replyText = ""
             sendError = nil
         } else {

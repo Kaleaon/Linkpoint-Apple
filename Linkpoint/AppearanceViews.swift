@@ -38,7 +38,7 @@ import SwiftUI
 
 struct AppearanceView: View {
     var embeddedInNavigationStack: Bool = false
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(\.linkpointTheme) private var theme
     @State private var family: PaletteFamily = .all
 
@@ -61,7 +61,7 @@ struct AppearanceView: View {
     }
 
     private var activePalette: PaletteDef {
-        Palettes.byKey(bridge.appearancePaletteKey)
+        Palettes.byKey(renderingSettingsStore.appearancePaletteKey)
     }
 
     private var allVisibleExpanded: Bool {
@@ -92,11 +92,11 @@ struct AppearanceView: View {
                     // tap applies layout then palette through the existing
                     // bridge path — no new apply path, no joystick reset.
                     FeaturedDesignCombosStrip(
-                        currentLayoutKey: bridge.appearanceLayoutKey,
-                        currentPaletteKey: bridge.appearancePaletteKey,
+                        currentLayoutKey: renderingSettingsStore.appearanceLayoutKey,
+                        currentPaletteKey: renderingSettingsStore.appearancePaletteKey,
                         onSelectCombo: { combo in
-                            bridge.setLayout(combo.layoutKey)
-                            bridge.setPalette(combo.paletteKey)
+                            renderingSettingsStore.setLayout(combo.layoutKey)
+                            renderingSettingsStore.setPalette(combo.paletteKey)
                         }
                     )
                     Divider()
@@ -119,9 +119,9 @@ struct AppearanceView: View {
                         ForEach(LayoutPacks.all, id: \.key) { pack in
                             LayoutPackTile(
                                 pack: pack,
-                                selected: bridge.appearanceLayoutKey == pack.key
+                                selected: renderingSettingsStore.appearanceLayoutKey == pack.key
                             ) {
-                                bridge.setLayout(pack.key)
+                                renderingSettingsStore.setLayout(pack.key)
                             }
                         }
                     }
@@ -190,8 +190,8 @@ struct AppearanceView: View {
                                     expandedGroups.insert(group)
                                 }
                             },
-                            onSelectPalette: { bridge.setPalette($0) },
-                            selectedKey: bridge.appearancePaletteKey
+                            onSelectPalette: { renderingSettingsStore.setPalette($0) },
+                            selectedKey: renderingSettingsStore.appearancePaletteKey
                         )
                     }
                     // The honest limit, carried on the sheet itself:

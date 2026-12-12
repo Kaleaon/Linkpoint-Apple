@@ -9,6 +9,15 @@
 /* Begin PBXBuildFile section */
 		A1B2C3D4E5F60001 /* LinkpointApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60011 /* LinkpointApp.swift */; };
 		A1B2C3D4E5F60002 /* SessionBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60012 /* SessionBridge.swift */; };
+		A1B2C3D4E5F6D001 /* FlowBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6D002 /* FlowBridge.swift */; };
+		A1B2C3D4E5F6D003 /* CapabilityGateways.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6D004 /* CapabilityGateways.swift */; };
+		A1B2C3D4E5F6D005 /* SessionLifecycleStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6D006 /* SessionLifecycleStore.swift */; };
+		A1B2C3D4E5F6D007 /* TeleportStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6D008 /* TeleportStore.swift */; };
+		A1B2C3D4E5F6D009 /* VoiceStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6D00A /* VoiceStore.swift */; };
+		A1B2C3D4E5F6D00B /* CameraDirectorStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6D00C /* CameraDirectorStore.swift */; };
+		A1B2C3D4E5F6D00D /* CommerceInventoryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6D00E /* CommerceInventoryStore.swift */; };
+		A1B2C3D4E5F6D00F /* SocialChatStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6D010 /* SocialChatStore.swift */; };
+		A1B2C3D4E5F6D011 /* RenderingSettingsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6D012 /* RenderingSettingsStore.swift */; };
 		A1B2C3D4E5F60003 /* LoginView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60013 /* LoginView.swift */; };
 		A1B2C3D4E5F60004 /* AnimeshPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60015 /* AnimeshPreferences.swift */; };
 		A1B2C3D4E5F60005 /* EnvironmentLight.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60016 /* EnvironmentLight.swift */; };
@@ -389,6 +398,7 @@
 		A1B2C3D4E5F60203 /* RenderingAndSceneTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60204 /* RenderingAndSceneTests.swift */; };
 		A1B2C3D4E5F60205 /* CameraXrAndVoiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60206 /* CameraXrAndVoiceTests.swift */; };
 		A1B2C3D4E5F60207 /* DiagnosticsAndShellTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60208 /* DiagnosticsAndShellTests.swift */; };
+		A1B2C3D4E5F6D013 /* DomainStoresAndFlowBridgeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6D014 /* DomainStoresAndFlowBridgeTests.swift */; };
 		A1B2C3D4E5F60209 /* CacheUpdatesAndPaymentsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6020A /* CacheUpdatesAndPaymentsTests.swift */; };
 		A1B2C3D4E5F6023B /* AssetUpload.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6023C /* AssetUpload.swift */; };
 		A1B2C3D4E5F6023D /* AssetUploadViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6023E /* AssetUploadViews.swift */; };
@@ -459,6 +469,15 @@
 /* Begin PBXFileReference section */
 		A1B2C3D4E5F60011 /* LinkpointApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkpointApp.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60012 /* SessionBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionBridge.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6D002 /* FlowBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowBridge.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6D004 /* CapabilityGateways.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CapabilityGateways.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6D006 /* SessionLifecycleStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionLifecycleStore.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6D008 /* TeleportStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeleportStore.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6D00A /* VoiceStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceStore.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6D00C /* CameraDirectorStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraDirectorStore.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6D00E /* CommerceInventoryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommerceInventoryStore.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6D010 /* SocialChatStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SocialChatStore.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6D012 /* RenderingSettingsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenderingSettingsStore.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60013 /* LoginView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60015 /* AnimeshPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnimeshPreferences.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60016 /* EnvironmentLight.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EnvironmentLight.swift; sourceTree = "<group>"; };
@@ -841,6 +860,7 @@
 		A1B2C3D4E5F60204 /* RenderingAndSceneTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenderingAndSceneTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60206 /* CameraXrAndVoiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraXrAndVoiceTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60208 /* DiagnosticsAndShellTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticsAndShellTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6D014 /* DomainStoresAndFlowBridgeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DomainStoresAndFlowBridgeTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6020A /* CacheUpdatesAndPaymentsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CacheUpdatesAndPaymentsTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6020B /* LinkpointTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LinkpointTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		A1B2C3D4E5F6023C /* AssetUpload.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssetUpload.swift; sourceTree = "<group>"; };
@@ -909,6 +929,15 @@
 			children = (
 				A1B2C3D4E5F60011 /* LinkpointApp.swift */,
 				A1B2C3D4E5F60012 /* SessionBridge.swift */,
+				A1B2C3D4E5F6D002 /* FlowBridge.swift */,
+				A1B2C3D4E5F6D004 /* CapabilityGateways.swift */,
+				A1B2C3D4E5F6D006 /* SessionLifecycleStore.swift */,
+				A1B2C3D4E5F6D008 /* TeleportStore.swift */,
+				A1B2C3D4E5F6D00A /* VoiceStore.swift */,
+				A1B2C3D4E5F6D00C /* CameraDirectorStore.swift */,
+				A1B2C3D4E5F6D00E /* CommerceInventoryStore.swift */,
+				A1B2C3D4E5F6D010 /* SocialChatStore.swift */,
+				A1B2C3D4E5F6D012 /* RenderingSettingsStore.swift */,
 				A1B2C3D4E5F60013 /* LoginView.swift */,
 				A1B2C3D4E5F60015 /* AnimeshPreferences.swift */,
 				A1B2C3D4E5F60016 /* EnvironmentLight.swift */,
@@ -1222,6 +1251,7 @@
 				A1B2C3D4E5F60204 /* RenderingAndSceneTests.swift */,
 				A1B2C3D4E5F60206 /* CameraXrAndVoiceTests.swift */,
 				A1B2C3D4E5F60208 /* DiagnosticsAndShellTests.swift */,
+				A1B2C3D4E5F6D014 /* DomainStoresAndFlowBridgeTests.swift */,
 				A1B2C3D4E5F6020A /* CacheUpdatesAndPaymentsTests.swift */,
 				A1B2C3D4E5F6024D /* GamepadVisualMappingTests.swift */,
 				A1B2C3D4E5F603F7 /* WorldHardwareInputAdapterTests.swift */,
@@ -1458,6 +1488,15 @@
 			files = (
 				A1B2C3D4E5F60001 /* LinkpointApp.swift in Sources */,
 				A1B2C3D4E5F60002 /* SessionBridge.swift in Sources */,
+				A1B2C3D4E5F6D001 /* FlowBridge.swift in Sources */,
+				A1B2C3D4E5F6D003 /* CapabilityGateways.swift in Sources */,
+				A1B2C3D4E5F6D005 /* SessionLifecycleStore.swift in Sources */,
+				A1B2C3D4E5F6D007 /* TeleportStore.swift in Sources */,
+				A1B2C3D4E5F6D009 /* VoiceStore.swift in Sources */,
+				A1B2C3D4E5F6D00B /* CameraDirectorStore.swift in Sources */,
+				A1B2C3D4E5F6D00D /* CommerceInventoryStore.swift in Sources */,
+				A1B2C3D4E5F6D00F /* SocialChatStore.swift in Sources */,
+				A1B2C3D4E5F6D011 /* RenderingSettingsStore.swift in Sources */,
 				A1B2C3D4E5F60003 /* LoginView.swift in Sources */,
 				A1B2C3D4E5F60004 /* AnimeshPreferences.swift in Sources */,
 				A1B2C3D4E5F60005 /* EnvironmentLight.swift in Sources */,
@@ -1757,6 +1796,7 @@
 				A1B2C3D4E5F60203 /* RenderingAndSceneTests.swift in Sources */,
 				A1B2C3D4E5F60205 /* CameraXrAndVoiceTests.swift in Sources */,
 				A1B2C3D4E5F60207 /* DiagnosticsAndShellTests.swift in Sources */,
+				A1B2C3D4E5F6D013 /* DomainStoresAndFlowBridgeTests.swift in Sources */,
 				A1B2C3D4E5F60209 /* CacheUpdatesAndPaymentsTests.swift in Sources */,
 				A1B2C3D4E5F6024E /* GamepadVisualMappingTests.swift in Sources */,
 				A1B2C3D4E5F603F6 /* WorldHardwareInputAdapterTests.swift in Sources */,

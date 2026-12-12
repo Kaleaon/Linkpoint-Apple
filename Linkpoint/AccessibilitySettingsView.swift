@@ -48,7 +48,8 @@ import SwiftUI
 /// the value is held pending for the next login).
 struct AccessibilitySettingsView: View {
     var embeddedInNavigationStack: Bool = false
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(CameraDirectorStore.self) private var cameraDirectorStore
+    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(\.dismiss) private var dismiss
 
     /// Staged values — what Apply will save. Seeded from
@@ -73,9 +74,9 @@ struct AccessibilitySettingsView: View {
     /// otherwise: an unchanged Apply would rewrite the
     /// same file for nothing.
     private var hasStagedChange: Bool {
-        stagedTextScale != bridge.accessibilitySettings.textScale
-            || stagedColourblind != bridge.accessibilitySettings.colourblind
-            || stagedReduceMotion != bridge.accessibilitySettings.reduceMotion
+        stagedTextScale != renderingSettingsStore.accessibilitySettings.textScale
+            || stagedColourblind != renderingSettingsStore.accessibilitySettings.colourblind
+            || stagedReduceMotion != renderingSettingsStore.accessibilitySettings.reduceMotion
             || stagedResetFovToStandard
     }
 
@@ -83,13 +84,13 @@ struct AccessibilitySettingsView: View {
     /// (the row shows the stored `fov=` value — Windows
     /// spec §2.5).
     private var activeFovDegrees: Double {
-        Double(bridge.cameraPresetSettings.activePreset().fovRadians) * 180.0 / Double.pi
+        Double(cameraDirectorStore.cameraPresetSettings.activePreset().fovRadians) * 180.0 / Double.pi
     }
 
     /// Whether the active preset already sits at Standard
     /// (60°) — the reset button stages nothing then.
     private var fovAlreadyStandard: Bool {
-        abs(bridge.cameraPresetSettings.activePreset().fovRadians
+        abs(cameraDirectorStore.cameraPresetSettings.activePreset().fovRadians
             - CameraPresetValue.defaultFovRadians) < 0.001
     }
 
@@ -157,7 +158,7 @@ struct AccessibilitySettingsView: View {
                 }
 
                 Section("Comfort field of view") {
-                    Text("Active preset “\(bridge.cameraPresetSettings.activePreset().name)” — field of view \(String(format: "%.1f", activeFovDegrees))°.")
+                    Text("Active preset “\(cameraDirectorStore.cameraPresetSettings.activePreset().name)” — field of view \(String(format: "%.1f", activeFovDegrees))°.")
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                     Toggle("Reset to Standard (60°) on Apply", isOn: $stagedResetFovToStandard)
@@ -212,7 +213,7 @@ struct AccessibilitySettingsView: View {
             .onAppear {
                 seedStaged()
             }
-            .onChange(of: bridge.accessibilitySettings) { _, _ in
+            .onChange(of: renderingSettingsStore.accessibilitySettings) { _, _ in
                 seedStaged()
             }
     }
@@ -224,9 +225,9 @@ struct AccessibilitySettingsView: View {
     /// reset is never seeded — it is a one-shot staged
     /// action, cleared by Apply.
     private func seedStaged() {
-        stagedTextScale = bridge.accessibilitySettings.textScale
-        stagedColourblind = bridge.accessibilitySettings.colourblind
-        stagedReduceMotion = bridge.accessibilitySettings.reduceMotion
+        stagedTextScale = renderingSettingsStore.accessibilitySettings.textScale
+        stagedColourblind = renderingSettingsStore.accessibilitySettings.colourblind
+        stagedReduceMotion = renderingSettingsStore.accessibilitySettings.reduceMotion
     }
 
     /// Apply the staged values: write-then-update through
@@ -238,11 +239,11 @@ struct AccessibilitySettingsView: View {
         let staged = AccessibilitySettingsValue(
             textScale: stagedTextScale,
             colourblind: stagedColourblind,
-            highContrast: bridge.accessibilitySettings.highContrast,
+            highContrast: renderingSettingsStore.accessibilitySettings.highContrast,
             reduceMotion: stagedReduceMotion,
             captionsMode: .unavailable
         )
-        switch bridge.applyAccessibilitySettings(staged) {
+        switch renderingSettingsStore.applyAccessibilitySettings(staged) {
         case .saved:
             break
         case .saveFailed:
@@ -251,7 +252,7 @@ struct AccessibilitySettingsView: View {
             return
         }
         if stagedResetFovToStandard {
-            switch bridge.applyComfortFovStandard() {
+            switch cameraDirectorStore.applyComfortFovStandard() {
             case .applied:
                 statusIsError = false
                 statusLine = "Accessibility settings saved for this account — field of view reset to Standard (60°)."
@@ -292,7 +293,7 @@ struct AccessibilitySettingsView: View {
 /// GameController / UIKeyCommand input path — no capture
 /// button is shipped that cannot capture.
 struct AccessibilityRemapView: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
 
     /// The staged table — what Apply will save. Seeded
     /// from the bridge on appear and whenever the saved
@@ -361,7 +362,7 @@ struct AccessibilityRemapView: View {
                         applyStaged()
                     }
                     .buttonStyle(.borderedProminent)
-                    .disabled(!conflicts.isEmpty || stagedTable == bridge.remapTable)
+                    .disabled(!conflicts.isEmpty || stagedTable == renderingSettingsStore.remapTable)
                     .accessibilityLabel("Apply remap table")
                     Text("Saved for this account, in the input mappings file. The effect waits on the keyboard/controller input path.")
                         .linkpointFont(.footnote)
@@ -376,10 +377,10 @@ struct AccessibilityRemapView: View {
             .navigationTitle("Remap keys & buttons")
             .navigationBarTitleDisplayMode(.inline)
             .onAppear {
-                stagedTable = bridge.remapTable
+                stagedTable = renderingSettingsStore.remapTable
             }
-            .onChange(of: bridge.remapTable) { _, _ in
-                stagedTable = bridge.remapTable
+            .onChange(of: renderingSettingsStore.remapTable) { _, _ in
+                stagedTable = renderingSettingsStore.remapTable
             }
     }
 
@@ -415,7 +416,7 @@ struct AccessibilityRemapView: View {
             statusLine = "Resolve the key conflict first — nothing is saved while two actions share a key."
             return
         }
-        if bridge.applyRemapTable(stagedTable) {
+        if renderingSettingsStore.applyRemapTable(stagedTable) {
             statusIsError = false
             statusLine = "Remap table saved for this account."
         } else {

@@ -1,0 +1,544 @@
+// SessionLifecycleStore.swift — @MainActor @Observable domain store for
+// login/logout lifecycle, saved accounts, SLurl login destinations,
+// session capabilities, diagnostics/bug reports, and scenePhase resync.
+
+import Foundation
+import Observation
+import SwiftUI
+
+#if canImport(linkpoint_base)
+import linkpoint_base
+#endif
+
+// MARK: - Shared Pure-Swift Session Value Types
+
+/// The login state machine, mirroring Android's LoginUi
+/// (Idle / Working / NeedsMfa / Failed) plus the connected and
+/// recoverable disconnected states.
+enum LoginState: Equatable {
+    case idle
+    case working
+    case needsMfa(message: String)
+    case failed(message: String)
+    case connected(ConnectedSession)
+    case disconnected(DisconnectedSession)
+
+    var attemptPhase: LoginAttemptPhase {
+        switch self {
+        case .idle:
+            return .idle
+        case .working:
+            return .working
+        case .needsMfa:
+            return .needsMfa
+        case .failed:
+            return .failed
+        case .connected, .disconnected:
+            return .connected
+        }
+    }
+}
+
+/// Recoverable disconnected session state shown when iOS suspends
+/// the app and the UDP circuit expires. Keeps the connected shell
+/// mounted while presenting a localized reconnect banner.
+struct DisconnectedSession: Equatable {
+    let session: ConnectedSession
+    let reasonKey: String?
+    let isReconnecting: Bool
+    let needsPassword: Bool
+    let needsMfa: Bool
+    let errorMessage: String?
+}
+
+/// What the connected screen needs from a LoginResult.
+struct ConnectedSession: Equatable {
+    let agentId: String
+    let sessionId: String
+    let displayName: String
+    let regionName: String?
+}
+
+/// One known animesh root as the SwiftUI layer sees it (U-58).
+struct AnimeshControlAvatar: Identifiable {
+    let id: String
+    let rootLocalId: Int64
+    let rigResolved: Bool
+}
+
+/// One scene object as the text-mode view sees it (U-60).
+struct TextModeObject: Identifiable {
+    let localId: Int64
+    let fullId: String?
+    let isAvatar: Bool
+    let isAnimeshRoot: Bool
+
+    var id: Int64 { localId }
+}
+
+/// One landmark as the text-mode view sees it (U-60).
+struct TextModeLandmark: Identifiable {
+    let id: String
+    let name: String
+}
+
+/// One gesture as the text-mode view sees it (U-60).
+struct TextModeGesture: Identifiable {
+    let id: String
+    let name: String
+}
+
+/// One animation as the text-mode view sees it (U-60).
+struct TextModeAnimation: Identifiable {
+    let id: String
+    let name: String
+}
+
+/// One macro run's result as the SwiftUI layer sees it (U-59).
+struct MacroRunSummary {
+    let outcomeText: String
+    let stepsUsed: Int
+    let logLines: [String]
+    let errorText: String?
+}
+
+/// One registered `on chat` / `on im` callback as the console shows it (U-59).
+struct MacroCallbackSummary: Identifiable {
+    let kind: String
+    let fromText: String
+    let commandWord: String
+    let sourceText: String
+    var id: String { "\(kind)|\(fromText)|\(commandWord)" }
+}
+
+/// Failures the inventory store can report before the base is involved.
+enum InventoryBridgeError: LocalizedError {
+    case noSession
+    case noTrashFolder
+    case noViewerAssetCap
+    case badCapUrl
+    case notecardFetchFailed(Int)
+    case invalidCreatedFolderId
+    case notecardSaveUnavailable
+
+    var errorDescription: String? {
+        switch self {
+        case .noSession:
+            return "Not connected to Second Life"
+        case .noTrashFolder:
+            return "This grid has no Trash folder."
+        case .noViewerAssetCap:
+            return "This region does not offer the ViewerAsset capability."
+        case .badCapUrl:
+            return "The ViewerAsset capability URL is not usable."
+        case .notecardFetchFailed(let status):
+            return "Could not download notecard (HTTP \(status))."
+        case .invalidCreatedFolderId:
+            return "The service did not return a new folder ID."
+        case .notecardSaveUnavailable:
+            return "Notecard saving needs the base UpdateNotecardAgentInventory verbs — not yet available on iOS."
+        }
+    }
+}
+
+/// Failures the asset-upload store can report before the base is involved.
+enum AssetUploadBridgeError: LocalizedError {
+    case noSession
+    case noUploadCapability
+    case baseVerbMissing
+
+    var errorDescription: String? {
+        switch self {
+        case .noSession:
+            return "Not connected to Second Life"
+        case .noUploadCapability:
+            return "This region does not offer asset uploads."
+        case .baseVerbMissing:
+            return "Asset upload is not available in this build yet (the shared core has no upload verbs)."
+        }
+    }
+}
+
+// MARK: - SessionLifecycleStore
+
+@MainActor
+@Observable
+final class SessionLifecycleStore {
+    /// Preference keys shared with LoginView and UserDefaults.
+    enum Prefs {
+        static let gridKey = "linkpoint.gridKey"
+        static let rememberedName = "linkpoint.rememberedName"
+        static let rememberName = "linkpoint.rememberName"
+        static let startLocation = "linkpoint.startLocation"
+        static let shadowDetail = "linkpoint.shadowDetail"
+    }
+
+    private(set) var state: LoginState = .idle
+    private(set) var backgroundSessionSettings: BackgroundSessionPolicy.Settings = BackgroundSessionSettingsStore.load()
+    private(set) var isAutoReconnecting: Bool = false
+    private(set) var reconnectingStatusText: String = BackgroundSessionPolicy.statusReconnecting
+    private(set) var reconnectingAttempt: Int = 0
+    private(set) var lastGridKey: String
+    private(set) var rememberedName: String
+    private(set) var rememberName: Bool
+    private(set) var startLocation: String
+    private(set) var savedProfiles: [LoginProfile] = []
+    private(set) var pendingLoginDestination: SlurlDestination?
+    private(set) var sessionCapabilities: [String: String] = [:]
+
+    // Diagnostics & bug reporting state
+    private(set) var diagnosticsPendingReports: [BugReport] = []
+    private(set) var diagnosticsPendingCount: Int = 0
+    private(set) var diagnosticsLastFlush: String = "Never flushed"
+    private(set) var diagnosticsPendingCrashPrompt: BugReport?
+    private(set) var diagnosticsCrashCount: Int = 0
+    private(set) var diagnosticsSentReportIds: [String] = []
+    private(set) var diagnosticsAutoSend: Bool = DiagnosticsSettings.autoSend
+    private(set) var diagnosticsEndpointOverride: String = DiagnosticsSettings.endpointOverride
+
+    private var criticalMessageSeenGridKey: String?
+    private let defaults: UserDefaults
+
+    // Coordinator hooks (wired by SessionBridge)
+    @ObservationIgnored var onLogoutRequested: (() -> Void)?
+    @ObservationIgnored var onReconnectRequested: ((_ password: String?, _ mfaToken: String) -> Void)?
+    @ObservationIgnored var onQueueInSessionTeleport: ((SlurlDestination) -> Void)?
+    @ObservationIgnored var onSceneBecameActive: (() -> Void)?
+    @ObservationIgnored var onScenePhaseChanged: ((ScenePhase) -> Void)?
+    @ObservationIgnored var onCapabilitiesChanged: (([String: String]) -> Void)?
+    @ObservationIgnored var onBackgroundSessionSettingsChanged: ((BackgroundSessionPolicy.Settings) -> Void)?
+    @ObservationIgnored var onSwitchSavedAccount: (() -> Void)?
+#if canImport(linkpoint_base)
+    @ObservationIgnored var onLoginRequested: ((linkpoint_base.Grid, String, String, String, String, Bool, Bool) -> Void)?
+#endif
+
+    /// The session backing the connected shell, preserved across
+    /// `.connected` and `.disconnected` recovery states so SwiftUI
+    /// keeps `ConnectedView` / `DockedSessionHost` mounted without
+    /// tearing down view identity.
+    var activeShellSession: ConnectedSession? {
+        switch state {
+        case .connected(let session):
+            return session
+        case .disconnected(let disconnected):
+            return disconnected.session
+        default:
+            return nil
+        }
+    }
+
+    /// Whether a live connected session is active right now.
+    var hasLiveSession: Bool {
+        if case .connected = state { return true }
+        return false
+    }
+
+    /// Display name of the currently signed-in avatar, or nil while logged out.
+    var signedInDisplayName: String? {
+        if case .connected(let session) = state {
+            return session.displayName
+        }
+        return nil
+    }
+
+    /// Canonical UUID of the signed-in avatar, or nil while logged out.
+    var selfId: UUID? {
+        if case .connected(let session) = state {
+            return UUID(uuidString: session.agentId)
+        }
+        return nil
+    }
+
+    /// Currently active account tuple when remembered, for pre-login preferences.
+    var rememberedAccount: (gridKey: String, name: String)? {
+        guard rememberName else { return nil }
+        let trimmed = rememberedName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        return (gridKey: lastGridKey, name: trimmed)
+    }
+
+    static func migratedGridKey(_ key: String) -> String {
+        key == LocalRegion.legacyMockKey ? LocalRegion.gridKey : key
+    }
+
+    static var viewerVersion: String { installedAppVersion() }
+
+#if canImport(UIKit)
+    let updates = AppUpdateController()
+#endif
+    let launchModals = LaunchModalCoordinator()
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        let storedGridKey = defaults.string(forKey: Prefs.gridKey) ?? "agni"
+        let migrated = Self.migratedGridKey(storedGridKey)
+        self.lastGridKey = migrated
+        if migrated != storedGridKey {
+            defaults.set(migrated, forKey: Prefs.gridKey)
+        }
+        self.rememberedName = defaults.string(forKey: Prefs.rememberedName) ?? ""
+        self.rememberName = defaults.bool(forKey: Prefs.rememberName)
+        self.startLocation = defaults.string(forKey: Prefs.startLocation) ?? "last"
+        self.savedProfiles = LoginProfileStore.load()
+    }
+
+    // MARK: - Login State Transitions
+
+    func updateState(_ newState: LoginState) {
+        state = newState
+    }
+
+    func updateConnectedRegionName(_ regionName: String?) {
+        guard case .connected(let current) = state else { return }
+        guard current.regionName != regionName else { return }
+        state = .connected(ConnectedSession(
+            agentId: current.agentId,
+            sessionId: current.sessionId,
+            displayName: current.displayName,
+            regionName: regionName
+        ))
+    }
+
+    func noteCriticalMessageSeen(forGridKey gridKey: String) {
+        criticalMessageSeenGridKey = gridKey
+    }
+
+    func criticalMessageSeen(forGridKey gridKey: String) -> Bool {
+        criticalMessageSeenGridKey == gridKey
+    }
+
+    func persistLoginSuccessPrefs(gridKey: String, name: String, start: String) {
+        defaults.set(gridKey, forKey: Prefs.gridKey)
+        defaults.set(rememberName, forKey: Prefs.rememberName)
+        defaults.set(start, forKey: Prefs.startLocation)
+        defaults.set(rememberName ? name : "", forKey: Prefs.rememberedName)
+        lastGridKey = gridKey
+        rememberedName = rememberName ? name : ""
+        startLocation = start
+        if rememberName, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            recordSavedAccount(gridKey: gridKey, name: name, start: start)
+        }
+    }
+
+#if canImport(linkpoint_base)
+    func login(
+        grid: linkpoint_base.Grid,
+        name: String,
+        password: String,
+        start: String,
+        mfaToken: String,
+        rememberName: Bool? = nil,
+        allowInsecureHTTP: Bool = false
+    ) {
+        onLoginRequested?(grid, name, password, start, mfaToken, rememberName ?? self.rememberName, allowInsecureHTTP)
+    }
+#endif
+
+    func logout() {
+        onLogoutRequested?()
+    }
+
+    func reconnectSession(password: String? = nil, mfaToken: String = "") {
+        onReconnectRequested?(password, mfaToken)
+    }
+
+    // MARK: - Capabilities (Reactive StateFlow Feed)
+
+    func applyCapabilities(_ capabilities: [String: String]) {
+        sessionCapabilities = capabilities
+        onCapabilitiesChanged?(capabilities)
+    }
+
+    // MARK: - Saved Accounts
+
+    func setRememberName(_ value: Bool) {
+        rememberName = value
+        defaults.set(value, forKey: Prefs.rememberName)
+    }
+
+    func recordSavedAccount(gridKey: String, name: String, start: String) {
+        let profile = LoginProfile.sanitized(
+            name: name, gridKey: gridKey, customUrl: "", start: start,
+            lastLoginMs: Int64(Date().timeIntervalSince1970 * 1000)
+        )
+        savedProfiles = upsertLoginProfile(savedProfiles, profile)
+        LoginProfileStore.save(savedProfiles)
+    }
+
+    func removeSavedAccount(_ profile: LoginProfile) {
+        savedProfiles = removeLoginProfile(savedProfiles, name: profile.name, gridKey: profile.gridKey)
+        LoginProfileStore.save(savedProfiles)
+    }
+
+    func switchToSavedAccount(_ profile: LoginProfile) {
+        onSwitchSavedAccount?()
+        defaults.set(profile.gridKey, forKey: Prefs.gridKey)
+        defaults.set(profile.name, forKey: Prefs.rememberedName)
+        defaults.set(true, forKey: Prefs.rememberName)
+        defaults.set(profile.start, forKey: Prefs.startLocation)
+        rememberName = true
+        lastGridKey = profile.gridKey
+        rememberedName = profile.name
+        startLocation = profile.start
+        if hasLiveSession {
+            logout()
+        } else if state != .idle {
+            state = .idle
+        }
+    }
+
+    // MARK: - Background Session Policy (gap G-426-3)
+
+    func setAutoReconnect(_ value: Bool) {
+        var next = backgroundSessionSettings
+        next.autoReconnect = value
+        applyBackgroundSessionSettings(next)
+    }
+
+    func setNotifyImGroup(_ value: Bool) {
+        var next = backgroundSessionSettings
+        next.notifyImGroup = value
+        applyBackgroundSessionSettings(next)
+    }
+
+    func setNotifyLocalChat(_ value: Bool) {
+        var next = backgroundSessionSettings
+        next.notifyLocalChat = value
+        applyBackgroundSessionSettings(next)
+    }
+
+    func setKeepConnection(_ value: Bool) {
+        var next = backgroundSessionSettings
+        next.keepConnection = value
+        applyBackgroundSessionSettings(next)
+    }
+
+    private func applyBackgroundSessionSettings(_ next: BackgroundSessionPolicy.Settings) {
+        backgroundSessionSettings = next
+        onBackgroundSessionSettingsChanged?(next)
+    }
+
+    func applyReloginState(active: Bool, statusText: String, attempt: Int) {
+        isAutoReconnecting = active
+        reconnectingStatusText = statusText
+        reconnectingAttempt = attempt
+    }
+
+    // MARK: - SLurl Deep Links
+
+    @discardableResult
+    func handleExternalSlurl(_ rawUri: String) -> Bool {
+        guard let dest = SlurlParser.parseUrl(rawUri) else { return false }
+        AutoBugReporter.shared.recordBreadcrumb(
+            category: "slurl",
+            message: "External SLurl received: \(dest.toDisplayLabel())"
+        )
+        switch state {
+        case .idle, .failed, .needsMfa:
+            if let key = SlurlParser.matchKnownGridKey(dest.gridHost) {
+                defaults.set(key, forKey: Prefs.gridKey)
+                lastGridKey = key
+            }
+            defaults.set(dest.toStartLocationUri(), forKey: Prefs.startLocation)
+            startLocation = dest.toStartLocationUri()
+            pendingLoginDestination = dest
+            return true
+        case .working, .connected, .disconnected:
+            onQueueInSessionTeleport?(dest)
+            return true
+        }
+    }
+
+    func consumePendingLoginDestination() {
+        pendingLoginDestination = nil
+    }
+
+    // MARK: - Scene Lifecycle
+
+    func scenePhaseChanged(_ phase: ScenePhase) {
+        onScenePhaseChanged?(phase)
+        if phase == .active {
+            onSceneBecameActive?()
+        }
+    }
+
+    // MARK: - Diagnostics & Bug Reporting
+
+    func refreshDiagnosticsState() {
+        diagnosticsPendingReports = DiagnosticsReporter.shared.pendingReports()
+        diagnosticsPendingCount = DiagnosticsReporter.shared.pendingCount
+        diagnosticsLastFlush = DiagnosticsReporter.shared.lastFlushDescription
+        diagnosticsPendingCrashPrompt = AutoBugReporter.shared.pendingCrashPrompt
+        diagnosticsCrashCount = diagnosticsPendingReports.filter { $0.kind == .crash }.count
+        diagnosticsSentReportIds = AutoBugReporter.shared.sentReportIds
+    }
+
+    func dismissCrashPrompt(reportId: String? = nil) {
+        AutoBugReporter.shared.dismissCrashPrompt(reportId)
+        refreshDiagnosticsState()
+    }
+
+    func reopenCrashPrompt(reportId: String) {
+        AutoBugReporter.shared.reopenCrashPrompt(reportId)
+        refreshDiagnosticsState()
+    }
+
+    func sendCrashReportToGitHub(
+        report: BugReport,
+        additionalNotes: String = "",
+        urlOpener: ((URL) -> Void)? = nil
+    ) -> (payload: GitHubIssuePayload, launched: Bool) {
+        let result = AutoBugReporter.shared.sendBugReportToGitHub(
+            report: report, additionalNotes: additionalNotes, urlOpener: urlOpener
+        )
+        refreshDiagnosticsState()
+        return result
+    }
+
+    func createAndSendManualBugReportToGitHub(
+        summary: String,
+        notes: String,
+        urlOpener: ((URL) -> Void)? = nil
+    ) -> (payload: GitHubIssuePayload, launched: Bool)? {
+        let result = AutoBugReporter.shared.createAndSendManualBugReportToGitHub(
+            summary: summary, notes: notes, urlOpener: urlOpener
+        )
+        refreshDiagnosticsState()
+        return result
+    }
+
+    func flushBugReports() {
+        Task { @MainActor [weak self] in
+            _ = await DiagnosticsReporter.shared.flush()
+            self?.refreshDiagnosticsState()
+        }
+    }
+
+    func flushBugReportsIfAutoSend() {
+        guard AutoBugReporter.shouldAutoUpload() else { return }
+        flushBugReports()
+    }
+
+    func captureManualBugReport(title: String, detail: String) {
+        _ = DiagnosticsReporter.shared.capture(kind: .manual, title: title, detail: detail)
+        refreshDiagnosticsState()
+        flushBugReports()
+    }
+
+    func setDiagnosticsAutoSend(_ value: Bool) {
+        DiagnosticsSettings.autoSend = value
+        diagnosticsAutoSend = value
+    }
+
+    func setDiagnosticsEndpointOverride(_ value: String) {
+        DiagnosticsSettings.endpointOverride = value
+        diagnosticsEndpointOverride = value
+    }
+
+    // MARK: - Logout Reset
+
+    func resetForLogout() {
+        sessionCapabilities = [:]
+        state = .idle
+    }
+}

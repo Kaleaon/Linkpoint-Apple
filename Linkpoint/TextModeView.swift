@@ -33,7 +33,9 @@
 import SwiftUI
 
 struct TextModeView: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(TeleportStore.self) private var teleportStore
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.dismiss) private var dismiss
 
     @State private var objects: [TextModeObject] = []
@@ -109,9 +111,9 @@ struct TextModeView: View {
     private var settingsSection: some View {
         Section {
             Toggle("Skip scene-asset downloads", isOn: Binding(
-                get: { bridge.textModePreferences.noAssetFetch },
+                get: { socialChatStore.textModePreferences.noAssetFetch },
                 set: { newValue in
-                    bridge.updateTextModePreferences(
+                    socialChatStore.updateTextModePreferences(
                         TextModePreferences(noAssetFetch: newValue)
                     )
                     status = newValue
@@ -219,18 +221,18 @@ struct TextModeView: View {
     }
 
     private func touchObject(_ object: TextModeObject) {
-        bridge.touchObject(localId: object.localId)
+        commerceInventoryStore.touchObject(localId: object.localId)
         status = "Touched object \(object.localId)."
     }
 
     private func grabObject(_ object: TextModeObject) {
-        bridge.grabObject(localId: object.localId)
+        commerceInventoryStore.grabObject(localId: object.localId)
         selectedLocalId = object.localId
         status = "Grabbed object \(object.localId). Release it below, or move it with the controls in the next section."
     }
 
     private func releaseObject(_ object: TextModeObject) {
-        bridge.releaseGrab(localId: object.localId)
+        commerceInventoryStore.releaseGrab(localId: object.localId)
         if selectedLocalId == object.localId { selectedLocalId = nil }
         status = "Released object \(object.localId)."
     }
@@ -291,7 +293,7 @@ struct TextModeView: View {
     /// `Not connected` line.
     private var markersSection: some View {
         Section("Markers") {
-            if let snapshot = bridge.minimapSnapshot {
+            if let snapshot = teleportStore.minimapSnapshot {
                 if let row = snapshot.waypointRowText() {
                     Text(row)
                         .accessibilityLabel("Waypoint: \(row)")
@@ -325,7 +327,7 @@ struct TextModeView: View {
                 Stepper("Y: \(moveY, specifier: "%.2f")", value: $moveY, in: -256...256, step: 0.5)
                 Stepper("Z: \(moveZ, specifier: "%.2f")", value: $moveZ, in: 0...4096, step: 0.5)
                 Button("Move grabbed object \(selectedLocalId)") {
-                    let moved = bridge.moveGrabbedObject(
+                    let moved = commerceInventoryStore.moveGrabbedObject(
                         localId: selectedLocalId,
                         offset: [0, 0, 0],
                         position: [Float(moveX), Float(moveY), Float(moveZ)],
@@ -362,7 +364,7 @@ struct TextModeView: View {
                     status = "Give the landmark a name first."
                     return
                 }
-                let created = bridge.createLandmark(name: name, description: landmarkDescription)
+                let created = commerceInventoryStore.createLandmark(name: name, description: landmarkDescription)
                 if created {
                     status = "Landmark “\(name)” requested — its id is assigned by the simulator and appears here after the next inventory fetch."
                     landmarkName = ""
@@ -382,7 +384,7 @@ struct TextModeView: View {
                     Text(landmark.name)
                     Spacer()
                     Button("Teleport") {
-                        bridge.teleportToLandmark(id: landmark.id)
+                        commerceInventoryStore.teleportToLandmark(id: landmark.id)
                         status = "Teleporting to “\(landmark.name)”."
                     }
                     .buttonStyle(.bordered)
@@ -399,7 +401,7 @@ struct TextModeView: View {
 
     private var gesturesSection: some View {
         Section {
-            if bridge.textModePreferences.noAssetFetch {
+            if socialChatStore.textModePreferences.noAssetFetch {
                 Text("Gesture play needs the asset fetch — turn “Skip scene-asset downloads” off to play a gesture.")
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
@@ -414,7 +416,7 @@ struct TextModeView: View {
                     Text(gesture.name)
                     Spacer()
                     Button("Play") {
-                        let played = bridge.playGesture(itemId: gesture.id)
+                        let played = commerceInventoryStore.playGesture(itemId: gesture.id)
                         status = played
                             ? "Playing gesture “\(gesture.name)”."
                             : "Could not play “\(gesture.name)” — the asset fetch did not start (text mode may be on, or the region has not answered the ViewerAsset capability yet)."
@@ -441,14 +443,14 @@ struct TextModeView: View {
                     Text(animation.name)
                     Spacer()
                     Button("Start") {
-                        bridge.startAnimation(id: animation.id)
+                        commerceInventoryStore.startAnimation(id: animation.id)
                         status = "Started animation “\(animation.name)”."
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                     .accessibilityLabel("Start animation \(animation.name)")
                     Button("Stop") {
-                        bridge.stopAnimation(id: animation.id)
+                        commerceInventoryStore.stopAnimation(id: animation.id)
                         status = "Stopped animation “\(animation.name)”."
                     }
                     .buttonStyle(.bordered)
@@ -457,7 +459,7 @@ struct TextModeView: View {
                 }
             }
             Button("Stop all animations", role: .destructive) {
-                bridge.stopAllAnimations()
+                commerceInventoryStore.stopAllAnimations()
                 status = "Stopped all animations."
             }
             .buttonStyle(.bordered)
@@ -472,17 +474,17 @@ struct TextModeView: View {
         Section {
             HStack(spacing: 12) {
                 Button("Sit on ground") {
-                    bridge.sitOnGround()
+                    commerceInventoryStore.sitOnGround()
                     status = "Sitting on the ground."
                 }
                 .buttonStyle(.bordered)
                 Button("Stand up") {
-                    bridge.standUp()
+                    commerceInventoryStore.standUp()
                     status = "Standing up."
                 }
                 .buttonStyle(.bordered)
                 Button("Teleport home") {
-                    bridge.teleportHome()
+                    commerceInventoryStore.teleportHome()
                     status = "Teleporting home."
                 }
                 .buttonStyle(.bordered)
@@ -498,10 +500,10 @@ struct TextModeView: View {
     // MARK: - Refresh
 
     private func refresh() {
-        objects = bridge.nearbyObjects()
-        landmarks = bridge.landmarks()
-        gestures = bridge.gestures()
-        animations = bridge.animations()
+        objects = commerceInventoryStore.nearbyObjects()
+        landmarks = commerceInventoryStore.landmarks()
+        gestures = commerceInventoryStore.gestures()
+        animations = commerceInventoryStore.animations()
         if selectedLocalId != nil && !objects.contains(where: { $0.localId == selectedLocalId }) {
             selectedLocalId = nil
         }

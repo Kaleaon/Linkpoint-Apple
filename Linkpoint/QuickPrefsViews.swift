@@ -311,7 +311,8 @@ enum QuickPrefsMath {
 /// Android's `tool_panel_close` provides — T20 records that Android
 /// has no swipe/outside-tap dismissal, and neither is invented here).
 struct QuickPrefsView: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(\.dismiss) private var dismiss
 
     // Movement chips read the 338-staged store directly (the store
@@ -355,9 +356,9 @@ struct QuickPrefsView: View {
         .onAppear {
             movementStyle = MovementPreferences.controlStyle()
             joystickAxis = MovementPreferences.horizontalMode()
-            hoverDraft = Double(bridge.quickPrefsHoverHeight)
-            drawDistanceDraft = Double(bridge.drawDistance)
-            complexityDraft = Double(bridge.quickPrefsMaxAvatarComplexity)
+            hoverDraft = Double(renderingSettingsStore.quickPrefsHoverHeight)
+            drawDistanceDraft = Double(renderingSettingsStore.drawDistance)
+            complexityDraft = Double(renderingSettingsStore.quickPrefsMaxAvatarComplexity)
         }
     }
 
@@ -369,11 +370,11 @@ struct QuickPrefsView: View {
             HStack(spacing: 8) {
                 ForEach(PresenceStatus.allCases, id: \.self) { status in
                     Button(status.shortLabel) {
-                        bridge.setPresenceStatus(status)
+                        socialChatStore.setPresenceStatus(status)
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
-                    .tint(bridge.presenceConfig.status == status ? .accentColor : nil)
+                    .tint(socialChatStore.presenceConfig.status == status ? .accentColor : nil)
                     .accessibilityIdentifier("quick_prefs_presence_\(status.rawValue.lowercased())")
                 }
             }
@@ -394,7 +395,7 @@ struct QuickPrefsView: View {
                 ForEach(MovementControlStyle.allCases, id: \.self) { style in
                     Button(style.shortLabel) {
                         movementStyle = style
-                        bridge.setMovementControlStyle(style)
+                        renderingSettingsStore.setMovementControlStyle(style)
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
@@ -418,13 +419,13 @@ struct QuickPrefsView: View {
                 }
             }
             Toggle("Always Run", isOn: Binding(
-                get: { bridge.quickPrefsAlwaysRun },
-                set: { bridge.setQuickPrefsAlwaysRun($0) }
+                get: { renderingSettingsStore.quickPrefsAlwaysRun },
+                set: { renderingSettingsStore.setQuickPrefsAlwaysRun($0) }
             ))
             .accessibilityIdentifier("quick_prefs_always_run")
             Toggle("Flight Mode", isOn: Binding(
-                get: { bridge.quickPrefsIsFlying },
-                set: { bridge.setQuickPrefsFlying($0) }
+                get: { renderingSettingsStore.quickPrefsIsFlying },
+                set: { renderingSettingsStore.setQuickPrefsFlying($0) }
             ))
             .accessibilityIdentifier("quick_prefs_fly")
             // Hover Height (spec §3.4): slider + Reset.
@@ -433,7 +434,7 @@ struct QuickPrefsView: View {
                 Spacer()
                 Button("Reset 0.00m") {
                     hoverDraft = 0
-                    bridge.setQuickPrefsHoverHeight(0, syncImmediately: true)
+                    renderingSettingsStore.setQuickPrefsHoverHeight(0, syncImmediately: true)
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
@@ -451,7 +452,7 @@ struct QuickPrefsView: View {
                         // grid-sync path, not to this persist.
                         let snapped = QuickPrefsMath.snapHover(Float(hoverDraft))
                         hoverDraft = Double(snapped)
-                        bridge.setQuickPrefsHoverHeight(snapped, syncImmediately: false)
+                        renderingSettingsStore.setQuickPrefsHoverHeight(snapped, syncImmediately: false)
                     }
                 }
             )
@@ -470,8 +471,8 @@ struct QuickPrefsView: View {
                 Button("Reset") {
                     // T2: Reset is NOT Rear — it applies the Rear
                     // View preset and forces the highlight to Rear.
-                    _ = bridge.applyQuickCameraPreset(.rear)
-                    bridge.quickPrefsCameraPreset = .rear
+                    _ = renderingSettingsStore.applyQuickCameraPreset(.rear)
+                    renderingSettingsStore.quickPrefsCameraPreset = .rear
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
@@ -482,21 +483,21 @@ struct QuickPrefsView: View {
                 HStack(spacing: 6) {
                     ForEach(QuickCameraPreset.allCases, id: \.self) { preset in
                         Button(preset.label) {
-                            _ = bridge.applyQuickCameraPreset(preset)
+                            _ = renderingSettingsStore.applyQuickCameraPreset(preset)
                             // T4: the highlight is local state, never
                             // read back from the rig.
-                            bridge.quickPrefsCameraPreset = preset
+                            renderingSettingsStore.quickPrefsCameraPreset = preset
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
-                        .tint(bridge.quickPrefsCameraPreset == preset ? .accentColor : nil)
+                        .tint(renderingSettingsStore.quickPrefsCameraPreset == preset ? .accentColor : nil)
                         .accessibilityIdentifier(preset.testTag)
                     }
                 }
             }
             // Overhead / Mouselook have no iOS application path yet —
             // say so in the UI rather than shipping a silent no-op.
-            if bridge.quickPrefsCameraPreset == .overhead || bridge.quickPrefsCameraPreset == .mouselook {
+            if renderingSettingsStore.quickPrefsCameraPreset == .overhead || renderingSettingsStore.quickPrefsCameraPreset == .mouselook {
                 Text("This preset is recorded for now — it applies once the camera rig leg lands.")
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
@@ -513,11 +514,11 @@ struct QuickPrefsView: View {
                 HStack(spacing: 6) {
                     ForEach(QuickSkyPreset.allCases, id: \.self) { preset in
                         Button(preset.label) {
-                            bridge.applyQuickSkyPreset(preset)
+                            renderingSettingsStore.applyQuickSkyPreset(preset)
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
-                        .tint(bridge.quickPrefsSkyPreset == preset ? .accentColor : nil)
+                        .tint(renderingSettingsStore.quickPrefsSkyPreset == preset ? .accentColor : nil)
                         .accessibilityIdentifier(preset.testTag)
                     }
                 }
@@ -552,7 +553,7 @@ struct QuickPrefsView: View {
                         // than the persisted clamp (32–512); a stored
                         // 300 m reads back as 300 m while the thumb
                         // sits at its 256 max until moved.
-                        bridge.setDrawDistance(Int(drawDistanceDraft.rounded()))
+                        renderingSettingsStore.setDrawDistance(Int(drawDistanceDraft.rounded()))
                     }
                 }
             )
@@ -572,20 +573,20 @@ struct QuickPrefsView: View {
                         // T17: writes multiples of 5,000 only.
                         let quantised = QuickPrefsMath.quantiseComplexity(Float(complexityDraft))
                         complexityDraft = Double(quantised)
-                        bridge.setQuickPrefsMaxAvatarComplexity(quantised)
+                        renderingSettingsStore.setQuickPrefsMaxAvatarComplexity(quantised)
                     }
                 }
             )
             .accessibilityIdentifier("quick_prefs_max_complexity")
             .accessibilityValue(QuickPrefsMath.complexityLabel(Int(complexityDraft)))
             Toggle("Glow / Bloom", isOn: Binding(
-                get: { bridge.glowOn },
-                set: { bridge.setGlowOn($0) }
+                get: { renderingSettingsStore.glowOn },
+                set: { renderingSettingsStore.setGlowOn($0) }
             ))
             .accessibilityIdentifier("quick_prefs_glow")
             Toggle("Battery Saver (30 FPS)", isOn: Binding(
-                get: { bridge.graphicsRenderPreferences.batterySaverEnabled },
-                set: { bridge.setQuickPrefsBatterySaver($0) }
+                get: { renderingSettingsStore.graphicsRenderPreferences.batterySaverEnabled },
+                set: { renderingSettingsStore.setQuickPrefsBatterySaver($0) }
             ))
             .accessibilityIdentifier("quick_prefs_battery_saver")
             // T13: the effect (50%–72% scale + 30 FPS cap) is

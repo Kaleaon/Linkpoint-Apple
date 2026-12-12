@@ -42,7 +42,7 @@ import SwiftUI
 /// the logged-in account, and applied to the renderer on the next
 /// frame — no relog, no rebuild.
 struct LodSettingsView: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @State private var lodFactorDraft: Float = LodPreferences.defaultLodFactor
     @State private var drawDistanceDraft: Double = Double(LodPreferences.defaultDrawDistance)
     @State private var showLodDebugDraft: Bool = false
@@ -63,7 +63,7 @@ struct LodSettingsView: View {
                             value: $lodFactorDraft,
                             in: LodPreferences.minLodFactor...LodPreferences.maxLodFactor,
                             step: 0.01,
-                            onEditingChanged: { _ in bridge.setLodFactor(lodFactorDraft) }
+                            onEditingChanged: { _ in renderingSettingsStore.setLodFactor(lodFactorDraft) }
                         )
                         .accessibilityLabel("L O D factor")
                         .accessibilityValue(LodDebugFormat.lodFactorText(lodFactorDraft))
@@ -73,7 +73,7 @@ struct LodSettingsView: View {
                     }
                     Button("RESET") {
                         lodFactorDraft = LodPreferences.defaultLodFactor
-                        bridge.setLodFactor(lodFactorDraft)
+                        renderingSettingsStore.setLodFactor(lodFactorDraft)
                     }
                     .accessibilityLabel("Reset L O D factor to 1.0")
                     // Avatar LOD factor (spec §3.2) — DISABLED until
@@ -109,7 +109,7 @@ struct LodSettingsView: View {
                             value: $drawDistanceDraft,
                             in: Double(LodPreferences.minDrawDistance)...Double(LodPreferences.maxDrawDistance),
                             step: 1,
-                            onEditingChanged: { _ in bridge.setDrawDistance(Int(drawDistanceDraft)) }
+                            onEditingChanged: { _ in renderingSettingsStore.setDrawDistance(Int(drawDistanceDraft)) }
                         )
                         .accessibilityLabel("Draw distance")
                         .accessibilityValue("\(Int(drawDistanceDraft)) metres")
@@ -125,7 +125,7 @@ struct LodSettingsView: View {
                 Section {
                     Toggle("Show LOD debug", isOn: $showLodDebugDraft)
                         .onChange(of: showLodDebugDraft) { _, newValue in
-                            bridge.setShowLodDebug(newValue)
+                            renderingSettingsStore.setShowLodDebug(newValue)
                         }
                         .accessibilityLabel("Show L O D debug overlay")
                     Text("A debug overlay, not a default HUD element. Telemetry verbosity does not toggle it — the two are independent.")
@@ -148,9 +148,9 @@ struct LodSettingsView: View {
                 // Load the live values into the draft — the bridge
                 // owns the persisted prefs; the draft is display state
                 // only, and every edit is saved immediately.
-                lodFactorDraft = bridge.lodFactor
-                drawDistanceDraft = Double(bridge.drawDistance)
-                showLodDebugDraft = bridge.showLodDebug
+                lodFactorDraft = renderingSettingsStore.lodFactor
+                drawDistanceDraft = Double(renderingSettingsStore.drawDistance)
+                showLodDebugDraft = renderingSettingsStore.showLodDebug
             }
             .linkpointSheetChrome(title: "LOD Settings")
     }

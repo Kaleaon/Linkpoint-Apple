@@ -75,7 +75,8 @@ import SwiftUI
 /// writes, simulates, or smooths.
 struct AssetStreamingView: View {
     var embeddedInNavigationStack: Bool = false
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
 
     /// "—" before the first real arrival (spec §3.2): nil is
     /// "no snapshot yet", never a measured zero.
@@ -89,7 +90,7 @@ struct AssetStreamingView: View {
         return "\(value)"
     }
 
-    private var snapshot: StreamingSnapshot? { bridge.streamingSnapshot }
+    private var snapshot: StreamingSnapshot? { renderingSettingsStore.streamingSnapshot }
 
     /// The card-level stale line (T17): "streaming data stale —
     /// last update Xs ago". Nil when the snapshot is fresh or
@@ -109,7 +110,7 @@ struct AssetStreamingView: View {
                     // inferred from the zeros. While the gate is on
                     // the pending rows show "—" — the queue is
                     // suppressed, not empty.
-                    if bridge.textModePreferences.noAssetFetch {
+                    if socialChatStore.textModePreferences.noAssetFetch {
                         Text("Asset fetching off (text mode — U-60)")
                             .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
@@ -232,7 +233,7 @@ struct AssetStreamingView: View {
                         Text("Priority queue, live reprioritization, on-demand, discard refinement, frame-budget pump, persistent cache, bandwidth adaptation, mesh LOD fetch — none live yet. A capability reads true only when it is live in the running build, never when it is specced.")
                             .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
-                        Text("Tick state: \(bridge.streamingTickStateLabel). The per-frame pump shares one tick with U-68's motion extrapolation; the renderer calls it once per rendered frame beside lp_motion_tick() when both base halves land.")
+                        Text("Tick state: \(renderingSettingsStore.streamingTickStateLabel). The per-frame pump shares one tick with U-68's motion extrapolation; the renderer calls it once per rendered frame beside lp_motion_tick() when both base halves land.")
                             .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
@@ -254,7 +255,7 @@ struct AssetStreamingView: View {
     /// Pending counts while the U-60 gate is on: nil ("—") —
     /// the queue is suppressed, not empty (spec §3.2).
     private func gateSuppressed(_ value: Int?) -> Int? {
-        bridge.textModePreferences.noAssetFetch ? nil : value
+        socialChatStore.textModePreferences.noAssetFetch ? nil : value
     }
 
     /// Top-waiting row (spec §3.1): asset id (short UUID) + kind

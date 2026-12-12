@@ -63,7 +63,7 @@ import UIKit
 /// `groupTarget`.
 struct GroupChatView: View {
     var embeddedInNavigationStack: Bool = false
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.locale) private var locale
     @State private var openGroupId: UUID?
     @State private var openGroupName = ""
@@ -92,18 +92,18 @@ struct GroupChatView: View {
             embeddedInNavigationStack: embeddedInNavigationStack
         )
         .onAppear {
-            bridge.refreshGroupChat()
-            if let target = bridge.groupTarget {
+            socialChatStore.refreshGroupChat()
+            if let target = socialChatStore.groupTarget {
                 openGroupId = target.id
                 openGroupName = target.name
-                bridge.consumeGroupTarget()
+                socialChatStore.consumeGroupTarget()
             }
         }
-        .onChange(of: bridge.groupTarget) { _, target in
+        .onChange(of: socialChatStore.groupTarget) { _, target in
             if let target {
                 openGroupId = target.id
                 openGroupName = target.name
-                bridge.consumeGroupTarget()
+                socialChatStore.consumeGroupTarget()
             }
         }
     }
@@ -112,24 +112,24 @@ struct GroupChatView: View {
 /// The group list: invitations first, then the merged
 /// conversations. Empty state mirrors the trunk's wording.
 private struct GroupConversationListView: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.locale) private var locale
     let onOpen: (UUID, String) -> Void
 
     private var conversations: [GroupConversationRow] {
         mergeGroupConversations(
-            memberships: bridge.groupMemberships,
-            activeSessionIds: bridge.groupChatSessions.map(\.id),
-            chatSessionIds: bridge.groupChatEntries.map(\.groupId),
-            notices: bridge.groupNotices
+            memberships: socialChatStore.groupMemberships,
+            activeSessionIds: socialChatStore.groupChatSessions.map(\.id),
+            chatSessionIds: socialChatStore.groupChatEntries.map(\.groupId),
+            notices: socialChatStore.groupNotices
         )
     }
 
     var body: some View {
         List {
-            if !bridge.groupChatInvites.isEmpty {
+            if !socialChatStore.groupChatInvites.isEmpty {
                 Section(AppLocalization.string(.groupChatSessionInvitations, locale: locale)) {
-                    ForEach(bridge.groupChatInvites) { invite in
+                    ForEach(socialChatStore.groupChatInvites) { invite in
                         GroupChatInviteRowView(invite: invite)
                     }
                 }
@@ -141,11 +141,11 @@ private struct GroupConversationListView: View {
                 ForEach(conversations) { conversation in
                     GroupConversationRowView(
                         conversation: conversation,
-                        lastMessage: bridge.groupChatEntries
+                        lastMessage: socialChatStore.groupChatEntries
                             .filter { $0.groupId == conversation.id }.last,
-                        isActive: bridge.groupChatSessions.contains { $0.id == conversation.id },
-                        noticeCount: bridge.groupNotices.filter { $0.groupId == conversation.id }.count,
-                        isSnoozed: bridge.isGroupSnoozed(groupId: conversation.id),
+                        isActive: socialChatStore.groupChatSessions.contains { $0.id == conversation.id },
+                        noticeCount: socialChatStore.groupNotices.filter { $0.groupId == conversation.id }.count,
+                        isSnoozed: socialChatStore.isGroupSnoozed(groupId: conversation.id),
                         onOpen: { onOpen(conversation.id, conversation.name) }
                     )
                 }
@@ -154,7 +154,7 @@ private struct GroupConversationListView: View {
         .listStyle(.plain)
         .accessibilityIdentifier("group_conversations_list")
         .refreshable {
-            bridge.refreshGroupChat()
+            socialChatStore.refreshGroupChat()
         }
     }
 }
@@ -239,7 +239,7 @@ private struct GroupConversationRowView: View {
 //  the protocol has no decline form for a session invitation,
 //  so dismiss sends nothing (the base's own comment).
 private struct GroupChatInviteRowView: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(SocialChatStore.self) private var socialChatStore
     let invite: GroupChatInviteRow
 
     var body: some View {
@@ -258,13 +258,13 @@ private struct GroupChatInviteRowView: View {
             }
             HStack(spacing: 10) {
                 Button("Join") {
-                    bridge.acceptGroupChatInvite(invite)
+                    socialChatStore.acceptGroupChatInvite(invite)
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
                 .frame(minHeight: 48)
                 Button("Dismiss") {
-                    bridge.dismissGroupChatInvite(invite)
+                    socialChatStore.dismissGroupChatInvite(invite)
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.large)
@@ -280,7 +280,7 @@ private struct GroupChatInviteRowView: View {
 /// and the composer. Opening the view starts the session lazily
 /// (the trunk's LaunchedEffect(gid)); leaving closes the view.
 private struct GroupSessionView: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(SocialChatStore.self) private var socialChatStore
     let groupId: UUID
     let groupName: String
     let onBack: () -> Void
@@ -289,20 +289,20 @@ private struct GroupSessionView: View {
     @State private var text = ""
 
     private var isActive: Bool {
-        bridge.groupChatSessions.contains { $0.id == groupId }
+        socialChatStore.groupChatSessions.contains { $0.id == groupId }
     }
 
     private var resolvedName: String {
-        bridge.groupMemberships.first { $0.id == groupId }?.name
+        socialChatStore.groupMemberships.first { $0.id == groupId }?.name
             ?? (groupName.isEmpty ? "—" : groupName)
     }
 
     private var lines: [GroupChatEntry] {
-        bridge.groupChatEntries.filter { $0.groupId == groupId }
+        socialChatStore.groupChatEntries.filter { $0.groupId == groupId }
     }
 
     private var sessionNotices: [GroupNoticeRow] {
-        bridge.groupNotices.filter { $0.groupId == groupId }
+        socialChatStore.groupNotices.filter { $0.groupId == groupId }
     }
 
     private var hasPendingNoticeAttachment: Bool {
@@ -347,23 +347,23 @@ private struct GroupSessionView: View {
                     // renders here while snoozed; only the notification
                     // surfaces go quiet.
                     Menu {
-                        if bridge.isGroupSnoozed(groupId: groupId) {
+                        if socialChatStore.isGroupSnoozed(groupId: groupId) {
                             Button("Turn snooze off") {
-                                bridge.unsnoozeGroup(groupId: groupId)
+                                socialChatStore.unsnoozeGroup(groupId: groupId)
                             }
                         } else {
                             Button("Snooze for 1 hour") {
-                                bridge.snoozeGroup(groupId: groupId, durationMs: GroupSnooze.oneHourMs)
+                                socialChatStore.snoozeGroup(groupId: groupId, durationMs: GroupSnooze.oneHourMs)
                             }
                             Button("Snooze for 8 hours") {
-                                bridge.snoozeGroup(groupId: groupId, durationMs: GroupSnooze.eightHoursMs)
+                                socialChatStore.snoozeGroup(groupId: groupId, durationMs: GroupSnooze.eightHoursMs)
                             }
                             Button("Snooze until I turn it back on") {
-                                bridge.snoozeGroup(groupId: groupId, durationMs: GroupSnooze.indefinite)
+                                socialChatStore.snoozeGroup(groupId: groupId, durationMs: GroupSnooze.indefinite)
                             }
                         }
                     } label: {
-                        Label(bridge.isGroupSnoozed(groupId: groupId) ? "Snoozed" : "Snooze", systemImage: "bell.slash")
+                        Label(socialChatStore.isGroupSnoozed(groupId: groupId) ? "Snoozed" : "Snooze", systemImage: "bell.slash")
                             .labelStyle(.titleAndIcon)
                     }
                     .buttonStyle(.bordered)
@@ -372,7 +372,7 @@ private struct GroupSessionView: View {
                     .accessibilityIdentifier("group_session_snooze_button")
                     if isActive {
                         Button("Leave") {
-                            bridge.leaveGroupChat(groupId: groupId)
+                            socialChatStore.leaveGroupChat(groupId: groupId)
                             onBack()
                         }
                         .buttonStyle(.bordered)
@@ -395,12 +395,12 @@ private struct GroupSessionView: View {
             GroupTranscriptView(lines: lines)
             GroupSessionComposerView(
                 hint: "Message \(resolvedName)",
-                onSend: { line in bridge.sendGroupChat(groupId: groupId, text: line) }
+                onSend: { line in socialChatStore.sendGroupChat(groupId: groupId, text: line) }
             )
         }
         .accessibilityIdentifier("group_session_view")
         .onAppear {
-            bridge.openGroupChat(groupId: groupId)
+            socialChatStore.openGroupChat(groupId: groupId)
         }
         .onChange(of: hasPendingNoticeAttachment) { _, pending in
             if pending { showNotices = true }
@@ -528,7 +528,8 @@ private struct GroupTranscriptView: View {
 /// (nearby avatars, friends, group-chat senders); tapping one
 /// completes the mention.
 private struct GroupSessionComposerView: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(SocialChatStore.self) private var socialChatStore
 
     let hint: String
     let onSend: (String) -> Bool
@@ -540,8 +541,8 @@ private struct GroupSessionComposerView: View {
             return []
         }
         return MentionCompletion.candidates(
-            prefix: prefix, names: bridge.mentionCandidateNames,
-            excluding: bridge.signedInDisplayName)
+            prefix: prefix, names: socialChatStore.mentionCandidateNames,
+            excluding: lifecycleStore.signedInDisplayName)
     }
 
     var body: some View {
@@ -678,7 +679,7 @@ struct GroupNoticeCardView: View {
 /// `respondToGroupNoticeAttachment` (dialog 33 / 34); the state
 /// shown is the shell-local one (the base keeps none).
 private struct GroupNoticeAttachmentView: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(SocialChatStore.self) private var socialChatStore
     let notice: GroupNoticeRow
 
     var body: some View {
@@ -707,14 +708,14 @@ private struct GroupNoticeAttachmentView: View {
             if notice.attachmentState == .available {
                 HStack(spacing: 8) {
                     Button("Save Attachment") {
-                        bridge.answerGroupNoticeAttachment(notice: notice, accept: true)
+                        socialChatStore.answerGroupNoticeAttachment(notice: notice, accept: true)
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
                     .frame(minHeight: 48)
                     .accessibilityIdentifier("notice_accept_attachment_\(notice.id.uuidString)")
                     Button("Decline") {
-                        bridge.answerGroupNoticeAttachment(notice: notice, accept: false)
+                        socialChatStore.answerGroupNoticeAttachment(notice: notice, accept: false)
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.large)
@@ -753,10 +754,10 @@ private extension GroupNoticeRow {
 /// have no banner UI yet (O82-3) and are filtered out by the
 /// bridge, never rendered as another kind.
 struct PendingOffersBannerView: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(SocialChatStore.self) private var socialChatStore
 
     var body: some View {
-        if let first = bridge.pendingOffers.first {
+        if let first = socialChatStore.pendingOffers.first {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
                     if first.assetTypeChip != nil {
@@ -779,8 +780,8 @@ struct PendingOffersBannerView: View {
                             .clipShape(RoundedRectangle(cornerRadius: 6))
                     }
                     Spacer()
-                    if bridge.pendingOffers.count > 1 {
-                        Text("1 of \(bridge.pendingOffers.count)")
+                    if socialChatStore.pendingOffers.count > 1 {
+                        Text("1 of \(socialChatStore.pendingOffers.count)")
                             .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -788,14 +789,14 @@ struct PendingOffersBannerView: View {
                 PendingOfferBodyView(offer: first)
                 HStack(spacing: 10) {
                     Button(first.acceptLabel) {
-                        bridge.acceptPendingOffer(first)
+                        socialChatStore.acceptPendingOffer(first)
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
                     .frame(minHeight: 48)
                     .accessibilityIdentifier("offer_accept_button")
                     Button("Decline") {
-                        bridge.declinePendingOffer(first)
+                        socialChatStore.declinePendingOffer(first)
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.large)
@@ -818,7 +819,7 @@ struct PendingOffersBannerView: View {
             let item = text.isEmpty ? assetTypeLabel(for: assetType) : text
             return "\(offer.badgeTitle) from \(sender): \(item)"
         case .groupInvite(_, let groupId, let fromName, _, _, _, _, _):
-            let groupName = bridge.groupMemberships.first { $0.id == groupId }?.name ?? "a group"
+            let groupName = socialChatStore.groupMemberships.first { $0.id == groupId }?.name ?? "a group"
             let sender = fromName.isEmpty ? "Unknown" : fromName
             return "\(offer.badgeTitle) to \(groupName) from \(sender)"
         case .lure(_, _, let fromName, let text):
@@ -840,7 +841,7 @@ struct PendingOffersBannerView: View {
 /// invitations name the group + the inviter + the fee badge +
 /// the message; lures and friend requests are one line.
 private struct PendingOfferBodyView: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(SocialChatStore.self) private var socialChatStore
     let offer: PendingOfferRow
 
     var body: some View {
@@ -860,7 +861,7 @@ private struct PendingOfferBodyView: View {
             // The invited group's resolved name, or "—" when the
             // membership list does not know it yet — the trunk's
             // rule (its resolveGroupNameOrNull falls back to "—").
-            Text(bridge.groupMemberships.first { $0.id == groupId }?.name ?? "—")
+            Text(socialChatStore.groupMemberships.first { $0.id == groupId }?.name ?? "—")
                 .linkpointFont(.headline)
                 .fontWeight(.bold)
                 .linkpointHeading(.h3)

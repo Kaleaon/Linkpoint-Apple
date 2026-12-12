@@ -27,7 +27,7 @@ import SwiftUI
 /// The docked-layout setting pane: one Toggle, the trunk's
 /// description in its words, and the applied status line.
 struct DockedLayoutSettingsView: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @State private var dockedEnabled = DockedLayoutFlag.isEnabled()
     @State private var statusText: String?
 
@@ -53,7 +53,7 @@ struct DockedLayoutSettingsView: View {
                         .linkpointFont(.footnote)
                 }
                 Button("Log out", role: .destructive) {
-                    bridge.logout()
+                    lifecycleStore.logout()
                 }
                 .frame(minHeight: 44)
                 .accessibilityLabel("Log out")

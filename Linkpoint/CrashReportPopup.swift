@@ -479,7 +479,7 @@ struct CrashDetectedDialog: View {
     @State private var sharePayload: GitHubIssuePayload?
     @State private var launchFailed = false
     @State private var sendNotice: String?
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(\.openURL) private var openURL
 
     init(report: BugReport, onClose: @escaping () -> Void = {}) {
@@ -576,7 +576,7 @@ struct CrashDetectedDialog: View {
                             Button {
                                 AutoBugReporter.shared.uploadReportNow(reportId: report.id)
                                 AutoBugReporter.shared.dismissCrashPrompt(report.id)
-                                bridge.refreshDiagnosticsState()
+                                lifecycleStore.refreshDiagnosticsState()
                                 onClose()
                             } label: {
                                 Label("Upload", systemImage: "icloud.and.arrow.up")
@@ -589,7 +589,7 @@ struct CrashDetectedDialog: View {
                             Button("Copy Markdown") {
                                 UIPasteboard.general.string = currentPayload().fullMarkdown
                                 AutoBugReporter.shared.dismissCrashPrompt(report.id)
-                                bridge.refreshDiagnosticsState()
+                                lifecycleStore.refreshDiagnosticsState()
                                 onClose()
                             }
                             .frame(minHeight: 44)
@@ -597,7 +597,7 @@ struct CrashDetectedDialog: View {
                             Spacer()
                             Button("Not now") {
                                 AutoBugReporter.shared.dismissCrashPrompt(report.id)
-                                bridge.refreshDiagnosticsState()
+                                lifecycleStore.refreshDiagnosticsState()
                                 onClose()
                             }
                             .frame(minHeight: 44)
@@ -622,7 +622,7 @@ struct CrashDetectedDialog: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close") {
                         AutoBugReporter.shared.dismissCrashPrompt(report.id)
-                        bridge.refreshDiagnosticsState()
+                        lifecycleStore.refreshDiagnosticsState()
                         onClose()
                     }
                     .frame(minWidth: 44, minHeight: 44)
@@ -634,7 +634,7 @@ struct CrashDetectedDialog: View {
             // closes with it, so the prompt can never resurface.
             .sheet(item: $sharePayload, onDismiss: {
                 AutoBugReporter.shared.dismissCrashPrompt(report.id)
-                bridge.refreshDiagnosticsState()
+                lifecycleStore.refreshDiagnosticsState()
                 onClose()
             }) { payload in
                 CrashReportShareSheet(text: payload.fullMarkdown)
@@ -673,7 +673,7 @@ struct CrashDetectedDialog: View {
     /// be formed) surfaces the share fallback instead of
     /// silently dropping the report.
     private func sendToGitHub() {
-        let (payload, launched) = bridge.sendCrashReportToGitHub(
+        let (payload, launched) = lifecycleStore.sendCrashReportToGitHub(
             report: report, additionalNotes: notes,
             urlOpener: { url in openURL(url) })
         if launched {
