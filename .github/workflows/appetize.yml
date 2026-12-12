@@ -27,20 +27,67 @@ on:
       - "materials/**"
       - ".github/workflows/appetize.yml"
   pull_request:
-    paths:
-      - "Linkpoint/**"
-      - "LinkpointTests/**"
-      - "Package.swift"
-      - "scripts/**"
-      - "materials/**"
-      - ".github/workflows/appetize.yml"
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 jobs:
+  detect-changes:
+    name: Detect relevant changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      should_build: ${{ steps.filter.outputs.should_build }}
+    steps:
+      - name: Check out Linkpoint-Apple
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Determine whether macOS build is required
+        id: filter
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+
+          if [ "${EVENT_NAME}" != "pull_request" ]; then
+            echo "Non-PR event (${EVENT_NAME}); running full macOS build and tests."
+            echo "should_build=true" >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
+
+          CHANGED_FILES=$(git -c core.quotePath=false diff --no-renames --name-only "${BASE_SHA}...${HEAD_SHA}")
+          echo "Changed files in pull request:"
+          if [ -n "${CHANGED_FILES}" ]; then
+            printf '%s\n' "${CHANGED_FILES}"
+          else
+            echo "(none)"
+          fi
+
+          should_build="false"
+          if [ -n "${CHANGED_FILES}" ]; then
+            while IFS= read -r file; do
+              case "${file}" in
+                Linkpoint/*|LinkpointTests/*|Package.swift|scripts/*|materials/*|.github/workflows/appetize.yml)
+                  should_build="true"
+                  break
+                  ;;
+              esac
+            done <<< "${CHANGED_FILES}"
+          fi
+
+          echo "should_build=${should_build}"
+          echo "should_build=${should_build}" >> "${GITHUB_OUTPUT}"
+
   package:
     name: Build simulator .app, run tests, and zip for Appetize
+    needs: detect-changes
+    if: needs.detect-changes.outputs.should_build == 'true'
     runs-on: macos-15
     timeout-minutes: 60
     steps:
@@ -218,3 +265,39 @@ jobs:
           curl --fail-with-body --location --request POST "$URL" \
             --form "file=@build-appetize/Linkpoint.appetize.zip" \
             --form "platform=ios"
+
+  ci-gate:
+    name: CI gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: [detect-changes, package]
+    if: always()
+    steps:
+      - name: Verify required checks
+        shell: bash
+        env:
+          DETECT_RESULT: ${{ needs.detect-changes.result }}
+          SHOULD_BUILD: ${{ needs.detect-changes.outputs.should_build }}
+          PACKAGE_RESULT: ${{ needs.package.result }}
+        run: |
+          set -euo pipefail
+          echo "detect-changes result: ${DETECT_RESULT} (should_build=${SHOULD_BUILD})"
+          echo "package result: ${PACKAGE_RESULT}"
+
+          if [ "${DETECT_RESULT}" != "success" ]; then
+            echo "::error::detect-changes did not succeed (${DETECT_RESULT})."
+            exit 1
+          fi
+
+          if [ "${SHOULD_BUILD}" = "false" ] && [ "${PACKAGE_RESULT}" = "skipped" ]; then
+            echo "No build-impacting files changed; package job intentionally skipped."
+            exit 0
+          fi
+
+          if [ "${PACKAGE_RESULT}" = "success" ]; then
+            echo "package job succeeded."
+            exit 0
+          fi
+
+          echo "::error::package job did not succeed (${PACKAGE_RESULT})."
+          exit 1
