@@ -1,4 +1,8 @@
-@testable import Linkpoint
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
 
 // Cycle-462 iOS tests — Android PR #117A core
 // (c99b1162) streaming/CRC/buy vectors. No Xcode here,

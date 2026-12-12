@@ -1,4 +1,8 @@
-@testable import Linkpoint
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
 
 // Mirror cycle 429 (STAGED) — XCTest for GpuSkinningPolicy.
 // Apple proof pending: no Xcode in the staging sandbox.

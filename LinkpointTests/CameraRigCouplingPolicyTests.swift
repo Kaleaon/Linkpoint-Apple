@@ -4,7 +4,11 @@
 // eye-behind-head assertions are omitted (pose resolution is not in
 // this staged chunk; see LANDING-NOTE) — everything else mirrors.
 
-@testable import Linkpoint
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
 import XCTest
 
 final class CameraRigCouplingPolicyTests: XCTestCase {

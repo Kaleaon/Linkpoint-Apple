@@ -94,17 +94,12 @@ enum MovementDispatchConstants {
     static let keyTapTurnRad: Float = 0.08
 }
 
-// MARK: - AutoPilot state (trunk `core/model/AutoPilotState`, B346-2)
+// MARK: - AutoPilot state (canonical enum lives in RadarParity.swift)
 
-/// Shell mirror of the trunk's `AutoPilotState` (Idle / Following /
-/// WalkingTo). Base has no AutoPilot file at all (`f251ca87`), so the
-/// bridge holds this locally until the base exposes it (B346-2).
-/// Only `.idle` gates the no-input yaw dispatch (W1).
-enum AutoPilotState: Equatable {
-    case idle
-    case following
-    case walkingTo
-}
+// `AutoPilotState` (`.idle`, `.walkingTo(...)`, `.following(...)`) is
+// defined in `RadarParity.swift` and shared by `AutoPilotEngine`,
+// `SessionBridge.movementAutoPilotState`, and `MovementSessionApply`.
+// Only `.idle` gates the no-input yaw dispatch (W1).
 
 // MARK: - Locomotion snapshot (trunk `AoLocomotionState`, B346-3)
 

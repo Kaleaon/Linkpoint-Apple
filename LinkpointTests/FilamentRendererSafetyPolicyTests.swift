@@ -3,7 +3,11 @@
 // until landing (Joe's go-ahead on s896); Apple proof pending,
 // no Xcode.
 
-@testable import Linkpoint
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
 import XCTest
 
 final class FilamentRendererSafetyPolicyTests: XCTestCase {

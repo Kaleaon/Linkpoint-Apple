@@ -236,7 +236,7 @@ public enum McpControlCenterPolicy {
         "No agent tool calls recorded yet. Once an external MCP client connects locally or via the internet, every read, prompt, and tool call appears here."
 }
 
-extension String {
+extension StringProtocol {
     /// Kotlin isBlank(): empty or all-whitespace.
     var isBlank447: Bool {
         trimmingCharacters(in: .whitespacesAndNewlines).isEmpty

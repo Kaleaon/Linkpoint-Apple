@@ -1,4 +1,8 @@
-@testable import Linkpoint
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
 
 // Mirror cycle 454 (STAGED) — XCTest for PoseRiggedUnifyPolicy.
 // Android PR #112 ea17f1bc; Apple proof pending, UNVERIFIED-ON-APPLE.

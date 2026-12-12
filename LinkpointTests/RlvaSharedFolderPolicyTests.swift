@@ -1,4 +1,8 @@
-@testable import Linkpoint
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
 
 // Mirror cycle 456 (STAGED) — XCTest for
 // RlvaSharedFolderPolicy. No Xcode here: Apple proof

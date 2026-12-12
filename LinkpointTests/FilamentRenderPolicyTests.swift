@@ -15,7 +15,11 @@
 // the telemetry test uses "Filament (Metal)" where Android pins
 // "Filament (OpenGL ES)".
 
-@testable import Linkpoint
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
 import XCTest
 
 final class FilamentRenderPolicyTests: XCTestCase {

@@ -1,4 +1,8 @@
-@testable import Linkpoint
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
 
 // Cycle 422 staged XCTest cases — UNVERIFIED-ON-APPLE (no Xcode).
 import XCTest

@@ -1,4 +1,8 @@
-@testable import Linkpoint
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
 
 // Mirror cycle 417 (STAGED) — XCTest mirror of the Android
 // 087c87c7 CinematicLook contract. Runs at first Xcode build;

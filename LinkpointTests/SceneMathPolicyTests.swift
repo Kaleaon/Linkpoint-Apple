@@ -1,4 +1,8 @@
-@testable import Linkpoint
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
 
 // Cycle-459 iOS tests — 1:1 mirror of Android MathTest
 // (PR #116, 4ea36fc3; 6 tests). Landed cycle 460;

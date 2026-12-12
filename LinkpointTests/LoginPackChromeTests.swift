@@ -12,7 +12,11 @@
 // these run over the landed head on Appetize, like the
 // cycle-234 D220 proof (run 159, GREEN).
 
-@testable import Linkpoint
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
 import XCTest
 
 final class LoginPackChromeTests: XCTestCase {

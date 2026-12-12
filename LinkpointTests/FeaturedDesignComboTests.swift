@@ -12,7 +12,11 @@
 // hosted here — no Xcode in this sandbox; these run on the first
 // Xcode build / Appetize run over the landed head.
 
-@testable import Linkpoint
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
 import XCTest
 
 final class FeaturedDesignComboTests: XCTestCase {

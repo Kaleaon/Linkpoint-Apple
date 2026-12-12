@@ -8,7 +8,11 @@
 // reaching the bridge, sheet mount) are Appetize-verified, not
 // unit-tested — same split as cycles 340–343.
 
-@testable import Linkpoint
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
 import XCTest
 
 final class QuickPrefsTests: XCTestCase {

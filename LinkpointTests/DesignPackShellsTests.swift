@@ -9,7 +9,11 @@
 // Runs only once the staged files land (needs the Linkpoint
 // target + staged-349..352 files in the tree).
 
-@testable import Linkpoint
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
 import XCTest
 
 final class DesignPackShellsTests: XCTestCase {

@@ -13,7 +13,11 @@
 // The loop is @MainActor, so this class is too: `tick` and `pulse`
 // are called on the main actor, exactly as the bridge calls them.
 
-@testable import Linkpoint
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
 import XCTest
 
 @MainActor
@@ -363,27 +367,44 @@ final class MovementDispatchTests: XCTestCase {
     }
 
     func testAutoPilotCancelledByManualInput() {
+        let following = AutoPilotState.following(
+            targetId: UUID(),
+            targetName: "Resident",
+            distanceMetres: 5
+        )
         let applied = MovementSessionApply.apply(
             MovementControlState(forward: 1),
-            alwaysRun: false, currentAutoPilot: .following, isSeated: false
+            alwaysRun: false, currentAutoPilot: following, isSeated: false
         )
         XCTAssertEqual(applied.autoPilot, .idle)
     }
 
     func testAutoPilotNotCancelledByAutoPilotInput() {
+        let following = AutoPilotState.following(
+            targetId: UUID(),
+            targetName: "Resident",
+            distanceMetres: 5
+        )
         var state = MovementControlState(forward: 1)
         state.fromAutoPilot = true
         let applied = MovementSessionApply.apply(
-            state, alwaysRun: false, currentAutoPilot: .following, isSeated: false
+            state, alwaysRun: false, currentAutoPilot: following, isSeated: false
         )
-        XCTAssertEqual(applied.autoPilot, .following)
+        XCTAssertEqual(applied.autoPilot, following)
     }
 
     func testAutoPilotNotCancelledByZeroInput() {
-        let applied = MovementSessionApply.apply(
-            .zero, alwaysRun: false, currentAutoPilot: .walkingTo, isSeated: false
+        let walkingTo = AutoPilotState.walkingTo(
+            label: "Target",
+            targetX: 128,
+            targetY: 128,
+            targetZ: 25,
+            distanceMetres: 10
         )
-        XCTAssertEqual(applied.autoPilot, .walkingTo)
+        let applied = MovementSessionApply.apply(
+            .zero, alwaysRun: false, currentAutoPilot: walkingTo, isSeated: false
+        )
+        XCTAssertEqual(applied.autoPilot, walkingTo)
     }
 
     func testApplyCarriesBodyYaw() {
@@ -447,13 +468,13 @@ final class MovementDispatchTests: XCTestCase {
         // the direction. A signed mapping here would double-negate
         // TURN_RIGHT (this test pins the fix).
         XCTAssertEqual(
-            MovementPulseMapping.step(for: .turnLeft)?.orbitStepRad, 0.08, accuracy: 0.0001
+            MovementPulseMapping.step(for: .turnLeft)?.orbitStepRad ?? -1, 0.08, accuracy: 0.0001
         )
         XCTAssertEqual(
-            MovementPulseMapping.step(for: .turnRight)?.orbitStepRad, 0.08, accuracy: 0.0001
+            MovementPulseMapping.step(for: .turnRight)?.orbitStepRad ?? -1, 0.08, accuracy: 0.0001
         )
         XCTAssertEqual(
-            MovementPulseMapping.step(for: .moveForward)?.orbitStepRad, 0, accuracy: 0.0001
+            MovementPulseMapping.step(for: .moveForward)?.orbitStepRad ?? -1, 0, accuracy: 0.0001
         )
     }
 
@@ -486,7 +507,7 @@ final class MovementDispatchTests: XCTestCase {
         let (feed, sink, loop) = makeLoop()
         feed.movementAxes = WorldInputAxes(moveForward: 1)
         loop.tick(stepMs: 16)
-        XCTAssertEqual(sink.receceived.count, 1)
+        XCTAssertEqual(sink.received.count, 1)
         feed.movementAxes = WorldInputAxes()
         loop.tick(stepMs: 16)
         XCTAssertEqual(sink.received.count, 2)

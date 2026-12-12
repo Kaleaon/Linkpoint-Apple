@@ -1,4 +1,8 @@
-@testable import Linkpoint
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
 
 // XCTest mirror of BackgroundSessionVectors.py (cycle 426,
 // STAGED). Apple proof pending — no Xcode on this VM.

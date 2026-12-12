@@ -5,7 +5,11 @@
 // Landing blocked on s896 flag; no Xcode here — Apple proof
 // pending, UNVERIFIED-ON-APPLE.
 
-@testable import Linkpoint
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
 import XCTest
 
 final class SafeListRowPolicyTests: XCTestCase {

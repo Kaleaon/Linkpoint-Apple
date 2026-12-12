@@ -1,7 +1,11 @@
 // Mirror cycle 439 (STAGED behind s896) — tests for
 // FilamentUploadGradingPolicy. Apple proof pending (no Xcode here).
 
-@testable import Linkpoint
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
 import XCTest
 
 final class FilamentUploadGradingPolicyTests: XCTestCase {

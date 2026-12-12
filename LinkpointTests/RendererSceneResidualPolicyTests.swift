@@ -2,7 +2,11 @@
 // (iOS leg). Android 5959400e sub-chunk D residual only.
 // UNVERIFIED-ON-APPLE: no Xcode here; runs at landing + Appetize.
 
-@testable import Linkpoint
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
 import XCTest
 
 final class RendererSceneResidualPolicyTests: XCTestCase {

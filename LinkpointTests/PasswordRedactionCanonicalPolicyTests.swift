@@ -1,4 +1,8 @@
-@testable import Linkpoint
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
 
 // Mirror cycle 451 (iOS, STAGED) — canonical redaction tests.
 // REALIGNED 2026-12-11: Android ffc5db73 house form

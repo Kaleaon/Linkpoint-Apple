@@ -2,7 +2,11 @@
 // Mirrors Android SwapChainLifecycleTest (8 tests) in iOS terms.
 // Apple proof pending: no Xcode in this sandbox.
 
-@testable import Linkpoint
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
 import XCTest
 
 private final class FakeSwapChain {

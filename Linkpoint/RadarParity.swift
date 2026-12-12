@@ -190,17 +190,10 @@ enum SlashCommandParser {
 
 // MARK: - Teleport history (Back / Forward)
 
-// One departure/arrival snapshot in the session's Teleport Back /
-// Forward navigation stack, mirroring Android `TeleportHistoryEntry`
-// (Models.kt, c1c850b5).
-struct TeleportHistoryEntry: Equatable {
-    let regionName: String
-    let regionHandle: Int64
-    let x: Float
-    let y: Float
-    let z: Float
-    let timestampMs: Int64
-}
+// `TeleportHistoryEntry` is canonically defined in
+// `McpControlTeleportUiPolicy.swift` with the same six stored fields
+// (`regionName`, `regionHandle`, `x`, `y`, `z`, `timestampMs`),
+// `Equatable` conformance, and memberwise initializer.
 
 /// Session-scoped Teleport Back / Forward navigation state (Lumiya /
 /// Official Viewer parity), mirroring Android `TeleportHistoryState`

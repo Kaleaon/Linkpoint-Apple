@@ -1,4 +1,8 @@
-@testable import Linkpoint
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
 
 // Mirror cycle 433 (iOS, STAGED): XCTest mirror of Android PR74
 // d7d60550 tests. UNVERIFIED-ON-APPLE (no Xcode).

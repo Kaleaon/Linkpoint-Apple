@@ -19,7 +19,11 @@
 // the Android call sites (`accentColor` defaults to
 // `colorScheme.primary`).
 
-@testable import Linkpoint
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
 import XCTest
 
 final class ThemedToolChromeTests: XCTestCase {

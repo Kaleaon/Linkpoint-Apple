@@ -1,4 +1,8 @@
-@testable import Linkpoint
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
 
 // XCTest mirror of NetworkHandoverRecoveryVectors.py (cycle
 // 424, STAGED). Apple proof pending — no Xcode on this VM.

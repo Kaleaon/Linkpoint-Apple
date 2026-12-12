@@ -3,7 +3,11 @@
 // (FilamentAtmosphereMaterialsTest + FilamentRenderPolicyTest additions).
 // NOT executed here (no Xcode) — Apple proof pending.
 
-@testable import Linkpoint
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
 import XCTest
 
 final class SkyWorldDomainPolicyTests: XCTestCase {

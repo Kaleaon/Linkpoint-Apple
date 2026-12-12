@@ -1,4 +1,8 @@
-@testable import Linkpoint
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
 
 // XCTest mirror for AgentWearablesFoundationPolicy
 // (mirror cycle 423, STAGED — s896, Apple proof pending).

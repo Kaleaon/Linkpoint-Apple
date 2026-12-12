@@ -11,7 +11,11 @@
 // the SwiftUI views themselves are first-build pins (no Xcode
 // here — Apple proof pending, Appetize run over the landed head).
 
-@testable import Linkpoint
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
 import XCTest
 
 final class WorldCockpitTests: XCTestCase {
