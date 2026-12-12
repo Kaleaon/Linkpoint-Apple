@@ -567,6 +567,26 @@ final class RenderingAndSceneTests: XCTestCase {
         XCTAssertEqual(cubemap.faceBuffer(level: 0, face: DynamicCubemap.facePosX).count, 16)
         XCTAssertEqual(cubemap.levelBuffer(level: 2).count, 6)
 
+        // Word offsets index levelBuffer directly across every mip level,
+        // and faceBytes reports 4 bytes per packed R11F_G11F_B10F word.
+        for level in 0..<cubemap.levels {
+            let s = cubemap.levelSize(level)
+            let faceWords = s * s
+            let offsets = cubemap.faceWordOffsets(level: level)
+            XCTAssertEqual(offsets, (0..<DynamicCubemap.faceCount).map { $0 * faceWords })
+            XCTAssertEqual(cubemap.faceBytes(level), 4 * faceWords)
+
+            let levelWords = cubemap.levelBuffer(level: level)
+            XCTAssertEqual(levelWords.count, DynamicCubemap.faceCount * faceWords)
+            for face in 0..<DynamicCubemap.faceCount {
+                let start = offsets[face]
+                let slice = Array(levelWords[start..<(start + faceWords)])
+                XCTAssertEqual(slice, cubemap.faceBuffer(level: level, face: face))
+            }
+        }
+        XCTAssertEqual(cubemap.faceWordOffsets(level: cubemap.levels - 1), [0, 1, 2, 3, 4, 5])
+        XCTAssertEqual(cubemap.faceBytes(cubemap.levels - 1), 4)
+
         // ReflectionsManager fingerprint gating, retired-texture lifecycle, uninstall, and forget.
         final class Handle {}
         var destroyedTextures: [ObjectIdentifier] = []
