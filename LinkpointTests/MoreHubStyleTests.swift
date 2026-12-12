@@ -7,7 +7,11 @@
 // from the staged file — the tests fail if the staged file
 // drifts from the trunk.
 import XCTest
+#if canImport(LinkpointCore)
+@testable import LinkpointCore
+#else
 @testable import Linkpoint
+#endif
 
 final class MoreHubStyleTests: XCTestCase {
 

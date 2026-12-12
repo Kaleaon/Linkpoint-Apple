@@ -231,6 +231,43 @@ func spotConeAngles(image: LightImageParams?) -> (inner: Double, outer: Double) 
     return (inner: outer, outer: outer)
 }
 
+/// Build one `FilamentLightSpec` if the light passes the viewer's
+/// per-light render skips (radius > 0 and effective linear colour ×
+/// intensity ≥ `lightMinIntensity`).
+private func resolveFilamentLightSpec(
+    localId: Int64,
+    position: [Double],
+    params p: LightParams,
+    rotation: CameraQuat,
+    image: LightImageParams?
+) -> FilamentLightSpec? {
+    guard p.radius > 0 else { return nil }
+    let effective = max(p.colorR, p.colorG, p.colorB) * p.intensity
+    guard effective >= lightMinIntensity else { return nil }
+    let spot = image?.isSpotlight == true
+    let (inner, outer) = spot ? spotConeAngles(image: image) : (inner: 0, outer: 0)
+    let direction: [Double]? = spot
+        ? directionVector(rotation: rotation)
+        : nil
+    return FilamentLightSpec(
+        localId: localId,
+        isSpot: spot,
+        position: position,
+        direction: direction,
+        colorR: p.colorR,
+        colorG: p.colorG,
+        colorB: p.colorB,
+        colorA: p.intensity,
+        intensityCandela: filamentIntensityCandela(params: p),
+        falloff: lightSize(radius: p.radius, deferred: true),
+        lightFalloff: p.falloff * deferredLightFalloff,
+        radius: p.radius,
+        spotInner: inner,
+        spotOuter: outer,
+        projectionTexture: spot ? image?.texture : nil
+    )
+}
+
 /// Map the (already closest-first) nearby lights to Filament
 /// entity specs — the trunk's `resolveFilamentLights`,
 /// verbatim. Applies the `maxSyncedLights` cap first — the
@@ -244,54 +281,41 @@ func resolveFilamentLights(nearby: [NearbyLight]) -> [FilamentLightSpec] {
     var out: [FilamentLightSpec] = []
     out.reserveCapacity(min(nearby.count, maxSyncedLights))
     for n in nearby.prefix(maxSyncedLights) {
-        let p = n.params
-        guard p.radius > 0 else { continue }
-        let effective = max(p.colorR, p.colorG, p.colorB) * p.intensity
-        guard effective >= lightMinIntensity else { continue }
-        let spot = n.image?.isSpotlight == true
-        let (inner, outer) = spot ? spotConeAngles(image: n.image) : (inner: 0, outer: 0)
-        let direction: [Double]? = spot
-            ? directionVector(rotation: n.rotation)
-            : nil
-        out.append(FilamentLightSpec(
+        if let spec = resolveFilamentLightSpec(
             localId: n.localId,
-            isSpot: spot,
             position: n.position,
-            direction: direction,
-            colorR: p.colorR,
-            colorG: p.colorG,
-            colorB: p.colorB,
-            colorA: p.intensity,
-            intensityCandela: filamentIntensityCandela(params: p),
-            falloff: lightSize(radius: p.radius, deferred: true),
-            lightFalloff: p.falloff * deferredLightFalloff,
-            radius: p.radius,
-            spotInner: inner,
-            spotOuter: outer,
-            projectionTexture: spot ? n.image?.texture : nil
-        ))
+            params: n.params,
+            rotation: n.rotation,
+            image: n.image
+        ) {
+            out.append(spec)
+        }
     }
     return out
 }
 
 /// Map the faded nearby lights to Filament entity specs — the
 /// trunk's `WorldRenderer.syncLights` mapping (`faded` →
-/// `NearbyLight` → `resolveFilamentLights`). Visibility is NOT
-/// folded into the spec: the sync multiplies
-/// `intensityCandela × visibility` when it issues the entity
-/// call, so a fade tick that moves only the visibility is a
-/// one-field update (see `FilamentLightSyncAction.intensityOnly`).
+/// `FilamentLightSpec`). Visibility is NOT folded into the spec:
+/// the sync multiplies `intensityCandela × visibility` when it
+/// issues the entity call, so a fade tick that moves only the
+/// visibility is a one-field update (see
+/// `FilamentLightSyncAction.intensityOnly`).
 func resolveFilamentLights(faded: [FadedNearbyLight]) -> [FilamentLightSpec] {
-    resolveFilamentLights(nearby: faded.map {
-        NearbyLight(
-            localId: $0.localId,
-            position: $0.position,
-            params: $0.params,
-            distance: $0.distance,
-            rotation: $0.rotation,
-            image: $0.image
-        )
-    })
+    var out: [FilamentLightSpec] = []
+    out.reserveCapacity(min(faded.count, maxSyncedLights))
+    for f in faded.prefix(maxSyncedLights) {
+        if let spec = resolveFilamentLightSpec(
+            localId: f.localId,
+            position: f.position,
+            params: f.params,
+            rotation: f.rotation,
+            image: f.image
+        ) {
+            out.append(spec)
+        }
+    }
+    return out
 }
 
 /// Spot direction from a render rotation: rotation × (0,0,−1),
@@ -388,15 +412,36 @@ final class FilamentLightSync {
     ) -> [FilamentLightSyncAction] {
         let specs = resolveFilamentLights(faded: faded)
         let shadowWinners = selectSpotShadowLights(
-            specs: specs.filter { $0.localId != suppressedLocalId },
-            camera: camera, cameraAt: cameraAt,
-            shadowDetail: shadowDetail
+            specs: specs,
+            camera: camera,
+            cameraAt: cameraAt,
+            shadowDetail: shadowDetail,
+            excludingLocalId: suppressedLocalId
         )
+        return sync(
+            specs: specs,
+            faded: faded,
+            shadowWinners: shadowWinners,
+            suppressedLocalId: suppressedLocalId
+        )
+    }
+
+    /// Reconcile pre-resolved `specs` and `shadowWinners` for one
+    /// frame without re-running `resolveFilamentLights` or
+    /// `selectSpotShadowLights`. Callers that already computed both
+    /// (e.g. `SessionBridge.syncFilamentLights`) pass them directly.
+    func sync(
+        specs: [FilamentLightSpec],
+        faded: [FadedNearbyLight],
+        shadowWinners: Set<Int64>,
+        suppressedLocalId: Int64? = nil
+    ) -> [FilamentLightSyncAction] {
         let visibilityById: [Int64: Double] = Dictionary(
             uniqueKeysWithValues: faded.map { ($0.localId, $0.visibility) }
         )
         var actions: [FilamentLightSyncAction] = []
         var keep: Set<Int64> = []
+        keep.reserveCapacity(specs.count)
         for spec in specs {
             // Suppressed: the bound projector's light is the
             // material-side `postLighting` term — keeping the

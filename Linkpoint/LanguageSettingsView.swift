@@ -99,7 +99,7 @@ struct LanguageSettingsView: View {
     }
 
     var embeddedInNavigationStack: Bool = false
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
 
@@ -178,7 +178,7 @@ struct LanguageSettingsView: View {
                     }
                     .accessibilityLabel(AppLocalization.string(.shellLanguageTitle, locale: locale))
                     Text(AppLocalization.string(.shellLanguageSavedChoiceExplainer, locale: locale))
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                     Toggle(
                         AppLocalization.string(.shellLanguageShareWithScripts, locale: locale),
@@ -186,7 +186,7 @@ struct LanguageSettingsView: View {
                     )
                     .accessibilityLabel(AppLocalization.string(.shellLanguageShareWithScripts, locale: locale))
                     Text(AppLocalization.string(.shellLanguageShareExplainer, locale: locale))
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                     // APPLY (D-LANG-3): the section's own button,
                     // never piggybacked on any SAVE CHANGES. The
@@ -210,22 +210,22 @@ struct LanguageSettingsView: View {
                             ]
                         )
                     )
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                     if bridge.languagePreference.purgeCacheOnNextStartup {
                         Text(AppLocalization.string(.shellLanguagePurgeCacheNotice, locale: locale))
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                 }
 
                 Section {
                     Text(pushStateText)
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                     if let statusLine {
                         Text(statusLine)
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                 }
