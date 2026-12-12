@@ -531,7 +531,7 @@ final class SessionBridge {
                 completion(InventoryBridgeError.noSession)
                 return
             }
-            session.createInventoryFolder(parentId: id, name: name) { _, error in
+            session.createInventoryFolder(parentId: id, name: name, typeDefault: -1) { _, error in
                 Task { @MainActor in completion(error) }
             }
         }
@@ -560,9 +560,8 @@ final class SessionBridge {
                 completion(InventoryBridgeError.noSession)
                 return
             }
-            session.moveInventoryFolder(folderId: id, newParentId: parent) { error in
-                Task { @MainActor in completion(error) }
-            }
+            session.moveInventoryFolder(folderId: id, targetParentId: parent)
+            completion(nil)
         }
         commerceInventoryStore.onMoveInventoryItem = { [weak self] itemId, newFolderId, newName, completion in
             guard let session = self?.session,
@@ -571,9 +570,8 @@ final class SessionBridge {
                 completion(InventoryBridgeError.noSession)
                 return
             }
-            session.moveInventoryItem(itemId: id, newFolderId: folder, newName: newName) { error in
-                Task { @MainActor in completion(error) }
-            }
+            session.moveInventoryItem(itemId: id, targetFolderId: folder, newName: newName)
+            completion(nil)
         }
         commerceInventoryStore.onTrashInventoryFolder = { [weak self] folderId, completion in
             guard let self, let trashId = self.commerceInventoryStore.inventorySnapshot.trashFolderId else {
@@ -594,7 +592,7 @@ final class SessionBridge {
                 completion(InventoryBridgeError.noSession)
                 return
             }
-            session.removeInventoryFolder(folderId: id) { error in
+            session.deleteInventoryFolder(folderId: id) { error in
                 Task { @MainActor in completion(error) }
             }
         }
@@ -603,7 +601,7 @@ final class SessionBridge {
                 completion(InventoryBridgeError.noSession)
                 return
             }
-            session.removeInventoryItem(itemId: id) { error in
+            session.deleteInventoryItem(itemId: id) { error in
                 Task { @MainActor in completion(error) }
             }
         }
@@ -621,27 +619,84 @@ final class SessionBridge {
                 completion(InventoryBridgeError.noSession)
                 return
             }
-            session.attachInventoryItem(itemId: item, attachPoint: Int32(attachPoint), replace: replace) { error in
-                Task { @MainActor in completion(error) }
-            }
+            let encoded = OutfitActionPolicy.encodeAttachmentPoint(attachPoint, add: !replace) ?? attachPoint
+            _ = session.attachInventoryItem(itemId: item, attachmentPoint: Int32(encoded))
+            completion(nil)
         }
-        commerceInventoryStore.onRezInventoryItem = { [weak self] itemId, distanceMeters, completion in
+        commerceInventoryStore.onRezInventoryItem = { [weak self] itemId, _, completion in
             guard let session = self?.session, let item = Uuid.companion.parse(text: itemId.uuidString) else {
                 completion(InventoryBridgeError.noSession)
                 return
             }
-            session.rezInventoryItem(itemId: item, distanceMeters: distanceMeters) { error in
-                Task { @MainActor in completion(error) }
-            }
+            _ = session.rezInventoryItem(itemId: item, position: nil)
+            completion(nil)
         }
         commerceInventoryStore.onSetGestureActive = { [weak self] itemId, active, completion in
             guard let session = self?.session, let item = Uuid.companion.parse(text: itemId.uuidString) else {
                 completion(InventoryBridgeError.noSession)
                 return
             }
-            session.activateGesture(itemId: item, active: active) { error in
-                Task { @MainActor in completion(error) }
+            _ = session.activateGesture(itemId: item, active: active)
+            completion(nil)
+        }
+        commerceInventoryStore.onHasLiveWearableCircuit = { [weak self] in
+            self?.session != nil
+        }
+        commerceInventoryStore.onSendAgentWearablesRequest = { [weak self] in
+            guard let session = self?.session else { return false }
+            session.requestAgentWearables()
+            return true
+        }
+        commerceInventoryStore.onWearInventoryItem = { [weak self] itemId in
+            guard let session = self?.session, let id = Uuid.companion.parse(text: itemId.uuidString) else {
+                return false
             }
+            return session.wearInventoryItem(itemId: id)
+        }
+        commerceInventoryStore.onTakeOffWearable = { [weak self] slotCode in
+            guard let session = self?.session,
+                  let wearableType = linkpoint_base.WearableType.companion.fromCode(code: Int32(slotCode)) else {
+                return false
+            }
+            return session.takeOffWearable(slot: wearableType)
+        }
+        commerceInventoryStore.onDetachInventoryItem = { [weak self] itemId in
+            guard let session = self?.session, let id = Uuid.companion.parse(text: itemId.uuidString) else {
+                return false
+            }
+            return session.detachInventoryItem(itemId: id)
+        }
+        commerceInventoryStore.onAttachInventoryItemLive = { [weak self] itemId, attachPoint in
+            guard let session = self?.session, let id = Uuid.companion.parse(text: itemId.uuidString) else {
+                return false
+            }
+            return session.attachInventoryItem(itemId: id, attachmentPoint: Int32(attachPoint))
+        }
+        commerceInventoryStore.onWearOutfitFolder = { [weak self] folderId, replace in
+            guard let session = self?.session, let id = Uuid.companion.parse(text: folderId.uuidString) else {
+                return 0
+            }
+            return Int(session.wearOutfitFolder(folderId: id, replace: replace))
+        }
+        commerceInventoryStore.onSendAgentIsNowWearing = { [weak self] wearables in
+            guard let session = self?.session else { return false }
+            let entries: [linkpoint_base.WearableEntry] = wearables.compactMap { worn in
+                guard let itemId = Uuid.companion.parse(text: worn.itemId.uuidString),
+                      let assetId = Uuid.companion.parse(text: worn.assetId.uuidString) else {
+                    return nil
+                }
+                return linkpoint_base.WearableEntry(
+                    itemId: itemId,
+                    assetId: assetId,
+                    wearableType: Int32(worn.slot.code)
+                )
+            }
+            session.ownAppearance.setWearables(items: entries)
+            return true
+        }
+        commerceInventoryStore.onSendAgentSetAppearance = { [weak self] in
+            guard let session = self?.session else { return false }
+            return session.ownAppearance.sendAppearance()
         }
         commerceInventoryStore.onCreateInventoryFolderReturningId = { [weak self] parentId, name, completion in
             guard let session = self?.session, let parent = Uuid.companion.parse(text: parentId.uuidString) else {
@@ -1231,6 +1286,9 @@ final class SessionBridge {
             watchdogIntervalMs: 5_000
         )
         self.session = session
+        session.outfitRlvaGate = SessionOutfitRlvaGateAdapter(
+            gateBox: commerceInventoryStore.rlvaOutfitGateBox
+        )
 
         // U-32: install the concrete iOS WebRTC voice engine once per session
         // creation, immediately after `self.session` is assigned.
@@ -2808,6 +2866,33 @@ final class SessionBridge {
         }
 
         FlowBridge.collectStateFlow(
+            session.wornWearables,
+            as: [AnyHashable: Any].self,
+            in: flowSubscriptions
+        ) { [weak commerceInventoryStore, weak session] rawWorn in
+            guard let rawWorn else { return }
+            var entries: [InboundWearableEntry] = []
+            entries.reserveCapacity(rawWorn.count)
+            for (_, value) in rawWorn {
+                guard let worn = value as? linkpoint_base.WornWearable,
+                      let itemId = UUID(uuidString: "\(worn.itemId)") else {
+                    continue
+                }
+                let assetId = UUID(uuidString: "\(worn.assetId)") ?? WearablesController.nullUUID
+                entries.append(InboundWearableEntry(
+                    slotCode: Int(worn.slot.id),
+                    itemId: itemId,
+                    assetId: assetId,
+                    name: worn.name
+                ))
+            }
+            commerceInventoryStore?.applyWornWearables(
+                entries,
+                serial: session?.currentWearableSerial ?? 1
+            )
+        }
+
+        FlowBridge.collectStateFlow(
             session.activeGestureIds,
             as: Set<AnyHashable>.self,
             in: flowSubscriptions
@@ -2949,5 +3034,32 @@ final class SessionBridge {
 
     private func saveMfaHash(_ hash: String, gridKey: String, name: String) {
         KeychainStore.shared.write(hash, service: "linkpoint.mfa-hash", account: "\(gridKey):\(name)")
+    }
+}
+
+/// Thread-safe adapter bridging `RlvaOutfitGateBox` (backed by
+/// `RlvaSharedFolderPolicy` / `RlvaRestrictionStore`) into
+/// `linkpoint_base.ViewerSession.outfitRlvaGate`.
+private final class SessionOutfitRlvaGateAdapter: NSObject, ViewerSessionOutfitRlvaGate {
+    private let gateBox: RlvaOutfitGateBox
+
+    init(gateBox: RlvaOutfitGateBox) {
+        self.gateBox = gateBox
+    }
+
+    func canAddOutfit(layer: String?) -> Bool {
+        gateBox.canAddOutfit(layer: layer)
+    }
+
+    func canRemoveOutfit(layer: String?) -> Bool {
+        gateBox.canRemoveOutfit(layer: layer)
+    }
+
+    func canDetach() -> Bool {
+        gateBox.canDetach()
+    }
+
+    func canModifyOutfit() -> Bool {
+        gateBox.canModifyOutfit()
     }
 }
