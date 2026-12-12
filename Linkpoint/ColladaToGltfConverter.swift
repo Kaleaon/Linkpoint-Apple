@@ -527,7 +527,10 @@ enum ColladaToGltfConverter {
                     throw AssetUploadError.conversionFailed("Non-finite glTF accessor min/max bounds")
                 }
             }
-
+            // Normalize -0: JSON round-trip through the cache sidecar drops the sign,
+            // so cold and warm gltfJson must agree byte-for-byte.
+            if minX == 0 { minX = 0 }; if minY == 0 { minY = 0 }; if minZ == 0 { minZ = 0 }
+            if maxX == 0 { maxX = 0 }; if maxY == 0 { maxY = 0 }; if maxZ == 0 { maxZ = 0 }
             let posBv = appendFloats(sm.positions, target: targetArrayBuffer)
             let posAcc = accessors.count
             accessors.append(AccessorDef(bufferView: posBv, componentType: componentFloat, count: vCount, type: "VEC3", min: [minX, minY, minZ], max: [maxX, maxY, maxZ]))
