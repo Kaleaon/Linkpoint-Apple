@@ -24,7 +24,7 @@
 // - dp → pt 1:1 (cycle-347 precedent: 48 dp → 48 pt).
 // - Colours come from `@Environment(\.linkpointTheme)` — the
 //   live `LinkpointTheme` (Theme.swift), never hardcoded.
-// - The accent is a `LinkpointAccent` slot, resolved through
+// - The accent is a `LinkpointTheme.LinkpointAccent` slot, resolved through
 //   `LinkpointTheme.onColor(for:)` — never a colour-equality
 //   match (Theme.swift's own rule; Swift has no cheap
 //   Color-identity for the slots).
@@ -151,7 +151,7 @@ enum ThemedToolChromeGeometry {
     /// same switch, same fallback (`onPrimary` for primary and
     /// any custom accent). See Theme.swift's `onColor(for:)`.
     static func matchedOnColor(
-        for accentSlot: LinkpointAccent,
+        for accentSlot: LinkpointTheme.LinkpointAccent,
         scheme: LinkpointScheme,
         extra: LinkpointExtraColors
     ) -> LinkpointRGB {
@@ -173,7 +173,7 @@ enum ThemedToolChromeGeometry {
     /// adjust the preferred colour until it does.
     static func activeAccentForeground(
         accent: LinkpointRGB,
-        accentSlot: LinkpointAccent,
+        accentSlot: LinkpointTheme.LinkpointAccent,
         scheme: LinkpointScheme,
         extra: LinkpointExtraColors
     ) -> LinkpointRGB {
@@ -190,7 +190,7 @@ enum ThemedToolChromeGeometry {
     static func panelHeaderColors(
         navChrome: NavChrome,
         accent: LinkpointRGB,
-        accentSlot: LinkpointAccent,
+        accentSlot: LinkpointTheme.LinkpointAccent,
         scheme: LinkpointScheme,
         extra: LinkpointExtraColors
     ) -> ChromeColorPair {
@@ -355,7 +355,7 @@ enum ThemedToolChromeGeometry {
     static func hudChipColors(
         active: Bool,
         accent: LinkpointRGB,
-        accentSlot: LinkpointAccent,
+        accentSlot: LinkpointTheme.LinkpointAccent,
         navChrome: NavChrome,
         scheme: LinkpointScheme,
         extra: LinkpointExtraColors
@@ -486,7 +486,7 @@ extension LinkpointTheme {
     /// `onColor(for:)`. Primary and custom fall back to
     /// `primary`, exactly as Android's `activeAccentForeground`
     /// prefers `onPrimary` for those slots.
-    func accentRGB(for slot: LinkpointAccent) -> LinkpointRGB {
+    func accentRGB(for slot: LinkpointTheme.LinkpointAccent) -> LinkpointRGB {
         switch slot {
         case .primary, .custom: return scheme.primary
         case .secondary: return scheme.secondary
@@ -522,7 +522,7 @@ extension LinkpointTheme {
 struct ThemedToolPanel<Content: View>: View {
     var title: String
     var subtitle: String?
-    var accentSlot: LinkpointAccent = .primary
+    var accentSlot: LinkpointTheme.LinkpointAccent = .primary
     var onClose: (() -> Void)?
     @ViewBuilder var content: Content
 
@@ -946,7 +946,7 @@ struct ThemedHudChip: View {
     var label: String
     var systemImage: String?
     var active: Bool = false
-    var accentSlot: LinkpointAccent = .primary
+    var accentSlot: LinkpointTheme.LinkpointAccent = .primary
     /// When non-nil the chip is selectable (Android's
     /// `selected` param): the `isSelected` trait is set and
     /// the tap haptic is `.selection`.
