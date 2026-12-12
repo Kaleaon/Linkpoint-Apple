@@ -76,6 +76,8 @@ struct MessagesView: View {
                     socialChatStore.openProfile(id: id, name: name)
                 }
             )
+            .linkpointScreenSurface()
+            .linkpointFont(.body)
             .onDisappear {
                 if socialChatStore.detachedImPartners.contains(target.id) {
                     socialChatStore.reattachImConversation(partnerId: target.id)

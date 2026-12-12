@@ -479,8 +479,8 @@
 		A1B2C3D4E5F603E1 /* GameControllerInputBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = D11310000000000C /* GameControllerInputBridge.swift */; };
 		A1B2C3D4E5F603E3 /* WorldKeyCommandAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = D11310000000000E /* WorldKeyCommandAdapter.swift */; };
 		D11310000000001B /* LocalChatModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D11310000000001F /* LocalChatModel.swift */; };
-		D113100000000023 /* LocalChatPanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D113100000000027 /* LocalChatPanelView.swift */; };
-		A1B2C3D4E5F603F8 /* MessagesPanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603F9 /* MessagesPanelView.swift */; };
+		A1B2C3D4E5F6F210 /* DockedPanelHostViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F211 /* DockedPanelHostViews.swift */; };
+		A1B2C3D4E5F6F212 /* DockedPanelWiringAuditTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F213 /* DockedPanelWiringAuditTests.swift */; };
 		A1B2C3D4E5F603FA /* LocalChatAndMessagesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603FB /* LocalChatAndMessagesTests.swift */; };
 		D113100000000028 /* SessionPromptRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = D113100000000029 /* SessionPromptRouter.swift */; };
 		A1B2C3D4E5F60400 /* SessionPromptAndGraphicsReconciliationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60401 /* SessionPromptAndGraphicsReconciliationTests.swift */; };
@@ -998,8 +998,8 @@
 		D11310000000000C /* GameControllerInputBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameControllerInputBridge.swift; sourceTree = "<group>"; };
 		D11310000000000E /* WorldKeyCommandAdapter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldKeyCommandAdapter.swift; sourceTree = "<group>"; };
 		D11310000000001F /* LocalChatModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalChatModel.swift; sourceTree = "<group>"; };
-		D113100000000027 /* LocalChatPanelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalChatPanelView.swift; sourceTree = "<group>"; };
-		A1B2C3D4E5F603F9 /* MessagesPanelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessagesPanelView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6F211 /* DockedPanelHostViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DockedPanelHostViews.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6F213 /* DockedPanelWiringAuditTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DockedPanelWiringAuditTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603FB /* LocalChatAndMessagesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalChatAndMessagesTests.swift; sourceTree = "<group>"; };
 		D113100000000029 /* SessionPromptRouter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionPromptRouter.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60401 /* SessionPromptAndGraphicsReconciliationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionPromptAndGraphicsReconciliationTests.swift; sourceTree = "<group>"; };
@@ -1362,8 +1362,7 @@
 				D113100000000035 /* SheetChromeModifier.swift */,
 				D113100000000037 /* WrappingFlowLayout.swift */,
 				D11310000000001F /* LocalChatModel.swift */,
-				D113100000000027 /* LocalChatPanelView.swift */,
-				A1B2C3D4E5F603F9 /* MessagesPanelView.swift */,
+				A1B2C3D4E5F6F211 /* DockedPanelHostViews.swift */,
 				D11310000000002D /* AccountFileStore.swift */,
 				A1B2C3D4E5F60F01 /* Outfits.swift */,
 				A1B2C3D4E5F60F05 /* ViewerAssetTextureFetchSource.swift */,
@@ -1517,6 +1516,7 @@
 				A1B2C3D4E5F60417 /* NavigationCoordinatorTests.swift */,
 				A1B2C3D4E5F60419 /* UiFontScaleTests.swift */,
 				A1B2C3D4E5F6A102 /* AccessibleHeadingAuditTests.swift */,
+				A1B2C3D4E5F6F213 /* DockedPanelWiringAuditTests.swift */,
 				A1B2C3D4E5F60423 /* AppLocalizationTests.swift */,
 				A1B2C3D4E5F6B706 /* ReliabilityAndLifecycleTests.swift */,
 				A1B2C3D4E5F6B207 /* WorldRenderEngineTests.swift */,
@@ -1981,8 +1981,7 @@
 				A1B2C3D4E5F603E1 /* GameControllerInputBridge.swift in Sources */,
 				A1B2C3D4E5F603E3 /* WorldKeyCommandAdapter.swift in Sources */,
 				D11310000000001B /* LocalChatModel.swift in Sources */,
-				D113100000000023 /* LocalChatPanelView.swift in Sources */,
-				A1B2C3D4E5F603F8 /* MessagesPanelView.swift in Sources */,
+				A1B2C3D4E5F6F210 /* DockedPanelHostViews.swift in Sources */,
 				D11310000000002B /* AccountFileStore.swift in Sources */,
 				A1B2C3D4E5F60F00 /* Outfits.swift in Sources */,
 				A1B2C3D4E5F60F04 /* ViewerAssetTextureFetchSource.swift in Sources */,
@@ -2118,6 +2117,7 @@
 				A1B2C3D4E5F60416 /* NavigationCoordinatorTests.swift in Sources */,
 				A1B2C3D4E5F60418 /* UiFontScaleTests.swift in Sources */,
 				A1B2C3D4E5F6A101 /* AccessibleHeadingAuditTests.swift in Sources */,
+				A1B2C3D4E5F6F212 /* DockedPanelWiringAuditTests.swift in Sources */,
 				A1B2C3D4E5F60422 /* AppLocalizationTests.swift in Sources */,
 				A1B2C3D4E5F6B705 /* ReliabilityAndLifecycleTests.swift in Sources */,
 				A1B2C3D4E5F6B206 /* WorldRenderEngineTests.swift in Sources */,
