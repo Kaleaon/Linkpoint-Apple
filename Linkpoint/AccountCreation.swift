@@ -111,7 +111,7 @@ enum AccountCreationURLs {
     /// Hosts the join flow may navigate within. Any navigation away
     /// from these hosts that is not a SLapp bridge URL is blocked —
     /// the join page must never become a general browser.
-    static let allowedHosts = ["secondlife.com", "lindenlab.com"]
+    static let allowedHosts = JoinWebViewNavigationPolicy.allowedHosts
 }
 
 /// What the join page asked the shell to do, parsed from a
