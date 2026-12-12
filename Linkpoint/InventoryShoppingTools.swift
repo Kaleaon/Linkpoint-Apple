@@ -67,6 +67,10 @@ enum UnpackProgressState: Equatable {
     case idle
     case working(itemName: String, stepLabel: String)
     case done(itemName: String, summary: String)
+    /// Cycle 463 (#117B): copy confirmation timed out; the
+    /// temporary rezzed box is kept in-world (boxLocalId kept
+    /// for manual cleanup) so no-copy items are not lost.
+    case unconfirmed(itemName: String, reason: String, boxLocalId: Int64)
     case error(itemName: String, reason: String)
 
     var title: String {
@@ -74,6 +78,7 @@ enum UnpackProgressState: Equatable {
         case .idle: return ""
         case .working(let name, _): return "Unpacking \(name)"
         case .done(let name, _): return "Unpacked \(name)"
+        case .unconfirmed: return "Copy unconfirmed — box kept in-world"
         case .error(let name, _): return "Could not unpack \(name)"
         }
     }
@@ -83,6 +88,7 @@ enum UnpackProgressState: Equatable {
         case .idle: return ""
         case .working(_, let step): return step
         case .done(_, let summary): return summary
+        case .unconfirmed(_, let reason, _): return reason
         case .error(_, let reason): return reason
         }
     }

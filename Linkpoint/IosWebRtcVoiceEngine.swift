@@ -151,6 +151,10 @@ final class IosWebRtcVoiceEngine: NSObject, VoiceEngineAdapter, VoiceEngineFacto
         super.init()
     }
 
+    convenience init(audioSession: VoiceAdapterAudioSession) {
+        self.init(audioSessionFactory: { audioSession })
+    }
+
     deinit {
         release()
     }

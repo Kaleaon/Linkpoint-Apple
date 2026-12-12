@@ -363,7 +363,6 @@
 
 import Foundation
 import AVFoundation
-import Security
 import SwiftUI
 import UIKit
 
@@ -672,10 +671,14 @@ final class SessionBridge: ObservableObject {
     /// status unknown, or unavailable with a reason. Starts
     /// `.unknown` and is refreshed from the core's
     /// `voice.availability` flow (see `refreshVoiceAvailability`).
-    /// `.webRTC` means the gate ALLOWS voice, never that a call is
-    /// up — no voice engine is installed in this shell yet, so no
-    /// live voice session can exist behind this value.
     @Published private(set) var voiceAvailability: VoiceAvailability = .unknown
+    /// Live WebRTC voice call state, driven by `session.voice.state`
+    /// and the installed `IosWebRtcVoiceEngine`.
+    @Published private(set) var voiceCallState: VoiceCallState = .idle
+    /// Computed alias for `microphoneMuted` (single source of truth).
+    var voiceMicrophoneMuted: Bool { microphoneMuted }
+    /// True while `AVAudioSession` reports an active audio interruption.
+    @Published private(set) var voiceAudioInterrupted: Bool = false
     /// Whether the local user may moderate nearby (spatial) voice
     /// right now (U-62): the core's `isNearbyChatModerator` over the
     /// core's `moderationContext()`, re-read fresh whenever the
@@ -804,6 +807,15 @@ final class SessionBridge: ObservableObject {
     /// No session push — the axes feed the world view's
     /// movement dispatch when it lands, not the core.
     let worldInputController = WorldInputController()
+    /// Viewport focus + pointer capture controller driving `worldInputController`.
+    /// `viewportFocused` defaults `false` per D-WF-IOS-1.
+    lazy var worldInputFocusController = WorldInputFocusController(input: worldInputController)
+    /// Live `GCController` observer and input binder for `worldInputController`.
+    private lazy var gameControllerBridge = GameControllerInputBridge(controller: worldInputController)
+    /// Shared `AVAudioSession` coordinator owned by the app shell.
+    private let audioSessionCoordinator = AvAudioSessionCoordinator()
+    /// Active iOS WebRTC voice engine installed on `session.voice.engine`.
+    private var voiceEngine: IosWebRtcVoiceEngine?
     /// The live minimap snapshot (U-79, mirror cycle 44): the
     /// region, self position, markers, waypoint and vector-grid
     /// flag the Minimap strip + the text-mode MARKERS section
@@ -1057,8 +1069,6 @@ final class SessionBridge: ObservableObject {
     /// to (U-62), so an edit while connected persists under the
     /// right key. Nil while logged out.
     private var voiceProcessingAccount: (gridKey: String, name: String)?
-    /// The installed SPM WebRTC voice engine (`IosWebRtcVoiceEngine`).
-    private var voiceEngine: IosWebRtcVoiceEngine?
     /// Active 10 Hz (`VoiceParityPolicy.spatialTickMs`) spatial pose task.
     private var voiceSpatialPoseTask: Task<Void, Never>?
     /// Active `VoiceController.events` collection task.
@@ -1260,6 +1270,12 @@ final class SessionBridge: ObservableObject {
         )
         self.glowPreferences = GlowPreferences.load()
         self.glowOn = self.glowPreferences.enabled
+        // Start observing physical Bluetooth / MFi game controllers on launch.
+        self.gameControllerBridge.start()
+        // Dispatch AVAudioSession interruption notifications to @Published state on MainActor.
+        self.audioSessionCoordinator.onInterruptionChanged = { [weak self] interrupted in
+            self?.voiceAudioInterrupted = interrupted
+        }
         // GPU texture eviction (design §6): `didReceiveMemoryWarning`
         // is the iOS-only ADDITIONAL eviction trigger alongside the
         // budget rule — the OS tells us memory is scarce, so the
@@ -1487,7 +1503,11 @@ final class SessionBridge: ObservableObject {
             watchdogIntervalMs: 5_000
         )
         self.session = session
-        let engine = self.voiceEngine ?? IosWebRtcVoiceEngine()
+        self.sessionCreatedAt = createdAt
+        // U-32: install the concrete iOS WebRTC voice engine once per session
+        // creation, immediately after `self.session` is assigned.
+        self.voiceEngine?.release()
+        let engine = IosWebRtcVoiceEngine(audioSession: self.audioSessionCoordinator)
         engine.onListenOnlyFallback = { [weak self] in
             Task { @MainActor [weak self] in
                 guard let self else { return }
@@ -1497,9 +1517,13 @@ final class SessionBridge: ObservableObject {
                 self.voiceStatusMessage = "Microphone access denied — joined in listen-only mode."
             }
         }
-        self.voiceEngine = engine
         session.voice.engine = engine
-        self.sessionCreatedAt = createdAt
+        session.voice.gridKey = grid.key
+        self.voiceEngine = engine
+        self.voiceCallState = .idle
+        self.microphoneMuted = VoiceParityPolicy.initialMicrophoneMuted
+        self.voiceListenOnly = false
+        self.voiceAudioInterrupted = false
         // Script dialogs (mirror cycle 37): a new session starts
         // with an empty queue (the trunk's connect-clear) — a dialog
         // from the last session never survives into the next.
@@ -1523,6 +1547,13 @@ final class SessionBridge: ObservableObject {
             guard let self else { return }
             Task { @MainActor in
                 if let error {
+                    self.session?.voice.engine = nil
+                    self.voiceEngine?.release()
+                    self.voiceEngine = nil
+                    self.voiceCallState = .idle
+                    self.microphoneMuted = VoiceParityPolicy.initialMicrophoneMuted
+                    self.voiceListenOnly = false
+                    self.voiceAudioInterrupted = false
                     self.session = nil
                     self.sessionCreatedAt = nil
                     self.state = .failed(message: "Could not connect: \(error.localizedDescription)")
@@ -1916,11 +1947,14 @@ final class SessionBridge: ObservableObject {
                 self.teleportSessionStore.cancelTeleportSession()
                 self.teleportSession = nil
                 // Voice parity & engine cleanup: leave voice, stop pose timer,
-                // cancel events collector, and clear cached ICE servers per
-                // `VoiceParityPolicy.disconnect`.
+                // cancel events collector, tear down WebRTC engine, and clear
+                // cached ICE servers per `VoiceParityPolicy.disconnect`.
                 self.stopVoiceSpatialPoseLoop()
                 self.stopVoiceEventsCollection()
                 self.voiceEngine?.disconnectAllForBackground()
+                session.voice.engine = nil
+                self.voiceEngine?.release()
+                self.voiceEngine = nil
                 if VoiceParityPolicy.disconnect.clearsSpatialIntent {
                     self.voiceSpatialJoinDesired = false
                 }
@@ -1933,9 +1967,11 @@ final class SessionBridge: ObservableObject {
                 if VoiceParityPolicy.disconnect.cancelsIceRetry {
                     self.voiceIceRetryTriggered = false
                 }
+                self.voiceCallState = .idle
                 self.voiceConnected = false
                 self.voiceConnecting = false
                 self.voiceListenOnly = false
+                self.voiceAudioInterrupted = false
                 self.voiceMicrophonePermissionDenied = false
                 self.voiceActiveSpec = nil
                 self.voiceActiveChannelUri = nil
@@ -3849,18 +3885,19 @@ final class SessionBridge: ObservableObject {
     }
 
     /// Compute (and cache) the render plan for a marked object from
-    /// a supplied mesh — the renderer calls this per marked object
-    /// once its mesh exists. `eep` defaults to the trunk's default
-    /// water; the region/parcel EEP water feeds in here when the
-    /// environment sync exposes it (O85-4). Unmarked objects have no
-    /// settings and plan `.notWater` only through the mesh/surface
-    /// rules — the marker gate itself lives in
+    /// a supplied `PrimMesh` (`PrimVolume.build` for parametric prims,
+    /// `PrimMesh.triangulated()` for mesh/sculpt prims) — the renderer
+    /// calls this per marked object once its mesh exists. `eep` defaults
+    /// to the trunk's default water; the region/parcel EEP water feeds
+    /// in here when the environment sync exposes it (O85-4). Unmarked
+    /// objects have no settings and plan `.notWater` only through the
+    /// mesh/surface rules — the marker gate itself lives in
     /// `refreshWaterPrimMarkers`, as on the trunk.
     @discardableResult
     func planWaterPrim(
         objectId: UUID,
         input: WaterPrimObjectInput,
-        mesh: WaterPrimMesh,
+        mesh: PrimMesh,
         eep: WaterPrimEepWater = .defaultWater
     ) -> WaterPrimPlan {
         let settings = waterPrimSettings[objectId.uuidString] ?? WaterPrimSettings()
@@ -5040,6 +5077,36 @@ final class SessionBridge: ObservableObject {
         unpackProgress = .idle
     }
 
+    /// Cycle 463 (#117B): manually delete a temporary rezzed
+    /// box kept in-world after an unconfirmed unpack (Android
+    /// ViewerHost.deleteUnpackedBox: delete if connected, then
+    /// Idle). D342.1: base has no deleteObject verb on iOS, so
+    /// this reports the honest pending error (box local id in
+    /// the reason) instead of pretending the box is gone.
+    func deleteUnpackedBox(localId: Int64) {
+        guard case .unconfirmed(let name, _, _) = unpackProgress else {
+            unpackProgress = .idle
+            return
+        }
+        unpackProgress = .error(
+            itemName: name,
+            reason: "Deleting the kept box (local id \(localId)) needs the base deleteObject verb — not yet available on iOS. The box is still in-world.")
+    }
+
+    /// Cycle 463 (#117B): Rez in World row (Android
+    /// session.rezInventoryItem, 2 m in front of avatar).
+    /// D342.1: no base rezInventoryItem verb on iOS — honest
+    /// pending error through the banner, never a fake rez.
+    func rezInventoryItemInWorld(item: InventoryItemInfo) {
+        guard case .connected = state, session != nil else {
+            unpackProgress = .error(itemName: item.name, reason: UnpackStepLabels.notConnected)
+            return
+        }
+        unpackProgress = .error(
+            itemName: item.name,
+            reason: "Rez in World needs the base rezInventoryItem verb — not yet available on iOS.")
+    }
+
     /// Unpacks a boxed Inventory object (`assetType == 6`).
     /// D342.1: STUB — the live flow needs the base unpack verbs
     /// (see the hunk header). Until they land this reports the
@@ -6172,13 +6239,64 @@ final class SessionBridge: ObservableObject {
     func refreshVoiceAvailability() {
         guard let session else {
             voiceAvailability = .unknown
+            voiceCallState = .idle
             return
         }
         guard let availability = session.voice.availability.value_ as? linkpoint_base.VoiceAvailability else {
             voiceAvailability = .unknown
+            refreshVoiceCallState()
             return
         }
         voiceAvailability = mapCoreAvailability(availability)
+        refreshVoiceCallState()
+    }
+
+    /// Synchronize the published voice call state and mute flag from
+    /// `session.voice`. Safe to call while disconnected.
+    func refreshVoiceCallState() {
+        guard let session else {
+            voiceCallState = .idle
+            microphoneMuted = VoiceParityPolicy.initialMicrophoneMuted
+            voiceListenOnly = false
+            return
+        }
+        microphoneMuted = session.voice.microphoneMuted
+        let failureMessage = session.voice.failure.value_ as? String
+        guard let coreState = session.voice.state.value_ as? linkpoint_base.VoiceSessionState else {
+            voiceCallState = .idle
+            return
+        }
+        switch coreState {
+        case .idle:
+            voiceCallState = .idle
+        case .connecting:
+            voiceCallState = .connecting
+        case .connected:
+            voiceCallState = .connected
+        case .closing:
+            voiceCallState = .closing
+        case .closed:
+            voiceCallState = .closed
+        case .failed:
+            voiceCallState = .failed(failureMessage ?? "Voice connection failed")
+        default:
+            voiceCallState = .idle
+        }
+    }
+
+    /// Join spatial (region/parcel) WebRTC voice. Delegates to `joinSpatialVoice()`.
+    func joinLocalVoice() {
+        joinSpatialVoice(parcelLocalId: nil, isIceRetry: false)
+    }
+
+    /// Mute or unmute the local microphone in the active voice channel.
+    func setVoiceMicrophoneMuted(_ muted: Bool) {
+        setMicrophoneMuted(muted)
+    }
+
+    /// Toggle local microphone mute state.
+    func toggleVoiceMicrophoneMute() {
+        toggleMicrophoneMute()
     }
 
     /// Map the core's `VoiceAvailability` to the Swift mirror.
@@ -6404,13 +6522,13 @@ final class SessionBridge: ObservableObject {
         setMicrophoneMuted(VoiceParityPolicy.toggledMute(current: microphoneMuted))
     }
 
-    /// Updates `microphoneMuted` and forwards `microphoneEnabled` to the active
+    /// Updates `microphoneMuted` and forwards mute state to the active
     /// voice controller and WebRTC engine.
     func setMicrophoneMuted(_ muted: Bool) {
         let effectiveMuted = (voiceListenOnly && !IosWebRtcVoiceEngine.hasMicrophonePermission) ? true : muted
         microphoneMuted = effectiveMuted
         let enabled = VoiceParityPolicy.microphoneEnabled(muted: effectiveMuted)
-        session?.voice.setMicrophoneEnabled(enabled: enabled)
+        session?.voice.setMicrophoneMuted(muted: effectiveMuted)
         voiceEngine?.setAllMicrophonesEnabled(enabled)
     }
 
@@ -6452,6 +6570,7 @@ final class SessionBridge: ObservableObject {
         voiceSpatialJoinDesired = VoiceParityPolicy.spatialJoinDesired(afterJoining: spec)
         voicePendingParcel = nil
         voiceConnecting = true
+        voiceCallState = .connecting
         voiceStatusMessage = isIceRetry ? "Retrying voice connection with TURN relay…" : "Joining spatial voice…"
 
         let gridDefaults = VoiceParityPolicy.defaultStunServers(gridKey: lastGridKey)
@@ -6480,25 +6599,27 @@ final class SessionBridge: ObservableObject {
             self.voiceEngine?.setAllMicrophonesEnabled(
                 VoiceParityPolicy.microphoneEnabled(muted: self.microphoneMuted)
             )
+            session.voice.setMicrophoneMuted(muted: self.microphoneMuted)
 
             let localIdKotlin: KotlinInt? = parcelLocalId.map { KotlinInt(int: Int32($0)) }
-            session.voice.joinLocal(parcelLocalId: localIdKotlin) { [weak self] error in
+            session.voice.joinLocal(parcelLocalId: localIdKotlin, primary: true) { [weak self] error in
                 Task { @MainActor [weak self] in
                     guard let self else { return }
                     self.voiceConnecting = false
                     if let error {
                         self.voiceConnected = false
+                        self.voiceCallState = .failed(error.localizedDescription)
                         self.voiceStatusMessage = "Spatial voice join failed: \(error.localizedDescription)"
                     } else {
                         self.voiceConnected = true
+                        self.voiceCallState = .connected
                         self.voiceActiveSpec = spec
                         self.voiceChannelLabel = self.voiceListenOnly ? "Spatial Voice (Listen-Only)" : "Spatial Voice"
                         self.voiceStatusMessage = self.voiceListenOnly
                             ? "Joined spatial voice in listen-only mode."
                             : "Connected to spatial voice."
-                        self.session?.voice.setMicrophoneEnabled(
-                            enabled: VoiceParityPolicy.microphoneEnabled(muted: self.microphoneMuted)
-                        )
+                        self.session?.voice.setMicrophoneMuted(muted: self.microphoneMuted)
+                        self.refreshVoiceCallState()
                         self.refreshVoiceParticipants()
                         self.refreshModerationContext()
                         if self.voiceSceneIsForeground {
@@ -6526,6 +6647,7 @@ final class SessionBridge: ObservableObject {
         voicePendingParcel = nil
         voiceLastGroupTarget = (id: groupId, name: groupName)
         voiceConnecting = true
+        voiceCallState = .connecting
         voiceStatusMessage = isIceRetry
             ? "Retrying \(groupName) voice with TURN relay…"
             : "Joining \(groupName) voice…"
@@ -6547,6 +6669,10 @@ final class SessionBridge: ObservableObject {
                     self.microphoneMuted = VoiceParityPolicy.initialMicrophoneMuted
                 }
             }
+            self.voiceEngine?.setAllMicrophonesEnabled(
+                VoiceParityPolicy.microphoneEnabled(muted: self.microphoneMuted)
+            )
+            session.voice.setMicrophoneMuted(muted: self.microphoneMuted)
 
             session.voice.joinGroup(groupId: uuid) { [weak self] error in
                 Task { @MainActor [weak self] in
@@ -6554,9 +6680,11 @@ final class SessionBridge: ObservableObject {
                     self.voiceConnecting = false
                     if let error {
                         self.voiceConnected = false
+                        self.voiceCallState = .failed(error.localizedDescription)
                         self.voiceStatusMessage = "Group voice join failed: \(error.localizedDescription)"
                     } else {
                         self.voiceConnected = true
+                        self.voiceCallState = .connected
                         self.voiceActiveSpec = spec
                         self.voiceChannelLabel = self.voiceListenOnly
                             ? "\(groupName) (Listen-Only)"
@@ -6565,9 +6693,8 @@ final class SessionBridge: ObservableObject {
                             ? "Joined \(groupName) voice in listen-only mode."
                             : "Connected to \(groupName) voice."
                         self.stopVoiceSpatialPoseLoop()
-                        self.session?.voice.setMicrophoneEnabled(
-                            enabled: VoiceParityPolicy.microphoneEnabled(muted: self.microphoneMuted)
-                        )
+                        self.session?.voice.setMicrophoneMuted(muted: self.microphoneMuted)
+                        self.refreshVoiceCallState()
                         self.refreshVoiceParticipants()
                     }
                 }
@@ -6601,6 +6728,7 @@ final class SessionBridge: ObservableObject {
         }
 
         stopVoiceSpatialPoseLoop()
+        voiceCallState = session == nil ? .idle : .closing
         voiceConnected = false
         voiceConnecting = false
         voiceListenOnly = false
@@ -6612,7 +6740,13 @@ final class SessionBridge: ObservableObject {
         }
         voiceParticipants = []
 
-        session?.voice.leave { _ in }
+        session?.voice.leave { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.refreshVoiceCallState()
+                self.refreshVoiceParticipants()
+            }
+        }
     }
 
     /// Applies provisioned TURN/ICE servers before the remote answer SDP and
@@ -6920,6 +7054,7 @@ final class SessionBridge: ObservableObject {
         voiceEngine?.applyVoiceProcessing(settings: voiceProcessingSettings)
         guard let session else { return }
         session.updateVoiceProcessingSettings(settings: voiceProcessingSettings.toBase())
+        voiceEngine?.applyVoiceProcessing(settings: voiceProcessingSettings)
     }
 
     /// Load the logged-in account's voice-processing settings from
@@ -8742,18 +8877,18 @@ final class SessionBridge: ObservableObject {
         waterPrimMeshSupply.request(assetId: assetId)
     }
 
-    /// The triangulated mesh for a sculpt asset id if its faces have
-    /// arrived, nil while the asset is still downloading, failed or
+    /// The triangulated `PrimMesh` for a sculpt asset id if its faces
+    /// have arrived, nil while the asset is still downloading, failed or
     /// unavailable — the world view returns no supply for that prim
     /// this sync and it is planned on a later sync.
-    func peekWaterPrimMesh(assetId: UUID) -> WaterPrimMesh? {
+    func peekWaterPrimMesh(assetId: UUID) -> PrimMesh? {
         waterPrimMeshSupply.peekTriangulated(assetId: assetId)
     }
 
-    /// Record the decoded faces for a sculpt asset id (the feed point
-    /// calls this with the base's LlMesh decode / Sculpt.build
-    /// result).
-    func noteWaterPrimMeshSupplied(assetId: UUID, mesh: WaterPrimMesh) {
+    /// Record the decoded `PrimMesh` faces for a sculpt asset id (the
+    /// feed point calls this with the base's LlMesh decode /
+    /// Sculpt.build result).
+    func noteWaterPrimMeshSupplied(assetId: UUID, mesh: PrimMesh) {
         waterPrimMeshSupply.noteSupplied(assetId: assetId, mesh: mesh)
     }
 
@@ -9565,11 +9700,12 @@ final class SessionBridge: ObservableObject {
         }
     }
 
-    /// Flush only when automatic sending is on (the launch /
-    /// login path). The sheet's "Send now" and a manual capture
-    /// flush regardless — those are explicit user actions.
+    /// Flush only when automatic sending is permitted (real app
+    /// context, auto-send on, valid endpoint, and non-empty auth
+    /// key). The sheet's "Send now" and a manual capture flush
+    /// regardless — those are explicit user actions.
     func flushBugReportsIfAutoSend() {
-        guard DiagnosticsSettings.autoSend else { return }
+        guard AutoBugReporter.shouldAutoUpload() else { return }
         flushBugReports()
     }
 
@@ -9606,6 +9742,7 @@ final class SessionBridge: ObservableObject {
     func scenePhaseChanged(_ phase: ScenePhase) {
         switch phase {
         case .active:
+            backgroundCacheEngine?.resume()
             voiceSceneIsForeground = true
             refreshVoiceAvailability()
             if voiceConnected {
@@ -9615,9 +9752,12 @@ final class SessionBridge: ObservableObject {
                 }
             }
         case .inactive:
+            // Leave transient system overlays unhandled for cache timers so they do not thrash;
+            // pause the 10 Hz spatial voice pose loop while inactive.
             voiceSceneIsForeground = false
             stopVoiceSpatialPoseLoop()
         case .background:
+            backgroundCacheEngine?.pause()
             voiceSceneIsForeground = false
             stopVoiceSpatialPoseLoop()
             if voiceConnected || voiceConnecting {
@@ -9639,57 +9779,22 @@ final class SessionBridge: ObservableObject {
     /// Keychain, not UserDefaults: it must survive app updates and
     /// must not be trivially readable alongside the preferences.
     private var deviceId: String {
-        if let existing = keychainRead(service: "linkpoint.device-id", account: "device") {
+        if let existing = KeychainStore.read(service: "linkpoint.device-id", account: "device") {
             return existing
         }
         let fresh = UUID().uuidString
-        keychainWrite(fresh, service: "linkpoint.device-id", account: "device")
+        KeychainStore.write(fresh, service: "linkpoint.device-id", account: "device")
         return fresh
     }
 
     // MARK: - MFA hash (Keychain)
 
     private func mfaHash(gridKey: String, name: String) -> String {
-        keychainRead(service: "linkpoint.mfa-hash", account: "\(gridKey):\(name)") ?? ""
+        KeychainStore.read(service: "linkpoint.mfa-hash", account: "\(gridKey):\(name)") ?? ""
     }
 
     private func saveMfaHash(_ hash: String, gridKey: String, name: String) {
-        keychainWrite(hash, service: "linkpoint.mfa-hash", account: "\(gridKey):\(name)")
-    }
-
-    // MARK: - Keychain helpers (default access group)
-
-    private func keychainRead(service: String, account: String) -> String? {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
-            kSecReturnData as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne,
-        ]
-        var item: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
-              let data = item as? Data,
-              let value = String(data: data, encoding: .utf8) else {
-            return nil
-        }
-        return value
-    }
-
-    private func keychainWrite(_ value: String, service: String, account: String) {
-        guard let data = value.data(using: .utf8) else { return }
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
-        ]
-        if SecItemCopyMatching(query as CFDictionary, nil) == errSecSuccess {
-            SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
-        } else {
-            var attributes = query
-            attributes[kSecValueData as String] = data
-            SecItemAdd(attributes as CFDictionary, nil)
-        }
+        KeychainStore.write(hash, service: "linkpoint.mfa-hash", account: "\(gridKey):\(name)")
     }
 }
 
