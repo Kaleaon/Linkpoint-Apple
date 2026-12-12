@@ -198,18 +198,26 @@ enum InventoryFavourites {
 /// v1 serialised string, so the format stays shared with the
 /// pc and the parse stays fail-open.
 enum InventoryFavouritesStore {
+    private static let prefsDomain = "inventory.favourites"
+
     /// One key per account: the grid key and the avatar name the
     /// bridge logged in with.
     static func favouritesKey(gridKey: String, name: String) -> String {
-        "linkpoint.inventory.favourites.\(gridKey):\(name)"
+        AccountUserDefaults.key(domain: prefsDomain, gridKey: gridKey, name: name)
     }
 
     /// Load the stored favourites for an account, or empty
     /// when nothing was ever stored (or the store is corrupt —
     /// fail-open, never a broken workspace).
     static func load(gridKey: String, name: String, defaults: UserDefaults = .standard) -> Set<UUID> {
-        let key = favouritesKey(gridKey: gridKey, name: name)
-        return InventoryFavourites.parse(defaults.string(forKey: key))
+        InventoryFavourites.parse(
+            AccountUserDefaults.loadString(
+                domain: prefsDomain,
+                gridKey: gridKey,
+                name: name,
+                defaults: defaults
+            )
+        )
     }
 
     /// Store these favourites for an account. Returns false
@@ -218,9 +226,19 @@ enum InventoryFavouritesStore {
     /// pretends the save landed.
     @discardableResult
     static func save(_ ids: Set<UUID>, gridKey: String, name: String, defaults: UserDefaults = .standard) -> Bool {
-        let key = favouritesKey(gridKey: gridKey, name: name)
         let text = InventoryFavourites.serialize(ids)
-        defaults.set(text, forKey: key)
-        return defaults.string(forKey: key) == text
+        AccountUserDefaults.saveString(
+            text,
+            domain: prefsDomain,
+            gridKey: gridKey,
+            name: name,
+            defaults: defaults
+        )
+        return AccountUserDefaults.loadString(
+            domain: prefsDomain,
+            gridKey: gridKey,
+            name: name,
+            defaults: defaults
+        ) == text
     }
 }
