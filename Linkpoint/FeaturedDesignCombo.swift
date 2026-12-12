@@ -207,7 +207,7 @@ struct FeaturedDesignCombosStrip: View {
             )
             #else
             Text(theme.header("Featured Design Combos"))
-                .font(.subheadline)
+                .linkpointFont(.subheadline)
                 .fontWeight(.semibold)
                 .foregroundStyle(theme.scheme.primary.color)
                 .accessibilityAddTraits(.isHeader)
@@ -271,7 +271,7 @@ private struct FeaturedDesignComboChip: View {
                     }
                 }
                 Text(FeaturedDesignCombos.comboTitle(combo, activeLayout: activeLayout))
-                    .font(.subheadline)
+                    .linkpointFont(.subheadline)
                     .fontWeight(selected ? .bold : .medium)
                     .foregroundStyle(theme.scheme.onSurface.color)
                     .lineLimit(1)

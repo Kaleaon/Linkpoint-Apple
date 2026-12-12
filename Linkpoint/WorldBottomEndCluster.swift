@@ -303,11 +303,11 @@ struct WorldBottomEndCluster: View {
             HStack {
                 #if canImport(UIKit)
                 Text(String(format: "Hover Height · %+.2f m", state.localHoverHeight))
-                    .font(.headline)
+                    .linkpointFont(.headline)
                     .linkpointHeading(.h2)
                 #else
                 Text(String(format: "Hover Height · %+.2f m", state.localHoverHeight))
-                    .font(.headline)
+                    .linkpointFont(.headline)
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityHeading(.h2)
                 #endif

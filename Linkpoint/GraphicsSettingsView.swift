@@ -142,7 +142,7 @@ struct GraphicsSettingsView: View {
         Form {
                 Section {
                     Text("Switch between full Metal (Filament PBR) and Reduced Metal — the graceful-degradation tier for devices where full Metal cannot start. Metal is the only Apple backend; there is no OpenGL ES port.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                     Picker("3D render engine", selection: Binding(
                         get: { RenderBackend.byKey(prefs.renderBackendKey) },
@@ -162,13 +162,13 @@ struct GraphicsSettingsView: View {
                     .pickerStyle(.inline)
                     .accessibilityLabel("3D render engine")
                     Text(bridge.renderBackendStatus.statusLine)
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                         .accessibilityIdentifier("settings_render_engine_status")
                     if bridge.renderBackendStatus.fallbackOccurred,
                        let reason = bridge.renderBackendStatus.fallbackReason {
                         Text(reason)
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                 } header: {
@@ -190,11 +190,11 @@ struct GraphicsSettingsView: View {
                     Text(prefs.batterySaverEnabled
                         ? "Active — 3D resolution reduced (50%–72% scale) and framerate capped at 30 FPS to extend battery life."
                         : "Off — reduces 3D render resolution and caps framerate to 30 FPS for power efficiency.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                     VStack(alignment: .leading, spacing: 4) {
                         Text("V-Sync & Frame Pacing")
-                            .font(.headline)
+                            .linkpointFont(.headline)
                             .linkpointHeading(.h3)
                         Picker("V-Sync mode", selection: Binding(
                             get: { prefs.vsyncMode },
@@ -213,7 +213,7 @@ struct GraphicsSettingsView: View {
                         .pickerStyle(.segmented)
                         .accessibilityLabel("V-Sync mode")
                         Text("\(prefs.vsyncMode.summary). Live target: \(liveVSyncDecision.statusBadge) (\(livePowerLabel)).")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                             .accessibilityIdentifier("settings_vsync_live_summary")
                     }
@@ -229,7 +229,7 @@ struct GraphicsSettingsView: View {
                             Text("Performance vs. Quality")
                             Spacer()
                             Text(exactPreset?.label ?? "Custom (\(GraphicsPreset.byLevel(sliderLevel).label))")
-                                .font(.body.monospacedDigit())
+                                .linkpointFont(.body, monospacedDigit: true)
                         }
                         Slider(
                             value: $qualityLevelDraft,
@@ -250,7 +250,7 @@ struct GraphicsSettingsView: View {
                         .accessibilityLabel("Graphics quality")
                         .accessibilityIdentifier("settings_graphics_quality_slider")
                         Text(exactPreset?.summary ?? "Custom settings — move slider or pick a tier to apply a standard Second Life quality profile.")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                     ScrollView(.horizontal, showsIndicators: false) {
@@ -290,7 +290,7 @@ struct GraphicsSettingsView: View {
                     Text(prefs.adaptiveQualityEnabled
                         ? "\(bridge.adaptiveQualityStatus). Steps the quality preset down on sustained low FPS (below 24) and back up on sustained headroom (above 55) — never above the preset you chose. The Metal world view does not exist yet, so no frame-rate samples arrive and the level stays at your preset until the renderer leg wires the feed."
                         : "Off — your quality preset is never changed automatically. Turn it on to let the viewer step the preset down on sustained low FPS (below 24) and back up on sustained headroom (above 55), never above the preset you chose.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                         .accessibilityIdentifier("settings_adaptive_quality_summary")
                 } header: {
@@ -311,7 +311,7 @@ struct GraphicsSettingsView: View {
                     }
                     if prefs.savedPresets.isEmpty {
                         Text("Save custom graphics profiles (e.g. Clubbing, Sailing, Photography) to switch in one tap.")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     } else {
                         ForEach(prefs.savedPresets, id: \.name) { preset in
@@ -323,7 +323,7 @@ struct GraphicsSettingsView: View {
                                 Spacer()
                                 if activeSavedPreset?.name.lowercased() == preset.name.lowercased() {
                                     Text("Active")
-                                        .font(.footnote)
+                                        .linkpointFont(.footnote)
                                         .foregroundStyle(.secondary)
                                 }
                                 Button(role: .destructive) {
@@ -348,7 +348,7 @@ struct GraphicsSettingsView: View {
                             Text("Draw Distance")
                             Spacer()
                             Text("\(Int(drawDistanceDraft)) m")
-                                .font(.body.monospacedDigit())
+                                .linkpointFont(.body, monospacedDigit: true)
                                 .accessibilityLabel("Draw distance \(Int(drawDistanceDraft)) metres")
                         }
                         Slider(
@@ -366,7 +366,7 @@ struct GraphicsSettingsView: View {
                         .accessibilityLabel("Draw distance")
                         .accessibilityIdentifier("settings_draw_distance_slider")
                         Text("Visibility horizon for prims, meshes, and residents (32m–512m, SL standard, default 128m). Distance cull only — frustum culling is a later chunk. Draw distance removes objects; LOD factor degrades them.")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                     VStack(alignment: .leading, spacing: 4) {
@@ -374,7 +374,7 @@ struct GraphicsSettingsView: View {
                             Text("Max Rendered Objects")
                             Spacer()
                             Text("\(Int(maxObjectsDraft))")
-                                .font(.body.monospacedDigit())
+                                .linkpointFont(.body, monospacedDigit: true)
                         }
                         Slider(
                             value: $maxObjectsDraft,
@@ -391,7 +391,7 @@ struct GraphicsSettingsView: View {
                         .accessibilityLabel("Max rendered objects")
                         .accessibilityIdentifier("settings_max_objects_slider")
                         Text("Caps simultaneous visible objects closest to the camera to prevent CPU/GPU stalls.")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                     Toggle("Dynamic resolution scaling", isOn: Binding(
@@ -409,7 +409,7 @@ struct GraphicsSettingsView: View {
                         : prefs.dynamicResolutionEnabled
                             ? "Automatically adjusts GPU render scale under heavy scenes to hold smooth FPS."
                             : "Off — always renders at native viewport resolution.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                     Toggle("Predictive Texture Preloading", isOn: Binding(
                         get: { prefs.predictiveTexturePreloading },
@@ -423,7 +423,7 @@ struct GraphicsSettingsView: View {
                     Text(prefs.predictiveTexturePreloading
                         ? "Active — preloads low-res mipmaps (32–128px) in the expanded frustum before objects enter view."
                         : "Off — textures load only after objects enter the active viewport.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 } header: {
                     Text("General")
@@ -435,7 +435,7 @@ struct GraphicsSettingsView: View {
                             Text("Object & Mesh Detail (LOD Factor)")
                             Spacer()
                             Text(String(format: "%.2fx", lodFactorDraft))
-                                .font(.body.monospacedDigit())
+                                .linkpointFont(.body, monospacedDigit: true)
                         }
                         Slider(
                             value: $lodFactorDraft,
@@ -452,7 +452,7 @@ struct GraphicsSettingsView: View {
                         .accessibilityLabel("Object and mesh detail L O D factor")
                         .accessibilityIdentifier("settings_lod_factor_slider")
                         Text("Matches RenderVolumeLODFactor (0.5x–4.0x, default 1.25x). Higher keeps distant mesh detail; lower boosts FPS. Cap 4.0 is a Linkpoint choice — the viewer's upper clamp is unpinned.")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                     VStack(alignment: .leading, spacing: 4) {
@@ -460,14 +460,14 @@ struct GraphicsSettingsView: View {
                             Text("Avatar LOD factor")
                             Spacer()
                             Text(LodDebugFormat.lodFactorText(LodPreferences.defaultAvatarLodFactor))
-                                .font(.body.monospacedDigit())
+                                .linkpointFont(.body, monospacedDigit: true)
                                 .foregroundStyle(.secondary)
                         }
                         Slider(value: .constant(Double(LodPreferences.defaultAvatarLodFactor)), in: 0.01...4.0)
                             .disabled(true)
                             .accessibilityLabel("Avatar L O D factor, disabled")
                         Text("Avatar LOD is not modelled yet — no avatar LOD resolver exists (design §6).")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                     Toggle("Haptic feedback", isOn: Binding(
@@ -481,7 +481,7 @@ struct GraphicsSettingsView: View {
                     .accessibilityLabel("Haptic feedback")
                     .accessibilityIdentifier("settings_haptic_feedback_toggle")
                     Text("Controls tactile haptic feedback across Linkpoint controls, HUD chips, appearance pickers, and the virtual movement joystick.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                     Toggle("Progressive Avatar Load-In", isOn: Binding(
                         get: { prefs.auroraProgressiveAvatarStreaming },
@@ -493,7 +493,7 @@ struct GraphicsSettingsView: View {
                     ))
                     .accessibilityIdentifier("settings_progressive_avatar_toggle")
                     Text("Streams your avatar, nearby residents, and worn attachments ahead of world scenery.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 } header: {
                     Text("Mesh & Avatars")
@@ -510,7 +510,7 @@ struct GraphicsSettingsView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(level.label)
                                 Text(level.note)
-                                    .font(.footnote)
+                                    .linkpointFont(.footnote)
                                     .foregroundStyle(.secondary)
                             }
                             .tag(level.value)
@@ -521,13 +521,13 @@ struct GraphicsSettingsView: View {
                     .accessibilityIdentifier("settings_shadow_detail_picker")
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Spot shadow maps in use")
-                            .font(.headline)
+                            .linkpointFont(.headline)
                             .linkpointHeading(.h3)
                         Text("\(bridge.spotShadowWinners.count) of \(maxSpotShadows) — the ≤ 2 winning spots by projected pixel area, gated on shadow detail ≥ 2. The count is the sync's winner set; no Filament shadow map exists yet, because there is no 3D view to apply the castShadows the sync issues — spot shadows arrive with the 3D view (M3).")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                         Text("Slot changes snap — the viewer's PROJECTOR_SHADOW_FADE cross-fade has no Filament analogue. LightFade still fades the light's intensity; only the shadow appears or disappears with the slot.")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                 } header: {
@@ -551,7 +551,7 @@ struct GraphicsSettingsView: View {
                     ))
                     .accessibilityIdentifier("settings_god_rays_toggle")
                     Text("Crepuscular radial light shafts around the sun and moon in Filament on Metal.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                     if prefs.auroraGodRaysEnabled {
                         VStack(alignment: .leading, spacing: 4) {
@@ -559,7 +559,7 @@ struct GraphicsSettingsView: View {
                                 Text("God-Ray Intensity")
                                 Spacer()
                                 Text("\(Int(godRaysIntensityDraft * 100))%")
-                                    .font(.body.monospacedDigit())
+                                    .linkpointFont(.body, monospacedDigit: true)
                             }
                             Slider(
                                 value: $godRaysIntensityDraft,
@@ -587,7 +587,7 @@ struct GraphicsSettingsView: View {
                     ))
                     .accessibilityIdentifier("settings_sky_aurora_toggle")
                     Text("Animated northern lights curtains across night and twilight skies.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                     if prefs.auroraSkyEnabled {
                         VStack(alignment: .leading, spacing: 4) {
@@ -595,7 +595,7 @@ struct GraphicsSettingsView: View {
                                 Text("Sky Aurora Intensity")
                                 Spacer()
                                 Text("\(Int(skyAuroraIntensityDraft * 100))%")
-                                    .font(.body.monospacedDigit())
+                                    .linkpointFont(.body, monospacedDigit: true)
                             }
                             Slider(
                                 value: $skyAuroraIntensityDraft,
@@ -618,7 +618,7 @@ struct GraphicsSettingsView: View {
                             Text("Atmospheric Fog Density")
                             Spacer()
                             Text(String(format: "%.2fx", fogDensityDraft))
-                                .font(.body.monospacedDigit())
+                                .linkpointFont(.body, monospacedDigit: true)
                         }
                         Slider(
                             value: $fogDensityDraft,
@@ -635,7 +635,7 @@ struct GraphicsSettingsView: View {
                         .accessibilityLabel("Atmospheric fog density")
                         .accessibilityIdentifier("settings_fog_density_slider")
                         Text("Scales height-aware atmospheric haze and directional sun inscatter.")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                     VStack(alignment: .leading, spacing: 4) {
@@ -650,13 +650,13 @@ struct GraphicsSettingsView: View {
                                         ? "Glowing faces bloom — bright faces soften into the scene"
                                         : "Off — no bloom post-processing"
                                 )
-                                .font(.caption)
+                                .linkpointFont(.caption)
                                 .foregroundStyle(.secondary)
                             }
                         }
                         .accessibilityIdentifier("settings_glow_toggle")
                         Text("Bloom fires on any pixel brighter than 1.0 — in practice, glowing faces. The viewer's own glow pass is alpha-driven; Filament has no equivalent, so the threshold is the selection mechanism.")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                     VStack(alignment: .leading, spacing: 4) {
@@ -664,7 +664,7 @@ struct GraphicsSettingsView: View {
                             Text("Bloom Glow Strength")
                             Spacer()
                             Text(String(format: "%.2fx", bloomStrengthDraft))
-                                .font(.body.monospacedDigit())
+                                .linkpointFont(.body, monospacedDigit: true)
                         }
                         Slider(
                             value: $bloomStrengthDraft,
@@ -684,7 +684,7 @@ struct GraphicsSettingsView: View {
                         Text(bridge.glowOn
                             ? "Adjusts bloom intensity in Filament on Metal."
                             : "Enable Glow / Bloom above to apply bloom strength.")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                 } header: {
@@ -702,12 +702,12 @@ struct GraphicsSettingsView: View {
                         .accessibilityLabel("Show L O D debug overlay")
                         .accessibilityIdentifier("settings_lod_debug_toggle")
                         Text("A debug overlay, not a default HUD element. Telemetry verbosity does not toggle it — the two are independent.")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                         if bridge.showLodDebug {
                             LodDebugOverlayView()
                             Text("The overlay is shown here until the Filament world view lands — it is not attached to a live 3D view yet.")
-                                .font(.footnote)
+                                .linkpointFont(.footnote)
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -780,7 +780,7 @@ struct GraphicsSettingsView: View {
                 .disabled(true)
                 .accessibilityLabel("Velocity interpolate, disabled")
             Text(MotionInterpolation.velocityInterpolateHelpLine)
-                .font(.footnote)
+                .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
         }
         VStack(alignment: .leading, spacing: 4) {
@@ -788,7 +788,7 @@ struct GraphicsSettingsView: View {
                 .disabled(true)
                 .accessibilityLabel("Ping interpolate, disabled")
             Text("Advances a freshly received position along its velocity by ping delay. Off by default — the viewer never enables it silently.")
-                .font(.footnote)
+                .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
         }
         VStack(alignment: .leading, spacing: 4) {
@@ -796,7 +796,7 @@ struct GraphicsSettingsView: View {
                 Text("Interpolation time")
                 Spacer()
                 Text("\(MotionInterpolation.jsonNumber(motion.interpolationTime)) s")
-                    .font(.body.monospacedDigit())
+                    .linkpointFont(.body, monospacedDigit: true)
                     .accessibilityLabel("Interpolation time \(MotionInterpolation.jsonNumber(motion.interpolationTime)) seconds")
             }
             Stepper(
@@ -808,7 +808,7 @@ struct GraphicsSettingsView: View {
             .disabled(true)
             .accessibilityLabel("Interpolation time, disabled")
             Text("How long to extrapolate object motion after the last packet. Extrapolation tapers from 1 s and stops at 3 s — the intended mapping, not the shipped viewers' crossed one.")
-                .font(.footnote)
+                .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
         }
         VStack(alignment: .leading, spacing: 4) {
@@ -816,7 +816,7 @@ struct GraphicsSettingsView: View {
                 Text("Interpolation phase out")
                 Spacer()
                 Text("\(MotionInterpolation.jsonNumber(motion.phaseOut)) s")
-                    .font(.body.monospacedDigit())
+                    .linkpointFont(.body, monospacedDigit: true)
                     .accessibilityLabel("Interpolation phase out \(MotionInterpolation.jsonNumber(motion.phaseOut)) seconds")
             }
             Stepper(
@@ -828,7 +828,7 @@ struct GraphicsSettingsView: View {
             .disabled(true)
             .accessibilityLabel("Interpolation phase out, disabled")
             Text("Seconds to phase out interpolated motion. The taper curve between 1 s and 3 s is pinned by the core claim, not by this view.")
-                .font(.footnote)
+                .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
         }
         VStack(alignment: .leading, spacing: 4) {
@@ -836,7 +836,7 @@ struct GraphicsSettingsView: View {
                 Text("Region crossing interpolation time")
                 Spacer()
                 Text("\(MotionInterpolation.jsonNumber(motion.regionCrossingTime)) s")
-                    .font(.body.monospacedDigit())
+                    .linkpointFont(.body, monospacedDigit: true)
                     .accessibilityLabel("Region crossing interpolation time \(MotionInterpolation.jsonNumber(motion.regionCrossingTime)) seconds")
             }
             Stepper(
@@ -848,18 +848,18 @@ struct GraphicsSettingsView: View {
             .disabled(true)
             .accessibilityLabel("Region crossing interpolation time, disabled")
             Text("How long to extrapolate object motion after crossing regions — never longer than this, even if the interpolation time would allow more.")
-                .font(.footnote)
+                .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
         }
         VStack(alignment: .leading, spacing: 4) {
             Text("\(MotionInterpolation.m2HonestLine) The five rows show the shipped defaults as display values only — nothing here is saved, and no settings file is written. Capability `\(MotionInterpolation.capabilityKey)`: \(bridge.motionInterpolationAvailable ? "available" : "not available").")
-                .font(.footnote)
+                .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
             Text("Tick state: \(bridge.motionTickStateLabel)")
-                .font(.footnote)
+                .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
             Text("Own avatar is never predicted — it moves only on the simulator's echo. Forward extrapolation only, no snapshot buffer, no render delay.")
-                .font(.footnote)
+                .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
         }
     }

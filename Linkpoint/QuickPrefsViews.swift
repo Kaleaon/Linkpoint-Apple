@@ -378,7 +378,7 @@ struct QuickPrefsView: View {
             // T9: the drawer flips status only — the Away/Busy
             // auto-reply texts live in PresenceSettingsView (343).
             Text("Status only — auto-reply texts are edited in Presence settings.")
-                .font(.footnote)
+                .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
         }
     }
@@ -496,7 +496,7 @@ struct QuickPrefsView: View {
             // say so in the UI rather than shipping a silent no-op.
             if bridge.quickPrefsCameraPreset == .overhead || bridge.quickPrefsCameraPreset == .mouselook {
                 Text("This preset is recorded for now — it applies once the camera rig leg lands.")
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             }
         }
@@ -525,7 +525,7 @@ struct QuickPrefsView: View {
             // numbers in QuickSkyPreset are the application payload
             // for that verb when it lands.
             Text("Sky choice is saved for now — it applies once the environment verb lands.")
-                .font(.footnote)
+                .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
         }
     }

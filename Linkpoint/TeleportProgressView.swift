@@ -205,11 +205,11 @@ struct TeleportProgressView: View {
                 // once it is over.
                 HStack {
                     Text("Teleport")
-                        .font(.title2)
+                        .linkpointFont(.title2)
                         .linkpointHeading(.h1)
                     Spacer()
                     Text(session.phase.displayName)
-                        .font(.headline)
+                        .linkpointFont(.headline)
                         .accessibilityLabel("Teleport phase: \(session.phase.displayName)")
                 }
                 if !session.phase.isTerminal {
@@ -252,10 +252,10 @@ struct TeleportProgressView: View {
                             outlineVariant: theme.scheme.outlineVariant)
                         HStack {
                             Text(milestone.label)
-                                .font(.subheadline)
+                                .linkpointFont(.subheadline)
                             Spacer()
                             Text(state)
-                                .font(.subheadline)
+                                .linkpointFont(.subheadline)
                                 .fontWeight(.semibold)
                         }
                         .padding(.horizontal, 10)
@@ -274,22 +274,22 @@ struct TeleportProgressView: View {
                 // its region).
                 HStack {
                     Text("Destination")
-                        .font(.subheadline)
+                        .linkpointFont(.subheadline)
                         .foregroundStyle(.secondary)
                     Spacer()
                     Text(TeleportProgressLogic.destinationDisplay(for: session))
-                        .font(.body)
+                        .linkpointFont(.body)
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel("Destination: \(TeleportProgressLogic.destinationDisplay(for: session))")
                 if let region = session.regionName, region != session.destination {
                     HStack {
                         Text("Region")
-                            .font(.subheadline)
+                            .linkpointFont(.subheadline)
                             .foregroundStyle(.secondary)
                         Spacer()
                         Text(region)
-                            .font(.body)
+                            .linkpointFont(.body)
                     }
                     .accessibilityElement(children: .combine)
                     .accessibilityLabel("Region: \(region)")
@@ -298,7 +298,7 @@ struct TeleportProgressView: View {
                 // error when the attempt failed.
                 if !session.statusText.isEmpty {
                     Text(session.statusText)
-                        .font(.body)
+                        .linkpointFont(.body)
                         .accessibilityLabel("Status: \(session.statusText)")
                         // Mirror cycle 90 (PR #12): the status
                         // text is a polite live region on the trunk.
@@ -306,7 +306,7 @@ struct TeleportProgressView: View {
                 }
                 if let error = session.error {
                     Text(error)
-                        .font(.body)
+                        .linkpointFont(.body)
                         .foregroundStyle(.red)
                         .accessibilityLabel("Error: \(error)")
                         // Mirror cycle 90 (PR #12): the error
@@ -319,14 +319,14 @@ struct TeleportProgressView: View {
                 TimelineView(.periodic(from: .now, by: 1)) { timeline in
                     HStack {
                         Text("Elapsed")
-                            .font(.subheadline)
+                            .linkpointFont(.subheadline)
                             .foregroundStyle(.secondary)
                         Spacer()
                         Text(TeleportProgressLogic.elapsedText(
                             from: session.startedAt,
                             to: session.completedAt ?? timeline.date
                         ))
-                        .font(.body.monospacedDigit())
+                        .linkpointFont(.body, monospacedDigit: true)
                     }
                     .accessibilityElement(children: .combine)
                     .accessibilityLabel("Elapsed time: \(TeleportProgressLogic.elapsedText(from: session.startedAt, to: session.completedAt ?? timeline.date))")
@@ -337,13 +337,13 @@ struct TeleportProgressView: View {
                 // base s236 port lands.
                 if let attemptText = TeleportProgressLogic.attemptDebugText(for: session) {
                     Text(attemptText)
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                         .accessibilityLabel(attemptText)
                 }
                 if !isConnected && session.phase == .failed {
                     Text("Not connected — retry will fail immediately.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                         .accessibilityLabel("Not connected. Retry will fail immediately.")
                 }

@@ -695,7 +695,7 @@ struct AccessibleSectionHeader: View {
     let title: String
     var level: AccessibilityHeadingLevel = .h2
     var useThemeHeaderCasing: Bool = false
-    var font: Font? = .headline
+    var font: LinkpointTextStyle? = .headline
     var fontWeight: Font.Weight? = nil
     var basePointSize: CGFloat? = nil
     var foregroundColor: Color? = nil
@@ -704,7 +704,7 @@ struct AccessibleSectionHeader: View {
         _ title: String,
         level: AccessibilityHeadingLevel = .h2,
         useThemeHeaderCasing: Bool = false,
-        font: Font? = .headline,
+        font: LinkpointTextStyle? = .headline,
         fontWeight: Font.Weight? = nil,
         basePointSize: CGFloat? = nil,
         foregroundColor: Color? = nil
@@ -730,7 +730,7 @@ struct AccessibleSectionHeader: View {
                 .fontWeight(fontWeight)
         } else {
             Text(displayTitle)
-                .font(font ?? .headline)
+                .linkpointFont(font ?? .headline)
                 .fontWeight(fontWeight)
         }
     }
@@ -783,13 +783,13 @@ enum AccessibleStatusBannerRole {
 struct AccessibleStatusBanner: View {
     let message: String
     let role: AccessibleStatusBannerRole
-    let font: Font
+    let font: LinkpointTextStyle
     let announcement: String?
 
     init(
         _ message: String,
         role: AccessibleStatusBannerRole = .status,
-        font: Font = .footnote,
+        font: LinkpointTextStyle = .footnote,
         announcement: String? = nil
     ) {
         self.message = message
@@ -814,11 +814,11 @@ struct AccessibleStatusBanner: View {
     var body: some View {
         let row = HStack(alignment: .firstTextBaseline, spacing: 6) {
             Image(systemName: role.iconName)
-                .font(font)
+                .linkpointFont(font)
                 .foregroundStyle(foregroundColor)
                 .accessibilityHidden(true)
             Text(message)
-                .font(font)
+                .linkpointFont(font)
                 .foregroundStyle(foregroundColor)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -837,9 +837,9 @@ struct AccessibleStatusBanner: View {
 /// politely announcing progress to VoiceOver without moving focus.
 struct AccessibleLoadingRow: View {
     let message: String
-    let font: Font
+    let font: LinkpointTextStyle
 
-    init(_ message: String, font: Font = .body) {
+    init(_ message: String, font: LinkpointTextStyle = .body) {
         self.message = message
         self.font = font
     }
@@ -849,7 +849,7 @@ struct AccessibleLoadingRow: View {
             ProgressView()
                 .accessibilityHidden(true)
             Text(message)
-                .font(font)
+                .linkpointFont(font)
                 .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1131,9 +1131,10 @@ struct AccessibleSwitchRow: View {
         Toggle(isOn: $isOn) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
+                    .linkpointFont(.body)
                 if let summary {
                     Text(summary)
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                 }
             }
@@ -1179,9 +1180,10 @@ struct AccessibleCheckboxRow: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
+                        .linkpointFont(.body)
                     if let summary {
                         Text(summary)
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -1231,10 +1233,11 @@ struct AccessibleRadioRow: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
+                        .linkpointFont(.body)
                         .fontWeight(isSelected ? .bold : .regular)
                     if let summary {
                         Text(summary)
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -1292,16 +1295,16 @@ struct AccessibleLabeledSlider: View {
         VStack(alignment: .leading, spacing: 2) {
             HStack {
                 Text(label)
-                    .font(.subheadline)
+                    .linkpointFont(.subheadline)
                 Spacer()
                 Text(formattedValue)
-                    .font(.subheadline)
+                    .linkpointFont(.subheadline)
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
             }
             if let summary {
                 Text(summary)
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             }
             if let step {
@@ -1389,11 +1392,12 @@ struct AccessibleFilterChip: View {
             HStack(spacing: 6) {
                 if isSelected {
                     Image(systemName: "checkmark")
-                        .font(.caption.weight(.bold))
+                        .linkpointFont(.caption)
+                        .fontWeight(.bold)
                         .accessibilityHidden(true)
                 }
                 Text(label)
-                    .font(.subheadline)
+                    .linkpointFont(.subheadline)
                     .fontWeight(isSelected ? .semibold : .regular)
             }
             .padding(.horizontal, 12)
@@ -1484,7 +1488,7 @@ struct AccessibleErrorBanner: View {
                 .foregroundStyle(tint)
                 .accessibilityHidden(true)
             Text(bannerText)
-                .font(.footnote)
+                .linkpointFont(.footnote)
                 .foregroundStyle(tint)
                 .fixedSize(horizontal: false, vertical: true)
         }

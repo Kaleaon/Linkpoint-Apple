@@ -156,15 +156,15 @@ private struct LocalChatRowView: View {
                     .foregroundStyle(senderColor)
                 if line.kind == .objectIm {
                     Text("Object")
-                        .font(.caption2)
+                        .linkpointFont(.caption2)
                         .foregroundStyle(.secondary)
                 }
                 Text(Date(timeIntervalSince1970: TimeInterval(line.timestampMs) / 1000), format: .dateTime.hour().minute())
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             }
             Text(line.text)
-                .font(line.kind == .system ? .footnote : .body)
+                .linkpointFont(line.kind == .system ? .footnote : .body)
                 .fontWeight(line.isMention ? .bold : .regular)
                 .foregroundStyle(line.kind == .system ? Color.secondary : Color.primary)
                 .padding(line.isMention ? 6 : 0)
@@ -172,7 +172,7 @@ private struct LocalChatRowView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 6))
             if line.isMention {
                 Text("\(senderLabel) mentioned you")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .fontWeight(.bold)
                     .foregroundStyle(Color.accentColor)
                     .accessibilityLabel("\(senderLabel) mentioned you")

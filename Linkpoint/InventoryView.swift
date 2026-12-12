@@ -509,7 +509,7 @@ struct InventoryView: View {
                     confirmEmptyTrashFolder = folder
                 } label: {
                     Label("Empty Trash", systemImage: "trash.slash")
-                        .font(.subheadline)
+                        .linkpointFont(.subheadline)
                         .frame(minHeight: 44)
                         .padding(.horizontal, 8)
                 }
@@ -547,7 +547,8 @@ struct InventoryView: View {
                 }
             } label: {
                 Text(isSelecting ? "Done" : "Select")
-                    .font(.subheadline.weight(.medium))
+                    .linkpointFont(.subheadline)
+                    .fontWeight(.medium)
                     .frame(minWidth: 44, minHeight: 44)
                     .padding(.horizontal, 4)
             }
@@ -597,7 +598,7 @@ struct InventoryView: View {
                 ProgressView()
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Searching unloaded folders (\(deepSearchCompleted)/\(max(deepSearchTotal, deepSearchCompleted)))…")
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                     if deepSearchTotal > 0 {
                         ProgressView(value: Double(deepSearchCompleted), total: Double(max(deepSearchTotal, 1)))
@@ -607,7 +608,7 @@ struct InventoryView: View {
                 Button("Cancel", role: .cancel) {
                     cancelDeepSearch()
                 }
-                .font(.subheadline)
+                .linkpointFont(.subheadline)
                 .frame(minWidth: 44, minHeight: 44)
                 .accessibilityLabel("Cancel deep search")
                 .accessibilityIdentifier("inventory_deep_search_cancel")
@@ -622,7 +623,7 @@ struct InventoryView: View {
                         "Search \(unloadedCount) unloaded \(unloadedCount == 1 ? "folder" : "folders")",
                         systemImage: "arrow.down.circle"
                     )
-                    .font(.subheadline)
+                    .linkpointFont(.subheadline)
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 }
                 .accessibilityLabel("Search \(unloadedCount) unloaded folders")
@@ -640,7 +641,7 @@ struct InventoryView: View {
             Divider()
             HStack(spacing: 12) {
                 Text("\(bulkSelection.count) selected")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                 Spacer()
@@ -649,7 +650,7 @@ struct InventoryView: View {
                     moveRequest = .bulk(bulkSelection)
                 } label: {
                     Label("Move", systemImage: "folder")
-                        .font(.subheadline)
+                        .linkpointFont(.subheadline)
                         .frame(minHeight: 44)
                 }
                 .disabled(!hasSelection || mutationBusy)
@@ -675,7 +676,7 @@ struct InventoryView: View {
                     }
                 } label: {
                     Label("Trash", systemImage: "trash")
-                        .font(.subheadline)
+                        .linkpointFont(.subheadline)
                         .frame(minHeight: 44)
                 }
                 .disabled(!canTrash || mutationBusy)
@@ -686,7 +687,7 @@ struct InventoryView: View {
                     confirmBulkPermanentDelete = true
                 } label: {
                     Label("Delete", systemImage: "trash.fill")
-                        .font(.subheadline)
+                        .linkpointFont(.subheadline)
                         .frame(minHeight: 44)
                 }
                 .disabled(!canDelete || mutationBusy)
@@ -713,7 +714,7 @@ struct InventoryView: View {
                         filterTab = tab
                     } label: {
                         Text(tab.label)
-                            .font(.subheadline)
+                            .linkpointFont(.subheadline)
                             .padding(.horizontal, 12)
                             .padding(.vertical, 8)
                             .frame(minHeight: 44)
@@ -745,7 +746,7 @@ struct InventoryView: View {
         return VStack(spacing: 8) {
             Spacer()
             Text(message)
-                .font(.body)
+                .linkpointFont(.body)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 32)
@@ -1072,7 +1073,7 @@ private struct InventoryFolderRow: View {
                         .foregroundStyle(isSelecting && !isSelectable ? .secondary : .primary)
                     if showLocation, let parentId = folder.parentId {
                         Text(snapshot.folderBreadcrumb(parentId))
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                     }
@@ -1140,7 +1141,7 @@ private struct InventoryItemRow: View {
                     Text((isFavourite ? "★ " : "") + item.name)
                         .lineLimit(1)
                     Text(subtitle)
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
                 }
@@ -1206,11 +1207,11 @@ private struct InventoryActionSheetView: View {
                 Section {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(target.name)
-                            .font(.headline)
+                            .linkpointFont(.headline)
                             .lineLimit(1)
                             .linkpointHeading(.h2)
                         Text(meta)
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                             .lineLimit(2)
                     }
@@ -1244,7 +1245,7 @@ private struct InventoryActionSheetView: View {
                                         Text("Wear")
                                         if let subtitle = wearableSpec.wearSubtitle {
                                             Text(subtitle)
-                                                .font(.caption)
+                                                .linkpointFont(.caption)
                                                 .foregroundStyle(.secondary)
                                         }
                                     }
@@ -1263,7 +1264,7 @@ private struct InventoryActionSheetView: View {
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text("Take Off")
                                         Text(wearableSpec.takeOffSubtitle)
-                                            .font(.caption)
+                                            .linkpointFont(.caption)
                                             .foregroundStyle(
                                                 wearableSpec.isMandatoryBodyPart
                                                     ? Color.primary.opacity(
@@ -1358,7 +1359,7 @@ private struct InventoryActionSheetView: View {
                                 Label {
                                     Text(InventoryRefreshPolicy.rezInWorldTitle)
                                     Text(InventoryRefreshPolicy.rezInWorldSubtitle)
-                                        .font(.caption)
+                                        .linkpointFont(.caption)
                                         .foregroundStyle(.secondary)
                                 } icon: {
                                     Image(systemName: "cube")
@@ -1373,7 +1374,7 @@ private struct InventoryActionSheetView: View {
                                 Label {
                                     Text("Unpack Box (Rez & Copy Contents)")
                                     Text(InventoryRefreshPolicy.unpackSubtitle)
-                                        .font(.caption)
+                                        .linkpointFont(.caption)
                                         .foregroundStyle(.secondary)
                                 } icon: {
                                     Image(systemName: "archivebox")
@@ -1447,7 +1448,7 @@ private struct InventoryActionSheetView: View {
                 if caps.isProtectedSystemFolder && !caps.isTrashRootFolder {
                     Section {
                         Text("Protected system folders cannot be renamed, moved, or deleted.")
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -1459,7 +1460,7 @@ private struct InventoryActionSheetView: View {
                     if wearableSpec.isMandatoryBodyPart {
                         Section {
                             Text(wearableSpec.mandatoryRefusalNotice)
-                                .font(.caption)
+                                .linkpointFont(.caption)
                                 .foregroundStyle(
                                     Color.primary.opacity(
                                         AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha))
@@ -1557,7 +1558,7 @@ private struct InventoryMovePickerView: View {
                 .padding(.vertical, 8)
                 if destinations.isEmpty {
                     Text("No matching destination folders.")
-                        .font(.body)
+                        .linkpointFont(.body)
                         .foregroundStyle(.secondary)
                         .padding()
                     Spacer()
@@ -1588,7 +1589,7 @@ private struct InventoryMovePickerView: View {
                                     Text(isCurrentParent
                                          ? "\(breadcrumb) · Current folder"
                                          : breadcrumb)
-                                        .font(.caption)
+                                        .linkpointFont(.caption)
                                         .foregroundStyle(.secondary)
                                         .lineLimit(1)
                                 }
@@ -1644,7 +1645,7 @@ private struct InventoryNotecardReaderView: View {
                             .controlSize(.large)
                     } else {
                         Text((bodyText ?? "").isEmpty ? "This notecard is empty." : bodyText!)
-                            .font(.body)
+                            .linkpointFont(.body)
                             .foregroundStyle((bodyText ?? "").isEmpty ? .secondary : .primary)
                             .textSelection(.enabled)
                         if !slurls.isEmpty {
@@ -1691,7 +1692,7 @@ private struct InventoryWearablesNoticeBanner: View {
         if let notice = controller.lastNotice {
             HStack(alignment: .center, spacing: 8) {
                 Text(notice)
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.primary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Button("Dismiss") {

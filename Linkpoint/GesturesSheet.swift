@@ -54,12 +54,12 @@ struct GesturesView: View {
         List {
                 if bridge.textModePreferences.noAssetFetch {
                     Text("Gesture play needs the asset fetch — turn “Skip scene-asset downloads” off to play a gesture.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
                 if gestures.isEmpty {
                     Text("No gestures in the loaded inventory yet.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
                 ForEach(gestures) { gesture in
@@ -79,7 +79,7 @@ struct GesturesView: View {
                 }
                 if let status {
                     Text(status)
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
             }
