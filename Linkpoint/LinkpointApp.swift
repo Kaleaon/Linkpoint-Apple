@@ -834,6 +834,10 @@ struct SessionShellHost: View {
         return false
     }
 
+    private var teleportPollActive: Bool {
+        isConnected && bridge.teleportSession != nil
+    }
+
     private var compactBalanceText: String {
         if let balance = bridge.lindenBalance {
             return "L$ \(balance)"
@@ -1077,8 +1081,20 @@ struct SessionShellHost: View {
                         onCancel: { bridge.cancelTeleportSession() },
                         onDismiss: { bridge.cancelTeleportSession() }
                     )
-                    .onAppear {
+                    .task(id: teleportPollActive) {
+                        guard teleportPollActive else { return }
                         bridge.refreshTeleportSession()
+                        while !Task.isCancelled && isConnected && bridge.teleportSession != nil {
+                            do {
+                                try await Task.sleep(for: .milliseconds(250))
+                            } catch {
+                                break
+                            }
+                            guard !Task.isCancelled && isConnected && bridge.teleportSession != nil else {
+                                break
+                            }
+                            bridge.refreshTeleportSession()
+                        }
                     }
                 }
             }
