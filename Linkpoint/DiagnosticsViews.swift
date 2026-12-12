@@ -17,6 +17,7 @@
 import SwiftUI
 
 struct BugReportsView: View {
+    var embeddedInNavigationStack: Bool = false
     @EnvironmentObject private var bridge: SessionBridge
     @Environment(\.openURL) private var openURL
     @State private var manualTitle = ""
@@ -28,17 +29,22 @@ struct BugReportsView: View {
     @State private var githubNotice: String?
 
     var body: some View {
-        NavigationStack {
+        if embeddedInNavigationStack {
+            content
+        } else {
+            NavigationStack {
+                content
+            }
+        }
+    }
+
+    private var content: some View {
             List {
                 Section("Status") {
                     Text("\(bridge.diagnosticsPendingCount) report(s) queued on this device")
                     Text(bridge.diagnosticsLastFlush)
                         .foregroundStyle(.secondary)
-                    // Transport honesty: the Vercel endpoint is not
-                    // deployed yet, so sends fail and reports stay
-                    // queued on this device — nothing has been sent
-                    // yet. This line stays until the deploy lands.
-                    Text("Reports are sent to Tinker only when the collector is reachable. The Vercel endpoint is not deployed yet, so sends fail and reports stay queued on this device — nothing has been sent yet.")
+                    Text(collectorStatusText)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                     if let githubNotice {
@@ -177,7 +183,6 @@ struct BugReportsView: View {
             .sheet(item: $sharePayload) { payload in
                 CrashReportShareSheet(text: payload.fullMarkdown)
             }
-        }
     }
 
     /// One queued report to GitHub (PR #20): the payload is
@@ -195,6 +200,22 @@ struct BugReportsView: View {
         } else {
             sharePayload = payload
             githubNotice = "Couldn't open GitHub — the full report is on your clipboard. Use Share to send it another way."
+        }
+    }
+
+    private var collectorStatusText: String {
+        let override = bridge.diagnosticsEndpointOverride.trimmingCharacters(in: .whitespacesAndNewlines)
+        let endpoint = override.isEmpty ? DiagnosticsSettings.defaultEndpoint : override
+        let hasEndpoint = DiagnosticsSettings.isValidEndpoint(endpoint)
+        let hasKey = !DiagnosticsSettings.authKey.isEmpty
+        if hasEndpoint && hasKey {
+            return "Automatic uploads are configured and reports will be sent when the collector is reachable."
+        } else if !hasEndpoint && !hasKey {
+            return "Collector endpoint and auth key are not configured in this build. Reports stay queued locally (up to \(AutoBugReporter.maxStoredReports)) and can be shared or sent via GitHub."
+        } else if !hasEndpoint {
+            return "Collector endpoint is not configured or invalid. Reports stay queued locally (up to \(AutoBugReporter.maxStoredReports)) and can be shared or sent via GitHub."
+        } else {
+            return "Collector auth key is not configured in this build. Reports stay queued locally (up to \(AutoBugReporter.maxStoredReports)) and can be shared or sent via GitHub."
         }
     }
 

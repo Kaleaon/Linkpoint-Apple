@@ -305,6 +305,13 @@ still to come.
 
 ## Building & Testing
 
+> **Contributor & agent setup:** See [`AGENTS.md`](AGENTS.md) for full local CI parity rules, and enable the versioned Git hooks once after cloning:
+>
+> ```sh
+> sh scripts/install-hooks.sh
+> sh scripts/local-ci-check.sh
+> ```
+
 ### 1. Pure-Swift Core & Unit Tests (SwiftPM)
 
 All pure-Swift shell, geometry, rendering-policy, camera, XR, voice, SLurl, streaming-cache, App Store update, L$ payment validation, and diagnostics modules compile and run unit tests via Swift Package Manager on both macOS and Linux:
