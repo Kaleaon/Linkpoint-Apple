@@ -1,0 +1,1080 @@
+// NavigationCoordinator.swift — Central @MainActor coordinator for
+// map, minimap, radar, directory search, autopilot, and teleports.
+//
+// Wraps `SessionBridge` behind `NavigationSessionDriver` so all
+// navigation state, typed teleport retries, post-success history
+// recording, autopilot ticks, slash-command routing, and landmark
+// reconciliation are pure-Swift unit-testable in `LinkpointCore`
+// while driving the live `SessionBridge` on iOS.
+
+import Foundation
+import SwiftUI
+
+// MARK: - Directory search & inspector models
+
+enum DirectorySearchCategory: String, CaseIterable, Identifiable {
+    case places = "Places"
+    case events = "Events"
+    case groups = "Groups"
+
+    var id: String { rawValue }
+}
+
+struct DirectoryPlaceItem: Identifiable, Equatable {
+    var id: UUID
+    var name: String
+    var description: String
+    var simName: String
+    var globalX: Double
+    var globalY: Double
+    var globalZ: Double
+    var flags: Int64
+    var dwell: Float
+    var area: Int
+    var salePrice: Int
+
+    var coords: MapSearchTeleportPolicy.DirectoryCoords {
+        MapSearchTeleportPolicy.directoryCoords(
+            globalX: globalX, globalY: globalY, globalZ: globalZ, flags: flags
+        )
+    }
+}
+
+struct DirectoryEventItem: Identifiable, Equatable {
+    var id: UInt32
+    var name: String
+    var category: String
+    var description: String
+    var dateString: String
+    var durationMinutes: Int
+    var coverCharge: Int
+    var simName: String
+    var globalX: Double
+    var globalY: Double
+    var globalZ: Double
+    var flags: Int64
+
+    var coords: MapSearchTeleportPolicy.DirectoryCoords {
+        MapSearchTeleportPolicy.directoryCoords(
+            globalX: globalX, globalY: globalY, globalZ: globalZ, flags: flags
+        )
+    }
+}
+
+struct DirectoryGroupItem: Identifiable, Equatable {
+    var id: UUID
+    var name: String
+    var charter: String
+    var memberCount: Int
+    var openEnrollment: Bool
+    var membershipFee: Int
+    var isMember: Bool
+
+    /// Android PR74 rule: require fee confirmation when open enrollment,
+    /// membership fee > 0, and resident is not already a member.
+    var requiresFeeConfirmation: Bool {
+        openEnrollment && membershipFee > 0 && !isMember
+    }
+}
+
+enum DirectoryInspectorTarget: Identifiable, Equatable {
+    case place(DirectoryPlaceItem)
+    case event(DirectoryEventItem)
+    case group(DirectoryGroupItem)
+
+    var id: String {
+        switch self {
+        case .place(let p): return "place-\(p.id.uuidString)"
+        case .event(let e): return "event-\(e.id)"
+        case .group(let g): return "group-\(g.id.uuidString)"
+        }
+    }
+}
+
+// MARK: - Slash command dispatch result
+
+enum NavigationSlashOutcome: Equatable {
+    /// Line is empty after trim.
+    case empty
+    /// Line starts with `/lua` (macro prefix wins first — forward to macro/chat pipeline).
+    case forwardToMacro
+    /// Line is plain chat or `/shout` / `/whisper` / `/say` / `/<channel>`.
+    case sendChat(message: String, chatType: Int, channel: Int)
+    /// Line was handled locally by NavigationCoordinator with an optional user notice.
+    case handled(notice: String?)
+    /// Line failed or could not find a target (e.g. "Resident not nearby").
+    case notice(String)
+}
+
+// MARK: - Session driver protocol
+
+/// Abstraction over `SessionBridge` so `NavigationCoordinator` is
+/// completely unit-testable in `LinkpointCore` without UIKit or
+/// `linkpoint_base`.
+@MainActor
+protocol NavigationSessionDriver: AnyObject {
+    var isConnected: Bool { get }
+    var currentRegionName: String? { get }
+    var currentRegionHandle: Int64 { get }
+    var currentPosition: (x: Float, y: Float, z: Float)? { get }
+    var currentBodyYaw: Float { get }
+    var mapServerURL: String? { get }
+    var nearbyAvatars: [RadarNearbyAvatar] { get }
+    var luaCommandPrefix: String { get }
+
+    func currentTeleportSession() -> TeleportSessionState?
+    func refreshCoreTeleportSession() -> TeleportSessionState?
+    func dispatchTeleportHome() -> Bool
+    func dispatchTeleportLandmark(id: String) -> Bool
+    func dispatchTeleportNamedRegion(regionName: String, x: Float, y: Float, z: Float, gridHost: String?) -> Result<Void, NavigationTeleportError>
+    func dispatchTeleportRegionHandle(handle: UInt64, x: Float, y: Float, z: Float, label: String) -> Result<Void, NavigationTeleportError>
+    func dispatchCancelTeleport()
+    func dispatchSetHome(simName: String, position: (x: Float, y: Float, z: Float), lookAt: (x: Float, y: Float, z: Float)) -> Bool
+    func dispatchCreateLandmark(name: String, description: String) -> Bool
+    func dispatchAutoPilotMovement(_ movement: AutoPilotMovement)
+    func dispatchLookAt(yaw: Float)
+    func dispatchJoinGroup(groupId: UUID, name: String) -> Bool
+}
+
+struct NavigationTeleportError: Error, Equatable {
+    let message: String
+}
+
+// MARK: - NavigationCoordinator
+
+/// Central `@MainActor` coordinator owning typed navigation state for
+/// map, minimap, radar, directory search, autopilot, and teleports.
+@MainActor
+final class NavigationCoordinator: ObservableObject {
+    // MARK: Teleport state
+    @Published private(set) var teleportSession: TeleportSessionState?
+    @Published private(set) var teleportHistory = TeleportHistoryState()
+    @Published var lastNavigationNotice: String?
+
+    // MARK: Map & tile state
+    @Published var worldMapViewport = WorldMapViewport(centerGridX: 1000.5, centerGridY: 1000.5)
+    @Published private(set) var mapBlocks: [String: MapSearchTeleportPolicy.MapBlock] = [:]
+    @Published var selectedMapTap: MapTapResult?
+    @Published private(set) var mapServerURL: String?
+    let tileLoader: MapTileLoader
+
+    // MARK: Directory search & inspectors
+    @Published var searchQuery: String = ""
+    @Published var searchCategory: DirectorySearchCategory = .places
+    @Published private(set) var placeResults: [DirectoryPlaceItem] = []
+    @Published private(set) var eventResults: [DirectoryEventItem] = []
+    @Published private(set) var groupResults: [DirectoryGroupItem] = []
+    @Published var activeInspector: DirectoryInspectorTarget?
+    @Published var inspectorError: String?
+
+    // MARK: Radar & Auto-Pilot
+    @Published private(set) var autoPilotState: AutoPilotState = .idle
+    @Published var showRadarMapBackdrop: Bool = true
+    @Published var selectedRadarAvatar: RadarNearbyAvatar?
+    private(set) var autoPilotEngine = AutoPilotEngine()
+
+    // MARK: Landmark reconciliation (defect #1)
+    @Published private(set) var landmarkReconciler = RadarLandmarkReconciler()
+
+    // MARK: Internal state
+    private let teleportStore: TeleportSessionStore
+    private var driver: NavigationSessionDriver?
+    private var pendingHistoryTransition: TeleportHistoryTransition?
+    private var teleportObservationTask: Task<Void, Never>?
+    private var autoPilotTask: Task<Void, Never>?
+    private(set) var isForegroundActive: Bool = true
+    private var isMapOrRadarVisible: Bool = false
+
+    init(
+        driver: NavigationSessionDriver? = nil,
+        teleportStore: TeleportSessionStore = TeleportSessionStore(),
+        tileLoader: MapTileLoader? = nil
+    ) {
+        self.driver = driver
+        self.teleportStore = teleportStore
+        self.tileLoader = tileLoader ?? MapTileLoader()
+        self.mapServerURL = MapSearchTeleportPolicy.sanitizeMapServerBase(driver?.mapServerURL)
+    }
+
+    func attach(driver: NavigationSessionDriver) {
+        self.driver = driver
+        syncFromDriver()
+    }
+
+    func syncFromDriver() {
+        guard let driver else { return }
+        mapServerURL = MapSearchTeleportPolicy.sanitizeMapServerBase(driver.mapServerURL)
+        seedCurrentRegionBlock()
+        if let current = driver.currentTeleportSession() {
+            adoptTeleportSession(current)
+        }
+    }
+
+    // MARK: - Foreground / visibility lifecycle (no background polling)
+
+    func setForegroundActive(_ active: Bool) {
+        isForegroundActive = active
+        if !active {
+            stopTeleportObservation()
+            stopAutoPilotLoop()
+            tileLoader.pauseAndCancelInFlight()
+        } else {
+            if isMapOrRadarVisible {
+                tileLoader.resume()
+            }
+            if let session = teleportSession, !session.phase.isTerminal {
+                startTeleportObservationIfNeeded()
+            }
+            if autoPilotState != .idle {
+                startAutoPilotLoopIfNeeded()
+            }
+        }
+    }
+
+    func setMapOrRadarVisible(_ visible: Bool) {
+        isMapOrRadarVisible = visible
+        if visible && isForegroundActive {
+            tileLoader.resume()
+            syncFromDriver()
+        } else {
+            tileLoader.pauseAndCancelInFlight()
+        }
+    }
+
+    func resetForDisconnect() {
+        stopTeleportObservation()
+        stopAutoPilot()
+        tileLoader.clear()
+        teleportStore.cancelTeleportSession()
+        teleportSession = nil
+        pendingHistoryTransition = nil
+        mapBlocks.removeAll()
+        selectedMapTap = nil
+        activeInspector = nil
+        inspectorError = nil
+        mapServerURL = nil
+    }
+
+    // MARK: - Typed teleports & retry
+
+    func teleport(to target: TeleportTarget, historyTransition: TeleportHistoryTransition? = nil) {
+        // Teleport cancels Auto-Pilot (Android sendTeleportRequest rule).
+        if autoPilotState != .idle {
+            autoPilotEngine.noteTeleport()
+            autoPilotState = .idle
+            stopAutoPilotLoop()
+        }
+
+        // Capture departure snapshot for post-success history recording (defect #3).
+        if let historyTransition {
+            pendingHistoryTransition = historyTransition
+        } else if let departure = currentHistorySnapshot() {
+            pendingHistoryTransition = .departure(departure)
+        } else {
+            pendingHistoryTransition = nil
+        }
+
+        guard let driver, driver.isConnected else {
+            let started = teleportStore.startTeleportSession(target: target)
+            teleportStore.failTeleportSession(reason: "Not connected to Second Life", attemptId: started.attemptId)
+            teleportSession = teleportStore.session
+            pendingHistoryTransition = nil
+            return
+        }
+
+        let started = teleportStore.startTeleportSession(target: target)
+        teleportSession = started
+        dispatchTeleport(target: target, attemptId: started.attemptId, via: driver)
+    }
+
+    func teleportHome() {
+        teleport(to: .home)
+    }
+
+    func teleportToLandmark(id: String, name: String) {
+        teleport(to: .landmark(id: id, name: name))
+    }
+
+    func teleportToSlurl(_ dest: SlurlDestination) {
+        teleport(to: .namedRegion(
+            regionName: dest.region,
+            x: Float(dest.x),
+            y: Float(dest.y),
+            z: Float(dest.z),
+            gridHost: dest.gridHost
+        ))
+    }
+
+    func teleportToWaypoint(_ waypoint: MinimapWaypoint) {
+        let label = waypoint.regionName.map { "\($0) (\(Int(waypoint.x)), \(Int(waypoint.y)), \(Int(waypoint.z)))" }
+            ?? "Waypoint (\(Int(waypoint.x)), \(Int(waypoint.y)), \(Int(waypoint.z)))"
+        if let currentHandle = driver?.currentRegionHandle,
+           !waypoint.isCrossRegion(currentHandle: currentHandle),
+           let currentName = driver?.currentRegionName, !currentName.isEmpty {
+            teleport(to: .namedRegion(
+                regionName: currentName,
+                x: Float(waypoint.x),
+                y: Float(waypoint.y),
+                z: Float(waypoint.z),
+                gridHost: nil
+            ))
+        } else if let regionName = waypoint.regionName, !regionName.trimmingCharacters(in: .whitespaces).isEmpty {
+            teleport(to: .namedRegion(
+                regionName: regionName,
+                x: Float(waypoint.x),
+                y: Float(waypoint.y),
+                z: Float(waypoint.z),
+                gridHost: nil
+            ))
+        } else {
+            teleport(to: .regionHandle(
+                handle: UInt64(bitPattern: waypoint.regionHandle),
+                x: Float(waypoint.x),
+                y: Float(waypoint.y),
+                z: Float(waypoint.z),
+                label: label
+            ))
+        }
+    }
+
+    func teleportFromInspector(name: String, simName: String, coords: MapSearchTeleportPolicy.DirectoryCoords) {
+        inspectorError = nil
+        switch MapSearchTeleportPolicy.inspectorTeleport(name: name, simName: simName, coords: coords) {
+        case .byHandle(let handle, let x, let y, let z, let label):
+            if !simName.trimmingCharacters(in: .whitespaces).isEmpty {
+                teleport(to: .namedRegion(regionName: simName, x: x, y: y, z: z, gridHost: nil))
+            } else {
+                teleport(to: .regionHandle(handle: handle, x: x, y: y, z: z, label: label))
+            }
+        case .bySimName(let sim, let x, let y, let z):
+            teleport(to: .namedRegion(regionName: sim, x: x, y: y, z: z, gridHost: nil))
+        case .unavailable:
+            let message = MapSearchTeleportPolicy.inspectorFailureMessage(name: name, reason: nil)
+            inspectorError = message
+            lastNavigationNotice = message
+        }
+    }
+
+    /// Retry the current teleport using its stored typed `TeleportTarget`
+    /// while preserving the epoch guard and synchronous disconnected rule.
+    func retryTeleport() {
+        let connected = driver?.isConnected ?? false
+        teleportStore.retryTeleportTarget(isConnected: connected) { [weak self] target, attemptId in
+            guard let self, let driver = self.driver else { return }
+            self.dispatchTeleport(target: target, attemptId: attemptId, via: driver)
+        }
+        teleportSession = teleportStore.session
+    }
+
+    func cancelTeleport() {
+        stopTeleportObservation()
+        driver?.dispatchCancelTeleport()
+        teleportStore.cancelTeleportSession()
+        teleportSession = nil
+        pendingHistoryTransition = nil
+    }
+
+    /// Teleport Back without mutating history until the teleport succeeds (defect #3).
+    func teleportBack() {
+        guard let target = teleportHistory.peekBack() else { return }
+        let current = currentHistorySnapshot()
+        let tpTarget: TeleportTarget
+        if !target.regionName.trimmingCharacters(in: .whitespaces).isEmpty {
+            tpTarget = .namedRegion(regionName: target.regionName, x: target.x, y: target.y, z: target.z, gridHost: nil)
+        } else {
+            tpTarget = .regionHandle(
+                handle: UInt64(bitPattern: target.regionHandle),
+                x: target.x, y: target.y, z: target.z,
+                label: "\(target.regionName) (\(Int(target.x)), \(Int(target.y)), \(Int(target.z)))"
+            )
+        }
+        teleport(to: tpTarget, historyTransition: .back(current: current))
+    }
+
+    /// Teleport Forward without mutating history until the teleport succeeds (defect #3).
+    func teleportForward() {
+        guard let target = teleportHistory.peekForward() else { return }
+        let current = currentHistorySnapshot()
+        let tpTarget: TeleportTarget
+        if !target.regionName.trimmingCharacters(in: .whitespaces).isEmpty {
+            tpTarget = .namedRegion(regionName: target.regionName, x: target.x, y: target.y, z: target.z, gridHost: nil)
+        } else {
+            tpTarget = .regionHandle(
+                handle: UInt64(bitPattern: target.regionHandle),
+                x: target.x, y: target.y, z: target.z,
+                label: "\(target.regionName) (\(Int(target.x)), \(Int(target.y)), \(Int(target.z)))"
+            )
+        }
+        teleport(to: tpTarget, historyTransition: .forward(current: current))
+    }
+
+    /// Observe an external teleport state update (e.g. from core flow polling).
+    /// Commits deferred `TeleportHistoryState` transition ONLY when phase transitions to `.completed`.
+    func observeTeleportUpdate(_ updated: TeleportSessionState?) {
+        let previousPhase = teleportSession?.phase
+        teleportStore.adoptCoreSession(updated)
+        teleportSession = teleportStore.session
+
+        if let current = teleportSession {
+            if current.phase == .completed && previousPhase != .completed {
+                if let transition = pendingHistoryTransition {
+                    teleportHistory.commit(transition)
+                    pendingHistoryTransition = nil
+                }
+                stopTeleportObservation()
+            } else if current.phase == .failed || current.phase == .cancelled {
+                pendingHistoryTransition = nil
+                stopTeleportObservation()
+            }
+        } else {
+            pendingHistoryTransition = nil
+            stopTeleportObservation()
+        }
+    }
+
+    /// Poll the core teleport session once (called by the continuous foreground observer).
+    func refreshTeleportSession() {
+        guard let driver else { return }
+        let core = driver.refreshCoreTeleportSession()
+        // If core returned nil while our local mirror holds a terminal
+        // FAILED state (e.g. direct-handle unavailability), keep the
+        // failure visible until dismissed or retried.
+        if core == nil, let local = teleportSession, local.phase == .failed {
+            return
+        }
+        observeTeleportUpdate(core)
+    }
+
+    private func adoptTeleportSession(_ state: TeleportSessionState) {
+        observeTeleportUpdate(state)
+        if !state.phase.isTerminal {
+            startTeleportObservationIfNeeded()
+        }
+    }
+
+    private func dispatchTeleport(target: TeleportTarget, attemptId: Int64, via driver: NavigationSessionDriver) {
+        switch target {
+        case .home:
+            if driver.dispatchTeleportHome() {
+                startTeleportObservationIfNeeded()
+            } else {
+                failAttempt(attemptId: attemptId, reason: "Could not start Home teleport.")
+            }
+        case .landmark(let id, _):
+            if driver.dispatchTeleportLandmark(id: id) {
+                startTeleportObservationIfNeeded()
+            } else {
+                failAttempt(attemptId: attemptId, reason: "Could not start landmark teleport.")
+            }
+        case .slurl(let destination):
+            switch driver.dispatchTeleportNamedRegion(
+                regionName: destination.region,
+                x: Float(destination.x),
+                y: Float(destination.y),
+                z: Float(destination.z),
+                gridHost: destination.gridHost
+            ) {
+            case .success:
+                startTeleportObservationIfNeeded()
+            case .failure(let err):
+                failAttempt(attemptId: attemptId, reason: err.message)
+            }
+        case .namedRegion(let regionName, let x, let y, let z, let gridHost):
+            switch driver.dispatchTeleportNamedRegion(regionName: regionName, x: x, y: y, z: z, gridHost: gridHost) {
+            case .success:
+                startTeleportObservationIfNeeded()
+            case .failure(let err):
+                failAttempt(attemptId: attemptId, reason: err.message)
+            }
+        case .regionHandle(let handle, let x, let y, let z, let label):
+            switch driver.dispatchTeleportRegionHandle(handle: handle, x: x, y: y, z: z, label: label) {
+            case .success:
+                startTeleportObservationIfNeeded()
+            case .failure(let err):
+                failAttempt(attemptId: attemptId, reason: err.message)
+            }
+        }
+    }
+
+    private func failAttempt(attemptId: Int64, reason: String) {
+        teleportStore.failTeleportSession(reason: reason, attemptId: attemptId)
+        teleportSession = teleportStore.session
+        lastNavigationNotice = reason
+        pendingHistoryTransition = nil
+        stopTeleportObservation()
+    }
+
+    private func startTeleportObservationIfNeeded() {
+        guard isForegroundActive, teleportObservationTask == nil else { return }
+        teleportObservationTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 250_000_000)
+                guard !Task.isCancelled, let self, self.isForegroundActive else { break }
+                self.refreshTeleportSession()
+                if let current = self.teleportSession, current.phase.isTerminal {
+                    break
+                }
+                if self.teleportSession == nil {
+                    break
+                }
+            }
+            self?.teleportObservationTask = nil
+        }
+    }
+
+    private func stopTeleportObservation() {
+        teleportObservationTask?.cancel()
+        teleportObservationTask = nil
+    }
+
+    private func currentHistorySnapshot() -> TeleportHistoryEntry? {
+        guard let driver,
+              let regionName = driver.currentRegionName, !regionName.isEmpty,
+              let pos = driver.currentPosition else {
+            return nil
+        }
+        return TeleportHistoryEntry(
+            regionName: regionName,
+            regionHandle: driver.currentRegionHandle,
+            x: pos.x,
+            y: pos.y,
+            z: pos.z,
+            timestampMs: Int64(Date().timeIntervalSince1970 * 1000)
+        )
+    }
+
+    // MARK: - World map & blocks
+
+    func seedCurrentRegionBlock() {
+        guard let driver, driver.currentRegionHandle != 0 else { return }
+        let grid = MinimapGeometry.regionGridXY(handle: driver.currentRegionHandle)
+        let key = "\(grid.x),\(grid.y)"
+        if let seeded = MapSearchTeleportPolicy.seedBlock(
+            gridX: grid.x,
+            gridY: grid.y,
+            name: driver.currentRegionName,
+            access: nil,
+            waterHeight: nil,
+            nearbyCount: driver.nearbyAvatars.count,
+            existingName: mapBlocks[key]?.name
+        ) {
+            mapBlocks[key] = seeded
+        }
+    }
+
+    func mergeMapBlock(_ block: MapSearchTeleportPolicy.MapBlock) {
+        guard MapSearchTeleportPolicy.shouldStoreMapBlock(x: block.x, y: block.y) else { return }
+        mapBlocks["\(block.x),\(block.y)"] = block
+    }
+
+    func centerWorldMapOnCurrentRegion() {
+        guard let driver, driver.currentRegionHandle != 0 else { return }
+        let grid = MinimapGeometry.regionGridXY(handle: driver.currentRegionHandle)
+        let localX = (driver.currentPosition?.x ?? 128) / 256.0
+        let localY = (driver.currentPosition?.y ?? 128) / 256.0
+        worldMapViewport = WorldMapViewport(
+            centerGridX: Float(grid.x) + localX,
+            centerGridY: Float(grid.y) + localY,
+            tileSize: worldMapViewport.tileSize
+        )
+    }
+
+    func handleWorldMapTap(tapX: Float, tapY: Float, width: Float, height: Float) {
+        let currentGrid: (x: Int, y: Int)
+        if let handle = driver?.currentRegionHandle, handle != 0 {
+            currentGrid = MinimapGeometry.regionGridXY(handle: handle)
+        } else {
+            currentGrid = (-1, -1)
+        }
+        let result = worldMapViewport.resolveTap(
+            tapX: tapX,
+            tapY: tapY,
+            width: width,
+            height: height,
+            blocks: mapBlocks,
+            currentGridX: currentGrid.x,
+            currentGridY: currentGrid.y,
+            currentRegionName: driver?.currentRegionName,
+            currentAccess: 13
+        )
+        selectedMapTap = result
+    }
+
+    func requestVisibleWorldMapTiles(width: Float, height: Float) {
+        guard isForegroundActive, isMapOrRadarVisible, let server = mapServerURL else { return }
+        let visible = worldMapViewport.visibleGridBounds(width: width, height: height)
+        let render = worldMapViewport.renderGridBounds(visible: visible)
+        for gx in render.minX...render.maxX {
+            for gy in render.minY...render.maxY {
+                tileLoader.requestTile(x: gx, y: gy, mapServerURL: server, zoomLevel: 1)
+            }
+        }
+    }
+
+    // MARK: - Directory search & group join
+
+    func updateSearchResults(
+        places: [DirectoryPlaceItem]? = nil,
+        events: [DirectoryEventItem]? = nil,
+        groups: [DirectoryGroupItem]? = nil
+    ) {
+        if let places { placeResults = places }
+        if let events { eventResults = events }
+        if let groups { groupResults = groups }
+    }
+
+    func joinGroup(_ group: DirectoryGroupItem) -> Bool {
+        guard let driver, driver.isConnected else {
+            let msg = "Could not join group"
+            inspectorError = msg
+            lastNavigationNotice = msg
+            return false
+        }
+        if driver.dispatchJoinGroup(groupId: group.id, name: group.name) {
+            if let idx = groupResults.firstIndex(where: { $0.id == group.id }) {
+                groupResults[idx].isMember = true
+            }
+            if case .group(var active) = activeInspector, active.id == group.id {
+                active.isMember = true
+                activeInspector = .group(active)
+            }
+            lastNavigationNotice = "Joined \(group.name)"
+            inspectorError = nil
+            return true
+        } else {
+            let msg = "Could not join group"
+            inspectorError = msg
+            lastNavigationNotice = msg
+            return false
+        }
+    }
+
+    // MARK: - Radar actions & Auto-Pilot
+
+    func teleportToAvatar(_ avatar: RadarNearbyAvatar, terrainHeight: Float? = nil) {
+        guard let myPos = driver?.currentPosition else {
+            lastNavigationNotice = "Current position unavailable."
+            return
+        }
+        let dest = RadarMapGeometry.teleportToAvatarDestination(
+            target: (Float(avatar.x), Float(avatar.y), Float(avatar.z)),
+            myPosition: myPos,
+            targetIsCoarse: true,
+            terrainHeight: terrainHeight
+        )
+        if let regionName = driver?.currentRegionName, !regionName.isEmpty {
+            teleport(to: .namedRegion(regionName: regionName, x: dest.x, y: dest.y, z: dest.z, gridHost: nil))
+        } else if let handle = driver?.currentRegionHandle, handle != 0 {
+            teleport(to: .regionHandle(
+                handle: UInt64(bitPattern: handle),
+                x: dest.x, y: dest.y, z: dest.z,
+                label: avatar.name ?? "Resident"
+            ))
+        }
+    }
+
+    func walkToAvatar(_ avatar: RadarNearbyAvatar) {
+        guard let myPos = driver?.currentPosition else { return }
+        autoPilotEngine.startWalkingTo(
+            x: Float(avatar.x),
+            y: Float(avatar.y),
+            z: Float(avatar.z),
+            label: avatar.name ?? "Resident",
+            from: myPos
+        )
+        autoPilotState = autoPilotEngine.state
+        startAutoPilotLoopIfNeeded()
+    }
+
+    @discardableResult
+    func followAvatar(_ avatar: RadarNearbyAvatar) -> Bool {
+        guard let myPos = driver?.currentPosition else {
+            lastNavigationNotice = RadarResidentMatcher.notNearbyNotice
+            return false
+        }
+        let ok = autoPilotEngine.startFollowing(
+            targetId: avatar.id,
+            targetName: avatar.name,
+            targetPosition: (Float(avatar.x), Float(avatar.y), Float(avatar.z)),
+            from: myPos
+        )
+        if ok {
+            autoPilotState = autoPilotEngine.state
+            lastNavigationNotice = "Following \(avatar.name ?? "Resident")"
+            startAutoPilotLoopIfNeeded()
+        } else {
+            lastNavigationNotice = RadarResidentMatcher.notNearbyNotice
+        }
+        return ok
+    }
+
+    func lookAtAvatar(_ avatar: RadarNearbyAvatar) {
+        guard let myPos = driver?.currentPosition else { return }
+        let dx = Float(avatar.x) - myPos.x
+        let dy = Float(avatar.y) - myPos.y
+        let yaw = Float(atan2(Double(dy), Double(dx)))
+        driver?.dispatchLookAt(yaw: yaw)
+        lastNavigationNotice = "Looking at \(avatar.name ?? "Resident")"
+    }
+
+    func stopAutoPilot() {
+        autoPilotEngine.stop()
+        autoPilotState = .idle
+        stopAutoPilotLoop()
+        driver?.dispatchAutoPilotMovement(AutoPilotMovement())
+    }
+
+    func noteManualMovement(forward: Int, strafe: Int, up: Int, turn: Int) {
+        guard autoPilotState != .idle else { return }
+        autoPilotEngine.noteManualMovement(forward: forward, strafe: strafe, up: up, turn: turn)
+        if autoPilotEngine.state == .idle {
+            autoPilotState = .idle
+            stopAutoPilotLoop()
+        }
+    }
+
+    /// Execute one Auto-Pilot step (exposed for deterministic unit testing).
+    @discardableResult
+    func stepAutoPilotOnce() -> AutoPilotStepOutcome {
+        guard let driver, let myPos = driver.currentPosition else {
+            return .idle
+        }
+        var targetPos: (x: Float, y: Float, z: Float)?
+        var latestName: String?
+        if case .following(let targetId, _, _) = autoPilotEngine.state,
+           let avatar = driver.nearbyAvatars.first(where: { $0.id == targetId }) {
+            targetPos = (Float(avatar.x), Float(avatar.y), Float(avatar.z))
+            latestName = avatar.name
+        }
+        let outcome = autoPilotEngine.step(
+            myPosition: myPos,
+            bodyYaw: driver.currentBodyYaw,
+            targetPosition: targetPos,
+            latestTargetName: latestName
+        )
+        autoPilotState = autoPilotEngine.state
+        switch outcome {
+        case .idle:
+            stopAutoPilotLoop()
+        case .steering(let movement, _):
+            driver.dispatchAutoPilotMovement(movement)
+        case .arrived(let message), .targetGone(let message), .stalled(let message):
+            driver.dispatchAutoPilotMovement(AutoPilotMovement())
+            lastNavigationNotice = message
+            stopAutoPilotLoop()
+        }
+        return outcome
+    }
+
+    private func startAutoPilotLoopIfNeeded() {
+        guard isForegroundActive, autoPilotTask == nil else { return }
+        autoPilotTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: UInt64(AutoPilotEngine.tickIntervalMs) * 1_000_000)
+                guard !Task.isCancelled, let self, self.isForegroundActive else { break }
+                let outcome = self.stepAutoPilotOnce()
+                if case .idle = outcome { break }
+                if case .arrived = outcome { break }
+                if case .targetGone = outcome { break }
+                if case .stalled = outcome { break }
+            }
+            self?.autoPilotTask = nil
+        }
+    }
+
+    private func stopAutoPilotLoop() {
+        autoPilotTask?.cancel()
+        autoPilotTask = nil
+    }
+
+    // MARK: - Landmark reconciliation (defect #1)
+
+    @discardableResult
+    func createSyntheticLandmark(transactionId: UUID = UUID(), folderId: UUID, customName: String?) -> RadarLandmarkItem {
+        let pos = driver?.currentPosition ?? RadarHomeLandmark.defaultPosition
+        let regionName = driver?.currentRegionName ?? "Region"
+        let name = RadarHomeLandmark.landmarkName(
+            customName: customName,
+            parcelName: nil,
+            regionName: regionName,
+            x: Int(pos.x),
+            y: Int(pos.y),
+            z: Int(pos.z)
+        )
+        let desc = RadarHomeLandmark.landmarkDescription(
+            regionName: regionName,
+            x: Int(pos.x),
+            y: Int(pos.y),
+            z: Int(pos.z)
+        )
+        landmarkReconciler.insertSynthetic(
+            transactionId: transactionId,
+            folderId: folderId,
+            name: name,
+            description: desc
+        )
+        _ = driver?.dispatchCreateLandmark(name: name, description: desc)
+        return landmarkReconciler.items.last!
+    }
+
+    @discardableResult
+    func reconcileCreatedInventoryItem(packetBody: Data) -> RadarLandmarkItem? {
+        landmarkReconciler.reconcile(packetBody: packetBody)
+    }
+
+    // MARK: - Slash command routing (defect #5 + /lua precedence)
+
+    /// Parse and dispatch a composer line through `SlashCommandParser`.
+    /// `/lua` macro prefix always wins first before any slash command.
+    func handleChatLine(_ raw: String, range: RadarChatRange = .say) -> NavigationSlashOutcome {
+        let trimmed = raw.trimmingCharacters(in: .whitespaces)
+        if trimmed.isEmpty { return .empty }
+        let luaPrefix = driver?.luaCommandPrefix ?? "/lua"
+        if trimmed.hasPrefix(luaPrefix) {
+            return .forwardToMacro
+        }
+        guard let action = SlashCommandParser.parse(trimmed, range: range) else {
+            return .empty
+        }
+        switch action {
+        case .sendChat(let message, let chatType, let channel):
+            return .sendChat(message: message, chatType: chatType, channel: channel)
+        case .teleportHome:
+            teleportHome()
+            return .handled(notice: "Teleporting home.")
+        case .teleportLocalCoords(let x, let y, let z):
+            let resolvedZ = z ?? driver?.currentPosition?.z ?? 25
+            let regionName = driver?.currentRegionName ?? ""
+            if !regionName.isEmpty {
+                teleport(to: .namedRegion(regionName: regionName, x: x, y: y, z: resolvedZ, gridHost: nil))
+                return .handled(notice: "Teleporting to \(regionName) (\(Int(x)), \(Int(y)), \(Int(resolvedZ))).")
+            }
+            let notice = MapSearchTeleportPolicy.slashTeleportNotStarted(regionName: "current region")
+            lastNavigationNotice = notice
+            return .notice(notice)
+        case .teleportDestination(let regionName, let x, let y, let z):
+            teleport(to: .namedRegion(regionName: regionName, x: x, y: y, z: z, gridHost: nil))
+            return .handled(notice: "Teleporting to \(regionName) (\(Int(x)), \(Int(y)), \(Int(z))).")
+        case .setHomeHere:
+            guard let params = RadarHomeLandmark.setHomeParameters(
+                regionName: driver?.currentRegionName,
+                position: driver?.currentPosition,
+                bodyYaw: driver?.currentBodyYaw ?? 0
+            ) else {
+                let msg = "Cannot set Home without an active region."
+                lastNavigationNotice = msg
+                return .notice(msg)
+            }
+            let ok = driver?.dispatchSetHome(simName: params.simName, position: params.position, lookAt: params.lookAt) ?? false
+            let msg = ok ? "Home location updated." : "Set Home is not yet available on this session."
+            lastNavigationNotice = msg
+            return ok ? .handled(notice: msg) : .notice(msg)
+        case .createLandmarkHere(let customName):
+            let pos = driver?.currentPosition ?? RadarHomeLandmark.defaultPosition
+            let region = driver?.currentRegionName ?? "Region"
+            let name = RadarHomeLandmark.landmarkName(
+                customName: customName, parcelName: nil, regionName: region,
+                x: Int(pos.x), y: Int(pos.y), z: Int(pos.z)
+            )
+            let desc = RadarHomeLandmark.landmarkDescription(
+                regionName: region, x: Int(pos.x), y: Int(pos.y), z: Int(pos.z)
+            )
+            let ok = driver?.dispatchCreateLandmark(name: name, description: desc) ?? false
+            let msg = ok ? "Created landmark “\(name)”." : "Could not create landmark."
+            lastNavigationNotice = msg
+            return ok ? .handled(notice: msg) : .notice(msg)
+        case .followResident(let query):
+            guard let match = RadarResidentMatcher.findNearby(query: query, in: driver?.nearbyAvatars ?? []) else {
+                lastNavigationNotice = RadarResidentMatcher.notNearbyNotice
+                return .notice(RadarResidentMatcher.notNearbyNotice)
+            }
+            _ = followAvatar(match)
+            return .handled(notice: "Following \(match.name ?? query).")
+        case .lookAtResident(let query):
+            guard let match = RadarResidentMatcher.findNearby(query: query, in: driver?.nearbyAvatars ?? []) else {
+                lastNavigationNotice = RadarResidentMatcher.notNearbyNotice
+                return .notice(RadarResidentMatcher.notNearbyNotice)
+            }
+            lookAtAvatar(match)
+            return .handled(notice: "Looking at \(match.name ?? query).")
+        case .stopAutoPilot:
+            stopAutoPilot()
+            return .handled(notice: "Auto-pilot stopped.")
+        }
+    }
+}
+
+// MARK: - Live SessionBridge adapter (iOS app target only)
+
+#if canImport(UIKit)
+@MainActor
+final class SessionBridgeNavigationDriver: NavigationSessionDriver {
+    private weak var bridge: SessionBridge?
+
+    init(bridge: SessionBridge) {
+        self.bridge = bridge
+    }
+
+    var isConnected: Bool {
+        guard let bridge else { return false }
+        if case .connected = bridge.lifecycleStore.state { return true }
+        return false
+    }
+
+    var currentRegionName: String? {
+        bridge?.teleportStore.minimapSnapshot?.regionName
+    }
+
+    var currentRegionHandle: Int64 {
+        bridge?.teleportStore.minimapSnapshot?.regionHandle ?? 0
+    }
+
+    var currentPosition: (x: Float, y: Float, z: Float)? {
+        guard let pos = bridge?.teleportStore.minimapSnapshot?.selfPosition else { return nil }
+        return (Float(pos.x), Float(pos.y), Float(pos.z))
+    }
+
+    var currentBodyYaw: Float {
+        bridge?.renderingSettingsStore.movementBodyYaw ?? 0
+    }
+
+    var mapServerURL: String? {
+        bridge?.teleportStore.mapServerURL
+    }
+
+    var nearbyAvatars: [RadarNearbyAvatar] {
+        guard let markers = bridge?.teleportStore.minimapSnapshot?.markers else { return [] }
+        return markers.compactMap { marker in
+            guard marker.kind == .friend || marker.kind == .other || marker.kind == .party,
+                  let uuid = UUID(uuidString: marker.id) else { return nil }
+            return RadarNearbyAvatar(
+                id: uuid,
+                name: marker.name,
+                x: Int(marker.x.rounded()),
+                y: Int(marker.y.rounded()),
+                z: Int(marker.z.rounded())
+            )
+        }
+    }
+
+    var luaCommandPrefix: String {
+        bridge?.socialChatStore.macroPreferences.commandPrefix ?? "/lua"
+    }
+
+    func currentTeleportSession() -> TeleportSessionState? {
+        bridge?.teleportStore.teleportSession
+    }
+
+    func refreshCoreTeleportSession() -> TeleportSessionState? {
+        bridge?.teleportStore.teleportSession
+    }
+
+    func dispatchTeleportHome() -> Bool {
+        guard let bridge, isConnected else { return false }
+        return bridge.teleportStore.teleportHome()
+    }
+
+    func dispatchTeleportLandmark(id: String) -> Bool {
+        guard let bridge, isConnected else { return false }
+        let name = bridge.commerceInventoryStore.landmarks().first { $0.id == id }?.name ?? id
+        return bridge.teleportStore.teleportToLandmark(itemId: id, name: name)
+    }
+
+    func dispatchTeleportNamedRegion(
+        regionName: String,
+        x: Float,
+        y: Float,
+        z: Float,
+        gridHost: String?
+    ) -> Result<Void, NavigationTeleportError> {
+        guard let bridge, isConnected else {
+            return .failure(NavigationTeleportError(message: "Not connected to Second Life"))
+        }
+        let dest = SlurlDestination(
+            region: regionName,
+            x: Int(x.rounded()),
+            y: Int(y.rounded()),
+            z: Int(z.rounded()),
+            gridHost: gridHost
+        )
+        bridge.teleportStore.teleportToSlurlDestination(dest)
+        if let err = bridge.teleportStore.teleportSession?.error,
+           bridge.teleportStore.teleportSession?.phase == .failed {
+            return .failure(NavigationTeleportError(message: err))
+        }
+        return .success(())
+    }
+
+    func dispatchTeleportRegionHandle(
+        handle: UInt64,
+        x: Float,
+        y: Float,
+        z: Float,
+        label: String
+    ) -> Result<Void, NavigationTeleportError> {
+        guard let bridge, isConnected else {
+            return .failure(NavigationTeleportError(message: "Not connected to Second Life"))
+        }
+        bridge.teleportStore.teleportToRegionHandle(handle: handle, x: x, y: y, z: z, label: label)
+        if let err = bridge.teleportStore.teleportSession?.error,
+           bridge.teleportStore.teleportSession?.phase == .failed {
+            return .failure(NavigationTeleportError(message: err))
+        }
+        return .success(())
+    }
+
+    func dispatchCancelTeleport() {
+        bridge?.teleportStore.cancelTeleportSession()
+    }
+
+    func dispatchSetHome(
+        simName: String,
+        position: (x: Float, y: Float, z: Float),
+        lookAt: (x: Float, y: Float, z: Float)
+    ) -> Bool {
+        // SetStartLocationRequest (Low 324) is pinned in RadarWire;
+        // base runtime export pending.
+        _ = (simName, position, lookAt)
+        return false
+    }
+
+    func dispatchCreateLandmark(name: String, description: String) -> Bool {
+        bridge?.commerceInventoryStore.createLandmark(name: name, description: description) ?? false
+    }
+
+    func dispatchAutoPilotMovement(_ movement: AutoPilotMovement) {
+        guard let bridge else { return }
+        bridge.renderingSettingsStore.setMovement(MovementControlState(
+            forward: movement.forward,
+            strafe: movement.strafe,
+            up: movement.up,
+            turn: 0,
+            yaw: movement.yaw,
+            fly: movement.fly,
+            fast: movement.fast,
+            mouselook: false,
+            fromAutoPilot: true
+        ))
+    }
+
+    func dispatchLookAt(yaw: Float) {
+        guard let bridge else { return }
+        bridge.renderingSettingsStore.setMovement(MovementControlState(
+            forward: 0,
+            strafe: 0,
+            up: 0,
+            turn: 0,
+            yaw: yaw,
+            fly: false,
+            fast: false,
+            mouselook: false,
+            fromAutoPilot: false
+        ))
+    }
+
+    func dispatchJoinGroup(groupId: UUID, name: String) -> Bool {
+        _ = (groupId, name)
+        return false
+    }
+}
+#endif

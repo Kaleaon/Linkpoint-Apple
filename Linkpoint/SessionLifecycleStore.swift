@@ -174,6 +174,10 @@ final class SessionLifecycleStore {
     }
 
     private(set) var state: LoginState = .idle
+    private(set) var backgroundSessionSettings: BackgroundSessionPolicy.Settings = BackgroundSessionSettingsStore.load()
+    private(set) var isAutoReconnecting: Bool = false
+    private(set) var reconnectingStatusText: String = BackgroundSessionPolicy.statusReconnecting
+    private(set) var reconnectingAttempt: Int = 0
     private(set) var lastGridKey: String
     private(set) var rememberedName: String
     private(set) var rememberName: Bool
@@ -202,6 +206,8 @@ final class SessionLifecycleStore {
     @ObservationIgnored var onSceneBecameActive: (() -> Void)?
     @ObservationIgnored var onScenePhaseChanged: ((ScenePhase) -> Void)?
     @ObservationIgnored var onCapabilitiesChanged: (([String: String]) -> Void)?
+    @ObservationIgnored var onBackgroundSessionSettingsChanged: ((BackgroundSessionPolicy.Settings) -> Void)?
+    @ObservationIgnored var onSwitchSavedAccount: (() -> Void)?
 #if canImport(linkpoint_base)
     @ObservationIgnored var onLoginRequested: ((linkpoint_base.Grid, String, String, String, String, Bool) -> Void)?
 #endif
@@ -363,6 +369,7 @@ final class SessionLifecycleStore {
     }
 
     func switchToSavedAccount(_ profile: LoginProfile) {
+        onSwitchSavedAccount?()
         defaults.set(profile.gridKey, forKey: Prefs.gridKey)
         defaults.set(profile.name, forKey: Prefs.rememberedName)
         defaults.set(true, forKey: Prefs.rememberName)
@@ -373,7 +380,46 @@ final class SessionLifecycleStore {
         startLocation = profile.start
         if hasLiveSession {
             logout()
+        } else if state != .idle {
+            state = .idle
         }
+    }
+
+    // MARK: - Background Session Policy (gap G-426-3)
+
+    func setAutoReconnect(_ value: Bool) {
+        var next = backgroundSessionSettings
+        next.autoReconnect = value
+        applyBackgroundSessionSettings(next)
+    }
+
+    func setNotifyImGroup(_ value: Bool) {
+        var next = backgroundSessionSettings
+        next.notifyImGroup = value
+        applyBackgroundSessionSettings(next)
+    }
+
+    func setNotifyLocalChat(_ value: Bool) {
+        var next = backgroundSessionSettings
+        next.notifyLocalChat = value
+        applyBackgroundSessionSettings(next)
+    }
+
+    func setKeepConnection(_ value: Bool) {
+        var next = backgroundSessionSettings
+        next.keepConnection = value
+        applyBackgroundSessionSettings(next)
+    }
+
+    private func applyBackgroundSessionSettings(_ next: BackgroundSessionPolicy.Settings) {
+        backgroundSessionSettings = next
+        onBackgroundSessionSettingsChanged?(next)
+    }
+
+    func applyReloginState(active: Bool, statusText: String, attempt: Int) {
+        isAutoReconnecting = active
+        reconnectingStatusText = statusText
+        reconnectingAttempt = attempt
     }
 
     // MARK: - SLurl Deep Links

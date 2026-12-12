@@ -48,8 +48,7 @@ struct LodSettingsView: View {
     @State private var showLodDebugDraft: Bool = false
 
     var body: some View {
-        NavigationStack {
-            Form {
+        Form {
                 Section {
                     // lodFactor — RenderVolumeLODFactor (spec §3.1).
                     VStack(alignment: .leading, spacing: 4) {
@@ -143,7 +142,6 @@ struct LodSettingsView: View {
                     }
                 }
             }
-            .navigationTitle("LOD Settings")
             .onAppear {
                 // Load the live values into the draft — the bridge
                 // owns the persisted prefs; the draft is display state
@@ -152,6 +150,6 @@ struct LodSettingsView: View {
                 drawDistanceDraft = Double(renderingSettingsStore.drawDistance)
                 showLodDebugDraft = renderingSettingsStore.showLodDebug
             }
-        }
+            .linkpointSheetChrome(title: "LOD Settings")
     }
 }

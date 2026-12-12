@@ -6,11 +6,12 @@
 //   in this shell (contrast macOS, which gets its own multi-window
 //   shell in Kaleaon/linkpoint-mac — never copied here).
 // - Lifecycle: scenePhase is observed and handed to the session
-//   bridge. The viewer session is NOT torn down on backgrounding in
-//   this milestone — no UIBackgroundModes are declared, so iOS may
-//   suspend the app; on return the bridge re-reads session state and
-//   the login screen re-appears if the session died. Background
-//   keepalive is an open follow-up, not silently assumed.
+//   bridge. When connected and keepConnection is on, backgrounding
+//   requests finite system grace time via beginBackgroundTask (no
+//   fake UIBackgroundModes) and posts local alerts for incoming
+//   messages while alive; after suspension, returning to .active
+//   runs BackgroundSessionPolicy's deferred auto-relogin at "last"
+//   and shows ReconnectingView until connected, MFA, or cancelled.
 // - Safe areas: the root view lets the login screen lay out inside
 //   the safe area (notch / Dynamic Island / Home indicator); only the
 //   background colour extends under it.
@@ -26,6 +27,7 @@ import SwiftUI
 @main
 struct LinkpointApp: App {
     @State private var bridge = SessionBridge()
+    @StateObject private var navigationCoordinator = NavigationCoordinator()
     /// D261 client-side AO (mirror cycle 339, fork (b)): the
     /// per-account profile store + the live session adapter.
     /// App-level so the sheet, the world view, and the login
@@ -45,8 +47,16 @@ struct LinkpointApp: App {
                 .environment(bridge.cameraDirectorStore)
                 .environment(bridge.commerceInventoryStore)
                 .environment(bridge.renderingSettingsStore)
+                .environmentObject(navigationCoordinator)
                 .environmentObject(clientAoStore)
                 .environmentObject(clientAoAdapter)
+                .onAppear {
+                    navigationCoordinator.attach(driver: SessionBridgeNavigationDriver(bridge: bridge))
+                    bridge.renderingSettingsStore.onManualMovement = { [weak navigationCoordinator] forward, strafe, up, turn in
+                        navigationCoordinator?.noteManualMovement(forward: forward, strafe: strafe, up: up, turn: turn)
+                    }
+                    navigationCoordinator.setForegroundActive(scenePhase == .active)
+                }
                 // SLurl deep links (mirror cycle 74): the app
                 // opens secondlife://, sl:// and hop:// URLs
                 // (CFBundleURLTypes in Info.plist). A non-SLurl
@@ -63,10 +73,16 @@ struct LinkpointApp: App {
                     if case .connected = state {
                         clientAoStore.setAccount(bridge.lifecycleStore.signedInDisplayName)
                         clientAoAdapter.attach(store: bridge.commerceInventoryStore)
+                        navigationCoordinator.attach(driver: SessionBridgeNavigationDriver(bridge: bridge))
+                        navigationCoordinator.syncFromDriver()
                     } else {
                         clientAoAdapter.detach()
                         clientAoStore.setAccount(nil)
+                        navigationCoordinator.resetForDisconnect()
                     }
+                }
+                .onChange(of: bridge.teleportStore.teleportSession) { _, session in
+                    navigationCoordinator.observeTeleportUpdate(session)
                 }
                 // U-63 live switch (D-LANG-4, mirror cycle 27):
                 // the app renders catalogue strings
@@ -90,6 +106,7 @@ struct LinkpointApp: App {
         }
         .onChange(of: scenePhase) { _, phase in
             bridge.lifecycleStore.scenePhaseChanged(phase)
+            navigationCoordinator.setForegroundActive(phase == .active)
         }
     }
 }
@@ -120,6 +137,13 @@ struct ContentView: View {
                             ReconnectRecoveryBannerView(disconnected: disconnected)
                         }
                     }
+            } else if lifecycleStore.isAutoReconnecting {
+                ReconnectingView(
+                    statusText: lifecycleStore.reconnectingStatusText,
+                    attempt: lifecycleStore.reconnectingAttempt,
+                    maxAttempts: BackgroundSessionPolicy.maxAutoReloginAttempts,
+                    onCancel: { lifecycleStore.logout() }
+                )
             } else {
                 LoginView()
             }
@@ -128,6 +152,9 @@ struct ContentView: View {
         // launch check + the update alert, attached at the root so
         // it pops on the login screen as well as in session.
         .appUpdateGate(lifecycleStore.updates)
+        // Non-conflicting root teleport overlay: surfaces teleport
+        // progress across connected screens without fighting sheets.
+        .teleportProgressOverlay()
     }
 
     @ViewBuilder
@@ -257,6 +284,48 @@ private struct ReconnectRecoveryBannerView: View {
     }
 }
 
+/// Displayed by `ContentView` while `BackgroundSessionPolicy` automatic
+/// relogin is running after iOS suspension or disconnect, instead of
+/// dropping the user straight back to `LoginView`.
+private struct ReconnectingView: View {
+    @Environment(\.linkpointTheme) private var theme
+    let statusText: String
+    let attempt: Int
+    let maxAttempts: Int
+    let onCancel: () -> Void
+
+    var body: some View {
+        VStack(spacing: 20) {
+            Spacer()
+            ProgressView()
+                .controlSize(.large)
+            Text(statusText)
+                .font(.title2.weight(.semibold))
+                .accessibilityIdentifier("reconnecting_status_text")
+            if attempt > 0 {
+                Text("Attempt \(attempt) of \(maxAttempts) — returning to your last location")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            } else {
+                Text("Restoring your session at your last location")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+            Button("Cancel and sign in manually", role: .destructive, action: onCancel)
+                .buttonStyle(.bordered)
+                .controlSize(.large)
+                .frame(minHeight: BackgroundSessionPolicy.minTouchTargetPt)
+                .accessibilityIdentifier("reconnecting_cancel_button")
+            Spacer()
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(theme.scheme.background.color.ignoresSafeArea())
+    }
+}
+
 /// The weak back-reference for the docked window's GROUPS raise
 /// (T125.4): the window's `onRaiseGroups` closure is stored on
 /// the window at init, so it cannot capture the window itself —
@@ -326,8 +395,8 @@ struct DockedSessionHost: View {
     /// every panel view the shell already builds today, handed
     /// to the adapter to re-parent — never rebuilt (D-O2-9
     /// carried). Views take no constructor arguments; each reads
-    /// the session bridge from the environment, which flows down
-    /// from `LinkpointApp`'s `.environmentObject(bridge)`.
+    /// its scoped `@Observable` domain stores from the environment,
+    /// injected by `LinkpointApp`.
     ///
     /// Wired (15): world_3d (honest not-landed placeholder — the
     /// 3D view has not landed on iOS yet, M5.1 carried), chat
@@ -355,12 +424,12 @@ struct DockedSessionHost: View {
             "chat": { AnyView(LocalChatPanelView()) },
             "chat.im": { AnyView(MessagesPanelView()) },
             "radar": { AnyView(RadarScreenView()) },
-            "map": { AnyView(MinimapView()) },
+            "map": { AnyView(MapTabView()) },
             "offers": { AnyView(PendingOffersBannerView()) },
-            "groups": { AnyView(GroupChatView()) },
+            "groups": { AnyView(GroupChatView().environment(\.linkpointSheetPresentationContext, .dockedPanel)) },
             "inventory": { AnyView(InventoryView()) },
             "outfits": { AnyView(OutfitsView()) },
-            "asset_upload": { AnyView(AssetUploadView()) },
+            "asset_upload": { AnyView(AssetUploadView().environment(\.linkpointSheetPresentationContext, .dockedPanel)) },
             "settings": { AnyView(DockedLayoutSettingsView()) },
             "automation": { AnyView(MacroConsoleView()) },
             "text_mode": { AnyView(TextModeView()) },
@@ -427,6 +496,7 @@ enum SettingsDestination: Hashable {
     case updates
     case appearance
     case dockedLayout
+    case backgroundSession
     case savedAccounts
 }
 
@@ -609,6 +679,7 @@ struct ConnectedView: View {
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
+    @EnvironmentObject private var navigationCoordinator: NavigationCoordinator
     @EnvironmentObject private var clientAoStore: ClientAoStore
     @EnvironmentObject private var clientAoAdapter: ClientAoSessionAdapter
     @Environment(\.linkpointTheme) private var theme
@@ -990,14 +1061,17 @@ struct ConnectedView: View {
                         }
                     }
             }
+            .environmentObject(navigationCoordinator)
         case .minimap:
-            MinimapView()
+            MapTabView()
+                .environmentObject(navigationCoordinator)
         case .camera:
             CameraView()
         case .director:
             DirectorView()
         case .textMode:
             TextModeView()
+                .environmentObject(navigationCoordinator)
         case .gestures:
             GesturesView()
         case .outfits:
@@ -1090,6 +1164,10 @@ struct ConnectedSettingsHubView: View {
                     NavigationLink(value: SettingsDestination.dockedLayout) {
                         Label("Docked Layout", systemImage: "rectangle.split.2x2")
                     }
+                    NavigationLink(value: SettingsDestination.backgroundSession) {
+                        Label("Background & Notifications", systemImage: "bell.badge")
+                    }
+                    .accessibilityIdentifier("session_background_settings_button")
                     NavigationLink(value: SettingsDestination.savedAccounts) {
                         Label("Saved Accounts", systemImage: "person.2")
                     }
@@ -1157,6 +1235,8 @@ struct ConnectedSettingsHubView: View {
             AppearanceView(embeddedInNavigationStack: true)
         case .dockedLayout:
             DockedLayoutSettingsView()
+        case .backgroundSession:
+            BackgroundSessionSettingsView(embeddedInNavigationStack: true)
         case .savedAccounts:
             SavedAccountsSheet(embeddedInNavigationStack: true)
         }
@@ -1216,6 +1296,7 @@ struct SessionShellHost: View {
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
+    @EnvironmentObject private var navigationCoordinator: NavigationCoordinator
     @EnvironmentObject private var clientAoStore: ClientAoStore
     @EnvironmentObject private var clientAoAdapter: ClientAoSessionAdapter
     @Environment(\.linkpointTheme) private var theme
@@ -1260,8 +1341,8 @@ struct SessionShellHost: View {
             title: shellTitle,
             subtitle: shellSubtitle,
             balance: compactBalanceText,
-            canGoBack: false,
-            canGoForward: false,
+            canGoBack: navigationCoordinator.canGoBack,
+            canGoForward: navigationCoordinator.canGoForward,
             savedAccountCount: lifecycleStore.savedProfiles.count,
             accountLabel: socialChatStore.chatLogAccountLabel,
             gridLabel: gridLabel,
@@ -1282,8 +1363,8 @@ struct SessionShellHost: View {
             onSelectPresence: { next in
                 socialChatStore.setPresenceStatus(PresenceStatus(next))
             },
-            onTeleportBack: {},
-            onTeleportForward: {},
+            onTeleportBack: { navigationCoordinator.teleportBack() },
+            onTeleportForward: { navigationCoordinator.teleportForward() },
             onOpenAltSwitcher: {
                 activeSheet = .savedAccounts
             },
@@ -1425,6 +1506,7 @@ struct SessionShellHost: View {
             VoiceModerationView()
         case .settings:
             SettingsHubView(session: session)
+                .environmentObject(navigationCoordinator)
                 .environmentObject(clientAoStore)
                 .environmentObject(clientAoAdapter)
         case .graphicsSettings:
@@ -1440,20 +1522,6 @@ struct SessionShellHost: View {
 
     private func applySessionPrompts<V: View>(to content: V) -> some View {
         content
-            .sheet(isPresented: Binding(
-                get: { teleportStore.teleportSession != nil },
-                set: { showing in if !showing { teleportStore.cancelTeleportSession() } }
-            )) {
-                if let teleportSession = teleportStore.teleportSession {
-                    TeleportProgressView(
-                        session: teleportSession,
-                        isConnected: isConnected,
-                        onRetry: { teleportStore.retryTeleport(isConnected: isConnected) },
-                        onCancel: { teleportStore.cancelTeleportSession() },
-                        onDismiss: { teleportStore.cancelTeleportSession() }
-                    )
-                }
-            }
             .sheet(isPresented: Binding(
                 get: { socialChatStore.scriptDialogs.first != nil },
                 set: { showing in if !showing, let dialog = socialChatStore.scriptDialogs.first { socialChatStore.dismissScriptDialog(dialog) } }
@@ -1549,6 +1617,7 @@ struct SettingsHubView: View {
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
+    @EnvironmentObject private var navigationCoordinator: NavigationCoordinator
     @EnvironmentObject private var clientAoStore: ClientAoStore
     @EnvironmentObject private var clientAoAdapter: ClientAoSessionAdapter
     @Environment(\.dismiss) private var dismiss
@@ -1718,7 +1787,8 @@ struct SettingsHubView: View {
         case .gestures:
             GesturesView()
         case .minimap:
-            MinimapView()
+            MapTabView()
+                .environmentObject(navigationCoordinator)
         case .groups:
             GroupChatView()
         case .chatLogs:
@@ -1733,6 +1803,7 @@ struct SettingsHubView: View {
             MacroConsoleView()
         case .textMode:
             TextModeView()
+                .environmentObject(navigationCoordinator)
         case .director:
             DirectorView()
         case .assetUpload:

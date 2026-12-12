@@ -68,7 +68,6 @@ func diagnosticsSummaryLines(
 struct DiagnosticsSummaryView: View {
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
-    @Environment(\.dismiss) private var dismiss
     let regionName: String
     var embeddedInNavigationStack: Bool = false
 
@@ -90,21 +89,6 @@ struct DiagnosticsSummaryView: View {
     }
 
     var body: some View {
-        if embeddedInNavigationStack {
-            content
-        } else {
-            NavigationStack {
-                content
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button("Close") { dismiss() }
-                        }
-                    }
-            }
-        }
-    }
-
-    private var content: some View {
         List {
             Section {
                 ForEach(lines, id: \.self) { line in
@@ -115,10 +99,13 @@ struct DiagnosticsSummaryView: View {
                     .accessibilityAddTraits(.isHeader)
             }
         }
-        .navigationTitle("Diagnostics")
         .linkpointPoliteStatus("Diagnostics summary loaded, \(lines.count) items")
         .onAppear {
             lifecycleStore.refreshDiagnosticsState()
         }
+        .linkpointSheetChrome(
+            title: "Diagnostics",
+            embeddedInNavigationStack: embeddedInNavigationStack
+        )
     }
 }

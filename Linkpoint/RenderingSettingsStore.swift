@@ -707,6 +707,12 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         _ = radians
     }
 
+    /// Hook notified on manual non-zero movement so NavigationCoordinator
+    /// cancels any active Auto-Pilot session immediately.
+    @ObservationIgnored var onManualMovement: ((Int, Int, Int, Int) -> Void)?
+    /// Hook notified when movement supplies a verified body heading yaw.
+    @ObservationIgnored var onVerifiedHeadingYaw: ((Float) -> Void)?
+
     func setMovement(_ state: MovementControlState) {
         let applied = MovementSessionApply.apply(
             state,
@@ -720,7 +726,11 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         }
         movementLocomotion = applied.locomotion
         movementBodyYaw = applied.bodyYaw
+        onVerifiedHeadingYaw?(applied.bodyYaw)
         lastDispatchedMovement = state
+        if !state.fromAutoPilot && state.hasInput {
+            onManualMovement?(state.forward, state.strafe, state.up, state.turn)
+        }
     }
 
     /// Cancels any active radar AutoPilot follow session when a teleport starts.

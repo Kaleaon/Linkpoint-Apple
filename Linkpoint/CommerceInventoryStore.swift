@@ -37,6 +37,21 @@ final class CommerceInventoryStore {
     /// across fetches and invalidated on `deinit`.
     @ObservationIgnored private let notecardSession: URLSession = NotecardFetchSession.makeSession()
 
+    /// Callback consulted before touching the network for texture preview
+    /// fetches (wired by `SessionBridge` to `!socialChatStore.textModePreferences.noAssetFetch`).
+    @ObservationIgnored var isAssetFetchAllowedProvider: (() -> Bool)?
+
+    /// Foreground-only `TextureFetchSource` backed by the reactive
+    /// `ViewerAsset` capability and Apple `ImageIO` JPEG 2000 decoding.
+    @ObservationIgnored lazy var textureFetchSource: ViewerAssetTextureFetchSource = ViewerAssetTextureFetchSource(
+        capabilityUrlProvider: { [weak self] in
+            self?.viewerAssetCapUrl
+        },
+        isAssetFetchAllowed: { [weak self] in
+            self?.isAssetFetchAllowedProvider?() ?? true
+        }
+    )
+
     /// Exposes the active notecard URLSession configuration for unit tests.
     var notecardSessionConfiguration: URLSessionConfiguration {
         notecardSession.configuration
@@ -418,18 +433,44 @@ final class CommerceInventoryStore {
 
     /// Cycle 463 (#117B): Rez in World row (Android
     /// session.rezInventoryItem, 2 m in front of avatar).
-    /// D342.1: no base rezInventoryItem verb on iOS — honest
-    /// pending error through the banner, never a fake rez.
     func rezInventoryItemInWorld(item: InventoryItemInfo) {
         guard hasActiveSession else {
             unpackProgress = .error(itemName: item.name, reason: UnpackStepLabels.notConnected)
             return
         }
-        unpackProgress = .error(
-            itemName: item.name,
-            reason: "Rez in World needs the base rezInventoryItem verb — not yet available on iOS."
-        )
+        rezInventoryItem(itemId: item.id) { [weak self] error in
+            if let error {
+                Task { @MainActor in
+                    self?.unpackProgress = .error(
+                        itemName: item.name,
+                        reason: "Unable to rez \"\(item.name)\" in world: \(error.localizedDescription)"
+                    )
+                }
+            }
+        }
     }
+
+#if canImport(UIKit)
+    /// Fetches and decodes an inventory texture (`assetType == 0`) through the
+    /// foreground-only `ViewerAssetTextureFetchSource` using Apple `ImageIO`.
+    func loadTexturePreview(assetId: UUID) async -> Result<TexturePreviewImage, Error> {
+        guard hasActiveSession else {
+            return .failure(InventoryBridgeError.noSession)
+        }
+        let result = await textureFetchSource.fetchDecodedImage(id: assetId)
+        switch result {
+        case .success(let decoded):
+            return .success(TexturePreviewImage(
+                cgImage: decoded.cgImage,
+                width: decoded.width,
+                height: decoded.height,
+                hasAlpha: decoded.hasAlpha
+            ))
+        case .failure(let error):
+            return .failure(TexturePreviewLoadError.underlying(error))
+        }
+    }
+#endif
 
     func unpackBoxItem(item: InventoryItemInfo) {
         guard hasActiveSession else {
@@ -650,6 +691,7 @@ final class CommerceInventoryStore {
         inventoryFavouritesAccount = nil
         inventoryFavouriteIds = []
         unpackProgress = .idle
+        textureFetchSource.clearAll()
     }
 }
 

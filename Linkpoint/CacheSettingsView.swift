@@ -101,17 +101,7 @@ struct CacheSettingsView: View {
     private var isEnabled: Bool { renderingSettingsStore.cachePreferences.isEnabled }
 
     var body: some View {
-        if embeddedInNavigationStack {
-            content
-        } else {
-            NavigationStack {
-                content
-            }
-        }
-    }
-
-    private var content: some View {
-            Form {
+        Form {
                 Section {
                     // Budget — used / limit + free space, the
                     // trunk's "Cache Budget & Location" panel
@@ -233,9 +223,8 @@ struct CacheSettingsView: View {
                     Text("Local sounds, streaming media, textures, meshes & downloads. Disabling a bucket gives its share of the budget to the rest; clearing a bucket deletes its cached bytes immediately.")
                 }
             }
-            .navigationTitle("Cache")
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
+                ToolbarItem(placement: embeddedInNavigationStack ? .confirmationAction : .topBarLeading) {
                     Button("Refresh") { renderingSettingsStore.refreshCacheOverview() }
                         .accessibilityIdentifier("settings_cache_refresh")
                         .disabled(!renderingSettingsStore.cacheReady)
@@ -256,6 +245,10 @@ struct CacheSettingsView: View {
             .onChange(of: totalLimitMb) { _, newValue in
                 sliderMb = newValue
             }
+            .linkpointSheetChrome(
+                title: "Cache",
+                embeddedInNavigationStack: embeddedInNavigationStack
+            )
     }
 
     private var usedText: String {

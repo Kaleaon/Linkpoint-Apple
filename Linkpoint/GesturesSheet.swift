@@ -52,9 +52,8 @@ struct GesturesView: View {
     @State private var status: String?
 
     var body: some View {
-        NavigationStack {
-            List {
-                if socialChatStore.textModePreferences.noAssetFetch {
+        List {
+            if socialChatStore.textModePreferences.noAssetFetch {
                     Text("Gesture play needs the asset fetch — turn “Skip scene-asset downloads” off to play a gesture.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
@@ -85,12 +84,13 @@ struct GesturesView: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            .navigationTitle("Gestures")
             .toolbar {
-                Button("Refresh") { gestures = commerceInventoryStore.gestures() }
-                    .accessibilityLabel("Refresh gestures")
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Refresh") { gestures = commerceInventoryStore.gestures() }
+                        .accessibilityLabel("Refresh gestures")
+                }
             }
             .onAppear { gestures = commerceInventoryStore.gestures() }
-        }
+            .linkpointSheetChrome(title: "Gestures")
     }
 }
