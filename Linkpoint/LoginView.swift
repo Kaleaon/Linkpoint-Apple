@@ -925,12 +925,17 @@ struct LoginView: View {
     private func attemptLogin() {
         guard canSubmitLogin else { return }
         focusedField = nil
+        let submittedMfaCode = mfaMessage != nil ? mfaCode : ""
+        if mfaMessage == nil {
+            mfaCode = ""
+        }
         bridge.login(
             grid: grid,
             name: name,
             password: password,
             start: start,
-            mfaToken: mfaCode
+            mfaToken: submittedMfaCode,
+            rememberName: remember
         )
     }
 }
