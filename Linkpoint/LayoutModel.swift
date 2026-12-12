@@ -299,7 +299,7 @@ public enum LpLayoutModel {
             defaultOpen: true, minWidthDp: 0, minHeightDp: 0,
             canFloat: false, canClose: false, canMinimise: false,
             bridgeExtra: false),
-        sideDef("radar", "1020", "RADAR", .right, true),
+        sideDef("radar", "1020", "RADAR", .right, false),
         sideDef("map", "1030", "MAP", .right, false),
         sideDef("teleport", "1040", "TELEPORT", .floating, false),
         sideDef("parcel", "1050", "PARCEL", .floating, false),
@@ -311,7 +311,7 @@ public enum LpLayoutModel {
             defaultOpen: true, minWidthDp: 0, minHeightDp: 0,
             canFloat: true, canClose: false, canMinimise: true,
             bridgeExtra: false),
-        sideDef("friends", "2020", "FRIENDS", .left, true),
+        sideDef("friends", "2020", "FRIENDS", .left, false),
         sideDef("groups", "2030", "GROUPS", .left, false),
         sideDef("notices", "2040", "NOTICES", .left, false),
         // Pass 2 (O4): default FLOATING, not HIDDEN — HIDDEN as a
@@ -326,9 +326,9 @@ public enum LpLayoutModel {
         sideDef("transactions", "3040", "TRANSACTIONS", .floating, false),
         sideDef("search", "4020", "SEARCH", .floating, false),
         sideDef("settings", "4030", "SETTINGS", .floating, false),
-        sideDef("cache", "5010", "CACHE", .hidden, false),
-        sideDef("diagnostics", "5020", "DIAGNOSTICS", .hidden, false),
-        sideDef("offline_grid", "5030", "OFFLINE GRID", .hidden, false),
+        sideDef("cache", "5010", "CACHE", .floating, false),
+        sideDef("diagnostics", "5020", "DIAGNOSTICS", .floating, false),
+        sideDef("offline_grid", "5030", "OFFLINE GRID", .floating, false),
         sideDef("grid_console", "5040", "GRID CONSOLE", .hidden, false),
         // Bridge extras (spec §4.3): no design screen, code stays nil.
         extraDef("area_search", "AREA SEARCH"),
@@ -342,6 +342,7 @@ public enum LpLayoutModel {
         extraDef("camera", "CAMERA"),
         extraDef("voice", "VOICE"),
         extraDef("offers", "OFFERS"),
+        extraDef("asset_upload", "ASSET UPLOAD"),
     ]
 
     /// Registry lookup by id.
@@ -399,6 +400,52 @@ public enum LpLayoutModel {
             chatBarHeightDp: 96, toolbarHeightDp: 48, minimapSizeDp: 160,
             panelGapDp: 6, floatingDefaultWidthDp: 480, floatingDefaultHeightDp: 360,
             sideDockMinWidthDp: 200, sideDockMaxWidthDp: 360, zenHidesChrome: true),
+        "pipboy": LpPackGeometry(
+            packKey: "pipboy", dockRailWidthDp: 300, dockBarHeightDp: 48,
+            chatBarHeightDp: 120, toolbarHeightDp: 48, minimapSizeDp: 180,
+            panelGapDp: 6, floatingDefaultWidthDp: 480, floatingDefaultHeightDp: 360,
+            sideDockMinWidthDp: 240, sideDockMaxWidthDp: 480, zenHidesChrome: true,
+            minMetadataDp: 12),
+        "stargate": LpPackGeometry(
+            packKey: "stargate", dockRailWidthDp: 280, dockBarHeightDp: 56,
+            chatBarHeightDp: 120, toolbarHeightDp: 56, minimapSizeDp: 192,
+            panelGapDp: 6, floatingDefaultWidthDp: 480, floatingDefaultHeightDp: 360,
+            sideDockMinWidthDp: 240, sideDockMaxWidthDp: 480, zenHidesChrome: true),
+        "liquid_glass": LpPackGeometry(
+            packKey: "liquid_glass", dockRailWidthDp: 320, dockBarHeightDp: 56,
+            chatBarHeightDp: 120, toolbarHeightDp: 56, minimapSizeDp: 192,
+            panelGapDp: 10, floatingDefaultWidthDp: 480, floatingDefaultHeightDp: 360,
+            sideDockMinWidthDp: 240, sideDockMaxWidthDp: 480, zenHidesChrome: true),
+        "m3_expressive": LpPackGeometry(
+            packKey: "m3_expressive", dockRailWidthDp: 320, dockBarHeightDp: 64,
+            chatBarHeightDp: 120, toolbarHeightDp: 64, minimapSizeDp: 192,
+            panelGapDp: 10, floatingDefaultWidthDp: 480, floatingDefaultHeightDp: 360,
+            sideDockMinWidthDp: 240, sideDockMaxWidthDp: 480, zenHidesChrome: true),
+        "winamp": LpPackGeometry(
+            packKey: "winamp", dockRailWidthDp: 280, dockBarHeightDp: 48,
+            chatBarHeightDp: 110, toolbarHeightDp: 48, minimapSizeDp: 176,
+            panelGapDp: 4, floatingDefaultWidthDp: 480, floatingDefaultHeightDp: 360,
+            sideDockMinWidthDp: 220, sideDockMaxWidthDp: 440, zenHidesChrome: true),
+        "win95": LpPackGeometry(
+            packKey: "win95", dockRailWidthDp: 280, dockBarHeightDp: 48,
+            chatBarHeightDp: 112, toolbarHeightDp: 48, minimapSizeDp: 180,
+            panelGapDp: 6, floatingDefaultWidthDp: 480, floatingDefaultHeightDp: 360,
+            sideDockMinWidthDp: 220, sideDockMaxWidthDp: 460, zenHidesChrome: true),
+        "frutiger_aero": LpPackGeometry(
+            packKey: "frutiger_aero", dockRailWidthDp: 320, dockBarHeightDp: 56,
+            chatBarHeightDp: 120, toolbarHeightDp: 56, minimapSizeDp: 192,
+            panelGapDp: 8, floatingDefaultWidthDp: 480, floatingDefaultHeightDp: 360,
+            sideDockMinWidthDp: 240, sideDockMaxWidthDp: 480, zenHidesChrome: true),
+        "psp_xmb": LpPackGeometry(
+            packKey: "psp_xmb", dockRailWidthDp: 260, dockBarHeightDp: 52,
+            chatBarHeightDp: 104, toolbarHeightDp: 52, minimapSizeDp: 176,
+            panelGapDp: 8, floatingDefaultWidthDp: 480, floatingDefaultHeightDp: 360,
+            sideDockMinWidthDp: 220, sideDockMaxWidthDp: 420, zenHidesChrome: true),
+        "mac_aqua": LpPackGeometry(
+            packKey: "mac_aqua", dockRailWidthDp: 300, dockBarHeightDp: 56,
+            chatBarHeightDp: 116, toolbarHeightDp: 56, minimapSizeDp: 192,
+            panelGapDp: 8, floatingDefaultWidthDp: 480, floatingDefaultHeightDp: 360,
+            sideDockMinWidthDp: 240, sideDockMaxWidthDp: 480, zenHidesChrome: true),
     ]
 
     /// Geometry for a pack key; unknown keys resolve to the polished
