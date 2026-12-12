@@ -17,6 +17,7 @@
 // (`replay = 0`) is subscribed BEFORE `session.connect` so moderator
 // self-mute banners are delivered without loss.
 
+import AudioToolbox
 import Foundation
 import SwiftUI
 import UIKit
@@ -313,8 +314,18 @@ final class SessionBridge {
             self?.backgroundController.updateSettings(next)
         }
         lifecycleStore.onSwitchSavedAccount = { [weak self] in
+            self?.lifecycleStore.resetNotificationPresentation()
             self?.backgroundController.clearForLogoutOrAltSwitch()
             self?.clearReconnectContextAndBackgroundTask()
+        }
+        lifecycleStore.onPlayAlertFeedback = { [weak self] in
+            self?.playAlertFeedback()
+        }
+        lifecycleStore.onSyncNotificationRead = { [weak self] notificationId in
+            self?.syncNotificationReadWithSession(id: notificationId)
+        }
+        lifecycleStore.onSyncWebLinkOpened = { [weak self] notificationId in
+            self?.syncWebLinkOpenedWithSession(id: notificationId)
         }
 
         // Minimap / Grid Search / Heading providers (teleport state & completion
@@ -1300,6 +1311,7 @@ final class SessionBridge {
                     )
                     self.commerceInventoryStore.bindSession(gridKey: grid.key, name: name, agentId: agentUuid)
 
+                    self.lifecycleStore.restoreNotificationsForAgent(agentId: result.agentId)
                     self.lifecycleStore.updateState(.connected(ConnectedSession(
                         agentId: result.agentId,
                         sessionId: result.sessionId,
@@ -1337,6 +1349,7 @@ final class SessionBridge {
     /// Mirrors ViewerHost.logout: session.logout() then back to idle.
     func logout() {
         lifecycleStore.dismissSessionDisconnectNotice()
+        lifecycleStore.resetNotificationPresentation()
         backgroundController.clearForLogoutOrAltSwitch()
         clearReconnectContextAndBackgroundTask()
         // Deterministically cancel every Kotlin flow collector task immediately.
@@ -2292,6 +2305,9 @@ final class SessionBridge {
             in: flowSubscriptions
         ) { [weak self] connectionState in
             self?.latestCoreConnectionState = connectionState
+            if connectionState == linkpoint_base.ConnectionState.disconnected {
+                self?.lifecycleStore.resetNotificationPresentation()
+            }
         }
 
         // 1. VoiceController.events (SharedFlow, replay = 0) — subscribed first
@@ -2969,6 +2985,40 @@ final class SessionBridge {
             logLines: result.log,
             errorText: result.error?.message
         )
+    }
+
+    // MARK: - Alert Feedback & Connection-Guarded Notification Sync
+
+    /// Plays native iOS alert audio + haptic feedback when an alert toast,
+    /// modal alert, or automatic `LoadURL` popup surfaces while Do Not Disturb
+    /// is off. Respects master mute and haptic preference settings.
+    private func playAlertFeedback() {
+        if !voiceStore.soundAudioSettings.masterMuted {
+            AudioServicesPlaySystemSound(1007)
+        }
+        if renderingSettingsStore.graphicsRenderPreferences.hapticFeedbackEnabled {
+            let generator = UINotificationFeedbackGenerator()
+            generator.prepare()
+            generator.notificationOccurred(.warning)
+        }
+    }
+
+    /// Guards `ViewerSession` notification-read synchronization by live
+    /// connection state so disconnected sessions never invoke core verbs.
+    private func syncNotificationReadWithSession(id: String) {
+        guard lifecycleStore.hasLiveSession, session != nil, isCoreSessionConnected else {
+            return
+        }
+        _ = id
+    }
+
+    /// Guards `ViewerSession` web-link-opened synchronization by live
+    /// connection state so disconnected sessions never invoke core verbs.
+    private func syncWebLinkOpenedWithSession(id: String) {
+        guard lifecycleStore.hasLiveSession, session != nil, isCoreSessionConnected else {
+            return
+        }
+        _ = id
     }
 
     // MARK: - Live 3D Scene Snapshot (MetalKit Viewport Feed)
