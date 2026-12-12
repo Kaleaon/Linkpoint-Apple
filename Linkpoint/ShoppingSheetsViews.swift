@@ -81,6 +81,7 @@ struct ObjectBuySheetView: View {
                 }
             }
         }
+        .linkpointScreenSurface()
         .presentationDetents([.medium, .large])
         .accessibilityIdentifier("object_buy_sheet")
         .onAppear { onAppearRequest() }

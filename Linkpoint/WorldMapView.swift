@@ -62,6 +62,8 @@ struct MapTabView: View {
                     MinimapView(isStandaloneSheet: false)
                 }
             }
+            .linkpointScreenSurface()
+            .linkpointFont(.body)
             .navigationTitle(mode.rawValue)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -73,6 +75,7 @@ struct MapTabView: View {
                 DirectorySearchSheet()
                     .environment(bridge)
                     .environmentObject(navigation)
+                    .linkpointScreenSurface()
             }
         }
         .teleportProgressOverlay()
@@ -476,7 +479,10 @@ struct DirectorySearchSheet: View {
                     }
                 }
                 .listStyle(.insetGrouped)
+                .linkpointFormSurface()
             }
+            .linkpointScreenSurface()
+            .linkpointFont(.body)
             .navigationTitle("Directory Search")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -490,14 +496,17 @@ struct DirectorySearchSheet: View {
                     PlaceInspectorSheet(place: place)
                         .environmentObject(navigation)
                         .environment(bridge)
+                        .linkpointScreenSurface()
                 case .event(let event):
                     EventInspectorSheet(event: event)
                         .environmentObject(navigation)
                         .environment(bridge)
+                        .linkpointScreenSurface()
                 case .group(let group):
                     GroupInspectorSheet(group: group)
                         .environmentObject(navigation)
                         .environment(bridge)
+                        .linkpointScreenSurface()
                 }
             }
         }
@@ -654,6 +663,8 @@ struct PlaceInspectorSheet: View {
                     .accessibilityLabel("Teleport to \(place.name)")
                 }
             }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
             .navigationTitle("Place Info")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -708,6 +719,8 @@ struct EventInspectorSheet: View {
                     .accessibilityLabel("Teleport to \(event.name)")
                 }
             }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
             .navigationTitle("Event Info")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -765,6 +778,8 @@ struct GroupInspectorSheet: View {
                     }
                 }
             }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
             .navigationTitle("Group Info")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

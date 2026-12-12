@@ -85,12 +85,19 @@ struct GroupChatView: View {
                 )
             }
         }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
         .linkpointSheetChrome(
             title: AppLocalization.string(.screenGroups, locale: locale),
             embeddedInNavigationStack: embeddedInNavigationStack
         )
         .onAppear {
             bridge.refreshGroupChat()
+            if let target = bridge.groupTarget {
+                openGroupId = target.id
+                openGroupName = target.name
+                bridge.consumeGroupTarget()
+            }
         }
         .onChange(of: bridge.groupTarget) { _, target in
             if let target {

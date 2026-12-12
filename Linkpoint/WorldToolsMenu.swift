@@ -163,6 +163,7 @@ struct WorldToolsMenu: View {
                 }
             }
         }
+        .linkpointFont(.body)
         .accessibilityIdentifier("world_tools_drawer")
     }
 

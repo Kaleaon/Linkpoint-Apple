@@ -614,6 +614,8 @@ struct CrashDetectedDialog: View {
                 }
                 .padding(16)
             }
+            .linkpointScreenSurface()
+            .linkpointFont(.body)
             .navigationTitle("Previous Crash Detected")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

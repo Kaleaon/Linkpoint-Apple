@@ -1081,6 +1081,24 @@ enum AppContentDispatcher {
             onOpenPresenceSettings: shell.onOpenPresenceSettings
         )
     }
+    /// Formats the compact header balance pill text — never invents
+    /// a balance before `MoneyBalanceReply` arrives.
+    static func formattedBalance(_ balance: Int?) -> String {
+        if let balance {
+            return "L$ \(balance)"
+        }
+        return "L$ —"
+    }
+
+    /// Resolves the shell header title from the connected region
+    /// name, falling back to `"Linkpoint"` when nil or blank.
+    static func headerTitle(regionName: String?) -> String {
+        if let region = regionName?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !region.isEmpty {
+            return region
+        }
+        return "Linkpoint"
+    }
 }
 
 #if canImport(UIKit)
@@ -1211,8 +1229,9 @@ private struct WorldControlHostContent: View {
 }
 
 /// The dispatcher view: measures its width, frames the active
-/// arm in the design-pack shell (or bare, for legacy chromes),
-/// and switches arms on tab selection.
+/// arm in the design-pack shell (or `DefaultTabShellView` for
+/// non-design-pack chromes), and switches arms on tab selection
+/// while preserving per-tab state across switches.
 struct AppContentDispatcherView: View {
     @Environment(SessionBridge.self) private var bridge
     var layout: LayoutPack
@@ -1220,8 +1239,11 @@ struct AppContentDispatcherView: View {
     var more: MoreMountInputs
     var shell: AppContentShellInputs
     var initialTab: DesignPackTab = .chat
+    private var externalSelectedTab: Binding<DesignPackTab>?
+    private var worldContent: () -> AnyView
 
-    @State private var selectedTab: DesignPackTab
+    @State private var internalSelectedTab: DesignPackTab
+    @State private var visitedTabs: Set<DesignPackTab>
     @State private var showingMessagesSheet = false
     @State private var showingOutfits = false
 
@@ -1230,14 +1252,35 @@ struct AppContentDispatcherView: View {
         radar: RadarMountInputs = RadarMountInputs(),
         more: MoreMountInputs,
         shell: AppContentShellInputs,
-        initialTab: DesignPackTab = .chat
+        initialTab: DesignPackTab = .chat,
+        selectedTab: Binding<DesignPackTab>? = nil,
+        worldContent: @escaping () -> AnyView = {
+            AnyView(WorldControlHostView())
+        }
     ) {
         self.layout = layout
         self.radar = radar
         self.more = more
         self.shell = shell
         self.initialTab = initialTab
-        _selectedTab = State(initialValue: initialTab)
+        self.externalSelectedTab = selectedTab
+        self.worldContent = worldContent
+        let startTab = selectedTab?.wrappedValue ?? initialTab
+        _internalSelectedTab = State(initialValue: startTab)
+        _visitedTabs = State(initialValue: [startTab])
+    }
+
+    private var activeTab: DesignPackTab {
+        externalSelectedTab?.wrappedValue ?? internalSelectedTab
+    }
+
+    private func selectTab(_ tab: DesignPackTab) {
+        visitedTabs.insert(tab)
+        if let binding = externalSelectedTab {
+            binding.wrappedValue = tab
+        } else {
+            internalSelectedTab = tab
+        }
     }
 
     var body: some View {
@@ -1246,14 +1289,22 @@ struct AppContentDispatcherView: View {
             let resolvedShell = resolvedShellInputs()
             let context = AppContentDispatcher.makeShellContext(
                 shell: resolvedShell,
-                selectedTab: selectedTab,
+                selectedTab: activeTab,
                 isWide: wide,
                 presenceStatus: more.presenceStatus,
-                onSelectTab: { selectedTab = $0 }
+                onSelectTab: selectTab
             )
             DesignPackShellHost(layout: layout, context: context) {
-                activeContent
+                VStack(spacing: 0) {
+                    PendingOffersBannerView()
+                    activeContent
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
             }
+        }
+        .linkpointScreenSurface()
+        .onChange(of: activeTab) { _, tab in
+            visitedTabs.insert(tab)
         }
         .onChange(of: bridge.imTarget) { _, target in
             if target != nil {
@@ -1263,6 +1314,7 @@ struct AppContentDispatcherView: View {
         .sheet(isPresented: $showingMessagesSheet) {
             MessagesView()
                 .environment(bridge)
+                .linkpointScreenSurface()
         }
         .sheet(item: Binding(
             get: { bridge.profileTarget },
@@ -1270,9 +1322,11 @@ struct AppContentDispatcherView: View {
         )) { target in
             ResidentProfileSheet(target: target)
                 .environment(bridge)
+                .linkpointScreenSurface()
         }
         .sheet(isPresented: $showingOutfits) {
             OutfitsView()
+                .linkpointScreenSurface()
         }
     }
 
@@ -1289,35 +1343,61 @@ struct AppContentDispatcherView: View {
     /// The tab→screen switch (D-MOUNT-1): the single content
     /// slot the shells frame. Must match
     /// `AppContentDispatcher.screenKind(for:)` arm for arm.
+    /// Lazily mounts each tab on first visit and keeps visited
+    /// arms alive in a `ZStack` so switching tabs preserves
+    /// in-session `@State` (draft chat text, open group thread,
+    /// minimap zoom/selection, scroll position).
     @ViewBuilder
     private var activeContent: some View {
-        switch selectedTab {
-        case .chat:
-            LocalChatView()
-        case .people:
-            FriendsView()
-        case .radar:
-            RadarScreenView(layout: layout, inputs: radar)
-        case .map:
-            MapTabView()
-        case .world:
-            WorldControlHostView()
-        case .more:
-            MoreHubView(
-                accountLabel: more.accountLabel,
-                presenceStatus: more.presenceStatus,
-                onOpenProfile: {
-                    bridge.openMyProfile()
-                    more.onOpenProfile()
-                },
-                onOpenScreen: { screen in
-                    if AppContentDispatcher.moreDestination(for: screen) == .outfits {
-                        showingOutfits = true
+        ZStack {
+            if visitedTabs.contains(.chat) {
+                LocalChatView()
+                    .opacity(activeTab == .chat ? 1 : 0)
+                    .allowsHitTesting(activeTab == .chat)
+                    .accessibilityHidden(activeTab != .chat)
+            }
+            if visitedTabs.contains(.people) {
+                FriendsView()
+                    .opacity(activeTab == .people ? 1 : 0)
+                    .allowsHitTesting(activeTab == .people)
+                    .accessibilityHidden(activeTab != .people)
+            }
+            if visitedTabs.contains(.radar) {
+                RadarScreenView(layout: layout, inputs: radar)
+                    .opacity(activeTab == .radar ? 1 : 0)
+                    .allowsHitTesting(activeTab == .radar)
+                    .accessibilityHidden(activeTab != .radar)
+            }
+            if visitedTabs.contains(.map) {
+                MapTabView()
+                    .opacity(activeTab == .map ? 1 : 0)
+                    .allowsHitTesting(activeTab == .map)
+                    .accessibilityHidden(activeTab != .map)
+            }
+            if activeTab == .world {
+                worldContent()
+            }
+            if visitedTabs.contains(.more) {
+                MoreHubView(
+                    accountLabel: more.accountLabel,
+                    presenceStatus: more.presenceStatus,
+                    onOpenProfile: {
+                        bridge.openMyProfile()
+                        more.onOpenProfile()
+                    },
+                    onOpenScreen: { screen in
+                        if AppContentDispatcher.moreDestination(for: screen) == .outfits {
+                            showingOutfits = true
+                        }
+                        more.onOpenScreen(screen)
                     }
-                    more.onOpenScreen(screen)
-                }
-            )
+                )
+                .opacity(activeTab == .more ? 1 : 0)
+                .allowsHitTesting(activeTab == .more)
+                .accessibilityHidden(activeTab != .more)
+            }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 #endif
