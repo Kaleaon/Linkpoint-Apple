@@ -57,9 +57,32 @@ import ObjectiveC
 import UIKit
 #endif
 
+// MARK: - Shell text-scale environment
+
+/// The shell text-scale multiplier, carried through the
+/// view hierarchy so scaled surfaces read it from the
+/// environment instead of the store. `LinkpointApp` publishes
+/// it at the root from the saved settings (next to
+/// `\.locale` and `\.linkpointTheme`).
+private struct LinkpointTextScaleKey: EnvironmentKey {
+    static let defaultValue: CGFloat = 1.0
+}
+
+extension EnvironmentValues {
+    var linkpointTextScale: CGFloat {
+        get { self[LinkpointTextScaleKey.self] }
+        set { self[LinkpointTextScaleKey.self] = newValue }
+    }
+}
+
+// MARK: - Semantic typography roles
+
 /// Apple HIG semantic text styles backed by exact baseline
-/// point sizes and style-specific `UIFontMetrics` curves.
-enum LinkpointTextStyle: String, CaseIterable, Equatable, Hashable {
+/// point sizes, paired with the active `LayoutPack`'s display
+/// or body `Font.Design`, and style-specific `UIFontMetrics`
+/// curves. Every role scales by `linkpointTextScale` on top of
+/// Dynamic Type with zero compounding.
+enum LinkpointTextStyle: String, CaseIterable, Equatable, Hashable, Sendable {
     case largeTitle
     case title2
     case title3
@@ -87,6 +110,17 @@ enum LinkpointTextStyle: String, CaseIterable, Equatable, Hashable {
         }
     }
 
+    /// True for display/title roles that follow `layout.displayDesign`;
+    /// false for body/chrome roles that follow `layout.bodyDesign`.
+    var isDisplay: Bool {
+        switch self {
+        case .largeTitle, .title2, .title3:
+            return true
+        case .headline, .body, .callout, .subheadline, .footnote, .caption, .caption2:
+            return false
+        }
+    }
+
     /// Semantic default weight: `.headline` is semibold; all
     /// other styles default to regular.
     var defaultWeight: Font.Weight {
@@ -94,6 +128,11 @@ enum LinkpointTextStyle: String, CaseIterable, Equatable, Hashable {
         case .headline: return .semibold
         default: return .regular
         }
+    }
+
+    /// Resolves the `Font.Design` for this role under `layout`.
+    func design(for layout: LayoutPack) -> Font.Design {
+        isDisplay ? layout.displayDesign : layout.bodyDesign
     }
 
     #if canImport(UIKit)
@@ -129,6 +168,16 @@ enum UiFontScale {
     /// saved here reads back identically on every shell.
     static let baseSizeKey = "linkpoint.baseFontSize"
 
+    /// Pure scaled size for `basePt` under an explicit
+    /// `multiplier` (1.0 / 1.25 / 1.50). Always re-derived
+    /// from `basePt`, so repeated scale changes never compound.
+    static func scaledSize(
+        _ basePt: CGFloat,
+        multiplier: CGFloat
+    ) -> CGFloat {
+        basePt * multiplier
+    }
+
     /// The scaled size for `basePt` under `scale` (pure;
     /// selftest-pinned on the pc side and mirrored here):
     /// 12 pt LARGE → 15 pt, EXTRA_LARGE → 18 pt, SYSTEM →
@@ -138,7 +187,7 @@ enum UiFontScale {
         _ basePt: CGFloat,
         scale: AccessibilityTextScale
     ) -> CGFloat {
-        basePt * scale.multiplier
+        scaledSize(basePt, multiplier: scale.multiplier)
     }
 
     /// The scaled size for a semantic `LinkpointTextStyle`
@@ -162,19 +211,21 @@ enum UiFontScale {
     static func font(
         style: LinkpointTextStyle,
         scale: CGFloat,
+        weight: Font.Weight? = nil,
         design: Font.Design = .default,
         monospacedDigit: Bool = false
     ) -> Font {
         let targetSize = style.basePointSize * scale
+        let resolvedWeight = weight ?? style.defaultWeight
         #if canImport(UIKit)
-        let uiWeight: UIFont.Weight = style == .headline ? .semibold : .regular
+        let uiWeight = uiFontWeight(resolvedWeight)
         let baseFont = makeUIFont(size: targetSize, weight: uiWeight, design: design)
         let scaled = UIFontMetrics(forTextStyle: style.uiTextStyle).scaledFont(for: baseFont)
         var result = Font(scaled)
         #else
         var result = Font.system(
             size: targetSize,
-            weight: style.defaultWeight,
+            weight: resolvedWeight,
             design: design
         )
         #endif
@@ -472,33 +523,51 @@ enum UiFontScalePolicy {
 
 extension View {
 
-    /// The shell-scaled semantic font for a `LinkpointTextStyle`:
-    /// reads the `linkpointTextScale` environment value published
-    /// at the app root and scales via style-specific `UIFontMetrics`
-    /// on top of Dynamic Type. Re-derives from the base point size
-    /// on every render — repeated scale switches never compound.
+    /// Semantic typography modifier that maps `style` to its
+    /// Apple base point size, pairs it with the active
+    /// `LayoutPack`'s `displayDesign` or `bodyDesign` (unless an
+    /// explicit `design` override is provided), and scales by
+    /// `linkpointTextScale` on top of style-specific Dynamic Type
+    /// (`UIFontMetrics`) with zero compounding.
     func linkpointFont(
         _ style: LinkpointTextStyle,
-        design: Font.Design = .default,
+        weight: Font.Weight? = nil,
+        design: Font.Design? = nil,
         monospacedDigit: Bool = false
     ) -> some View {
         modifier(LinkpointTextStyleModifier(
             style: style,
+            weight: weight,
             design: design,
             monospacedDigit: monospacedDigit
+        ))
+    }
+
+    /// Semantic monospaced typography modifier that maps
+    /// `style` to its Apple base point size with `.monospaced`
+    /// design and scales by `linkpointTextScale` on top of
+    /// Dynamic Type with zero compounding.
+    func linkpointMonospacedFont(
+        _ style: LinkpointTextStyle,
+        weight: Font.Weight? = nil
+    ) -> some View {
+        modifier(LinkpointTextStyleModifier(
+            style: style,
+            weight: weight,
+            design: .monospaced,
+            monospacedDigit: false
         ))
     }
 
     /// The shell-scaled font for an explicit base point size:
     /// reads the `linkpointTextScale` environment value the app
     /// root publishes from the saved settings, so the whole tree
-    /// follows a scale change live. Kept compatible with existing
-    /// numeric `.linkpointFont(22)` callers and custom-sized
-    /// design-pack chrome.
+    /// follows a scale change live. Optional `weight` and `design`
+    /// override the default regular weight and layout body design.
     func linkpointFont(
         _ basePt: CGFloat,
         weight: Font.Weight? = nil,
-        design: Font.Design = .default,
+        design: Font.Design? = nil,
         monospacedDigit: Bool = false
     ) -> some View {
         modifier(LinkpointFontModifier(
@@ -510,42 +579,52 @@ extension View {
     }
 }
 
-/// The modifier behind `.linkpointFont(_ style:design:monospacedDigit:)`.
+/// The modifier behind `.linkpointFont(_ style:weight:design:monospacedDigit:)`
+/// and `.linkpointMonospacedFont(_ style:weight:)`: resolves the role's
+/// base size and layout design from `@Environment(\.linkpointTheme)`
+/// (unless an explicit `design` override is passed) and scales by
+/// `@Environment(\.linkpointTextScale)`.
 private struct LinkpointTextStyleModifier: ViewModifier {
     @Environment(\.linkpointTextScale) private var textScale
+    @Environment(\.linkpointTheme) private var theme
 
     let style: LinkpointTextStyle
-    let design: Font.Design
+    let weight: Font.Weight?
+    let design: Font.Design?
     let monospacedDigit: Bool
 
     func body(content: Content) -> some View {
+        let resolvedDesign = design ?? style.design(for: theme.layout)
         content.font(UiFontScale.font(
             style: style,
             scale: textScale,
-            design: design,
+            weight: weight,
+            design: resolvedDesign,
             monospacedDigit: monospacedDigit
         ))
     }
 }
 
 /// The modifier behind `.linkpointFont(_ basePt:weight:design:monospacedDigit:)`:
-/// reads the shell scale from the environment and applies the
-/// scaled font. Each render re-derives from the base point size —
-/// repeated switches never compound.
+/// reads the shell scale and theme from the environment and
+/// applies the scaled font. Each render re-derives from the
+/// base point size — repeated switches never compound.
 private struct LinkpointFontModifier: ViewModifier {
     @Environment(\.linkpointTextScale) private var textScale
+    @Environment(\.linkpointTheme) private var theme
 
     let basePt: CGFloat
     let weight: Font.Weight?
-    let design: Font.Design
+    let design: Font.Design?
     let monospacedDigit: Bool
 
     func body(content: Content) -> some View {
+        let resolvedDesign = design ?? theme.layout.bodyDesign
         content.font(UiFontScale.font(
             basePt: basePt,
             scale: textScale,
             weight: weight,
-            design: design,
+            design: resolvedDesign,
             monospacedDigit: monospacedDigit
         ))
     }

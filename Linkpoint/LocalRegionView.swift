@@ -149,6 +149,8 @@ struct LocalRegionView: View {
                         .accessibilityAddTraits(.isHeader)
                 }
             }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
             .linkpointSheetChrome(title: "Local Region")
     }
 }

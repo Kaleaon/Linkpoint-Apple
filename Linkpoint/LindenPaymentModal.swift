@@ -751,6 +751,8 @@ struct LindenPaymentView: View {
                 }
                 .padding()
             }
+            .linkpointScreenSurface()
+            .linkpointFont(.body)
             .navigationTitle(step == .confirm ? "Confirm L$ Payment" : "Pay L$")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

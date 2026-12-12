@@ -243,6 +243,7 @@ final class IosWebRtcPeerConnectionAdapter: NSObject, VoicePeerConnectionAdapter
     private let peerConnection: RTCPeerConnection
     private let audioSession: VoiceAdapterAudioSession
     private let cachedIceServersProvider: () -> [VoiceParityPolicy.IceServer]
+    private let onListenOnlyFallback: (() -> Void)?
     private let lock = NSLock()
 
     private var closed = false
@@ -290,12 +291,14 @@ final class IosWebRtcPeerConnectionAdapter: NSObject, VoicePeerConnectionAdapter
         iceServers: [VoiceParityPolicy.IceServer],
         processingSettings: VoiceProcessingSettingsValue,
         audioSession: VoiceAdapterAudioSession,
-        cachedIceServersProvider: @escaping () -> [VoiceParityPolicy.IceServer]
+        cachedIceServersProvider: @escaping () -> [VoiceParityPolicy.IceServer],
+        onListenOnlyFallback: (() -> Void)? = nil
     ) throws {
         self.factory = factory
         self.currentProcessingSettings = processingSettings
         self.audioSession = audioSession
         self.cachedIceServersProvider = cachedIceServersProvider
+        self.onListenOnlyFallback = onListenOnlyFallback
 
         let config = Self.makeConfiguration(iceServers: iceServers)
         let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
@@ -361,7 +364,8 @@ final class IosWebRtcPeerConnectionAdapter: NSObject, VoicePeerConnectionAdapter
         // Listen-only gate: never prompt from the engine; skip mic capture
         // when record permission has not been granted so receive-only audio
         // still negotiates cleanly.
-        guard AVAudioApplication.shared.recordPermission == .granted else {
+        guard IosWebRtcVoiceEngine.hasMicrophonePermission else {
+            onListenOnlyFallback?()
             return
         }
 
@@ -718,6 +722,27 @@ final class IosWebRtcVoiceEngine: NSObject, VoiceEngineAdapter, VoiceEngineFacto
     private var processingSettings: VoiceProcessingSettingsValue = .default
     private var cachedProvisionedIceServers: [VoiceParityPolicy.IceServer] = []
     private var activePeers: [WeakPeerBox] = []
+    private var _onListenOnlyFallback: (() -> Void)?
+
+    /// Whether iOS microphone capture permission has been granted.
+    static var hasMicrophonePermission: Bool {
+        AVAudioApplication.shared.recordPermission == .granted
+    }
+
+    /// Invoked when `addMicrophoneTrack()` falls back to listen-only mode
+    /// because microphone capture permission was not granted.
+    var onListenOnlyFallback: (() -> Void)? {
+        get {
+            lock.lock()
+            defer { lock.unlock() }
+            return _onListenOnlyFallback
+        }
+        set {
+            lock.lock()
+            _onListenOnlyFallback = newValue
+            lock.unlock()
+        }
+    }
 
     init(
         factoryHolder: IosWebRtcEngineFactory = IosWebRtcEngineFactory(),
@@ -837,12 +862,32 @@ final class IosWebRtcVoiceEngine: NSObject, VoiceEngineAdapter, VoiceEngineFacto
         }
     }
 
+    func setAllMicrophonesEnabled(_ enabled: Bool) {
+        lock.lock()
+        activePeers.removeAll { $0.peer == nil }
+        let livePeers = activePeers.compactMap { $0.peer }
+        lock.unlock()
+
+        for peer in livePeers {
+            peer.setMicrophoneEnabled(enabled)
+        }
+    }
+
+    func updateIceServers(_ servers: [VoiceParityPolicy.IceServer]) {
+        cacheProvisionedIceServers(servers)
+    }
+
+    func disconnectAllForBackground() {
+        closeActivePeerConnections()
+    }
+
     // MARK: - Internal peer construction
 
     private func makePeerAdapter(gridDefaults: [VoiceParityPolicy.IceServer]) -> IosWebRtcPeerConnectionAdapter {
         lock.lock()
         let cached = cachedProvisionedIceServers
         let settings = processingSettings
+        let listenOnlyCallback = _onListenOnlyFallback
         lock.unlock()
 
         let initialServers = VoiceParityPolicy.initialIceServers(
@@ -861,7 +906,8 @@ final class IosWebRtcVoiceEngine: NSObject, VoiceEngineAdapter, VoiceEngineFacto
                     self.lock.lock()
                     defer { self.lock.unlock() }
                     return self.cachedProvisionedIceServers
-                }
+                },
+                onListenOnlyFallback: listenOnlyCallback
             )
             lock.lock()
             activePeers.removeAll { $0.peer == nil }

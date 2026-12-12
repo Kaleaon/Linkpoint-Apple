@@ -833,7 +833,8 @@ struct LoginView: View {
         // Layout packs + theme (mirror cycle 35): the login screen
         // wears the current theme — background from the scheme,
         // field corners from the layout pack.
-        .background(theme.scheme.background.color)
+        .linkpointScreenSurface()
+        .linkpointFont(.body)
         }
         // Single instance: the sheet is driven by one Bool, so a
         // second CREATE ACCOUNT tap while it is open does nothing.
@@ -842,15 +843,19 @@ struct LoginView: View {
                 onJoin: applyJoinPrefill,
                 onClose: { joinSheetOpen = false }
             )
+            .linkpointScreenSurface()
         }
         .sheet(isPresented: $languageSheetOpen) {
             LanguageSettingsView()
+                .linkpointScreenSurface()
         }
         .sheet(isPresented: $appearanceSheetOpen) {
             AppearanceView()
+                .linkpointScreenSurface()
         }
         .sheet(isPresented: $bugReportsSheetOpen) {
             BugReportsView()
+                .linkpointScreenSurface()
         }
         // Post-crash popup (mirror cycle 84, Android PR #20):
         // the dialog appears on login-screen appearance when an
@@ -859,6 +864,7 @@ struct LoginView: View {
         // and serialized with root update alerts via launchModals.
         .sheet(item: $crashDialogReport, onDismiss: handleCrashSheetDismissed) { report in
             CrashDetectedDialog(report: report) { crashDialogReport = nil }
+                .linkpointScreenSurface()
         }
         .onAppear {
             bridge.refreshDiagnosticsState()
