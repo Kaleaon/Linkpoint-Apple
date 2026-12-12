@@ -69,6 +69,10 @@ struct MinimapView: View {
     /// (sheet presentation). When false, embed cleanly inside `MapTabView`.
     var isStandaloneSheet: Bool = true
 
+    /// When true, renders without its own `NavigationStack` (used when embedded
+    /// inside `WorldMapView`'s mode toggle).
+    var embedded: Bool = false
+
     /// The zoom span (§4.2) — display state only, not session
     /// state; the snapshot's distances/bearings are
     /// zoom-independent and the view projects with this span.
@@ -238,6 +242,7 @@ struct MinimapView: View {
                 }
             }
             .pickerStyle(.segmented)
+            .frame(minHeight: 44)
             .accessibilityLabel("Minimap zoom: close 64 metres, medium 128 metres, far 256 metres")
             Toggle("Rotate", isOn: $rotateMap)
                 .disabled(!hasHeading)
@@ -627,9 +632,6 @@ struct MinimapView: View {
     /// The waypoint flag + distance label (§6).
     private func waypointFlag(snapshot: MinimapSnapshot, waypoint: MinimapWaypoint, headingDegrees: Double, size: Double) -> some View {
         if waypoint.isCrossRegion(currentHandle: snapshot.regionHandle) {
-            // Cross-region (§6.3): no dot — the flag rides the
-            // edge circle in the region-bearing direction, with
-            // the region name.
             guard let bearing = MinimapGeometry.regionBearingDegrees(
                 fromHandle: snapshot.regionHandle, toHandle: waypoint.regionHandle
             ) else {
@@ -772,7 +774,8 @@ struct MinimapView: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
-                    .disabled(!canTeleport)
+                    .frame(minHeight: 44)
+                    .disabled(!canTeleport || !bridge.isSessionConnected)
                     .accessibilityLabel(
                         canTeleport
                             ? "Teleport to waypoint"
@@ -855,10 +858,8 @@ struct MinimapView: View {
 
     // MARK: - SLurl destination (§6.5, mirror cycle 74)
 
-    /// The "Go to region or SLurl" row: the MapScreen
-    /// destination field in iOS parameters — a text field parsed
-    /// live through SlurlParser, a destination label, and a Go
-    /// button that teleports to the parsed destination.
+    /// The "Go to region or SLurl" row: parses input live through `SlurlParser`
+    /// and teleports via `SessionBridge.teleportToSlurlDestination(_:)` when connected.
     private var slurlDestinationRow: some View {
         VStack(alignment: .leading, spacing: 8) {
             AccessibleSectionHeader("Go to region or SLurl")
@@ -866,6 +867,12 @@ struct MinimapView: View {
                 TextField("Region/128/128/30 or secondlife://…", text: $slurlDestinationInput)
                     .textInputAutocapitalization(.never)
                     .disableAutocorrection(true)
+                    .submitLabel(.go)
+                    .onSubmit {
+                        if bridge.isSessionConnected, let dest = parsedSlurlDestination {
+                            bridge.teleportToSlurlDestination(dest)
+                        }
+                    }
                     .padding(.horizontal, 12)
                     .frame(minHeight: 44)
                     .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
@@ -877,10 +884,11 @@ struct MinimapView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
-                .disabled(parsedSlurlDestination == nil)
+                .frame(minWidth: 44, minHeight: 44)
+                .disabled(!bridge.isSessionConnected || parsedSlurlDestination == nil)
                 .accessibilityLabel(
-                    parsedSlurlDestination.map { "Go to \($0.toDisplayLabel())" }
-                        ?? "Go — enter a valid region or SLurl"
+                    parsedSlurlDestination.map { "Teleport to \($0.toDisplayLabel())" }
+                        ?? "Go — enter a valid region name or SLurl"
                 )
             }
             if !slurlDestinationInput.isEmpty {

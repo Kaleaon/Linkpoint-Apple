@@ -72,8 +72,8 @@ import Foundation
 // MARK: - Constants (WorldScreen.kt file tail + dispatch loop)
 
 /// The dispatch numbers for the W1–W2 rework. `WorldStepInput`
-/// (cycle 78) already pins STEP_NUDGE_MS 350 / STEP_TURN_RAD 0.28 /
-/// CAMERA_ZOOM_STEP_METERS 1.4 — those are NOT repeated here.
+/// (cycle 78, `WorldInput.swift`) pins STEP_NUDGE_MS 350 /
+/// STEP_TURN_RAD 0.28 / CAMERA_ZOOM_STEP_METERS 1.4.
 enum MovementDispatchConstants {
     /// Refresh cadence while input is held (WorldScreen.kt: the
     /// `moveRefreshAccumMs >= 96L` arm of `shouldDispatchMovement`).

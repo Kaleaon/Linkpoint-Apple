@@ -205,6 +205,7 @@ struct CameraView: View {
                         Text(status)
                             .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
+                            .linkpointPoliteStatus(status)
                     }
                 }
             }
@@ -282,8 +283,10 @@ struct CameraView: View {
             }
         } header: {
             Text("Camera presets")
+                .accessibilityAddTraits(.isHeader)
         } footer: {
             Text("Tap a preset to edit it below — selecting never makes it active. Apply makes it active. Presets resolve against your avatar: the camera sits behind, beside, or in front of you and looks at the focus point.")
+                .linkpointFont(.footnote)
         }
     }
 
@@ -316,36 +319,36 @@ struct CameraView: View {
                     .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             }
-            VStack(alignment: .leading) {
-                Text("Zoom \(draftZoomFraction, specifier: "%.3f")")
-                    .linkpointFont(.body)
-                Slider(
-                    value: $draftZoomFraction,
-                    in: CameraFloaterSliderRanges.zoomFraction,
-                    step: 0.001
-                ) {
-                    Text("Zoom")
-                } onEditingChanged: { _ in
+            AccessibleLabeledSlider(
+                label: "Zoom",
+                value: Binding<Float>(
+                    get: { Float(draftZoomFraction) },
+                    set: { draftZoomFraction = Double($0) }
+                ),
+                range: Float(CameraFloaterSliderRanges.zoomFraction.lowerBound)...Float(CameraFloaterSliderRanges.zoomFraction.upperBound),
+                unit: .multiplier,
+                step: 0.001,
+                formattedValueOverride: String(format: "%.3f", draftZoomFraction),
+                onEditingChanged: { _ in
                     hasUnsavedEdits = true
                 }
-                .accessibilityLabel("Zoom, \(draftZoomFraction, specifier: "%.3f")")
-                .accessibilityHint("Edits the selected preset's zoom fraction. Save persists it.")
-            }
-            VStack(alignment: .leading) {
-                Text("Field of view \(draftFovDegrees, specifier: "%.1f")°")
-                    .linkpointFont(.body)
-                Slider(
-                    value: $draftFovDegrees,
-                    in: CameraFloaterSliderRanges.fovDegrees,
-                    step: 0.1
-                ) {
-                    Text("Field of view")
-                } onEditingChanged: { _ in
+            )
+            .accessibilityHint("Edits the selected preset's zoom fraction. Save persists it.")
+            AccessibleLabeledSlider(
+                label: "Field of view",
+                value: Binding<Float>(
+                    get: { Float(draftFovDegrees) },
+                    set: { draftFovDegrees = Double($0) }
+                ),
+                range: Float(CameraFloaterSliderRanges.fovDegrees.lowerBound)...Float(CameraFloaterSliderRanges.fovDegrees.upperBound),
+                unit: .degrees,
+                step: 0.1,
+                formattedValueOverride: String(format: "%.1f°", draftFovDegrees),
+                onEditingChanged: { _ in
                     hasUnsavedEdits = true
                 }
-                .accessibilityLabel("Field of view, \(draftFovDegrees, specifier: "%.1f") degrees")
-                .accessibilityHint("Edits the selected preset's field of view. Save persists it.")
-            }
+            )
+            .accessibilityHint("Edits the selected preset's field of view. Save persists it.")
             Button("Save") {
                 saveDraft(applyAfter: false)
             }
@@ -365,6 +368,7 @@ struct CameraView: View {
             .accessibilityLabel("Discard unsaved slider edits for \(selectedPreset.name)")
         } header: {
             Text("Preset editor")
+                .accessibilityAddTraits(.isHeader)
         } footer: {
             // Edit-cancel, iOS translation of the Windows spec's Esc
             // snap (K10): there is no Esc on iOS. The draft lives
@@ -376,6 +380,7 @@ struct CameraView: View {
             // Zoom slider writes preset-file zoomFraction (not the 0.9 settings
             // default); slider ranges live in CameraFloaterSliderRanges.
             Text(LocalizedStringKey("camera.editor.footer"))
+                .linkpointFont(.footnote)
         }
     }
 
@@ -414,10 +419,12 @@ struct CameraView: View {
             }
         } header: {
             Text("Current pose")
+                .accessibilityAddTraits(.isHeader)
         } footer: {
             // Shown as-is from avatar root; head-height refinement
             // (mThirdPersonHeadOffset) is M3 work.
             Text(LocalizedStringKey("camera.pose.footer"))
+                .linkpointFont(.footnote)
         }
     }
 
@@ -438,6 +445,7 @@ struct CameraView: View {
             }
         } header: {
             Text("Camera mode")
+                .accessibilityAddTraits(.isHeader)
         } footer: {
             // Windows spec §6, translated: mode display is live
             // once a camera state exists; switching needs the 3D
@@ -446,6 +454,7 @@ struct CameraView: View {
             // honest line. ThirdPerson is the preset-resolvable
             // mode — the preset list above is its switcher.
             Text(LocalizedStringKey("camera.mode.footer"))
+                .linkpointFont(.footnote)
         }
     }
 
@@ -482,9 +491,11 @@ struct CameraView: View {
             }
         } header: {
             Text("Save a custom preset")
+                .accessibilityAddTraits(.isHeader)
         } footer: {
             // Per-account file using `# linkpoint-camera-presets v1`.
             Text(LocalizedStringKey("camera.presets.storage_footer"))
+                .linkpointFont(.footnote)
         }
     }
 
@@ -538,9 +549,11 @@ struct CameraView: View {
             }
         } header: {
             Text("Camera read-out (LEAP getCamera)")
+                .accessibilityAddTraits(.isHeader)
         } footer: {
             // Mirrors LLAgent/getCamera reply; LEAP transport is not wired in this shell.
             Text(LocalizedStringKey("camera.script_readout.footer"))
+                .linkpointFont(.footnote)
         }
     }
 
